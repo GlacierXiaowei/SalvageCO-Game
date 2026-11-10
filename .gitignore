@@ -1,0 +1,17 @@
+dist/
+node_modules/
+.forgeax/
+.assetlib/
+artifacts/
+
+# game-builder runtime state (CLAUDE.md: must not ship)
+.game-builder/state/
+
+# secrets
+.env
+.env.*
+
+# skill copies for agents we do not use (Claude/Codex only; skills/ is the source)
+.cursor/
+.codebuddy/
+.workbuddy/
