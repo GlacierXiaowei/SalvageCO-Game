@@ -1,6 +1,7 @@
 # 工程索引
 
-改代码前先看这里找文件；进度、未验证清单和接手说明在 `docs/work-log.md`。
+改代码前先看这里找文件。现在要做什么、按什么流程做，看上一级目录的 `docs/systems.md`（11-11 起）；
+`docs/work-log.md` 是到 11-11 为止的实施记录和未验证清单，里面的进度表和接力方式已停用。
 
 ## 一局游戏怎么流转
 
@@ -117,7 +118,7 @@
 | scripts/combat.mjs | 真实输入走战斗一趟：升级 → 接 B 级 → 游进 3 号货舱 → 鱼叉与换弹 → 被咬 → 撬棍打死 → 捡叉子 → 修复器 → 氧气耗尽救援。**会占用鼠标。路线已按缩船改过，但 11-11 两次都在大厅里失败（还没下水），见 work-log「第 1 步」** |
 | scripts/lib/helpers.mjs | 试玩脚本共用操作：`lock`、`aim`、`lookAt`、`walk`、`swim`、`use`、`button`。数值与 `config.ts`、`hub.ts` 对应，改了那边要同步 |
 | scripts/playthrough.mjs、rehearsal.mjs、look-check.mjs | 第 1 阶段脚本，按「开局即潜水」写的，已过时，未随新流程更新 |
-| docs/work-log.md | 第 2 阶段起的实施记录、自行补全的【待定】项、未验证清单、接手说明 |
+| docs/work-log.md | 第 2 阶段到 11-11 的实施记录、自行补全的【待定】项、未验证清单；文末是 11-11 晚的试玩反馈与方向调整。进度表和接手说明已停用，改看上一级目录的 `docs/systems.md` |
 | docs/stage1-work.md | 第 1 阶段执行进度与验收证据 |
 | docs/feedback.md | 已确认的引擎 / SDK 问题 |
 | docs/template-disposition.md | 模板保留、改写、删除记录 |
