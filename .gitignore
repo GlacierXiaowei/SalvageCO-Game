@@ -15,3 +15,6 @@ artifacts/
 .cursor/
 .codebuddy/
 .workbuddy/
+.game-builder/covers/
+.game-builder/artifacts/
+.game-builder/reference/

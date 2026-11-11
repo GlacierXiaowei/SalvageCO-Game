@@ -1,0 +1,96 @@
+import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, UPGRADES, type ContractId, type ItemId, type UpgradeId } from '../data/config.ts';
+import type { Dive } from './dive.ts';
+import { faceValue, trueValue } from './loot.ts';
+
+/** 公司账本：跨局保留。没有结局，也没有失败结局（GDD §4.7）。 */
+export interface Company {
+  money: number; loan: number; sold: number; dives: number;
+  /** 各升级项当前档位（UPGRADES[id].levels 的下标）。 */
+  upgrades: Record<UpgradeId, number>;
+  /** 库存的便携修复器；出发时带上，没用完的带回来。 */
+  kits: number;
+}
+export const createCompany = (): Company => ({ money: ECONOMY.startMoney, loan: ECONOMY.loan, sold: 0, dives: 0,
+  upgrades: { capacity: 0, suit: 0 }, kits: 0 });
+
+export const upgradeValue = (company: Company, id: UpgradeId): number => UPGRADES[id].levels[company.upgrades[id]];
+/** 下一档的价格；已满级返回 null。 */
+export const upgradePrice = (company: Company, id: UpgradeId): number | null => UPGRADES[id].prices[company.upgrades[id]] ?? null;
+/** 在装备台升级：钱不够或已满级时不改变任何状态。 */
+export function buyUpgrade(company: Company, id: UpgradeId): boolean {
+  const price = upgradePrice(company, id);
+  if (price === null || company.money < price) return false;
+  company.money -= price;
+  company.upgrades[id] += 1;
+  return true;
+}
+/** 出发前购买便携修复器（GDD §7.3）；库存不超过一次能带的数量。 */
+export function buyKit(company: Company): boolean {
+  const { price, carryMax } = COMBAT.repairKit;
+  if (company.kits >= carryMax || company.money < price) return false;
+  company.money -= price;
+  company.kits += 1;
+  return true;
+}
+
+/** 按累计出售额解锁，只涨不跌，破产也不掉级。 */
+export const isUnlocked = (company: Company, id: ContractId): boolean => company.sold >= ECONOMY.unlockAt[id];
+export const unlockedContracts = (company: Company): ContractId[] => CONTRACT_ORDER.filter(id => isUnlocked(company, id));
+/** 免费合同永远可接，所以玩家亏光也不会卡死（GDD §4.8）。 */
+export const canTake = (company: Company, id: ContractId): boolean =>
+  isUnlocked(company, id) && company.money >= CONTRACTS[id].fee;
+
+/** 出发时付入场费：必付、不退（GDD §4.2）。付不起则不出发，账本不变。 */
+export function payFee(company: Company, id: ContractId): boolean {
+  if (!canTake(company, id)) return false;
+  company.money -= CONTRACTS[id].fee;
+  company.dives += 1;
+  return true;
+}
+
+const roundMoney = (value: number): number => Math.round(value / 100) * 100;
+export interface Bill { wear: number; breach: number; total: number }
+/** 维护账单（GDD §4.9）：正常开销，不是惩罚。磨损按掉了多少耐久收小钱，破损加收，单次封顶。 */
+export function maintenanceBill(lost: number, max: number, breached: boolean): Bill {
+  const { wearMax, breach, cap } = ECONOMY.maintenance;
+  const wear = roundMoney(Math.max(0, Math.min(1, max > 0 ? lost / max : 0)) * wearMax);
+  const extra = breached ? breach : 0;
+  return { wear, breach: extra, total: Math.min(cap, wear + extra) };
+}
+
+export interface SoldItem { id: ItemId; antique: boolean; face: number; value: number }
+export interface Settlement {
+  outcome: 'success' | 'failure'; failure: Dive['failure']; contract: ContractId;
+  items: SoldItem[]; sales: number; fee: number; bill: Bill;
+  /** 付不起的维护费挂账，记到船贷里，不让装备变差（GDD §4.9）。 */
+  deferred: number;
+  /** 净赚 = 出售 − 入场费 − 维护账单。 */
+  net: number;
+}
+
+/**
+ * 回船结算：鉴定并出售带回的东西，再出维护账单。入场费已在出发时付过，这里只用于显示净赚。
+ * 紧急救援时背包已清空，所以没有收入；除入场费不退和照常的维护账单外，不叠加任何罚款（铁律 3）。
+ */
+export function settle(company: Company, dive: Dive): Settlement {
+  const items: SoldItem[] = dive.bag.items.map(loot => ({ id: loot.id, antique: loot.antique,
+    face: faceValue(loot), value: trueValue(loot) }));
+  const sales = items.reduce((sum, item) => sum + item.value, 0);
+  const bill = maintenanceBill(dive.maxDurability - dive.durability, dive.maxDurability, dive.failure === 'breach');
+  company.money += sales;
+  company.sold += sales;
+  const paid = Math.min(company.money, bill.total), deferred = bill.total - paid;
+  company.money -= paid;
+  company.loan += deferred;
+  const fee = CONTRACTS[dive.contract].fee;
+  return { outcome: dive.phase === 'success' ? 'success' : 'failure', failure: dive.failure, contract: dive.contract,
+    items, sales, fee, bill, deferred, net: sales - fee - bill.total };
+}
+
+/** 基地还款：不设期限（Jam 版）。返回实际还掉的金额。 */
+export function repay(company: Company, amount: number): number {
+  const paid = Math.max(0, Math.min(amount, company.money, company.loan));
+  company.money -= paid;
+  company.loan -= paid;
+  return paid;
+}

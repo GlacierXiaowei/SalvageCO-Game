@@ -9,13 +9,14 @@ declare module '@forgeax/engine/plugin' {
     gameScene: GameScene;
   }
 }
+/** assets/scene.pack.ts 里场景实体的键。 */
 type GameEntityKey =
   | 'camera'
   | 'player'
-  | 'point-light'
-  | 'skylight'
-  | 'sky-background'
   | 'sun'
+  | 'ambient'
+  | 'fog'
+  | 'headlamp'
   | `player/joint/${string}`;
 
 const GAME_SCENE_SOURCE_KEY = 'scene/showcase' as const;
@@ -36,4 +37,19 @@ export function resolveGameEntity(
   );
   if (!resolved.ok) throw resolved.error;
   return resolved.value;
+}
+
+/** 可选的场景实体：场景里没有它时返回 undefined，而不是抛错。 */
+export function findGameEntity(
+  world: World,
+  host: GameScene,
+  entityKey: GameEntityKey,
+): EntityHandle | undefined {
+  if (host.root === undefined) return undefined;
+  const resolved = worldResolveSceneEntity(
+    world,
+    host.root,
+    sceneEntity(GAME_SCENE_SOURCE_KEY, entityKey),
+  );
+  return resolved.ok ? resolved.value : undefined;
 }

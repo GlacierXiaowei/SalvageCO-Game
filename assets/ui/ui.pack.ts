@@ -6,6 +6,7 @@ import { ok } from '@forgeax/engine/types';
 
 import type {} from '@forgeax/engine/app';
 import { createGuideUi } from './guide-controller.ts';
+import { preferRawMouseLock } from './raw-mouse-lock.ts';
 
 export const ui: Plugin.Object<{ readonly guide: string }> = {
   name: 'game-3d/ui',
@@ -20,6 +21,7 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
       yield () => assets.release(loaded.value).unwrap();
       const ui = await createGuideUi(assets.read(loaded.value).unwrap(), ctx.gameHost!);
       yield () => ui.dispose();
+      yield preferRawMouseLock(ui.host.ownerDocument);
     });
   },
 };
@@ -31,7 +33,7 @@ export default definePack({
     'plugin/host': {
       kind: 'plugin',
       module: { specifier: './ui.pack.ts', export: 'ui' },
-      config: { guide: { $asset: '019fb7ce-3600-7000-8000-000000000001' } },
+      config: { guide: { $asset: '019fb7ce-3600-7000-8000-000000000002' } },
     },
   }),
 });

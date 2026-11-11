@@ -1,0 +1,144 @@
+// 全部材质的颜色表。纯色面（docs/art-rules.md）：只有颜色和粗糙度，不贴图。
+// assets/materials.pack.ts 按这张表生成材质资产；场景和显示层只能引用这里的名字。
+export type Rgba = [number, number, number, number];
+
+/** 受灯光影响的面。 */
+export const LIT: Record<string, { color: Rgba; roughness: number }> = {
+  hull: { color: [0.65, 0.69, 0.7, 1], roughness: 1 },
+  floor: { color: [0.28, 0.35, 0.36, 1], roughness: 1 },
+  boat: { color: [0.86, 0.88, 0.85, 1], roughness: 1 },
+  white: { color: [0.85, 0.87, 0.87, 1], roughness: 0.8 },
+  blue: { color: [0.2, 0.45, 0.75, 1], roughness: 0.8 },
+  purple: { color: [0.48, 0.25, 0.6, 1], roughness: 0.8 },
+  gold: { color: [0.75, 0.58, 0.21, 1], roughness: 0.8 },
+  red: { color: [0.8, 0.15, 0.2, 1], roughness: 0.8 },
+  // 作业平台大厅
+  deck: { color: [0.2, 0.24, 0.26, 1], roughness: 0.9 },
+  steel: { color: [0.36, 0.41, 0.44, 1], roughness: 0.7 },
+  bulkhead: { color: [0.3, 0.38, 0.4, 1], roughness: 0.95 },
+  wood: { color: [0.45, 0.31, 0.18, 1], roughness: 0.95 },
+  paper: { color: [0.8, 0.74, 0.6, 1], roughness: 1 },
+  suit: { color: [0.82, 0.42, 0.14, 1], roughness: 0.85 },
+  hazard: { color: [0.85, 0.66, 0.12, 1], roughness: 0.85 },
+  // 潜水员的手套、鮟鱇的身体
+  glove: { color: [0.1, 0.11, 0.12, 1], roughness: 0.9 },
+  angler: { color: [0.11, 0.15, 0.16, 1], roughness: 0.9 },
+};
+/** 自发光的面，不受灯光影响：灯管、屏幕、导航标记，以及鮟鱇的诱饵灯（按品质色）。 */
+export const UNLIT: Record<string, Rgba> = {
+  marker: [0.18, 0.8, 0.63, 1],
+  lamp: [1, 0.93, 0.78, 1],
+  screen: [0.35, 0.9, 0.8, 1],
+  'glow-gold': [0.95, 0.68, 0.2, 1],
+  'glow-purple': [0.62, 0.32, 0.9, 1],
+  'glow-red': [0.95, 0.2, 0.26, 1],
+};
+/** 水面：双面可见。 */
+export const WATER: Rgba = [0.16, 0.33, 0.37, 1];
+
+/**
+ * 体素模型的表面类别：同一类共用一个材质（白色底色 × 顶点色），一个模型最多四个子网格。
+ * 发光面就是它本来的颜色，不加亮、不加泛光：加亮会被色调映射压成白色，在黑暗里变成一块不照亮任何东西的白片。
+ * 发光的东西要真的照亮周围：模型在发光位置放同色点光（voxel-samples.ts 的 lights，负责人 11-11）。数值均为实现暂定。
+ */
+export const VOXEL_SURFACES = {
+  matte: { roughness: 0.85, metallic: 0 },
+  // 水下没有环境反射可照，金属度高了固有色就没了（金色发灰发黑，负责人 11-11）：只留一半金属感。
+  metal: { roughness: 0.4, metallic: 0.4 },
+  gloss: { roughness: 0.2, metallic: 0 },
+  glow: { strength: 1 },
+} as const;
+export type VoxelSurface = keyof typeof VOXEL_SURFACES;
+export const VOXEL_SURFACE_ORDER: readonly VoxelSurface[] = ['matte', 'metal', 'gloss', 'glow'];
+
+/** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
+export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
+  // 木头：深、中、浅三档，雕花和边框靠深浅分出层次。
+  'wood-dark': { color: [0.09, 0.05, 0.03, 1], surface: 'matte' },
+  'wood-mid': { color: [0.22, 0.12, 0.06, 1], surface: 'matte' },
+  'wood-light': { color: [0.42, 0.26, 0.13, 1], surface: 'matte' },
+  // 金属
+  'gold-bright': { color: [1, 0.74, 0.32, 1], surface: 'metal' },
+  'gold-deep': { color: [0.55, 0.33, 0.1, 1], surface: 'metal' },
+  brass: { color: [0.62, 0.45, 0.2, 1], surface: 'metal' },
+  iron: { color: [0.1, 0.1, 0.11, 1], surface: 'metal' },
+  'steel-bright': { color: [0.55, 0.58, 0.6, 1], surface: 'metal' },
+  // 白金（华丽宝箱的框）、铜、银
+  platinum: { color: [0.74, 0.77, 0.84, 1], surface: 'metal' },
+  'platinum-deep': { color: [0.2, 0.22, 0.32, 1], surface: 'metal' },
+  copper: { color: [0.72, 0.33, 0.14, 1], surface: 'metal' },
+  silver: { color: [0.72, 0.75, 0.8, 1], surface: 'metal' },
+  // 釉面、玻璃、瓷
+  'enamel-blue': { color: [0.03, 0.17, 0.5, 1], surface: 'gloss' },
+  'enamel-deep': { color: [0.01, 0.05, 0.16, 1], surface: 'gloss' },
+  porcelain: { color: [0.86, 0.87, 0.84, 1], surface: 'gloss' },
+  cobalt: { color: [0.04, 0.12, 0.45, 1], surface: 'gloss' },
+  'enamel-purple': { color: [0.12, 0.02, 0.2, 1], surface: 'gloss' },
+  glass: { color: [0.03, 0.07, 0.09, 1], surface: 'gloss' },
+  'enamel-red': { color: [0.38, 0.02, 0.04, 1], surface: 'gloss' },
+  // 宝石：不发光，靠光泽（发光的东西必须真的照亮周围，铁律 22）。
+  'gem-red': { color: [0.7, 0.02, 0.06, 1], surface: 'gloss' },
+  'gem-green': { color: [0.03, 0.45, 0.2, 1], surface: 'gloss' },
+  // 布、绒
+  canvas: { color: [0.42, 0.35, 0.22, 1], surface: 'matte' },
+  velvet: { color: [0.22, 0.02, 0.05, 1], surface: 'matte' },
+  // 油漆（船）
+  'paint-white': { color: [0.78, 0.8, 0.79, 1], surface: 'matte' },
+  'paint-navy': { color: [0.05, 0.14, 0.3, 1], surface: 'matte' },
+  'paint-red': { color: [0.42, 0.05, 0.04, 1], surface: 'matte' },
+  'paint-grey': { color: [0.32, 0.35, 0.37, 1], surface: 'matte' },
+  teak: { color: [0.32, 0.2, 0.1, 1], surface: 'matte' },
+  rust: { color: [0.3, 0.12, 0.05, 1], surface: 'matte' },
+  // 贴画用：锈渍、水线以下的藻和污垢。
+  'rust-light': { color: [0.48, 0.2, 0.06, 1], surface: 'matte' },
+  'rust-dark': { color: [0.14, 0.05, 0.02, 1], surface: 'matte' },
+  algae: { color: [0.05, 0.11, 0.05, 1], surface: 'matte' },
+  'algae-light': { color: [0.12, 0.22, 0.08, 1], surface: 'matte' },
+  grime: { color: [0.06, 0.07, 0.06, 1], surface: 'matte' },
+  // 鮟鱇：湿润的深色皮肤、稍浅的腹部、暗红口腔、带光泽的牙和眼睛。
+  'angler-skin': { color: [0.035, 0.05, 0.055, 1], surface: 'gloss' },
+  'angler-belly': { color: [0.1, 0.11, 0.1, 1], surface: 'matte' },
+  'angler-fin': { color: [0.06, 0.08, 0.09, 1], surface: 'matte' },
+  'angler-mouth': { color: [0.22, 0.03, 0.04, 1], surface: 'matte' },
+  tooth: { color: [0.8, 0.78, 0.68, 1], surface: 'gloss' },
+  eye: { color: [0.01, 0.01, 0.01, 1], surface: 'gloss' },
+  'eye-ring': { color: [0.5, 0.45, 0.3, 1], surface: 'gloss' },
+  // 发光：宝石与灯
+  'glow-blue': { color: [0.05, 0.25, 0.9, 1], surface: 'glow' },
+  // 紫水晶：偏深、饱和的紫。
+  amethyst: { color: [0.32, 0.05, 0.68, 1], surface: 'glow' },
+};
+/**
+ * 可交互的东西和场景要一眼分得开（负责人 11-11）：可交互的模型更细，颜色也更饱和、更亮一点。
+ * saturation 是偏离灰度的倍数，brightness 是整体乘数；结果限制在 1 以内。发光面不调。数值为实现暂定。
+ */
+export const VOXEL_ROLES = {
+  interactive: { saturation: 1.35, brightness: 1.12 },
+  scenery: { saturation: 1, brightness: 1 },
+} as const;
+export type VoxelRole = keyof typeof VOXEL_ROLES;
+
+function emphasize([r, g, b, a]: Rgba, role: VoxelRole): Rgba {
+  const { saturation, brightness } = VOXEL_ROLES[role];
+  const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const k = (c: number) => Math.max(0, Math.min(1, (grey + (c - grey) * saturation) * brightness));
+  return [k(r), k(g), k(b), a];
+}
+
+/** 体素模型里一种颜色名对应的顶点色和表面类别。 */
+export function voxelColor(name: string, role: VoxelRole = 'scenery'): { color: Rgba; surface: VoxelSurface } {
+  let paint: { color: Rgba; surface: VoxelSurface };
+  if (Object.hasOwn(VOXEL_PAINT, name)) paint = VOXEL_PAINT[name];
+  else if (Object.hasOwn(LIT, name)) paint = { color: LIT[name].color, surface: 'matte' };
+  else if (Object.hasOwn(UNLIT, name)) paint = { color: UNLIT[name], surface: 'glow' };
+  else throw new Error(`palette has no color named ${name}`);
+  return paint.surface === 'glow' ? paint : { color: emphasize(paint.color, role), surface: paint.surface };
+}
+/** 点光的颜色：色板里的颜色把最大分量归一到 1，亮度只由灯的 intensity 决定。 */
+export function lightColor(name: string): [number, number, number] {
+  const [r, g, b] = voxelColor(name).color, top = Math.max(r, g, b, 1e-6);
+  return [r / top, g / top, b / top];
+}
+/** 场景和显示层可以引用的全部材质名。 */
+export const MATERIAL_NAMES: readonly string[] = [...Object.keys(LIT), ...Object.keys(UNLIT), 'water',
+  ...VOXEL_SURFACE_ORDER.map(surface => `voxel-${surface}`)];

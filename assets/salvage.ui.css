@@ -1,0 +1,304 @@
+/* 视觉语言：深海仪表。深色面板 + 细线，青色表示氧气与可用，琥珀色表示公司、钱与当前选中，红色只用于危险。
+   数字用等宽的仪表字体。受引擎 UI 配置约束：背景模糊、粘性定位、outline-offset 都不可用
+   （白名单见 engine-ui/src/authoring/profile.ts，starter.test.ts 会用引擎导入器实际校验）。 */
+:host {
+  --fx-panel: #0c181ceb;
+  --fx-solid: #0c181cfa;
+  --fx-raised: #13252a;
+  --fx-line: #25404a;
+  --fx-line-strong: #3d6168;
+  --fx-text: #e8f0ee;
+  --fx-dim: #93aaa8;
+  --fx-faint: #5d7573;
+  --fx-teal: #5fe0c0;
+  --fx-amber: #f0b54a;
+  --fx-danger: #ff7a70;
+  --fx-num: "Bahnschrift", "DIN Alternate", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: var(--fx-text);
+  font-size: 15px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+* { box-sizing: border-box; letter-spacing: 0; }
+[hidden] { display: none !important; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 24px; font-weight: 600; line-height: 1.25; }
+h2 { font-size: 17px; font-weight: 600; }
+.hud { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.hub, .dive { position: absolute; inset: 0; }
+.label { font-size: 12px; color: var(--fx-dim); letter-spacing: 0.08em; white-space: nowrap; }
+.num, .value, .big, .clock { font-family: var(--fx-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money { color: var(--fx-amber); }
+.up { color: var(--fx-teal); }
+.down { color: var(--fx-danger); }
+
+/* 按钮 */
+button {
+  font: inherit; color: var(--fx-text); cursor: pointer; pointer-events: auto;
+  padding: 8px 16px; border: 1px solid var(--fx-line-strong); border-radius: 4px; background: var(--fx-raised);
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+button:hover { background: #1b353b; border-color: var(--fx-teal); }
+button:focus-visible { outline: 2px solid var(--fx-teal); }
+button.primary { background: var(--fx-amber); border-color: var(--fx-amber); color: #1c1403; font-weight: 600; }
+button.primary:hover { background: #ffc965; border-color: #ffc965; }
+button.ghost { background: transparent; color: var(--fx-dim); }
+button.ghost:hover { color: var(--fx-text); background: #13252a; }
+button.wide { width: 100%; padding: 11px 16px; }
+button:disabled, button:disabled:hover {
+  background: #101d20; border-color: #1f3338; color: var(--fx-faint); cursor: default; font-weight: 400;
+}
+button.taken:disabled { background: transparent; border-color: var(--fx-amber); color: var(--fx-amber); }
+
+/* 按键提示：只出现在准星下方和新手引导里 */
+kbd {
+  display: inline-block; min-width: 24px; height: 24px; padding: 0 6px;
+  font-family: var(--fx-num); font-size: 13px; line-height: 21px; text-align: center; color: var(--fx-text);
+  background: #172b31; border: 1px solid var(--fx-line-strong); border-bottom-width: 2px; border-radius: 4px;
+}
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.actions.left { justify-content: flex-start; }
+.act { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.focus .act { padding: 4px 10px 4px 4px; background: #0a1518d9; border-radius: 6px; }
+
+/* 仪表卡片：左上角一小段青色折角 */
+.card {
+  position: absolute; background: var(--fx-panel); border: 1px solid var(--fx-line); border-radius: 4px;
+  box-shadow: 0 10px 28px #00000066;
+}
+.card::before {
+  content: ''; position: absolute; left: -1px; top: -1px; width: 12px; height: 12px;
+  border-left: 2px solid var(--fx-teal); border-top: 2px solid var(--fx-teal); border-top-left-radius: 4px;
+}
+.track { height: 4px; background: #1b3136; border-radius: 2px; overflow: hidden; }
+.fill { width: 100%; height: 100%; border-radius: 2px; transition: width 0.12s linear; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+
+/* 大厅：只留两块铭牌，其余都在 3D 场景里 */
+.plate {
+  position: absolute; top: 20px; display: flex; align-items: baseline; gap: 12px; padding: 9px 16px;
+  background: var(--fx-panel); border: 1px solid var(--fx-line); border-radius: 4px; white-space: nowrap;
+}
+.plate-left { left: 24px; border-left: 2px solid var(--fx-amber); }
+.plate-right { right: 24px; }
+.brand { font-weight: 600; letter-spacing: 0.12em; }
+.plate .value { font-size: 18px; }
+.plate-right.set { border-color: var(--fx-amber); }
+.plate-right .tier { font-family: var(--fx-num); font-size: 18px; color: var(--fx-amber); }
+
+/* 潜水：生命体征（左上） */
+.vitals { top: 20px; left: 24px; width: 292px; padding: 14px 16px 16px; }
+.oxygen { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.clock { font-size: 38px; line-height: 1; color: var(--fx-teal); }
+.oxygen-fill { background: var(--fx-teal); }
+.meter { display: grid; grid-template-columns: 34px 1fr 30px; align-items: center; gap: 10px; margin-top: 11px; }
+.meter .num { font-size: 13px; text-align: right; color: var(--fx-dim); }
+.fill.durability { background: var(--fx-amber); }
+.fill.stamina { background: #8ecbe0; }
+.fill.spent { background: var(--fx-faint); }
+.vitals.low { border-color: #7a3a36; }
+.vitals.low::before { border-color: var(--fx-danger); }
+.vitals.low .clock { color: var(--fx-danger); animation: fx-pulse 1s ease-in-out infinite; }
+.vitals.low .oxygen-fill { background: var(--fx-danger); }
+
+/* 潜水：返航（右上）。箭头始终指向小船 */
+.nav { top: 20px; right: 24px; display: flex; align-items: center; gap: 18px; padding: 12px 18px 12px 14px; }
+.compass { position: relative; width: 46px; height: 46px; border: 1px solid var(--fx-line-strong); border-radius: 50%; background: #0a1518; }
+.needle { position: absolute; inset: 0; }
+.needle::before {
+  content: ''; position: absolute; left: 50%; top: 6px; margin-left: -6px;
+  border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 15px solid var(--fx-amber);
+}
+.read { display: flex; flex-direction: column; align-items: flex-end; min-width: 62px; }
+.big { font-size: 22px; line-height: 1.15; }
+
+/* 潜水：背包与负重（左下） */
+.load { left: 24px; bottom: 20px; width: 240px; padding: 12px 16px 14px; }
+.load .num { font-size: 14px; }
+.pips { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 7px 0 12px; }
+.pip { height: 14px; border: 1px solid var(--fx-line); border-radius: 2px; background: #0f1e22; }
+.pip.on { border-color: transparent; }
+.load .track { margin-top: 7px; }
+.weight-fill { background: var(--fx-teal); }
+.load.over .weight-fill { background: var(--fx-danger); }
+.load.over [data-slot="weight"] { color: var(--fx-danger); }
+
+/* 潜水：探索地图（右下）。三层俯视图，船头在左；去过的舱室才画出来，当前所在的一层最亮 */
+.chart { right: 24px; bottom: 20px; width: 252px; padding: 10px 14px 12px; }
+.chart-zone { font-size: 14px; white-space: nowrap; }
+.plans { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.plan { position: relative; height: 34px; background: #0a1518; border: 1px solid var(--fx-line); border-radius: 2px; opacity: 0.5; }
+.plan.current { opacity: 1; border-color: var(--fx-line-strong); }
+.room { position: absolute; background: #1d3b42; border: 1px solid #0a1518; }
+.room.here { background: #2f6a66; }
+.mark { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; }
+.mark.boat { background: var(--fx-amber); transform: rotate(45deg); }
+.mark.hatch { border: 1px solid var(--fx-teal); }
+.mark.breach { background: var(--fx-teal); border-radius: 50%; }
+.chart-dot {
+  position: absolute; width: 0; height: 0; margin: -6px 0 0 -4px;
+  border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 11px solid #ffffff;
+  transform-origin: 50% 55%;
+}
+
+/* 潜水：道具栏（底部居中） */
+.tools { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 8px; }
+.tool {
+  display: flex; align-items: center; gap: 8px; min-width: 116px; padding: 7px 12px 7px 8px; color: var(--fx-dim);
+  background: var(--fx-panel); border: 1px solid var(--fx-line); border-radius: 4px; white-space: nowrap;
+}
+.tool.active { color: var(--fx-text); border-color: var(--fx-amber); box-shadow: inset 0 -2px 0 var(--fx-amber); }
+.tool-count { margin-left: auto; font-family: var(--fx-num); font-size: 15px; }
+.tool.out .tool-count { color: var(--fx-danger); }
+.notice, .warning {
+  position: absolute; left: 50%; transform: translateX(-50%); padding: 5px 14px; font-size: 14px; white-space: nowrap;
+  background: #0a1518d9; border-radius: 4px;
+}
+.notice { bottom: 112px; color: var(--fx-amber); }
+.warning { bottom: 76px; color: var(--fx-danger); border: 1px solid #7a3a36; }
+.notice:empty, .warning:empty, .message:empty { display: none; }
+
+/* 战斗反馈：被咬时画面四周闪红（掉的是装备耐久），打中时准星外扩一圈 */
+.hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 140px 30px #ff5a4eb3; }
+.hurt.on { animation: fx-hurt 0.55s ease-out; }
+.hit {
+  position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px;
+  border: 2px solid var(--fx-amber); border-radius: 50%; opacity: 0;
+}
+.hit.on { animation: fx-hit 0.3s ease-out; }
+.vitals.struck .fill.durability { background: var(--fx-danger); }
+
+/* 准星与当前可做的动作 */
+.reticle {
+  position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  border: 1.5px solid #ffffff8c; border-radius: 50%; transition: transform 0.12s, border-color 0.12s;
+}
+.reticle i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: #ffffff; border-radius: 50%; }
+.reticle.hot { border-color: var(--fx-amber); transform: scale(1.3); }
+.focus {
+  position: absolute; left: 50%; top: calc(50% + 30px); width: 480px; max-width: 80%; transform: translateX(-50%);
+  text-align: center; text-shadow: 0 1px 4px #000000;
+}
+.target { font-size: 18px; font-weight: 600; }
+.target .meta { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--fx-dim); }
+.open-bar { width: 200px; height: 6px; margin: 10px auto 0; background: #00000099; border: 1px solid var(--fx-line-strong); border-radius: 3px; overflow: hidden; }
+.open-fill { width: 0; height: 100%; background: var(--fx-amber); }
+.focus .actions { margin-top: 10px; }
+.message { margin-top: 8px; font-size: 13px; color: var(--fx-amber); }
+.prompt {
+  position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); padding: 9px 20px; white-space: nowrap;
+  background: #0a1518e6; border: 1px solid var(--fx-line-strong); border-radius: 20px; animation: fx-pulse 1.6s ease-in-out infinite;
+}
+
+/* 背包 */
+.inventory {
+  right: 24px; top: 96px; width: 380px; max-height: calc(100% - 210px); display: flex; flex-direction: column;
+  padding: 16px 18px; pointer-events: auto; animation: fx-rise 0.16s ease-out;
+}
+.inventory-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--fx-line); }
+.items { overflow: auto; min-height: 44px; }
+.item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #1a2f34; }
+.item .name { flex: 1; }
+.item .price { font-family: var(--fx-num); font-size: 14px; color: var(--fx-dim); white-space: nowrap; }
+.item button { padding: 2px 10px; font-size: 13px; }
+.empty { padding: 14px 0; color: var(--fx-faint); }
+.inventory-foot { display: flex; align-items: baseline; justify-content: space-between; padding-top: 10px; color: var(--fx-dim); }
+.inventory-foot .value { color: var(--fx-amber); font-size: 17px; }
+
+/* 面板：公告板、装备台、结算、开场 */
+.scrim { position: absolute; inset: 0; background: #040b0db3; }
+.sheet, .welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.sheet.solid { background: #040b0df2; pointer-events: auto; }
+.welcome { background: #040b0dd9; }
+.panel {
+  width: 980px; max-width: 94%; max-height: 94%; overflow: auto; padding: 22px 26px 24px; pointer-events: auto;
+  background: var(--fx-solid); border: 1px solid var(--fx-line-strong); border-top: 2px solid var(--fx-amber); border-radius: 6px;
+  box-shadow: 0 24px 64px #000000b3; animation: fx-rise 0.18s ease-out;
+}
+.panel.narrow { width: 640px; }
+.panel-head { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; }
+.panel-title { flex: 1; }
+.sub { margin-top: 2px; font-size: 13px; color: var(--fx-dim); }
+.sub.hint { color: var(--fx-amber); }
+.purse { display: flex; flex-direction: column; align-items: flex-end; }
+.purse .value { font-size: 20px; line-height: 1.1; }
+
+.ledger { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.stat { padding: 9px 14px 10px; background: var(--fx-raised); border-left: 2px solid var(--fx-teal); border-radius: 4px; }
+.stat .value { font-size: 21px; line-height: 1.2; }
+.stat.debt { border-left-color: var(--fx-amber); }
+.repay { display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 12px 0 16px; font-size: 13px; color: var(--fx-dim); }
+.repay button { padding: 4px 12px; font-size: 13px; }
+.repay.cleared { color: var(--fx-teal); }
+
+.contracts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.contract {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--fx-raised);
+  border: 1px solid var(--fx-line); border-radius: 4px;
+}
+.contract.selected { border-color: var(--fx-amber); background: #1e2a22; }
+.contract.locked { background: #0f1c1f; color: var(--fx-faint); }
+.contract .head { display: flex; align-items: baseline; gap: 10px; }
+.tier { font-family: var(--fx-num); font-size: 28px; line-height: 1; color: var(--fx-amber); }
+.contract.locked .tier { color: var(--fx-faint); }
+.fee { margin-left: auto; font-size: 13px; white-space: nowrap; }
+.fee.free { color: var(--fx-teal); }
+.brief { flex: 1; min-height: 44px; font-size: 13px; line-height: 1.65; color: var(--fx-dim); }
+.contract.locked .brief { color: var(--fx-faint); }
+.contract button { padding: 6px 12px; }
+
+.gear-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; align-items: center; padding: 14px 0; border-top: 1px solid var(--fx-line); }
+.gear-name { font-size: 16px; font-weight: 600; }
+.gear-desc { font-size: 13px; color: var(--fx-dim); }
+.gear-stat { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.gear-stat .value { font-size: 17px; }
+.gear-stat .arrow { color: var(--fx-faint); }
+.gear-stat .next { color: var(--fx-teal); }
+.levels { display: flex; gap: 4px; }
+.level { width: 18px; height: 6px; background: #1b3136; border-radius: 2px; }
+.level.on { background: var(--fx-amber); }
+.gear-row button { grid-column: 2; grid-row: 1 / span 3; min-width: 150px; }
+
+.ending { font-size: 30px; }
+.ending.ok { color: var(--fx-teal); }
+.ending.bad { color: var(--fx-danger); }
+.reason { margin: 6px 0 16px; color: var(--fx-dim); line-height: 1.7; }
+.sold-row { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid #1a2f34; }
+.sold-row .name { flex: 1; }
+.sold-row .note { font-size: 13px; white-space: nowrap; }
+.sold-row .price { font-family: var(--fx-num); min-width: 88px; text-align: right; }
+.summary { margin: 14px 0 20px; }
+.line { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; color: var(--fx-dim); }
+.line span:last-child { font-family: var(--fx-num); }
+.line.total { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--fx-line-strong); font-size: 22px; color: var(--fx-text); }
+.line.total.up span:last-child { color: var(--fx-teal); }
+.line.total.down span:last-child { color: var(--fx-danger); }
+
+/* 开场：整块不拦鼠标，点画面任意处开始；只有「跳过引导」是按钮 */
+.welcome-card { padding: 30px 34px 26px; pointer-events: none; }
+.eyebrow { font-size: 12px; letter-spacing: 0.16em; color: var(--fx-amber); }
+.welcome-card h1 { margin: 8px 0 16px; font-size: 32px; }
+.welcome-body p { margin-bottom: 12px; line-height: 1.85; color: #c5d3d0; }
+.welcome-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--fx-line); }
+.pulse { color: var(--fx-teal); animation: fx-pulse 1.6s ease-in-out infinite; }
+
+/* 新手引导：顶部居中，一次一句 */
+.coach { position: absolute; left: 50%; top: 20px; width: 400px; max-width: 34%; transform: translateX(-50%); }
+.coach-card {
+  padding: 10px 16px 12px; background: #0c181cf2; border: 1px solid #6a5426; border-left: 3px solid var(--fx-amber);
+  border-radius: 4px; box-shadow: 0 10px 28px #00000066; animation: fx-rise 0.2s ease-out;
+}
+.coach-step { font-size: 11px; letter-spacing: 0.12em; color: var(--fx-amber); }
+.coach-title { font-size: 17px; font-weight: 600; }
+.coach-body { font-size: 13px; color: var(--fx-dim); }
+.coach .actions { margin-top: 8px; }
+
+@keyframes fx-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes fx-hurt { from { opacity: 1; } to { opacity: 0; } }
+@keyframes fx-hit { from { opacity: 1; transform: scale(0.6); } to { opacity: 0; transform: scale(1.5); } }
+@media (prefers-reduced-motion: reduce) {
+  .panel, .inventory, .coach-card, .pulse, .prompt, .vitals.low .clock { animation: none; }
+  .fill, .reticle { transition: none; }
+}

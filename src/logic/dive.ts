@@ -1,0 +1,247 @@
+import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
+  type ContainerKind, type ContractId, type ContractRule, type ItemId, type Tool } from '../data/config.ts';
+import { createCombat, reload, selectTool, spendKit, stepCombat, useTool, type Combat } from './combat.ts';
+import { CHEST_BERTHS, CONTAINER_SIZE, LOOSE_ITEMS, OBJECT_TUNING, ORDINARY_BERTHS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, TEST_BERTHS,
+  shipSolids, type Berth, type Point } from '../data/ship.ts';
+import { addItem, createBag, dropAt, loseAll, swapCheapest, type Bag } from './inventory.ts';
+import { createRng, faceValue, plain, rollKind, type Loot, type Rng } from './loot.ts';
+import { distance, segmentBlocked } from './navigation.ts';
+import { createOpening, stepOpening, type Opening } from './opening.ts';
+
+export interface Container extends Berth { kind: ContainerKind; test: boolean; opening: Opening; contents: Loot[]; lid: number }
+export interface GroundItem extends Loot { uid: string; pos: Point; taken: boolean }
+export type Target = { type: 'container' | 'item'; id: string } | { type: 'boat'; id: 'boat' };
+/** 背包满时自动替换的一行提示（GDD §7.2）；只含可公开的信息。 */
+export interface SwapNotice { dropped: { id: ItemId; antique: boolean }; taken: { id: ItemId; antique: boolean } }
+export type Failure = 'oxygen' | 'breach';
+export interface Dive {
+  seed: number; contract: ContractId; oxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
+  failure: Failure | null;
+  bag: Bag; containers: Container[]; ground: GroundItem[]; target: Target | null; full: boolean;
+  stamina: number; staminaIdle: number; exhausted: boolean;
+  durability: number; maxDurability: number; capacityKg: number;
+  notice: SwapNotice | null; noticeLeft: number; dropCount: number;
+  /** 武器、道具与怪物（GDD §十二）。 */
+  combat: Combat;
+}
+export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
+  /** 出发前买好的便携修复器数量。 */
+  kits?: number }
+/** 每个固定步的附加输入；F 的按住与边沿仍走 stepDive 的位置参数。 */
+export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
+  /** 左键边沿：使用当前道具；yaw / pitch 为出手时的视角。 */
+  attack?: boolean; yaw?: number; pitch?: number;
+  /** R 边沿：鱼叉枪换弹。 */
+  reload?: boolean;
+  /** 切换到的道具。 */
+  tool?: Tool }
+
+const solids = shipSolids();
+const shuffle = <T>(items: readonly T[], rng: Rng): T[] => {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; }
+  return copy;
+};
+const amount = (range: readonly [number, number], rng: Rng) => range[0] + Math.floor(rng() * (range[1] - range[0] + 1));
+
+/** 按合同等级决定各档容器刷几个（GDD §4.8）；「按概率刷」的档先掷一次概率。 */
+export function rollCounts(rule: ContractRule, rng: Rng) {
+  const gated = (kind: 'safe' | 'ruby') => {
+    const chance = rule.chance?.[kind];
+    if (chance !== undefined && rng() >= chance) return 0;
+    return amount(rule[kind], rng);
+  };
+  return {
+    ordinary: amount(rule.ordinary, rng),
+    gold: Math.min(amount(rule.gold, rng), CONTAINER_LIMITS.gold),
+    bronze: amount(rule.bronze, rng),
+    platinum: Math.min(amount(rule.platinum, rng), CONTAINER_LIMITS.platinum),
+    safe: gated('safe'), ruby: gated('ruby'),
+  };
+}
+
+/**
+ * 船体与容器位固定，每局按合同等级决定刷几个、刷在哪、装什么（GDD §10.5）：
+ * 斑驳可刷在任何宝箱位；金质只刷在货舱和船头仓库；华丽、保险箱、红宝石宝箱只刷在专属位；没刷到的位空着。
+ */
+export function createDive(seed: number, options: boolean | DiveOptions = {}): Dive {
+  const opts: DiveOptions = typeof options === 'boolean' ? { supplement: options } : options;
+  const contract = opts.contract ?? 'A', rule = CONTRACTS[contract];
+  const rng = createRng(seed);
+  const containers: Container[] = [];
+  const add = (berth: Berth, kind: ContainerKind, test = false) => containers.push({ ...berth, kind, test,
+    opening: createOpening(),
+    contents: rollKind(kind, rng, !test && (kind === 'small' || kind === 'locker') ? rule.ordinaryQualities : undefined), lid: 0 });
+  const counts = rollCounts(rule, rng);
+  for (const b of shuffle(ORDINARY_BERTHS, rng).slice(0, counts.ordinary)) add(b, b.kind!);
+  const goldSlots = shuffle(CHEST_BERTHS.filter(b => b.gold), rng).slice(0, counts.gold);
+  for (const b of goldSlots) add(b, 'gold');
+  for (const b of shuffle(CHEST_BERTHS.filter(b => !goldSlots.includes(b)), rng).slice(0, counts.bronze)) add(b, 'bronze');
+  for (const b of shuffle(PLATINUM_BERTHS, rng).slice(0, counts.platinum)) add(b, 'platinum');
+  for (const b of shuffle(SAFE_BERTHS, rng).slice(0, counts.safe)) add(b, 'safe');
+  for (const b of shuffle(RUBY_BERTHS, rng).slice(0, counts.ruby)) add(b, 'ruby');
+  if (opts.supplement ?? MODE.testSupplement) for (const b of TEST_BERTHS) add(b, b.kind!, true);
+  // 怪物在容器之后生成，不影响同一种子的容器布局。
+  const combat = createCombat(contract, rng, opts.kits ?? 0);
+  const maxDurability = opts.maxDurability ?? DURABILITY.max;
+  return { seed, contract, oxygen: RULES.oxygenSeconds, enteredWater: false, phase: 'playing', failure: null,
+    bag: createBag(), containers,
+    ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
+    target: null, full: false,
+    stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
+    durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
+    notice: null, noticeLeft: 0, dropCount: 0, combat };
+}
+
+export function containerSize(kind: ContainerKind): Point {
+  return CONTAINER_SIZE[kind];
+}
+export function containerCenter(c: Container): Point {
+  return [c.pos[0], c.pos[1] + containerSize(c.kind)[1] / 2, c.pos[2]];
+}
+export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number): Target | null {
+  if (distance(position, TUNING.ladder) < TUNING.interactDistance) return { type: 'boat', id: 'boat' };
+  const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+  let nearest: number = TUNING.interactDistance;
+  let target: Target | null = null;
+  const check = (pos: Point, radius: number, candidate: Target) => {
+    const delta = pos.map((v, i) => v - position[i]);
+    const along = delta.reduce((s, v, i) => s + v * forward[i], 0);
+    const miss = Math.hypot(...delta.map((v, i) => v - forward[i] * along));
+    if (along > 0 && along < nearest && miss < radius && !segmentBlocked(position, pos, solids)) {
+      nearest = along; target = candidate;
+    }
+  };
+  for (const c of dive.containers) check(containerCenter(c), TUNING.interactRadius, { type: 'container', id: c.id });
+  for (const item of dive.ground) if (!item.taken) check(item.pos, OBJECT_TUNING.itemSize[0], { type: 'item', id: item.uid });
+  return target;
+}
+
+const lootOf = (item: Loot): Loot => ({ id: item.id, antique: item.antique, appraisal: item.appraisal });
+const place = (dive: Dive, loot: Loot, pos: Point): GroundItem => {
+  const item: GroundItem = { ...lootOf(loot), uid: `drop-${dive.dropCount++}`, pos, taken: false };
+  dive.ground.push(item);
+  return item;
+};
+
+/**
+ * 拿起一件场景物品。背包满时走替换规则（GDD §7.2，F 与 G 共用）：
+ * 新物品比背包里最便宜的那件值钱才替换，被换下的掉在原地；否则提示背包已满。
+ */
+function take(dive: Dive, item: GroundItem): boolean {
+  if (item.taken) return false;
+  const loot = lootOf(item);
+  if (addItem(dive.bag, loot) === 'ok') { item.taken = true; return true; }
+  const dropped = swapCheapest(dive.bag, loot);
+  if (!dropped) { dive.full = true; return false; }
+  item.taken = true;
+  place(dive, dropped, item.pos);
+  dive.notice = { dropped: { id: dropped.id, antique: dropped.antique }, taken: { id: loot.id, antique: loot.antique } };
+  dive.noticeLeft = TUNING.noticeSeconds;
+  return true;
+}
+
+/** 背包界面手动丢弃（GDD §7.1）：东西留在原地，变成普通场景物品，可以再捡。 */
+export function dropItem(dive: Dive, index: number, position: Point): GroundItem | null {
+  if (dive.phase !== 'playing') return null;
+  const loot = dropAt(dive.bag, index);
+  if (!loot) return null;
+  const angle = dive.dropCount * 2.4;
+  dive.full = false;
+  return place(dive, loot, [position[0] + Math.cos(angle) * TUNING.dropSpread, position[1] - TUNING.dropBelow,
+    position[2] + Math.sin(angle) * TUNING.dropSpread]);
+}
+
+/** 只有主动加速消耗体力；超重、氧气都与体力无关（铁律 6，GDD §5.1）。 */
+export const canSprint = (dive: Dive): boolean => !dive.exhausted && dive.stamina > 0;
+function stepStamina(dive: Dive, dt: number, sprinting: boolean): void {
+  if (sprinting && canSprint(dive)) {
+    dive.staminaIdle = 0;
+    dive.stamina = Math.max(0, dive.stamina - STAMINA.drainPerSecond * dt);
+    if (dive.stamina === 0) dive.exhausted = true;
+    return;
+  }
+  dive.staminaIdle += dt;
+  if (dive.staminaIdle >= STAMINA.recoverDelay) dive.stamina = Math.min(STAMINA.max, dive.stamina + STAMINA.recoverPerSecond * dt);
+  if (dive.exhausted && dive.stamina >= STAMINA.resumeAt) dive.exhausted = false;
+}
+
+/** 紧急救援：只有这一种失败结果，氧气耗尽或装备耐久归零都走这里（铁律 3）。 */
+function rescue(dive: Dive, failure: Failure): void {
+  loseAll(dive.bag); dive.phase = 'failure'; dive.failure = failure; dive.target = null; dive.notice = null;
+}
+
+/** 怪物攻击只扣装备耐久，不扣氧气（GDD §12.3）。 */
+export function damage(dive: Dive, amount: number): void {
+  if (dive.phase !== 'playing' || amount <= 0) return;
+  dive.durability = Math.max(0, dive.durability - amount);
+}
+/** 便携修复器恢复耐久；返回实际回复量。 */
+export function repair(dive: Dive, amount: number): number {
+  if (dive.phase !== 'playing') return 0;
+  const before = dive.durability;
+  dive.durability = Math.min(dive.maxDurability, dive.durability + amount);
+  return dive.durability - before;
+}
+
+/** 一次固定步只消费一次按键边沿；开箱物品进入场景，必须再按 F（单拿）或 G（全拿）才拾取。 */
+export function stepDive(dive: Dive, dt: number, position: Point, target: Target | null, held: boolean, pressed: boolean,
+  input: DiveInput = {}): void {
+  if (dive.phase !== 'playing') return;
+  if (position[1] < TUNING.surfaceY) dive.enteredWater = true;
+  if (dive.enteredWater) dive.oxygen = Math.max(0, dive.oxygen - dt);
+  stepStamina(dive, dt, !!input.sprinting);
+  if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
+  const combat = dive.combat;
+  if (input.tool) selectTool(combat, input.tool);
+  if (input.reload) reload(combat);
+  if (input.attack && useTool(combat, position, input.yaw ?? 0, input.pitch ?? 0) === 'repair'
+    && dive.durability < dive.maxDurability) {
+    // 耐久已满时不消耗修复器。
+    repair(dive, COMBAT.repairKit.restore); spendKit(combat);
+  }
+  // 怪物只扣装备耐久，不扣氧气（GDD §12.3）。
+  damage(dive, stepCombat(combat, dt, position));
+  if (dive.durability <= 0) { rescue(dive, 'breach'); return; }
+  if (dive.oxygen === 0) { rescue(dive, 'oxygen'); return; }
+  dive.target = target;
+  if (pressed || input.takeAll) dive.full = false;
+  if (pressed && target?.type === 'boat' && distance(position, TUNING.ladder) < TUNING.interactDistance) {
+    dive.phase = 'success'; return;
+  }
+  if (pressed && target?.type === 'item') {
+    const item = dive.ground.find(i => i.uid === target.id);
+    if (item) take(dive, item);
+  }
+  if (input.takeAll) {
+    // 先拿最值钱的；被换下的物品是新加入场景的，不在这次的候选里。
+    const near = dive.ground.filter(i => !i.taken && distance(i.pos, position) <= TUNING.interactDistance
+      && !segmentBlocked(position, i.pos, solids)).sort((a, b) => faceValue(b) - faceValue(a));
+    for (const item of near) take(dive, item);
+  }
+  for (const c of dive.containers) {
+    const wasDone = c.opening.done;
+    const selected = target?.type === 'container' && target.id === c.id;
+    const action = c.kind === 'locker' ? (selected && pressed) || c.opening.started : selected && (held || pressed);
+    stepOpening(c.opening, dt, action, CONTAINERS[c.kind].seconds);
+    if (!wasDone && c.opening.done) {
+      const facing = c.pos[2] > 0 ? -1 : 1;
+      c.contents.forEach((loot, i) => dive.ground.push({ ...lootOf(loot), uid: `${c.id}-${i}`, taken: false,
+        pos: [c.pos[0] + (i - (c.contents.length - 1) / 2) * OBJECT_TUNING.dropSpacing,
+          c.pos[1] + OBJECT_TUNING.pickupHeight, c.pos[2] + facing * OBJECT_TUNING.dropForward] }));
+    }
+    if (c.kind === 'locker') c.lid = c.opening.progress;
+    else if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
+  }
+}
+
+export function targetItem(dive: Dive) {
+  return dive.target?.type === 'item' ? dive.ground.find(i => i.uid === dive.target!.id) : undefined;
+}
+export function targetContainer(dive: Dive) {
+  return dive.target?.type === 'container' ? dive.containers.find(c => c.id === dive.target!.id) : undefined;
+}
+/** 场内尚未打捞的表面总价值（含未开启容器里的东西）；用于检查铁律 1。 */
+export const sceneValue = (dive: Dive): number =>
+  dive.ground.filter(i => !i.taken).reduce((sum, i) => sum + faceValue(i), 0)
+  + dive.containers.filter(c => !c.opening.done).reduce((sum, c) => sum + c.contents.reduce((s, l) => s + faceValue(l), 0), 0);

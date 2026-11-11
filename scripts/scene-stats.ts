@@ -1,0 +1,121 @@
+// 全场景的规模，对照 docs/performance.md 的预算：三角数 < 50 万、draw call < 300 / 帧、局部光源（引擎上限 256）。不开浏览器。
+// 用法：node scripts/scene-stats.ts
+// 这里算的是「全部都画」的上界：沉船和大厅相隔 400 米，永远不会同时入画；潜水时相机远裁剪面贴着雾的尽头
+// （config.ts 的 CULLING），实际一帧画到的比这里少得多。draw call 按子网格数算，不是引擎实测。
+import { CONTRACT_ORDER, type ContainerKind, type ContractId } from '../src/data/config.ts';
+import { WRECK_DECALS } from '../src/data/decals.ts';
+import { CONTAINER_MODELS, GAME_MESHES, anglerMeshKey, containerMeshKey, itemMeshKey, toolMeshKey, BOAT_MESH, HAND_MESH } from '../src/data/game-models.ts';
+import { HUB_LIGHTS } from '../src/data/hub.ts';
+import { HUB_CHUNKS, hubModel } from '../src/data/hub-model.ts';
+import { ITEMS } from '../src/data/config.ts';
+import { SHIP_CHUNKS, shipModel } from '../src/data/ship-model.ts';
+import { createDive } from '../src/logic/dive.ts';
+import { ITEM_AURA } from '../src/logic/placement.ts';
+import { meshVoxels } from '../src/logic/voxel-mesh.ts';
+import { voxelize, voxelizeModel } from '../src/logic/voxelize.ts';
+
+interface Cost { tris: number; draws: number }
+const measure = (mesh: ReturnType<typeof meshVoxels>): Cost => {
+  const groups = Object.values(mesh.groups).filter(g => g.length);
+  return { tris: groups.reduce((n, g) => n + g.length, 0) / 3, draws: groups.length };
+};
+const add = (a: Cost, b: Cost, times = 1): Cost => ({ tris: a.tris + b.tris * times, draws: a.draws + b.draws * times });
+const zero: Cost = { tris: 0, draws: 0 };
+
+const small = new Map<string, Cost>();
+for (const [key, model] of Object.entries(GAME_MESHES)) small.set(key, measure(meshVoxels(voxelizeModel(model))));
+const cost = (key: string) => small.get(key)!;
+
+const chunks = (model: ReturnType<typeof shipModel>, list: readonly { lo: readonly [number, number, number]; hi: readonly [number, number, number] }[]) =>
+  list.reduce((sum, chunk) => add(sum, measure(meshVoxels(voxelize(model, model.unit, chunk)))), zero);
+const wreck = chunks(shipModel(), SHIP_CHUNKS), hub = chunks(hubModel(), HUB_CHUNKS);
+const decals: Cost = { tris: WRECK_DECALS.length * 2, draws: WRECK_DECALS.length };
+const boat = cost(BOAT_MESH);
+
+console.log(['part', 'tris', 'draw calls'].join('\t'));
+const row = (name: string, c: Cost) => console.log([name, Math.round(c.tris), c.draws].join('\t'));
+row('wreck (30 chunks)', wreck);
+row('wreck decals', decals);
+row('dive boat', boat);
+row('hub (3 chunks) + hub boat', add(hub, boat));
+
+/** 一局里的动态内容：全部容器、全部开出来的物品（最坏情况：全开且都没捡）、怪物、手和工具、六支叉子。 */
+function dive(contract: ContractId) {
+  let worst = zero, lights = 0, containers = 0, items = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const d = createDive(seed, { contract });
+    let c = zero, l = 0;
+    for (const box of d.containers) {
+      c = add(add(c, cost(containerMeshKey(box.kind, 'body'))), cost(containerMeshKey(box.kind, 'lid')));
+      if (CONTAINER_MODELS[box.kind as ContainerKind].light) l++;
+    }
+    const loot = [...d.ground, ...d.containers.flatMap(box => box.contents)];
+    for (const item of loot) { c = add(c, cost(itemMeshKey(item.id))); if (ITEM_AURA[ITEMS[item.id].quality]) l++; }
+    for (const m of d.combat.monsters) { c = add(c, cost(anglerMeshKey(m.lure))); l++; }
+    c = add(add(c, cost(HAND_MESH)), cost(toolMeshKey('harpoon', true)));
+    l += 1 + 6;
+    c = add(c, cost('mesh/spear'), 6);
+    if (c.tris > worst.tris) { worst = c; lights = l; containers = d.containers.length; items = loot.length; }
+  }
+  return { worst, lights, containers, items };
+}
+console.log('');
+console.log(['contract', 'containers', 'items', 'tris', 'draw calls', 'point lights'].join('\t'));
+let top = zero, topLights = 0;
+for (const id of CONTRACT_ORDER) {
+  const d = dive(id);
+  console.log([id, d.containers, d.items, Math.round(d.worst.tris), d.worst.draws, d.lights].join('\t'));
+  if (d.worst.tris > top.tris) { top = d.worst; topLights = d.lights; }
+}
+const diveTotal = add(add(add(wreck, decals), boat), top);
+// 再加海床一个方盒；水面附近的小船航行灯和头灯各一盏。
+const diveScene = add(diveTotal, { tris: 12, draws: 1 });
+console.log('');
+row('dive scene, everything drawn (upper bound)', diveScene);
+console.log(`point lights in a dive (upper bound)\t${topLights + 1} + headlamp spot`);
+row('hub scene', add(add(hub, boat), { tris: 24, draws: 2 }));
+console.log(`point lights in the hub\t${HUB_LIGHTS.length}`);
+console.log('');
+console.log(`budget\ttris < 500000\tdraw calls < 300\tlocal lights <= 256`);
+console.log(`dive\t${diveScene.tris < 500000 ? 'ok' : 'OVER'}\t${diveScene.draws < 300 ? 'ok' : 'OVER'}\t${topLights + 2 <= 256 ? 'ok' : 'OVER'}`);
+
+// ---- 按视距剔除后的最坏情况 ----
+// 潜水时相机远裁剪面 = 雾的尽头 + CULLING.farMargin（src/logic/atmosphere.ts 的 airAt）。这里沿船身每 2 米取一个眼睛位置，
+// 三层各取一遍，再加甲板上方两个高度；只按「离眼睛的距离」剔除，不算视锥（视锥还会再砍掉身后的一半），所以仍然是上界。
+import { airAt } from '../src/logic/atmosphere.ts';
+import { SHIP } from '../src/data/ship.ts';
+import { containerCenter } from '../src/logic/dive.ts';
+{
+  const model = shipModel(), U = model.unit;
+  const boxes = SHIP_CHUNKS.map(chunk => ({
+    cost: measure(meshVoxels(voxelize(model, U, chunk))),
+    lo: chunk.lo.map((v, i) => Math.max((v - 0.5) * U, [-SHIP.length / 2, SHIP.seabed, -SHIP.width / 2][i])),
+    hi: chunk.hi.map((v, i) => Math.min((v - 0.5) * U, [SHIP.length / 2, SHIP.deck + 3.6, SHIP.width / 2][i])),
+  }));
+  const gap = (eye: number[], lo: number[], hi: number[]) => Math.hypot(...eye.map((v, i) => Math.max(lo[i] - v, 0, v - hi[i])));
+  const dist = (eye: number[], p: readonly number[]) => Math.hypot(...eye.map((v, i) => v - p[i]));
+  let worst = { draws: 0, tris: 0, eye: [0, 0, 0], far: 0, contract: '' };
+  for (const contract of ['A', 'SSS'] as const) for (let seed = 1; seed <= 12; seed++) {
+    const d = createDive(seed, { contract });
+    for (const y of [...SHIP.laneY, -18, -10]) for (let x = -SHIP.length / 2 + 1; x < SHIP.length / 2; x += 2) for (const z of [0, -4.5, 4.5]) {
+      const eye = [x, y, z], far = airAt('dive', y).far;
+      let c: Cost = { tris: 12, draws: 1 };
+      for (const b of boxes) if (gap(eye, b.lo, b.hi) < far) c = add(c, b.cost);
+      for (const decal of WRECK_DECALS) if (dist(eye, decal.pos) < far) c = add(c, { tris: 2, draws: 1 });
+      for (const box of d.containers) if (dist(eye, containerCenter(box)) < far) {
+        c = add(add(c, cost(containerMeshKey(box.kind, 'body'))), cost(containerMeshKey(box.kind, 'lid')));
+        // 最坏情况：这个容器已经打开，东西都还在地上。
+        for (const item of box.contents) c = add(c, cost(itemMeshKey(item.id)));
+      }
+      for (const item of d.ground) if (dist(eye, item.pos) < far) c = add(c, cost(itemMeshKey(item.id)));
+      for (const m of d.combat.monsters) if (dist(eye, m.pos) < far) c = add(c, cost(anglerMeshKey(m.lure)));
+      c = add(add(add(c, cost(HAND_MESH)), cost(toolMeshKey('harpoon', true))), cost('mesh/spear'), 6);
+      if (dist(eye, [0, 0, 1.2]) < far) c = add(c, boat);
+      if (c.draws > worst.draws) worst = { ...c, eye, far, contract: `${contract} seed ${seed}` };
+    }
+  }
+  console.log('');
+  console.log(`worst frame after distance culling\t${Math.round(worst.tris)} tris\t${worst.draws} draw calls`);
+  console.log(`  at eye ${worst.eye.join(', ')} (far plane ${worst.far.toFixed(1)} m), ${worst.contract}`);
+  console.log(`  budget\t${worst.tris < 500000 ? 'ok' : 'OVER'}\t${worst.draws < 300 ? 'ok' : 'OVER'}`);
+}

@@ -1,100 +1,82 @@
 import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import { ok } from '@forgeax/engine/types';
-import { FixedUpdate, Time, Update } from '@forgeax/engine/ecs';
+import { FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { quat } from '@forgeax/engine/math';
 import type { Plugin } from '@forgeax/engine/plugin';
+import { AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
-import type { Game3dPlayerService } from '../player/player.ts';
-import { integratePointerLook, orbitPosition } from './third-person.ts';
-import { resolveGameEntity } from '../shared/scene-refs.ts';
-
-const CAMERA_DISTANCE = 6.5;
-const CAMERA_TARGET_HEIGHT = 0.5;
-const CAMERA_FOLLOW = 10;
-
-/** Compare the values the f32 Transform columns would actually store. */
-function sameCameraPose(
-  current: { readonly pos: ArrayLike<number>; readonly quat: ArrayLike<number> },
-  position: ArrayLike<number>,
-  rotation: ArrayLike<number>,
-): boolean {
-  for (let index = 0; index < 3; index += 1)
-    if (!Object.is(current.pos[index], Math.fround(position[index] as number))) return false;
-  for (let index = 0; index < 4; index += 1)
-    if (!Object.is(current.quat[index], Math.fround(rotation[index] as number)))
-      return false;
-  return true;
-}
-
+import { HEADLAMP, HUB, RENDER } from '../../src/data/config.ts';
+import { airAt, forwardOf } from '../../src/logic/atmosphere.ts';
+import '../../src/view/types.ts';
+import { findGameEntity, resolveGameEntity } from '../shared/scene-refs.ts';
 export const camera: Plugin = {
-  name: 'game-3d/camera',
-  inject: ['world', 'gameHost', 'game3dPlayer', 'gameScene'],
+  name: 'salvage/camera', inject: ['world', 'salvagePlayer', 'gameScene'],
   apply(ctx) {
-    const world = ctx.world;
-    const host = ctx.gameHost;
-    if (host === undefined) throw new Error('game-3d/camera requires the App-owned GameHost');
-    const playerService = ctx.game3dPlayer as Game3dPlayerService | undefined;
-    if (playerService === undefined)
-      throw new Error('game-3d/camera requires the game-3d/player service');
-    const player = playerService.entity;
+    const { world, salvagePlayer: player } = ctx;
     const camera = resolveGameEntity(world, ctx.gameScene, 'camera');
+    // 大气和头灯实体由场景 Pack 提供；只带玩家和相机的测试场景里没有它们，那时跳过。
+    const fog = findGameEntity(world, ctx.gameScene, 'fog');
+    const sun = findGameEntity(world, ctx.gameScene, 'sun');
+    const ambient = findGameEntity(world, ctx.gameScene, 'ambient');
+    const lamp = findGameEntity(world, ctx.gameScene, 'headlamp');
+    const hasLens = world.get(camera, Camera).ok;
+    let applied = '';
+    /**
+     * 大厅是室内、沉船在水下，而且越深越暗（GDD §12.1）：两块区域共用一套雾、主光和天空光，
+     * 每帧按当前画面和眼睛的深度算一组值，变了才写进组件。
+     */
+    const applyAir = (y: number) => {
+      // 体素样张预览场景用潜水时的大气。
+      const air = airAt(player.gallery ? 'dive' : player.session.screen, y);
+      const key = `${air.fogNear}|${air.fogFar}|${air.far}|${air.sun}|${air.sky}|${air.lamp}|${air.color.join(',')}`;
+      if (key === applied) return;
+      applied = key;
+      if (fog !== undefined) world.set(fog, Fog, { near: air.fogNear, far: air.fogFar, color: air.color }).unwrap();
+      if (sun !== undefined) world.set(sun, DirectionalLight, { intensity: air.sun }).unwrap();
+      if (ambient !== undefined) world.set(ambient, Skylight, { intensity: air.sky }).unwrap();
+      if (lamp !== undefined) world.set(lamp, SpotLight, { intensity: air.lamp }).unwrap();
+      // 背景色跟着雾色走，远处的东西才是「沉进黑里」而不是贴在一块亮色幕布上。
+      // 远裁剪面跟着雾收缩：雾外的东西由引擎的视锥剔除丢掉。
+      if (hasLens) world.set(camera, Camera, { clearColor: [...air.color, 1], far: air.far }).unwrap();
+    };
+    // 画面效果（config.ts 的 RENDER）：屏幕空间环境光遮蔽，插件在的时候一直开着。
+    let effects = false;
+    const applyEffects = (on: boolean) => {
+      if (on === effects || !hasLens) return;
+      effects = on;
+      if (on) world.addComponent(camera, { component: AmbientOcclusion, data: { ...RENDER.ao } }).unwrap();
+      else world.removeComponent(camera, AmbientOcclusion).unwrap();
+    };
     ctx.effect(function* () {
-      host.setPointerLockAllowed?.(true);
-      yield () => host.setPointerLockAllowed?.(false);
-      world
-        .addSystem(Update, {
-          name: 'game-3d-camera',
-          after: [FixedUpdate, 'game-3d-player-input'],
-          before: [PROPAGATE_TRANSFORMS_SYSTEM],
-          queries: [],
-          fn: () => {
-            const input = playerService.readInput();
-            const dt = world.getResource(Time).delta;
-            const playerMatrix = readPresentationWorldMatrix(world, player);
-            if (playerMatrix === undefined) throw new Error('game-3d/camera requires the player presentation pose');
-            const rig = playerService.readRig();
-            const look = integratePointerLook(rig.yaw, rig.pitch, input.lookX, input.lookY);
-            const follow = 1 - Math.exp(-CAMERA_FOLLOW * dt);
-            const focus = [
-              rig.focusX + ((playerMatrix[12] ?? 0) - rig.focusX) * follow,
-              rig.focusY +
-                ((playerMatrix[13] ?? 0) + CAMERA_TARGET_HEIGHT - rig.focusY) * follow,
-              rig.focusZ + ((playerMatrix[14] ?? 0) - rig.focusZ) * follow,
-            ] as const;
-            const position = orbitPosition(focus, look.yaw, look.pitch, CAMERA_DISTANCE);
-            const rotation = quat.fromLookAt(quat.create(), position, focus, [0, 1, 0]);
-            const currentPose = world.get(camera, Transform);
-            if (!currentPose.ok || !sameCameraPose(currentPose.value, position, rotation)) {
-              world
-                .set(camera, Transform, {
-                  pos: position,
-                  quat: [rotation[0] ?? 0, rotation[1] ?? 0, rotation[2] ?? 0, rotation[3] ?? 1],
-                })
-                .unwrap();
-            }
-            playerService.updateRig({
-              yaw: look.yaw,
-              pitch: look.pitch,
-              focusX: focus[0],
-              focusY: focus[1],
-              focusZ: focus[2],
-            });
-          },
-        })
-        .unwrap();
-      yield () => world.removeSystem(Update, 'game-3d-camera').unwrap();
-    }, 'game-3d/camera');
+      yield () => applyEffects(false);
+      world.addSystem(Update, {
+        name: 'salvage-camera', after: [FixedUpdate, 'salvage-input'], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
+        fn() {
+          applyEffects(true);
+          const matrix = readPresentationWorldMatrix(world, player.entity);
+          const p = matrix ? [matrix[12], matrix[13], matrix[14]] : [...player.position];
+          // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
+          if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
+          applyAir(p[1]);
+          const { yaw, pitch } = player;
+          const forward = forwardOf(yaw, pitch);
+          const target = [p[0] + forward[0], p[1] + forward[1], p[2] + forward[2]];
+          const rotation = quat.fromLookAt(quat.create(), p, target, [0, 1, 0]);
+          world.set(camera, Transform, { pos: p, quat: Array.from(rotation) }).unwrap();
+          // 头灯跟着视线走（SpotLight 的朝向在 direction 字段，不在 Transform）。
+          // 光源比眼睛靠后 HEADLAMP.setback，原因见 config.ts；头灯不投影，所以不会被身后的墙挡住。
+          if (lamp !== undefined) {
+            const back = HEADLAMP.setback;
+            world.set(lamp, Transform, { pos: [p[0] - forward[0] * back, p[1] - forward[1] * back, p[2] - forward[2] * back] }).unwrap();
+            world.set(lamp, SpotLight, { direction: forward }).unwrap();
+          }
+        },
+      }).unwrap();
+      yield () => world.removeSystem(Update, 'salvage-camera').unwrap();
+    });
   },
 };
-
-
 export default definePack({
-  schemaVersion: '2.0.0', plugins: true,
-  packageId: definePackageId('019fb7ce-3c00-7000-8000-000000000000'),
-  build: () => ok({
-    'plugin/camera': {
-      kind: 'plugin',
-      module: { specifier: './camera.pack.ts', export: 'camera' },
-    },
-  }),
+  schemaVersion: '2.0.0', plugins: true, packageId: definePackageId('019fb7ce-3c00-7000-8000-000000000000'),
+  build: () => ok({ 'plugin/camera': { kind: 'plugin', module: { specifier: './camera.pack.ts', export: 'camera' } } }),
 });

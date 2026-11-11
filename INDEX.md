@@ -1,0 +1,124 @@
+# 工程索引
+
+改代码前先看这里找文件；进度、未验证清单和接手说明在 `docs/work-log.md`。
+
+## 一局游戏怎么流转
+
+`session.screen` 决定当前画面：`base`（作业平台大厅，第一人称步行）→ `dive`（潜水）→ `result`（结算）→ `base`。
+
+1. 大厅里准星对准设施按 F：公告板 / 装备台打开面板（鼠标放开），月池控制台用已接的合同下水。
+2. 下水和回平台都是传送：大厅在 `HUB_ORIGIN`（相机远裁剪面之外），和沉船同在一个场景里但互不可见。
+3. 引擎侧每 `TUNING.hudInterval` 秒把公开状态发给界面（`salvage/state`），界面把按钮意图发回来（`salvage/ui`）。
+
+界面 → 引擎的意图（`assets/player/player.ts` 的 `receive`）：
+`accept {contract}`、`upgrade {id}`、`kit`、`close`、`skip`、`base`、`repay {amount}`、`drop {index}`、`load {save}`。
+
+## 数据（`src/data`，不 import 引擎）
+
+| 文件 | 用途 | GDD |
+|---|---|---|
+| config.ts | 全部规则与调参：`RULES`、`TUNING`、`STAMINA`、`DURABILITY`、`COMBAT`、`HUB`、`ATMOSPHERE`、`DARKNESS`、`HEADLAMP`、`CAMERA_OUTPUT`、`TUTORIAL`、`UPGRADES`、`ECONOMY`、`ITEMS`、`CONTAINERS`、`CONTRACTS`。每组注明是已确认还是实现暂定 | loot、inventory、oxygen、economy、danger |
+| zh.ts | 全部界面文案、`money()`、`short()`、`itemName()`。写法约定见文件头：面板上不堆按键说明 | controls |
+| ship.ts | 沉船的规则层数据（80 × 14 米，三层，11-11 缩船）：`SHIP` 尺寸、`HATCHES`、`LEVELS`、碰撞盒 `shipSolids()`、杂物 `PROPS`、各档容器位、散件、怪物巢、容器碰撞盒尺寸 `CONTAINER_SIZE`、`OBJECT_TUNING`。尺寸都是 1/32 米的整数倍 | map §10.5–10.6 |
+| ship-model.ts | 沉船的画面：`shipModel()`（木板船壳与隔墙、钢舱壁、钢肋、横梁、舱口围板、破洞、缺板、驾驶楼、杂物），和 `ship.ts` 的碰撞盒出自同一份 `SHIP`；`SHIP_CHUNKS`（30 块）、`SHIP_DETAIL`（细节档位）、`wreckPackKey` | art §8.2、map §10.5 |
+| hub.ts | 作业平台（打捞母船的作业舱）的规则层数据：`HUB_ORIGIN`、`HUB_SPAWN`、`STATIONS`（board / gear / dock）、碰撞盒 `hubSolids()`（只有水面还画成方盒）、`HUB_BOAT`、`HUB_LIGHTS` | 新增方向，未并入 GDD |
+| hub-model.ts | 作业平台的画面：`hubModel()`（木板地面、白漆墙、方窗和舷窗、木梁、公告板上的六份 3D 合同、装备架、月池、舱外走道和栏杆），`HUB_CHUNKS`（3 块） | 新增方向 |
+| palette.ts | 全部材质的颜色表：`LIT`（受光）、`UNLIT`（自发光）、`WATER`、`MATERIAL_NAMES`；体素模型的表面类别 `VOXEL_SURFACES` 和颜色 `VOXEL_PAINT`、`voxelColor`；点光颜色 `lightColor`。加材质、加颜色先改这里 | art |
+| game-models.ts | 游戏里的体素模型：七种容器 `CONTAINER_MODELS`（箱体 + 箱盖或柜门，含铰链和箱缝点光）、鮟鱇 `anglerModel` / `deadAnglerModel`、手 `handModel`、工具 `toolModel`、叉子、小船 `DIVE_BOAT`；网格清单 `GAME_MESHES` 和各种 `*MeshKey` | art、danger §12.4 |
+| item-models.ts | 14 种打捞物的体素模型 `ITEM_MODELS`（1/64 米） | loot §6.3、art |
+| voxel-samples.ts | 美术定稿的体素样张 `VOXEL_SAMPLES`，只在预览场景里出现；样张函数（`ornateChest`、`carvedChest`、`angler`、`harpoonGun`、`goldBar`、`boat` …）已导出并参数化，游戏模型从它们派生 | art §8.1 |
+| voxel-shapes.ts | 体素建模的类型和形状工具：`VoxelModel`（含 `pivot`、`clip`、`lights`）、`Shape`（含一次扫描定色的 `pattern`）、`VOXEL_UNIT`、`box` `cbox` `rbox` `rod` `spike` `torus` `lathe` `relief` 等。做新模型从这里开始 | art §8.2 |
+| decals.ts | 像素贴画：`DECALS`（锈迹、藻、舱门号牌、警示牌）、`DECAL_PLACEMENTS`（样张上的）、`WRECK_DECALS`（沉船里的 65 张，`onWall` 按墙面朝向摆）、`decalFaceZ` | art §8.2 |
+| gallery.ts | 样张预览场景的位置与摆放参数 `GALLERY`（浅水、深水两份）；`render` 是预览里开的画面效果（只有屏幕空间环境光遮蔽） | art §8.1 |
+| sounds.ts | 音效表 `SOUNDS`（每种声音的 GUID、时长、音量、播放速度、同时发声上限）、`AMBIENCE`（水下底噪）、`FOOTSTEP`（大厅脚步）；各片段的来源写在文件头 | art §8.4 |
+
+## 规则（`src/logic`，纯 TS，不 import 引擎）
+
+| 文件 | 用途 | GDD |
+|---|---|---|
+| session.ts | 核心循环：`openPanel` / `closePanel` / `acceptContract` / `launch` / `startDive` / `finishDive` / `returnToBase` / `repayLoan` / `purchaseUpgrade` / `purchaseKit` | §三 |
+| dive.ts | 一局潜水：按合同刷容器、开箱落地、F 单拿 / G 全拿与替换、丢弃、氧气、体力、耐久、撤离 / 救援；每步推进战斗 | loot、oxygen、inventory、danger §12.3 |
+| combat.ts | 鮟鱇 AI、撬棍、鱼叉枪（叉子可捡回）、便携修复器 | danger |
+| economy.ts | 公司账本：入场费、解锁、鉴定出售、维护账单与挂账、还款、升级、修复器库存 | economy |
+| hub.ts | 大厅步行 `walkDelta`、准星选设施 `stationAt` | 新增方向 |
+| atmosphere.ts | 黑暗与头灯：`darkness(y)`、`airAt(screen, y)`（雾、主光、天空光、背景色、头灯强度、相机远裁剪面 `far`）；`facingQuat`、`forwardOf` 是相机和模型共用的朝向约定 | danger §12.1、performance |
+| minimap.ts | 探索地图：舱室表 `ROOMS`、标记 `MARKS`（小船 / 舱口 / 破洞）、`deckAt`、`chartAt`、`reveal`（进过才揭示）、`publicChart` | map §10.4 |
+| voxel-mesh.ts | 体素网格生成：`meshVoxels`（三维数组进，贪心共面合并后的网格出，每面纯色顶点色，四类表面各一组；`grid.pad` 为分块时多算的一圈，不出面） | art §8.2 |
+| voxelize.ts | `voxelize(model, unit, range?)`：把用米描述的几何体栅格化成 `VoxelGrid`；给了 `range` 就只生成这一块（分块生成）；`modelBounds`、`modelCells` | art §8.2 |
+| placement.ts | 容器和散落物品的摆放：`containerFacing`（正面朝走廊）、`containerPose`（箱盖 / 柜门绕铰链转）、`containerPoint`、`itemLift`、`ITEM_SPIN`、`ITEM_AURA`（紫 / 金 / 红物品的品质色点光） | loot、art |
+| gallery.ts | 样张预览场景摆放 `galleryLayout`（小件前排台子上、大件后排） | art §8.1 |
+| tutorial.ts | 新手引导：`TUTORIAL_STEPS`、`stepTutorial`（只观察不改状态，做到了才进下一步）、`acknowledgeWelcome`、`finishTutorial` | 新增方向 |
+| save.ts | 存档的取出与校验：`toSave`、`parseSave`、`applySave`。只存公司账本和引导是否做完 | 新增方向 |
+| sound-cues.ts | 音效的触发规则：`soundSnapshot`（音效关心的状态）、`soundCues(前, 后)`（这一帧该响哪些）、`stepStride`（脚步）、`fadeToward`（底噪淡入淡出）、`SoundReport`（回报给投影的情况）。只读状态，不改规则 | 新增方向 |
+| projection.ts | 发给界面的唯一状态出口；不含未开容器内容、隐藏鉴定倍率、怪物位置 | loot §6.2 |
+| loot.ts、inventory.ts、opening.ts | 品质 / 物品 / 古董抽取与鉴定、背包与替换、开箱曲线 | loot §6.2–6.5、inventory §7.1–7.2 |
+| movement.ts、navigation.ts | 游泳向量与负重减速；返航折线与净空检查 | map §10.5–10.6、inventory §7.1 |
+| look.ts、input-latch.ts | 鼠标位移积分与俯仰限制；渲染帧按键边沿锁存、固定步消费一次 | controls |
+| `__tests__/` | 规则回归：rules、dive、economy、combat、hub、tutorial（含存档）、atmosphere、models（游戏模型能生成、容器模型与碰撞盒一致、发光必带灯、手和工具的摆法、小船与船梯）、voxel（共面合并、**分块拼起来等于整体**、pivot / clip）、sounds、minimap、ship（返航路线、破洞捷径、容器位、**贴画贴在墙上**）、movement、look、input-latch | architecture |
+
+## 引擎适配（`assets/`、`src/view`）
+
+| 文件 | 用途 |
+|---|---|
+| assets/game.pack.ts | 插件根与依赖装配 |
+| assets/world/world.pack.ts | 场景生命周期，挂载 player、camera、objects、combat-view、sound-view 子插件；两个显示插件要加载哪些网格（`meshRefs`）和四个体素材质、哪些音效片段也在这里配 |
+| assets/scene.pack.ts | 场景 Pack：沉船（30 块体素网格 + `shipSolids` 的碰撞盒 + 贴画，海床是方盒）、大厅（3 块体素网格 + 碰撞盒 + 水面 + 点光 + 吊着的小船）、水面上的潜水小船（体素网格 + 碰撞盒 + 航行灯）、太阳、天空光、雾、头灯、相机、player；`colliderEntity` 是只有碰撞的方盒 |
+| assets/materials.pack.ts | 把 `src/data/palette.ts` 的颜色表生成材质资产 |
+| assets/geometry.pack.ts | 方盒几何 |
+| assets/decals.pack.ts | 贴画资产：每张贴画一张 rgba8 sRGB 贴图（不生成 mip）、一张朝 -Z 的片、一个透明裁切材质；共用最近邻采样器 `sampler/pixel` |
+| assets/voxels.pack.ts | 体素样张网格 `mesh/sample/<模型>`；`voxelMeshAsset` 把 `VoxelMesh` 交给 `createMeshBuilder`（顶点色；四类表面各一个子网格，配 `material/voxel-*`）、`VOXEL_MATERIALS`、`SEAM_OVERLAP`，其余体素 Pack 都用它们 |
+| assets/wreck-(low / mid / top)-(bow / stern).pack.ts、assets/shared/wreck-build.ts | 沉船画面网格 `mesh/chunk/<块名>`。引擎给一个 Pack 的构建时间上限是 15 秒，整船要 7–21 秒，所以按三层 × 船头船尾拆成 6 个 Pack |
+| assets/hub.pack.ts | 作业平台画面网格 `mesh/chunk/hub-<n>` |
+| assets/models.pack.ts | 游戏里全部小模型的网格（`GAME_MESHES`，39 个） |
+| assets/physics.pack.json | Rapier 3D 物理插件 |
+| assets/player/player.ts | 玩家插件：持有 `Session` 与引导；大厅步行（自己积分重力 + `moveAndSlide`）、设施交互、潜水移动与输入、Pointer Lock 门、状态收发、存档套用 |
+| assets/player/player-input.ts | 从 `InputSnapshot` 取键鼠：WASD、Space / C、Shift、F、G、左键、R、1–3、Tab |
+| assets/camera/camera.pack.ts | 相机跟随（大厅加 `HUB.eye` 眼高）；每帧按 `airAt` 写雾、主光、天空光、背景色、**远裁剪面**；头灯跟随视线；屏幕空间环境光遮蔽常开（`config.ts` 的 `RENDER`） |
+| src/view/objects.ts | 容器（箱体 + 箱盖 / 柜门两个体素网格、一个碰撞盒、箱缝点光）和散落物品（体素网格，慢转微浮，紫及以上带品质色点光）的 ECS 实体；摆放由 `placement.ts` 算 |
+| src/view/combat-view.ts | 战斗显示层：鮟鱇（体素网格 + 诱饵灯点光，死后换成不发光的网格）、射出去的叉子、第一人称的手和工具（挥击 / 后坐 / 换弹动作）。只读 `combat.ts` 的状态，只在潜水画面存在 |
+| src/view/sound-view.ts | 音效显示层：每帧取 `soundCues`，该响的生成一个带 `AudioSource` 的实体，播完删掉；水下底噪循环并淡入淡出；把触发次数和引擎音频后端状态写进 `state.sound`。全部是非空间声 |
+| assets/audio/*.wav、*.wav.meta.json | 21 个音效片段（PCM16 单声道副本）和引擎音频导入器的旁注。加一个声音：放进 wav → `pnpm exec forgeax asset import assets/audio/<名字>.wav --root . --json` → 把 GUID 填进 `src/data/sounds.ts` |
+| src/view/types.ts | `SalvagePlayer` 服务类型（含 `alert`、`sound`） |
+| assets/shared/asset-refs.ts、scene-refs.ts | GUID；`resolveGameEntity`（必有）与 `findGameEntity`（可选）按键取场景实体 |
+
+## 界面（frontend 根）
+
+| 文件 | 用途 |
+|---|---|
+| assets/salvage.ui.html、.css | 界面源资产。视觉语言写在 CSS 文件头。战斗反馈是 `hurt`（四周闪红）和 `hit`（准星外扩）两层。受引擎 UI 配置约束：无内联 style、无事件属性、CSS 属性白名单 |
+| assets/ui/slots.ts | HTML 里全部 `data-slot` 的名字；控制器只能按这里的名字取节点，`ui.test.ts` 核对它与 HTML 一致 |
+| assets/ui/guide-controller.ts | 界面控制器：`renderFocus`（准星下的动作）、`renderCoach`、`renderHub`、`renderBoard`、`renderGear`、`renderDive`、`renderChart`（探索地图）、`renderFeedback`（受击闪红、命中准星外扩）、`renderResult`、`syncSave` |
+| assets/ui/save-store.ts | 存档读写口，走造化 SDK `storage`（本地开发落到 localStorage） |
+| assets/ui/raw-mouse-lock.ts | Pointer Lock 请求改用原始鼠标输入，不支持时回退；实体鼠标视角突跳的绕行 |
+| assets/ui/ui.pack.ts | frontend 根与界面挂载入口 |
+| assets/runtime/、vendor/ | 造化平台初始化与 SDK |
+
+## 适配层测试
+
+| 文件 | 守的是什么 |
+|---|---|
+| assets/__tests__/starter.test.ts | 根 GUID、player 组件、**界面源文件能通过引擎 UI 导入器**（CSS 用了不支持的属性会在这里报出来） |
+| assets/__tests__/plugin-cleanup.test.ts | 只读投影与 Pointer Lock 门随插件释放；结算画面关门 |
+| assets/__tests__/plugin-dependencies.test.ts | 各插件缺依赖时挂起 |
+| assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；大厅可转视角、面板 / 背包 / 未锁定时不转 |
+| assets/player/__tests__/player.test.ts | 输入映射 |
+| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、HTML 里没有按键说明 |
+| assets/ui/__tests__/raw-mouse-lock.test.ts | 原始输入锁定与回退 |
+
+## 脚本与文档
+
+| 文件 | 用途 |
+|---|---|
+| scripts/hub-loop.mjs | 真实输入走完整一圈：开场 → 公告板 → 装备台 → 月池下水 → 捡物返航 → 结算 → 回平台 → 重载读档；沿途核对音效的触发次数。**会占用鼠标** |
+| scripts/gallery.mjs | 样张预览场景：带 `?gallery` 重载后进深水那份，按 1 到浅水那份，各截一张图。**不占鼠标，可无头跑**（`--headless true`，约 1 分钟） |
+| scripts/voxel-stats.ts | `node scripts/voxel-stats.ts`：样张每档的格子数、三角数、draw call，不开浏览器 |
+| scripts/ship-stats.ts | `node scripts/ship-stats.ts [--flat]`：沉船分块生成的实测（每块格子数、三角数、时间，整船合计与内存峰值） |
+| scripts/scene-stats.ts | `node scripts/scene-stats.ts`：全场景对照性能预算（三角数、draw call、点光数；全部都画的上界和按视距剔除后的最坏一帧）。**每加一批内容跑一次** |
+| scripts/combat.mjs | 真实输入走战斗一趟：升级 → 接 B 级 → 游进 3 号货舱 → 鱼叉与换弹 → 被咬 → 撬棍打死 → 捡叉子 → 修复器 → 氧气耗尽救援。**会占用鼠标。路线已按缩船改过，但 11-11 两次都在大厅里失败（还没下水），见 work-log「第 1 步」** |
+| scripts/lib/helpers.mjs | 试玩脚本共用操作：`lock`、`aim`、`lookAt`、`walk`、`swim`、`use`、`button`。数值与 `config.ts`、`hub.ts` 对应，改了那边要同步 |
+| scripts/playthrough.mjs、rehearsal.mjs、look-check.mjs | 第 1 阶段脚本，按「开局即潜水」写的，已过时，未随新流程更新 |
+| docs/work-log.md | 第 2 阶段起的实施记录、自行补全的【待定】项、未验证清单、接手说明 |
+| docs/stage1-work.md | 第 1 阶段执行进度与验收证据 |
+| docs/feedback.md | 已确认的引擎 / SDK 问题 |
+| docs/template-disposition.md | 模板保留、改写、删除记录 |
+| skills/ | 随本工程版本提供的引擎合同 |

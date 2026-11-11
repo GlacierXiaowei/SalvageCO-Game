@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import { COMBAT, CONTRACT_ORDER, TUNING } from '../../data/config.ts';
+import { MONSTER_DENS, SHIP, shipSolids } from '../../data/ship.ts';
+import { createCombat, reload, selectTool, spendKit, stepCombat, useTool, type Combat } from '../combat.ts';
+import { createRng } from '../loot.ts';
+import { distance, segmentBlocked } from '../navigation.ts';
+
+const fresh = (contract: 'C' | 'B' | 'A' | 'SSS' = 'A', kits = 0): Combat => createCombat(contract, createRng(1), kits);
+const den = MONSTER_DENS[0].pos;
+/** 巢的正前方（-z 方向是 yaw=0 的前方），与巢同舱、无遮挡。 */
+const facing = (gap: number): [number, number, number] => [den[0], den[1], den[2] + gap];
+
+describe('monster dens', () => {
+  it('monster count rises with the contract tier and the free contract has none', () => {
+    const counts = CONTRACT_ORDER.map(id => createCombat(id, createRng(1)).monsters.length);
+    expect(counts[0]).toBe(0);
+    expect([...counts].sort((a, b) => a - b)).toEqual(counts);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(MONSTER_DENS.length);
+  });
+  it('dens float in open water, away from the boat, and the first one is in hold 3', () => {
+    const solids = shipSolids();
+    expect(MONSTER_DENS[0].zone).toBe('3号货舱');
+    for (const d of MONSTER_DENS) {
+      const r = COMBAT.angler.radius;
+      const inside = solids.some(s => [0, 1, 2].every(axis => Math.abs(d.pos[axis] - s.pos[axis]) < s.size[axis] / 2 + r));
+      expect(inside, d.id).toBe(false);
+      expect(distance(d.pos, TUNING.ladder), d.id).toBeGreaterThan(COMBAT.angler.giveUp);
+    }
+  });
+});
+
+describe('angler', () => {
+  it('ignores a diver it cannot see or that is out of range', () => {
+    const c = fresh();
+    for (let i = 0; i < 100; i++) expect(stepCombat(c, 0.1, [den[0], den[1], den[2] + COMBAT.angler.aggro + 3])).toBe(0);
+    expect(c.monsters[0].state).toBe('idle');
+    // 隔着甲板：距离够近但看不见。
+    const above: [number, number, number] = [den[0], den[1] + 6, den[2]];
+    expect(segmentBlocked(den, above, shipSolids())).toBe(true);
+    for (let i = 0; i < 100; i++) stepCombat(c, 0.1, above);
+    expect(c.monsters[0].state).toBe('idle');
+    expect(c.monsters[0].pos).toEqual(den);
+  });
+  it('chases a diver in sight and bites equipment durability at intervals, never oxygen', () => {
+    const c = fresh();
+    const player = facing(3);
+    let total = 0, bites = 0;
+    for (let i = 0; i < 100; i++) { const hurt = stepCombat(c, 0.1, player); total += hurt; if (hurt) bites++; }
+    expect(c.monsters[0].state).toBe('chase');
+    expect(distance(c.monsters[0].pos, player)).toBeLessThan(COMBAT.angler.reach);
+    expect(bites).toBeGreaterThan(2);
+    expect(total).toBe(bites * COMBAT.angler.damage);
+    // 10 秒内最多咬 10 / biteInterval + 1 次。
+    expect(bites).toBeLessThanOrEqual(Math.ceil(10 / COMBAT.angler.biteInterval) + 1);
+  });
+  it('gives up and swims home when the diver gets far enough away', () => {
+    const c = fresh();
+    for (let i = 0; i < 20; i++) stepCombat(c, 0.1, facing(3));
+    expect(c.monsters[0].state).toBe('chase');
+    const far: [number, number, number] = [0, -5, 2];
+    for (let i = 0; i < 600; i++) stepCombat(c, 0.1, far);
+    expect(c.monsters[0].state).toBe('idle');
+    expect(distance(c.monsters[0].pos, den)).toBeLessThan(0.5);
+  });
+  it('never ends up inside a wall while chasing around the ship', () => {
+    const c = fresh('SSS');
+    const solids = shipSolids(), r = COMBAT.angler.radius;
+    const route: [number, number, number][] = [facing(3), [den[0] - 6, den[1], 0], [den[0] + 8, den[1], -6], [30, SHIP.laneY[1], 0], facing(2)];
+    for (const stop of route) {
+      for (let i = 0; i < 80; i++) {
+        stepCombat(c, 0.1, stop);
+        for (const m of c.monsters) {
+          const inside = solids.some(s => [0, 1, 2].every(axis => Math.abs(m.pos[axis] - s.pos[axis]) < s.size[axis] / 2 + r - 1e-6));
+          expect(inside, `${m.id} at ${m.pos}`).toBe(false);
+        }
+      }
+    }
+  });
+  it('is slower than a sprinting diver and faster than a walking one', () => {
+    expect(COMBAT.angler.speed).toBeGreaterThan(2);
+    expect(COMBAT.angler.speed).toBeLessThan(3.5);
+  });
+});
+
+describe('crowbar', () => {
+  it('hits a monster in front within reach, respects its cooldown, and kills after enough hits', () => {
+    const c = fresh();
+    const pos = facing(2);
+    expect(useTool(c, pos, 0, 0)).toBe('swing');
+    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp - COMBAT.crowbar.damage);
+    expect(useTool(c, pos, 0, 0)).toBe(null);
+    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp - COMBAT.crowbar.damage);
+    for (let n = 0; n < 5 && c.monsters[0].state !== 'dead'; n++) {
+      c.cooldown = 0;
+      useTool(c, pos, 0, 0);
+    }
+    expect(c.monsters[0].state).toBe('dead');
+    expect(c.monsters[0].hp).toBe(0);
+    // 死掉的怪不再咬人。
+    for (let i = 0; i < 50; i++) expect(stepCombat(c, 0.1, pos)).toBe(0);
+  });
+  it('misses when facing away or out of reach', () => {
+    const c = fresh();
+    useTool(c, facing(2), Math.PI, 0);
+    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp);
+    c.cooldown = 0;
+    useTool(c, facing(COMBAT.crowbar.range + 3), 0, 0);
+    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp);
+  });
+  it('a hit monster wakes up and comes for the diver', () => {
+    const c = fresh();
+    useTool(c, facing(2), 0, 0);
+    expect(c.monsters[0].state).toBe('chase');
+  });
+});
+
+describe('harpoon gun', () => {
+  it('fires one loaded spear, needs R to reload, and runs out when no spears are left', () => {
+    const c = fresh('C');
+    selectTool(c, 'harpoon');
+    const pos: [number, number, number] = [0, -10, 30];
+    expect(reload(c)).toBe(false);
+    expect(useTool(c, pos, 0, 0)).toBe('fire');
+    expect(c.spears).toBe(COMBAT.harpoon.spears - 1);
+    c.cooldown = 0;
+    expect(useTool(c, pos, 0, 0)).toBe(null);
+    expect(reload(c)).toBe(true);
+    expect(reload(c)).toBe(false);
+    stepCombat(c, COMBAT.harpoon.reload + 0.01, [0, -10, 60]);
+    expect(c.loaded).toBe(true);
+    for (let n = 0; n < 20; n++) {
+      c.cooldown = 0;
+      if (useTool(c, pos, 0, 0) === 'fire') { reload(c); stepCombat(c, COMBAT.harpoon.reload + 0.01, [0, -10, 60]); }
+    }
+    expect(c.spears).toBe(0);
+    expect(c.loaded).toBe(false);
+    expect(reload(c)).toBe(false);
+  });
+  it('a spear damages the monster it hits and can be picked up again where it stopped', () => {
+    const c = fresh();
+    selectTool(c, 'harpoon');
+    // 站位必须留在舱室内（走廊隔墙在 z = ±SHIP.aisle），否则叉子一出膛就撞墙。
+    const pos = facing(3.5);
+    expect(segmentBlocked(pos, den, shipSolids())).toBe(false);
+    expect(useTool(c, pos, 0, 0)).toBe('fire');
+    for (let i = 0; i < 30; i++) stepCombat(c, 0.02, pos);
+    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp - COMBAT.harpoon.damage);
+    expect(c.shots).toHaveLength(1);
+    expect(c.shots[0].flying).toBe(false);
+    const before = c.spears;
+    stepCombat(c, 0.02, c.shots[0].pos);
+    expect(c.spears).toBe(before + 1);
+    expect(c.shots).toHaveLength(0);
+  });
+  it('a spear stops at a wall instead of passing through it', () => {
+    const c = fresh('C');
+    selectTool(c, 'harpoon');
+    // 从 3 号货舱朝正上方射：停在这一层的天花板下面。
+    useTool(c, den, 0, Math.PI / 2);
+    for (let i = 0; i < 100; i++) stepCombat(c, 0.02, [den[0], den[1], den[2] + 8]);
+    expect(c.shots[0].flying).toBe(false);
+    expect(c.shots[0].pos[1]).toBeLessThan(SHIP.middle - SHIP.slab);
+    expect(c.shots[0].pos[1]).toBeGreaterThan(den[1]);
+  });
+  it('a spear that hits nothing stops at its maximum range', () => {
+    const c = fresh('C');
+    selectTool(c, 'harpoon');
+    const pos: [number, number, number] = [0, -10, 40];
+    useTool(c, pos, 0, 0);
+    for (let i = 0; i < 200; i++) stepCombat(c, 0.02, [0, -10, 80]);
+    expect(c.shots[0].flying).toBe(false);
+    expect(distance(c.shots[0].pos, pos)).toBeCloseTo(COMBAT.harpoon.range, 0);
+  });
+});
+
+describe('repair kit', () => {
+  it('is offered only when one is carried and is spent by the caller', () => {
+    const none = fresh('A', 0);
+    selectTool(none, 'repair');
+    expect(useTool(none, facing(2), 0, 0)).toBe(null);
+    const c = fresh('A', 99);
+    expect(c.kits).toBe(COMBAT.repairKit.carryMax);
+    selectTool(c, 'repair');
+    expect(useTool(c, facing(2), 0, 0)).toBe('repair');
+    expect(c.kits).toBe(COMBAT.repairKit.carryMax);
+    spendKit(c);
+    expect(c.kits).toBe(COMBAT.repairKit.carryMax - 1);
+  });
+});

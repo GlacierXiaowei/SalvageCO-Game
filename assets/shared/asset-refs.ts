@@ -19,6 +19,16 @@ export const PACKAGE_IDS = Object.freeze({
   fantasyMeshes: definePackageId('019fb7ce-3500-7000-8000-000000000000'),
   ui: definePackageId('019fb7ce-3600-7000-8000-000000000000'),
   character: definePackageId('019fb7ce-3700-7000-8000-000000000000'),
+  voxels: definePackageId('019fb7ce-3e00-7000-8000-000000000000'),
+  decals: definePackageId('019fb7ce-3f00-7000-8000-000000000000'),
+  'wreck-low-bow': definePackageId('019fb7ce-4000-7000-8000-000000000000'),
+  'wreck-mid-bow': definePackageId('019fb7ce-4001-7000-8000-000000000000'),
+  'wreck-top-bow': definePackageId('019fb7ce-4002-7000-8000-000000000000'),
+  'wreck-low-stern': definePackageId('019fb7ce-4003-7000-8000-000000000000'),
+  'wreck-mid-stern': definePackageId('019fb7ce-4004-7000-8000-000000000000'),
+  'wreck-top-stern': definePackageId('019fb7ce-4005-7000-8000-000000000000'),
+  models: definePackageId('019fb7ce-4100-7000-8000-000000000000'),
+  hub: definePackageId('019fb7ce-4200-7000-8000-000000000000'),
 });
 
 /** Material identities are derived from the owning Pack namespace and source key. */

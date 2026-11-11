@@ -1,0 +1,217 @@
+// Session-confirmed rules. Values marked provisional are implementation defaults for playtesting.
+export const RULES = {
+  slots: 8, capacityKg: 15, penaltyPerKg: 0.025, minimumSpeedFactor: 0.4,
+  oxygenSeconds: 600, warningSeconds: 180,
+  walkSpeed: 2, sprintSpeed: 3.5,
+  tapGrace: 0.5,
+} as const;
+
+// 实现暂定，待试玩。
+export const TUNING = {
+  lookSensitivity: 0.0025, pitchLimit: 1.48,
+  interactDistance: 3, interactRadius: 0.7, playerRadius: 0.35,
+  surfaceY: 0, spawn: [0, 0.7, 4] as const, ladder: [0, -0.4, 2] as const,
+  opening: { deceleration: 0.3, dwell: 0.2, rollbackRamp: 0.7, rollbackRate: 0.22 },
+  lidSeconds: 0.45, hudInterval: 0.08,
+  fogNear: 8, fogFar: 28, seed: 20261110,
+  initialPitch: -0.15, cameraFar: 250, cameraFov: 70,
+  /** 替换提示停留秒数；手动丢弃时物品落在潜水员下方的偏移。 */
+  noticeSeconds: 4, dropBelow: 0.4, dropSpread: 0.35,
+} as const;
+
+// GDD §5.1 体力：规则【已确认】，数值在 GDD 中为【待定】。以下为实现暂定（2026-11-10 授权自行补全），待试玩。
+// 满体力可连续加速 8 秒；停手 1 秒后开始回复，10 秒回满；耗尽后回到 resumeAt 才能再次加速。
+export const STAMINA = { max: 100, drainPerSecond: 12.5, recoverPerSecond: 10, recoverDelay: 1, resumeAt: 20 } as const;
+
+// GDD §12.3 装备耐久：规则【已确认】，上限在 GDD 中为【待定】。实现暂定。
+export const DURABILITY = { max: 100 } as const;
+
+// GDD §十二 危险：武器与怪物清单【已确认】，伤害、射程、叉子数、修复器回复量与价格、怪物数量和位置在 GDD 中为【待定】。
+// 以下为实现暂定（2026-11-10 授权自行补全），待试玩。
+export type Tool = 'crowbar' | 'harpoon' | 'repair';
+export const COMBAT = {
+  /** 道具栏顺序即数字键 1、2、3（切换键位在 GDD §十一 为【待定】）。 */
+  tools: ['crowbar', 'harpoon', 'repair'] as readonly Tool[],
+  /** cone 为准星方向与目标方向夹角的余弦下限。 */
+  crowbar: { damage: 34, range: 2.4, cone: 0.55, cooldown: 0.7 },
+  /** 叉子数量有限；射出去的叉子停在命中处，游近即可捡回。 */
+  harpoon: { damage: 60, speed: 30, range: 28, spears: 6, reload: 1.4, hitRadius: 0.9, collectRadius: 1.6 },
+  repairKit: { restore: 50, price: 4000, carryMax: 3 },
+  /** 鮟鱇比正常游速快、比加速慢：空手能甩掉，超重就危险。怪物不掉东西（§12.4【已确认】）。 */
+  // 11-11 缩船后跟着改的（实现暂定）：舱室从 25 × 11 米缩到 12 × 5 米，原来的察觉距离 9 米比舱室还大，一露头就被发现。
+  // 现在 4.5 米：从舱门进来看得见诱饵灯，再往里走才惊动它；放弃和拴绳距离按同样比例缩短。其余数值留到第 2 步调。
+  angler: { hp: 100, speed: 2.6, damage: 18, reach: 1.7, biteInterval: 1.4, aggro: 4.5, giveUp: 12, leash: 14, radius: 0.7 },
+  /** 合同等级越高怪越多（§4.8【已确认】）。 */
+  monsters: { C: 0, B: 1, A: 1, S: 2, SS: 3, SSS: 4 },
+} as const;
+
+// 作业平台大厅（2026-11-10 项目负责人新增方向，尚未并入 GDD）。数值实现暂定，待试玩。
+export const HUB = { walkSpeed: 3.4, gravity: 18, eye: 1.25, interactDistance: 3, interactRadius: 1.1 } as const;
+// 大厅与海里的大气：切换画面时由相机插件写进 Fog / DirectionalLight / Skylight。实现暂定。
+export const ATMOSPHERE = {
+  // 水面附近（11-11 重调）：原来主光 1.4、天空光 1.2、雾色偏灰，画面平均亮度 179 / 255、发灰。现在压低光量，雾色改成更深更饱和的蓝绿。
+  dive: { fogNear: 6, fogFar: 30, fogColor: [0.035, 0.16, 0.22], sun: 0.9, sky: 0.5 },
+  // 大厅是室内：雾退到看不见的距离，主光压低，靠三盏点光把公告板、装备架和月池提出来。
+  // 雾色就是窗外的天色：黄昏的深蓝。海面在远处渐渐融进天色，就是海平线。
+  hub: { fogNear: 30, fogFar: 150, fogColor: [0.07, 0.13, 0.22], sun: 0.3, sky: 0.5 },
+} as const;
+// GDD §12.1 黑暗与照明：「水下基本看不见，深处要靠照明」【已确认】，照明不做电池【已确认】。
+// 变暗的深度范围、暗到什么程度、头灯的光锥与射程在 GDD 中为【待定】，以下为实现暂定，待试玩。
+export const DARKNESS = {
+  /** 这个深度以上保持水面亮度，到 darkAt 降到最暗；甲板在 -25。 */
+  brightAt: -4, darkAt: -24,
+  /** 最暗处主光与天空光剩下的比例，以及雾和背景的颜色。留一点底光，贴脸能看出轮廓。 */
+  sunFloor: 0.04, skyFloor: 0.22, deepColor: [0.008, 0.028, 0.04],
+  /** 最暗处雾收得更近：远处直接沉进黑里。 */
+  deepFogNear: 3, deepFogFar: 22,
+} as const;
+/**
+ * 头灯（探照灯，初始装备）：窄光锥、照得近。锥角为半角（度），强度单位坎德拉。
+ * 引擎的 SpotLight 只有平方反比衰减，灯贴着眼睛时 1.5 米处的东西会被照成一片死白。
+ * setback 把光源沿视线往眼睛后方退一段，近处和远处的亮度差就小得多；range 从光源算起。
+ * 退后 7 米时，1 米处与 7 米处的照度比约为 3（退后 2 米时是 16，贴脸的东西全白）。
+ * 光源退后以后光锥要相应收窄，否则看起来不是「窄光锥」：12° 半角在 10 米外约占视野的 20° 半角。
+ * 头灯不投影，所以不会被身后的墙挡住。
+ */
+export const HEADLAMP = { intensity: 220, setback: 7, range: 28, innerConeDeg: 6, outerConeDeg: 12, color: [0.92, 0.97, 1] } as const;
+/**
+ * 画面效果（美术铁律 11）：只用基础光照，不投影、不加光晕；保留屏幕空间环境光遮蔽，给接缝、凹槽、物体相接的地方一点立体感。
+ * 引擎默认只压暗环境光，深水里环境光很弱、几乎看不出来；directLightingStrength 让它也压暗一部分头灯光。
+ * 大厅、潜水、样张预览都开。数值为实现暂定。
+ */
+export const RENDER = { ao: { radius: 0.35, intensity: 1, resolutionScale: 0.5, directLightingStrength: 0.5 } } as const;
+/**
+ * 水下低能见度剔除（性能硬约束 13）：潜水时相机的远裁剪面收到「雾的尽头 + farMargin」，再远的东西已经完全沉进雾色里，
+ * 引擎的视锥剔除直接把它们（沉船的分块、远处的容器）丢掉。大厅里用 TUNING.cameraFar。
+ */
+export const CULLING = { farMargin: 4 } as const;
+/** 相机输出：ACES 色调映射压住高光（引擎 skill 对游戏的建议值）。实现暂定。 */
+export const CAMERA_OUTPUT = { exposure: 1.1 } as const;
+// 新手引导（2026-11-10 新增方向）：每一步由玩家真的做了那件事来推进，阈值实现暂定。
+export const TUTORIAL = { turnRadians: 1.2, walkMeters: 3, swimDepth: 6 } as const;
+// 装备升级：负重上限可升级【已确认】（GDD §7.1）；潜水服耐久升级与全部档位、价格为实现暂定。
+export const UPGRADES = {
+  capacity: { levels: [15, 20, 25, 30], prices: [60000, 180000, 500000] },
+  suit: { levels: [100, 130, 160, 200], prices: [50000, 150000, 400000] },
+} as const;
+export type UpgradeId = keyof typeof UPGRADES;
+
+// GDD §4.7–§4.9 经济。启动资金、维护账单金额【暂定】；船贷总额在 GDD 中为【提案】，
+// 等级解锁门槛与评委版起步等级为【待定】。以下取值是实现暂定（2026-11-10 授权自行补全），待试玩校准。
+// 评委版只换这份配置，不分叉代码（§4.8 技术约束）。
+export const ECONOMY = {
+  startMoney: 100000, loan: 5000000,
+  /** 轻微磨损按掉了多少耐久收 0–wearMax；破损再加 breach；单次封顶 cap。 */
+  maintenance: { wearMax: 3000, breach: 6000, cap: 9000 },
+  /** 按累计出售额解锁合同等级，只涨不跌，不与还贷挂钩。 */
+  unlockAt: { C: 0, B: 0, A: 0, S: 300000, SS: 1000000, SSS: 3000000 },
+  /** 基地还款按钮的固定档位。 */
+  repaySteps: [10000, 100000, 1000000],
+} as const;
+
+export type Quality = 'white' | 'blue' | 'purple' | 'gold' | 'red';
+export type ItemId = 'valve' | 'watch' | 'copperCoil' | 'silver' | 'silverIngot' | 'vase' | 'candlestick' | 'compass'
+  | 'goldBar' | 'coins' | 'necklace' | 'bell' | 'ruby' | 'crown';
+/** antique: 该物品存在 [古董] 版（GDD §6.2，仅紫色及以上）。 */
+export interface Item { id: ItemId; quality: Quality; price: number; kg: number; antique?: true }
+// GDD §6.3 第一版物品表：价格与重量【暂定】，第 4 阶段校准。镶宝石金冠为【提案】占位（红色古董来源）。
+export const ITEMS: Record<ItemId, Item> = {
+  valve: { id: 'valve', quality: 'white', price: 2500, kg: 3 },
+  watch: { id: 'watch', quality: 'white', price: 1500, kg: 0.2 },
+  copperCoil: { id: 'copperCoil', quality: 'blue', price: 9000, kg: 6 },
+  silver: { id: 'silver', quality: 'blue', price: 5000, kg: 1 },
+  silverIngot: { id: 'silverIngot', quality: 'purple', price: 45000, kg: 5 },
+  vase: { id: 'vase', quality: 'purple', price: 35000, kg: 2, antique: true },
+  candlestick: { id: 'candlestick', quality: 'purple', price: 30000, kg: 2.5, antique: true },
+  compass: { id: 'compass', quality: 'purple', price: 25000, kg: 0.8, antique: true },
+  goldBar: { id: 'goldBar', quality: 'gold', price: 350000, kg: 12 },
+  coins: { id: 'coins', quality: 'gold', price: 150000, kg: 1.5, antique: true },
+  necklace: { id: 'necklace', quality: 'gold', price: 80000, kg: 0.3, antique: true },
+  bell: { id: 'bell', quality: 'gold', price: 20000, kg: 10 },
+  ruby: { id: 'ruby', quality: 'red', price: 600000, kg: 0.1 },
+  crown: { id: 'crown', quality: 'red', price: 800000, kg: 1, antique: true },
+};
+// GDD §6.2 古董与鉴定【暂定】：表面估价 = 普通价 × faceMultiplier；真实价值 = 表面估价 × 鉴定倍率。
+export const ANTIQUE = {
+  faceMultiplier: 1.5,
+  /** 普通容器里古董版的权重是普通版的 1/4（§6.4 掉落规则）。 */
+  weight: 0.25,
+  appraisal: [
+    { probability: 0.3, range: [0.5, 1] }, { probability: 0.2, range: [1, 1.5] },
+    { probability: 0.4, range: [1.25, 2] }, { probability: 0.1, range: [2, 4] },
+  ],
+} as const;
+export const PRICE_BANDS: Record<Quality, readonly [number, number]> = {
+  white: [1000, 3000], blue: [5000, 10000], purple: [20000, 50000],
+  gold: [20000, 400000], red: [500000, Infinity],
+};
+export const QUALITY_COLORS: Record<Quality, string> = {
+  white: '#ebedf0', blue: '#71b4ff', purple: '#c199e8', gold: '#e7c66c', red: '#f28086',
+};
+export type ContainerKind = 'small' | 'locker' | 'bronze' | 'gold' | 'platinum' | 'safe' | 'ruby';
+export interface Chance<T> { value: T; probability: number }
+export interface ContainerRule {
+  seconds: number;
+  quality: Chance<Quality>[];
+  count: Chance<number>[];
+  /** 古董版规则（GDD §6.4）：省略为普通容器（古董权重 1/4）；'none' 只出普通版；'only' 只出古董版。 */
+  antique?: 'mixed' | 'none' | 'only';
+}
+const single = (): Chance<number>[] => [{ value: 1, probability: 1 }];
+// 开启时长、品质概率沿用 GDD 暂定基线；数量按 11/10 会话确认。
+export const CONTAINERS: Record<ContainerKind, ContainerRule> = {
+  small: { seconds: 0, quality: [
+    { value: 'white', probability: 0.6 }, { value: 'blue', probability: 0.32 },
+    { value: 'purple', probability: 0.06 }, { value: 'gold', probability: 0.02 },
+  ], count: single() },
+  locker: { seconds: 1.5, quality: [
+    { value: 'white', probability: 0.5 }, { value: 'blue', probability: 0.45 }, { value: 'purple', probability: 0.05 },
+  ], count: single() },
+  bronze: { seconds: 2, quality: [
+    { value: 'blue', probability: 0.4 }, { value: 'purple', probability: 0.6 },
+  ], count: single() },
+  gold: { seconds: 2, quality: [
+    { value: 'purple', probability: 0.7 }, { value: 'gold', probability: 0.3 },
+  ], count: single() },
+  platinum: { seconds: 3.5, quality: [{ value: 'gold', probability: 1 }], count: single() },
+  safe: { seconds: 5, quality: [
+    { value: 'gold', probability: 0.85 }, { value: 'red', probability: 0.15 },
+  ], count: single(), antique: 'none' },
+  ruby: { seconds: 5, quality: [
+    { value: 'gold', probability: 0.5 }, { value: 'red', probability: 0.5 },
+  ], count: [{ value: 1, probability: 0.7 }, { value: 2, probability: 0.3 }], antique: 'only' },
+};
+// 普通 A 级分布与测试补充严格分开；位置和初值均为实现暂定，待试玩。
+export type ContractId = 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS';
+type Range = readonly [number, number];
+export interface ContractRule {
+  id: ContractId; fee: number;
+  /** 小货匣与柜子合计。 */
+  ordinary: Range; bronze: Range; gold: Range; platinum: Range; safe: Range; ruby: Range;
+  /** 「按概率刷」：命中后才按对应范围刷，否则为 0。 */
+  chance?: Partial<Record<'safe' | 'ruby', number>>;
+  /** 限制小货匣与柜子可出的品质；其余品质的概率按比例归一到允许的品质上。 */
+  ordinaryQualities?: readonly Quality[];
+}
+const none: Range = [0, 0];
+// GDD §4.8 合同等级表：入场费与 C/B/A 数量【暂定】。
+// S 的保险箱概率、SS/SSS 的红宝石宝箱概率、SSS 的「略增」在 GDD 中为【待定】，
+// 这里的取值是实现暂定（2026-11-10 项目负责人授权自行补全），待试玩校准。
+export const CONTRACTS: Record<ContractId, ContractRule> = {
+  C: { id: 'C', fee: 0, ordinary: [3, 5], bronze: [0, 1], gold: none, platinum: none, safe: none, ruby: none,
+    ordinaryQualities: ['white', 'blue'] },
+  B: { id: 'B', fee: 5000, ordinary: [6, 10], bronze: [1, 3], gold: none, platinum: none, safe: none, ruby: none },
+  A: { id: 'A', fee: 20000, ordinary: [6, 10], bronze: [3, 5], gold: [0, 1], platinum: none, safe: none, ruby: none },
+  S: { id: 'S', fee: 100000, ordinary: [6, 10], bronze: [3, 5], gold: [1, 2], platinum: [0, 1], safe: [1, 1], ruby: none,
+    chance: { safe: 0.5 } },
+  SS: { id: 'SS', fee: 150000, ordinary: [6, 10], bronze: [3, 5], gold: [2, 2], platinum: [1, 1], safe: [1, 1], ruby: [1, 1],
+    chance: { ruby: 0.25 } },
+  SSS: { id: 'SSS', fee: 500000, ordinary: [8, 12], bronze: [4, 6], gold: [3, 3], platinum: [2, 2], safe: [1, 2], ruby: [1, 1],
+    chance: { ruby: 0.4 } },
+};
+export const CONTRACT_ORDER: readonly ContractId[] = ['C', 'B', 'A', 'S', 'SS', 'SSS'];
+export const CONTRACT_A = CONTRACTS.A;
+export const TEST_SUPPLEMENT: ContainerKind[] = ['small', 'locker', 'bronze', 'gold', 'platinum', 'safe', 'ruby'];
+export const CONTAINER_LIMITS = { gold: 4, platinum: 2 } as const;
+// testSupplement 只供规则测试与手感对照使用；正式流程关闭，否则每张合同都会多出保险箱和红宝石宝箱。
+export const MODE = { id: 'full', rules: CONTAINERS, testSupplement: false } as const;

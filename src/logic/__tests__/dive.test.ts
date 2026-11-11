@@ -1,0 +1,285 @@
+import { expect, it } from 'vitest';
+import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
+import { CHEST_BERTHS, MONSTER_DENS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS } from '../../data/ship.ts';
+import { canSprint, createDive, damage, dropItem, repair, sceneValue, stepDive, targetAt } from '../dive.ts';
+import { addItem, bagValue } from '../inventory.ts';
+import { plain } from '../loot.ts';
+
+const ids = (berths: { id: string }[]) => berths.map(b => b.id);
+const count = (d: ReturnType<typeof createDive>, kind: string) => d.containers.filter(c => c.kind === kind && !c.test).length;
+
+it('normal A layouts and the separately switchable supplement respect the container caps', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const normal = createDive(seed, false), test = createDive(seed, true);
+    expect(count(normal, 'bronze')).toBeGreaterThanOrEqual(3);
+    expect(count(normal, 'bronze')).toBeLessThanOrEqual(5);
+    expect(count(normal, 'gold')).toBeLessThanOrEqual(1);
+    expect(normal.containers.some(c => ['platinum', 'safe', 'ruby'].includes(c.kind))).toBe(false);
+    expect(test.containers.filter(c => !c.test)).toEqual(normal.containers);
+    expect(test.containers.filter(c => c.test).map(c => c.kind)).toEqual(TEST_SUPPLEMENT);
+    for (const [kind, limit] of Object.entries(CONTAINER_LIMITS)) expect(test.containers.filter(c => c.kind === kind).length).toBeLessThanOrEqual(limit);
+  }
+});
+it('every contract tier spawns within its table, on the berths each container is allowed to use', () => {
+  for (const id of CONTRACT_ORDER) {
+    const rule = CONTRACTS[id];
+    for (let seed = 0; seed < 60; seed++) {
+      const d = createDive(seed, { contract: id, supplement: false });
+      expect(d.contract).toBe(id);
+      const ordinary = count(d, 'small') + count(d, 'locker');
+      expect(ordinary, `${id} ordinary`).toBeGreaterThanOrEqual(rule.ordinary[0]);
+      expect(ordinary, `${id} ordinary`).toBeLessThanOrEqual(rule.ordinary[1]);
+      for (const kind of ['bronze', 'gold', 'platinum'] as const) {
+        expect(count(d, kind), `${id} ${kind}`).toBeGreaterThanOrEqual(rule[kind][0]);
+        expect(count(d, kind), `${id} ${kind}`).toBeLessThanOrEqual(rule[kind][1]);
+      }
+      for (const kind of ['safe', 'ruby'] as const) {
+        // 「按概率刷」的档可以是 0。
+        const low = rule.chance?.[kind] !== undefined ? 0 : rule[kind][0];
+        expect(count(d, kind), `${id} ${kind}`).toBeGreaterThanOrEqual(low);
+        expect(count(d, kind), `${id} ${kind}`).toBeLessThanOrEqual(rule[kind][1]);
+      }
+      expect(count(d, 'gold')).toBeLessThanOrEqual(CONTAINER_LIMITS.gold);
+      expect(count(d, 'platinum')).toBeLessThanOrEqual(CONTAINER_LIMITS.platinum);
+      for (const c of d.containers) {
+        if (c.kind === 'gold') expect(ids(CHEST_BERTHS.filter(b => b.gold))).toContain(c.id);
+        if (c.kind === 'bronze') expect(ids(CHEST_BERTHS)).toContain(c.id);
+        if (c.kind === 'platinum') expect(ids(PLATINUM_BERTHS)).toContain(c.id);
+        if (c.kind === 'safe') expect(ids(SAFE_BERTHS)).toContain(c.id);
+        if (c.kind === 'ruby') expect(ids(RUBY_BERTHS)).toContain(c.id);
+      }
+      expect(new Set(d.containers.map(c => c.id)).size).toBe(d.containers.length);
+    }
+  }
+});
+it('probability-gated safes and ruby chests appear on some dives and not others', () => {
+  const seen = (id: 'S' | 'SS', kind: string) => {
+    let n = 0;
+    for (let seed = 0; seed < 200; seed++) if (count(createDive(seed, { contract: id, supplement: false }), kind)) n++;
+    return n;
+  };
+  expect(seen('S', 'safe')).toBeGreaterThan(60);
+  expect(seen('S', 'safe')).toBeLessThan(140);
+  expect(seen('SS', 'ruby')).toBeGreaterThan(20);
+  expect(seen('SS', 'ruby')).toBeLessThan(90);
+  expect(seen('SS', 'safe')).toBe(200);
+});
+it('the free contract keeps small containers to white and blue', () => {
+  for (let seed = 0; seed < 80; seed++) {
+    for (const c of createDive(seed, { contract: 'C', supplement: false }).containers) {
+      if (c.kind !== 'small' && c.kind !== 'locker') continue;
+      for (const loot of c.contents) expect(['white', 'blue']).toContain(ITEMS[loot.id].quality);
+    }
+  }
+});
+it('opening spawns physical loot once and requires another F press to put it in the bag', () => {
+  const d = createDive(1, true), c = d.containers.find(c => c.id === 'test-small')!;
+  const target = { type: 'container', id: c.id } as const;
+  stepDive(d, 0.1, [0, -24, 0], target, true, true);
+  expect(c.opening.done).toBe(true);
+  expect(d.bag.items).toHaveLength(0);
+  const n = d.ground.length, item = d.ground.at(-1)!;
+  stepDive(d, 0.1, [0, -24, 0], target, true, false);
+  expect(d.ground).toHaveLength(n);
+  stepDive(d, 0.1, [0, -24, 0], { type: 'item', id: item.uid }, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual([item.id]);
+  expect(item.taken).toBe(true);
+});
+it('a single locker press runs its 1.5 second door animation', () => {
+  const d = createDive(1, true), c = d.containers.find(c => c.id === 'test-locker')!;
+  stepDive(d, 0.01, [0, -30, 0], { type: 'container', id: c.id }, false, true);
+  for (let i = 0; i < 160; i++) stepDive(d, 0.01, [0, -30, 0], null, false, false);
+  expect(c.opening.done).toBe(true);
+  expect(c.lid).toBe(1);
+});
+it('a full bag leaves an item that is not worth more than the cheapest one in the world', () => {
+  const d = createDive(1);
+  for (let i = 0; i < RULES.slots; i++) addItem(d.bag, plain('valve'));
+  stepDive(d, 0.1, [0, -24, 0], { type: 'item', id: d.ground[0].uid }, false, true);
+  expect(d.full).toBe(true);
+  expect(d.ground[0].taken).toBe(false);
+  expect(d.notice).toBe(null);
+});
+it('a full bag swaps out its cheapest item for a pricier one and leaves the old one on the spot', () => {
+  const d = createDive(1);
+  for (let i = 0; i < RULES.slots - 1; i++) addItem(d.bag, plain('silver'));
+  addItem(d.bag, plain('watch'));
+  d.ground = [{ ...plain('compass'), uid: 'better', pos: [1, -24, 0], taken: false }];
+  stepDive(d, 0.1, [0, -24, 0], { type: 'item', id: 'better' }, false, true);
+  expect(d.bag.items).toHaveLength(RULES.slots);
+  expect(d.bag.items.map(i => i.id)).toContain('compass');
+  expect(d.bag.items.map(i => i.id)).not.toContain('watch');
+  const left = d.ground.filter(i => !i.taken);
+  expect(left.map(i => i.id)).toEqual(['watch']);
+  expect(left[0].pos).toEqual([1, -24, 0]);
+  expect(d.notice).toEqual({ dropped: { id: 'watch', antique: false }, taken: { id: 'compass', antique: false } });
+  expect(d.full).toBe(false);
+  // 提示只停留一小段时间。
+  stepDive(d, TUNING.noticeSeconds + 0.1, [0, -24, 0], null, false, false);
+  expect(d.notice).toBe(null);
+});
+it('G takes everything in reach, most valuable first, through the same swap rule as F', () => {
+  const d = createDive(1);
+  d.ground = [
+    { ...plain('valve'), uid: 'a', pos: [1, -24, 0], taken: false },
+    { ...plain('coins'), uid: 'b', pos: [0, -24, 1], taken: false },
+    { ...plain('ruby'), uid: 'far', pos: [40, -24, 0], taken: false },
+  ];
+  stepDive(d, 0.1, [0, -24, 0], null, false, false, { takeAll: true });
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins', 'valve']);
+  expect(d.ground.find(i => i.uid === 'far')!.taken).toBe(false);
+  // 满包时 G 也只换进更值钱的。
+  const full = createDive(1);
+  for (let i = 0; i < RULES.slots; i++) addItem(full.bag, plain('silver'));
+  full.ground = [
+    { ...plain('valve'), uid: 'cheap', pos: [1, -24, 0], taken: false },
+    { ...plain('goldBar'), uid: 'rich', pos: [0, -24, 1], taken: false },
+  ];
+  stepDive(full, 0.1, [0, -24, 0], null, false, false, { takeAll: true });
+  expect(full.bag.items).toHaveLength(RULES.slots);
+  expect(full.bag.items.filter(i => i.id === 'goldBar')).toHaveLength(1);
+  expect(full.ground.find(i => i.uid === 'cheap')!.taken).toBe(false);
+  expect(full.ground.filter(i => !i.taken && i.id === 'silver')).toHaveLength(1);
+});
+it('G does not reach loot through a deck', () => {
+  const d = createDive(1);
+  d.ground = [{ ...plain('ruby'), uid: 'below', pos: [20, -26, 0], taken: false }];
+  stepDive(d, 0.1, [20, -24, 0], null, false, false, { takeAll: true });
+  expect(d.bag.items).toHaveLength(0);
+});
+it('dropping leaves the item in the world where it can be picked up again', () => {
+  const d = createDive(1);
+  d.ground = [];
+  addItem(d.bag, plain('valve')); addItem(d.bag, plain('coins'));
+  const dropped = dropItem(d, 0, [5, -30, 0])!;
+  expect(dropped.id).toBe('valve');
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins']);
+  expect(Math.hypot(dropped.pos[0] - 5, dropped.pos[2])).toBeLessThan(1);
+  expect(dropItem(d, 7, [5, -30, 0])).toBe(null);
+  stepDive(d, 0.1, [5, -30, 0], { type: 'item', id: dropped.uid }, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins', 'valve']);
+});
+it('oxygen starts in water, continues without input, and rescue clears the bag', () => {
+  const d = createDive(1);
+  addItem(d.bag, plain('ruby'));
+  stepDive(d, 10, TUNING.spawn, null, false, false);
+  expect(d.oxygen).toBe(600);
+  stepDive(d, 420, [0, -1, 4], null, false, false);
+  expect(d.oxygen).toBe(180);
+  stepDive(d, 180, [0, -1, 4], null, false, false);
+  expect(d.phase).toBe('failure');
+  expect(d.failure).toBe('oxygen');
+  expect(d.bag.items).toHaveLength(0);
+  expect(bagValue(d.bag)).toBe(0);
+});
+it('equipment breach is the same single failure: rescue, bag lost, oxygen untouched', () => {
+  const d = createDive(1);
+  addItem(d.bag, plain('coins'));
+  stepDive(d, 1, [0, -5, 4], null, false, false);
+  const oxygen = d.oxygen;
+  damage(d, 30);
+  expect(d.durability).toBe(70);
+  expect(d.oxygen).toBe(oxygen);
+  expect(repair(d, 50)).toBe(30);
+  expect(d.durability).toBe(d.maxDurability);
+  damage(d, 500);
+  stepDive(d, 0.1, [0, -5, 4], null, false, false);
+  expect(d.phase).toBe('failure');
+  expect(d.failure).toBe('breach');
+  expect(d.bag.items).toHaveLength(0);
+});
+it('only sprinting drains stamina; it recovers after a pause and locks out when empty', () => {
+  const d = createDive(1);
+  // 超重不耗体力。
+  for (let i = 0; i < RULES.slots; i++) addItem(d.bag, plain('goldBar'));
+  for (let i = 0; i < 100; i++) stepDive(d, 0.1, [0, -5, 4], null, false, false);
+  expect(d.stamina).toBe(STAMINA.max);
+  for (let i = 0; i < 20; i++) stepDive(d, 0.1, [0, -5, 4], null, false, false, { sprinting: true });
+  expect(d.stamina).toBeCloseTo(STAMINA.max - STAMINA.drainPerSecond * 2);
+  for (let i = 0; i < 200 && canSprint(d); i++) stepDive(d, 0.1, [0, -5, 4], null, false, false, { sprinting: true });
+  expect(d.stamina).toBe(0);
+  expect(canSprint(d)).toBe(false);
+  const oxygenBefore = d.oxygen;
+  stepDive(d, 0.1, [0, -5, 4], null, false, false, { sprinting: true });
+  expect(d.oxygen).toBeCloseTo(oxygenBefore - 0.1);
+  // 松手后先等一会儿再回复，回到门槛才能再加速。
+  for (let i = 0; i < 5; i++) stepDive(d, 0.1, [0, -5, 4], null, false, false);
+  expect(d.stamina).toBe(0);
+  for (let i = 0; i < 400 && !canSprint(d); i++) stepDive(d, 0.1, [0, -5, 4], null, false, false);
+  expect(d.stamina).toBeGreaterThanOrEqual(STAMINA.resumeAt);
+  expect(d.phase).toBe('playing');
+});
+it('can leave immediately, but cannot extract remotely; success preserves loot and stops the clock', () => {
+  const d = createDive(1);
+  addItem(d.bag, plain('silver'));
+  stepDive(d, 1, [50, -30, 0], { type: 'boat', id: 'boat' }, false, true);
+  expect(d.phase).toBe('playing');
+  stepDive(d, 1, TUNING.ladder, { type: 'boat', id: 'boat' }, false, true);
+  expect(d.phase).toBe('success');
+  expect(bagValue(d.bag)).toBe(5000);
+  const oxygen = d.oxygen;
+  stepDive(d, 600, TUNING.ladder, null, false, false);
+  expect(d.oxygen).toBe(oxygen);
+  const fresh = createDive(2);
+  stepDive(fresh, 0.1, TUNING.spawn, { type: 'boat', id: 'boat' }, false, true);
+  expect(fresh.phase).toBe('success');
+});
+it('selection cannot reach loot through a deck', () => {
+  const d = createDive(1);
+  d.ground = [{ ...plain('ruby'), uid: 'below', pos: [20, -26, 0], taken: false }];
+  expect(targetAt(d, [20, -24, 0], 0, -Math.PI / 2)).toBe(null);
+});
+it('scene value rises with the contract tier', () => {
+  const mean = (id: 'C' | 'A' | 'SSS') => {
+    let sum = 0;
+    for (let seed = 0; seed < 200; seed++) sum += sceneValue(createDive(seed, { contract: id, supplement: false }));
+    return sum / 200;
+  };
+  const c = mean('C'), a = mean('A'), sss = mean('SSS');
+  expect(a).toBeGreaterThan(c);
+  expect(sss).toBeGreaterThan(a);
+});
+it('an angler wears down equipment, not oxygen, and enough bites end in the same rescue', () => {
+  const d = createDive(1, { contract: 'A' });
+  addItem(d.bag, plain('coins'));
+  // 站在巢所在的舱室里（走廊隔墙在 z = ±SHIP.aisle，再远就被墙挡住视线）。
+  const den = MONSTER_DENS[0].pos, pos = [den[0], den[1], den[2] + 3] as const;
+  stepDive(d, 0.1, pos, null, false, false);
+  const oxygen = d.oxygen;
+  for (let i = 0; i < 60; i++) stepDive(d, 0.1, pos, null, false, false);
+  expect(d.durability).toBeLessThan(d.maxDurability);
+  expect(d.oxygen).toBeCloseTo(oxygen - 6);
+  for (let i = 0; i < 400 && d.phase === 'playing'; i++) stepDive(d, 0.1, pos, null, false, false);
+  expect(d.phase).toBe('failure');
+  expect(d.failure).toBe('breach');
+  expect(d.bag.items).toHaveLength(0);
+});
+it('the crowbar kills the angler before it breaches the suit, and a repair kit restores durability once', () => {
+  const d = createDive(1, { contract: 'A', kits: 1 });
+  const den = MONSTER_DENS[0].pos, pos = [den[0], den[1], den[2] + 2] as const;
+  for (let i = 0; i < 300 && d.combat.monsters[0].state !== 'dead'; i++) {
+    stepDive(d, 0.1, pos, null, false, false, { attack: true, yaw: 0, pitch: 0 });
+  }
+  expect(d.combat.monsters[0].state).toBe('dead');
+  expect(d.phase).toBe('playing');
+  expect(d.durability).toBeLessThan(d.maxDurability);
+  const hurt = d.durability;
+  stepDive(d, 1, pos, null, false, false, { tool: 'repair' });
+  stepDive(d, 0.1, pos, null, false, false, { attack: true });
+  expect(d.durability).toBe(Math.min(d.maxDurability, hurt + COMBAT.repairKit.restore));
+  expect(d.combat.kits).toBe(0);
+  // 没有修复器了，再按也没有效果。
+  const after = d.durability;
+  stepDive(d, 1, pos, null, false, false, { attack: true });
+  expect(d.durability).toBe(after);
+});
+it('a repair kit is not consumed at full durability', () => {
+  const d = createDive(1, { contract: 'C', kits: 2 });
+  stepDive(d, 0.1, [0, -5, 4], null, false, false, { tool: 'repair' });
+  stepDive(d, 0.1, [0, -5, 4], null, false, false, { attack: true });
+  expect(d.combat.kits).toBe(2);
+});
+it('adding monsters does not change the container layout for a seed', () => {
+  const a = createDive(7, { contract: 'A' }), sss = createDive(7, { contract: 'A', kits: 3 });
+  expect(sss.containers).toEqual(a.containers);
+});

@@ -1,0 +1,62 @@
+import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
+import type { Dive } from './dive.ts';
+import { canTake, isUnlocked, upgradePrice, upgradeValue } from './economy.ts';
+import { bagKg, bagValue } from './inventory.ts';
+import { faceValue, type Loot } from './loot.ts';
+import type { Session } from './session.ts';
+
+/** 界面可见的一件物品：只有表面估价，没有隐藏的鉴定倍率。 */
+export type PublicItem = { id: Loot['id']; antique: boolean; price: number; kg: number };
+const publicItem = (loot: Loot): PublicItem =>
+  ({ id: loot.id, antique: loot.antique, price: faceValue(loot), kg: ITEMS[loot.id].kg });
+
+/**
+ * 发给界面和只读投影的状态。这里是唯一的出口：
+ * 未开启容器的内容、古董的隐藏鉴定倍率都不能从这里漏出去（GDD §6.2、§6.4）。
+ */
+export function publicDive(dive: Dive) {
+  return {
+    seed: dive.seed, contract: dive.contract, oxygen: dive.oxygen, phase: dive.phase, failure: dive.failure,
+    enteredWater: dive.enteredWater, full: dive.full,
+    target: dive.target ? { ...dive.target } : null,
+    stamina: dive.stamina, staminaMax: STAMINA.max, exhausted: dive.exhausted,
+    durability: dive.durability, maxDurability: dive.maxDurability, capacityKg: dive.capacityKg,
+    notice: dive.notice ? { dropped: { ...dive.notice.dropped, price: faceValue(dive.notice.dropped) },
+      taken: { ...dive.notice.taken, price: faceValue(dive.notice.taken) } } : null,
+    // 道具栏状态。怪物的位置和诱饵不在这里：鮟鱇靠的就是玩家看不出它是怪（GDD §12.4）。
+    tool: dive.combat.tool, loaded: dive.combat.loaded, reloading: dive.combat.reload > 0, spears: dive.combat.spears,
+    kits: dive.combat.kits, hits: dive.combat.hits,
+    bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),
+    containers: dive.containers.map(c => ({ id: c.id, kind: c.kind, pos: [...c.pos], level: c.level, zone: c.zone,
+      test: c.test, opening: { ...c.opening }, lid: c.lid })),
+    ground: dive.ground.filter(i => !i.taken).map(i => ({ uid: i.uid, pos: [...i.pos], ...publicItem(i) })),
+  };
+}
+
+export function publicCompany(session: Session) {
+  const { company } = session;
+  return {
+    money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
+    repaySteps: [...ECONOMY.repaySteps],
+    upgrades: (Object.keys(UPGRADES) as UpgradeId[]).map(id => {
+      const price = upgradePrice(company, id), level = company.upgrades[id];
+      return { id, level, maxLevel: UPGRADES[id].levels.length - 1, value: upgradeValue(company, id),
+        next: UPGRADES[id].levels[level + 1] ?? null, price, affordable: price !== null && company.money >= price };
+    }),
+    kits: { count: company.kits, max: COMBAT.repairKit.carryMax, price: COMBAT.repairKit.price, restore: COMBAT.repairKit.restore,
+      affordable: company.kits < COMBAT.repairKit.carryMax && company.money >= COMBAT.repairKit.price },
+    contracts: CONTRACT_ORDER.map((id: ContractId) => ({ id, fee: CONTRACTS[id].fee, unlocked: isUnlocked(company, id),
+      affordable: canTake(company, id), unlockAt: ECONOMY.unlockAt[id] })),
+  };
+}
+
+export function publicSession(session: Session) {
+  const s = session.settlement;
+  return {
+    screen: session.screen, panel: session.panel, selected: session.contract, company: publicCompany(session),
+    // 结算时才揭晓古董的真实价值。
+    settlement: s ? { outcome: s.outcome, failure: s.failure, contract: s.contract, sales: s.sales, fee: s.fee,
+      bill: { ...s.bill }, deferred: s.deferred, net: s.net, items: s.items.map(i => ({ ...i })) } : null,
+    ...publicDive(session.dive),
+  };
+}
