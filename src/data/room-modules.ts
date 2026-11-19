@@ -1,0 +1,206 @@
+import type { Quality } from './config.ts';
+import type { Point } from './ship.ts';
+
+export const SOCKET_SIZES = { A: [1.6, 2.2], B: [2.4, 2.5] } as const;
+export type SocketType = keyof typeof SOCKET_SIZES;
+export type Deck = 'L0' | 'B1' | 'B2';
+export type Range = readonly [number, number];
+export type Side = 'bow' | 'stern' | 'port' | 'starboard';
+export interface Socket {
+  side: Side;
+  type: SocketType;
+  pos: Point;
+  normal: Point;
+  acceptsWide?: true;
+}
+export interface ChestSlot {
+  pos: Point;
+  activation: number;
+  weights: Readonly<Partial<Record<Quality, number>>>;
+}
+export interface SpawnPoint {
+  pos: Point;
+  trigger: number;
+  count: Range;
+  elites: number;
+}
+export interface RoomModule {
+  size: Point;
+  sockets: readonly Socket[];
+  chests: readonly ChestSlot[];
+  spawns: readonly SpawnPoint[];
+  count: Range;
+  chestGroup?: Range;
+  decks?: readonly Deck[];
+  ring?: true;
+  breach?: { pos: Point; size: readonly [number, number] };
+}
+
+// S4 3D guide: Y-up, origin at floor center. Only the horizontal footprint uses the 2 m module grid.
+export const SHIP_SHELLS = {
+  L0: { floor: -28, halfX: 58, halfZ: 11, chestQuota: [4, 7] },
+  B1: { floor: -31.5, halfX: 52, halfZ: 9, chestQuota: [6, 10] },
+  B2: { floor: -35.5, halfX: 44, halfZ: 7, chestQuota: [5, 9] },
+} as const;
+export const SUBMARINE: Point = [-26, -15, -42];
+export const BOARDING: Point = [-20, -28, -11];
+export const SHIP_CHEST_CAP = 26;
+export const MAX_RETURN_METERS = 180;
+
+export const SHAFTS = {
+  V1: { x: -41, z: 0, decks: ['L0', 'B1'], footprint: [8, 6], kind: 'stairs' },
+  V2: { x: -4, z: -2, decks: ['L0', 'B1', 'B2'], footprint: [4, 4], kind: 'ladder' },
+  V3: { x: 18, z: 4, decks: ['L0', 'B1', 'B2'], footprint: [4, 4], kind: 'ladder' },
+  V4: { x: 26, z: 0, decks: ['L0', 'B1', 'B2'], footprint: [8, 6], kind: 'stairs' },
+  V5: { x: 36, z: 0, decks: ['L0', 'B1', 'B2'], footprint: [16, 12], kind: 'view' },
+  V6: { x: -32, z: 0, decks: ['B1', 'B2'], footprint: [4, 4], kind: 'stairs' },
+} as const;
+export type ShaftId = keyof typeof SHAFTS;
+
+const normal: Record<Side, Point> = {
+  bow: [-1, 0, 0], stern: [1, 0, 0], port: [0, 0, -1], starboard: [0, 0, 1],
+};
+const socket = (side: Side, size: Point, offset = 0, type: SocketType = 'A'): Socket => {
+  const [x, , z] = normal[side];
+  return { side, type, pos: [x * size[0] / 2 + (z ? offset : 0), 0.125, z * size[2] / 2 + (x ? offset : 0)], normal: normal[side] };
+};
+const doors = (size: Point, ...sides: Side[]) => sides.map(side => socket(side, size));
+const longDoors = (size: Point, ...sides: Side[]) =>
+  sides.flatMap(side => [-4, 4].map(offset => socket(side, size, offset, 'B')));
+const slots = (weights: ChestSlot['weights'], ...points: readonly (readonly [number, Point])[]): ChestSlot[] =>
+  points.map(([activation, pos]) => ({ pos, activation, weights }));
+const spawn = (pos: Point, trigger: number, count: Range, elites = 0): SpawnPoint[] =>
+  [{ pos, trigger, count, elites }];
+
+const con: Point = [4, 2.8, 4], stairs: Point = [8, 3.5, 6], shaft: Point = [4, 3.5, 4];
+const small: Point = [4, 2.8, 6], secret: Point = [4, 2.8, 4], medium: Point = [8, 3, 6];
+const hold: Point = [16, 6, 12], engine: Point = [16, 6.5, 12];
+const catwalkRise = SHIP_SHELLS.B1.floor - SHIP_SHELLS.B2.floor;
+export const BREACH_CATWALK = {
+  pos: [0, catwalkRise + 0.125, hold[2] / 2] as Point,
+  size: [SOCKET_SIZES.A[0], hold[1] - catwalkRise - 0.125] as const,
+};
+
+const modules = {
+  'CON-01': {
+    size: con, sockets: doors(con, 'bow', 'stern', 'port', 'starboard'), count: [0, Infinity],
+    chests: slots({ white: 70, blue: 30 }, [0.15, [1, 0, 0.75]]), spawns: [],
+  },
+  'CON-02': {
+    size: con, sockets: doors(con, 'bow', 'stern', 'port', 'starboard')
+      .map((door): Socket => ({ ...door, acceptsWide: true })),
+    count: [0, Infinity], chests: slots({ white: 60, blue: 40 }, [0.2, [1.25, 0, 1.25]]),
+    spawns: spawn([0, 1.125, 0], 0.35, [1, 1]),
+  },
+  'CON-03': {
+    size: stairs, sockets: doors(stairs, 'bow', 'stern', 'port'), count: [3, 3],
+    chests: slots({ white: 50, blue: 50 }, [0.3, [3, 0, -2]]), spawns: [],
+  },
+  'CON-04': {
+    size: shaft, sockets: doors(shaft, 'bow', 'stern'), count: [8, 8],
+    chests: slots({ white: 50, blue: 50 }, [0.25, [1.5, 0, 1.5]]), spawns: [],
+  },
+  'RM-S01': {
+    size: small, sockets: doors(small, 'bow'), count: [2, 5],
+    chests: slots({ white: 55, blue: 40, purple: 5 }, [0.85, [1, 0, 2]], [0.45, [1, 0, -2]]),
+    spawns: spawn([1, 1.125, -1], 0.25, [1, 1]),
+  },
+  'RM-S02': {
+    size: small, sockets: doors(small, 'bow'), count: [1, 3],
+    chests: slots({ white: 25, blue: 45, purple: 30 }, [0.7, [1, 0, 0]], [0.6, [0.5, 0.75, -2]]),
+    spawns: spawn([0.5, 1.125, 0], 0.4, [1, 1]),
+  },
+  'RM-S03': {
+    size: small, sockets: doors(small, 'bow', 'stern'), count: [0, 2], chestGroup: [2, 2],
+    chests: slots({ blue: 50, purple: 40, gold: 10 }, [0.8, [0.75, 0, -2]], [0.8, [1, 0, 2]]),
+    spawns: spawn([0.75, 1.125, 1.5], 0.35, [1, 2]),
+  },
+  'RM-S04': {
+    size: small, sockets: doors(small, 'bow', 'stern'), count: [1, 2],
+    chests: slots({ blue: 35, purple: 50, gold: 15 }, [0.75, [-1, 0, -2]], [0.75, [1, 0, 2]]),
+    spawns: spawn([0, 1.125, 0], 0.5, [1, 2]),
+  },
+  'RM-S05': {
+    size: secret, sockets: doors(secret, 'bow'), count: [0, 2], decks: ['B2'], chestGroup: [1, 2],
+    chests: slots({ purple: 45, gold: 45, red: 10 }, [1, [1, 0, -1]], [1, [1, 0, 1]]),
+    spawns: spawn([0.5, 1.125, 0], 0.75, [2, 2]),
+  },
+  'RM-M01': {
+    size: medium, sockets: doors(medium, 'bow', 'stern'), count: [0, 2], chestGroup: [1, 2], ring: true,
+    chests: slots({ white: 20, blue: 45, purple: 30, gold: 5 },
+      [0.8, [-2.5, 0, -2]], [0.8, [2.5, 0, -2]], [0.8, [3, 0, 2]]),
+    spawns: spawn([0, 1.125, 2], 0.65, [2, 3]),
+  },
+  'RM-M02': {
+    size: medium, sockets: doors(medium, 'bow'), count: [0, 1], chestGroup: [2, 2], ring: true,
+    chests: slots({ blue: 20, purple: 50, gold: 25, red: 5 },
+      [0.9, [3, 0, -2]], [0.9, [3, 0, 0]], [0.9, [3, 0, 2]]),
+    spawns: spawn([2.5, 1.125, 1.5], 0.8, [2, 3]),
+  },
+  'RM-M03': {
+    size: medium, sockets: doors(medium, 'bow', 'port'), count: [1, 2], chestGroup: [2, 2], ring: true,
+    chests: slots({ blue: 30, purple: 45, gold: 25 },
+      [0.85, [2.75, 0, -2]], [0.85, [3, 0, 0]], [0.85, [2.75, 0, 2]]),
+    spawns: spawn([2.5, 1.125, 1.5], 0.7, [2, 3]),
+  },
+  'RM-M04': {
+    size: medium, sockets: doors(medium, 'bow'), count: [0, 1], chestGroup: [1, 2], ring: true,
+    chests: slots({ purple: 20, gold: 60, red: 20 }, [1, [3, 0, -1.5]], [1, [3, 0, 1.5]]),
+    spawns: spawn([0, 1.125, 2], 0.85, [2, 3]),
+  },
+  'RM-L01': {
+    size: hold, sockets: longDoors(hold, 'bow', 'stern'), count: [1, 2], chestGroup: [2, 3], ring: true,
+    decks: ['L0', 'B2'],
+    chests: slots({ blue: 25, purple: 45, gold: 25, red: 5 },
+      [0.85, [-6, 0, -4.5]], [0.85, [-6, 0, 4.5]], [0.85, [6, 0, -4.5]], [0.85, [6, 0, 4.5]]),
+    spawns: spawn([0, 1.125, 4.5], 0.9, [3, 5]),
+  },
+  'RM-L02': {
+    size: hold, sockets: longDoors(hold, 'bow', 'stern'), count: [1, 1], chestGroup: [2, 2], ring: true,
+    decks: ['B2'], breach: { pos: [0, 1.6, -6], size: [8, 3.2] },
+    chests: slots({ blue: 30, purple: 45, gold: 25 },
+      [0.8, [-6, 0, 4.5]], [0.8, [6, 0, -4.5]], [0.8, [6, 0, 4.5]]),
+    spawns: spawn([0, 1.125, 4.5], 0.85, [3, 4]),
+  },
+  'RM-L03': {
+    size: engine, sockets: longDoors(engine, 'bow'), count: [1, 1], chestGroup: [2, 3], ring: true,
+    decks: ['B2'],
+    chests: slots({ purple: 25, gold: 50, red: 25 },
+      [1, [-6, 0, -4.5]], [1, [-6, 0, 4.5]], [1, [6, 0, -4.5]], [1, [6, 0, 4.5]]),
+    spawns: spawn([6, 1.125, 0], 1, [5, 7], 1),
+  },
+} as const satisfies Record<string, RoomModule>;
+export type RoomModuleId = keyof typeof modules;
+export const ROOM_MODULES: Readonly<Record<RoomModuleId, RoomModule>> = modules;
+
+// Each entry is [module, x, z, quarter turns?, wide face?, shifted A face?].
+type BackbonePiece = readonly [RoomModuleId, number, number, (0 | 1)?, Side?, Side?];
+export const BACKBONE: Record<Deck, readonly BackbonePiece[]> = {
+  L0: [
+    ['CON-02', -41, -5], ['CON-02', -4, -6], ['CON-02', 18, 0],
+    ['CON-01', 18, -4], ['CON-02', 18, -8], ['CON-02', 26, -5],
+    ['RM-L01', -20, 5], ['CON-02', -10, 1, 0, 'bow'], ['CON-01', -10, -3], ['CON-02', -10, -7],
+  ],
+  B1: [
+    ['CON-02', -41, -5], ['CON-02', -37, -5, 0, undefined, 'stern'],
+    ['CON-02', -33, -4, 0, undefined, 'starboard'], ['CON-02', 22, 4], ['CON-02', 26, 4],
+  ],
+  B2: [
+    ['CON-02', -32, 4], ['CON-02', 22, 4], ['CON-02', 26, 4, 0, 'stern'],
+  ],
+};
+
+// V5 is a sightline, and V2's lower two stops are inside the tall breach hold.
+export const SHAFT_ROOMS = [
+  ['V1', 'L0', 'CON-03', 0], ['V1', 'B1', 'CON-03', 0],
+  ['V2', 'L0', 'CON-04', 1],
+  ['V3', 'L0', 'CON-04', 1], ['V3', 'B1', 'CON-04', 0], ['V3', 'B2', 'CON-04', 0],
+  ['V4', 'L0', 'CON-03', 0], ['V4', 'B1', 'CON-04', 1], ['V4', 'B2', 'CON-04', 1],
+  ['V6', 'B1', 'CON-04', 1], ['V6', 'B2', 'CON-04', 1],
+] as const satisfies readonly (readonly [ShaftId, Deck, RoomModuleId, 0 | 1])[];
+
+// Moving the hold keeps the ladder inside either end of its perimeter lane.
+export const BREACH_HOLD_X = [-10, 2] as const;
+export const DECK_PORTALS = [
+  [-41, -5], [-4, -6], [18, -8], [26, -5], [-10, -7],
+] as const;

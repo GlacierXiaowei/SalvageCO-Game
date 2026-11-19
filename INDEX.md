@@ -21,6 +21,7 @@
 | config.ts | 全部规则与调参：`RULES`、`TUNING`、`STAMINA`、`DURABILITY`、`COMBAT`、`HUB`、`ATMOSPHERE`、`DARKNESS`、`HEADLAMP`、`CAMERA_OUTPUT`、`TUTORIAL`、`UPGRADES`、`ECONOMY`、`ITEMS`、`CONTAINERS`、`CONTRACTS`。每组注明是已确认还是实现暂定 | loot、inventory、oxygen、economy、danger |
 | zh.ts | 全部界面文案、`money()`、`short()`、`itemName()`。写法约定见文件头：面板上不堆按键说明 | controls |
 | ship.ts | 沉船的规则层数据（80 × 14 米，三层，11-11 缩船）：`SHIP` 尺寸、`HATCHES`、`LEVELS`、碰撞盒 `shipSolids()`、杂物 `PROPS`、各档容器位、散件、怪物巢、容器碰撞盒尺寸 `CONTAINER_SIZE`、`OBJECT_TUNING`。尺寸都是 1/32 米的整数倍 | map §10.5–10.6 |
+| room-modules.ts | S4 模块表：16 款房间、门口插座、刷箱与刷怪候补点、三层船壳和竖井锚点 | map §10.3、S4 §6 |
 | ship-model.ts | 沉船的画面：`shipModel()`（木板船壳与隔墙、钢舱壁、钢肋、横梁、舱口围板、破洞、缺板、驾驶楼、杂物），和 `ship.ts` 的碰撞盒出自同一份 `SHIP`；`SHIP_CHUNKS`（30 块）、`SHIP_DETAIL`（细节档位）、`wreckPackKey` | art §8.2、map §10.5 |
 | hub.ts | 作业平台（打捞母船的作业舱）的规则层数据：`HUB_ORIGIN`、`HUB_SPAWN`、`STATIONS`（board / gear / dock）、碰撞盒 `hubSolids()`（只有水面还画成方盒）、`HUB_BOAT`、`HUB_LIGHTS` | 新增方向，未并入 GDD |
 | hub-model.ts | 作业平台的画面：`hubModel()`（木板地面、白漆墙、方窗和舷窗、木梁、公告板上的六份 3D 合同、装备架、月池、舱外走道和栏杆），`HUB_CHUNKS`（3 块） | 新增方向 |
@@ -54,6 +55,7 @@
 | projection.ts | 发给界面的唯一状态出口；不含未开容器内容、隐藏鉴定倍率、怪物位置 | loot §6.2 |
 | loot.ts、inventory.ts、opening.ts | 品质 / 物品 / 古董抽取与鉴定、背包与替换、开箱曲线 | loot §6.2–6.5、inventory §7.1–7.2 |
 | movement.ts、navigation.ts | 游泳向量与负重减速；返航折线与净空检查 | map §10.5–10.6、inventory §7.1 |
+| ship-assembler.ts | `assembleShip(seed, contractRank)`：随机房间拼接、门口开闭、箱位与波次、到潜艇的返航路径 | map §10.3、S4 §6 |
 | look.ts、input-latch.ts | 鼠标位移积分与俯仰限制；渲染帧按键边沿锁存、固定步消费一次 | controls |
 | `__tests__/` | 规则回归：rules、dive、economy、combat、hub、tutorial（含存档）、atmosphere、models（游戏模型能生成、容器模型与碰撞盒一致、发光必带灯、手和工具的摆法、小船与船梯）、voxel（共面合并、**分块拼起来等于整体**、pivot / clip）、sounds、minimap、ship（返航路线、破洞捷径、容器位、**贴画贴在墙上**）、movement、look、input-latch | architecture |
 
