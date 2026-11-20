@@ -154,7 +154,7 @@ export function makeScene(): SceneAsset {
         innerConeDeg: HEADLAMP.innerConeDeg, outerConeDeg: HEADLAMP.outerConeDeg, castShadow: false } } },
     camera: { components: { Name: { value: 'Main Camera' }, Transform: { pos: HUB_SPAWN },
       Camera: { ...perspective({ fov: TUNING.cameraFov * Math.PI / 180, aspect: 16 / 9, near: 0.08, far: TUNING.cameraFar }),
-        antialias: ANTIALIAS_FXAA, tonemap: TONEMAP_ACES_FILMIC, exposure: CAMERA_OUTPUT.exposure,
+        antialias: ANTIALIAS_FXAA, tonemap: TONEMAP_ACES_FILMIC, exposure: CAMERA_OUTPUT.exposure, bloom: 0, bloomIntensity: 0,
         clearColor: [...air.fogColor, 1] } } },
     // 球形碰撞体：水里朝任意方向游，大厅里在地面上滚动式滑行。重力由玩家插件在大厅里自己积分。
     player: { components: {

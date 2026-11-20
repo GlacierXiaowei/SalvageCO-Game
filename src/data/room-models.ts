@@ -116,11 +116,13 @@ function stairs(p: RoomParts) {
   }
   p.block([2,1.5,-.8],[3.15,1.625,highZ],steel);
   p.block([-3.2,3.125,-.8],[-2,3.25,.8],steel);
-  p.block([-1.4,1.65,-2.875],[.1,2.23,-2.75],dark);
-  p.block([-1.34,1.71,-2.75],[.04,2.17,-2.71875],'exit-amber');
-  p.decals.push({decal:'lab-exit',pos:[-.65,1.9375,-2.71875+DECAL_LIFT],yaw:Math.PI},
+  const lintel = snap(.125 + SOCKET_SIZES.A[1]) + .125;
+  const bottom = lintel + .125;
+  p.block([-.625,bottom,-2.875],[.625,bottom+.4375,-2.78125],dark);
+  p.block([-.5625,bottom+U,-2.78125],[.5625,bottom+.40625,-2.75],'exit-amber');
+  p.decals.push({decal:'lab-exit',pos:[0,bottom+.21875,-2.75+DECAL_LIFT],yaw:Math.PI},
     {decal:'lab-stripes',pos:[1.5,1.25,-2.875+DECAL_LIFT],yaw:Math.PI});
-  p.lamp([-.65,1.97,-2.45],'exit-amber',24,6);
+  p.lamp([0,bottom+.1875,-2.25],'exit-amber',2.5,6);
 }
 
 function quarters(p: RoomParts) {
@@ -147,9 +149,14 @@ function quarters(p: RoomParts) {
   p.block([.42,.78,1.99],[1.79,.875,2.85],'teak');
   for(const x of [.46,1.64]) p.block([x,0,2.05],[x+.10,.78,2.78],steel);
   p.block([.69,.875,2.29],[1.16,.91,2.62],'paper',false);
-  p.block([.64,0,1.30],[1.14,.12,1.79],'wood-mid');
-  p.block([.64,.12,1.71],[1.14,.49,1.79],'teak');
-  for(const x of [.72,1.02]) p.bar([x,.12,1.47],[x,.30,1.02],.035,dark);
+  // Chair tipped onto its left side. Local chair width becomes world height,
+  // and its upright height becomes -X, for the seat, four legs and back alike.
+  const chair = (lo: V3, hi: V3, paint: string) =>
+    p.block([1.375-hi[1],lo[0],1.25+lo[2]], [1.375-lo[1],hi[0],1.25+hi[2]], paint);
+  chair([0,.4375,0],[.5,.5,.4375],'teak');
+  for(const x of [0,.4375]) for(const z of [0,.375])
+    chair([x,0,z],[x+.0625,z===.375?.90625:.4375,z+.0625],dark);
+  chair([0,.6875,.375],[.5,.875,.4375],'wood-mid');
   for(const x of [1.13,1.42]) {
     p.block([x,0,-2.22],[x+.18,.13,-1.88],dark);
     p.block([x,.13,-2.22],[x+.18,.32,-2.06],'wood-dark');
@@ -187,9 +194,20 @@ function cargo(p: RoomParts) {
   // Grate bars share a thin deck collider. The knee rail and handrail follow the inner edge.
   for(const s of [-1,1]) {
     const near=s<0?-7.875:5.6875, z=s<0?-5.875:3.6875;
-    p.solids.push({min:[near,3.375,-5.875],max:[near+2.1875,3.5,5.875]},
-      {min:[-5.6875,3.375,z],max:[5.6875,3.5,z+2.1875]});
-    for(let n=-5.875;n<5.875;n+=.25) p.block([near,3.40625,n],[near+2.1875,3.5,n+.09375],steel,false);
+    const grate = (left:number, right:number, front:number, back:number) => {
+      p.solids.push({min:[left,3.375,front],max:[right,3.5,back]});
+      for(let n=front;n<back;n+=.25)
+        p.block([left,3.40625,n],[right,3.5,Math.min(n+.09375,back)],steel,false);
+    };
+    if(s<0) {
+      // The ladder rises through the aft end of this strip. Use the same
+      // opening for the grating and its deck collider (1.25 x 1.25 metres).
+      grate(near,near+2.1875,-5.875,4.375);
+      grate(near,-7.34375,4.375,5.625);
+      grate(-6.09375,near+2.1875,4.375,5.625);
+      grate(near,near+2.1875,5.625,5.875);
+    } else grate(near,near+2.1875,-5.875,5.875);
+    p.solids.push({min:[-5.6875,3.375,z],max:[5.6875,3.5,z+2.1875]});
     for(let n=-5.6875;n<5.6875;n+=.25) p.block([n,3.40625,z],[n+.09375,3.5,z+2.1875],steel,false);
     for(const y of [3.375,3.95,4.46]) {
       p.block([s*5.6875-U,y,-3.69],[s*5.6875+U,y+.0625,3.69],y<3.5?dark:'brass');
@@ -223,8 +241,8 @@ function cargo(p: RoomParts) {
   for(const x of [2.3,4.55]) for(const z of [.95,2.03]) p.bar([x,0,z],[x-.38,.93,z],.06,'rust');
   for(const z of [.95,2.03]) p.bar([1.92,.93,z],[4.17,.93,z],.07,rim);
   p.block([2.45,0,1.02],[3.48,.65,1.91],'wood-mid');
-  for(const x of [-6.95,-6.46]) p.bar([x,.1,5.55],[x,3.85,5.55],.06,'hazard');
-  for(let y=.31;y<=3.8;y+=.31) p.bar([-6.95,y,5.55],[-6.46,y,5.55],.035,rim);
+  for(const x of [-6.95,-6.46]) p.bar([x,.1,5.55],[x,4.35,5.55],.06,'hazard');
+  for(let y=.31;y<=3.5;y+=.31) p.bar([-6.95,y,5.55],[-6.46,y,5.55],.035,rim);
   for(const x of [-3.5,0,3.5]) {
     p.block([x-.18,3.25,-6],[x+.18,3.375,-5.81],'breach-cyan',false);
     p.lamp([x,2.6,-5.45],'breach-cyan',60,9);
