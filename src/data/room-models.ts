@@ -77,16 +77,38 @@ function kelp(p: RoomParts, x: number, z: number, height: number, base = 0) {
 }
 
 type Opening = { mid: number; width: number; sill: number; top: number; open: boolean };
-type Impact = readonly [side: Side, along: number, y: number, halfWidth: number, halfHeight: number, slope: number];
+type Impact = readonly [
+  side: Side, along: number, y: number, halfWidth: number, halfHeight: number,
+  shape: 'dent' | 'chip' | 'scrape',
+];
 const IMPACTS: Record<SampleRoom, readonly Impact[]> = {
-  'CON-01': [['starboard',.91,1.28,.83,.51,.34], ['port',-1.07,.53,.66,.32,-.16]],
-  'CON-03': [['starboard',-1.16,1.92,1.08,.69,-.48], ['port',2.61,1.72,.85,.57,.32]],
-  'RM-S01': [['stern',-.94,1.91,1.07,.65,-.47], ['starboard',-.92,2.28,.88,.43,.26]],
-  'RM-M01': [['port',2.16,1.98,.72,.60,.37], ['starboard',-1.36,1.52,1.61,.81,-.52]],
-  'RM-L02': [['stern',-.75,2.34375,1.52,.92,-.46], ['stern',1.23,3.73,1.25,.78,.54],
-    ['port',4.89,1.74,.86,.96,-.45], ['bow',-.96,1.98,1.64,1.02,.6],
-    ['starboard',2.8,2.01,2.24,1.04,-.52]],
+  'CON-01': [['starboard',.91,1.28,.61,.45,'chip'], ['port',-1.07,.53,.51,.29,'scrape']],
+  'CON-03': [['starboard',-1.16,1.92,.69,.62,'dent'], ['port',2.61,1.72,.52,.59,'chip']],
+  'RM-S01': [['stern',-.94,1.91,.76,.53,'chip'], ['starboard',-.92,2.28,.47,.38,'dent']],
+  'RM-M01': [['port',2.16,1.98,.52,.54,'dent'], ['starboard',-1.36,1.52,1.26,.48,'scrape']],
+  'RM-L02': [['stern',-.75,2.34375,.97,.71,'dent'], ['stern',1.23,3.73,.61,.46,'chip'],
+    ['port',4.89,1.74,.75,.88,'chip'], ['bow',-.96,1.98,1.32,.62,'scrape'],
+    ['starboard',2.8,2.01,1.34,.88,'dent']],
 };
+
+function impactDepth(shape: Impact[5], u: number, v: number) {
+  switch (shape) {
+    case 'dent': {
+      const crater = 1-Math.hypot((u+.12)*1.23, (v+.12-u*.24)*1.28);
+      const nick = .69-Math.hypot((u-.46)*1.65, (v-.24)*2);
+      return Math.max(crater, nick) + .055*Math.sin(11*u+6*v);
+    }
+    case 'chip': {
+      const edge = Math.max((u+.13)*1.35, (-u-.13)*1.62, (v+.06)*1.52,
+        (-v-.06+u*.42)*1.54, (u-v)*1.15);
+      return 1-edge + .07*Math.sin(15*u-9*v);
+    }
+    case 'scrape': {
+      const track = u<-.24 ? -.12+u*.46 : -.24+u*.25;
+      return 1-Math.max(Math.abs(v-track)*4.4, Math.abs(u+.1)*1.15) + .035*Math.sin(u*22);
+    }
+  }
+}
 
 function wall(p: RoomParts, side: Side, face: number, half: number, height: number, doors: Opening[], id: SampleRoom) {
   const end = side === 'stern' || side === 'bow', positive = side === 'stern' || side === 'starboard';
@@ -103,6 +125,8 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
     const profile = [2.25,2.75,3,3.1875,3,3.125,2.875,2.375];
     profile.forEach((top,i) => spans.push({ mid:i-3.5,width:1,sill:i===0 || i===7 ? 0.375 : 0,top,open:true }));
   }
+  const inOpening = (along: number, y: number, margin: number) => spans.some(d =>
+    Math.abs(along-d.mid)<d.width/2+margin && y>=d.sill && y<d.top+margin);
   const stops = [...new Set([-half,half,...spans.flatMap(d => [snap(d.mid-d.width/2),snap(d.mid+d.width/2)])])].sort((a,b)=>a-b);
   for (let i=1; i<stops.length; i++) {
     const a=stops[i-1], b=stops[i], middle=(a+b)/2;
@@ -118,31 +142,56 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
     if (hole) { skin(0,hole.sill); skin(hole.top,height); }
     else skin(0,height);
   }
-  for (const [impactSide,along,y,span,rise,slope] of IMPACTS[id]) {
-    if (impactSide!==side) continue;
-    const sign = positive ? -1 : 1;
-    const minDepth = positive ? -7*U : 0, maxDepth = positive ? -U : 6*U;
+  const sign = positive ? -1 : 1;
+  const insideFace = positive ? -4*U : 3*U;
+  for (let bay=-Math.ceil(half/2); bay*2<half; bay++) {
+    const offset = bay*2+.1875;
+    const wide = (bay+(positive?1:0))%3===0;
+    const length = Math.min(height-.25, (wide ? 1.82 : .96) + (end ? .26 : 0));
+    const top = (id==='RM-L02' && wide ? 3.45 : height) - (wide ? .12 : .28);
+    const width = wide ? .61 : .3;
+    const tone = (bay+(end?1:0))%2===0 ? 'gray' : 'brown';
+    if (offset>=half || offset+width<=-half) continue;
     p.model.shapes.push({
       kind:'pattern',
-      min:at(along-span,Math.max(U,y-rise-Math.abs(slope)),minDepth),
-      max:at(along+span,Math.min(height-U,y+rise+Math.abs(slope)),maxDepth),
+      min:at(Math.max(-half,offset-U),top-length,insideFace),
+      max:at(Math.min(half-U,offset+width),top,insideFace),
       materialAt(point) {
-        const u = (point[end?2:0]-along)/span;
-        const crease = y + slope*u + .09*Math.sin(6*u) - .11*Math.abs(u+.18);
-        const v = (point[1]-crease)/rise;
-        const extent = 1-Math.abs(u);
-        const width = (v>0?.66:.83)*extent + .07*Math.sin(18*u);
-        if (Math.abs(v)>width || spans.some(d =>
-          Math.abs(point[end?2:0]-d.mid) < d.width/2+2*U && point[1]>=d.sill && point[1]<d.top+2*U)) return;
+        const along = point[end?2:0], y = point[1];
+        if (inOpening(along,y,U)) return;
+        const down = (top-y)/length, across = (along-offset)/width;
+        const drift = .08*Math.sin(5*down+bay)+.16*down;
+        const broad = Math.max(0, 1-Math.abs(across-.46-drift)/(.54-.31*down));
+        const run = Math.max(0, 1-Math.abs(across-.23-drift)*7);
+        const density = (broad*.66+run*.58)*(1-down);
+        const strength = Math.min(4,Math.ceil(density*5-.23));
+        if (strength>0) return `wall-${y>=1.3125?'top':'mid'}-${tone}-${strength}`;
+      },
+    });
+  }
+  for (const [impactSide,along,y,span,rise,shape] of IMPACTS[id]) {
+    if (impactSide!==side) continue;
+    const minDepth = positive ? -4*U : 0, maxDepth = positive ? -U : 3*U;
+    p.model.shapes.push({
+      kind:'pattern',
+      min:at(Math.max(-half,along-span),Math.max(U,y-rise),minDepth),
+      max:at(Math.min(half-U,along+span),Math.min(height-U,y+rise),maxDepth),
+      materialAt(point) {
+        const position = point[end?2:0];
+        if (inOpening(position,point[1],2*U)) return;
+        const rib = position-2*Math.floor(position/2);
+        if (rib<.1875) return;
+        const u = (position-along)/span;
+        const depth = impactDepth(shape,u,(point[1]-y)/rise);
+        if (depth<.12) return;
         const layer = Math.floor((point[end?0:2]+U/2-face)*sign/U);
-        const fold = .21*extent + .02*Math.sin(25*u);
-        const bank = Math.abs(v)<fold ? 0 : Math.abs(v)<width*.76 ? 1 : 2;
-        // The inner face buckles into the bulkhead and leaves its outermost layer intact.
-        if (layer>bank) {
-          if (v>fold*.65 && v<fold && Math.abs(u)<.65 && layer<=5) return 'worn-steel';
-          return null;
+        const bank = depth>.74 && shape!=='scrape' ? 0 : depth>.41 ? 1 : 2;
+        if (layer>bank) return null;
+        if (layer===bank) {
+          if (shape==='chip' && bank===0 && u<-.28) return 'oxidized-steel';
+          const band = point[1]>=1.3125 ? 'top' : 'mid';
+          return `wall-${band}-gray-${bank===2?2:4}`;
         }
-        if (layer===bank) return bank===0 ? 'oxidized-steel' : 'worn-steel';
       },
     });
   }
@@ -552,7 +601,8 @@ function deck(p: RoomParts, id: SampleRoom, hx: number, hz: number) {
       if (u===0 || v===0) return;
       // Short, interrupted tread marks remain on selected plates.
       const tread = (u+3*Math.floor(v/6))%9;
-      if ((tileX+2*tileZ)%3!==0 && v>=3 && v<=27 && u>=3 && u<=28 && v%6<2 && tread<4)
+      if ((tileX+2*tileZ)%3!==0 && v>=3 && v<=27 && u>=3 && u<=28 && v%6<2 && tread<4 &&
+        (Math.floor(v/6)+tileX+tileZ)%2===0)
         return 'deck-tread';
       return base;
     },

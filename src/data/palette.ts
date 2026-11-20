@@ -60,6 +60,25 @@ function maritimePaint(rgb: number, surface: VoxelSurface) {
   return { color, surface };
 }
 
+const wallTop = maritimePaint(0xdde3e7, 'matte');
+const wallMid = maritimePaint(0x3d667a, 'matte');
+// Bake the translucent appearance into the wall paint, without a second surface.
+const wallStains = Object.fromEntries(
+  Object.entries({ top: wallTop, mid: wallMid }).flatMap(([band, base]) =>
+    Object.entries({ brown: 0x6c5443, gray: 0x454b4c }).flatMap(([tone, rgb]) => {
+      const tint = maritimePaint(rgb, 'matte').color;
+      return [0.09, 0.19, 0.30, 0.41].map((opacity, i) => {
+        const color: Rgba = [
+          base.color[0] + (tint[0]-base.color[0])*opacity,
+          base.color[1] + (tint[1]-base.color[1])*opacity,
+          base.color[2] + (tint[2]-base.color[2])*opacity,
+          1,
+        ];
+        return [`wall-${band}-${tone}-${i+1}`, { color, surface: 'matte' }];
+      });
+    })),
+);
+
 /** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
   'deck-plate-a': maritimePaint(0x3e5466, 'matte'),
@@ -68,8 +87,9 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'deck-tread': maritimePaint(0x4b5e67, 'matte'),
   'worn-steel': maritimePaint(0x69777b, 'matte'),
   'oxidized-steel': maritimePaint(0x504841, 'matte'),
-  'wall-top': maritimePaint(0xdde3e7, 'matte'),
-  'wall-mid': maritimePaint(0x3d667a, 'matte'),
+  'wall-top': wallTop,
+  'wall-mid': wallMid,
+  ...wallStains,
   'wall-rib': maritimePaint(0x9aaab6, 'matte'),
   'wall-skirt': maritimePaint(0x253542, 'matte'),
   'door-frame': maritimePaint(0x506778, 'matte'),
