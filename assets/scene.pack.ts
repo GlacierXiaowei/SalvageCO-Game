@@ -15,7 +15,7 @@ import { DECAL_PLACEMENTS, WRECK_DECALS, decalFaceZ } from '../src/data/decals.t
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { SHIP_CHUNKS, wreckPackKey } from '../src/data/ship-model.ts';
 import { VOXEL_MATERIALS } from './voxels.pack.ts';
-import { LAB_ORIGIN, LAB_ROOMS, buildRoom, labReducer } from '../src/data/room-models.ts';
+import { CARGO_CASE, LAB_ORIGIN, LAB_ROOMS, buildRoom, labReducer } from '../src/data/room-models.ts';
 
 function labEntities(): Record<string, SceneEntity> {
   const out: Record<string,SceneEntity> = {};
@@ -37,6 +37,21 @@ function labEntities(): Record<string, SceneEntity> {
       Transform:{pos:world(d.pos),quat:[0,Math.sin(d.yaw/2),0,Math.cos(d.yaw/2)]},
       MeshFilter:{assetHandle:guidText(assetGuid(PACKAGE_IDS.decals,`mesh/${d.decal}`))},
       MeshRenderer:{materials:[guidText(assetGuid(PACKAGE_IDS.decals,`material/${d.decal}`))]}}};});
+    if (model.id === 'RM-L02') {
+      const chest = VOXEL_SAMPLES.find(sample => sample.id === 'chest-gold')!;
+      // Half a fine voxel seats the bottom face on the lid. The lock faces the entry.
+      const {x, top, z} = CARGO_CASE, y = top + chest.unit / 2;
+      out['lab-preview-chest'] = { components: {
+        Name: {value: 'Salvage chest sample'}, Transform: {pos:world([x,y,z]), quat:GALLERY_TURN},
+        MeshFilter:{assetHandle:guidText(assetGuid(PACKAGE_IDS.voxels,`mesh/sample/${chest.id}`))},
+        MeshRenderer:{materials:VOXEL_MATERIALS.map(m=>guidText(assetGuid(PACKAGE_IDS.materials,`material/${m}`)))},
+      }};
+      out['lab-preview-chest-solid'] = colliderEntity('Salvage chest',world([x,top+.375,z]),[.94,.75,.62]);
+      for(const [i,l] of chest.lights!.entries()) out[`lab-preview-chest-light-${i}`]={components:{
+        Transform:{pos:world([x-l.at[0],y+l.at[1],z-l.at[2]])},
+        PointLight:{color:lightColor(l.color),intensity:l.intensity,range:l.range},
+      }};
+    }
   }
   return out;
 }

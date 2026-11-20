@@ -11,6 +11,7 @@ const snap = (n: number) => Math.round(n / U) * U;
 const vector = (p: V3, fn: (n: number) => number): V3 => [fn(p[0]), fn(p[1]), fn(p[2])];
 const cellCenter = (p: V3) => vector(p, n => n - U / 2);
 const steel = 'door-frame', dark = 'wall-skirt', rim = 'marine-steel', pale = 'wall-top';
+export const CARGO_CASE = { x: 2.96875, top: .65625, z: .3125 } as const;
 
 class RoomParts {
   model: VoxelModel;
@@ -33,6 +34,26 @@ class RoomParts {
   }
   lamp(at: V3, color: string, intensity: number, range: number) {
     this.model.lights!.push({at, color, intensity, range});
+  }
+}
+
+function ceilingTube(p: RoomParts, x: number, ceiling: number, z: number) {
+  p.block([x-.625,ceiling-.09375,z-.125],[x+.625,ceiling,z+.125],dark,false);
+  p.drum(0,[x,ceiling-.125,z],.05,.5,'tube-seafoam');
+  for(const end of [x-.54,x+.54])
+    p.block([end-.0625,ceiling-.1875,z-.09],[end+.0625,ceiling-.0625,z+.09],steel,false);
+  p.lamp([x,ceiling-.39,z],'tube-seafoam',1.35,4);
+}
+
+// Fastened to the deck beside a leak. Each blade grows from the same holdfast.
+function kelp(p: RoomParts, x: number, z: number, height: number) {
+  p.drum(1,[x,U,z],.13,U,'algae');
+  for(const [dx,dz,h] of [[-.16,.04,.72],[.03,-.07,1],[.18,.08,.62],[-.07,.15,.49]]) {
+    for(let k=0;k<8;k++) {
+      const t=k/8, cx=x+dx*t+.06*Math.sin(5*t), cz=z+dz*t;
+      const half=k===7 ? U : 2*U;
+      p.block([cx-half,t*h*height,cz-U],[cx+half,(k+1)/8*h*height+U,cz+U],k<3?'kelp-green':'kelp-olive',false);
+    }
   }
 }
 
@@ -83,6 +104,7 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
 }
 
 function corridor(p: RoomParts, states: Doors) {
+  ceilingTube(p,1.05,2.8125,-.48);
   p.drum(0,[0,2.55,.4],.1,2,'galvanized-pipe');
   for(const x of [-1.625,-.55,.55,1.625]) {
     p.drum(0,[x,2.55,.4],.14,.045,rim);
@@ -92,6 +114,19 @@ function corridor(p: RoomParts, states: Doors) {
   p.block([x-.4,.65,-1.09375],[x+.4,1.48,-.96875],'paint-red');
   p.block([x-.31,.73,-.96875],[x+.31,1.4,-.9375],dark,false);
   p.drum(2,[x,1.12,-.93],.18,.035,'paint-red');
+  // Hose reel, nozzle and catch share the cabinet backplate.
+  for(const r of [.09,.15]) p.model.shapes.push(torus(2,cellCenter([x,1.12,-.89]),r,.024,'canvas'));
+  p.bar([x+.13,1.17,-.89],[x+.22,.88,-.89],.027,'canvas');
+  p.bar([x+.22,.88,-.89],[x+.22,.79,-.89],.039,steel);
+  for(const y of [.78,1.38]) p.block([x-.375,y,-.984],[x-.3125,y+.094,-.906],steel,false);
+  for(const y of [1.86,2.02]) {
+    p.bar([-1.92,y,-1.015],[-.98,y,-1.015],.04,'galvanized-pipe');
+    for(const cx of [-1.75,-1.125]) p.block([cx-U,y-.0625,-1.125],[cx+U,y+.0625,-.969],dark,false);
+  }
+  p.block([-1.59,1.45,-1.125],[-1.22,1.93,-.969],steel);
+  p.block([-1.56,1.5,-.969],[-1.25,1.875,-.9375],'door-leaf',false);
+  for(const y of [1.69,1.77]) p.block([-1.50,y,-.9375],[-1.31,y+U,-.906],dark,false);
+  p.decals.push({decal:'rust-porthole',pos:[-1.39,.91,-1.09375+DECAL_LIFT],yaw:Math.PI});
   if (states['starboard:0']!=='open') {
     p.drum(2,[0,1.76,1.046875],.29,.046875,steel);
     p.drum(2,[0,1.76,.996],.22,U,'marine-glass');
@@ -135,6 +170,14 @@ function stairs(p: RoomParts) {
   for(const z of [-.8,highZ-.1875])
     p.block([2.9375,0,z],[3.125,1.5,z+.1875],dark,false);
   p.block([-3.2,3.125,-.8],[-2,3.25,.8],steel);
+  for(const z of [-.69,.59]) {
+    p.block([-3.875,3.07,z],[-2.0,3.16,z+.125],dark,false);
+    p.bar([-3.86,2.32,z+.06],[-2.65,3.1,z+.06],.065,steel);
+  }
+  ceilingTube(p,-.94,3.5,-2.18);
+  p.decals.push({decal:'plate-03',pos:[-1.6,1.72,-2.875+DECAL_LIFT],yaw:Math.PI},
+    {decal:'rust-rivet',pos:[-1.65,1.14,-2.875+DECAL_LIFT],yaw:Math.PI},
+    {decal:'algae-base',pos:[1.94,.22,2.875-DECAL_LIFT],yaw:0});
   const lintel = snap(.125 + SOCKET_SIZES.A[1]) + .125;
   const bottom = lintel + .125;
   p.block([-.625,bottom,-2.875],[.625,bottom+.4375,-2.78125],dark);
@@ -157,6 +200,8 @@ function quarters(p: RoomParts) {
   for(const y of [1.875,2.0625]) p.block([-1.375,y,z1-.0625],[.25,y+.03125,z1],steel);
   for(const x of [.32,.6]) p.bar([x,.06,z1+.04],[x,1.75,z1+.04],.032,steel);
   for(let y=.28;y<1.72;y+=.28) p.bar([.32,y,z1+.04],[.60,y,z1+.04],.032,steel);
+  for(const y of [.45,1.54]) for(const x of [.32,.60])
+    p.bar([x,y,z1-.09],[x,y,z1+.04],.038,steel);
   for(const x of [-1.65,-.78]) {
     p.block([x,0,2.18],[x+.84,2,2.875],dark);
     for(const dx of [.035,.43]) {
@@ -168,6 +213,19 @@ function quarters(p: RoomParts) {
   p.block([.42,.78,1.99],[1.79,.875,2.85],'table-oak');
   for(const x of [.46,1.64]) p.block([x,0,2.05],[x+.10,.78,2.78],steel);
   p.block([.69,.875,2.29],[1.16,.91,2.62],'paper',false);
+  ceilingTube(p,-.92,2.8125,-1.1);
+  // A shelf with two wall brackets, bound logbooks and a lipped front edge.
+  p.block([1.5,1.55,-.62],[1.875,1.625,.75],steel);
+  for(const z of [-.45,.6]) p.bar([1.865,1.27,z],[1.52,1.55,z],.045,dark);
+  p.block([1.5,1.625,-.62],[1.55,1.69,.75],steel,false);
+  for(const [z,h,paint] of [[-.40,.31,'paint-navy'],[-.25,.34,'canvas'],[-.09,.27,'wall-mid']] as const) {
+    p.block([1.57,1.625,z],[1.82,1.625+h,z+.12],paint,false);
+    p.block([1.55,1.71,z+U],[1.58,1.75,z+.09],'paper',false);
+  }
+  p.block([-.84,0,-2.74],[-.12,.28,-2.08],'canvas');
+  for(const x of [-.72,-.30]) p.block([x,0,-2.74],[x+.065,.28,-2.08],'wood-dark',false);
+  p.decals.push({decal:'rust-porthole',pos:[1.875-DECAL_LIFT,1.36,-1.27],yaw:Math.PI/2},
+    {decal:'algae-base',pos:[1.875-DECAL_LIFT,.22,0],yaw:Math.PI/2});
   // Chair tipped onto its left side. Local chair width becomes world height,
   // and its upright height becomes -X, for the seat, four legs and back alike.
   const chair = (lo: V3, hi: V3, paint: string) =>
@@ -183,6 +241,7 @@ function quarters(p: RoomParts) {
 }
 
 function mess(p: RoomParts) {
+  ceilingTube(p,-.65,3,-1.78);
   for(const s of [-1,1]) {
     const low=s<0?-.875:U,high=s<0?-U:.875;
     p.block([-1.8125,.78125,low],[1.8125,.84375,high],rim);
@@ -192,18 +251,32 @@ function mess(p: RoomParts) {
       p.block([x-.12,0,low+.09],[x+.22,.0625,high-.09],steel);
     }
     p.drum(2,[s*.79,.24,s*.72],.228,.07,'paint-navy');
-    p.bar([s*.79,.24,s*.72],[s*1.07,.12,s*.35],.05,steel);
+    for (const dx of [-.12,.12]) for (const dy of [-.12,.12])
+      p.bar([s*.79+dx,.24+dy,s*.68],[s*.79+dx*1.4,.24+dy*1.6,s*.34],.04,steel);
     p.solids.push({min:[s*.79-.23,0,s*.72-.07],max:[s*.79+.23,.47,s*.72+.07]});
     for(const x of [-1.1,.62]) p.drum(1,[x,.89,s*.53],.13,.02,pale);
+    const cupX=s*.32;
+    p.drum(1,[cupX,.953125,s*.55],.082,.078125,'wall-rib');
+    p.drum(1,[cupX,1.027,s*.55],.047,.017,dark);
+    p.model.shapes.push(torus(2,cellCenter([cupX+.087,.953125,s*.55]),.054,.022,'wall-rib'));
+    p.block([.88,.875,s*.43-.035],[1.15,.90625,s*.43+.035],'wall-rib',false);
   }
   // Serving shutter recessed into the wall finish. Sill is flush with its inner plane.
   p.block([-1.65,1.02,-2.9375],[1.52,2.16,-2.875],'marine-glass',false);
   for(let y=1.68;y<2.16;y+=.09375) p.block([-1.65,y,-2.9375],[1.52,y+.0625,-2.875],steel,false);
   p.block([-1.72,1.02,-2.9375],[1.59,1.10,-2.875],rim,false);
+  // The recess sits above the circulation envelope. Cupboard and counter share the wall plane.
+  p.block([-1.66,.30,-2.9375],[1.52,1.02,-2.875],'door-leaf',false);
+  for(const x of [-1.45,-.49,.47])
+    p.block([x,.38,-2.91],[x+.75,.91,-2.875],steel,false);
   p.block([3.15625,0,-2.875],[3.84375,2,-2.40625],'cargo-blue');
   p.block([3.19,.84,-2.40625],[3.77,1.87,-2.375],'marine-glass',false);
   for(const x of [3.25,3.43,3.61]) for(const y of [1.02,1.36,1.69])
     p.block([x,y,-2.375],[x+.09,y+.16,-2.34375],x===3.43?'safety-yellow':pale,false);
+  for(const y of [1.02,1.36,1.69])
+    p.block([3.20,y-U,-2.41],[3.76,y,-2.34375],steel,false);
+  p.decals.push({decal:'rust-rivet-2',pos:[2.16,1.57,-2.875+DECAL_LIFT],yaw:Math.PI},
+    {decal:'algae-base',pos:[-1.22,.22,2.875-DECAL_LIFT],yaw:0});
   p.block([3.25,1.89,-2.40625],[3.78,1.96,-2.34375],'vending-cyan');
   p.block([3.28,.32,-2.40625],[3.72,.61,-2.375],dark,false);
   p.lamp([3.5,1.80,-1.84],'vending-cyan',.45,3);
@@ -234,6 +307,16 @@ function cargo(p: RoomParts) {
     }
     for(let i=-3;i<=3;i+=1.5) p.bar([s*5.6875,3.38,i],[s*5.6875,4.5,i],.05,steel);
     for(let i=-5.5;i<=5.5;i+=1.375) p.bar([i,3.38,s*3.6875],[i,4.5,s*3.6875],.05,steel);
+    // Cantilever brackets carry the inner longitudinal beams back to the hull.
+    for(const x of [-5,-2.5,0,2.5,5]) {
+      p.block([x-.08,3.26,Math.min(s*5.9,s*3.68)],[x+.08,3.42,Math.max(s*5.9,s*3.68)],dark,false);
+      const anchorY=s<0 && Math.abs(x)<4 ? 3.28 : 2.55;
+      p.bar([x,anchorY,s*5.9],[x,3.32,s*3.85],.07,steel);
+    }
+    for(const z of [-3,0,3]) {
+      p.bar([s*7.89,2.57,z],[s*5.7,3.34,z],.07,steel);
+      p.bar([s*7.89,3.37,z],[s*5.7,3.37,z],.07,dark);
+    }
     for(const x of [-4.14,4.14]) p.bar([x,1.7,-5.95],[x+s*.31,1.45,-6.48],.09,'rust');
   }
   for(let i=0;i<8;i++){
@@ -242,7 +325,7 @@ function cargo(p: RoomParts) {
     p.block([x+.09,h+.0625,-6.3125],[x+.78,h+.1875,-6.125],steel);
   }
   // Side-resting forklift: axle and four tires now point upwards; the fork tines lie sideways.
-  p.block([-1.8,.12,-.7],[.86,1.53,.39],'safety-yellow');
+  p.block([-1.8,0,-.7],[.86,1.53,.39],'safety-yellow');
   p.block([-1.85,.18,-.66],[-1.12,1.44,.53],steel);
   for(const x of [-1.31,.54]) for(const y of [.21,1.45]){
     p.drum(1,[x,y,.46],.45,.16,dark);
@@ -254,18 +337,35 @@ function cargo(p: RoomParts) {
     p.bar([-.84,y,-1.65],[-1.12,y,-.65],.055,'safety-yellow');
     p.block([.78,y,-1.43],[1.05,y+.12,.46],rim);
     p.block([.95,y,-1.45],[2.79,y+.12,-1.30],rim);
+    p.block([.55,y,-1.43],[.89,y+.14,-1.22],steel);
   }
   p.block([-.67,.4,-1.05],[-.18,1.06,-.63],'glove');
+  p.bar([-.16,.81,-.66],[.18,.81,-1.07],.055,steel);
   p.drum(0,[.18,.81,-1.07],.18,.045,dark);
   for(const x of [2.3,4.55]) for(const z of [.95,2.03]) p.bar([x,0,z],[x-.38,.93,z],.06,'rust');
   for(const z of [.95,2.03]) p.bar([1.92,.93,z],[4.17,.93,z],.07,steel);
-  p.block([2.45,0,1.02],[3.48,.65,1.91],'cargo-blue');
-  for(let x=2.53;x<3.44;x+=.1875) p.block([x,.0625,1.02],[x+U,.59,1.91],'door-leaf',false);
+  const c=CARGO_CASE;
+  p.block([c.x-.53,0,c.z-.54],[c.x+.53,c.top,c.z+.54],'cargo-blue');
+  for(let x=c.x-.44;x<c.x+.5;x+=.1875)
+    p.block([x,.0625,c.z-.54],[x+U,.59,c.z+.54],'door-leaf',false);
   for(const x of [-6.95,-6.46]) p.bar([x,.1,5.55],[x,4.35,5.55],.06,'safety-yellow');
+  for(const x of [-6.95,-6.46]) for(const y of [.45,2.8,3.92])
+    p.bar([x,y,5.55],[x,y,5.9],.045,steel);
   for(let y=.31;y<=3.5;y+=.31) p.bar([-6.95,y,5.55],[-6.46,y,5.55],.035,steel);
   for(const x of [-3.5,0,3.5]) {
     p.block([x-.18,3.25,-6],[x+.18,3.375,-5.81],'breach-cyan',false);
     p.lamp([x,2.6,-4.75],'breach-cyan',2,9);
+  }
+  p.decals.push({decal:'rust-porthole',pos:[4.54,2.38,-5.875+DECAL_LIFT],yaw:Math.PI},
+    {decal:'algae-base',pos:[5.72,.22,-5.875+DECAL_LIFT],yaw:Math.PI},
+    {decal:'rust-porthole',pos:[-7.875+DECAL_LIFT,2.08,-2.6],yaw:-Math.PI/2});
+  for(const [x,z,h] of [[-4.2,-5.38,.91],[-3.82,-5.63,.59],[3.85,-5.58,.78],[4.35,-5.28,.54],[-5.1,-4.72,.36]])
+    kelp(p,x,z,h);
+  // Torn stiffeners left at the foot of the breach; attach their ends to fallen plate.
+  for(const [x,z,l] of [[-3.1,-5.26,.85],[2.45,-5.04,.63]]) {
+    p.block([x,0,z],[x+l,.0625,z+.34],'rust-dark',false);
+    p.bar([x+.09,.045,z+.08],[x+l*.72,.22,z+.27],.04,'rust');
+    p.bar([x+l*.72,.22,z+.27],[x+l,.10,z+.36],.04,steel);
   }
 }
 

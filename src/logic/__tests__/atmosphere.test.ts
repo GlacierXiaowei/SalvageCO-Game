@@ -16,22 +16,23 @@ describe('darkness', () => {
       last = k;
     }
   });
-  it('keeps the wreck lit and local rooms clear of fog', () => {
+  it('leaves a dim ambient floor below the wreck and keeps nearby details clear', () => {
     const top = airAt('dive', 0), deep = airAt('dive', SHIP.bottom);
     expect(top).toMatchObject({ sun: ATMOSPHERE.dive.sun, sky: ATMOSPHERE.dive.sky,
       fogNear: ATMOSPHERE.dive.fogNear, fogFar: ATMOSPHERE.dive.fogFar });
     expect(deep.sun).toBeCloseTo(ATMOSPHERE.dive.sun * DARKNESS.sunFloor);
     expect(deep.sky).toBeCloseTo(ATMOSPHERE.dive.sky * DARKNESS.skyFloor);
-    expect(deep.sun).toBeGreaterThanOrEqual(0.85);
-    expect(deep.sky).toBeGreaterThanOrEqual(0.85);
+    expect(deep.sun).toBeLessThan(top.sun / 4);
+    expect(deep.sky).toBeLessThan(top.sky / 4);
+    expect(deep.sky).toBeGreaterThan(0);
     expect(deep.fogFar).toBeLessThan(top.fogFar);
     for (const axis of [0, 1, 2]) expect(deep.color[axis]).toBeCloseTo(DARKNESS.deepColor[axis]);
-    expect(deep.fogNear).toBeGreaterThanOrEqual(16);
+    expect(deep.fogNear).toBeGreaterThanOrEqual(5);
   });
-  it('keeps the headlamp off at every dive depth, settlement and hub', () => {
-    expect(airAt('dive', 0).lamp).toBe(0);
-    expect(airAt('dive', SHIP.bottom).lamp).toBe(0);
-    expect(airAt('result', SHIP.bottom).lamp).toBe(0);
+  it('lights the diver at both depths and keeps the lamp off in the hub', () => {
+    expect(airAt('dive', 0).lamp).toBeGreaterThan(0);
+    expect(airAt('dive', SHIP.bottom).lamp).toBe(airAt('dive', 0).lamp);
+    expect(airAt('result', SHIP.bottom).lamp).toBe(airAt('dive', 0).lamp);
     const hub = airAt('base', 403);
     expect(hub.lamp).toBe(0);
     expect(hub).toMatchObject({ sun: ATMOSPHERE.hub.sun, sky: ATMOSPHERE.hub.sky, fogFar: ATMOSPHERE.hub.fogFar });
