@@ -145,8 +145,8 @@ export function makeScene(): SceneAsset {
     'boat-light': { components: { Name: { value: 'Dive Boat Lamp' },
       Transform: { pos: DIVE_BOAT.light.at.map((v, i) => v + DIVE_BOAT.origin[i]) },
       PointLight: { color: lightColor(DIVE_BOAT.light.color), intensity: DIVE_BOAT.light.intensity, range: DIVE_BOAT.light.range } } },
-    sun: { components: { DirectionalLight: { direction: [-0.3, -1, -0.2], intensity: air.sun, castShadow: false } } },
-    ambient: { components: { Skylight: { color: [0.85, 0.94, 1], groundColor: [0.58, 0.68, 0.7], intensity: air.sky } } },
+    sun: { components: { DirectionalLight: { direction: [-0.42, -0.8, -0.43], color: [1, 0.97, 0.91], intensity: air.sun, castShadow: false } } },
+    ambient: { components: { Skylight: { color: [1, 0.98, 0.94], groundColor: [0.46, 0.68, 0.80], intensity: air.sky } } },
     fog: { components: { Fog: { mode: FogModeValue.linear, color: air.fogColor, near: air.fogNear, far: air.fogFar } } },
     // 头灯（GDD §12.1 探照灯）：位置和朝向每帧跟随相机；大厅里强度为 0。
     headlamp: { components: { Name: { value: 'Headlamp' }, Transform: { pos: HUB_SPAWN },

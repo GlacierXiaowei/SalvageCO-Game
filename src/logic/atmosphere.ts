@@ -5,7 +5,7 @@ import type { Screen } from './session.ts';
 export interface Air {
   fogNear: number; fogFar: number; color: [number, number, number];
   sun: number; sky: number;
-  /** 头灯强度：大厅里关着，下水后常亮（GDD §12.1：照明不做电池）。 */
+  /** 头灯强度。海事光照试做中由环境光照亮舱室。 */
   lamp: number;
   /** 相机远裁剪面：潜水时贴着雾的尽头，远处的东西不画（性能硬约束 13）。 */
   far: number;

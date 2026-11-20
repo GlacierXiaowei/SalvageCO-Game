@@ -42,17 +42,42 @@ export const WATER: Rgba = [0.16, 0.33, 0.37, 1];
  * 发光的东西要真的照亮周围：模型在发光位置放同色点光（voxel-samples.ts 的 lights，负责人 11-11）。数值均为实现暂定。
  */
 export const VOXEL_SURFACES = {
-  matte: { roughness: 0.85, metallic: 0 },
+  matte: { roughness: 1, metallic: 0, specular: 0 },
   // 水下没有环境反射可照，金属度高了固有色就没了（金色发灰发黑，负责人 11-11）：只留一半金属感。
-  metal: { roughness: 0.4, metallic: 0.4 },
-  gloss: { roughness: 0.2, metallic: 0 },
+  metal: { roughness: 0.35, metallic: 0.55 },
+  gloss: { roughness: 0.16, metallic: 0 },
   glow: { strength: 1 },
 } as const;
 export type VoxelSurface = keyof typeof VOXEL_SURFACES;
 export const VOXEL_SURFACE_ORDER: readonly VoxelSurface[] = ['matte', 'metal', 'gloss', 'glow'];
 
+function maritimePaint(rgb: number, surface: VoxelSurface) {
+  const channel = (shift: number) => {
+    const c = ((rgb >> shift) & 255) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const color: Rgba = [channel(16), channel(8), channel(0), 1];
+  return { color, surface };
+}
+
 /** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
+  'deck-plate-a': maritimePaint(0x3e5466, 'matte'),
+  'deck-plate-b': maritimePaint(0x344757, 'matte'),
+  'deck-seam': maritimePaint(0x202d38, 'matte'),
+  'wall-top': maritimePaint(0xdde3e7, 'matte'),
+  'wall-mid': maritimePaint(0x3d667a, 'matte'),
+  'wall-rib': maritimePaint(0x9aaab6, 'matte'),
+  'wall-skirt': maritimePaint(0x253542, 'matte'),
+  'door-frame': maritimePaint(0x506778, 'matte'),
+  'door-leaf': maritimePaint(0x364f61, 'matte'),
+  'galvanized-pipe': maritimePaint(0x778c9b, 'matte'),
+  'cargo-blue': maritimePaint(0x2f6f8f, 'matte'),
+  'safety-yellow': maritimePaint(0xdf9c20, 'matte'),
+  'table-oak': maritimePaint(0xc49660, 'matte'),
+  'marine-brass': maritimePaint(0xd4a243, 'metal'),
+  'marine-steel': maritimePaint(0xb8c7d4, 'metal'),
+  'marine-glass': maritimePaint(0x39768c, 'gloss'),
   'fire-pipe': { color: [0.68, 0.115, 0.025, 1], surface: 'metal' },
   'exit-amber': { color: [1, 0.42, 0.038, 1], surface: 'glow' },
   'vending-cyan': { color: [0.04, 0.48, 0.40, 1], surface: 'glow' },
