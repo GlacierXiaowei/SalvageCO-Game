@@ -4,9 +4,13 @@ import { SHIP } from '../../data/ship.ts';
 import { airAt, darkness, facingQuat, forwardOf } from '../atmosphere.ts';
 
 describe('darkness', () => {
-  it('reaches the deep-water lighting preset by the wreck deck', () => {
-    expect(darkness(TUNING.spawn[1])).toBe(0);
-    expect(darkness(DARKNESS.brightAt)).toBe(0);
+  it('fades linearly from the dive entry to the wreck deck', () => {
+    const entry = TUNING.spawn[1];
+    expect(darkness(entry + 2)).toBe(0);
+    expect(darkness(entry)).toBe(0);
+    expect(darkness((entry + SHIP.deck) / 2)).toBeCloseTo(0.5);
+    expect(darkness(entry - 0.05)).toBeGreaterThan(0);
+    expect(darkness(SHIP.deck + 0.05)).toBeLessThan(1);
     expect(darkness(SHIP.deck)).toBe(1);
     expect(darkness(SHIP.bottom)).toBe(1);
     let last = 0;
@@ -17,7 +21,8 @@ describe('darkness', () => {
     }
   });
   it('leaves a dim ambient floor below the wreck and keeps nearby details clear', () => {
-    const top = airAt('dive', 0), deep = airAt('dive', SHIP.bottom);
+    const top = airAt('dive', TUNING.spawn[1]), deep = airAt('dive', SHIP.bottom);
+    expect(deep).toEqual(airAt('dive', SHIP.deck));
     expect(top).toMatchObject({ sun: ATMOSPHERE.dive.sun, sky: ATMOSPHERE.dive.sky,
       fogNear: ATMOSPHERE.dive.fogNear, fogFar: ATMOSPHERE.dive.fogFar });
     expect(deep.sun).toBeCloseTo(ATMOSPHERE.dive.sun * DARKNESS.sunFloor);

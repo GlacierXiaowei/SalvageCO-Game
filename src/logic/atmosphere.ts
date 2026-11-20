@@ -1,4 +1,5 @@
 import { ATMOSPHERE, CULLING, DARKNESS, HEADLAMP, TUNING } from '../data/config.ts';
+import { SHIP } from '../data/ship.ts';
 import type { Screen } from './session.ts';
 
 /** 相机插件每帧写进雾、主光、天空光、背景色和头灯的一组值。 */
@@ -12,10 +13,10 @@ export interface Air {
 }
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 
-/** 越深越暗：0 为水面亮度，1 为最暗。按 0.02 取整，避免每帧都改写组件。 */
+/** 从下水点到沉船甲板线性变暗，区间外保持端点亮度。 */
 export function darkness(y: number): number {
-  const k = (DARKNESS.brightAt - y) / (DARKNESS.brightAt - DARKNESS.darkAt);
-  return Math.round(Math.max(0, Math.min(1, k)) * 50) / 50;
+  const entry = TUNING.spawn[1];
+  return Math.max(0, Math.min(1, (entry - y) / (entry - SHIP.deck)));
 }
 
 /** 大厅是室内；潜水和结算用水下的大气，按眼睛的深度变暗。 */

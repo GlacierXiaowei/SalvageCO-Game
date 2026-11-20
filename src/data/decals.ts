@@ -87,12 +87,22 @@ export const DECALS: readonly Decal[] = [
   { id: 'lab-exit', width: 32, height: 10, pixel: (x,y) => {
     const rows = ['111010101110111','100010100100010','110001000100010','100010100100010','111010101110010'];
     const col = Math.floor(x / 2) - 1;
+    if (x >= 27 + Math.floor(y / 2)) return null;
     return rows[y >> 1][col] === '1' ? 'glove' : null;
   } },
   rustStreak('rust-porthole', 14, 36, 3),
   rustStreak('rust-rivet', 6, 22, 11),
   rustStreak('rust-rivet-2', 5, 16, 17),
   algae('algae-base', 96, 14, 5),
+  { id: 'lab-peeling-paint', width: 56, height: 40, pixel: (x,y) => {
+    const left = 5 + Math.floor(4*Math.sin(y*.28) + y*.36);
+    const right = 49 + Math.floor(4*Math.sin(y*.34) - y*.56);
+    const end = 14 + Math.floor(13*hash(x+61) + 11*Math.sin(x*.07));
+    if (x<left || x>right || y>=end) return null;
+    if (x===left || x===right || y===end-1) return 'wall-rib';
+    const grain = hash(x*21+y*79);
+    return grain<.12 ? 'wall-skirt' : grain<.43 ? 'rust-dark' : 'rust';
+  } },
   deckPlate('plate-03', '03'),
   warningSign('warning'),
   // 沉船里各舱门口的号牌。

@@ -78,14 +78,12 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'marine-brass': maritimePaint(0xd4a243, 'metal'),
   'marine-steel': maritimePaint(0xb8c7d4, 'metal'),
   'marine-glass': maritimePaint(0x39768c, 'gloss'),
-  'tube-seafoam': maritimePaint(0x99c9be, 'glow'),
+  'tube-seafoam': maritimePaint(0x81998f, 'matte'),
   'kelp-olive': maritimePaint(0x627845, 'matte'),
   'kelp-green': maritimePaint(0x416e58, 'matte'),
   'fire-pipe': { color: [0.68, 0.115, 0.025, 1], surface: 'metal' },
-  'exit-amber': { color: [1, 0.42, 0.038, 1], surface: 'glow' },
-  'vending-cyan': { color: [0.04, 0.48, 0.40, 1], surface: 'glow' },
-  // sRGB #22D3EE in the linear vertex/light palette.
-  'breach-cyan': { color: [0.015996, 0.651406, 0.854993, 1], surface: 'glow' },
+  'exit-amber': maritimePaint(0xaa8048, 'matte'),
+  'vending-cyan': maritimePaint(0x4a7872, 'matte'),
   // 木头：深、中、浅三档，雕花和边框靠深浅分出层次。
   'wood-dark': { color: [0.09, 0.05, 0.03, 1], surface: 'matte' },
   'wood-mid': { color: [0.22, 0.12, 0.06, 1], surface: 'matte' },

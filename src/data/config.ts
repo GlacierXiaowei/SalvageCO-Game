@@ -56,20 +56,14 @@ export const ATMOSPHERE = {
 } as const;
 // 深处的底光只交代轮廓，近处由头灯和舱内灯具照亮。
 export const DARKNESS = {
-  /** 这个深度以上保持水面亮度，到 darkAt 降到最暗；甲板在 -25。 */
-  brightAt: -4, darkAt: -24,
   sunFloor: 0.12, skyFloor: 0.18, deepColor: [0.008, 0.061, 0.083],
   deepFogNear: 6, deepFogFar: 28,
 } as const;
 /**
- * 头灯（探照灯，初始装备）：窄光锥、照得近。锥角为半角（度），强度单位坎德拉。
- * 引擎的 SpotLight 只有平方反比衰减，灯贴着眼睛时 1.5 米处的东西会被照成一片死白。
- * setback 把光源沿视线往眼睛后方退一段，近处和远处的亮度差就小得多；range 从光源算起。
- * 退后 7 米时，1 米处与 7 米处的照度比约为 3（退后 2 米时是 16，贴脸的东西全白）。
- * 光源退后以后光锥要相应收窄，否则看起来不是「窄光锥」：12° 半角在 10 米外约占视野的 20° 半角。
- * 头灯不投影，所以不会被身后的墙挡住。
+ * 头灯亮度按平方反比衰减，适当后移灯源可缓和贴墙时的亮斑。
+ * range 从灯源算起，锥角为半角，强度单位为坎德拉。
  */
-export const HEADLAMP = { intensity: 72, setback: 7, range: 24, innerConeDeg: 5, outerConeDeg: 15, color: [0.83, 0.93, 0.96] } as const;
+export const HEADLAMP = { intensity: 155, setback: 5, range: 27, innerConeDeg: 6, outerConeDeg: 16, color: [0.88, 0.95, 0.97] } as const;
 /**
  * 画面效果（美术铁律 11）：只用基础光照，不投影、不加光晕；保留屏幕空间环境光遮蔽，给接缝、凹槽、物体相接的地方一点立体感。
  * directLightingStrength 控制接缝处主光受遮蔽的比例。
