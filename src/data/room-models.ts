@@ -1,0 +1,291 @@
+import { ROOM_MODULES, SOCKET_SIZES, type Side } from './room-modules.ts';
+import { DECAL_LIFT, type WorldDecal } from './decals.ts';
+import { VOXEL_UNIT, box, cyl, rod, type V3, type VoxelModel } from './voxel-shapes.ts';
+
+export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
+export type DoorState = 'open' | 'sealed';
+type Doors = Readonly<Partial<Record<string, DoorState>>>;
+export type RoomSolid = { min: V3; max: V3 };
+const U = VOXEL_UNIT.standard;
+const snap = (n: number) => Math.round(n / U) * U;
+const vector = (p: V3, fn: (n: number) => number): V3 => [fn(p[0]), fn(p[1]), fn(p[2])];
+const cellCenter = (p: V3) => vector(p, n => n - U / 2);
+const steel = 'paint-grey', dark = 'iron', rim = 'steel-bright', pale = 'paint-white';
+
+class RoomParts {
+  model: VoxelModel;
+  solids: RoomSolid[] = [];
+  decals: WorldDecal[] = [];
+  constructor(id: string) {
+    // Cell k covers [k*u,(k+1)*u]. Thus meshed edges and collision bounds coincide.
+    this.model = { id, unit: U, pedestal: false, role: 'scenery', pivot: [-U/2,-U/2,-U/2], shapes: [], lights: [] };
+  }
+  block(lo: V3, hi: V3, paint: string, solid = true) {
+    const min = vector(lo, snap), max = vector(hi, snap);
+    this.model.shapes.push(box(min, vector(max, n => n - U), paint));
+    if (solid) this.solids.push({ min, max });
+  }
+  bar(a: V3, b: V3, radius: number, paint: string) {
+    this.model.shapes.push(rod(cellCenter(a), cellCenter(b), radius, paint));
+  }
+  drum(axis: 0|1|2, center: V3, radius: number, half: number, paint: string) {
+    this.model.shapes.push(cyl(axis, cellCenter(center), radius, half, paint));
+  }
+  lamp(at: V3, color: string, intensity: number, range: number) {
+    this.model.lights!.push({at, color, intensity, range});
+  }
+}
+
+type Opening = { mid: number; width: number; sill: number; top: number; open: boolean };
+function wall(p: RoomParts, side: Side, face: number, half: number, height: number, doors: Opening[], breach: boolean) {
+  const end = side === 'stern' || side === 'bow', positive = side === 'stern' || side === 'starboard';
+  const panel = (a: number, b: number, low: number, high: number, inside: number, outside: number, paint: string, solid = true) => {
+    if (snap(b) <= snap(a) || snap(high) <= snap(low)) return;
+    const near = positive ? face-inside : face+outside, far = positive ? face-outside : face+inside;
+    p.block(end ? [near,low,a] : [a,low,near], end ? [far,high,b] : [b,high,far], paint, solid);
+  };
+  // Partition walls into solid rectangles rather than covering a visual hole with a collider.
+  const spans = doors.filter(d => d.open);
+  if (breach) {
+    const profile = [2.25,2.75,3,3.1875,3,3.125,2.875,2.375];
+    profile.forEach((top,i) => spans.push({ mid:i-3.5,width:1,sill:i===0 || i===7 ? 0.375 : 0,top,open:true }));
+  }
+  const stops = [...new Set([-half,half,...spans.flatMap(d => [snap(d.mid-d.width/2),snap(d.mid+d.width/2)])])].sort((a,b)=>a-b);
+  for (let i=1; i<stops.length; i++) {
+    const a=stops[i-1], b=stops[i], middle=(a+b)/2;
+    const hole = spans.find(d => Math.abs(middle-d.mid)<d.width/2);
+    const skin = (low: number, high: number) => {
+      panel(a,b,low,high,.125,0,steel);
+      panel(a,b,low,Math.min(high,.1875),.125,0,dark,false);
+      for(let rib=Math.ceil(a); rib<b; rib++) {
+        panel(rib,Math.min(b,rib+2*U),low,high,.125,.09375,dark,false);
+      }
+      if(high>1.5 && low<1.5) panel(a,b,1.5,1.5+U,.125,.09375,'bulkhead',false);
+    };
+    if (hole) { skin(0,hole.sill); skin(hole.top,height); }
+    else skin(0,height);
+  }
+  for (const d of doors) {
+    const a=snap(d.mid-d.width/2), b=snap(d.mid+d.width/2);
+    for(const x of [a-.125,b]) panel(x,x+.125,.125,d.top+.125,.15625,.125,dark);
+    panel(a,b,d.top,d.top+.125,.15625,.125,rim);
+    panel(a,b,0,d.sill,.15625,.125,rim);
+    if (!d.open) {
+      panel(a,b,d.sill,d.top,.15625,.125,'bulkhead');
+      panel(a+.125,b-.125,d.sill+.125,d.top-.125,.1875,.15625,steel);
+      panel(d.mid-.21875,d.mid+.21875,1.05,1.125,.25,.1875,'brass');
+    }
+  }
+}
+
+function corridor(p: RoomParts, portOpen: boolean) {
+  p.drum(0,[0,2.55,.4],.1,2,'fire-pipe');
+  for(const x of [-1.625,-.55,.55,1.625]) {
+    p.drum(0,[x,2.55,.4],.14,.045,'rust');
+    p.block([x-.04,2.64,.36],[x+.04,2.8125,.44],dark,false);
+  }
+  const x=portOpen ? 1.4 : 0;
+  p.block([x-.4,.65,-1.09375],[x+.4,1.48,-.96875],'paint-red');
+  p.block([x-.31,.73,-.96875],[x+.31,1.4,-.9375],'glass',false);
+  p.drum(2,[x,1.12,-.93],.18,.035,'fire-pipe');
+}
+
+function stairs(p: RoomParts) {
+  // Parallel flights turn on the aft landing; the central transverse route stays open below.
+  const lowZ=.9, highZ=2.5, steps=10, dx=.4, rise=1.625/steps;
+  for(let flight=0;flight<2;flight++) {
+    const z=flight===0? lowZ : lowZ-1.7;
+    for(let i=0;i<steps;i++) {
+      const x=flight===0 ? -2+i*dx : 2-(i+1)*dx;
+      const y=(flight*steps+i+1)*rise;
+      p.block([x,y-.09,z],[x+dx,y,z+1.6],steel);
+      p.block([x,y-.035,z],[x+U,y,z+1.6],rim,false);
+    }
+    const start=flight===0 ? -2 : 2, finish=-start;
+    for(const railZ of [z+.0625,z+1.5375]) {
+      p.bar([start,flight*1.625+.12,railZ],[finish,(flight+1)*1.625+.12,railZ],.06,dark);
+      // Upper headroom runs into the sealed upper hatch in this single-storey sample.
+      const railY=(t:number)=>Math.min(3.4375,(flight+t)*1.625+.82);
+      for(let k=0;k<5;k++) {
+        const t=k/5, next=(k+1)/5, x=start+(finish-start)*t, nx=start+(finish-start)*next;
+        p.bar([x,(flight+t)*1.625,railZ],[x,railY(t),railZ],.035,steel);
+        p.bar([x,railY(t),railZ],[nx,railY(next),railZ],.045,'brass');
+        p.solids.push({min:[x-.035,(flight+t)*1.625,railZ-.035],max:[x+.035,railY(t),railZ+.035]});
+      }
+    }
+  }
+  p.block([2,1.5,-.8],[3.15,1.625,highZ],steel);
+  p.block([-3.2,3.125,-.8],[-2,3.25,.8],steel);
+  p.block([-1.4,1.65,-2.875],[.1,2.23,-2.75],dark);
+  p.block([-1.34,1.71,-2.75],[.04,2.17,-2.71875],'exit-amber');
+  p.decals.push({decal:'lab-exit',pos:[-.65,1.9375,-2.71875+DECAL_LIFT],yaw:Math.PI},
+    {decal:'lab-stripes',pos:[1.5,1.25,-2.875+DECAL_LIFT],yaw:Math.PI});
+  p.lamp([-.65,1.97,-2.45],'exit-amber',24,6);
+}
+
+function quarters(p: RoomParts) {
+  const z0=-2.8125,z1=-1.90625;
+  for(const x of [-1.375,.5625]) for(const z of [z0,z1-.0625])
+    p.block([x,0,z],[x+.0625,2.09375,z+.0625],dark);
+  for(const y of [.39,1.48]) {
+    p.block([-1.375,y,z0],[.625,y+.09,z1],rim);
+    p.block([-1.34375,y+.09,z0+.03],[.59375,y+.235,z1-.03],'paint-navy');
+    p.block([-1.31,y+.235,z0+.08],[-.97,y+.30,z1-.1],pale);
+    for(const x of [-.5,-.375]) p.block([x,y+.235,z0+.04],[x+.06,y+.26,z1-.04],pale,false);
+  }
+  for(const y of [1.875,2.0625]) p.block([-1.375,y,z1-.0625],[.25,y+.03125,z1],rim);
+  for(const x of [.32,.6]) p.bar([x,.06,z1+.04],[x,1.75,z1+.04],.032,rim);
+  for(let y=.28;y<1.72;y+=.28) p.bar([.32,y,z1+.04],[.60,y,z1+.04],.032,rim);
+  for(const x of [-1.65,-.78]) {
+    p.block([x,0,2.18],[x+.84,2,2.875],dark);
+    for(const dx of [.035,.43]) {
+      p.block([x+dx,.09,2.125],[x+dx+.375,1.94,2.19],'bulkhead');
+      for(const y of [1.62,1.71,1.80]) p.block([x+dx+.07,y,2.094],[x+dx+.30,y+U,2.125],dark,false);
+      p.block([x+dx+.26,.88,2.06],[x+dx+.31,1.09,2.125],'brass',false);
+    }
+  }
+  p.block([.42,.78,1.99],[1.79,.875,2.85],'teak');
+  for(const x of [.46,1.64]) p.block([x,0,2.05],[x+.10,.78,2.78],steel);
+  p.block([.69,.875,2.29],[1.16,.91,2.62],'paper',false);
+  p.block([.64,0,1.30],[1.14,.12,1.79],'wood-mid');
+  p.block([.64,.12,1.71],[1.14,.49,1.79],'teak');
+  for(const x of [.72,1.02]) p.bar([x,.12,1.47],[x,.30,1.02],.035,dark);
+  for(const x of [1.13,1.42]) {
+    p.block([x,0,-2.22],[x+.18,.13,-1.88],dark);
+    p.block([x,.13,-2.22],[x+.18,.32,-2.06],'wood-dark');
+  }
+}
+
+function mess(p: RoomParts) {
+  for(const s of [-1,1]) {
+    const low=s<0?-.875:U,high=s<0?-U:.875;
+    p.block([-1.8125,.78125,low],[1.8125,.84375,high],rim);
+    p.block([-1.75,.84375,low+U],[1.75,.875,high-U],'teak',false);
+    for(const x of [-1.52,1.42]) {
+      p.block([x,.0625,low+.17],[x+.10,.78125,high-.17],dark);
+      p.block([x-.12,0,low+.09],[x+.22,.0625,high-.09],steel);
+    }
+    p.drum(2,[s*.79,.24,s*.72],.228,.07,'paint-navy');
+    p.bar([s*.79,.24,s*.72],[s*1.07,.12,s*.35],.05,steel);
+    p.solids.push({min:[s*.79-.23,0,s*.72-.07],max:[s*.79+.23,.47,s*.72+.07]});
+    for(const x of [-1.1,.62]) p.drum(1,[x,.89,s*.53],.13,.013,'porcelain');
+  }
+  // Serving shutter recessed into the wall finish. Sill is flush with its inner plane.
+  p.block([-1.65,1.02,-2.9375],[1.52,2.16,-2.875],'glass',false);
+  for(let y=1.68;y<2.16;y+=.09375) p.block([-1.65,y,-2.9375],[1.52,y+.0625,-2.875],steel,false);
+  p.block([-1.72,1.02,-2.9375],[1.59,1.10,-2.875],rim,false);
+  p.block([3.15625,0,-2.875],[3.84375,2,-2.40625],'paint-navy');
+  p.block([3.19,.84,-2.40625],[3.77,1.87,-2.375],'glass',false);
+  for(const x of [3.25,3.43,3.61]) for(const y of [1.02,1.36,1.69])
+    p.block([x,y,-2.375],[x+.09,y+.16,-2.34375],x===3.43?'fire-pipe':'paint-white',false);
+  p.block([3.25,1.89,-2.40625],[3.78,1.96,-2.34375],'vending-cyan');
+  p.block([3.28,.32,-2.40625],[3.72,.61,-2.375],dark,false);
+  p.lamp([3.5,1.80,-2.22],'vending-cyan',7,3);
+}
+
+function cargo(p: RoomParts) {
+  // Grate bars share a thin deck collider. The knee rail and handrail follow the inner edge.
+  for(const s of [-1,1]) {
+    const near=s<0?-7.875:5.6875, z=s<0?-5.875:3.6875;
+    p.solids.push({min:[near,3.375,-5.875],max:[near+2.1875,3.5,5.875]},
+      {min:[-5.6875,3.375,z],max:[5.6875,3.5,z+2.1875]});
+    for(let n=-5.875;n<5.875;n+=.25) p.block([near,3.40625,n],[near+2.1875,3.5,n+.09375],steel,false);
+    for(let n=-5.6875;n<5.6875;n+=.25) p.block([n,3.40625,z],[n+.09375,3.5,z+2.1875],steel,false);
+    for(const y of [3.375,3.95,4.46]) {
+      p.block([s*5.6875-U,y,-3.69],[s*5.6875+U,y+.0625,3.69],y<3.5?dark:'brass');
+      p.block([-5.6875,y,s*3.6875-U],[5.6875,y+.0625,s*3.6875+U],y<3.5?dark:'brass');
+    }
+    for(let i=-3;i<=3;i+=1.5) p.bar([s*5.6875,3.38,i],[s*5.6875,4.5,i],.045,rim);
+    for(let i=-5.5;i<=5.5;i+=1.375) p.bar([i,3.38,s*3.6875],[i,4.5,s*3.6875],.045,rim);
+    for(const x of [-4.14,4.14]) p.bar([x,1.7,-5.95],[x+s*.31,1.45,-6.48],.09,'rust');
+  }
+  for(let i=0;i<8;i++){
+    const x=i-4,h=[2.25,2.75,3,3.1875,3,3.125,2.875,2.375][i];
+    p.block([x,h,-6.125],[x+1,h+.15625,-5.9375],'rust');
+    p.block([x+.09,h+.0625,-6.3125],[x+.78,h+.1875,-6.125],steel);
+  }
+  // Side-resting forklift: axle and four tires now point upwards; the fork tines lie sideways.
+  p.block([-1.8,.12,-.7],[.86,1.53,.39],'hazard');
+  p.block([-1.85,.18,-.66],[-1.12,1.44,.53],'fire-pipe');
+  for(const x of [-1.31,.54]) for(const y of [.21,1.45]){
+    p.drum(1,[x,y,.46],.45,.16,dark);
+    p.drum(1,[x,y+.14,.46],.22,.055,rim);
+  }
+  p.block([.42,.18,-1.55],[.66,1.38,.1],dark);
+  for(const y of [.27,1.17]){
+    p.block([-.82,y,-1.72],[.67,y+.09,-1.58],'hazard');
+    p.bar([-.84,y,-1.65],[-1.12,y,-.65],.055,'hazard');
+    p.block([.78,y,-1.43],[1.05,y+.12,.46],steel);
+    p.block([.95,y,-1.45],[2.79,y+.12,-1.30],rim);
+  }
+  p.block([-.67,.4,-1.05],[-.18,1.06,-.63],'glove');
+  p.drum(0,[.18,.81,-1.07],.18,.045,dark);
+  for(const x of [2.3,4.55]) for(const z of [.95,2.03]) p.bar([x,0,z],[x-.38,.93,z],.06,'rust');
+  for(const z of [.95,2.03]) p.bar([1.92,.93,z],[4.17,.93,z],.07,rim);
+  p.block([2.45,0,1.02],[3.48,.65,1.91],'wood-mid');
+  for(const x of [-6.95,-6.46]) p.bar([x,.1,5.55],[x,3.85,5.55],.06,'hazard');
+  for(let y=.31;y<=3.8;y+=.31) p.bar([-6.95,y,5.55],[-6.46,y,5.55],.035,rim);
+  for(const x of [-3.5,0,3.5]) {
+    p.block([x-.18,3.25,-6],[x+.18,3.375,-5.81],'breach-cyan',false);
+    p.lamp([x,2.6,-5.45],'breach-cyan',60,9);
+  }
+}
+
+export function buildRoom(id: SampleRoom, states: Doors) {
+  const p = new RoomParts(id), def=ROOM_MODULES[id];
+  const [length,height,width]=def.size, hx=length/2, hz=id==='CON-01'?1.21875:width/2;
+  p.block([-hx,-.125,-hz],[hx,0,hz],'wood-mid');
+  for(let i=0,z=-hz;z<hz;i++,z+=.25) {
+    for(let x=-hx-(i%3)*.75;x<hx;x+=2.25) {
+      const a=Math.max(-hx,x), b=Math.min(hx,x+2.25);
+      p.block([a,-U,z],[b,0,Math.min(hz,z+.25)],(i+Math.floor((x+hx)/2.25))%3===0?'teak':'wood-mid',false);
+      p.block([a,-U,z],[b,0,z+U],'wood-dark',false);
+      p.block([a,-U,z],[a+U,0,Math.min(hz,z+.25)],'wood-dark',false);
+    }
+  }
+  p.block([-hx,height,-hz],[hx,height+.125,hz],'bulkhead');
+  for(const side of ['bow','stern','port','starboard'] as const) {
+    const end=side==='bow'||side==='stern', positive=side==='stern'||side==='starboard';
+    const doors=def.sockets.filter(s=>s.side===side).map(s=>{
+      const mid=s.pos[end?2:0], [w,h]=SOCKET_SIZES[s.type];
+      return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open'};
+    });
+    wall(p,side,(positive?1:-1)*(end?hx:hz),end?hz:hx,height,doors,id==='RM-L02'&&side==='port');
+    if(id==='CON-01' && !end && doors[0].open) {
+      // Short side throat joins the 2.2 m clear corridor to its 4 m grid socket.
+      const lo=positive?hz:-2,hi=positive?2:-hz;
+      p.block([-.8125,-.125,lo],[.8125,.125,hi],steel);
+      p.block([-.8125,2.3125,lo],[.8125,2.4375,hi],steel);
+      for(const x of [-.9375,.8125]) p.block([x,0,lo],[x+.125,2.4375,hi],steel);
+    }
+  }
+  if (id==='CON-01') corridor(p,states['port:0']==='open');
+  else ({'CON-03':stairs,'RM-S01':quarters,'RM-M01':mess,'RM-L02':cargo})[id](p);
+  return p;
+}
+
+export const LAB_ORIGIN: V3 = [400,-24,0];
+// First-person inspection stops in lab coordinates. Angles are derived from the sight line.
+export const LAB_VIEWS: readonly {eye:V3; look:V3}[] = [
+  {eye:[-1.35,1.35,-.46],look:[2.4,1.62,.22]},
+  {eye:[8.9,1.28,-2.14],look:[5.8,1.67,.76]},
+  {eye:[13.24,1.36,1.38],look:[11.55,1.24,-2.30]},
+  {eye:[-9,1.47,1.83],look:[-5.7,1.08,-.67]},
+  {eye:[-12.2,2.45,-.85],look:[-18.3,1.7,-5.35]},
+];
+export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
+  {id:'CON-01',offset:[0,0,0],doors:{'bow:0':'open','stern:0':'open'}},
+  {id:'CON-03',offset:[6,0,0],doors:{'bow:0':'open','stern:0':'open'}},
+  {id:'RM-S01',offset:[12,0,0],doors:{'bow:0':'open'}},
+  {id:'RM-M01',offset:[-6,0,0],doors:{'bow:0':'open','stern:0':'open'}},
+  {id:'RM-L02',offset:[-18,0,-4],doors:{'stern:4':'open'}},
+];
+
+// Located within the open cargo-side half wall, independent of the reusable B socket.
+export function labReducer() {
+  const p=new RoomParts('reducer'), a=snap(SOCKET_SIZES.A[0]/2), b=snap(SOCKET_SIZES.B[0]/2);
+  const topA=snap(.125+SOCKET_SIZES.A[1]), topB=.125+SOCKET_SIZES.B[1];
+  for(const z of [-b,a]) p.block([-.125,.125,z],[0,topA,z+b-a],steel);
+  p.block([-.125,topA,-b],[0,topB,b],steel);
+  return p;
+}

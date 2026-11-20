@@ -53,6 +53,11 @@ export const VOXEL_SURFACE_ORDER: readonly VoxelSurface[] = ['matte', 'metal', '
 
 /** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
+  'fire-pipe': { color: [0.68, 0.115, 0.025, 1], surface: 'metal' },
+  'exit-amber': { color: [1, 0.42, 0.038, 1], surface: 'glow' },
+  'vending-cyan': { color: [0.04, 0.48, 0.40, 1], surface: 'glow' },
+  // sRGB #22D3EE in the linear vertex/light palette.
+  'breach-cyan': { color: [0.015996, 0.651406, 0.854993, 1], surface: 'glow' },
   // 木头：深、中、浅三档，雕花和边框靠深浅分出层次。
   'wood-dark': { color: [0.09, 0.05, 0.03, 1], surface: 'matte' },
   'wood-mid': { color: [0.22, 0.12, 0.06, 1], surface: 'matte' },

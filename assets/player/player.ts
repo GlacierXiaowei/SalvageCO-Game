@@ -6,6 +6,7 @@ import type { Plugin } from '@forgeax/engine/plugin';
 import { Transform } from '@forgeax/engine/scene';
 import { CONTRACT_ORDER, HUB, TUNING, UPGRADES, type ContractId, type Tool } from '../../src/data/config.ts';
 import { GALLERY, type GalleryStop } from '../../src/data/gallery.ts';
+import { LAB_ORIGIN, LAB_VIEWS } from '../../src/data/room-models.ts';
 import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
@@ -83,6 +84,17 @@ const player: Plugin = {
       syncGate();
       return true;
     }
+    let roomLab = false;
+    function enterRoomLab(stop = 0) {
+      if (session.screen !== 'base' || session.panel) return;
+      roomLab = true;
+      const {eye,look}=LAB_VIEWS[stop], dx=look[0]-eye[0], dz=look[2]-eye[2];
+      Object.assign(state, {gallery:'deep',yaw:Math.atan2(dx,-dz),pitch:Math.atan2(look[1]-eye[1],Math.hypot(dx,dz)),
+        bagOpen:false,station:null});
+      teleport([LAB_ORIGIN[0]+eye[0], LAB_ORIGIN[1]+eye[1], LAB_ORIGIN[2]+eye[2]]);
+      drain();
+      syncGate();
+    }
     function toHub(): void {
       Object.assign(state, { yaw: 0, pitch: 0, bagOpen: false, station: null });
       fall = 0; grounded = false;
@@ -122,10 +134,11 @@ const player: Plugin = {
         place: (pos: readonly [number, number, number], yaw: number, pitch: number) => { teleport(pos); Object.assign(state, { yaw, pitch }); } });
       yield () => world.removeResource('salvage/debug');
       let frame = sampleInput(world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY), false);
+      let labRequested = new URLSearchParams(globalThis.location?.search).has('room-lab');
       let hudAge = 0;
       const projection = () => ({ ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, pointerLocked: state.pointerLocked, message: state.message,
-        station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
+        station: state.station, alert: alert?.code ?? null, gallery: state.gallery, roomLab,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
         // 注意不要叫 loaded：潜水状态里的 loaded 是「鱼叉已上膛」。
@@ -165,9 +178,12 @@ const player: Plugin = {
           // 开场那段话：点一下画面（鼠标随之锁定）就开始。
           if (walking() && welcome() && state.pointerLocked) acknowledgeWelcome(tutorial);
           // 预览场景里 1 / 2 在浅水、深水两份样张之间来回。
-          if (state.gallery) {
+          if (roomLab) {
+            for (let i=0;i<LAB_VIEWS.length;i++) if(input.keyboard.justPressedCode(`Digit${i+1}`)) enterRoomLab(i);
+          } else if (state.gallery) {
             if (input.keyboard.justPressedCode('Digit1')) enterGallery('shallow');
             else if (input.keyboard.justPressedCode('Digit2')) enterGallery('deep');
+            else if (input.keyboard.justPressedCode('Digit3')) enterRoomLab();
           }
           if (session.panel) {
             if (!state.pointerLocked) {
@@ -197,6 +213,7 @@ const player: Plugin = {
         fn() {
           const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
           if (!pw.hasBody(entity)) return;
+          if (labRequested) { enterRoomLab(); labRequested = false; }
           const dt = world.getResource(FixedTime).delta;
           const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
           let moved = 0, sprinting = false;

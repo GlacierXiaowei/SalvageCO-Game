@@ -22,6 +22,7 @@
 | zh.ts | 全部界面文案、`money()`、`short()`、`itemName()`。写法约定见文件头：面板上不堆按键说明 | controls |
 | ship.ts | 沉船的规则层数据（80 × 14 米，三层，11-11 缩船）：`SHIP` 尺寸、`HATCHES`、`LEVELS`、碰撞盒 `shipSolids()`、杂物 `PROPS`、各档容器位、散件、怪物巢、容器碰撞盒尺寸 `CONTAINER_SIZE`、`OBJECT_TUNING`。尺寸都是 1/32 米的整数倍 | map §10.5–10.6 |
 | room-modules.ts | S4 模块表：16 款房间、门口插座、刷箱与刷怪候补点、三层船壳和竖井锚点 | map §10.3、S4 §6 |
+| room-models.ts | S4 五舱样板。`buildRoom` 用各插座的 `open` / `sealed` 状态生成局部网格、碰撞和点光。`labReducer` 只用于食堂和货舱之间。 | S4 建模指南 §1、§3 |
 | ship-model.ts | 沉船的画面：`shipModel()`（木板船壳与隔墙、钢舱壁、钢肋、横梁、舱口围板、破洞、缺板、驾驶楼、杂物），和 `ship.ts` 的碰撞盒出自同一份 `SHIP`；`SHIP_CHUNKS`（30 块）、`SHIP_DETAIL`（细节档位）、`wreckPackKey` | art §8.2、map §10.5 |
 | hub.ts | 作业平台（打捞母船的作业舱）的规则层数据：`HUB_ORIGIN`、`HUB_SPAWN`、`STATIONS`（board / gear / dock）、碰撞盒 `hubSolids()`（只有水面还画成方盒）、`HUB_BOAT`、`HUB_LIGHTS` | 新增方向，未并入 GDD |
 | hub-model.ts | 作业平台的画面：`hubModel()`（木板地面、白漆墙、方窗和舷窗、木梁、公告板上的六份 3D 合同、装备架、月池、舱外走道和栏杆），`HUB_CHUNKS`（3 块） | 新增方向 |
@@ -72,6 +73,7 @@
 | assets/voxels.pack.ts | 体素样张网格 `mesh/sample/<模型>`；`voxelMeshAsset` 把 `VoxelMesh` 交给 `createMeshBuilder`（顶点色；四类表面各一个子网格，配 `material/voxel-*`）、`VOXEL_MATERIALS`、`SEAM_OVERLAP`，其余体素 Pack 都用它们 |
 | assets/wreck-(low / mid / top)-(bow / stern).pack.ts、assets/shared/wreck-build.ts | 沉船画面网格 `mesh/chunk/<块名>`。引擎给一个 Pack 的构建时间上限是 15 秒，整船要 7–21 秒，所以按三层 × 船头船尾拆成 6 个 Pack |
 | assets/hub.pack.ts | 作业平台画面网格 `mesh/chunk/hub-<n>` |
+| assets/room-lab.pack.ts | 五舱试验场的网格与 A/B 变径封板。单独试玩时在本目录用 Git Bash 执行 `FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json`，随后执行 `pnpm exec forgeax project preview --port 4178`，打开 `http://localhost:4178/?room-lab`。默认 Worker 模式可走 `?gallery`，按 `3` 进试验场。舱内 `1` 到 `5` 分别定位直廊、梯厅、宿舍、食堂和货舱。 |
 | assets/models.pack.ts | 游戏里全部小模型的网格（`GAME_MESHES`，39 个） |
 | assets/physics.pack.json | Rapier 3D 物理插件 |
 | assets/player/player.ts | 玩家插件：持有 `Session` 与引导；大厅步行（自己积分重力 + `moveAndSlide`）、设施交互、潜水移动与输入、Pointer Lock 门、状态收发、存档套用 |

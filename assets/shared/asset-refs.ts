@@ -29,6 +29,7 @@ export const PACKAGE_IDS = Object.freeze({
   'wreck-top-stern': definePackageId('019fb7ce-4005-7000-8000-000000000000'),
   models: definePackageId('019fb7ce-4100-7000-8000-000000000000'),
   hub: definePackageId('019fb7ce-4200-7000-8000-000000000000'),
+  roomLab: definePackageId('019fb7ce-4300-7000-8000-000000000000'),
 });
 
 /** Material identities are derived from the owning Pack namespace and source key. */

@@ -15,6 +15,31 @@ import { DECAL_PLACEMENTS, WRECK_DECALS, decalFaceZ } from '../src/data/decals.t
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { SHIP_CHUNKS, wreckPackKey } from '../src/data/ship-model.ts';
 import { VOXEL_MATERIALS } from './voxels.pack.ts';
+import { LAB_ORIGIN, LAB_ROOMS, buildRoom, labReducer } from '../src/data/room-models.ts';
+
+function labEntities(): Record<string, SceneEntity> {
+  const out: Record<string,SceneEntity> = {};
+  const parts = LAB_ROOMS.map(r => ({offset:r.offset, parts:buildRoom(r.id,r.doors)}));
+  parts.push({offset:[-10,0,0], parts:labReducer()});
+  for(const {offset,parts:{model,solids,decals}} of parts) {
+    const key=`lab-${model.id.toLowerCase()}`;
+    const world=(point:readonly number[])=>point.map((n,i)=>n+LAB_ORIGIN[i]+offset[i]);
+    out[key]={components:{Name:{value:model.id},Transform:{pos:world([0,0,0])},
+      MeshFilter:{assetHandle:guidText(assetGuid(PACKAGE_IDS.roomLab,`mesh/${model.id.toLowerCase()}`))},
+      MeshRenderer:{materials:VOXEL_MATERIALS.map(m=>guidText(assetGuid(PACKAGE_IDS.materials,`material/${m}`)))} }};
+    solids.forEach(({min,max},i)=>{
+      const name=`${key}-solid-${i}`;
+      out[name]=colliderEntity(name,world(min.map((n,j)=>(n+max[j])/2)),max.map((n,j)=>n-min[j]));
+    });
+    model.lights?.forEach((l,i)=>{out[`${key}-light-${i}`]={components:{Transform:{pos:world(l.at)},
+      PointLight:{color:lightColor(l.color),intensity:l.intensity,range:l.range}}};});
+    decals.forEach((d,i)=>{out[`${key}-decal-${i}`]={components:{
+      Transform:{pos:world(d.pos),quat:[0,Math.sin(d.yaw/2),0,Math.cos(d.yaw/2)]},
+      MeshFilter:{assetHandle:guidText(assetGuid(PACKAGE_IDS.decals,`mesh/${d.decal}`))},
+      MeshRenderer:{materials:[guidText(assetGuid(PACKAGE_IDS.decals,`material/${d.decal}`))]}}};});
+  }
+  return out;
+}
 
 export function boxEntity(name: string, pos: readonly number[], scale: readonly number[], material = 'hull', solid = true): SceneEntity {
   return { components: {
@@ -105,6 +130,7 @@ export function makeScene(): SceneAsset {
       MeshRenderer: { materials: VOXEL_MATERIALS.map(name => guidText(assetGuid(PACKAGE_IDS.materials, `material/${name}`))) },
     } },
     ...galleryEntities(),
+    ...labEntities(),
     ...Object.fromEntries(HUB_LIGHTS.map(l => [`hub-light-${l.id}`, { components: {
       Name: { value: `Hub light ${l.id}` }, Transform: { pos: l.pos },
       PointLight: { color: l.color, intensity: l.intensity, range: l.range },
