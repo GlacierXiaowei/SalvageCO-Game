@@ -1,6 +1,6 @@
 import { ROOM_MODULES, SOCKET_SIZES, type Side } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
-import { VOXEL_UNIT, box, custom, cyl, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
+import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
 export type DoorState = 'open' | 'sealed';
@@ -26,8 +26,21 @@ class RoomParts {
     this.model.shapes.push(box(min, vector(max, n => n - U), paint));
     if (solid) this.solids.push({ min, max });
   }
-  bar(a: V3, b: V3, radius: number, paint: string) {
+  bar(a: V3, b: V3, radius: number, paint: string, solid = false) {
     this.model.shapes.push(rod(cellCenter(a), cellCenter(b), radius, paint));
+    if (!solid) return;
+    // Split diagonal rods where a single bounding box would fill the space beside them.
+    const spans = a.map((n,i) => Math.abs(b[i]-n)).sort((x,y)=>y-x);
+    const count = Math.max(1,Math.ceil(spans[1]/radius));
+    const at = (i: number, t: number) => a[i]+(b[i]-a[i])*t;
+    const edge = (i: number, step: number, upper: boolean) => {
+      const start = at(i,step/count), end = at(i,(step+1)/count);
+      return upper ? Math.max(start,end)+radius : Math.min(start,end)-radius;
+    };
+    for (let step=0;step<count;step++) this.solids.push({
+      min:[edge(0,step,false),edge(1,step,false),edge(2,step,false)],
+      max:[edge(0,step,true),edge(1,step,true),edge(2,step,true)],
+    });
   }
   drum(axis: 0|1|2, center: V3, radius: number, half: number, paint: string) {
     this.model.shapes.push(cyl(axis, cellCenter(center), radius, half, paint));
@@ -91,6 +104,18 @@ const IMPACTS: Record<SampleRoom, readonly Impact[]> = {
     ['starboard',2.8,2.01,1.34,.88,'dent']],
 };
 
+type Stain = readonly [
+  side: Side, along: number, y: number, halfWidth: number, halfHeight: number, tone: 'brown' | 'gray',
+];
+const STAINS: Record<SampleRoom, readonly Stain[]> = {
+  'CON-01': [['port',1.39,1.76,.53,.65,'gray']],
+  'CON-03': [['port',2.94,2.63,.53,.58,'gray'], ['starboard',-2.91,1.17,.49,.75,'brown']],
+  'RM-S01': [['port',1.19,1.94,.42,.72,'brown'], ['stern',1.29,2.24,.39,.32,'gray']],
+  'RM-M01': [['starboard',2.82,2.05,.51,.75,'gray'], ['bow',1.44,1.8,.32,.57,'brown']],
+  'RM-L02': [['port',-4.85,2.64,.54,.91,'gray'], ['port',6.92,1.53,.63,.8,'brown'],
+    ['stern',-2.91,4.79,.43,.78,'gray'], ['starboard',-3.12,2.14,.58,.65,'brown']],
+};
+
 function impactDepth(shape: Impact[5], u: number, v: number) {
   switch (shape) {
     case 'dent': {
@@ -144,28 +169,20 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
   }
   const sign = positive ? -1 : 1;
   const insideFace = positive ? -4*U : 3*U;
-  for (let bay=-Math.ceil(half/2); bay*2<half; bay++) {
-    const offset = bay*2+.1875;
-    const wide = (bay+(positive?1:0))%3===0;
-    const length = Math.min(height-.25, (wide ? 1.82 : .96) + (end ? .26 : 0));
-    const top = (id==='RM-L02' && wide ? 3.45 : height) - (wide ? .12 : .28);
-    const width = wide ? .61 : .3;
-    const tone = (bay+(end?1:0))%2===0 ? 'gray' : 'brown';
-    if (offset>=half || offset+width<=-half) continue;
+  for (const [stainSide,center,y,span,rise,tone] of STAINS[id]) {
+    if (stainSide!==side) continue;
     p.model.shapes.push({
       kind:'pattern',
-      min:at(Math.max(-half,offset-U),top-length,insideFace),
-      max:at(Math.min(half-U,offset+width),top,insideFace),
+      min:at(center-span,y-rise,insideFace),
+      max:at(center+span,y+rise,insideFace),
       materialAt(point) {
-        const along = point[end?2:0], y = point[1];
-        if (inOpening(along,y,U)) return;
-        const down = (top-y)/length, across = (along-offset)/width;
-        const drift = .08*Math.sin(5*down+bay)+.16*down;
-        const broad = Math.max(0, 1-Math.abs(across-.46-drift)/(.54-.31*down));
-        const run = Math.max(0, 1-Math.abs(across-.23-drift)*7);
-        const density = (broad*.66+run*.58)*(1-down);
-        const strength = Math.min(4,Math.ceil(density*5-.23));
-        if (strength>0) return `wall-${y>=1.3125?'top':'mid'}-${tone}-${strength}`;
+        const u = (point[end?2:0]-center)/span, v = (point[1]-y)/rise;
+        const plume = Math.max(0,1-Math.hypot((u+.11*Math.sin(5*v+center))/.77,(v-.12*u)/.78));
+        const run = Math.max(0,1-Math.hypot((u-.27+.1*v)/.24,(v+.25)/.69));
+        const fade = (1-u*u)*(1-v*v);
+        const density = (plume*.8+run*.46)*fade*(1+.16*Math.sin(u*15+v*8+center));
+        const strength = Math.min(4,Math.floor(density*5+.62));
+        if (strength>0) return `wall-${point[1]>=1.3125?'top':'mid'}-${tone}-${strength}`;
       },
     });
   }
@@ -292,19 +309,18 @@ function stairs(p: RoomParts) {
         },dark));
     }
     for(const railZ of [z+.0625,z+1.5375]) {
-      p.bar([start,flight*1.625+.12,railZ],[finish,(flight+1)*1.625+.12,railZ],.06,dark);
+      p.bar([start,flight*1.625+.12,railZ],[finish,(flight+1)*1.625+.12,railZ],.06,dark,true);
       // Upper headroom runs into the sealed upper hatch in this single-storey sample.
       const railY=(t:number)=>Math.min(3.4375,(flight+t)*1.625+.82);
       for(let k=0;k<5;k++) {
         const t=k/5, next=(k+1)/5, x=start+(finish-start)*t, nx=start+(finish-start)*next;
         if (flight===0 && railZ>2 && k===3) {
-          p.bar([x,(flight+t)*1.625,railZ],[x+.36,railY(t)-.47,railZ+.11],.05,'rust');
-          p.bar([x+.36,railY(t)-.47,railZ+.11],[nx,railY(next),railZ],.05,'rust');
+          p.bar([x,(flight+t)*1.625,railZ],[x+.36,railY(t)-.47,railZ+.11],.05,'rust',true);
+          p.bar([x+.36,railY(t)-.47,railZ+.11],[nx,railY(next),railZ],.05,'rust',true);
           continue;
         }
-        p.bar([x,(flight+t)*1.625,railZ],[x,railY(t),railZ],.05,steel);
-        p.bar([x,railY(t),railZ],[nx,railY(next),railZ],.05,'marine-brass');
-        p.solids.push({min:[x-.035,(flight+t)*1.625,railZ-.035],max:[x+.035,railY(t),railZ+.035]});
+        p.bar([x,(flight+t)*1.625,railZ],[x,railY(t),railZ],.05,steel,true);
+        p.bar([x,railY(t),railZ],[nx,railY(next),railZ],.05,'marine-brass',true);
       }
     }
   }
@@ -348,10 +364,10 @@ function quarters(p: RoomParts) {
     p.bar([-.78,y,z1],[-.42,y-.25,z1+.13],.027,'rust');
     p.block([-.25,y,z1-.0625],[.25,y+U,z1],steel);
   }
-  for(const x of [.32,.6]) p.bar([x,.06,z1+.04],[x,1.75,z1+.04],.032,steel);
-  for(let y=.28;y<1.72;y+=.28) p.bar([.32,y,z1+.04],[.60,y,z1+.04],.032,steel);
+  for(const x of [.32,.6]) p.bar([x,.06,z1+.04],[x,1.75,z1+.04],.032,steel,true);
+  for(let y=.28;y<1.72;y+=.28) p.bar([.32,y,z1+.04],[.60,y,z1+.04],.032,steel,true);
   for(const y of [.45,1.54]) for(const x of [.32,.60])
-    p.bar([x,y,z1-.09],[x,y,z1+.04],.038,steel);
+    p.bar([x,y,z1-.09],[x,y,z1+.04],.038,steel,true);
   for(const x of [-1.65,-.78]) {
     p.block([x,0,2.18],[x+.84,2,2.875],dark);
     for(const dx of x< -1 ? [.035,.43] : [.43]) {
@@ -396,6 +412,15 @@ function quarters(p: RoomParts) {
   }
 }
 
+function tippedStool(p: RoomParts, side: number) {
+  const x = side*.79, radius = 7*U;
+  const onSide = ([u,height,v]: V3): V3 => [x+u,radius-side*v,side*(.3125+height)];
+  p.drum(2,onSide([0,.4375,0]),radius,.0625,'paint-navy');
+  p.solids.push({min:[x-radius,0,side*.75-.0625],max:[x+radius,2*radius,side*.75+.0625]});
+  for (const u of [-1,1]) for (const v of [-1,1])
+    p.bar(onSide([u*.100,.405,v*.103]),onSide([u*.139,0,v*.1875]),.036,steel,true);
+}
+
 function mess(p: RoomParts) {
   ceilingTube(p,-.65,3,-1.78);
   for(const s of [-1,1]) {
@@ -406,10 +431,7 @@ function mess(p: RoomParts) {
       p.block([x,.0625,low+.17],[x+.10,.78125,high-.17],dark);
       p.block([x-.12,0,low+.09],[x+.22,.0625,high-.09],steel);
     }
-    p.drum(2,[s*.79,.24,s*.72],.228,.07,'paint-navy');
-    for (const dx of [-.12,.12]) for (const dy of [-.12,.12])
-      p.bar([s*.79+dx,.24+dy,s*.68],[s*.79+dx*1.4,.24+dy*1.6,s*.34],.04,steel);
-    p.solids.push({min:[s*.79-.23,0,s*.72-.07],max:[s*.79+.23,.47,s*.72+.07]});
+    tippedStool(p,s);
     for(const x of [-1.1,.62]) p.drum(1,[x,.89,s*.53],.13,.02,pale);
     const cupX=s*.32;
     p.drum(1,[cupX,.953125,s*.55],.082,.078125,'wall-rib');
@@ -445,7 +467,6 @@ function mess(p: RoomParts) {
   for(const [x,z,h] of [[-2.56,-2.7,.48],[-3.25,-2.75,.73],[2.73,-2.73,.32],[2.96,2.65,.63]])
     kelp(p,x,z,h);
   fallenSheet(p,-3.64,-2.82,.93,.28,.19);
-  fallenSheet(p,.58,.13,.61,.46,.16);
   silt(p,-3.03,-2.68,.87,.19);
   silt(p,3.07,2.66,.65,.20);
 }
@@ -510,7 +531,7 @@ function cargo(p: RoomParts) {
   p.block([.42,.18,-1.55],[.66,1.38,.1],dark);
   for(const y of [.27,1.17]){
     p.block([-.82,y,-1.72],[.67,y+.09,-1.58],'safety-yellow');
-    p.bar([-.84,y,-1.65],[-1.12,y,-.65],.055,'safety-yellow');
+    p.bar([-.84,y,-1.65],[-1.12,y,-.65],.055,'safety-yellow',true);
     p.block([.78,y,-1.43],[1.05,y+.12,.46],rim);
     p.block([.95,y,-1.45],[2.79,y+.12,-1.30],rim);
     p.block([.55,y,-1.43],[.89,y+.14,-1.22],steel);
@@ -524,10 +545,10 @@ function cargo(p: RoomParts) {
   p.block([c.x-.53,0,c.z-.54],[c.x+.53,c.top,c.z+.54],'cargo-blue');
   for(let x=c.x-.44;x<c.x+.5;x+=.1875)
     p.block([x,.0625,c.z-.54],[x+U,.59,c.z+.54],'door-leaf',false);
-  for(const x of [-6.95,-6.46]) p.bar([x,.1,5.55],[x,4.35,5.55],.06,'safety-yellow');
+  for(const x of [-6.95,-6.46]) p.bar([x,.1,5.55],[x,4.35,5.55],.06,'safety-yellow',true);
   for(const x of [-6.95,-6.46]) for(const y of [.45,2.8,3.92])
-    p.bar([x,y,5.55],[x,y,5.9],.045,steel);
-  for(let y=.31;y<=3.5;y+=.31) p.bar([-6.95,y,5.55],[-6.46,y,5.55],.035,steel);
+    p.bar([x,y,5.55],[x,y,5.9],.045,steel,true);
+  for(let y=.31;y<=3.5;y+=.31) p.bar([-6.95,y,5.55],[-6.46,y,5.55],.035,steel,true);
   for(const x of [-3.5,0,3.5]) {
     p.block([x-.18,3.48,-5.94],[x+.18,3.59,-5.76],'rust-dark',false);
     p.block([x-.11,3.43,-5.85],[x+.12,3.51,-5.73],steel,false);
@@ -558,16 +579,18 @@ function cargo(p: RoomParts) {
     {min:[6,0,-1.875],max:[6.9,.53,.5]},{min:[6.9,0,-1.875],max:[7.84,.82,.5]});
   for (const z of [-1.61,.27])
     p.bar([5.34,.04,z],[7.84,.9,z],.065,steel);
-  // Torn stiffeners left at the foot of the breach; attach their ends to fallen plate.
-  for(const [x,z,l] of [[-3.1,-5.26,.85],[2.45,-5.04,.63]]) {
-    p.block([x,0,z],[x+l,.0625,z+.34],'rust-dark',false);
-    p.bar([x+.09,.045,z+.08],[x+l*.72,.22,z+.27],.04,'rust');
-    p.bar([x+l*.72,.22,z+.27],[x+l,.10,z+.36],.04,steel);
-  }
 }
 
-// Each row contains a different break in the deck. The steel and colliders share these cut lines.
-const CARGO_DECK_BREAKS = [
+// The port impact continues through the bottom of the hull opening, into the deck.
+// Adjacent strips share cut lines for the mesh and colliders. Eleven cells remove the plate entirely.
+const CARGO_DECK_BREAKS: readonly (readonly [left:number,right:number,front:number,back:number,drop:number])[] = [
+  [-3.4375,-2.375,-6,-5.75,5], [-2.375,2.125,-6,-5.75,11], [2.125,3.375,-6,-5.75,7],
+  [-3.25,-2.125,-5.75,-5.375,6], [-2.125,1.8125,-5.75,-5.375,11], [1.8125,3.125,-5.75,-5.375,4],
+  [-2.8125,-1.8125,-5.375,-5,4], [-1.8125,1.1875,-5.375,-5,11], [1.1875,2.9375,-5.375,-5,6],
+  [-2.6875,-1.3125,-5,-4.625,5], [-1.3125,.8125,-5,-4.625,11], [.8125,2.5,-5,-4.625,4],
+  [-2.25,-.9375,-4.625,-4.125,3], [-.9375,.4375,-4.625,-4.125,8], [.4375,1.9375,-4.625,-4.125,5],
+  [-1.6875,1.4375,-4.125,-3.875,6],
+  [-.875,.90625,-3.875,-3.5625,3],
   [4.375,5.5,-4.625,-4.125,2],
   [3.9375,5.875,-4.125,-3.875,4],
   [3.8125,6.1875,-3.875,-3.4375,7],
@@ -575,21 +598,34 @@ const CARGO_DECK_BREAKS = [
   [4.5625,5.25,-3.125,-2.875,2],
   [6.125,7.25,-2.5625,-2.25,3],
   [6.46875,7.0625,-2.25,-1.9375,5],
-] as const;
+];
+const TREAD_PLATES: Record<Exclude<SampleRoom,'RM-L02'>, readonly number[]> = {
+  'CON-01':[1],
+  'CON-03':[3,7,12,34,44],
+  'RM-S01':[2,12,20],
+  'RM-M01':[1,13,27,38,42],
+};
 
 function deck(p: RoomParts, id: SampleRoom, hx: number, hz: number) {
   const breaks = id==='RM-L02' ? CARGO_DECK_BREAKS : [];
-  const bottom = id==='RM-L02' ? -.34375 : -.125;
-  let front = -hz;
-  for (const [left,right,z,back,drop] of breaks) {
-    if (front<z) p.block([-hx,bottom,front],[hx,0,z],'deck-seam');
-    p.block([-hx,bottom,z],[left,0,back],'deck-seam');
-    p.block([right,bottom,z],[hx,0,back],'deck-seam');
-    p.block([left,bottom,z],[right,-drop*U,back],drop>=5?'oxidized-steel':'door-leaf');
-    front = back;
+  const bottom = (id==='RM-L02' ? -11 : -4)*U;
+  const rows = [...new Set([-hz,hz,...breaks.flatMap(([, ,front,back])=>[front,back])])].sort((a,b)=>a-b);
+  for (let row=1;row<rows.length;row++) {
+    const front = rows[row-1], back = rows[row];
+    let edge = -hx;
+    const cuts = breaks.filter(([, ,z,end])=>z<=front && end>=back).sort(([a],[b])=>a-b);
+    for (const [left,right,,,drop] of cuts) {
+      if (edge<left) p.block([edge,bottom,front],[left,0,back],'deck-seam');
+      if (-drop*U>bottom)
+        p.block([left,bottom,front],[right,-drop*U,back],drop>=5?'oxidized-steel':'door-leaf');
+      edge = right;
+    }
+    p.block([edge,bottom,front],[hx,0,back],'deck-seam');
   }
-  p.block([-hx,bottom,front],[hx,0,hz],'deck-seam');
   const plateDepth = id==='CON-01' ? hz : 1;
+  const treadAt = (tileX: number, tileZ: number) => id==='RM-L02'
+    ? hash(tileX+32*tileZ)<.12
+    : TREAD_PLATES[id].includes(tileX+2*hx*tileZ);
   p.model.shapes.push({
     kind: 'pattern', min: [-hx,-U,-hz], max: [hx-U,-U,hz-U],
     materialAt([x,,z]) {
@@ -601,7 +637,7 @@ function deck(p: RoomParts, id: SampleRoom, hx: number, hz: number) {
       if (u===0 || v===0) return;
       // Short, interrupted tread marks remain on selected plates.
       const tread = (u+3*Math.floor(v/6))%9;
-      if ((tileX+2*tileZ)%3!==0 && v>=3 && v<=27 && u>=3 && u<=28 && v%6<2 && tread<4 &&
+      if (v>=3 && v<=27 && u>=3 && u<=28 && v%6<2 && tread<4 && treadAt(tileX,tileZ) &&
         (Math.floor(v/6)+tileX+tileZ)%2===0)
         return 'deck-tread';
       return base;
