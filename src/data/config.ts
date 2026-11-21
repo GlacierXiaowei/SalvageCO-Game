@@ -56,14 +56,17 @@ export const ATMOSPHERE = {
 } as const;
 // 深处的底光只交代轮廓，近处由头灯和舱内灯具照亮。
 export const DARKNESS = {
-  sunFloor: 0.08, skyFloor: 0.13, deepColor: [0.008, 0.061, 0.083],
+  sunFloor: 0.09, skyFloor: 0.15, deepColor: [0.008, 0.061, 0.083],
   deepFogNear: 6, deepFogFar: 28,
 } as const;
 /**
  * 头灯亮度按平方反比衰减，适当后移灯源可缓和贴墙时的亮斑。
  * range 从灯源算起，锥角为半角，强度单位为坎德拉。
  */
-export const HEADLAMP = { intensity: 160, setback: 4.1, range: 18, innerConeDeg: 8, outerConeDeg: 18, color: [0.88, 0.95, 0.97] } as const;
+export const HEADLAMP = {
+  intensity: 160, setback: 4.1, range: 24, tiltDownDeg: 15,
+  innerConeDeg: 8, outerConeDeg: 18, color: [0.88, 0.95, 0.97],
+} as const;
 /**
  * 画面效果（美术铁律 11）：只用基础光照，不投影、不加光晕；保留屏幕空间环境光遮蔽，给接缝、凹槽、物体相接的地方一点立体感。
  * directLightingStrength 控制接缝处主光受遮蔽的比例。

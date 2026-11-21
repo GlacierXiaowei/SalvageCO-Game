@@ -64,12 +64,12 @@ export const camera: Plugin = {
           const target = [p[0] + forward[0], p[1] + forward[1], p[2] + forward[2]];
           const rotation = quat.fromLookAt(quat.create(), p, target, [0, 1, 0]);
           world.set(camera, Transform, { pos: p, quat: Array.from(rotation) }).unwrap();
-          // 头灯跟着视线走（SpotLight 的朝向在 direction 字段，不在 Transform）。
-          // 光源比眼睛靠后 HEADLAMP.setback，原因见 config.ts；头灯不投影，所以不会被身后的墙挡住。
+          // 头灯在视线下方，沿自己的光轴后移，使光锥仍从眼前展开。
           if (lamp !== undefined) {
             const back = HEADLAMP.setback;
-            world.set(lamp, Transform, { pos: [p[0] - forward[0] * back, p[1] - forward[1] * back, p[2] - forward[2] * back] }).unwrap();
-            world.set(lamp, SpotLight, { direction: forward }).unwrap();
+            const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
+            world.set(lamp, Transform, { pos: [p[0] - direction[0] * back, p[1] - direction[1] * back, p[2] - direction[2] * back] }).unwrap();
+            world.set(lamp, SpotLight, { direction }).unwrap();
           }
         },
       }).unwrap();
