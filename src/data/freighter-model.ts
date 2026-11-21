@@ -1,5 +1,6 @@
-import { RoomParts } from './room-models.ts';
-import { SHAFTS, SHIP_SHELLS, type Deck } from './room-modules.ts';
+import { ladderWell, RoomParts } from './room-models.ts';
+import { SHIP_SHELLS, type Deck } from './room-modules.ts';
+import type { PlacedRoom } from '../logic/ship-assembler.ts';
 import { type V3 } from './voxel-shapes.ts';
 
 export type HullGroup = 'bow'|'mid'|'stern'|'topsides';
@@ -7,7 +8,7 @@ export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 }
 const dark='wall-skirt', steel='door-frame', blue='wall-mid';
 const unit=1/32;
 const quantize=(v:number)=>Math.round(v/unit)*unit;
-function breadth(x:number,length:number,beam:number) {
+export function breadth(x:number,length:number,beam:number) {
   const run=x<0?Math.min(20,length*.34):8;
   const t=Math.max(0,(Math.abs(x)-length+run)/run);
   return quantize(beam*Math.sqrt(Math.max(.015,1-t*t)));
@@ -18,55 +19,67 @@ function hullStrip(deck:Deck,x:number):RoomParts {
   const p=new RoomParts(`${deck}-${x}`);
   const top=deck==='B2'?SHIP_SHELLS.B1.floor:deck==='B1'?SHIP_SHELLS.L0.floor:floor+1;
   const thickness=deck==='B2'?.5:.25;
-  for(let i=0;i<8;i++) {
-    const left=x+i*.5, mid=left+.25, width=breadth(mid,halfX,halfZ);
+  const step=(x < -halfX+20 || x+4>halfX-8)?unit:.5;
+  for(let i=0;i<4/step;i++) {
+    const left=x+i*step, mid=left+step/2, width=breadth(mid,halfX,halfZ);
     const raised=deck==='L0' && mid< -36;
     const surface=raised?2:0;
-    const intervals:(readonly [number,number])[]=[];
-    for(const [name,shaft] of Object.entries(SHAFTS)) {
-      if(!(shaft.decks as readonly Deck[]).includes(deck)||Math.abs(mid-shaft.x)>=shaft.footprint[0]/2) continue;
-      if(deck==='B2'||(deck==='L0'&&name==='V6')) continue;
-      intervals.push([shaft.z-shaft.footprint[1]/2,shaft.z+shaft.footprint[1]/2]);
-    }
-    // B1 takes its floor from the upper catwalk anywhere the breach hold can be drawn.
-    if(deck==='B1' && mid>=-18 && mid<10) intervals.push([-7,5]);
-    const x0=i*.5,x1=x0+.5;
-    const slab=(a:number,b:number)=>{
-      if(b>a) p.block([x0,surface-thickness,a],[x1,surface,b],deck==='L0'?'deck-plate-a':'deck-plate-b');
-    };
-    let edge=-width;
-    for(const [a,b] of intervals.sort((a,b)=>a[0]-b[0])) {slab(edge,Math.min(a,width));edge=Math.max(edge,b);}
-    slab(edge,width);
+    const x0=i*step,x1=x0+step;
     for(const sign of [-1,1]) {
       const outer=sign*width,inner=sign*(width-.1875);
       const a=Math.min(inner,outer),b=Math.max(inner,outer);
       if(deck==='L0'&&sign<0&&mid>=-24&&mid< -16) continue;
       if(deck==='B2'&&sign<0&&((mid>=-14&&mid< -6)||(mid>=-2&&mid<6))) continue;
       const h=top-floor+surface;
-      p.block([x0,-thickness,a],[x1,h,b],deck==='B2'?'oxidized-steel':blue);
+      p.block([x0,-thickness,a],[x1,h,b],deck==='B2'?'oxidized-steel':blue,step===.5);
+      if(step===unit && i%8===0){
+        const w=breadth(left+.125,halfX,halfZ);
+        p.solids.push({min:[x0,-thickness,sign<0?-w:w-.1875],max:[x0+.25,h,sign<0?-w+.1875:w]});
+      }
       p.block([x0,h-.16,a],[x1,h,b],deck==='L0'?'safety-yellow':steel,false);
-      if(i===0) p.block([x0,0,a-.035],[x0+.125,h,b+.035],dark);
-      if(i<7 || left+.5<halfX) {
-        const next=breadth(mid+.5,halfX,halfZ);
+      if(i===0 && step===.5) p.block([x0,0,a-.035],[x0+.125,h,b+.035],dark);
+      if(left+step<halfX) {
+        const next=breadth(mid+step,halfX,halfZ);
         if(Math.abs(next-width)>.16)
-          p.block([x1-.125,-thickness,Math.min(sign*next,outer)],[x1,h,Math.max(sign*next,outer)],blue);
+          p.block([Math.max(x0,x1-.125),-thickness,Math.min(sign*next,outer)],[x1,h,Math.max(sign*next,outer)],blue,false);
       }
     }
-    if(left===-halfX||left+.5===halfX || (raised&&left+.5===-36)) {
+    if(left===-halfX||left+step===halfX) {
       const end=left===-halfX?x0:x1-.1875;
       p.block([end,-thickness,-width],[end+.1875,raised?2:top-floor,width],blue);
     }
-    // Close the horizontal step between different deck footprints.
-    if(deck!=='B2'){
-      const lower=SHIP_SHELLS[deck==='L0'?'B1':'B2'];
-      const inside=Math.abs(mid)>=lower.halfX?0:breadth(mid,lower.halfX,lower.halfZ);
-      for(const side of [-1,1]){
-        const a=side*inside,b=side*width;
-        if(inside<width) p.block([x0,-thickness,Math.min(a,b)],[x1,-thickness+.0625,Math.max(a,b)],dark,false);
-      }
-    }
   }
   return p;
+}
+
+export function deckPlates(rooms:readonly PlacedRoom[]) {
+  const plates:{pos:V3;size:V3}[]=[];
+  for(const [deck,{halfX,halfZ,floor}] of Object.entries(SHIP_SHELLS)){
+    const occupied=rooms.filter(r=>r.pos[1]<=floor && r.pos[1]+r.size[1]>=floor);
+    let previous='',start=0;
+    let active:{pos:V3;size:V3}[]=[];
+    for(let x=-halfX;x<halfX;x+=.25){
+      const width=breadth(x+.125,halfX,halfZ)-.1875;
+      const cuts=occupied.filter(r=>Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
+        .map(r=>[r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2]).sort((a,b)=>a[0]-b[0]);
+      const spans:number[][]=[];
+      let edge=-width;
+      for(const [lo,hi] of cuts){
+        if(lo>edge)spans.push([edge,Math.min(width,lo)]);
+        edge=Math.max(edge,hi);
+      }
+      if(edge<width)spans.push([edge,width]);
+      const y=floor+(deck==='L0'&&x< -36?2:0), thick=deck==='B2'?.5:.25;
+      const key=JSON.stringify([y,spans]);
+      if(previous!==key){start=x;active=[];previous=key;}
+      spans.forEach(([lo,hi],i)=>{
+        const pos:V3=[(start+x+.25)/2,y-thick/2,(lo+hi)/2],size:V3=[x+.25-start,thick,hi-lo];
+        if(active[i])Object.assign(active[i],{pos,size});
+        else {active[i]={pos,size};plates.push(active[i]);}
+      });
+    }
+  }
+  return plates;
 }
 
 function deckhouse(level:number) {
@@ -173,6 +186,19 @@ export function hullPieces():HullPiece[] {
   funnel.block([-1.68,3.15,-1.44],[1.68,4,1.44],dark);
   funnel.block([-1.21,3.94,-1.04],[1.21,4.03,1.04],'deck-seam');
   place('funnel','topsides',funnel,[42,-18.35,0]);
+  for(const height of [3.5,4]){
+    const ladder=new RoomParts('shaft');ladderWell(ladder,height);
+    place(`shaft-${height}`,'topsides',ladder,[0,0,0]);
+  }
+  for(const [key,width,height] of [['a',1.6,2.2],['b',2.4,2.5]] as const){
+    const door=new RoomParts('door');
+    door.block([-.0625,0,-width/2],[.0625,height,width/2],'door-leaf');
+    for(const s of [-1,1]) {
+      door.drum(0,[s*.10,1.1,0],.16,.035,'marine-brass');
+      door.bar([s*.12,1.1,-.18],[s*.12,1.1,.18],.035,'marine-brass');
+    }
+    place(`door-${key}`,'topsides',door,[0,0,0]);
+  }
   for(const x of [-10,2]){
     const patch=new RoomParts('breach-blank');
     patch.block([-4,-.5,0],[4,4,.1875],'oxidized-steel');

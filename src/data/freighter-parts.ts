@@ -8,23 +8,24 @@ export const ROOM_GROUPS = {
   medium:['RM-M01','RM-M02','RM-M03','RM-M04'],
   freight:['RM-L01'], breach:['RM-L02'], engine:['RM-L03'],
 } as const satisfies Record<string,readonly RoomModuleId[]>;
-type Spec = {id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number};
+type Spec = {id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number; shaftX?:number};
 const sides=['bow','stern','port','starboard'] as const;
 const offset=(s:Socket)=>s.pos[s.normal[0]===0?0:2];
-export function partKey({id,side,sockets,mask}:Spec) {
+export function partKey({id,side,sockets,mask,shaftX}:Spec) {
   const profile=side==='interior'?'':sockets.map(s=>`${s.type}${offset(s)}`).join('');
-  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}`;
+  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}`;
 }
 export function makePart(spec:Spec) {
   const {id,side,sockets,mask}=spec;
   const states=Object.fromEntries(sockets.map((s,i)=>[`${s.side}:${offset(s)}`,mask&(1<<i)?'open' as const:'sealed' as const]));
-  return buildRoom(id,states,sockets,side);
+  return buildRoom(id,states,sockets,side,spec.shaftX);
 }
 export function* roomSpecs(id:RoomModuleId):Generator<Spec> {
   const all=ROOM_MODULES[id].sockets;
   const interiorSockets=id==='CON-01'?all.filter(s=>s.normal[2]!==0):[];
   for(let mask=0;mask<1<<interiorSockets.length;mask++)
-    yield {id,side:'interior',sockets:interiorSockets,mask};
+    for(const shaftX of id==='RM-L02'?[-6,6]:[undefined])
+      yield {id,side:'interior',sockets:interiorSockets,mask,shaftX};
   for(const side of sides) {
     const original=all.filter(s=>s.side===side);
     const profiles=[original];
@@ -46,6 +47,6 @@ export function placedSpecs(room:PlacedRoom):Spec[] {
   return (['interior',...sides] as const).map(side=>{
     const chosen=sockets.filter(s=>side==='interior'?id==='CON-01'&&s.normal[2]!==0:s.side===side);
     const mask=chosen.reduce((m,s,i)=>m|(room.doors[sockets.indexOf(s)].state==='open'?1<<i:0),0);
-    return {id,side,sockets:chosen,mask};
+    return {id,side,sockets:chosen,mask,shaftX:id==='RM-L02'&&side==='interior'?-4-room.pos[0]:undefined};
   });
 }

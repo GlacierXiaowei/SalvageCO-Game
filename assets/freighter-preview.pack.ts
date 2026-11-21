@@ -9,7 +9,7 @@ import { ok } from '@forgeax/engine/types';
 import { assembleShip, type PlacedRoom } from '../src/logic/ship-assembler.ts';
 import { ROOM_MODULES, type RoomModuleId } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs } from '../src/data/freighter-parts.ts';
-import { hullPieces } from '../src/data/freighter-model.ts';
+import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { RoomParts } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { lightColor } from '../src/data/palette.ts';
@@ -31,7 +31,8 @@ const rotate=(p:V3,t:number):V3=>{
   return [x,y,z];
 };
 const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
-type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number};
+type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number;
+  plates?:ReturnType<typeof deckPlates>; opened?:boolean};
 type View={eye:V3; look:V3};
 const modelIds=Object.keys(ROOM_MODULES) as RoomModuleId[];
 
@@ -39,11 +40,52 @@ function layout(seed:number) {
   const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
     {eye:[-43,-3,-87],look:[0,-26,0]}];
   const hull=hullPieces(),byKey=new Map(hull.map(h=>[h.key,h]));
+  const equipment:{pos:V3;hx:number;hz:number}[]=[];
   for(const h of hull){
+    if(h.key.startsWith('shaft-')||h.key.startsWith('door-'))continue;
+    let pos=h.pos;
+    if(h.key.startsWith('stack-')||h.key==='derrick'){
+      const [hx,hz]=h.key==='derrick'?[5,3]:[3.6,2.5];
+      const candidates=[...new Set([pos[0],-29,-23,-16,-9,-1,6,12])].flatMap(x=>
+        [...new Set([pos[2],-5.6,0,5.6])].map(z=>[x,-28,z] as V3));
+      const slot=candidates.find(([x,,z])=>!ship.rooms.some(r=>r.deck==='L0'&&Math.abs(r.pos[0]-x)<r.size[0]/2+hx+1
+        &&Math.abs(r.pos[2]-z)<r.size[2]/2+hz+1)&&!equipment.some(e=>
+          Math.abs(e.pos[0]-x)<e.hx+hx+1&&Math.abs(e.pos[2]-z)<e.hz+hz+1));
+      if(!slot)continue;
+      pos=slot;equipment.push({pos,hx,hz});
+    }
     const yaw=h.key==='submarine'?Math.atan2(31,-6):0;
     if(h.key.startsWith('patch-') && h.pos[0]===ship.breach[0]) continue;
     const variant=h.key.startsWith('stack-')?`stack-${((Number(h.key.slice(-1))+seed)%3+3)%3}`:h.key;
-    pieces.push({key:variant,pos:h.pos,turns:0,yaw,parts:()=>byKey.get(variant)!.parts,outside:true});
+    pieces.push({key:variant,pos,turns:0,yaw,parts:()=>byKey.get(variant)!.parts,outside:true});
+  }
+  const empty=new RoomParts('deck');
+  const plateGroups=new Map<string,Piece>();
+  for(const plate of deckPlates(ship.rooms)){
+    const x=8*Math.floor(plate.pos[0]/8)+4, group=`${x}/${plate.pos[1]}`;
+    let piece=plateGroups.get(group);
+    if(!piece){
+      piece={key:'plate',pos:[x,plate.pos[1],0],turns:0,parts:()=>empty,outside:true,plates:[]};
+      plateGroups.set(group,piece);pieces.push(piece);
+    }
+    piece.plates!.push(plate);
+  }
+  for(const [i,room] of ship.rooms.entries()){
+    if(room.module==='CON-04'){
+      const key=room.deck==='B2'?'shaft-4':'shaft-3.5';
+      pieces.push({key,pos:room.pos,turns:0,parts:()=>byKey.get(key)!.parts,outside:false});
+    }
+    for(const door of room.doors){
+      if(!Array.isArray(door.peer)||door.peer[0]<=i)continue;
+      const peer=ship.rooms[door.peer[0]];
+      if(!(room.module.startsWith('RM')||peer.module.startsWith('RM')))continue;
+      const key=`door-${door.type.toLowerCase()}`;
+      pieces.push({key,pos:door.pos,turns:door.normal[0]===0?1:0,parts:()=>byKey.get(key)!.parts,outside:false,opened:false});
+    }
+  }
+  for(const y of [-35.5,-31.5]){
+    const key=y===-35.5?'shaft-4':'shaft-3.5';
+    pieces.push({key,pos:[-4,y,-2],turns:0,parts:()=>byKey.get(key)!.parts,outside:false});
   }
   const rooms=[...ship.rooms];
   for(const [i,id] of modelIds.entries()){
@@ -52,12 +94,14 @@ function layout(seed:number) {
       const def=ROOM_MODULES[id];
       const pos:V3=[-44+i*22,-28,80];
       room={module:id,deck:'L0',turns:0,pos,size:def.size,doors:def.sockets.map(s=>({
-        type:s.type,normal:s.normal,pos:add(pos,s.pos),state:'open'}))};
+        type:s.type,normal:s.normal,pos:add(pos,s.pos),state:'sealed'}))};
       rooms.push(room);
     }
     const sight=(v:V3)=>add(room.pos,rotate(v,room.turns));
     const [l,,w]=ROOM_MODULES[id].size;
-    views.push(id==='RM-L03'?{eye:sight([-6.9,4.8,4.72]),look:sight([.72,3.51,-.15])}:
+    views.push(id==='RM-S02'?{eye:sight([-1,1.25,0]),look:sight([-3,1.25,0])}:
+      id==='CON-04'?{eye:add(room.pos,[.6,1.3,.18]),look:add(room.pos,[.59,-2,.18])}:
+      id==='RM-L03'?{eye:sight([-6.9,4.8,4.72]),look:sight([.72,3.51,-.15])}:
       {eye:sight([-l*.38,1.45,w*.26]),look:sight([l*.15,1.34,0])});
   }
   for(const room of rooms) for(const spec of placedSpecs(room))
@@ -69,7 +113,7 @@ function layout(seed:number) {
   return {pieces,views};
 }
 
-type Config={meshes:Record<string,string>;materials:string[];decals:Record<string,{mesh:string;mat:string}>};
+type Config={meshes:Record<string,string>;materials:string[];deckMaterial:string;decals:Record<string,{mesh:string;mat:string}>};
 export const preview:Plugin.Object<Config>={
   name:'salvage/freighter-preview',inject:['world','assets','salvagePlayer','gameScene','gameHost'],
   async apply(ctx,config){
@@ -87,10 +131,11 @@ export const preview:Plugin.Object<Config>={
     await ctx.effect(async function*(){
       let arrangement:ReturnType<typeof layout>|undefined, view=0, active=false,disposed=false,busy=false,failure:unknown,ready=false;
       const materials:Material[]=[];
+      let deckMaterial:Material|undefined;
       const decalAssets=new Map<string,{mesh:Mesh;mat:Material}>();
       const mounted=new Map<Piece,{mesh:Mesh;entities:EntityHandle[]}>();
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter inspection',
-        read:()=>({seed,view,active,ready,mounted:mounted.size})});
+        read:()=>({seed,view,active,ready,mounted:mounted.size,opened:arrangement?.pieces.filter(p=>p.opened).length??0})});
       if(unregister)yield unregister;
       const release=(p:Piece)=>{
         const entry=mounted.get(p)!;
@@ -113,13 +158,22 @@ export const preview:Plugin.Object<Config>={
             materials.push(handle);
           }
         }
+        if(p.plates&&deckMaterial===undefined)deckMaterial=(await assetsApi.load(assetsApi.parseGuid(config.deckMaterial),'material')).unwrap();
         const mesh=(await assetsApi.load(assetsApi.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
-        if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
+        if(disposed||!active||p.opened){assetsApi.release(mesh).unwrap();return;}
         const entities:EntityHandle[]=[],parts=p.parts(),yaw=p.yaw??-p.turns*Math.PI/2;
         const quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
         const position=(v:V3)=>[originX+p.pos[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
           p.pos[1]+v[1],p.pos[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
         mounted.set(p,{mesh,entities});
+        if(p.plates){
+          for(const plate of p.plates)entities.push(world.spawn(
+            {component:Transform,data:{pos:add(plate.pos,[originX,0,0]),scale:plate.size}},
+            {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial!]}},
+            {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
+            {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:[.5,.5,.5]}}).unwrap());
+          return;
+        }
         entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
           {component:Transform,data:{pos:position([0,0,0]),quat}},
           {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[...materials]}}).unwrap());
@@ -168,10 +222,14 @@ export const preview:Plugin.Object<Config>={
         world.set(sun,DirectionalLight,{intensity:air.sun}).unwrap();
         world.set(sky,Skylight,{intensity:air.sky}).unwrap();
         const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
+        if(input.justPressedCode('KeyF')){
+          const nearby=[...mounted.keys()].filter(p=>p.opened===false&&gap(p)<3).sort((a,b)=>gap(a)-gap(b))[0];
+          if(nearby){nearby.opened=true;release(nearby);}
+        }
         const range=(p:Piece)=>p.outside?(exterior?160:47):21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
-        const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
+        const next=arrangement!.pieces.filter(p=>!p.opened&&!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
         ready=!next;
         if(next){busy=true;void load(next).catch(e=>{failure=e;}).finally(()=>{busy=false;});}
       }}).unwrap();
@@ -179,6 +237,7 @@ export const preview:Plugin.Object<Config>={
         disposed=true;world.removeSystem(Update,'salvage-freighter-lab').unwrap();
         for(const p of mounted.keys())release(p);
         for(const m of materials)assetsApi.release(m).unwrap();
+        if(deckMaterial!==undefined)assetsApi.release(deckMaterial).unwrap();
         for(const d of decalAssets.values()){assetsApi.release(d.mesh).unwrap();assetsApi.release(d.mat).unwrap();}
       };
     });
@@ -191,7 +250,8 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   }
   for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
   meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};
+  meshes.plate={$asset:ref('geometry','mesh/box')};
   return ok({'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},
-    config:{meshes,materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
+    config:{meshes,deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
       decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}]))}}});
 }});

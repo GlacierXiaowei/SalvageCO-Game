@@ -50,7 +50,6 @@ export interface AssembledShip {
 }
 
 const DECKS: Deck[] = ['L0', 'B1', 'B2'];
-const ROTATIONS = [0, 1, 2, 3];
 const QUALITY_ORDER: Quality[] = ['white', 'blue', 'purple', 'gold', 'red'];
 const SWIM_Y = 1.125;
 const DECK_LANE_Z = -10.5;
@@ -129,35 +128,6 @@ function place(rooms: PlacedRoom[], room: PlacedRoom): number {
   return id;
 }
 
-function grow(rooms: PlacedRoom[], module: RoomModuleId, random: () => number, decks: readonly Deck[]): boolean {
-  const def = ROOM_MODULES[module];
-  const frontier = rooms.flatMap(room => decks.includes(room.deck)
-    ? room.doors.flatMap((door, i) => door.state === 'sealed' ? [{ room, door, i }] : [])
-    : []);
-  // Spread room growth over all three decks. On ties, the seed chooses the frontier.
-  const density = (deck: Deck) => rooms.filter(room => room.deck === deck && room.module.startsWith('RM-')).length;
-  const counts = Object.fromEntries(decks.map(deck => [deck, density(deck)]));
-  shuffle(frontier, random).sort((a, b) => counts[a.room.deck] - counts[b.room.deck]);
-  const turns = shuffle([...ROTATIONS], random);
-  for (const { room, door, i } of frontier) {
-    for (const turn of turns) {
-      for (const socket of def.sockets) {
-        if (!opposite(door.normal, rotate(socket.normal, turn))) continue;
-        const upgradePeer = socket.type === 'B' && ROOM_MODULES[room.module].sockets[i].acceptsWide;
-        const upgradeSocket = door.type === 'B' && socket.acceptsWide;
-        if (door.type !== socket.type && !upgradePeer && !upgradeSocket) continue;
-        const local = rotate(socket.pos, turn);
-        const pos: Point = [door.pos[0] - local[0], door.pos[1] - local[1], door.pos[2] - local[2]];
-        const candidate = makeRoom(module, room.deck, pos, turn, upgradeSocket ? socket.side : undefined);
-        if (!fits(candidate, rooms, true)) continue;
-        if (upgradePeer) door.type = 'B';
-        place(rooms, candidate);
-        return true;
-      }
-    }
-  }
-  return false;
-}
 
 type Landings = [Deck, number][];
 function layout(random: () => number) {
@@ -199,26 +169,21 @@ function layout(random: () => number) {
     return [r, d];
   });
 
-  const roomCounts = (Object.keys(ROOM_MODULES) as RoomModuleId[]).flatMap(module => {
-    const { count: [min, max], decks = DECKS } = ROOM_MODULES[module];
-    const placed = rooms.filter(room => room.module === module).length;
-    return Number.isFinite(max) ? [{ module, decks, placed, min, target: integer(random, [min, max]) }] : [];
-  });
-  for (const rule of shuffle(roomCounts, random)) {
-    while (rule.placed < rule.min) {
-      if (!grow(rooms, rule.module, random, rule.decks)) throw new Error(`Cannot place required ${rule.module}`);
-      rule.placed++;
-    }
-  }
-  for (const deck of DECKS) {
-    grow(rooms, 'CON-01', random, [deck]);
-    grow(rooms, 'CON-02', random, [deck]);
-  }
-  for (const { module, decks, placed, target } of roomCounts) {
-    for (let i = placed; i < target; i++) {
-      if (!grow(rooms, module, random, decks)) break;
-    }
-  }
+  // West-facing service bays all share the same footprint and entrance.
+  const service=shuffle<RoomModuleId>(['RM-S01','RM-S01','RM-S02','RM-S04',
+    random()<.5?'RM-S03':'RM-S02',random()<.5?'RM-S01':'RM-S03'],random);
+  fixed(service[0],'B1',14,4,2);
+  fixed(service[1],'B1',-32,4,1);
+  fixed(service[2],'L0',-47,0,2);
+  fixed(service[3],'L0',-4,2,1);
+  fixed(service[4],'B1',-47,0,2);
+  fixed('CON-01','B1',22,0,1);
+  fixed(service[5],'B1',22,-4,3);
+  fixed('RM-M03','L0',-33,0);
+  fixed('CON-02','B1',-29,-4);
+  fixed((['RM-M01','RM-M02','RM-M04'] as const)[integer(random,[0,2])],'B1',-23,-4);
+  fixed('CON-02','B2',breachX-10,-1,1);
+  if(random()<.75)fixed('RM-S05','B2',breachX-10,-5,3);
   return { rooms, portals, landings, breachRoom, catwalk };
 }
 
@@ -335,7 +300,7 @@ function navigation(
     }
   }
   const maxReturnMeters = Math.max(...distances);
-  if (!Number.isFinite(maxReturnMeters)) throw new Error('Ship has unreachable return waypoints');
+  if (!Number.isFinite(maxReturnMeters)) throw new Error(`Unreachable return waypoint at ${nodes[distances.indexOf(Infinity)].pos}`);
   if (maxReturnMeters > MAX_RETURN_METERS) throw new Error(`Ship return route exceeds ${MAX_RETURN_METERS} m: ${maxReturnMeters}`);
   return {
     maxReturnMeters,

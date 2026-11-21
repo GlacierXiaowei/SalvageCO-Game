@@ -2,12 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { CONTRACT_ORDER } from '../../data/config.ts';
 import { ROOM_MODULES } from '../../data/room-modules.ts';
 import { assembleShip } from '../ship-assembler.ts';
+import { deckPlates } from '../../data/freighter-model.ts';
+import { makePart, placedSpecs } from '../../data/freighter-parts.ts';
 
 const seeds = [101, 208, ...Array.from({ length: 22 }, (_, i) => i)];
 const shells = { L0: [58, -28, 11], B1: [52, -31.5, 9], B2: [44, -35.5, 7] };
 const caps = { L0: 7, B1: 10, B2: 9 };
 
 describe('assembleShip', () => {
+  it.each([0,42])('preserves the breached deck and shaft clearance in template %i',seed=>{
+    const ship=assembleShip(seed,'A');
+    const plates=deckPlates(ship.rooms);
+    const hold=ship.rooms[ship.catwalk.room];
+    for(const [x,z] of [[hold.pos[0],hold.pos[2]-5.5],[-4,-2]]){
+      expect(plates.filter(({pos,size})=>Math.abs(x-pos[0])<size[0]/2&&Math.abs(z-pos[2])<size[2]/2
+        && (x===-4||pos[1]<-35))).toHaveLength(0);
+    }
+    const part=makePart(placedSpecs(hold)[0]);
+    const ladderX=-4-hold.pos[0]+.6;
+    for(const y of [3.45,6.05])expect(part.solids.some(({min,max})=>
+      ladderX>=min[0]&&ladderX<=max[0]&&y>=min[1]&&y<=max[1]&&-1>=min[2]&&-1<=max[2])).toBe(false);
+  });
   it('reproduces the entire ship from a seed and contract', () => {
     expect(assembleShip(101, 'A')).toEqual(assembleShip(101, 'A'));
     expect(assembleShip(101 + 2 ** 32, 'A').rooms).not.toEqual(assembleShip(101, 'A').rooms);

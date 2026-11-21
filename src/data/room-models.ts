@@ -480,11 +480,19 @@ function mess(p: RoomParts) {
   silt(p,3.07,2.66,.65,.20);
 }
 
-function cargo(p: RoomParts) {
+function cargo(p: RoomParts, shaftX?:number) {
   // Grate bars share a thin deck collider. The knee rail and handrail follow the inner edge.
   for(const s of [-1,1]) {
     const near=s<0?-7.875:5.6875, z=s<0?-5.875:3.6875;
     const grate = (left:number, right:number, front:number, back:number) => {
+      if(shaftX!==undefined && left<shaftX+1.1 && right>shaftX-1.1 && front<.1 && back>-2.1){
+        const a=Math.max(left,shaftX-1.1),b=Math.min(right,shaftX+1.1);
+        if(left<a)grate(left,a,front,back);
+        if(b<right)grate(b,right,front,back);
+        if(front< -2.1)grate(a,b,front,-2.1);
+        if(back>.1)grate(a,b,.1,back);
+        return;
+      }
       p.solids.push({min:[left,3.375,front],max:[right,3.5,back]});
       for(let n=front;n<back;n+=.25)
         p.block([left,3.40625,n],[right,3.5,Math.min(n+.09375,back)],steel,false);
@@ -506,7 +514,7 @@ function cargo(p: RoomParts) {
     p.solids.push({min:[-5.6875,3.375,z],max:[5.6875,3.5,z+2.1875]});
     for(let n=-5.6875;n<5.6875;n+=.25) p.block([n,3.40625,z],[n+.09375,3.5,z+2.1875],steel,false);
     for(const y of [3.375,3.95,4.46]) {
-      for (const [front,back] of (s<0 ? [[-3.69,3.69]] : [[-3.69,-1.875],[.625,3.69]]))
+      for (const [front,back] of (shaftX!==undefined&&s*shaftX>0 ? [[-3.69,-2.1],[.625,3.69]] : s<0 ? [[-3.69,3.69]] : [[-3.69,-1.875],[.625,3.69]]))
         p.block([s*5.6875-U,y,front],[s*5.6875+U,y+.0625,back],y<4?dark:'marine-brass');
       p.block([-5.6875,y,s*3.6875-U],[5.6875,y+.0625,s*3.6875+U],y<4?dark:'marine-brass');
     }
@@ -617,7 +625,7 @@ const TREAD_PLATES: Record<Exclude<SampleRoom,'RM-L02'>, readonly number[]> = {
 
 function deck(p: RoomParts, id: RoomModuleId, hx: number, hz: number, linked:boolean) {
   const breaks = id==='RM-L02' ? CARGO_DECK_BREAKS : id==='CON-04' ? [[-1.09375,1.09375,-1.09375,1.09375,4] as const]
-    : id==='CON-03'&&linked ? [[-3.25,-.75,-.8,.8,4] as const] : [];
+    : id==='CON-03'&&linked ? [[-3.35,1.25,-.91,.91,4] as const] : [];
   const bottom = (id==='RM-L02' ? -11 : -4)*U;
   const rows = [...new Set([-hz,hz,...breaks.flatMap(([, ,front,back])=>[front,back])])].sort((a,b)=>a-b);
   for (let row=1;row<rows.length;row++) {
@@ -669,17 +677,17 @@ function junction(p: RoomParts) {
     p.drum(0,[n,2.59,0],.14,.05,rim);
     p.drum(2,[0,2.69,n],.13,.05,rim);
   }
-  ceilingTube(p,0,2.55,0);
+  ceilingTube(p,.92,2.8125,.72);
 }
 
-function ladderWell(p: RoomParts) {
+export function ladderWell(p: RoomParts,height=3.5) {
   for(const z of [-.34,.34]) {
-    p.bar([-.84,0,z],[-.84,3.5,z],.055,'safety-yellow',true);
-    for(const y of [.18,3.27]) p.bar([-1.15,y,z],[-.84,y,z],.06,steel,true);
+    p.bar([-.84,0,z],[-.84,height,z],.055,'safety-yellow',true);
+    for(const y of [.18,height-.23]) p.bar([-1.15,y,z],[-.84,y,z],.06,steel,true);
   }
-  for(let y=.25;y<3.5;y+=.3125)
+  for(let y=.25;y<height;y+=.3125)
     p.bar([-.84,y,-.34],[-.84,y,.34],.045,'safety-yellow',true);
-  for(let y=.55;y<3.5;y+=.75) {
+  for(let y=.55;y<height-.55;y+=.75) {
     const point=(i:number):V3=>[-.84+.87*Math.sin(i*Math.PI/12),y,.48*Math.cos(i*Math.PI/12)];
     for(let i=0;i<12;i++) p.bar(point(i),point(i+1),.04,'safety-yellow',true);
   }
@@ -840,11 +848,16 @@ function freight(p: RoomParts) {
     const z=s<0?-5.875:3.6875,x=s<0?-7.875:5.6875;
     walkway(p,-7.875,7.875,z,z+2.1875,true);
     walkway(p,x,x+2.1875,-3.6875,3.6875,false);
-    guard(p,[-5.6875,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
+    if(s<0){
+      guard(p,[-5.6875,3.5,s*3.6875],[-.7,3.5,s*3.6875]);
+      guard(p,[.7,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
+    } else guard(p,[-5.6875,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
     guard(p,[s*5.6875,3.5,-3.6875],[s*5.6875,3.5,3.6875]);
     for(const n of [-5,-2.5,0,2.5,5]) p.bar([n,2.65,s*5.87],[n,3.37,s*3.69],.08,steel);
   }
-  for(const x of [-7.31,1.31]) for(const z of [-3.75,1.35]) {
+  for(const x of [-.35,.35]) p.bar([x,.08,-3.54],[x,4.24,-3.54],.05,'safety-yellow',true);
+  for(let y=.28;y<3.6;y+=.31)p.bar([-.35,y,-3.54],[.35,y,-3.54],.045,'safety-yellow',true);
+  for(const x of [-6.88,.88]) for(const z of [-3.75,1.35]) {
     const paint=x<0?'cargo-blue':z<0?'safety-yellow':'wall-mid';
     p.block([x,0,z],[x+6,.125,z+2.4],steel);
     p.block([x,2.46,z],[x+6,2.6,z+2.4],paint);
@@ -896,7 +909,7 @@ function engineRoom(p: RoomParts) {
 }
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
-  part: 'full'|'interior'|Side = 'full') {
+  part: 'full'|'interior'|Side = 'full', shaftX?:number) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,height,width]=def.size, hx=length/2, hz=id==='CON-01'?1.21875:width/2;
   if(part==='full'||part==='interior'){
@@ -904,8 +917,8 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
   if (part==='interior' && (id==='CON-03'||id==='RM-L02')) {
-    const x0=id==='CON-03'?-3.25:-7.875,x1=id==='CON-03'?-.75:7.875;
-    const z0=id==='CON-03'?-.8:-2.125,z1=id==='CON-03'?.8:.125;
+    const x0=id==='CON-03'?-3.35:(shaftX??0)-1.09375,x1=id==='CON-03'?1.25:(shaftX??0)+1.09375;
+    const z0=id==='CON-03'?-.91:-2.125,z1=id==='CON-03'?.91:.125;
     for(const [x,z,a,b] of [[-hx,-hz,x0,hz],[x1,-hz,hx,hz],[x0,-hz,x1,z0],[x0,z1,x1,hz]])
       p.block([x,height,z],[a,height+.125,b],'wall-rib');
   } else if (id==='CON-04' || id==='RM-L03') {
@@ -923,7 +936,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     const doors:Opening[]=sockets.filter(s=>s.side===side).map(s=>{
       const mid=s.pos[end?2:0], [w,h]=SOCKET_SIZES[s.type];
       return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open'};
-    });
+    }).filter(d=>part==='full'||d.open);
     if(part!=='full' && id==='RM-L02' && side==='starboard')
       doors.push({mid:0,width:1.6,sill:4.125,top:height,open:true});
     if(id==='RM-L03' && side==='bow'){
@@ -932,7 +945,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       p.block([-hx,3.7,.45],[-hx+.125,5.65,1.75],'marine-glass');
     }
     wall(p,side,(positive?1:-1)*(end?hx:hz),end?hz:hx,height,doors,id);
-    if(id==='CON-01' && !end && doors[0].open) {
+    if(id==='CON-01' && !end && doors.some(d=>d.open)) {
       // Short side throat joins the 2.2 m clear corridor to its 4 m grid socket.
       const lo=positive?hz:-2,hi=positive?2:-hz;
       p.block([-.8125,-.125,lo],[.8125,.125,hi],steel);
@@ -942,7 +955,9 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   }
   if(part!=='interior' && part!=='full') return p;
   if (id==='CON-01') corridor(p,states);
-  else ({'CON-03':stairs,'RM-S01':quarters,'RM-M01':mess,'RM-L02':cargo,
+  else if(id==='RM-L02')cargo(p,shaftX);
+  else if(id==='CON-04'&&part==='interior') return p;
+  else ({'CON-03':stairs,'RM-S01':quarters,'RM-M01':mess,
     'CON-02':junction,'CON-04':ladderWell,'RM-S02':rigging,'RM-S03':sickbay,
     'RM-S04':electrical,'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
     'RM-M04':chartRoom,'RM-L01':freight,'RM-L03':engineRoom})[id](p);
