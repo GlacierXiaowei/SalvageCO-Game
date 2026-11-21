@@ -1,4 +1,4 @@
-import { ROOM_MODULES, SOCKET_SIZES, type Side } from './room-modules.ts';
+import { ROOM_MODULES, SOCKET_SIZES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
 import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
 
@@ -13,7 +13,7 @@ const cellCenter = (p: V3) => vector(p, n => n - U / 2);
 const steel = 'door-frame', dark = 'wall-skirt', rim = 'marine-steel', pale = 'wall-top';
 export const CARGO_CASE = { x: 2.96875, top: .65625, z: .3125 } as const;
 
-class RoomParts {
+export class RoomParts {
   model: VoxelModel;
   solids: RoomSolid[] = [];
   decals: WorldDecal[] = [];
@@ -135,7 +135,14 @@ function impactDepth(shape: Impact[5], u: number, v: number) {
   }
 }
 
-function wall(p: RoomParts, side: Side, face: number, half: number, height: number, doors: Opening[], id: SampleRoom) {
+function finishSample(id: RoomModuleId): SampleRoom {
+  if (id in IMPACTS) return id as SampleRoom;
+  if (id.startsWith('RM-L')) return 'RM-L02';
+  if (id.startsWith('RM-M')) return 'RM-M01';
+  return id.startsWith('CON') ? 'CON-03' : 'RM-S01';
+}
+
+function wall(p: RoomParts, side: Side, face: number, half: number, height: number, doors: Opening[], id: RoomModuleId) {
   const end = side === 'stern' || side === 'bow', positive = side === 'stern' || side === 'starboard';
   const at = (along: number, y: number, depth: number): V3 =>
     end ? [face+depth,y,along] : [along,y,face+depth];
@@ -169,13 +176,14 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
   }
   const sign = positive ? -1 : 1;
   const insideFace = positive ? -4*U : 3*U;
-  for (const [stainSide,center,y,span,rise,tone] of STAINS[id]) {
+  for (const [stainSide,center,y,span,rise,tone] of STAINS[finishSample(id)]) {
     if (stainSide!==side) continue;
     p.model.shapes.push({
       kind:'pattern',
       min:at(center-span,y-rise,insideFace),
       max:at(center+span,y+rise,insideFace),
       materialAt(point) {
+        if (inOpening(point[end?2:0],point[1],0) || Math.abs(point[end?2:0])>=half) return;
         const u = (point[end?2:0]-center)/span, v = (point[1]-y)/rise;
         const plume = Math.max(0,1-Math.hypot((u+.11*Math.sin(5*v+center))/.77,(v-.12*u)/.78));
         const run = Math.max(0,1-Math.hypot((u-.27+.1*v)/.24,(v+.25)/.69));
@@ -186,7 +194,8 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
       },
     });
   }
-  for (const [impactSide,along,y,span,rise,shape] of IMPACTS[id]) {
+  for (const [impactSide,along,y,span,rise,shape] of IMPACTS[finishSample(id)]) {
+    if (Math.abs(along)-span>=half) continue;
     if (impactSide!==side) continue;
     const minDepth = positive ? -4*U : 0, maxDepth = positive ? -U : 3*U;
     p.model.shapes.push({
@@ -606,8 +615,8 @@ const TREAD_PLATES: Record<Exclude<SampleRoom,'RM-L02'>, readonly number[]> = {
   'RM-M01':[1,13,27,38,42],
 };
 
-function deck(p: RoomParts, id: SampleRoom, hx: number, hz: number) {
-  const breaks = id==='RM-L02' ? CARGO_DECK_BREAKS : [];
+function deck(p: RoomParts, id: RoomModuleId, hx: number, hz: number) {
+  const breaks = id==='RM-L02' ? CARGO_DECK_BREAKS : id==='CON-04' ? [[-1.09375,1.09375,-1.09375,1.09375,4] as const] : [];
   const bottom = (id==='RM-L02' ? -11 : -4)*U;
   const rows = [...new Set([-hz,hz,...breaks.flatMap(([, ,front,back])=>[front,back])])].sort((a,b)=>a-b);
   for (let row=1;row<rows.length;row++) {
@@ -623,9 +632,9 @@ function deck(p: RoomParts, id: SampleRoom, hx: number, hz: number) {
     p.block([edge,bottom,front],[hx,0,back],'deck-seam');
   }
   const plateDepth = id==='CON-01' ? hz : 1;
-  const treadAt = (tileX: number, tileZ: number) => id==='RM-L02'
+  const treadAt = (tileX: number, tileZ: number) => !(id in TREAD_PLATES)
     ? hash(tileX+32*tileZ)<.12
-    : TREAD_PLATES[id].includes(tileX+2*hx*tileZ);
+    : TREAD_PLATES[id as keyof typeof TREAD_PLATES].includes(tileX+2*hx*tileZ);
   p.model.shapes.push({
     kind: 'pattern', min: [-hx,-U,-hz], max: [hx-U,-U,hz-U],
     materialAt([x,,z]) {
@@ -645,16 +654,267 @@ function deck(p: RoomParts, id: SampleRoom, hx: number, hz: number) {
   });
 }
 
-export function buildRoom(id: SampleRoom, states: Doors) {
+function junction(p: RoomParts) {
+  for(const x of [-1,1]) for(const z of [-1,1]) {
+    for(let i=0;i<12;i++) {
+      const a=x*(1.875-i*U), b=z*(1.875-(12-i)*U);
+      p.block([Math.min(a,a-x*U),0,Math.min(b,z*1.875)],
+        [Math.max(a,a-x*U),2.8125,Math.max(b,z*1.875)],steel);
+    }
+  }
+  p.drum(0,[0,2.59,0],.10,1.875,'galvanized-pipe');
+  p.drum(2,[0,2.69,0],.09,1.875,'galvanized-pipe');
+  for(const n of [-1.35,1.35]) {
+    p.drum(0,[n,2.59,0],.14,.05,rim);
+    p.drum(2,[0,2.69,n],.13,.05,rim);
+  }
+  ceilingTube(p,0,2.55,0);
+}
+
+function ladderWell(p: RoomParts) {
+  for(const z of [-.34,.34]) {
+    p.bar([-.84,0,z],[-.84,3.5,z],.055,'safety-yellow',true);
+    for(const y of [.18,3.27]) p.bar([-1.15,y,z],[-.84,y,z],.06,steel,true);
+  }
+  for(let y=.25;y<3.5;y+=.3125)
+    p.bar([-.84,y,-.34],[-.84,y,.34],.045,'safety-yellow',true);
+  for(let y=.55;y<3.5;y+=.75) {
+    const point=(i:number):V3=>[-.84+.87*Math.sin(i*Math.PI/12),y,.48*Math.cos(i*Math.PI/12)];
+    for(let i=0;i<12;i++) p.bar(point(i),point(i+1),.04,'safety-yellow',true);
+  }
+}
+
+function worktop(p: RoomParts,x:number,z:number,length:number,width:number,height:number,paint:string) {
+  const left=x-length/2, right=x+length/2, front=z-width/2, back=z+width/2;
+  p.block([left,height-.11,front],[right,height,back],paint);
+  for(const a of [left+.09,right-.19]) for(const b of [front+.06,back-.16])
+    p.block([a,0,b],[a+.1,height-.10,b+.1],steel);
+}
+
+function rack(p: RoomParts, x:number,z:number,length:number,width:number,height:number) {
+  const left=x-length/2,front=z-width/2;
+  for(const a of [left,left+length-.09]) for(const b of [front,front+width-.09])
+    p.block([a,0,b],[a+.09,height,b+.09],steel);
+  for(const y of [.15,height*.43,height*.81])
+    p.block([left,y-.09,front],[left+length,y,front+width],'door-leaf');
+}
+
+function rigging(p: RoomParts) {
+  for(const z of [-1.49,1.49]) {
+    rack(p,0,z,3.4,.9,2.2);
+    for(const x of [-1,.05,1.05]) {
+      p.block([x-.38,.15,z-.29],[x+.38,.67,z+.29],'wood-mid');
+      for(let y=1;y<1.43;y+=.10)
+        p.model.shapes.push(torus(1,cellCenter([x,y,z]),.27,.065,'canvas'));
+      p.drum(1,[x,1.99,z],.22,.20,'cargo-blue');
+    }
+  }
+  p.block([1.79,1,-.65],[1.875,2,.65],dark);
+  for(const z of [-.43,-.12,.25]) {
+    p.bar([1.77,1.22,z],[1.77,1.75,z],.04,rim);
+    p.bar([1.77,1.75,z-.08],[1.77,1.75,z+.08],.06,steel);
+  }
+}
+
+function sickbay(p: RoomParts) {
+  worktop(p,0,.5,1.9,.8,.85,rim);
+  p.block([-.9,.85,.16],[-.5,.94,.84],'tube-seafoam');
+  p.bar([.68,.1,1.19],[.68,2.11,1.19],.04,rim,true);
+  p.drum(1,[.68,.07,1.19],.24,.07,steel);
+  p.bar([.65,2.1,1.19],[.94,2.1,1.19],.04,rim);
+  p.block([.84,1.78,1.13],[1,2.08,1.25],'tube-seafoam',false);
+  p.block([-1.55,0,-2.875],[.4,2,-2.38],'wall-rib');
+  for(const x of [-1.46,-.55]) {
+    p.block([x,.83,-2.38],[x+.81,1.9,-2.32],'marine-glass');
+    p.block([x+.62,1.18,-2.32],[x+.70,1.45,-2.25],rim,false);
+  }
+  p.decals.push({decal:'lab-first-aid',pos:[.9,1.7,-2.875+DECAL_LIFT],yaw:Math.PI});
+  ceilingTube(p,0,2.8125,.45);
+}
+
+function electrical(p: RoomParts) {
+  for(const x of [-1.65,-.55,.55]) {
+    p.block([x,0,-2.85],[x+1.02,2.2,-2.18],dark);
+    p.block([x+.06,.12,-2.18],[x+.96,2.12,-2.12],steel,false);
+    for(const dx of [.28,.7]) p.drum(2,[x+dx,1.68,-2.10],.12,.035,'tube-seafoam');
+    p.bar([x+.47,1.24,-2.12],[x+.47,1.03,-1.97],.055,dark,true);
+  }
+  rack(p,0,2.21,3.16,.84,1.4);
+  for(const y of [.15,.60]) for(const x of [-1.28,-.60,.08,.76]) {
+    p.block([x,y,1.94],[x+.54,y+.37,2.55],'door-leaf');
+    for(const dx of [.09,.41]) p.drum(1,[x+dx,y+.40,2.09],.05,.04,'marine-brass');
+  }
+  for(let i=0;i<4;i++) p.model.shapes.push(torus(1,[1.45,.05+i*.065,1.23],.28,.04,'copper'));
+}
+
+function stash(p: RoomParts) {
+  for(let i=0;i<9;i++) {
+    const x=-1.7+i*.38;
+    p.block([x,.2,1.77],[x+.32,1.25+(i%3)*.17,1.875],'wood-dark');
+  }
+  for(const [x,y,z] of [[.56,0,-1.66],[-.43,0,-1.55],[.47,.67,-1.61],[.87,0,.78]]) {
+    p.block([x,y,z],[x+.9,y+.65,z+.74],'wood-mid');
+    for(const dx of [.09,.72]) p.block([x+dx,y,z-.03],[x+dx+.1,y+.67,z+.76],'table-oak');
+  }
+  rack(p,-.57,1.25,1.8,.64,.69);
+  for(const x of [-1.19,-.84,-.5,-.15]) p.drum(2,[x,.32,1.24],.11,.24,'vending-cyan');
+  for(let i=0;i<6;i++)
+    p.model.shapes.push(torus(i%2?0:2,[-1.79,1.39-i*.095,-.94],.072,.025,'oxidized-steel'));
+}
+
+function freezer(p: RoomParts) {
+  for(const z of [-.87,.87]) {
+    for(const x of [-1.71,1.71]) p.block([x-.075,0,z-.075],[x+.075,2.4,z+.075],'galvanized-pipe');
+    p.bar([-1.8,2.32,z],[1.8,2.32,z],.075,'galvanized-pipe',true);
+    for(const x of [-1.21,-.37,.51,1.21]) {
+      p.bar([x,2.32,z],[x,1.96,z],.04,rim);
+      p.model.shapes.push(torus(2,[x,1.95,z],.085,.032,rim));
+      p.block([x-.22,.85,z-.13],[x+.20,1.93,z+.13],'canvas');
+      p.block([x-.20,1.54,z-.16],[x+.18,1.65,z+.15],'wall-rib',false);
+    }
+  }
+  p.block([2.3,2.4,-2.73],[3.55,3,-2.03],'wall-rib');
+  for(const x of [2.62,3.22]) {
+    p.drum(2,[x,2.7,-2.02],.20,.035,dark);
+    for(const n of [-1,0,1]) p.block([x-.19,2.69+n*.10,-1.99],[x+.19,2.72+n*.10,-1.95],steel,false);
+  }
+  for(const [x,z] of [[-2.3,-1.7],[2.35,1.48],[2.12,-1.84]])
+    p.block([x,0,z],[x+.45,U,z+.19],'wall-rib',false);
+}
+
+function workshop(p: RoomParts) {
+  worktop(p,0,0,3.4,1.6,.72,'wall-mid');
+  p.block([-1.62,.72,-.63],[-.94,1.2,.57],'cargo-blue');
+  p.block([.87,.72,-.46],[1.44,1.14,.42],steel);
+  p.drum(0,[-.86,1.03,0],.22,.12,rim);
+  p.drum(0,[.08,1.03,0],.09,.84,'marine-steel');
+  p.block([-.11,.72,.17],[.42,1.05,.61],'door-frame');
+  p.model.shapes.push(torus(2,[.15,.90,.65],.16,.04,'marine-brass'));
+  rack(p,.4,2.35,2.8,.86,1.6);
+  for(const x of [-.54,.02,.58,1.14]) {
+    p.drum(1,[x,.80,2.34],.20,.64,x<0?'safety-yellow':'cargo-blue');
+    p.drum(1,[x,1.49,2.34],.08,.09,steel);
+  }
+  p.block([3.78,.85,-1.25],[3.875,2.2,1.25],dark);
+  for(const z of [-.63,.36]) p.bar([3.72,.98,z],[3.72,2.02,z+.49],.05,rim);
+}
+
+function chartRoom(p: RoomParts) {
+  worktop(p,0,0,3.2,1.6,.9,'table-oak');
+  p.block([-.98,.9,-.5],[.64,.94,.49],'paper',false);
+  p.drum(1,[1.14,1.02,0],.12,.12,'marine-brass');
+  p.model.shapes.push(torus(2,[1.14,1.37,0],.30,.035,'marine-brass'));
+  p.model.shapes.push({kind:'ellipsoid',center:[1.14,1.36,0],radius:[.24,.24,.24],material:'vending-cyan'});
+  p.bar([-1.26,.9,-.47],[-1.21,1.39,-.46],.04,'marine-brass');
+  p.drum(1,[-1.21,1.42,-.46],.16,.095,'door-leaf');
+  rack(p,-.55,-2.54,4.8,.61,2.3);
+  for(const y of [.15,.99,1.86]) for(let i=0;i<19;i++) {
+    const x=-2.76+i*.23;
+    p.block([x,y,-2.72],[x+.16,y+.30+(i%3)*.04,-2.39],['canvas','paint-navy','wood-mid'][i%3]);
+  }
+  worktop(p,-1.27,2.32,2.15,.90,.51,'wood-dark');
+  p.block([-2.30,.51,1.91],[-.25,.67,2.73],'paint-navy');
+  p.block([-.08,0,1.76],[.06,1.84,2.85],'wood-mid');
+  p.block([3.42,0,1.29],[3.875,.42,2.26],steel);
+}
+
+function walkway(p: RoomParts,left:number,right:number,front:number,back:number,alongX:boolean) {
+  p.solids.push({min:[left,3.375,front],max:[right,3.5,back]});
+  const start=alongX?left:front, end=alongX?right:back;
+  for(let n=start;n<end;n+=.25) {
+    const edge=Math.min(n+.1,end);
+    p.block([alongX?n:left,3.375,alongX?front:n],[alongX?edge:right,3.5,alongX?back:edge],steel,false);
+  }
+}
+function guard(p:RoomParts,a:V3,b:V3) {
+  const n=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/1.5);
+  for(let i=0;i<=n;i++) {
+    const x=a[0]+(b[0]-a[0])*i/n,z=a[2]+(b[2]-a[2])*i/n;
+    p.bar([x,a[1],z],[x,a[1]+.9,z],.05,steel,true);
+  }
+  for(const h of [.43,.89]) p.bar([a[0],a[1]+h,a[2]],[b[0],b[1]+h,b[2]],.05,h>.5?rim:steel,true);
+}
+function freight(p: RoomParts) {
+  for(const s of [-1,1]) {
+    const z=s<0?-5.875:3.6875,x=s<0?-7.875:5.6875;
+    walkway(p,-7.875,7.875,z,z+2.1875,true);
+    walkway(p,x,x+2.1875,-3.6875,3.6875,false);
+    guard(p,[-5.6875,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
+    guard(p,[s*5.6875,3.5,-3.6875],[s*5.6875,3.5,3.6875]);
+    for(const n of [-5,-2.5,0,2.5,5]) p.bar([n,2.65,s*5.87],[n,3.37,s*3.69],.08,steel);
+  }
+  for(const x of [-7.31,1.31]) for(const z of [-3.75,1.35]) {
+    const paint=x<0?'cargo-blue':z<0?'safety-yellow':'wall-mid';
+    p.block([x,0,z],[x+6,.125,z+2.4],steel);
+    p.block([x,2.46,z],[x+6,2.6,z+2.4],paint);
+    for(const edge of [z,z+2.29]) {
+      p.block([x,0,edge],[x+6,2.6,edge+.11],paint);
+      for(let dx=.19;dx<5.95;dx+=.38) p.block([x+dx,.12,edge-.03],[x+dx+.10,2.48,edge+.14],paint,false);
+    }
+    p.block([x,0,z],[x+.13,2.6,z+2.4],paint);
+    const open=x<0&&z<0;
+    p.block([x+5.87,0,z],[x+6,2.6,z+(open?.52:2.4)],paint);
+    if(open) p.block([x+5.12,0,z+2.11],[x+5.96,2.5,z+2.22],paint);
+  }
+}
+function engineRoom(p: RoomParts) {
+  p.block([-5,0,-2],[5,.46,2],dark);
+  p.block([-4.81,.46,-1.84],[4.81,3.48,1.84],'wall-mid');
+  for(let i=0;i<8;i++) {
+    const x=-4.19+i*1.20;
+    p.drum(1,[x,3.76,0],.54,.34,'galvanized-pipe');
+    p.block([x-.53,4.07,-.62],[x+.53,4.61,.62],steel);
+    for(const z of [-.77,.77]) {
+      p.drum(1,[x,4.61,z],.27,.36,rim);
+      p.bar([x,4.80,z],[x,5.02,z*1.6],.14,'galvanized-pipe');
+    }
+    for(const z of [-1.86,1.86]) {
+      p.drum(2,[x,1.84,z],.44,.08,steel);
+      p.drum(2,[x,1.84,z*1.04],.31,.045,'door-leaf');
+    }
+  }
+  for(const s of [-1,1]) {
+    p.bar([-4.4,5.02,s*1.24],[4.46,5.02,s*1.24],.18,'galvanized-pipe');
+    p.bar([.25,5.02,s*1.24],[.25,6.50,s*1.24],.23,'galvanized-pipe');
+    const z=s<0?-2.95:1.84;
+    walkway(p,-4.81,4.81,z,z+1.11,true);
+    guard(p,[-4.81,3.5,s*2.91],[4.81,3.5,s*2.91]);
+    for(const x of [-4,-2,0,2,4]) p.bar([x,2.72,s*1.78],[x,3.37,s*2.91],.08,steel);
+    const front=s<0?-5.875:1.05,back=s<0?-1.05:5.875;
+    p.block([5.18,0,front],[5.36,.93,back],dark);
+    p.block([5.21,.93,front],[5.32,2.74,back],'marine-glass');
+    p.block([5.18,2.74,front],[5.36,2.88,back],steel);
+    for(let n=front;n<back;n+=1.18) p.block([5.17,.91,n],[5.37,2.76,n+.08],steel);
+  }
+  p.block([5.18,2.74,-1.05],[5.36,2.88,1.05],steel);
+  for(const z of [-2.3,-1.15,0,1.15,2.3]) {
+    p.block([6.83,0,z-.55],[7.74,.88,z+.55],'door-leaf');
+    for(let i=0;i<5;i++) p.block([6.72+i*.17,.86,z-.55],[6.89+i*.17,.96+i*.09,z+.55],steel);
+    for(const dz of [-.25,.23]) p.drum(1,[7.12,1.14,z+dz],.14,.035,'tube-seafoam');
+  }
+}
+
+export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
+  part: 'full'|'interior'|Side = 'full') {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,height,width]=def.size, hx=length/2, hz=id==='CON-01'?1.21875:width/2;
+  if(part==='full'||part==='interior'){
   deck(p,id,hx,hz);
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
-  p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
+  if (id==='CON-04' || id==='RM-L03') {
+    const gap=id==='CON-04'?1.09375:2;
+    for(const side of [-1,1]) {
+      const x=side<0?-hx:gap, z=side<0?-hz:gap;
+      p.block([x,height,-hz],[side<0?-gap:hx,height+.125,hz],'wall-rib');
+      p.block([-gap,height,z],[gap,height+.125,side<0?-gap:hz],'wall-rib');
+    }
+  } else p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
+  }
   for(const side of ['bow','stern','port','starboard'] as const) {
+    if(part!=='full' && part!==side) continue;
     const end=side==='bow'||side==='stern', positive=side==='stern'||side==='starboard';
-    const doors=def.sockets.filter(s=>s.side===side).map(s=>{
+    const doors=sockets.filter(s=>s.side===side).map(s=>{
       const mid=s.pos[end?2:0], [w,h]=SOCKET_SIZES[s.type];
       return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open'};
     });
@@ -667,8 +927,12 @@ export function buildRoom(id: SampleRoom, states: Doors) {
       for(const x of [-.9375,.8125]) p.block([x,0,lo],[x+.125,2.4375,hi],steel);
     }
   }
+  if(part!=='interior' && part!=='full') return p;
   if (id==='CON-01') corridor(p,states);
-  else ({'CON-03':stairs,'RM-S01':quarters,'RM-M01':mess,'RM-L02':cargo})[id](p);
+  else ({'CON-03':stairs,'RM-S01':quarters,'RM-M01':mess,'RM-L02':cargo,
+    'CON-02':junction,'CON-04':ladderWell,'RM-S02':rigging,'RM-S03':sickbay,
+    'RM-S04':electrical,'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
+    'RM-M04':chartRoom,'RM-L01':freight,'RM-L03':engineRoom})[id](p);
   return p;
 }
 

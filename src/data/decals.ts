@@ -83,6 +83,8 @@ function warningSign(id: string): Decal {
 }
 
 export const DECALS: readonly Decal[] = [
+  { id:'lab-first-aid',width:19,height:19,pixel:(x,y)=>
+    ((x>=7 && x<=11 && y>=3 && y<=15) || (y>=7 && y<=11 && x>=3 && x<=15))?'kelp-green':'wall-top' },
   { id: 'lab-stripes', width: 42, height: 8, pixel: (x,y) => ((x+y)>>2)%2 ? 'hazard' : 'glove' },
   { id: 'lab-exit', width: 32, height: 10, pixel: (x,y) => {
     const rows = ['111010101110111','100010100100010','110001000100010','100010100100010','111010101110010'];
