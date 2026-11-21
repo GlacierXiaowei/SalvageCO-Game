@@ -30,6 +30,17 @@ export const PACKAGE_IDS = Object.freeze({
   models: definePackageId('019fb7ce-4100-7000-8000-000000000000'),
   hub: definePackageId('019fb7ce-4200-7000-8000-000000000000'),
   roomLab: definePackageId('019fb7ce-4300-7000-8000-000000000000'),
+  junctions:definePackageId('019fb7ce-4400-7000-8000-000000000000'),
+  small:definePackageId('019fb7ce-4401-7000-8000-000000000000'),
+  medium:definePackageId('019fb7ce-4402-7000-8000-000000000000'),
+  freight:definePackageId('019fb7ce-4403-7000-8000-000000000000'),
+  breach:definePackageId('019fb7ce-4404-7000-8000-000000000000'),
+  engine:definePackageId('019fb7ce-4405-7000-8000-000000000000'),
+  bow:definePackageId('019fb7ce-4406-7000-8000-000000000000'),
+  mid:definePackageId('019fb7ce-4407-7000-8000-000000000000'),
+  stern:definePackageId('019fb7ce-4408-7000-8000-000000000000'),
+  topsides:definePackageId('019fb7ce-4409-7000-8000-000000000000'),
+  preview:definePackageId('019fb7ce-4410-7000-8000-000000000000'),
 });
 
 /** Material identities are derived from the owning Pack namespace and source key. */

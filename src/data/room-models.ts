@@ -615,8 +615,9 @@ const TREAD_PLATES: Record<Exclude<SampleRoom,'RM-L02'>, readonly number[]> = {
   'RM-M01':[1,13,27,38,42],
 };
 
-function deck(p: RoomParts, id: RoomModuleId, hx: number, hz: number) {
-  const breaks = id==='RM-L02' ? CARGO_DECK_BREAKS : id==='CON-04' ? [[-1.09375,1.09375,-1.09375,1.09375,4] as const] : [];
+function deck(p: RoomParts, id: RoomModuleId, hx: number, hz: number, linked:boolean) {
+  const breaks = id==='RM-L02' ? CARGO_DECK_BREAKS : id==='CON-04' ? [[-1.09375,1.09375,-1.09375,1.09375,4] as const]
+    : id==='CON-03'&&linked ? [[-3.25,-.75,-.8,.8,4] as const] : [];
   const bottom = (id==='RM-L02' ? -11 : -4)*U;
   const rows = [...new Set([-hz,hz,...breaks.flatMap(([, ,front,back])=>[front,back])])].sort((a,b)=>a-b);
   for (let row=1;row<rows.length;row++) {
@@ -899,10 +900,15 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,height,width]=def.size, hx=length/2, hz=id==='CON-01'?1.21875:width/2;
   if(part==='full'||part==='interior'){
-  deck(p,id,hx,hz);
+  deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
-  if (id==='CON-04' || id==='RM-L03') {
+  if (part==='interior' && (id==='CON-03'||id==='RM-L02')) {
+    const x0=id==='CON-03'?-3.25:-7.875,x1=id==='CON-03'?-.75:7.875;
+    const z0=id==='CON-03'?-.8:-2.125,z1=id==='CON-03'?.8:.125;
+    for(const [x,z,a,b] of [[-hx,-hz,x0,hz],[x1,-hz,hx,hz],[x0,-hz,x1,z0],[x0,z1,x1,hz]])
+      p.block([x,height,z],[a,height+.125,b],'wall-rib');
+  } else if (id==='CON-04' || id==='RM-L03') {
     const gap=id==='CON-04'?1.09375:2;
     for(const side of [-1,1]) {
       const x=side<0?-hx:gap, z=side<0?-hz:gap;
@@ -914,10 +920,17 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   for(const side of ['bow','stern','port','starboard'] as const) {
     if(part!=='full' && part!==side) continue;
     const end=side==='bow'||side==='stern', positive=side==='stern'||side==='starboard';
-    const doors=sockets.filter(s=>s.side===side).map(s=>{
+    const doors:Opening[]=sockets.filter(s=>s.side===side).map(s=>{
       const mid=s.pos[end?2:0], [w,h]=SOCKET_SIZES[s.type];
       return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open'};
     });
+    if(part!=='full' && id==='RM-L02' && side==='starboard')
+      doors.push({mid:0,width:1.6,sill:4.125,top:height,open:true});
+    if(id==='RM-L03' && side==='bow'){
+      doors.push({mid:0,width:3.5,sill:3.7,top:5.65,open:true});
+      p.block([-hx,3.7,-1.75],[-hx+.125,5.65,-.55],'marine-glass');
+      p.block([-hx,3.7,.45],[-hx+.125,5.65,1.75],'marine-glass');
+    }
     wall(p,side,(positive?1:-1)*(end?hx:hz),end?hz:hx,height,doors,id);
     if(id==='CON-01' && !end && doors[0].open) {
       // Short side throat joins the 2.2 m clear corridor to its 4 m grid socket.

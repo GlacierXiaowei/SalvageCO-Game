@@ -60,6 +60,7 @@ export default definePack({
           { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/objects')) },
           { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/combat-view')) },
           { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/sound-view')) },
+          { $asset: guidText(assetGuid(PACKAGE_IDS.preview, 'plugin/room-lab')) },
         ],
       },
     },

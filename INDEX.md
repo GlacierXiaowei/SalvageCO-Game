@@ -21,10 +21,16 @@
 | S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[播放](src/view/sound-view.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
 
+### S4-T3 整船试验场
+
+`?room-lab&seed=42` 从潜艇斜上方查看三层货轮。省略 `seed` 时随机拼装。`PageDown` / `PageUp` 遍历整船与 16 款舱室，`1` 回到外观，`2` 直达主机舱。`&room=RM-L03` 可直接定位指定房型。当种子未抽中某房型时，该观察点使用船外的独立样舱。
+
+`src/data/freighter-model.ts` 负责三层船壳、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。`assets/freighter-preview.pack.ts` 按观察位置加载与卸载网格和碰撞。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。
+
 ### 容易找错的入口
 
 - **主游戏场景**：`forge.json` 的 engine root → `assets/game.pack.ts` → `assets/world/world.pack.ts` / `assets/scene.pack.ts`。主循环使用固定沉船与水面小船。`assembleShip()` 当前由独立测试覆盖，整船接入见 S4-T4。
-- **五舱试验场**：`assets/player/player.ts` 负责进入试验场及切换观察点。造型从 `src/data/room-models.ts` 查，场景挂载从 `assets/scene.pack.ts` 查。
+- **房间试验场**：`assets/player/player.ts` 进入试验场，整船观察点与挂载见上方 S4-T3 条目。`assets/scene.pack.ts` 中仍保留早期五舱样板。
 - **UI 设计稿与游戏 UI**：[Pencil 交接](../docs/art/design/pencil/设计交接.md)记录静态开始界面和大厅稿。游戏内界面由 frontend root `assets/ui/ui.pack.ts` 挂载。界面意图走 `salvage/ui`，状态走 `salvage/state`。跨层问题从 `player.ts` 的收发和 `src/logic/projection.ts` 查起。
 
 新增、移动或重命名模块，或改变运行、预览入口时，同步更新本页。需要定位未列出的文件时，在 `forgeax-game/` 内用 `rg --files src assets scripts` 或 `rg -n '<符号>' src assets scripts` 缩小范围。

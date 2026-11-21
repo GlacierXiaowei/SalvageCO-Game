@@ -1,0 +1,197 @@
+import { definePack } from '@forgeax/engine/pack/source';
+import { type EntityHandle, FixedUpdate, Update } from '@forgeax/engine/ecs';
+import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
+import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
+import type { Plugin } from '@forgeax/engine/plugin';
+import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, Skylight } from '@forgeax/engine/render';
+import { Name, Transform } from '@forgeax/engine/scene';
+import { ok } from '@forgeax/engine/types';
+import { assembleShip, type PlacedRoom } from '../src/logic/ship-assembler.ts';
+import { ROOM_MODULES, type RoomModuleId } from '../src/data/room-modules.ts';
+import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs } from '../src/data/freighter-parts.ts';
+import { hullPieces } from '../src/data/freighter-model.ts';
+import { RoomParts } from '../src/data/room-models.ts';
+import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
+import { lightColor } from '../src/data/palette.ts';
+import { DECALS } from '../src/data/decals.ts';
+import { airAt } from '../src/logic/atmosphere.ts';
+import type { V3 } from '../src/data/voxel-shapes.ts';
+import { VOXEL_MATERIALS } from './voxels.pack.ts';
+import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
+import { resolveGameEntity } from './shared/scene-refs.ts';
+import type {} from '../src/view/types.ts';
+
+const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
+const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
+const ref=(group:keyof typeof PACKAGE_IDS,key:string)=>guidText(assetGuid(PACKAGE_IDS[group],key));
+const originX=800;
+const rotate=(p:V3,t:number):V3=>{
+  let [x,y,z]=p;
+  for(let i=0;i<t;i++) [x,z]=[-z,x];
+  return [x,y,z];
+};
+const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number};
+type View={eye:V3; look:V3};
+const modelIds=Object.keys(ROOM_MODULES) as RoomModuleId[];
+
+function layout(seed:number) {
+  const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
+    {eye:[-43,-3,-87],look:[0,-26,0]}];
+  const hull=hullPieces(),byKey=new Map(hull.map(h=>[h.key,h]));
+  for(const h of hull){
+    const yaw=h.key==='submarine'?Math.atan2(31,-6):0;
+    if(h.key.startsWith('patch-') && h.pos[0]===ship.breach[0]) continue;
+    const variant=h.key.startsWith('stack-')?`stack-${((Number(h.key.slice(-1))+seed)%3+3)%3}`:h.key;
+    pieces.push({key:variant,pos:h.pos,turns:0,yaw,parts:()=>byKey.get(variant)!.parts,outside:true});
+  }
+  const rooms=[...ship.rooms];
+  for(const [i,id] of modelIds.entries()){
+    let room=rooms.find(r=>r.module===id);
+    if(!room){
+      const def=ROOM_MODULES[id];
+      const pos:V3=[-44+i*22,-28,80];
+      room={module:id,deck:'L0',turns:0,pos,size:def.size,doors:def.sockets.map(s=>({
+        type:s.type,normal:s.normal,pos:add(pos,s.pos),state:'open'}))};
+      rooms.push(room);
+    }
+    const sight=(v:V3)=>add(room.pos,rotate(v,room.turns));
+    const [l,,w]=ROOM_MODULES[id].size;
+    views.push(id==='RM-L03'?{eye:sight([-6.9,4.8,4.72]),look:sight([.72,3.51,-.15])}:
+      {eye:sight([-l*.38,1.45,w*.26]),look:sight([l*.15,1.34,0])});
+  }
+  for(const room of rooms) for(const spec of placedSpecs(room))
+    pieces.push({key:partKey(spec),pos:room.pos,turns:room.turns,parts:()=>makePart(spec),outside:false});
+  const chest=VOXEL_SAMPLES.find(s=>s.id==='chest-gold')!;
+  pieces.push({key:'control-chest',pos:[42,-35.5,3],turns:1,outside:false,parts:()=>{
+    const p=new RoomParts('control-chest');p.model=chest;return p;
+  }});
+  return {pieces,views};
+}
+
+type Config={meshes:Record<string,string>;materials:string[];decals:Record<string,{mesh:string;mat:string}>};
+export const preview:Plugin.Object<Config>={
+  name:'salvage/freighter-preview',inject:['world','assets','salvagePlayer','gameScene','gameHost'],
+  async apply(ctx,config){
+    const {world,assets,salvagePlayer:player}=ctx;
+    if(!assets) throw new Error('Freighter preview requires assets');
+    const query=new URLSearchParams(globalThis.location?.search);
+    const text=query.get('seed');
+    if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
+    const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
+    const camera=resolveGameEntity(world,ctx.gameScene,'camera'), fog=resolveGameEntity(world,ctx.gameScene,'fog');
+    const sun=resolveGameEntity(world,ctx.gameScene,'sun'),sky=resolveGameEntity(world,ctx.gameScene,'ambient');
+    const assetsApi=assets;
+    type Mesh=ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>;
+    type Material=ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>;
+    await ctx.effect(async function*(){
+      let arrangement:ReturnType<typeof layout>|undefined, view=0, active=false,disposed=false,busy=false,failure:unknown,ready=false;
+      const materials:Material[]=[];
+      const decalAssets=new Map<string,{mesh:Mesh;mat:Material}>();
+      const mounted=new Map<Piece,{mesh:Mesh;entities:EntityHandle[]}>();
+      const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter inspection',
+        read:()=>({seed,view,active,ready,mounted:mounted.size})});
+      if(unregister)yield unregister;
+      const release=(p:Piece)=>{
+        const entry=mounted.get(p)!;
+        for(const e of entry.entities) world.despawn(e).unwrap();
+        assetsApi.release(entry.mesh).unwrap();
+        mounted.delete(p);
+      };
+      function jump(index:number){
+        view=index;ready=false;
+        const {eye,look}=arrangement!.views[index];
+        const debug=world.getResource<{place:(p:V3,yaw:number,pitch:number)=>void}>('salvage/debug');
+        const dx=look[0]-eye[0],dz=look[2]-eye[2];
+        debug.place(add(eye,[originX,0,0]),Math.atan2(dx,-dz),Math.atan2(look[1]-eye[1],Math.hypot(dx,dz)));
+      }
+      async function load(p:Piece){
+        if(!materials.length){
+          for(const guid of config.materials){
+            const handle=(await assetsApi.load(assetsApi.parseGuid(guid),'material')).unwrap();
+            if(disposed){assetsApi.release(handle).unwrap();return;}
+            materials.push(handle);
+          }
+        }
+        const mesh=(await assetsApi.load(assetsApi.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
+        if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
+        const entities:EntityHandle[]=[],parts=p.parts(),yaw=p.yaw??-p.turns*Math.PI/2;
+        const quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+        const position=(v:V3)=>[originX+p.pos[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
+          p.pos[1]+v[1],p.pos[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
+        mounted.set(p,{mesh,entities});
+        entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
+          {component:Transform,data:{pos:position([0,0,0]),quat}},
+          {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[...materials]}}).unwrap());
+        for(const {min,max} of parts.solids) {
+          entities.push(world.spawn({component:Transform,data:{pos:position([(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2]),quat}},
+            {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
+            {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap());
+        }
+        for(const l of parts.model.lights??[]) entities.push(world.spawn({component:Transform,data:{pos:position(l.at)}},
+          {component:PointLight,data:{intensity:l.intensity,color:lightColor(l.color),range:l.range}}).unwrap());
+        for(const d of parts.decals){
+          if(!decalAssets.has(d.decal)){
+            const refs=config.decals[d.decal];
+            const dm=(await assetsApi.load(assetsApi.parseGuid(refs.mesh),'mesh')).unwrap();
+            const material=await assetsApi.load(assetsApi.parseGuid(refs.mat),'material');
+            if(!material.ok){assetsApi.release(dm).unwrap();throw material.error;}
+            if(disposed){assetsApi.release(dm).unwrap();assetsApi.release(material.value).unwrap();return;}
+            decalAssets.set(d.decal,{mesh:dm,mat:material.value});
+          }
+          if(!mounted.has(p))return;
+          const decal=decalAssets.get(d.decal)!,angle=(yaw+d.yaw)/2;
+          entities.push(world.spawn({component:Transform,data:{pos:position(d.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
+            {component:MeshFilter,data:{assetHandle:decal.mesh}},{component:MeshRenderer,data:{materials:[decal.mat]}}).unwrap());
+        }
+      }
+      world.addSystem(Update,{name:'salvage-freighter-lab',after:[FixedUpdate,'salvage-input','salvage-camera'],queries:[],fn(){
+        if(failure) throw failure;
+        if(!player.roomLab){
+          if(active){active=false;for(const p of mounted.keys())release(p);}
+          return;
+        }
+        if(!active){
+          arrangement??=layout(seed);active=true;
+          const requested=query.get('room');
+          jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
+        }
+        const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
+        const n=arrangement!.views.length;
+        if(input.justPressedCode('PageDown'))jump((view+1)%n);
+        if(input.justPressedCode('PageUp'))jump((view+n-1)%n);
+        for(let i=0;i<5;i++)if(input.justPressedCode(`Digit${i+1}`))jump(i===1?n-1:i);
+        const exterior=player.position[1]>-17;
+        const air=airAt('dive',player.position[1]);
+        world.set(camera,Camera,{far:exterior?155:air.far}).unwrap();
+        world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar}).unwrap();
+        world.set(sun,DirectionalLight,{intensity:air.sun}).unwrap();
+        world.set(sky,Skylight,{intensity:air.sky}).unwrap();
+        const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
+        const range=(p:Piece)=>p.outside?(exterior?160:47):21;
+        for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
+        if(busy)return;
+        const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
+        ready=!next;
+        if(next){busy=true;void load(next).catch(e=>{failure=e;}).finally(()=>{busy=false;});}
+      }}).unwrap();
+      yield ()=>{
+        disposed=true;world.removeSystem(Update,'salvage-freighter-lab').unwrap();
+        for(const p of mounted.keys())release(p);
+        for(const m of materials)assetsApi.release(m).unwrap();
+        for(const d of decalAssets.values()){assetsApi.release(d.mesh).unwrap();assetsApi.release(d.mat).unwrap();}
+      };
+    });
+  },
+};
+export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,plugins:true,build(){
+  const meshes:Record<string,{$asset:string}>={};
+  for(const id of modelIds)for(const spec of roomSpecs(id)){
+    const key=partKey(spec);meshes[key]={$asset:ref(groupOf(id),`mesh/${key}`)};
+  }
+  for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
+  meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};
+  return ok({'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},
+    config:{meshes,materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
+      decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}]))}}});
+}});

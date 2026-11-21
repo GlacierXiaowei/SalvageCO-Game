@@ -22,6 +22,27 @@ const measure = (mesh: ReturnType<typeof meshVoxels>): Cost => {
 const add = (a: Cost, b: Cost, times = 1): Cost => ({ tris: a.tris + b.tris * times, draws: a.draws + b.draws * times });
 const zero: Cost = { tris: 0, draws: 0 };
 
+if(process.argv.includes('--room-lab')){
+  const {freighterModels,freighterPack}=await import('../assets/room-lab.pack.ts');
+  const {ROOM_GROUPS}=await import('../src/data/freighter-parts.ts');
+  const groups=[...Object.keys(ROOM_GROUPS),'bow','mid','stern','topsides'] as Parameters<typeof freighterPack>[0][];
+  console.log('pack\tbuild_ms\tmeshes\tcatalog_tris\tsubmeshes\tpoint_lights');
+  for(const group of groups){
+    const start=performance.now();
+    const result=freighterPack(group).build!({} as never);
+    const output=await result;
+    if(!output.ok) throw output.error;
+    const elapsed=Math.round(performance.now()-start);
+    let tris=0,draws=0,lights=0,count=0;
+    for(const [,model] of freighterModels(group)){
+      const c=measure(meshVoxels(voxelizeModel(model)));
+      tris+=c.tris;draws+=c.draws;lights+=model.lights?.length??0;count++;
+    }
+    console.log([group,elapsed,count,tris,draws,lights].join('\t'));
+  }
+  process.exit(0);
+}
+
 const small = new Map<string, Cost>();
 for (const [key, model] of Object.entries(GAME_MESHES)) small.set(key, measure(meshVoxels(voxelizeModel(model))));
 const cost = (key: string) => small.get(key)!;
