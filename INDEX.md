@@ -1,7 +1,33 @@
 # 工程索引
 
-改代码前先看这里找文件。现在要做什么、按什么流程做，看上一级目录的 `docs/systems.md`（11-11 起）；
-`docs/work-log.md` 是到 11-11 为止的实施记录和未验证清单，里面的进度表和接力方式已停用。
+本页路径相对于 `forgeax-game/`。按任务找入口和测试，具体模块见下方分层目录。设计资料查 [项目索引](../INDEX.md)，进度与任务单查 [系统清单](../docs/systems.md)。
+
+## 按任务找文件
+
+| 系统 / 关键词 | 源码入口 | 验证入口 |
+|---|---|---|
+| S1 帧率、可见距离、分块 | [场景装配](assets/scene.pack.ts)、[相机与雾](assets/camera/camera.pack.ts)、[沉船分块构建](assets/shared/wreck-build.ts) | [场景统计](scripts/scene-stats.ts)、[分块统计](scripts/ship-stats.ts)；实时帧时间按 S1 任务单实测 |
+| S2 / S14 体素、材质、光照、海底氛围 | [颜色表](src/data/palette.ts)、[体素样张](src/data/voxel-samples.ts)、[环境材质](assets/environment.pack.ts)、[水深参数](src/logic/atmosphere.ts) | [样张脚本](scripts/gallery.mjs)、[体素测试](src/logic/__tests__/voxel.test.ts)、[氛围测试](src/logic/__tests__/atmosphere.test.ts) |
+| S3 游泳、转视角、键位、Pointer Lock | [输入映射](assets/player/player-input.ts)、[玩家插件](assets/player/player.ts)、[移动规则](src/logic/movement.ts)、[原始鼠标锁定](assets/ui/raw-mouse-lock.ts) | [移动测试](src/logic/__tests__/movement.test.ts)、[视角输入测试](assets/player/__tests__/look-input.test.ts)、[时序测试](assets/player/__tests__/temporal-alignment.test.ts) |
+| S4 固定主沉船、碰撞、探索地图 | [船体碰撞](src/data/ship.ts)、[船体模型](src/data/ship-model.ts)、[探索地图](src/logic/minimap.ts) | [沉船测试](src/logic/__tests__/ship.test.ts)、[地图测试](src/logic/__tests__/minimap.test.ts) |
+| S4 随机拼船、五舱样板 | [模块数据](src/data/room-modules.ts) → [拼装算法](src/logic/ship-assembler.ts)；[舱室模型](src/data/room-models.ts) → [试验场 Pack](assets/room-lab.pack.ts) | [拼装测试](src/logic/__tests__/ship-assembler.test.ts)、`?room-lab`（启动方式见引擎适配） |
+| S5 / S8 下潜、撤离、背包、氧气 | [局内规则](src/logic/dive.ts)、[背包规则](src/logic/inventory.ts)、[返航检查](src/logic/navigation.ts)、[调参](src/data/config.ts) | [潜水测试](src/logic/__tests__/dive.test.ts)、[基础规则测试](src/logic/__tests__/rules.test.ts) |
+| S6 / S9 开箱、掉落、鉴定、物品 | [物品和容器表](src/data/config.ts)、[掉落](src/logic/loot.ts)、[开箱](src/logic/opening.ts)、[物品模型](src/data/item-models.ts)、[物品显示](src/view/objects.ts) | [基础规则测试](src/logic/__tests__/rules.test.ts)、[模型测试](src/logic/__tests__/models.test.ts) |
+| S7 战斗、怪物、武器、耐久 | [战斗规则](src/logic/combat.ts)、[战斗显示](src/view/combat-view.ts) | [战斗测试](src/logic/__tests__/combat.test.ts)、[战斗试玩脚本](scripts/combat.mjs)（历史验证状态见脚本表） |
+| S10 / S11 合同、结算、船贷、升级 | [流程](src/logic/session.ts)、[账本](src/logic/economy.ts)、[合同表](src/data/config.ts) | [经济测试](src/logic/__tests__/economy.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
+| S12 肉鸽 | 设计阶段 | 见系统清单 |
+| S13 大厅、设施与月池 | [设施数据](src/data/hub.ts)、[步行和设施交互](src/logic/hub.ts)、[大厅模型](src/data/hub-model.ts)、[玩家插件](assets/player/player.ts) | [大厅测试](src/logic/__tests__/hub.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
+| S15 HUD、菜单、文案、引导、存档 | [HTML](assets/salvage.ui.html)、[CSS](assets/salvage.ui.css)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
+| S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[播放](src/view/sound-view.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
+| S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
+
+### 容易找错的入口
+
+- **主游戏场景**：`forge.json` 的 engine root → `assets/game.pack.ts` → `assets/world/world.pack.ts` / `assets/scene.pack.ts`。主循环使用固定沉船与水面小船。`assembleShip()` 当前由独立测试覆盖，整船接入见 S4-T4。
+- **五舱试验场**：`assets/player/player.ts` 负责进入试验场及切换观察点。造型从 `src/data/room-models.ts` 查，场景挂载从 `assets/scene.pack.ts` 查。
+- **UI 设计稿与游戏 UI**：[Pencil 交接](../docs/art/design/pencil/设计交接.md)记录静态开始界面和大厅稿。游戏内界面由 frontend root `assets/ui/ui.pack.ts` 挂载。界面意图走 `salvage/ui`，状态走 `salvage/state`。跨层问题从 `player.ts` 的收发和 `src/logic/projection.ts` 查起。
+
+新增、移动或重命名模块，或改变运行、预览入口时，同步更新本页。需要定位未列出的文件时，在 `forgeax-game/` 内用 `rg --files src assets scripts` 或 `rg -n '<符号>' src assets scripts` 缩小范围。
 
 ## 一局游戏怎么流转
 
@@ -12,7 +38,7 @@
 3. 引擎侧每 `TUNING.hudInterval` 秒把公开状态发给界面（`salvage/state`），界面把按钮意图发回来（`salvage/ui`）。
 
 界面 → 引擎的意图（`assets/player/player.ts` 的 `receive`）：
-`accept {contract}`、`upgrade {id}`、`kit`、`close`、`skip`、`base`、`repay {amount}`、`drop {index}`、`load {save}`。
+`accept {contract}`、`upgrade {id}`、`kit`、`close`、`skip`、`base`、`repay {amount}`、`drop {index}`、`gallery`、`load {save}`。
 
 ## 数据（`src/data`，不 import 引擎）
 
@@ -68,6 +94,7 @@
 | assets/world/world.pack.ts | 场景生命周期，挂载 player、camera、objects、combat-view、sound-view 子插件；两个显示插件要加载哪些网格（`meshRefs`）和四个体素材质、哪些音效片段也在这里配 |
 | assets/scene.pack.ts | 场景 Pack：沉船（30 块体素网格 + `shipSolids` 的碰撞盒 + 贴画，海床是方盒）、大厅（3 块体素网格 + 碰撞盒 + 水面 + 点光 + 吊着的小船）、水面上的潜水小船（体素网格 + 碰撞盒 + 航行灯）、太阳、天空光、雾、头灯、相机、player；`colliderEntity` 是只有碰撞的方盒 |
 | assets/materials.pack.ts | 把 `src/data/palette.ts` 的颜色表生成材质资产 |
+| assets/environment.pack.ts | 程序化日光环境资产 `environment/daylight` |
 | assets/geometry.pack.ts | 方盒几何 |
 | assets/decals.pack.ts | 贴画资产：每张贴画一张 rgba8 sRGB 贴图（不生成 mip）、一张朝 -Z 的片、一个透明裁切材质；共用最近邻采样器 `sampler/pixel` |
 | assets/voxels.pack.ts | 体素样张网格 `mesh/sample/<模型>`；`voxelMeshAsset` 把 `VoxelMesh` 交给 `createMeshBuilder`（顶点色；四类表面各一个子网格，配 `material/voxel-*`）、`VOXEL_MATERIALS`、`SEAM_OVERLAP`，其余体素 Pack 都用它们 |
@@ -77,6 +104,7 @@
 | assets/models.pack.ts | 游戏里全部小模型的网格（`GAME_MESHES`，39 个） |
 | assets/physics.pack.json | Rapier 3D 物理插件 |
 | assets/player/player.ts | 玩家插件：持有 `Session` 与引导；大厅步行（自己积分重力 + `moveAndSlide`）、设施交互、潜水移动与输入、Pointer Lock 门、状态收发、存档套用 |
+| assets/player/player.pack.ts | 注册玩家插件资产与组件 |
 | assets/player/player-input.ts | 从 `InputSnapshot` 取键鼠：WASD、Space / C、Shift、F、G、左键、R、1–3、Tab |
 | assets/camera/camera.pack.ts | 相机跟随（大厅加 `HUB.eye` 眼高）；每帧按 `airAt` 写雾、主光、天空光、背景色、**远裁剪面**；头灯跟随视线；屏幕空间环境光遮蔽常开（`config.ts` 的 `RENDER`） |
 | src/view/objects.ts | 容器（箱体 + 箱盖 / 柜门两个体素网格、一个碰撞盒、箱缝点光）和散落物品（体素网格，慢转微浮，紫及以上带品质色点光）的 ECS 实体；摆放由 `placement.ts` 算 |
@@ -107,6 +135,7 @@
 | assets/__tests__/plugin-dependencies.test.ts | 各插件缺依赖时挂起 |
 | assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；大厅可转视角、面板 / 背包 / 未锁定时不转 |
 | assets/player/__tests__/player.test.ts | 输入映射 |
+| assets/player/__tests__/temporal-alignment.test.ts | 输入、固定步移动和物理读写的时序 |
 | assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、HTML 里没有按键说明 |
 | assets/ui/__tests__/raw-mouse-lock.test.ts | 原始输入锁定与回退 |
 

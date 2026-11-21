@@ -97,3 +97,7 @@ expected start, not an environment failure.
 | Physics, character motion | `forgeax-engine-physics` |
 | Blocked checks, Linux headless, release | [delivery guide](https://github.com/ForgeaXGame/forgeax-engine-harness/blob/main/docs/engine/skills/forgeax-engine-sdk/references/game-delivery.md) |
 | Scripted playthrough and acceptance | `forgeax project play` in the CLI skill quick contract; edit `scripts/playthrough.mjs` |
+
+## Deep Salvage Co. navigation
+
+Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID before searching broadly. The [workspace index](../INDEX.md) locates the matching design documents and system cards.
