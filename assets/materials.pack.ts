@@ -12,7 +12,7 @@ export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.materials, name: 'Salvage / Plain surfaces',
   build: () => ok({
     ...Object.fromEntries(Object.entries(LIT).map(([id, m]) =>
-      [`material/${id}`, Materials.standard({ baseColor: m.color, roughness: m.roughness })])),
+      [`material/${id}`, Materials.lambert({ baseColor: m.color })])),
     ...Object.fromEntries(Object.entries(UNLIT).map(([id, color]) => [`material/${id}`, Materials.unlit(color)])),
     'material/water': Materials.unlit(WATER, { renderState: { cullMode: 'none' } }),
     // 体素模型：底色白色，颜色在顶点色里。

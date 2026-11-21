@@ -1,28 +1,28 @@
-// 全部材质的颜色表。纯色面（docs/art-rules.md）：只有颜色和粗糙度，不贴图。
+// 全部材质的颜色表。纯色面（docs/art-rules.md）只定义底色，不贴图。
 // assets/materials.pack.ts 按这张表生成材质资产；场景和显示层只能引用这里的名字。
 export type Rgba = [number, number, number, number];
 
 /** 受灯光影响的面。 */
-export const LIT: Record<string, { color: Rgba; roughness: number }> = {
-  hull: { color: [0.65, 0.69, 0.7, 1], roughness: 1 },
-  floor: { color: [0.28, 0.35, 0.36, 1], roughness: 1 },
-  boat: { color: [0.86, 0.88, 0.85, 1], roughness: 1 },
-  white: { color: [0.85, 0.87, 0.87, 1], roughness: 0.8 },
-  blue: { color: [0.2, 0.45, 0.75, 1], roughness: 0.8 },
-  purple: { color: [0.48, 0.25, 0.6, 1], roughness: 0.8 },
-  gold: { color: [0.75, 0.58, 0.21, 1], roughness: 0.8 },
-  red: { color: [0.8, 0.15, 0.2, 1], roughness: 0.8 },
+export const LIT: Record<string, { color: Rgba }> = {
+  hull: { color: [0.65, 0.69, 0.7, 1] },
+  floor: { color: [0.28, 0.35, 0.36, 1] },
+  boat: { color: [0.86, 0.88, 0.85, 1] },
+  white: { color: [0.85, 0.87, 0.87, 1] },
+  blue: { color: [0.2, 0.45, 0.75, 1] },
+  purple: { color: [0.48, 0.25, 0.6, 1] },
+  gold: { color: [0.75, 0.58, 0.21, 1] },
+  red: { color: [0.8, 0.15, 0.2, 1] },
   // 作业平台大厅
-  deck: { color: [0.2, 0.24, 0.26, 1], roughness: 0.9 },
-  steel: { color: [0.36, 0.41, 0.44, 1], roughness: 0.7 },
-  bulkhead: { color: [0.3, 0.38, 0.4, 1], roughness: 0.95 },
-  wood: { color: [0.45, 0.31, 0.18, 1], roughness: 0.95 },
-  paper: { color: [0.8, 0.74, 0.6, 1], roughness: 1 },
-  suit: { color: [0.82, 0.42, 0.14, 1], roughness: 0.85 },
-  hazard: { color: [0.85, 0.66, 0.12, 1], roughness: 0.85 },
+  deck: { color: [0.2, 0.24, 0.26, 1] },
+  steel: { color: [0.36, 0.41, 0.44, 1] },
+  bulkhead: { color: [0.3, 0.38, 0.4, 1] },
+  wood: { color: [0.45, 0.31, 0.18, 1] },
+  paper: { color: [0.8, 0.74, 0.6, 1] },
+  suit: { color: [0.82, 0.42, 0.14, 1] },
+  hazard: { color: [0.85, 0.66, 0.12, 1] },
   // 潜水员的手套、鮟鱇的身体
-  glove: { color: [0.1, 0.11, 0.12, 1], roughness: 0.9 },
-  angler: { color: [0.11, 0.15, 0.16, 1], roughness: 0.9 },
+  glove: { color: [0.1, 0.11, 0.12, 1] },
+  angler: { color: [0.11, 0.15, 0.16, 1] },
 };
 /** 自发光的面，不受灯光影响：灯管、屏幕、导航标记，以及鮟鱇的诱饵灯（按品质色）。 */
 export const UNLIT: Record<string, Rgba> = {
@@ -60,7 +60,7 @@ function maritimePaint(rgb: number, surface: VoxelSurface) {
   return { color, surface };
 }
 
-const wallTop = maritimePaint(0xdde3e7, 'matte');
+const wallTop = maritimePaint(0xd0d8de, 'matte');
 const wallMid = maritimePaint(0x3d667a, 'matte');
 // Bake the translucent appearance into the wall paint, without a second surface.
 const wallStains = Object.fromEntries(
@@ -81,10 +81,10 @@ const wallStains = Object.fromEntries(
 
 /** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
-  'deck-plate-a': maritimePaint(0x3e5466, 'matte'),
-  'deck-plate-b': maritimePaint(0x344757, 'matte'),
-  'deck-seam': maritimePaint(0x202d38, 'matte'),
-  'deck-tread': maritimePaint(0x4b5e67, 'matte'),
+  'deck-plate-a': maritimePaint(0x556f84, 'matte'),
+  'deck-plate-b': maritimePaint(0x496174, 'matte'),
+  'deck-seam': maritimePaint(0x243340, 'matte'),
+  'deck-tread': maritimePaint(0x647e91, 'matte'),
   'worn-steel': maritimePaint(0x69777b, 'matte'),
   'oxidized-steel': maritimePaint(0x504841, 'matte'),
   'wall-top': wallTop,

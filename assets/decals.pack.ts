@@ -46,7 +46,7 @@ const SAMPLER: SamplerAsset = { kind: 'sampler', magFilter: 'nearest', minFilter
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.decals, name: 'Salvage / Decals',
   build() {
-    const out: Record<string, TextureAsset | SamplerAsset | MeshAsset | ReturnType<typeof Materials.standard>> = {
+    const out: Record<string, TextureAsset | SamplerAsset | MeshAsset | ReturnType<typeof Materials.lambert>> = {
       'sampler/pixel': SAMPLER,
     };
     for (const decal of DECALS) {
@@ -55,7 +55,7 @@ export default definePack({
       out[`texture/${decal.id}`] = decalTexture(decal);
       out[`mesh/${decal.id}`] = quad.value;
       // 透明的像素直接裁掉，不做半透明混合。
-      out[`material/${decal.id}`] = Materials.standard({ baseColor: [1, 1, 1, 1], roughness: 0.9, alphaCutoff: 0.5,
+      out[`material/${decal.id}`] = Materials.lambert({ baseColor: [1, 1, 1, 1], alphaCutoff: 0.5,
         baseColorTexture: { texture: assetGuid(PACKAGE_IDS.decals, `texture/${decal.id}`),
           sampler: assetGuid(PACKAGE_IDS.decals, 'sampler/pixel') } });
     }
