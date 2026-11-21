@@ -3,6 +3,7 @@ import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
 import { COMBAT, ITEMS, QUALITY_COLORS, RULES, TUNING, type ContainerKind, type ItemId } from '../../src/data/config.ts';
 import type { StationId } from '../../src/data/hub.ts';
 import { SHIP } from '../../src/data/ship.ts';
+import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
 import { MARKS, ROOMS, roomOn, type publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
@@ -18,7 +19,7 @@ type State = ReturnType<typeof publicSession> & {
   chart: ReturnType<typeof publicChart>;
   coach: TutorialStep | null; coachIndex: number; coachTotal: number;
   saveLoaded: boolean; save: SaveData;
-  gallery: string | null;
+  gallery: string | null; roomLab: boolean; roomLabSeed: number;
 };
 type Named = { id: ItemId; antique: boolean };
 
@@ -434,6 +435,11 @@ export async function createGuideUi(asset: UiAsset, host: Pick<GameHost, 'uiRoot
     if (s?.channel !== 'salvage/state') return;
     // 体素样张预览：网址里带 ?gallery 就请引擎侧进预览场景；在里面时游戏界面全部藏起来，只留「点击画面」的提示。
     if (wantGallery && !s.gallery) post({ action: 'gallery' });
+    show('lab-location', !!s.roomLab);
+    if(s.roomLab){
+      const [x,y,z]=s.position;
+      text('lab-location', `种子 ${s.roomLabSeed}   X ${(x-FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m`);
+    }
     if (s.gallery) {
       for (const name of ['hub', 'dive', 'result', 'board', 'gear', 'inventory', 'welcome', 'scrim', 'reticle', 'focus', 'coach'] as const) show(name, false);
       show('prompt', !s.pointerLocked);

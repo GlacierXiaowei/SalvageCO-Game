@@ -25,6 +25,7 @@ export interface SalvagePlayer extends Dive {
   /** 在体素样张预览场景里时是哪一份（src/data/gallery.ts）；不在时为 null。预览时 session 停在大厅不动。 */
   gallery: GalleryStop | null;
   roomLab: boolean;
+  roomLabSeed: number;
   /** session.screen 决定当前是大厅（base）、潜水（dive）还是结算（result）。 */
   session: Session;
   /** 直接选合同出发（测试与调试入口）；付不起或未解锁时返回 false 且不改变任何状态。 */

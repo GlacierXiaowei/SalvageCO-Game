@@ -17,6 +17,11 @@ export default async function inspect(play) {
   await play.waitFor(s=>s.opened===1,{read:'freighter'});
   await play.keyboard.hold('KeyW',s=>Math.hypot(s.position[0]-initial.position[0],s.position[2]-initial.position[2])>1.65,{read:'salvage'});
   await play.screenshot('through-open-bulkhead');
+  await ready();
+  await play.keyboard.press('KeyF');
+  await play.waitFor(s=>s.opened===0&&s.ready,{read:'freighter'});
+  await play.keyboard.press('KeyF');
+  await play.waitFor(s=>s.opened===1&&s.ready,{read:'freighter'});
   await play.keyboard.press('PageUp');
   await play.keyboard.press('PageUp');
   await play.waitFor(s=>s.view===4&&s.ready,{read:'freighter'});

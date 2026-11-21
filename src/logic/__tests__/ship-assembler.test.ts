@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONTRACT_ORDER } from '../../data/config.ts';
 import { ROOM_MODULES } from '../../data/room-modules.ts';
 import { assembleShip } from '../ship-assembler.ts';
-import { deckPlates } from '../../data/freighter-model.ts';
+import { deckPlates, hullPieces } from '../../data/freighter-model.ts';
 import { makePart, placedSpecs } from '../../data/freighter-parts.ts';
 
 const seeds = [101, 208, ...Array.from({ length: 22 }, (_, i) => i)];
@@ -10,6 +10,21 @@ const shells = { L0: [58, -28, 11], B1: [52, -31.5, 9], B2: [44, -35.5, 7] };
 const caps = { L0: 7, B1: 10, B2: 9 };
 
 describe('assembleShip', () => {
+  it('lines all four shaft edges up to the next floor and keeps hull caps below the walking surface',()=>{
+    const hull=hullPieces();
+    for(const [key,from,to] of [['well-collar',3.375,3.875],['hold-collar',6.125,7.375]] as const){
+      const {solids}=hull.find(p=>p.key===key)!.parts;
+      const covered=(x:number,z:number)=>solids.some(({min,max})=>min[0]<=x&&x<=max[0]&&
+        min[2]<=z&&z<=max[2]&&min[1]<=from&&max[1]>=to);
+      for(const [x,z] of [[-1.1,0],[1.1,0],[0,-1.1],[0,1.1]])expect(covered(x,z)).toBe(true);
+      expect(covered(0,0)).toBe(false);
+    }
+    for(const [floor,upper] of [[-35.5,-31.5],[-31.5,-28]]){
+      const strips=hull.filter(p=>p.pos[1]===floor&&/^(b1|b2)-/i.test(p.key));
+      expect(strips.length).toBeGreaterThan(0);
+      for(const p of strips)expect(Math.max(...p.parts.solids.map(s=>s.max[1]))+floor).toBeLessThanOrEqual(upper-.25);
+    }
+  });
   it.each([0,42])('preserves the breached deck and shaft clearance in template %i',seed=>{
     const ship=assembleShip(seed,'A');
     const plates=deckPlates(ship.rooms);

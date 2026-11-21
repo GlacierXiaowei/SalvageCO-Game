@@ -110,7 +110,7 @@ const player: Plugin = {
     let turned = 0, toolUsed = false;
     const state: SalvagePlayer = Object.assign(session.dive, { entity, yaw: 0, pitch: 0,
       position: HUB_SPAWN as readonly [number, number, number], bagOpen: false, pointerLocked: false, message: '',
-      station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null, roomLab: false, session, begin });
+      station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null, roomLab: false, roomLabSeed: 0, session, begin });
 
     function useStation(station: StationId): void {
       if (station === 'dock') {
@@ -136,7 +136,7 @@ const player: Plugin = {
       let hudAge = 0;
       const projection = () => ({ ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, pointerLocked: state.pointerLocked, message: state.message,
-        station: state.station, alert: alert?.code ?? null, gallery: state.gallery, roomLab: state.roomLab,
+        station: state.station, alert: alert?.code ?? null, gallery: state.gallery, roomLab: state.roomLab, roomLabSeed: state.roomLabSeed,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
         // 注意不要叫 loaded：潜水状态里的 loaded 是「鱼叉已上膛」。

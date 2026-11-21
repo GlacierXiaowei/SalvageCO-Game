@@ -211,6 +211,7 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
         const depth = impactDepth(shape,u,(point[1]-y)/rise);
         if (depth<.12) return;
         const layer = Math.floor((point[end?0:2]+U/2-face)*sign/U);
+        if(layer===0)return;
         const bank = depth>.74 && shape!=='scrape' ? 0 : depth>.41 ? 1 : 2;
         if (layer>bank) return null;
         if (layer===bank) {
@@ -688,7 +689,8 @@ export function ladderWell(p: RoomParts,height=3.5) {
   for(let y=.25;y<height;y+=.3125)
     p.bar([-.84,y,-.34],[-.84,y,.34],.045,'safety-yellow',true);
   for(let y=.55;y<height-.55;y+=.75) {
-    const point=(i:number):V3=>[-.84+.87*Math.sin(i*Math.PI/12),y,.48*Math.cos(i*Math.PI/12)];
+    for(const sign of [-1,1])p.bar([-.84,y,sign*.34],[-.84,y,sign*.90],.04,'safety-yellow',true);
+    const point=(i:number):V3=>[-.84+1.72*Math.sin(i*Math.PI/12),y,.9*Math.cos(i*Math.PI/12)];
     for(let i=0;i<12;i++) p.bar(point(i),point(i+1),.04,'safety-yellow',true);
   }
 }
@@ -911,14 +913,15 @@ function engineRoom(p: RoomParts) {
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
   part: 'full'|'interior'|Side = 'full', shaftX?:number) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
-  const [length,height,width]=def.size, hx=length/2, hz=id==='CON-01'?1.21875:width/2;
+  const [length,nominalHeight,width]=def.size, hx=length/2, hz=id==='CON-01'?1.21875:width/2;
+  const height=part!=='full'&&(id==='CON-03'||id==='CON-04')?nominalHeight-.25:nominalHeight;
   if(part==='full'||part==='interior'){
   deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
   if (part==='interior' && (id==='CON-03'||id==='RM-L02')) {
     const x0=id==='CON-03'?-3.35:(shaftX??0)-1.09375,x1=id==='CON-03'?1.25:(shaftX??0)+1.09375;
-    const z0=id==='CON-03'?-.91:-2.125,z1=id==='CON-03'?.91:.125;
+    const z0=id==='CON-03'?-.91:-2.09375,z1=id==='CON-03'?.91:.09375;
     for(const [x,z,a,b] of [[-hx,-hz,x0,hz],[x1,-hz,hx,hz],[x0,-hz,x1,z0],[x0,z1,x1,hz]])
       p.block([x,height,z],[a,height+.125,b],'wall-rib');
   } else if (id==='CON-04' || id==='RM-L03') {

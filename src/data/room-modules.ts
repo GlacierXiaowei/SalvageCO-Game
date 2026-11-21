@@ -43,6 +43,7 @@ export const SHIP_SHELLS = {
   B2: { floor: -35.5, halfX: 44, halfZ: 7, chestQuota: [5, 9] },
 } as const;
 export const SUBMARINE: Point = [-26, -15, -42];
+export const FREIGHTER_PREVIEW_X = 800;
 export const BOARDING: Point = [-20, -28, -11];
 export const SHIP_CHEST_CAP = 26;
 export const MAX_RETURN_METERS = 180;

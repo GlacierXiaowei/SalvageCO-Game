@@ -7,7 +7,7 @@ import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, Sk
 import { Name, Transform } from '@forgeax/engine/scene';
 import { ok } from '@forgeax/engine/types';
 import { assembleShip, type PlacedRoom } from '../src/logic/ship-assembler.ts';
-import { ROOM_MODULES, type RoomModuleId } from '../src/data/room-modules.ts';
+import { FREIGHTER_PREVIEW_X as originX, ROOM_MODULES, type RoomModuleId } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { RoomParts } from '../src/data/room-models.ts';
@@ -24,7 +24,6 @@ import type {} from '../src/view/types.ts';
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
 const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
 const ref=(group:keyof typeof PACKAGE_IDS,key:string)=>guidText(assetGuid(PACKAGE_IDS[group],key));
-const originX=800;
 const rotate=(p:V3,t:number):V3=>{
   let [x,y,z]=p;
   for(let i=0;i<t;i++) [x,z]=[-z,x];
@@ -42,7 +41,7 @@ function layout(seed:number) {
   const hull=hullPieces(),byKey=new Map(hull.map(h=>[h.key,h]));
   const equipment:{pos:V3;hx:number;hz:number}[]=[];
   for(const h of hull){
-    if(h.key.startsWith('shaft-')||h.key.startsWith('door-'))continue;
+    if(h.key.startsWith('shaft-')||h.key.startsWith('door-')||h.key.endsWith('-collar'))continue;
     let pos=h.pos;
     if(h.key.startsWith('stack-')||h.key==='derrick'){
       const [hx,hz]=h.key==='derrick'?[5,3]:[3.6,2.5];
@@ -74,6 +73,7 @@ function layout(seed:number) {
     if(room.module==='CON-04'){
       const key=room.deck==='B2'?'shaft-4':'shaft-3.5';
       pieces.push({key,pos:room.pos,turns:0,parts:()=>byKey.get(key)!.parts,outside:false});
+      if(room.deck==='B2')pieces.push({key:'well-collar',pos:room.pos,turns:0,parts:()=>byKey.get('well-collar')!.parts,outside:false});
     }
     for(const door of room.doors){
       if(!Array.isArray(door.peer)||door.peer[0]<=i)continue;
@@ -83,6 +83,7 @@ function layout(seed:number) {
       pieces.push({key,pos:door.pos,turns:door.normal[0]===0?1:0,parts:()=>byKey.get(key)!.parts,outside:false,opened:false});
     }
   }
+  pieces.push({key:'hold-collar',pos:[-4,-35.5,-2],turns:0,parts:()=>byKey.get('hold-collar')!.parts,outside:false});
   for(const y of [-35.5,-31.5]){
     const key=y===-35.5?'shaft-4':'shaft-3.5';
     pieces.push({key,pos:[-4,y,-2],turns:0,parts:()=>byKey.get(key)!.parts,outside:false});
@@ -100,7 +101,7 @@ function layout(seed:number) {
     const sight=(v:V3)=>add(room.pos,rotate(v,room.turns));
     const [l,,w]=ROOM_MODULES[id].size;
     views.push(id==='RM-S02'?{eye:sight([-1,1.25,0]),look:sight([-3,1.25,0])}:
-      id==='CON-04'?{eye:add(room.pos,[.6,1.3,.18]),look:add(room.pos,[.59,-2,.18])}:
+      id==='CON-04'?{eye:add(room.pos,[-.12,1.3,0]),look:add(room.pos,[-.13,-2,0])}:
       id==='RM-L03'?{eye:sight([-6.9,4.8,4.72]),look:sight([.72,3.51,-.15])}:
       {eye:sight([-l*.38,1.45,w*.26]),look:sight([l*.15,1.34,0])});
   }
@@ -160,11 +161,13 @@ export const preview:Plugin.Object<Config>={
         }
         if(p.plates&&deckMaterial===undefined)deckMaterial=(await assetsApi.load(assetsApi.parseGuid(config.deckMaterial),'material')).unwrap();
         const mesh=(await assetsApi.load(assetsApi.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
-        if(disposed||!active||p.opened){assetsApi.release(mesh).unwrap();return;}
-        const entities:EntityHandle[]=[],parts=p.parts(),yaw=p.yaw??-p.turns*Math.PI/2;
+        if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
+        const half=p.key==='door-b'?1.2:.8;
+        const pivot=p.opened?add(p.pos,rotate([half,0,-half],p.turns)):p.pos;
+        const entities:EntityHandle[]=[],parts=p.parts(),yaw=(p.yaw??-p.turns*Math.PI/2)+(p.opened?Math.PI/2:0);
         const quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
-        const position=(v:V3)=>[originX+p.pos[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
-          p.pos[1]+v[1],p.pos[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
+        const position=(v:V3)=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
+          pivot[1]+v[1],pivot[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
         mounted.set(p,{mesh,entities});
         if(p.plates){
           for(const plate of p.plates)entities.push(world.spawn(
@@ -206,7 +209,7 @@ export const preview:Plugin.Object<Config>={
           return;
         }
         if(!active){
-          arrangement??=layout(seed);active=true;
+          arrangement??=layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
         }
@@ -223,13 +226,19 @@ export const preview:Plugin.Object<Config>={
         world.set(sky,Skylight,{intensity:air.sky}).unwrap();
         const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
         if(input.justPressedCode('KeyF')){
-          const nearby=[...mounted.keys()].filter(p=>p.opened===false&&gap(p)<3).sort((a,b)=>gap(a)-gap(b))[0];
-          if(nearby){nearby.opened=true;release(nearby);}
+          const nearby=[...mounted.keys()].filter(p=>p.opened!==undefined&&gap(p)<3).sort((a,b)=>gap(a)-gap(b))[0];
+          if(nearby){
+            const dx=player.position[0]-originX-nearby.pos[0],dz=player.position[2]-nearby.pos[2];
+            const across=nearby.turns?dz:dx,along=nearby.turns?-dx:dz,half=nearby.key==='door-b'?1.2:.8;
+            const occupied=nearby.opened?Math.abs(across)<.45&&Math.abs(along)<half+.4:
+              Math.abs(along+half)<.45&&across>-.4&&across<2*half+.4;
+            if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
+          }
         }
         const range=(p:Piece)=>p.outside?(exterior?160:47):21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
-        const next=arrangement!.pieces.filter(p=>!p.opened&&!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
+        const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
         ready=!next;
         if(next){busy=true;void load(next).catch(e=>{failure=e;}).finally(()=>{busy=false;});}
       }}).unwrap();

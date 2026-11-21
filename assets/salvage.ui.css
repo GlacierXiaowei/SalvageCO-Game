@@ -1,6 +1,10 @@
 /* 视觉语言：深海仪表。深色面板 + 细线，青色表示氧气与可用，琥珀色表示公司、钱与当前选中，红色只用于危险。
    数字用等宽的仪表字体。受引擎 UI 配置约束：背景模糊、粘性定位、outline-offset 都不可用
    （白名单见 engine-ui/src/authoring/profile.ts，starter.test.ts 会用引擎导入器实际校验）。 */
+.lab-location {
+  position: absolute; top: 16px; left: 16px; padding: 6px 10px;
+  background: #0c181ceb; color: #e8f0ee; font-family: monospace; font-size: 14px;
+}
 :host {
   --fx-panel: #0c181ceb;
   --fx-solid: #0c181cfa;

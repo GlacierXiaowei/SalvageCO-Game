@@ -17,7 +17,7 @@ export function breadth(x:number,length:number,beam:number) {
 function hullStrip(deck:Deck,x:number):RoomParts {
   const {floor,halfX,halfZ}=SHIP_SHELLS[deck];
   const p=new RoomParts(`${deck}-${x}`);
-  const top=deck==='B2'?SHIP_SHELLS.B1.floor:deck==='B1'?SHIP_SHELLS.L0.floor:floor+1;
+  const top=deck==='B2'?SHIP_SHELLS.B1.floor-.25:deck==='B1'?SHIP_SHELLS.L0.floor-.25:floor+1;
   const thickness=deck==='B2'?.5:.25;
   const step=(x < -halfX+20 || x+4>halfX-8)?unit:.5;
   for(let i=0;i<4/step;i++) {
@@ -190,6 +190,13 @@ export function hullPieces():HullPiece[] {
     const ladder=new RoomParts('shaft');ladderWell(ladder,height);
     place(`shaft-${height}`,'topsides',ladder,[0,0,0]);
   }
+  // Close the space around the bore from the lower ceiling to the next shaft floor.
+  for(const [key,bottom,top] of [['well-collar',3.375,3.875],['hold-collar',6.125,7.375]] as const){
+    const collar=new RoomParts(key), r=1.09375;
+    for(const [x,z,a,b] of [[-2,-2,-r,2],[r,-2,2,2],[-r,-2,r,-r],[-r,r,r,2]])
+      collar.block([x,bottom,z],[a,top,b],'wall-rib');
+    place(key,'topsides',collar,[0,0,0]);
+  }
   for(const [key,width,height] of [['a',1.6,2.2],['b',2.4,2.5]] as const){
     const door=new RoomParts('door');
     door.block([-.0625,0,-width/2],[.0625,height,width/2],'door-leaf');
@@ -201,7 +208,7 @@ export function hullPieces():HullPiece[] {
   }
   for(const x of [-10,2]){
     const patch=new RoomParts('breach-blank');
-    patch.block([-4,-.5,0],[4,4,.1875],'oxidized-steel');
+    patch.block([-4,-.5,0],[4,3.75,.1875],'oxidized-steel');
     place(`patch-${x<0?'n10':'p2'}`,'mid',patch,[x,-35.5,-7]);
   }
   for(let n=0;n<3;n++) place(`stack-${n}`,'topsides',container(n),[[-30,-13,9][n],-28,-5.95]);
