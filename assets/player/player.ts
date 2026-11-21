@@ -78,18 +78,16 @@ const player: Plugin = {
     /** 体素样张预览（美术定稿用）：只在大厅里能进，进去以后自由游动，不计氧气、不推进引导、不动存档。 */
     function enterGallery(stop: GalleryStop): boolean {
       if (session.screen !== 'base' || session.panel) return false;
-      Object.assign(state, { gallery: stop, yaw: 0, pitch: GALLERY.pitch, bagOpen: false, station: null });
+      Object.assign(state, { gallery: stop, roomLab: false, yaw: 0, pitch: GALLERY.pitch, bagOpen: false, station: null });
       teleport(galleryLayout(stop).spawn);
       drain();
       syncGate();
       return true;
     }
-    let roomLab = false;
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
-      roomLab = true;
       const {eye,look}=LAB_VIEWS[stop], dx=look[0]-eye[0], dz=look[2]-eye[2];
-      Object.assign(state, {gallery:'deep',yaw:Math.atan2(dx,-dz),pitch:Math.atan2(look[1]-eye[1],Math.hypot(dx,dz)),
+      Object.assign(state, {roomLab:true,gallery:'deep',yaw:Math.atan2(dx,-dz),pitch:Math.atan2(look[1]-eye[1],Math.hypot(dx,dz)),
         bagOpen:false,station:null});
       teleport([LAB_ORIGIN[0]+eye[0], LAB_ORIGIN[1]+eye[1], LAB_ORIGIN[2]+eye[2]]);
       drain();
@@ -112,7 +110,7 @@ const player: Plugin = {
     let turned = 0, toolUsed = false;
     const state: SalvagePlayer = Object.assign(session.dive, { entity, yaw: 0, pitch: 0,
       position: HUB_SPAWN as readonly [number, number, number], bagOpen: false, pointerLocked: false, message: '',
-      station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null, session, begin });
+      station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null, roomLab: false, session, begin });
 
     function useStation(station: StationId): void {
       if (station === 'dock') {
@@ -138,7 +136,7 @@ const player: Plugin = {
       let hudAge = 0;
       const projection = () => ({ ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, pointerLocked: state.pointerLocked, message: state.message,
-        station: state.station, alert: alert?.code ?? null, gallery: state.gallery, roomLab,
+        station: state.station, alert: alert?.code ?? null, gallery: state.gallery, roomLab: state.roomLab,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
         // 注意不要叫 loaded：潜水状态里的 loaded 是「鱼叉已上膛」。
@@ -178,7 +176,7 @@ const player: Plugin = {
           // 开场那段话：点一下画面（鼠标随之锁定）就开始。
           if (walking() && welcome() && state.pointerLocked) acknowledgeWelcome(tutorial);
           // 预览场景里 1 / 2 在浅水、深水两份样张之间来回。
-          if (roomLab) {
+          if (state.roomLab) {
             for (let i=0;i<LAB_VIEWS.length;i++) if(input.keyboard.justPressedCode(`Digit${i+1}`)) enterRoomLab(i);
           } else if (state.gallery) {
             if (input.keyboard.justPressedCode('Digit1')) enterGallery('shallow');

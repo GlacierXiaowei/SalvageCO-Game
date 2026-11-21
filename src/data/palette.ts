@@ -60,7 +60,7 @@ function maritimePaint(rgb: number, surface: VoxelSurface) {
   return { color, surface };
 }
 
-const wallTop = maritimePaint(0xd0d8de, 'matte');
+const wallTop = maritimePaint(0xb2bec6, 'matte');
 const wallMid = maritimePaint(0x3d667a, 'matte');
 // Bake the translucent appearance into the wall paint, without a second surface.
 const wallStains = Object.fromEntries(
@@ -81,10 +81,10 @@ const wallStains = Object.fromEntries(
 
 /** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
-  'deck-plate-a': maritimePaint(0x556f84, 'matte'),
-  'deck-plate-b': maritimePaint(0x496174, 'matte'),
-  'deck-seam': maritimePaint(0x243340, 'matte'),
-  'deck-tread': maritimePaint(0x647e91, 'matte'),
+  'deck-plate-a': maritimePaint(0x475f72, 'matte'),
+  'deck-plate-b': maritimePaint(0x3c5162, 'matte'),
+  'deck-seam': maritimePaint(0x202d38, 'matte'),
+  'deck-tread': maritimePaint(0x556d7f, 'matte'),
   'worn-steel': maritimePaint(0x69777b, 'matte'),
   'oxidized-steel': maritimePaint(0x504841, 'matte'),
   'wall-top': wallTop,
@@ -96,7 +96,7 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'door-leaf': maritimePaint(0x364f61, 'matte'),
   'galvanized-pipe': maritimePaint(0x778c9b, 'matte'),
   'cargo-blue': maritimePaint(0x2f6f8f, 'matte'),
-  'safety-yellow': maritimePaint(0xdf9c20, 'matte'),
+  'safety-yellow': maritimePaint(0xc98b1d, 'matte'),
   'table-oak': maritimePaint(0xc49660, 'matte'),
   'marine-brass': maritimePaint(0xd4a243, 'metal'),
   'marine-steel': maritimePaint(0xb8c7d4, 'metal'),

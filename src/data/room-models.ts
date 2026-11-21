@@ -295,8 +295,8 @@ function stairs(p: RoomParts) {
     for(let i=0;i<steps;i++) {
       const x=flight===0 ? -2+i*dx : 2-(i+1)*dx;
       const y=(flight*steps+i+1)*rise;
-      p.block([x,y-.09,z],[x+dx,y,z+1.6],pale);
-      p.block([x,snap(y)-5*U,z],[x+dx,y-.09,z+1.6],pale,false);
+      p.block([x,y-.09,z],[x+dx,y,z+1.6],'deck-plate-a');
+      p.block([x,snap(y)-5*U,z],[x+dx,y-.09,z+1.6],steel,false);
       const nose=flight===0 ? x : x+dx-2*U;
       p.block([nose,y-2*U,z],[nose+2*U,y,z+1.6],'safety-yellow',false);
     }
@@ -539,8 +539,8 @@ function cargo(p: RoomParts) {
   p.block([-.67,.4,-1.05],[-.18,1.06,-.63],'glove');
   p.bar([-.16,.81,-.66],[.18,.81,-1.07],.055,steel);
   p.drum(0,[.18,.81,-1.07],.18,.045,dark);
-  for(const x of [2.3,4.55]) for(const z of [.95,2.03]) p.bar([x,0,z],[x-.38,.93,z],.06,'rust');
-  for(const z of [.95,2.03]) p.bar([1.92,.93,z],[4.17,.93,z],.07,steel);
+  for(const x of [2.3,4.55]) for(const z of [.95,2.03]) p.bar([x,0,z],[x-.38,.93,z],.06,'rust',true);
+  for(const z of [.95,2.03]) p.bar([1.92,.93,z],[4.17,.93,z],.07,steel,true);
   const c=CARGO_CASE;
   p.block([c.x-.53,0,c.z-.54],[c.x+.53,c.top,c.z+.54],'cargo-blue');
   for(let x=c.x-.44;x<c.x+.5;x+=.1875)
@@ -651,7 +651,7 @@ export function buildRoom(id: SampleRoom, states: Doors) {
   deck(p,id,hx,hz);
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
-  p.block([-hx,height,-hz],[hx,height+.125,hz],pale);
+  p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
   for(const side of ['bow','stern','port','starboard'] as const) {
     const end=side==='bow'||side==='stern', positive=side==='stern'||side==='starboard';
     const doors=def.sockets.filter(s=>s.side===side).map(s=>{
@@ -672,7 +672,7 @@ export function buildRoom(id: SampleRoom, states: Doors) {
   return p;
 }
 
-export const LAB_ORIGIN: V3 = [400,-24,0];
+export const LAB_ORIGIN: V3 = [400,-28,0];
 // First-person inspection stops in lab coordinates. Angles are derived from the sight line.
 export const LAB_VIEWS: readonly {eye:V3; look:V3}[] = [
   {eye:[-1.35,1.35,-.46],look:[2.4,1.62,.22]},

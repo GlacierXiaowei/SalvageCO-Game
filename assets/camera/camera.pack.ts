@@ -6,6 +6,7 @@ import type { Plugin } from '@forgeax/engine/plugin';
 import { AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
 import { HEADLAMP, HUB, RENDER } from '../../src/data/config.ts';
+import { SHIP } from '../../src/data/ship.ts';
 import { airAt, forwardOf } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
 import { findGameEntity, resolveGameEntity } from '../shared/scene-refs.ts';
@@ -27,7 +28,7 @@ export const camera: Plugin = {
      */
     const applyAir = (y: number) => {
       // 体素样张预览场景用潜水时的大气。
-      const air = airAt(player.gallery ? 'dive' : player.session.screen, y);
+      const air = player.roomLab ? airAt('dive', SHIP.deck) : airAt(player.gallery ? 'dive' : player.session.screen, y);
       const key = `${air.fogNear}|${air.fogFar}|${air.far}|${air.sun}|${air.sky}|${air.lamp}|${air.color.join(',')}`;
       if (key === applied) return;
       applied = key;
