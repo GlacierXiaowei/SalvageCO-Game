@@ -22,6 +22,48 @@ const measure = (mesh: ReturnType<typeof meshVoxels>): Cost => {
 const add = (a: Cost, b: Cost, times = 1): Cost => ({ tris: a.tris + b.tris * times, draws: a.draws + b.draws * times });
 const zero: Cost = { tris: 0, draws: 0 };
 
+if(process.argv.includes('--room-lab=2.5b')){
+  const {default:preview,heavyInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
+  const {freighterPack}=await import('../assets/room-lab.pack.ts');
+  const {pieces}=heavyInspectionLayout();
+  for(const id of ['rm-l01','rm-l03']){
+    const parts=pieces.filter(p=>p.key.startsWith(id+'/')).map(p=>p.parts());
+    let triangles=0,glow=0,lights=0;
+    for(const room of parts){
+      const mesh=meshVoxels(voxelizeModel(room.model));
+      triangles+=measure(mesh).tris;
+      glow+=mesh.groups.glow.length/3;
+      lights+=room.model.lights?.length??0;
+    }
+    const boxes=parts.flatMap(p=>p.solids).filter(b=>b.max[1]>.125&&b.min[1]<2);
+    // Sweep each arm of the cross, or all four legs of the engine loop, in local metres.
+    function clearance(axis:0|2,from:number,to:number,center:number){
+      const across=axis===0?2:0;
+      let least=Infinity;
+      for(let s=from+1/64;s<to;s+=1/32){
+        let left=across===0?-8:-6,right=-left;
+        for(const b of boxes){
+          if(b.min[axis]>=s||b.max[axis]<=s)continue;
+          if(b.max[across]<=center)left=Math.max(left,b.max[across]);
+          else if(b.min[across]>=center)right=Math.min(right,b.min[across]);
+          else return 0;
+        }
+        least=Math.min(least,right-left);
+      }
+      return least;
+    }
+    const widths=id==='rm-l01'?[clearance(0,-7.5,7.5,0),clearance(2,-5.5,5.5,0)]:
+      [clearance(0,-5,3.1,-3.7),clearance(0,-5,3.1,3.7),clearance(2,-2,2,-6.35),clearance(2,-2,2,4.15)];
+    console.log(`${id.toUpperCase()}\t${triangles} tris\t${glow} glow tris\t${lights} lights\t${Math.min(...widths)} m min (${widths.join(', ')})`);
+  }
+  for(const [name,pack] of [['rooms-freight',freighterPack('freight')],['rooms-engine',freighterPack('engine')],['freighter-preview',preview]] as const){
+    const start=performance.now(),result=await pack.build!({} as never);
+    if(!result.ok)throw result.error;
+    console.log(`${name}\t${Math.round(performance.now()-start)} ms`);
+  }
+  process.exit(0);
+}
+
 if (process.argv.includes('--room-lab=2.5')) {
   const { INSPECTION_SECTIONS, inspectionRoom, freighterPack, default: roomLab } = await import('../assets/room-lab.pack.ts');
   const { default: preview } = await import('../assets/freighter-preview.pack.ts');

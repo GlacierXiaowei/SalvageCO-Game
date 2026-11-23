@@ -55,6 +55,31 @@ function inspectionLayout() {
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
 
+export function heavyInspectionLayout() {
+  const floor=-25, pieces:Piece[]=[];
+  for(const id of ['RM-L01','RM-L03'] as const){
+    const hold=id==='RM-L01', join=hold?'stern':'bow';
+    for(const spec of roomSpecs(id)){
+      if(spec.mask!==(spec.side===join?3:0))continue;
+      pieces.push({key:partKey(spec),pos:[hold?-8:8,floor,0],turns:0,parts:()=>makePart(spec),outside:false});
+    }
+  }
+  const door=hullPieces().find(h=>h.key==='door-b')!.parts;
+  for(const z of [-4,4])pieces.push({key:'door-b',pos:[0,floor+.125,z],turns:0,parts:()=>door,outside:false,opened:false});
+  const chest=new RoomParts('chest-gold');
+  chest.model=VOXEL_SAMPLES.find(m=>m.id==='chest-gold')!;
+  pieces.push({key:'control-chest',pos:[14,floor+.125,4.5],turns:0,parts:()=>chest,outside:false});
+  const shots:View[]=[
+    {eye:[-14.8,4.75,4.65],look:[-7.3,2.18,-.85]},
+    {eye:[-8.25,1.48,-1.83],look:[-11.92,1.13,-2.56]},
+    {eye:[-7.95,2.25,4.94],look:[-4.1,3.86,-3.7]},
+    {eye:[1.72,5.35,-4.67],look:[8.1,3.25,-.1]},
+    {eye:[5.44,1.55,-2.81],look:[5.98,1.63,-1.24]},
+    {eye:[13.76,1.74,-1.87],look:[15.22,1.12,-.95]},
+  ];
+  return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
+}
+
 function layout(seed:number) {
   const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
     {eye:[-43,-3,-87],look:[0,-26,0]}];
@@ -142,6 +167,7 @@ export const preview:Plugin.Object<Config>={
     if(!assets) throw new Error('Freighter preview requires assets');
     const query=new URLSearchParams(globalThis.location?.search);
     const inspection=query.get('room-lab')==='2.5';
+    const heavy=query.get('room-lab')==='2.5b', preset=inspection||heavy;
     const text=query.get('seed');
     if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
     const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -223,15 +249,15 @@ export const preview:Plugin.Object<Config>={
         }
       }
       world.addSystem(Update,{name:'salvage-freighter-lab',
-        after:inspection?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
-        before:inspection?['salvage-camera']:[],queries:[],fn(){
+        after:preset?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
+        before:preset?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
         if(!player.roomLab){
           if(active){active=false;for(const p of mounted.keys())release(p);}
           return;
         }
         if(!active){
-          arrangement??=inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=heavy?heavyInspectionLayout():inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
@@ -240,8 +266,8 @@ export const preview:Plugin.Object<Config>={
         const n=arrangement!.views.length;
         if(input.justPressedCode('PageDown'))jump((view+1)%n);
         if(input.justPressedCode('PageUp'))jump((view+n-1)%n);
-        for(let i=0;i<(inspection?6:5);i++)
-          if(input.justPressedCode(`Digit${i+1}`))jump(!inspection&&i===1?n-1:i);
+        for(let i=0;i<(preset?6:5);i++)
+          if(input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?n-1:i);
         const exterior=player.position[1]>-17;
         const air=airAt('dive',player.position[1]);
         world.set(camera,Camera,{far:exterior?155:air.far}).unwrap();
@@ -259,7 +285,7 @@ export const preview:Plugin.Object<Config>={
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }
-        const range=(p:Piece)=>p.outside?(exterior?160:47):21;
+        const range=(p:Piece)=>heavy?48:p.outside?(exterior?160:47):21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
