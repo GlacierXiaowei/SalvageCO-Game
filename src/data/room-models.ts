@@ -1198,7 +1198,7 @@ export function buildFreightContainer(paint:typeof holdColors[number],opening:bo
     const cx=x+dx,cz=z+dz;
     p.lathe([cx,0,cz],bottom,.13,h=>h<.065?.13:.13-(h-.065)*.65,'marine-brass');
     p.barnacles(cx+.10,0,cz);
-    p.spike([cx+.06,.02,cz+.06],[cx+.16,.17,cz+.09],.042,.016,'kelp-olive');
+    p.spike([cx+.06,.02,cz+.06],[cx+.16,.17,cz+.09],.042,.016,'kelp-olive',true);
     p.cbox([cx-.10,bottom,cz-.10],[cx+.10,top,cz+.10],2*U,paint,true);
     for(const y of [bottom,top-.18]){
       p.rbox([cx-.11,y,cz-.11],[cx+.11,y+.18,cz+.11],U,'worn-steel');
@@ -1341,6 +1341,8 @@ function freight(p: RoomParts) {
     if(s<0){
       guard(p,[-5.6875,3.5,s*3.6875],[-2.91,3.5,s*3.6875]);
       guard(p,[-1.66,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
+      for(const [y,paint] of [[3.93,steel],[4.39,rim]] as const)
+        p.bar([-2.91,y,-innerZ],[-1.66,y,-innerZ],.05,paint,true);
     } else guard(p,[-5.6875,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
     guard(p,[s*5.6875,3.5,-3.6875],[s*5.6875,3.5,3.6875]);
     for(const n of [-5,s<0?-3.15:-2.5,0,2.5,5]) p.bar([n,2.65,s*5.87],[n,3.37,s*3.69],.08,steel,true);
@@ -1372,7 +1374,7 @@ function engineRoom(p: RoomParts) {
       p.spike([x,.27,side(1.38)],[x,.11,side(1.79)],.145,.065,steel);
       if((i+(s>0?1:0))%3===0){
         p.barnacles(x+.18,0,side(1.83));
-        p.spike([x-.16,0,side(1.87)],[x-.08,.23,side(1.9)],.046,.016,'kelp-olive');
+        p.spike([x-.16,0,side(1.87)],[x-.08,.23,side(1.9)],.046,.016,'kelp-olive',true);
       }
       const [rib0,rib1]=limits(1.23,1.51);
       p.cbox([x-.45,.51,rib0],[x-.32,3.25,rib1],.045,olive);

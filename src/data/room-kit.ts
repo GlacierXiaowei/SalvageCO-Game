@@ -32,8 +32,17 @@ export abstract class RoomCarving {
     this.model.shapes.push(custom(add(shape.min,at),add(shape.max,at),
       q=>shape.inside([q[0]-at[0],q[1]-at[1],q[2]-at[2]]),paint));
   }
-  spike(a:V3,b:V3,ra:number,rb:number,paint:string) {
+  spike(a:V3,b:V3,ra:number,rb:number,paint:string,solid=false) {
     this.model.shapes.push(spike(center(a),center(b),ra,rb,paint));
+    if(!solid)return;
+    const mid:V3=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+    const midRadius=(ra+rb)/2;
+    for(const [start,end,radius] of [[a,mid,Math.max(ra,midRadius)],[mid,b,Math.max(rb,midRadius)]] as const){
+      this.solids.push({
+        min:[snap(Math.min(start[0],end[0])-radius),snap(Math.min(start[1],end[1])),snap(Math.min(start[2],end[2])-radius)],
+        max:[snap(Math.max(start[0],end[0])+radius),snap(Math.max(start[1],end[1])),snap(Math.max(start[2],end[2])+radius)],
+      });
+    }
   }
   relief(lo:V3,hi:V3,plane:[Axis,Axis],pattern:(u:number,v:number)=>boolean,paint:string) {
     this.model.shapes.push(relief(lower(lo),upper(hi),plane,pattern,paint));
@@ -228,13 +237,18 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
   for(const a of [-half+.8,half-.8]){
     const foot=pt(a,0,.29);
     p.barnacles(foot[0],0,foot[2]);
-    for(const n of [-.15,.04,.22])p.spike(pt(a+n,0,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive');
+    for(const n of [-.15,.04,.22])p.spike(pt(a+n,0,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive',true);
     if(!clear(a,1.7))continue;
     const axis=end?0:2;
     p.drum(axis,pt(a,1.7,.2),.26,.08,'door-frame');
     p.drum(axis,pt(a,1.7,.32),.12,.1,'copper-pipe');
     p.ring(axis,pt(a,1.7,.43),.21,.045,'fire-pipe');
     for(const offset of [-.13,.13])p.bar(pt(a+offset,1.56,.43),pt(a-offset,1.84,.43),U,'marine-brass');
+    for(const [back,front,radius] of [[.12,.28,.26],[.22,.42,.12],[.385,.475,.255]]){
+      const lo=pt(a-radius,1.7-radius,dir>0?back:front);
+      const hi=pt(a+radius,1.7+radius,dir>0?front:back);
+      p.solids.push({min:lower(lo),max:lower(hi)});
+    }
   }
 }
 
