@@ -20,6 +20,7 @@ import { VOXEL_MATERIALS } from './voxels.pack.ts';
 import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
 import { resolveGameEntity } from './shared/scene-refs.ts';
 import type {} from '../src/view/types.ts';
+import { inspectionDoor } from './room-lab.pack.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
 const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
@@ -34,6 +35,38 @@ type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boole
   plates?:ReturnType<typeof deckPlates>; opened?:boolean};
 type View={eye:V3; look:V3};
 const modelIds=Object.keys(ROOM_MODULES) as RoomModuleId[];
+
+function inspectionLayout() {
+  const floor = -25;
+  const pieces: Piece[] = [];
+  const rooms = [
+    {module:'CON-01', x:-6, open:['stern']},
+    {module:'RM-M01', x:0, open:['bow','stern']},
+    {module:'CON-01', x:6, open:['bow']},
+  ] as const;
+  for (const {module,x,open} of rooms) {
+    const def = ROOM_MODULES[module];
+    const pos: V3 = [x,floor,0];
+    const room: PlacedRoom = {module, deck:'L0', pos, turns:0, size:def.size,
+      doors:def.sockets.map(s => ({
+        type:s.type, normal:s.normal, pos:add(pos,s.pos), state:open.some(side => side === s.side) ? 'open' : 'sealed',
+      }))};
+    for (const spec of placedSpecs(room))
+      pieces.push({key:partKey(spec),pos,turns:0,parts:()=>makePart(spec),outside:false});
+  }
+  const door = inspectionDoor();
+  for (const x of [-4,4])
+    pieces.push({key:'inspection-door',pos:[x,floor+.125,0],turns:0,parts:()=>door,outside:false,opened:false});
+  const shots: View[] = [
+    {eye:[-7.37,1.42,.51],look:[-5.95,1.93,-.76]},
+    {eye:[-3.33,1.97,2.13],look:[.85,1.16,-.64]},
+    {eye:[-2.48,1.14,1.25],look:[-.58,.70,.35]},
+    {eye:[2.60,1.24,-.49],look:[3.15,1.05,-2.18]},
+    {eye:[2.72,1.67,.20],look:[-2.73,1.25,-.67]},
+    {eye:[5.97,.75,-.50],look:[7.07,.16,.74]},
+  ];
+  return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
+}
 
 function layout(seed:number) {
   const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
@@ -121,6 +154,7 @@ export const preview:Plugin.Object<Config>={
     const {world,assets,salvagePlayer:player}=ctx;
     if(!assets) throw new Error('Freighter preview requires assets');
     const query=new URLSearchParams(globalThis.location?.search);
+    const inspection=query.get('room-lab')==='2.5';
     const text=query.get('seed');
     if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
     const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -144,9 +178,8 @@ export const preview:Plugin.Object<Config>={
         assetsApi.release(entry.mesh).unwrap();
         mounted.delete(p);
       };
-      function jump(index:number){
+      function jump(index:number,{eye,look}:View=arrangement!.views[index]){
         view=index;ready=false;
-        const {eye,look}=arrangement!.views[index];
         const debug=world.getResource<{place:(p:V3,yaw:number,pitch:number)=>void}>('salvage/debug');
         const dx=look[0]-eye[0],dz=look[2]-eye[2];
         debug.place(add(eye,[originX,0,0]),Math.atan2(dx,-dz),Math.atan2(look[1]-eye[1],Math.hypot(dx,dz)));
@@ -202,22 +235,26 @@ export const preview:Plugin.Object<Config>={
             {component:MeshFilter,data:{assetHandle:decal.mesh}},{component:MeshRenderer,data:{materials:[decal.mat]}}).unwrap());
         }
       }
-      world.addSystem(Update,{name:'salvage-freighter-lab',after:[FixedUpdate,'salvage-input','salvage-camera'],queries:[],fn(){
+      world.addSystem(Update,{name:'salvage-freighter-lab',
+        after:inspection?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
+        before:inspection?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
         if(!player.roomLab){
           if(active){active=false;for(const p of mounted.keys())release(p);}
           return;
         }
         if(!active){
-          arrangement??=layout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
-          jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
+          if (inspection) jump(-1,{eye:[-5.85,-23.74,.22],look:[-3.2,-23.74,.22]});
+          else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
         }
         const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
         const n=arrangement!.views.length;
         if(input.justPressedCode('PageDown'))jump((view+1)%n);
         if(input.justPressedCode('PageUp'))jump((view+n-1)%n);
-        for(let i=0;i<5;i++)if(input.justPressedCode(`Digit${i+1}`))jump(i===1?n-1:i);
+        for(let i=0;i<(inspection?6:5);i++)
+          if(input.justPressedCode(`Digit${i+1}`))jump(!inspection&&i===1?n-1:i);
         const exterior=player.position[1]>-17;
         const air=airAt('dive',player.position[1]);
         world.set(camera,Camera,{far:exterior?155:air.far}).unwrap();
@@ -258,6 +295,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
     const key=partKey(spec);meshes[key]={$asset:ref(groupOf(id),`mesh/${key}`)};
   }
   for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
+  meshes['inspection-door']={$asset:ref('roomLab','mesh/inspection-door')};
   meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};
   meshes.plate={$asset:ref('geometry','mesh/box')};
   return ok({'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},

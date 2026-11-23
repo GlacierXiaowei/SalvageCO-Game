@@ -83,6 +83,28 @@ function warningSign(id: string): Decal {
 }
 
 export const DECALS: readonly Decal[] = [
+  { id: 'mess-menu', width: 28, height: 18, pixel: (x,y) => {
+    if (y === 5 && x > 2 && x < 25) return 'table-oak';
+    if (y >= 1 && y <= 3 && x > 7 && x < 20 && (x+y)%5 !== 0) return 'enamel-cream';
+    for (const [row,end] of [[8,14],[11,19],[14,12]]) {
+      if (y === row && ((x >= 3 && x <= end && x !== 8) || x === 23 || x === 24)) return 'wall-top';
+    }
+    return null;
+  } },
+  { id: 'mess-roster', width: 42, height: 18, pixel: (x,y) => {
+    for (const [left,top,w,h,paper] of [[2,2,10,13,'enamel-cream'],[15,4,12,10,'wall-top'],[30,1,9,13,'table-oak']] as const) {
+      const u=x-left,v=y-top;
+      if (u<0 || u>=w || v<0 || v>=h) continue;
+      if (v===0 && u===(w>>1)) return 'retro-coral';
+      if (v>=3 && v%3===0 && u>=2 && u<w-2) return 'door-frame';
+      return paper;
+    }
+    return null;
+  } },
+  { id: 'mess-soda', width: 22, height: 5, pixel: (x,y) => {
+    const rows=['01110111011000100','01000101010101010','01110101010101110','00010101010101010','01110111011001010'];
+    return rows[y][x-2]==='1' ? 'enamel-cream' : null;
+  } },
   { id:'lab-first-aid',width:19,height:19,pixel:(x,y)=>
     ((x>=7 && x<=11 && y>=3 && y<=15) || (y>=7 && y<=11 && x>=3 && x<=15))?'kelp-green':'wall-top' },
   { id: 'lab-stripes', width: 42, height: 8, pixel: (x,y) => ((x+y)>>2)%2 ? 'hazard' : 'glove' },

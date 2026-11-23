@@ -23,6 +23,17 @@
 
 ### S4-T3 整船试验场
 
+`?room-lab=2.5` 进入独立的西走廊、食堂、东走廊。靠近两端水密门按 `F` 开关，按 `1` 至 `6` 分别查看走廊顶梁与消防柜、食堂全景、餐桌圆凳、售货机、打菜窗口与南壁、塌陷甲板与藤壶。舱室沿用第一人称游泳与下倾头灯。
+
+在工程目录用 Git Bash 执行以下命令，打开 `http://localhost:4178/?room-lab=2.5`。若预览已在此端口运行，构建后刷新即可。
+
+```bash
+FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json
+pnpm exec forgeax project preview --port 4178
+```
+
+`node --import tsx scripts/scene-stats.ts --room-lab=2.5` 测量东西门均开启的整间网格三角数、食堂双桌两侧碰撞净宽及相关 Pack 构建耗时。
+
 `?room-lab&seed=42` 从潜艇斜上方查看三层货轮。主通路与舱位由模板固定，种子选择兼容房型和破口变体。`PageDown` / `PageUp` 遍历整船与 16 款舱室，`1` 回到外观，`2` 直达主机舱。`&room=RM-L03` 可直接定位指定房型。靠近房间水密门按 `F` 开门，普通走廊直接通行。未抽中的房型在船外独立样舱展示。
 
 `src/data/freighter-model.ts` 负责三层船壳、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。`assets/freighter-preview.pack.ts` 按观察位置加载与卸载网格和碰撞。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。

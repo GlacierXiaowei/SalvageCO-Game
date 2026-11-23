@@ -22,6 +22,40 @@ const measure = (mesh: ReturnType<typeof meshVoxels>): Cost => {
 const add = (a: Cost, b: Cost, times = 1): Cost => ({ tris: a.tris + b.tris * times, draws: a.draws + b.draws * times });
 const zero: Cost = { tris: 0, draws: 0 };
 
+if (process.argv.includes('--room-lab=2.5')) {
+  const { buildRoom } = await import('../src/data/room-models.ts');
+  const { freighterPack, default: roomLab } = await import('../assets/room-lab.pack.ts');
+  const { default: preview } = await import('../assets/freighter-preview.pack.ts');
+  for (const id of ['CON-01', 'RM-M01'] as const) {
+    const room = buildRoom(id, { 'stern:0': 'open', 'bow:0': 'open' });
+    const mesh = meshVoxels(voxelizeModel(room.model));
+    console.log(`${id}\t${measure(mesh).tris} tris\t${mesh.groups.glow.length / 3} glow tris\t${room.model.lights?.length ?? 0} lights`);
+    if (id !== 'RM-M01') continue;
+    // Sweep the length of the table at voxel resolution. Project collision boxes
+    // across swimming height so a protruding cabinet counts even above the deck.
+    for (const side of [-1, 1]) {
+      let narrowest = Infinity;
+      for (let x = -1.8 + 1/64; x < 1.8; x += 1/32) {
+        const spans = room.solids.filter(({min,max}) =>
+          min[0] < x && x < max[0] && min[1] < 2 && max[1] > .125)
+          .map(({min,max}) => side > 0 ? [min[2],max[2]] : [-max[2],-min[2]]);
+        const inner = Math.max(...spans.filter(([lo,hi]) => lo < 1 && hi >= 0).map(([,hi]) => hi));
+        const outer = Math.min(...spans.filter(([lo]) => lo >= 1).map(([lo]) => lo));
+        narrowest = Math.min(narrowest, outer-inner);
+      }
+      console.log(`  ${side < 0 ? 'north' : 'south'} collision aisle\t${narrowest} m`);
+    }
+  }
+  for (const [name, pack] of [['junctions', freighterPack('junctions')], ['medium', freighterPack('medium')],
+    ['room-lab', roomLab], ['freighter-preview', preview]] as const) {
+    const start = performance.now();
+    const result = await pack.build!({} as never);
+    if (!result.ok) throw result.error;
+    console.log(`${name}\t${Math.round(performance.now()-start)} ms`);
+  }
+  process.exit(0);
+}
+
 if(process.argv.includes('--room-lab')){
   const {freighterModels,freighterPack}=await import('../assets/room-lab.pack.ts');
   const {ROOM_GROUPS}=await import('../src/data/freighter-parts.ts');
