@@ -98,9 +98,10 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]
   const grilleZ=hz-.625;
   for(const planned of mess?[-hx*.34,hx*.34]:[0]){
     const x=snap([planned,planned+.65,planned-.65].find(n=>beams.every(b=>Math.abs(b-n)>.34))!);
-    p.block([x-.25,h,grilleZ-.125],[x+.25,h+U,grilleZ+.125],'wall-skirt',false);
+    p.block([x-.25,h,grilleZ-4*U],[x+.25,h+4*U,grilleZ+4*U],'wall-skirt',false);
+    p.carve([x-.25+U,h,grilleZ-3*U],[x+.25-U,h+3*U,grilleZ+3*U]);
     for(let n=-3;n<=3;n++)
-      p.block([x+n*2*U,h,grilleZ-3*U],[x+n*2*U+U,h+U,grilleZ+3*U],'worn-steel',false);
+      p.block([x+n*2*U,h+U,grilleZ-3*U],[x+n*2*U+U,h+2*U,grilleZ+3*U],'worn-steel',false);
   }
 }
 
@@ -178,7 +179,6 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,p
   }
 }
 
-type Opening={mid:number;width:number;sill:number;top:number;open:boolean};
 export function heavyDeck(p:RoomParts,hx:number,hz:number) {
   p.translated([0,4*U,0],deck=>precisionDeck(deck,hx,hz,false,holdPits));
 }
@@ -235,6 +235,7 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,h:number
   }
 }
 
+type Opening={mid:number;width:number;sill:number;top:number;open:boolean};
 export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:number,doors:Opening[],mess:boolean,wear=0,
   damagedAt?:(along:number,y:number)=>boolean) {
   const end=side==='bow'||side==='stern',sign=face>0?-1:1,axis=end?0:2, along=end?2:0;
@@ -250,7 +251,11 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
     p.block(...bounds(a,b,y,top,0,plate),'wall-top',false);
     p.solids.push({min:bounds(a,b,y,top,0,rib)[0],max:bounds(a,b,y,top,0,rib)[1]});
     const strip=(bottom:number,upper:number,back:number,front:number,paint:string)=>{
-      if(Math.min(upper,top)>Math.max(bottom,y))p.block(...bounds(a,b,Math.max(bottom,y),Math.min(upper,top),back,front),paint,false);
+      const low=Math.max(bottom,y), high=Math.min(upper,top);
+      if(high<=low)return;
+      p.block(...bounds(a,b,low,high,back,front),paint,false);
+      if(damagedAt && front>plate)
+        p.carve(...bounds(a,b,low,high,plate,front),q=>damagedAt(q[along]-U/2,q[1]-U/2));
     };
     strip(0,1.25,0,plate,'wall-mid');
     strip(0,.42,0,plate,'wall-mid-gray-2');
@@ -263,27 +268,52 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
       const index=Math.round((r+half)/step-.5);
       const selected=side==='port' || (side==='starboard' && wear%3===1);
       const chipY=.43+.31*((wear+index)%4);
-      const drawRib=(bottom:number,upper:number)=>{
-        if(upper<=bottom)return;
-        p.block(...bounds(r-U,r+U,bottom,upper,plate,rib),'door-frame',false);
-        p.block(...bounds(r-2*U,r+2*U,bottom,upper,rib-U,rib),'wall-rib',false);
+      const drawRib=(bottom:number,ribTop:number,brokenBelow:boolean,brokenAbove:boolean)=>{
+        if(snap(ribTop)<=snap(bottom))return;
+        const left=r-2*U,right=r+2*U;
+        const weatherRows=6;
+        if(brokenBelow||brokenAbove){
+          const [lo,hi]=bounds(left,right,bottom,ribTop,plate,rib);
+          const min=lower(lo), max=upper(hi);
+          p.model.shapes.push({kind:'pattern',min,max,materialAt(q){
+            const fromBottom=brokenBelow?(q[1]-min[1])/U:Infinity;
+            const fromTop=brokenAbove?(max[1]-q[1])/U:Infinity;
+            const row=Math.min(fromBottom,fromTop);
+            const col=(q[along]-min[along])/U;
+            const layer=(sign>0?q[axis]-min[axis]:max[axis]-q[axis])/U;
+            if(layer<2 && col!==1 && col!==2)return;
+            if(row<weatherRows){
+              // The face flange breaks back first, leaving one side of the mounting web.
+              const mirrored=(wear+index+(fromTop<fromBottom?1:0))%2!==0;
+              const edge=mirrored?3-col:col;
+              const inset=layer===2?[6,4,2,5][edge]:layer===1?(edge===1?2:4):(edge===1?0:2);
+              if(row<inset)return;
+              if(row<inset+2)return 'oxidized-steel';
+            }
+            return layer===2?'wall-rib':'door-frame';
+          }});
+        }else{
+          p.block(...bounds(r-U,r+U,bottom,ribTop,plate,rib),'door-frame',false);
+          p.block(...bounds(left,right,bottom,ribTop,rib-U,rib),'wall-rib',false);
+        }
         if(y===0 && selected && index===(wear+(face>0?1:0))%ribCount &&
-          bottom<=chipY && upper>chipY+.31)
-          p.chip(...bounds(r-2*U,r+2*U,chipY,chipY+.31,rib-3*U,rib),1,axis,sign>0);
+          bottom+(brokenBelow?weatherRows*U:0)<=chipY && ribTop-(brokenAbove?weatherRows*U:0)>chipY+.31)
+          p.chip(...bounds(left,right,chipY,chipY+.31,rib-3*U,rib),1,axis,sign>0);
       };
-      let start=y;
+      let start=y, brokenBelow=false;
       if(damagedAt){
         const left=snap(r-2*U),right=snap(r+2*U);
         for(let row=snap(y);row<snap(top);row+=U){
           for(let a=left;a<right;a+=U){
             if(!damagedAt(a,row))continue;
-            drawRib(start,row);
+            drawRib(start,row,brokenBelow,true);
             start=row+U;
+            brokenBelow=true;
             break;
           }
         }
       }
-      drawRib(start,top);
+      drawRib(start,top,brokenBelow,false);
       if(y===0){
         if(top>.19)p.block(...bounds(r+.15,r+.21,.09,.15,plate+2*U,plate+3*U),'worn-steel',false);
       }

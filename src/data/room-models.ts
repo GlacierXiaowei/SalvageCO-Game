@@ -116,7 +116,7 @@ const IMPACTS: Record<SampleRoom, readonly Impact[]> = {
   'CON-01': [['starboard',.91,1.28,.61,.45,'chip'], ['port',-1.07,.53,.51,.29,'scrape']],
   'CON-03': [['starboard',-1.16,1.92,.69,.62,'dent'], ['port',2.61,1.72,.52,.59,'chip']],
   'RM-S01': [['stern',-.94,1.91,.76,.53,'chip'], ['starboard',-.92,2.28,.47,.38,'dent']],
-  'RM-M01': [['port',2.16,1.98,.52,.54,'dent'], ['starboard',-1.36,1.52,1.26,.48,'scrape']],
+  'RM-M01': [['port',2.16,1.98,.52,.54,'dent'], ['starboard',-1.36,1.45,1.26,.62,'scrape']],
   'RM-L02': [['stern',-.75,2.34375,.97,.71,'dent'], ['stern',1.23,3.73,.61,.46,'chip'],
     ['port',4.89,1.74,.75,.88,'chip'], ['bow',-.96,1.98,1.32,.62,'scrape'],
     ['starboard',2.8,2.01,1.34,.88,'dent']],
