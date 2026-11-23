@@ -134,10 +134,10 @@ type Stain = readonly [
   side: Side, along: number, y: number, halfWidth: number, halfHeight: number, tone: 'brown' | 'gray',
 ];
 const STAINS: Record<SampleRoom|LargeRoom, readonly Stain[]> = {
-  'RM-L01':[['port',-5.74,4.07,.78,.76,'brown'],['starboard',2.38,4.31,1.12,.81,'gray'],
-    ['stern',3.12,4.29,.58,.86,'brown'],['bow',-1.18,3.87,.87,.59,'gray']],
-  'RM-L03':[['port',-2.17,4.32,.78,.88,'brown'],['starboard',6.16,3.96,.86,.77,'gray'],
-    ['stern',-1.31,4.09,.88,.91,'brown'],['bow',3.26,4.22,.75,.72,'gray']],
+  'RM-L01':[['port',1.45,4.28,.78,.76,'brown'],['starboard',-3.12,4.53,1.12,.81,'gray'],
+    ['stern',-.54,4.04,.58,.86,'brown'],['bow',2.33,4.56,.87,.59,'gray']],
+  'RM-L03':[['port',3.72,4.10,.78,.88,'brown'],['starboard',-1.56,4.43,.86,.77,'gray'],
+    ['stern',2.81,4.17,.88,.91,'brown'],['bow',-.84,4.61,.75,.72,'gray']],
   'CON-01': [['port',1.39,1.76,.53,.65,'gray']],
   'CON-03': [['port',2.94,2.63,.53,.58,'gray'], ['starboard',-2.91,1.17,.49,.75,'brown']],
   'RM-S01': [['port',1.19,1.94,.42,.72,'brown'], ['stern',1.29,2.24,.39,.32,'gray']],
@@ -1165,16 +1165,25 @@ function walkway(p: RoomParts,left:number,right:number,front:number,back:number,
   }
 }
 function guard(p:RoomParts,a:V3,b:V3) {
-  const n=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/1.5);
+  const length=Math.hypot(b[0]-a[0],b[2]-a[2]);
+  const n=Math.ceil(length/1.5);
+  const gap=(Math.floor(n*.65)+.5)*length/n;
   for(let i=0;i<=n;i++) {
     const x=a[0]+(b[0]-a[0])*i/n,z=a[2]+(b[2]-a[2])*i/n;
     p.bar([x,a[1],z],[x,a[1]+.9,z],.05,steel,true);
   }
   for(const h of [.43,.89]){
-    const at=(t:number,drop=0):V3=>[a[0]+t*(b[0]-a[0]),a[1]+h-drop,a[2]+t*(b[2]-a[2])];
-    p.bar(at(0),at(.57),.05,h>.5?rim:steel,true);
-    p.bar(at(.57),at(.62,.09),.05,'oxidized-steel',true);
-    p.bar(at(.73),at(1),.05,h>.5?rim:steel,true);
+    const at=(distance:number,drop=0):V3=>[
+      a[0]+distance/length*(b[0]-a[0]),a[1]+h-drop,a[2]+distance/length*(b[2]-a[2])];
+    const upper=h>.5, paint=upper?rim:steel;
+    const left=gap-(upper ? .23 : .18),right=gap+(upper ? .18 : .23);
+    const bend=upper ? U : U/2;
+    p.bar(at(0),at(left),.05,paint,true);
+    p.bar(at(left),at(left+2*U,bend),U,'oxidized-steel',true);
+    p.bar(at(left+2*U,bend),at(left+3*U,bend),.65*U,'oxidized-steel',true);
+    p.bar(at(right),at(length),.05,paint,true);
+    p.bar(at(right-U),at(right),U,'oxidized-steel',true);
+    if(!upper)p.bar(at(right-2*U),at(right-U),.65*U,'oxidized-steel',true);
   }
 }
 export const holdColors=['cargo-blue','retro-coral','machine-olive','safety-yellow'] as const;
@@ -1318,14 +1327,17 @@ export function buildCeilingLamp(broken:boolean){
 }
 
 function freight(p: RoomParts) {
+  const outerX=7.875-3*U,outerZ=5.875-3*U,innerZ=3.6875;
   for(const s of [-1,1]) {
-    const z=s<0?-5.875:3.6875,x=s<0?-7.875:5.6875;
     if(s<0){
-      walkway(p,-7.875,-2.91,z,z+2.1875,true);
-      walkway(p,-1.66,7.875,z,z+2.1875,true);
-      walkway(p,-2.91,-1.66,-4.80,z+2.1875,true);
-    }else walkway(p,-7.875,7.875,z,z+2.1875,true);
-    walkway(p,x,x+2.1875,-3.6875,3.6875,false);
+      walkway(p,-outerX,-2.91,-outerZ,-innerZ,true);
+      walkway(p,-1.66,outerX,-outerZ,-innerZ,true);
+      walkway(p,-2.91,-1.66,-4.80,-innerZ,true);
+      walkway(p,-outerX,-5.6875,-innerZ,innerZ,false);
+    }else{
+      walkway(p,-outerX,outerX,innerZ,outerZ,true);
+      walkway(p,5.6875,outerX,-innerZ,innerZ,false);
+    }
     if(s<0){
       guard(p,[-5.6875,3.5,s*3.6875],[-2.91,3.5,s*3.6875]);
       guard(p,[-1.66,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
@@ -1418,6 +1430,11 @@ function engineRoom(p: RoomParts) {
   p.cbox([-3.62,2.66,-1.49],[-3.03,2.95,-1.375],U,'retro-coral');
   p.relief([-3.58,2.72,-1.52],[-3.08,2.89,-1.48],[0,1],
     (u,v)=>v===0||v===3||u%4===0,'enamel-cream');
+  const exhaustDrum=(axis:0|1,at:V3,radius:number,half:number,paint:string)=>{
+    p.drum(axis,at,radius,half,paint);
+    const [x,y,z]=at, dx=axis===0?half:radius, dy=axis===1?half:radius;
+    p.solids.push({min:vector([x-dx,y-dy,z-radius],snap),max:vector([x+dx,y+dy,z+radius],snap)});
+  };
   for(const s of [-1,1]){
     const z=s*1.16;
     p.cbox([-3.96,4.56,s<0?-.61:.28],[2.76,4.78,s<0?-.28:.61],.08,olive);
@@ -1426,17 +1443,23 @@ function engineRoom(p: RoomParts) {
       p.cbox([x,4.54,near],[x+.095,4.8,far],.045,'worn-steel');
       p.bar([x,4.62,s*.45],[x-.14,4.47,s*.81],.085,olive);
     }
-    p.drum(0,[0,4.93,z],.224,4.42,jacket);
+    exhaustDrum(0,[0,4.93,z],.224,4.42,jacket);
     for(const x of [-4,-2.22,-.45,1.36,3.18]){
-      p.drum(0,[x,4.93,z],.295,.055,rim);
-      for(const d of [.14,.23,.32])p.drum(0,[x+d,4.93,z],.25,.022,'worn-steel');
+      exhaustDrum(0,[x,4.93,z],.295,.055,rim);
+      for(const d of [.14,.23,.32])exhaustDrum(0,[x+d,4.93,z],.25,.022,'worn-steel');
     }
-    const stackX=s*.78;
-    p.bar([stackX,4.93,z],[stackX,5.31,s*.86],.25,jacket);
-    p.lathe([stackX,5.23,s*.86],2.77,.34,y=>y<.18||y>2.62?.34:.258,jacket);
-    p.carve([stackX-.2,7.56,s*.86-.2],[stackX+.2,8,s*.86+.2],
-      q=>Math.hypot(q[0]-stackX,q[2]-s*.86)<.195);
-    for(const y of [5.50,6.36,7.36])p.drum(1,[stackX,y,s*.86],.32,.055,rim);
+    const stackX=s*.78,stackZ=s*.86,base=5.23,height=2.77;
+    const endRadius=.34,shaftRadius=.258,lowerCollar=.18,upperCollar=2.62;
+    p.bar([stackX,4.93,z],[stackX,5.31,stackZ],.25,jacket,true);
+    p.lathe([stackX,base,stackZ],height,endRadius,
+      y=>y<lowerCollar||y>upperCollar ? endRadius : shaftRadius,jacket);
+    for(const [low,high,radius] of [[0,lowerCollar,endRadius],[lowerCollar,upperCollar,shaftRadius],[upperCollar,height,endRadius]]){
+      p.solids.push({min:vector([stackX-radius,base+low,stackZ-radius],snap),
+        max:vector([stackX+radius,base+high,stackZ+radius],snap)});
+    }
+    p.carve([stackX-.2,7.56,stackZ-.2],[stackX+.2,8,stackZ+.2],
+      q=>Math.hypot(q[0]-stackX,q[2]-stackZ)<.195);
+    for(const y of [5.50,6.36,7.36])exhaustDrum(1,[stackX,y,stackZ],.32,.055,rim);
     p.drum(0,[-.53,2.42,s*1.55],.086,3.64,copper);
     const vx=s<0?-.80:1.58;
     p.bar([vx,2.42,s*1.55],[vx,2.42,s*1.85],.074,'fire-pipe');

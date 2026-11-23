@@ -60,7 +60,7 @@ export abstract class RoomCarving {
   }
 }
 
-function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U) {
+function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,scarOffset=0) {
   p.block([x-U,h-5*U,-hz+wallDepth],[x+U,h,hz-wallDepth],'door-frame',false);
   p.block([x-3*U,h-6*U,-hz+wallDepth],[x+3*U,h-4*U,hz-wallDepth],'wall-rib',false);
   for(const sign of [-1,1]) {
@@ -72,7 +72,7 @@ function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U) {
   }
   const scars=[[],[-.42],[.64],[-.69,.21]][wear%4];
   for(const [i,position] of scars.entries()){
-    const start=snap(hz*position), left=(wear+i)%2===0;
+    const start=snap(hz*position+scarOffset), left=(wear+i)%2===0;
     p.chip([x+(left?-3:0)*U,h-6*U,start],[x+(left?0:3)*U,h-4*U,start+(6+wear%5)*U],2,0,!left);
   }
 }
@@ -194,7 +194,7 @@ export function heavyDeck(p:RoomParts,hx:number,hz:number) {
 export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:boolean) {
   const bays=shaft?[[-hx,-hz,-2,hz],[2,-hz,hx,hz],[-2,-hz,2,-2],[-2,2,2,hz]]:[[-hx,-hz,hx,hz]];
   for(const [x,z,a,b] of bays)p.block([x,h,z],[a,8,b],'door-frame');
-  for(const x of heavyBeams)beam(p,x,h,hz,3,4*U);
+  for(const [i,x] of heavyBeams.entries())beam(p,x,h,hz,i+1,4*U,(i-1.5)*.375);
   ceilingServices(p,hx,hz,h,heavyBeams);
   const y=h-8*U,z=-hz+15*U;
   for(const x of [-6.75,-4.05,-1.35,1.35,4.05,6.75]){
