@@ -40,7 +40,7 @@ pnpm exec forgeax project preview --port 4178
 
 `?room-lab&seed=42` 从潜艇斜上方查看三层货轮。主通路与舱位由模板固定，种子选择兼容房型和破口变体。`PageDown` / `PageUp` 遍历整船与 16 款舱室，`1` 回到外观，`2` 直达主机舱。`&room=RM-L03` 可直接定位指定房型。靠近房间水密门按 `F` 开门，普通走廊直接通行。未抽中的房型在船外独立样舱展示。
 
-`src/data/freighter-model.ts` 负责三层船壳、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。`assets/freighter-preview.pack.ts` 按观察位置加载与卸载网格和碰撞。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。
+`src/data/freighter-model.ts` 负责三层船壳、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。动态/轻量道具网格（如 8 个货箱 + 2 个断电顶灯）走三段注册链：`assets/room-lab.pack.ts` 枚举 → 归属分组 Pack（如 `assets/rooms-freight.pack.ts`）实际注册 → `assets/freighter-preview.pack.ts` 引用并按观察位置/种子挂载卸载。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。
 
 ### 容易找错的入口
 
@@ -69,7 +69,8 @@ pnpm exec forgeax project preview --port 4178
 | zh.ts | 全部界面文案、`money()`、`short()`、`itemName()`。写法约定见文件头：面板上不堆按键说明 | controls |
 | ship.ts | 沉船的规则层数据（80 × 14 米，三层，11-11 缩船）：`SHIP` 尺寸、`HATCHES`、`LEVELS`、碰撞盒 `shipSolids()`、杂物 `PROPS`、各档容器位、散件、怪物巢、容器碰撞盒尺寸 `CONTAINER_SIZE`、`OBJECT_TUNING`。尺寸都是 1/32 米的整数倍 | map §10.5–10.6 |
 | room-modules.ts | S4 模块表：16 款房间、门口插座、刷箱与刷怪候补点、三层船壳和竖井锚点 | map §10.3、S4 §6 |
-| room-models.ts | S4 五舱样板。`buildRoom` 用各插座的 `open` / `sealed` 状态生成局部网格、碰撞和点光。`labReducer` 只用于食堂和货舱之间。 | S4 建模指南 §1、§3 |
+| room-kit.ts | S4-2.5 舱室公共精工底座：`RoomCarving`（`cbox/rbox/carve/lathe/spike/relief/ring/barnacles/chip`）、常规层 `precisionWall / precisionCeiling / precisionDeck`、双层大舱 `heavyWall / heavyCeiling / heavyDeck` | art-rules §23、S4 建模指南 §1.2 |
+| room-models.ts | S4 16 款舱室与动态道具模型：`buildRoom` 按门态生成骨架与三维分段碰撞；定型公共道具接口 `buildFreightContainer`、`rollHoldContainers`、`buildCeilingLamp`；`labReducer` 仅用于早期五舱试验场 | S4 建模指南 §1、§3 |
 | ship-model.ts | 沉船的画面：`shipModel()`（木板船壳与隔墙、钢舱壁、钢肋、横梁、舱口围板、破洞、缺板、驾驶楼、杂物），和 `ship.ts` 的碰撞盒出自同一份 `SHIP`；`SHIP_CHUNKS`（30 块）、`SHIP_DETAIL`（细节档位）、`wreckPackKey` | art §8.2、map §10.5 |
 | hub.ts | 作业平台（打捞母船的作业舱）的规则层数据：`HUB_ORIGIN`、`HUB_SPAWN`、`STATIONS`（board / gear / dock）、碰撞盒 `hubSolids()`（只有水面还画成方盒）、`HUB_BOAT`、`HUB_LIGHTS` | 新增方向，未并入 GDD |
 | hub-model.ts | 作业平台的画面：`hubModel()`（木板地面、白漆墙、方窗和舷窗、木梁、公告板上的六份 3D 合同、装备架、月池、舱外走道和栏杆），`HUB_CHUNKS`（3 块） | 新增方向 |
