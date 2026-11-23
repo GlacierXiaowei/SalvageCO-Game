@@ -78,99 +78,29 @@ function beam(p:RoomParts,x:number,h:number,hz:number,wear:number) {
 type Bounds={min:V3;max:V3};
 const overlaps=(a:Bounds,b:Bounds)=>a.min.every((n,i)=>n<b.max[i]&&a.max[i]>b.min[i]);
 
-type ServiceKind='duct'|'tray'|'water'|'copper';
-const feeds:Record<ServiceKind,{z:number;wall:number;turn:number;width:number;halfHeight:number}>={
-  duct:{z:-.96875,wall:.40625,turn:.375,width:.109375,halfHeight:.09375},
-  tray:{z:-.53125,wall:.8125,turn:1.0625,width:.09375,halfHeight:.0625},
-  water:{z:1,wall:.40625,turn:.375,width:.0625,halfHeight:.0625},
-  copper:{z:.625,wall:.75,turn:1.0625,width:.046875,halfHeight:.046875},
-};
-const feedY=2.6875;
-
-function serviceRoute(kind:ServiceKind,hx:number,hz:number,h:number,beams:number[]):V3[] {
-  const {z,wall,turn,halfHeight,width}=feeds[kind], lane=snap(Math.sign(z)*(hz-wall));
-  const bend=hx-turn;
-  const points:V3[]=[[-hx,feedY,z],[-bend,feedY,z],[-bend,feedY,lane]];
-  // The offset stays inside the end bay. Only the short span beneath each
-  // transverse flange or knee drops, then the service returns to the wall datum.
-  const clearance=hz-Math.abs(lane)-width<.49?.469:.219;
-  const under=snap(Math.min(feedY,h-clearance-halfHeight-U));
-  if(under<feedY)for(const x of beams){
-    points.push([x-.28125,feedY,lane],[x-.28125,under,lane],
-      [x+.28125,under,lane],[x+.28125,feedY,lane]);
+function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]){
+  const mess=p.model.id==='RM-M01';
+  // The single datum clears the beam flange and the tapered end of its knee.
+  const y=h-8*U,z=-hz+15*U;
+  const end=hx-(mess?.75:6*U);
+  p.drum(0,[0,y,z],1.5*U,end,'copper-pipe');
+  for(const sign of [-1,1]){
+    if(mess){
+      const x=sign*(end+2*U),wall=-hz+(hz<=3?U:4*U);
+      p.cbox([x-3*U,y-3*U,wall],[x+3*U,y+3*U,z+2*U],U,'worn-steel');
+    }else{
+      const x=sign*(hx-4*U);
+      p.block([Math.min(x,x-sign*2*U),y-3*U,z-3*U],
+        [Math.max(x,x-sign*2*U),y+3*U,z+3*U],'worn-steel',false);
+    }
   }
-  points.push([bend,feedY,lane],[bend,feedY,z],[hx,feedY,z]);
-  return points.filter((q,i)=>i===0||points[i-1].some((v,k)=>v!==q[k]));
-}
 
-function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[],occupied:Bounds[]){
-  for(const kind of ['duct','tray','water','copper'] as const){
-    const {z,width,halfHeight}=feeds[kind],points=serviceRoute(kind,hx,hz,h,beams);
-    const ext:V3=[width,halfHeight,width],parts:Bounds[]=[];
-    const addPart=(min:V3,max:V3)=>{
-      const b={min:lower(min),max:lower(max)};
-      const other=occupied.find(other=>overlaps(other,b));
-      if(other)throw new Error(`Overlapping ${kind} service in ${p.model.id}: ${JSON.stringify([b,other])}`);
-      parts.push(b);
-    };
-    for(let j=1;j<points.length;j++){
-      const start=points[j-1],end=points[j],axis=(start[0]!==end[0]?0:start[1]!==end[1]?1:2);
-      const middle:V3=[(start[0]+end[0])/2,(start[1]+end[1])/2,(start[2]+end[2])/2];
-      const lo=coord([0,1,2],i=>Math.max(i===0?-hx:-Infinity,Math.min(start[i],end[i])-(i===axis?0:ext[i])));
-      const hi=coord([0,1,2],i=>Math.min(i===0?hx:Infinity,Math.max(start[i],end[i])+(i===axis?0:ext[i])));
-      addPart(lo,hi);
-      if(kind==='water'||kind==='copper'){
-        p.drum(axis,middle,width,Math.abs(start[axis]-end[axis])/2,kind==='water'?'galvanized-pipe':'copper-pipe');
-        if(j<points.length-1)p.drum(1,end,width+U/4,width,'worn-steel');
-      }else{
-        p.block(lo,hi,kind==='duct'?'galvanized-pipe':'door-frame',false);
-        if(j<points.length-1)p.block(add(end,coord(ext,n=>-n)),add(end,ext),'worn-steel',false);
-        if(kind==='tray'&&axis!==1){
-          const a=axis===0?2:0;
-          const lowerSlot=[...lo] as [number,number,number],upperSlot=[...hi] as [number,number,number];
-          lowerSlot[a]+=U;upperSlot[a]-=U;lowerSlot[1]+=U;
-          p.carve(lowerSlot,upperSlot);
-          lowerSlot[a]=middle[a]-U/2;upperSlot[a]=middle[a]+U/2;upperSlot[1]=lowerSlot[1]+U;
-          p.block(lowerSlot,upperSlot,'copper-pipe',false);
-          for(let pos=lo[axis]+.65;pos<hi[axis]-.09;pos+=1.4){
-            const a0=[...lo] as [number,number,number],a1=[...hi] as [number,number,number];
-            a0[axis]=pos;a1[axis]=pos+U;a0[1]=hi[1]-U;
-            p.block(a0,a1,'marine-steel',false);
-          }
-        }
-      }
-    }
-    for(const sign of [-1,1]){
-      const x=sign*(hx-.28125);
-      const lo:V3=[sign<0?-hx:hx-.25,feedY-halfHeight-U,z-width-U];
-      const hi:V3=[sign<0?-hx+.25:hx,feedY+halfHeight+U,z+width+U];
-      addPart(lo,hi);
-      if(kind==='copper'||kind==='water'){
-        p.drum(0,[x,feedY,z],width+U,U,'marine-brass');
-        p.drum(0,[sign*(hx-.25),feedY,z],width+U/4,U,'safety-yellow');
-      }else p.cbox(lo,hi,U,kind==='tray'?'machine-olive':'door-frame');
-    }
-    const lane=points[2][2];
-    for(const planned of hx>3?[-hx*.28,hx*.28]:[0]){
-      const x=[planned,planned+.55,planned-.55].find(n=>beams.every(b=>Math.abs(b-n)>.38))!;
-      const hangerZ=lane+Math.sign(lane)*(width-U/2);
-      const foot=feedY+halfHeight-U;
-      addPart([x-U,foot,hangerZ-U],[x+U,h,hangerZ+U]);
-      p.block([x-U,foot,hangerZ-U],[x+U,h,hangerZ+U],'door-frame',false);
-      p.block([x-2*U,h-U,hangerZ-2*U],[x+2*U,h,hangerZ+2*U],'worn-steel',false);
-    }
-    if(kind==='duct'){
-      const positions=hz<2?[0]:[-hx*.34,hx*.34];
-      for(const planned of positions){
-        const x=[planned,planned+.65,planned-.65].find(n=>beams.every(b=>Math.abs(b-n)>.64))!;
-        const y=feedY-halfHeight;
-        const lo:V3=[x-.25,y-2*U,lane-.14],hi:V3=[x+.25,y+U,lane+.14];
-        addPart(lo,hi);p.block(lo,hi,'wall-skirt',false);
-        for(let n=-3;n<=3;n++)p.block([x+n*.0625,y-3*U,lane-.11],[x+n*.0625+U,y-2*U,lane+.11],'worn-steel',false);
-      }
-    }
-    occupied.push(...parts);
-    p.solids.push(...parts);
+  const grilleZ=hz-.625;
+  for(const planned of mess?[-hx*.34,hx*.34]:[0]){
+    const x=snap([planned,planned+.65,planned-.65].find(n=>beams.every(b=>Math.abs(b-n)>.34))!);
+    p.block([x-.25,h,grilleZ-.125],[x+.25,h+U,grilleZ+.125],'wall-skirt',false);
+    for(let n=-3;n<=3;n++)
+      p.block([x+n*2*U,h,grilleZ-3*U],[x+n*2*U+U,h+U,grilleZ+3*U],'worn-steel',false);
   }
 }
 
@@ -207,7 +137,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     }
     throw new Error(`No clear ceiling bay for ${name} in ${p.model.id}`);
   };
-  ceilingServices(p,hx,hz,h,beams,occupied);
+  ceilingServices(p,hx,hz,h,beams);
   const lampSites:V3[]=[.8,-.8,1.5,-1.5,0].map(x=>[x,h,0]);
   fit('dead ceiling light',[-.625,-.344,-.125],[.625,0,.125],lampSites,(x,y,z)=>drawLamp(p,x,y,z));
 }
@@ -247,7 +177,8 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean) 
 }
 
 type Opening={mid:number;width:number;sill:number;top:number;open:boolean};
-export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:number,doors:Opening[],mess:boolean,wear=0) {
+export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:number,doors:Opening[],mess:boolean,wear=0,
+  damagedAt?:(along:number,y:number)=>boolean) {
   const end=side==='bow'||side==='stern',sign=face>0?-1:1,axis=end?0:2, along=end?2:0;
   const at=(a:number,y:number,depth:number):V3=>end?[face+sign*depth,y,a]:[a,y,face+sign*depth];
   const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):[V3,V3]=>[
@@ -271,15 +202,31 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
     const ribCount=Math.max(1,Math.round(2*half/4)),step=2*half/ribCount;
     for(let r=-half+step*.5;r<b;r+=step){
       if(r-.0625<a || r+.0625>b)continue;
-      p.block(...bounds(r-U,r+U,y,top,plate,rib),'door-frame',false);
-      p.block(...bounds(r-.0625,r+.0625,y,top,rib-U,rib),'wall-rib',false);
-      if(y===0){
-        const index=Math.round((r+half)/step-.5);
-        const selected=side==='port' || (side==='starboard' && wear%3===1);
-        if(selected && index===(wear+(face>0?1:0))%ribCount){
-          const chipY=.43+.31*((wear+index)%4);
-          if(top>chipY+.31)p.chip(...bounds(r-.0625,r+.0625,chipY,chipY+.31,rib-3*U,rib),1,axis,sign>0);
+      const index=Math.round((r+half)/step-.5);
+      const selected=side==='port' || (side==='starboard' && wear%3===1);
+      const chipY=.43+.31*((wear+index)%4);
+      const drawRib=(bottom:number,upper:number)=>{
+        if(upper<=bottom)return;
+        p.block(...bounds(r-U,r+U,bottom,upper,plate,rib),'door-frame',false);
+        p.block(...bounds(r-2*U,r+2*U,bottom,upper,rib-U,rib),'wall-rib',false);
+        if(y===0 && selected && index===(wear+(face>0?1:0))%ribCount &&
+          bottom<=chipY && upper>chipY+.31)
+          p.chip(...bounds(r-2*U,r+2*U,chipY,chipY+.31,rib-3*U,rib),1,axis,sign>0);
+      };
+      let start=y;
+      if(damagedAt){
+        const left=snap(r-2*U),right=snap(r+2*U);
+        for(let row=snap(y);row<snap(top);row+=U){
+          for(let a=left;a<right;a+=U){
+            if(!damagedAt(a,row))continue;
+            drawRib(start,row);
+            start=row+U;
+            break;
+          }
         }
+      }
+      drawRib(start,top);
+      if(y===0){
         if(top>.19)p.block(...bounds(r+.15,r+.21,.09,.15,plate+2*U,plate+3*U),'worn-steel',false);
       }
     }

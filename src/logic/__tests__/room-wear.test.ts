@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { RoomParts } from '../../data/room-models.ts';
+import { buildRoom, RoomParts } from '../../data/room-models.ts';
 import { precisionWall } from '../../data/room-kit.ts';
+import { cellIndex } from '../voxel-mesh.ts';
 import { voxelizeModel } from '../voxelize.ts';
 import type { Side } from '../../data/room-modules.ts';
 
@@ -31,3 +32,22 @@ it('chips at most two wall ribs across each entire room',()=>{
     expect(marks).toBe(station===1?2:1);
   }
 });
+
+it.each([[8, 3, 6], [9, 3, 7.25]] as const)(
+  'removes both layers of the vending-side rib across the wall impact in the %s m mess',
+  (length, height, width) => {
+    const room = buildRoom('RM-M01', {}, undefined, 'port', undefined, [length, height, width]);
+    const grid = voxelizeModel(room.model);
+    const cell = (x: number, y: number, z: number) => {
+      const [i, j, k] = [x, y, z].map((v, axis) => Math.floor((v - grid.origin[axis]) / grid.unit));
+      return grid.cells[cellIndex(grid.size, i, j, k)];
+    };
+    const x = length / 4 + 1 / 64;
+    const plate = (width === 6 ? 1 : 4) * grid.unit;
+    for (const offset of [plate + grid.unit / 2, plate + 2.5 * grid.unit]) {
+      const z = -width / 2 + offset;
+      expect(cell(x, 1.984375, z)).toBe(0);
+      expect(cell(x, 2.546875, z)).not.toBe(0);
+    }
+  },
+);

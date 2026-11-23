@@ -160,6 +160,10 @@ function finishSample(id: RoomModuleId): SampleRoom {
   return id.startsWith('CON') ? 'CON-03' : 'RM-S01';
 }
 
+const PRECISION_IMPACT_EDGE = .10;
+const nearOpenDoor = (doors:Opening[],along:number,y:number) =>
+  doors.some(d=>d.open&&Math.abs(along-d.mid)<d.width/2+.13&&y<d.top+.15);
+
 function precisionPatina(p:RoomParts,id:'CON-01'|'RM-M01',side:Side,face:number,half:number,doors:Opening[]) {
   const end=side==='stern'||side==='bow', sign=face>0?-1:1;
   const plate=id==='RM-M01'&&!end&&Math.abs(face)<=3?U:4*U;
@@ -169,7 +173,7 @@ function precisionPatina(p:RoomParts,id:'CON-01'|'RM-M01',side:Side,face:number,
     p.model.shapes.push({kind:'pattern',min:at(Math.max(-half,a-w),y-h,Math.min(0,front)),
       max:at(Math.min(half-U,a+w),y+h,Math.max(sign<0?-U:0,front)),materialAt(q){
         const n=q[end?2:0],v=q[1];
-        if(doors.some(d=>d.open&&Math.abs(n-d.mid)<d.width/2+.13&&v<d.top+.15))return;
+        if(nearOpenDoor(doors,n,v))return;
         const layer=Math.floor(((q[end?0:2]+U/2)-face)*sign/U);
         return paint((n-a)/w,(v-y)/h,layer,v);
       }});
@@ -188,7 +192,7 @@ function precisionPatina(p:RoomParts,id:'CON-01'|'RM-M01',side:Side,face:number,
     if(s!==side)continue;
     stamps(a,y,w,h,(u,v,layer,worldY)=>{
       const depth=impactDepth(shape,u,v);
-      if(depth<.10)return;
+      if(depth<PRECISION_IMPACT_EDGE)return;
       const bank=Math.max(0,plate/U-1-(depth>.72?3:depth>.4?2:1));
       if(layer>bank)return null;
       if(layer===bank)return depth>.70?'oxidized-steel':`wall-${worldY>=1.25?'top':'mid'}-gray-${depth>.38?4:2}`;
@@ -1257,7 +1261,11 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     }
     const face=(positive?1:-1)*(end?hx:hz);
     if(precision){
-      precisionWall(p,side,face,end?hz:hx,height,doors,id==='RM-M01',wear);
+      const impacts=IMPACTS[id].filter(([wallSide])=>wallSide===side);
+      precisionWall(p,side,face,end?hz:hx,height,doors,id==='RM-M01',wear,impacts.length?(along,y)=>
+        !nearOpenDoor(doors,along,y) && impacts.some(([,a,b,w,h,shape])=>
+          Math.abs(along-a)<=w && Math.abs(y-b)<=h &&
+          impactDepth(shape,(along-a)/w,(y-b)/h)>=PRECISION_IMPACT_EDGE):undefined);
       precisionPatina(p,id,side,face,end?hz:hx,doors);
       if(id==='CON-01'&&!end)p.translated([0,0,(positive?1:-1)*(hz-1.21875)],
         target=>corridorWall(target,side,doors.some(d=>d.open)));
