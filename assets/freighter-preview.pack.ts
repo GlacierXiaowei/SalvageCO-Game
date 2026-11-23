@@ -45,12 +45,12 @@ function inspectionLayout() {
   for (const x of [-4.5,4.5])
     pieces.push({key:'inspection-door',pos:[x,floor+.125,0],turns:0,parts:()=>door,outside:false,opened:false});
   const shots: View[] = [
-    {eye:[-9.03,1.51,.72],look:[-7.45,1.94,-1.14]},
+    {eye:[-10.03,1.51,.72],look:[-8.45,1.94,-1.14]},
     {eye:[-3.89,2.12,2.95],look:[.90,1.23,-.86]},
     {eye:[-2.37,1.15,1.38],look:[-.51,.70,.32]},
     {eye:[3.13,1.23,-1.02],look:[3.63,1.04,-2.69]},
     {eye:[1.72,1.70,.82],look:[-3.25,1.32,-2.00]},
-    {eye:[7.35,.81,-.22],look:[8.58,.17,1.09]},
+    {eye:[8.35,.81,-.22],look:[9.58,.17,1.09]},
   ];
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
@@ -233,7 +233,7 @@ export const preview:Plugin.Object<Config>={
         if(!active){
           arrangement??=inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
-          if (inspection) jump(-1,{eye:[-6.45,-23.74,.22],look:[-3.2,-23.74,.22]});
+          if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
         }
         const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;

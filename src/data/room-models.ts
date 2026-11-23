@@ -1216,7 +1216,7 @@ function engineRoom(p: RoomParts) {
 }
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
-  part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3) {
+  part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,nominalHeight,width]=shellSize??def.size, hx=length/2, hz=id==='CON-01'&&!shellSize?1.21875:width/2;
   const height=part!=='full'&&(id==='CON-03'||id==='CON-04')?nominalHeight-.25:nominalHeight;
@@ -1238,7 +1238,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       p.block([x,height,-hz],[side<0?-gap:hx,height+.125,hz],'wall-rib');
       p.block([-gap,height,z],[gap,height+.125,side<0?-gap:hz],'wall-rib');
     }
-  } else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube);
+  } else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube,wear);
   else p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
   }
   for(const side of ['bow','stern','port','starboard'] as const) {
@@ -1257,7 +1257,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     }
     const face=(positive?1:-1)*(end?hx:hz);
     if(precision){
-      precisionWall(p,side,face,end?hz:hx,height,doors,id==='RM-M01');
+      precisionWall(p,side,face,end?hz:hx,height,doors,id==='RM-M01',wear);
       precisionPatina(p,id,side,face,end?hz:hx,doors);
       if(id==='CON-01'&&!end)p.translated([0,0,(positive?1:-1)*(hz-1.21875)],
         target=>corridorWall(target,side,doors.some(d=>d.open)));
