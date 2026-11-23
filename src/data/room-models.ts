@@ -1421,32 +1421,43 @@ function engineRoom(p: RoomParts) {
     return z<-1.15 && y>1.00 && r>=.32 && r<=.40;
   },'safety-yellow'));
   p.solids.push({min:[-4.94,.39,-1.63],max:[-4.43,2.83,1.22]});
-  p.rbox([2.7,3.35,-.78],[4.78,3.74,.78],.12,olive,true);
-  p.ring(0,[4.45,4.18,.05],.61,.20,jacket);
-  p.drum(0,[4.55,4.18,.05],.47,.30,'worn-steel');
-  p.drum(0,[4.87,4.18,.05],.37,.12,steel);
-  p.ring(0,[4.97,4.18,.05],.29,.044,rim);
-  p.bar([4.42,4.69,.37],[4.40,4.88,1.16],.195,jacket);
-  p.cbox([-3.62,2.66,-1.49],[-3.03,2.95,-1.375],U,'retro-coral');
-  p.relief([-3.58,2.72,-1.52],[-3.08,2.89,-1.48],[0,1],
-    (u,v)=>v===0||v===3||u%4===0,'enamel-cream');
-  const exhaustDrum=(axis:0|1,at:V3,radius:number,half:number,paint:string)=>{
+  const solidDrum=(axis:0|1,at:V3,radius:number,half:number,paint:string)=>{
     p.drum(axis,at,radius,half,paint);
     const [x,y,z]=at, dx=axis===0?half:radius, dy=axis===1?half:radius;
     p.solids.push({min:vector([x-dx,y-dy,z-radius],snap),max:vector([x+dx,y+dy,z+radius],snap)});
   };
+  p.rbox([2.7,3.35,-.78],[4.78,3.74,.78],.12,olive,true);
+  const turboX=4.45,turboY=4.18,turboZ=.05,turboRadius=.61,turboTube=.20;
+  p.ring(0,[turboX,turboY,turboZ],turboRadius,turboTube,jacket);
+  const casingRadius=turboRadius+turboTube, slice=casingRadius/2;
+  const outerWidth=Math.sqrt(casingRadius**2-slice**2);
+  for(const [bottom,top,halfWidth] of [
+    [-casingRadius,-slice,outerWidth],[-slice,slice,casingRadius],[slice,casingRadius,outerWidth],
+  ]){
+    p.solids.push({
+      min:vector([turboX-turboTube,turboY+bottom,turboZ-halfWidth],snap),
+      max:vector([turboX+turboTube,turboY+top,turboZ+halfWidth],snap),
+    });
+  }
+  solidDrum(0,[4.55,4.18,.05],.47,.30,'worn-steel');
+  solidDrum(0,[4.87,4.18,.05],.37,.12,steel);
+  p.ring(0,[4.97,4.18,.05],.29,.044,rim);
+  p.bar([4.42,4.69,.37],[4.40,4.88,1.16],.195,jacket,true);
+  p.cbox([-3.62,2.66,-1.49],[-3.03,2.95,-1.375],U,'retro-coral');
+  p.relief([-3.58,2.72,-1.52],[-3.08,2.89,-1.48],[0,1],
+    (u,v)=>v===0||v===3||u%4===0,'enamel-cream');
   for(const s of [-1,1]){
     const z=s*1.16;
-    p.cbox([-3.96,4.56,s<0?-.61:.28],[2.76,4.78,s<0?-.28:.61],.08,olive);
+    p.cbox([-3.96,4.56,s<0?-.61:.28],[2.76,4.78,s<0?-.28:.61],.08,olive,true);
     for(const x of [-3.44,-1.63,.18,2]){
       const near=s<0?-.64:.26,far=s<0?-.26:.64;
-      p.cbox([x,4.54,near],[x+.095,4.8,far],.045,'worn-steel');
-      p.bar([x,4.62,s*.45],[x-.14,4.47,s*.81],.085,olive);
+      p.cbox([x,4.54,near],[x+.095,4.8,far],.045,'worn-steel',true);
+      p.bar([x,4.62,s*.45],[x-.14,4.47,s*.81],.085,olive,true);
     }
-    exhaustDrum(0,[0,4.93,z],.224,4.42,jacket);
+    solidDrum(0,[0,4.93,z],.224,4.42,jacket);
     for(const x of [-4,-2.22,-.45,1.36,3.18]){
-      exhaustDrum(0,[x,4.93,z],.295,.055,rim);
-      for(const d of [.14,.23,.32])exhaustDrum(0,[x+d,4.93,z],.25,.022,'worn-steel');
+      solidDrum(0,[x,4.93,z],.295,.055,rim);
+      for(const d of [.14,.23,.32])solidDrum(0,[x+d,4.93,z],.25,.022,'worn-steel');
     }
     const stackX=s*.78,stackZ=s*.86,base=5.23,height=2.77;
     const endRadius=.34,shaftRadius=.258,lowerCollar=.18,upperCollar=2.62;
@@ -1459,7 +1470,7 @@ function engineRoom(p: RoomParts) {
     }
     p.carve([stackX-.2,7.56,stackZ-.2],[stackX+.2,8,stackZ+.2],
       q=>Math.hypot(q[0]-stackX,q[2]-stackZ)<.195);
-    for(const y of [5.50,6.36,7.36])exhaustDrum(1,[stackX,y,stackZ],.32,.055,rim);
+    for(const y of [5.50,6.36,7.36])solidDrum(1,[stackX,y,stackZ],.32,.055,rim);
     p.drum(0,[-.53,2.42,s*1.55],.086,3.64,copper);
     const vx=s<0?-.80:1.58;
     p.bar([vx,2.42,s*1.55],[vx,2.42,s*1.85],.074,'fire-pipe');
