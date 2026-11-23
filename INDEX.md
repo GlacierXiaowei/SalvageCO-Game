@@ -6,7 +6,7 @@
 
 | 系统 / 关键词 | 源码入口 | 验证入口 |
 |---|---|---|
-| S1 帧率、可见距离、分块 | [场景装配](assets/scene.pack.ts)、[相机与雾](assets/camera/camera.pack.ts)、[沉船分块构建](assets/shared/wreck-build.ts) | [场景统计](scripts/scene-stats.ts)、[分块统计](scripts/ship-stats.ts)；实时帧时间按 S1 任务单实测 |
+| S1 性能、可见距离、分块 | [场景装配](assets/scene.pack.ts)、[相机与雾](assets/camera/camera.pack.ts)、[沉船分块构建](assets/shared/wreck-build.ts) | [场景统计](scripts/scene-stats.ts)、[分块统计](scripts/ship-stats.ts)；流畅度由负责人本机试玩验收 |
 | S2 / S14 体素、材质、光照、海底氛围 | [颜色表](src/data/palette.ts)、[体素样张](src/data/voxel-samples.ts)、[环境材质](assets/environment.pack.ts)、[水深参数](src/logic/atmosphere.ts) | [样张脚本](scripts/gallery.mjs)、[体素测试](src/logic/__tests__/voxel.test.ts)、[氛围测试](src/logic/__tests__/atmosphere.test.ts) |
 | S3 游泳、转视角、键位、Pointer Lock | [输入映射](assets/player/player-input.ts)、[玩家插件](assets/player/player.ts)、[移动规则](src/logic/movement.ts)、[原始鼠标锁定](assets/ui/raw-mouse-lock.ts) | [移动测试](src/logic/__tests__/movement.test.ts)、[视角输入测试](assets/player/__tests__/look-input.test.ts)、[时序测试](assets/player/__tests__/temporal-alignment.test.ts) |
 | S4 固定主沉船、碰撞、探索地图 | [船体碰撞](src/data/ship.ts)、[船体模型](src/data/ship-model.ts)、[探索地图](src/logic/minimap.ts) | [沉船测试](src/logic/__tests__/ship.test.ts)、[地图测试](src/logic/__tests__/minimap.test.ts) |
@@ -32,7 +32,7 @@ FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax pr
 pnpm exec forgeax project preview --port 4178
 ```
 
-`node --import tsx scripts/scene-stats.ts --room-lab=2.5` 测量东西门均开启的整间网格三角数、食堂双桌两侧碰撞净宽及相关 Pack 构建耗时。
+验收食堂为 9 × 7.25 米，东西走廊各长 6 米。`node --import tsx scripts/scene-stats.ts --room-lab=2.5` 统计实际挂载的三间网格、食堂双桌两侧碰撞净宽及相关 Pack 构建耗时。
 
 `?room-lab&seed=42` 从潜艇斜上方查看三层货轮。主通路与舱位由模板固定，种子选择兼容房型和破口变体。`PageDown` / `PageUp` 遍历整船与 16 款舱室，`1` 回到外观，`2` 直达主机舱。`&room=RM-L03` 可直接定位指定房型。靠近房间水密门按 `F` 开门，普通走廊直接通行。未抽中的房型在船外独立样舱展示。
 

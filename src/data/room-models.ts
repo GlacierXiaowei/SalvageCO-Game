@@ -47,6 +47,22 @@ export class RoomParts extends RoomCarving {
   drum(axis: 0|1|2, center: V3, radius: number, half: number, paint: string) {
     this.model.shapes.push(cyl(axis, cellCenter(center), radius, half, paint));
   }
+  translated(offset: V3, draw: (parts:RoomParts)=>void) {
+    const source=new RoomParts(this.model.id);
+    draw(source);
+    const move=([x,y,z]:V3):V3=>[x+offset[0],y+offset[1],z+offset[2]];
+    const local=([x,y,z]:V3):V3=>[x-offset[0],y-offset[1],z-offset[2]];
+    for(const s of source.model.shapes){
+      switch(s.kind){
+        case 'ellipsoid': case 'cylinder': this.model.shapes.push({...s,center:move(s.center)}); break;
+        case 'box': this.model.shapes.push({...s,min:move(s.min),max:move(s.max)}); break;
+        case 'custom': this.model.shapes.push({...s,min:move(s.min),max:move(s.max),inside:q=>s.inside(local(q))}); break;
+        case 'pattern': this.model.shapes.push({...s,min:move(s.min),max:move(s.max),materialAt:q=>s.materialAt(local(q))}); break;
+      }
+    }
+    for(const s of source.solids)this.solids.push({min:move(s.min),max:move(s.max)});
+    for(const decal of source.decals)this.decals.push({...decal,pos:move(decal.pos)});
+  }
 }
 
 function ceilingTube(p: RoomParts, x: number, ceiling: number, z: number) {
@@ -142,6 +158,42 @@ function finishSample(id: RoomModuleId): SampleRoom {
   if (id.startsWith('RM-L')) return 'RM-L02';
   if (id.startsWith('RM-M')) return 'RM-M01';
   return id.startsWith('CON') ? 'CON-03' : 'RM-S01';
+}
+
+function precisionPatina(p:RoomParts,id:'CON-01'|'RM-M01',side:Side,face:number,half:number,doors:Opening[]) {
+  const end=side==='stern'||side==='bow', sign=face>0?-1:1;
+  const plate=id==='RM-M01'&&!end&&Math.abs(face)<=3?U:4*U;
+  const at=(a:number,y:number,depth:number):V3=>end?[face+depth,y,a]:[a,y,face+depth];
+  const stamps=(a:number,y:number,w:number,h:number,paint:(u:number,v:number,layer:number,worldY:number)=>string|null|undefined)=>{
+    const front=sign>0?plate-U:-plate;
+    p.model.shapes.push({kind:'pattern',min:at(Math.max(-half,a-w),y-h,Math.min(0,front)),
+      max:at(Math.min(half-U,a+w),y+h,Math.max(sign<0?-U:0,front)),materialAt(q){
+        const n=q[end?2:0],v=q[1];
+        if(doors.some(d=>d.open&&Math.abs(n-d.mid)<d.width/2+.13&&v<d.top+.15))return;
+        const layer=Math.floor(((q[end?0:2]+U/2)-face)*sign/U);
+        return paint((n-a)/w,(v-y)/h,layer,v);
+      }});
+  };
+  for(const [s,a,y,w,h,tone] of STAINS[id]){
+    if(s!==side)continue;
+    stamps(a,y,w,h,(u,v,layer,worldY)=>{
+      if(layer!==plate/U-1)return;
+      const plume=Math.max(0,1-Math.hypot((u+.11*Math.sin(5*v+a))/.77,(v-.12*u)/.78));
+      const run=Math.max(0,1-Math.hypot((u-.27+.1*v)/.24,(v+.25)/.69));
+      const strength=Math.min(4,Math.floor((plume*.8+run*.46)*(1-u*u)*(1-v*v)*5+.62));
+      if(strength>0)return `wall-${worldY>=1.25?'top':'mid'}-${tone}-${strength}`;
+    });
+  }
+  for(const [s,a,y,w,h,shape] of IMPACTS[id]){
+    if(s!==side)continue;
+    stamps(a,y,w,h,(u,v,layer,worldY)=>{
+      const depth=impactDepth(shape,u,v);
+      if(depth<.10)return;
+      const bank=Math.max(0,plate/U-1-(depth>.72?3:depth>.4?2:1));
+      if(layer>bank)return null;
+      if(layer===bank)return depth>.70?'oxidized-steel':`wall-${worldY>=1.25?'top':'mid'}-gray-${depth>.38?4:2}`;
+    });
+  }
 }
 
 function wall(p: RoomParts, side: Side, face: number, half: number, height: number, doors: Opening[], id: RoomModuleId) {
@@ -441,11 +493,27 @@ function messMug(p: RoomParts, x: number, base: number, z: number) {
   p.model.shapes.push(torus(2,cellCenter([x+3*U,base+3*U,z]),2*U,.023,'enamel-cream'));
 }
 
+// Furniture can slide along its rail, wall or tabletop. Face contact is a valid resting pose.
+export function reserveMessObject(occupied:RoomSolid[], box:RoomSolid, anchor:V3, span:readonly [number,number]):V3 {
+  const roomWidth=span[1]-span[0];
+  for(let n=0;n<=Math.ceil(roomWidth/U);n++) for(const sign of n===0?[1]:[-1,1]){
+    const offset:V3=[anchor[0]+sign*n*U,anchor[1],anchor[2]];
+    const shift=(v:V3):V3=>[v[0]+offset[0],v[1]+offset[1],v[2]+offset[2]];
+    const min=shift(box.min),max=shift(box.max);
+    if(min[0]<span[0] || max[0]>span[1])continue;
+    if(occupied.some(other=>min.every((v,i)=>v<other.max[i] && max[i]>other.min[i])))continue;
+    occupied.push({min,max});
+    return offset;
+  }
+  throw Error(`Mess furnishing at ${box.min} has no free space on support ${span}`);
+}
+
 function diningTable(p: RoomParts, side: number) {
   const z=side*.375, edge=11*U, left=-1.78125, right=1.8125, top=27*U;
   for (const x of [-1.09,1.09]) {
     p.cbox([x-.22,0,z-.24],[x+.22,3*U,z+.24],U,'oxidized-steel');
-    p.block([x-.10,2*U,z-.09],[x+.1,.73,z+.09],steel,false);
+    p.block([x-.10,2*U,z-.09],[x+.1,.73,z+.09],steel);
+    p.solids.push({min:[x-.22,0,z-.24],max:[x+.22,3*U,z+.24]});
     for (const dx of [-.15,.15]) {
       p.drum(1,[x+dx,3*U,z-.15],U,U,'worn-steel');
       p.spike([x+dx,.10,z],[x+dx*.25,.36,z],.075,.044,steel);
@@ -484,24 +552,28 @@ function diningTable(p: RoomParts, side: number) {
       p.drum(2,[x,.1875,seatZ-.0625],.15625,U,'worn-steel');
       p.bar([x,.1875,seatZ-.07],[x,.15,seatZ-.23],.041,'oxidized-steel');
       p.bar([x,.15,seatZ-.23],[x+.19,U,seatZ-.33],.045,steel);
+      p.solids.push({min:[x-.1875,0,seatZ-.095],max:[x+.1875,.375,seatZ+.047]});
     } else {
       p.bar([x-.14,.34,swivel],[x,.34,seatZ],.045,steel);
       p.drum(1,[x,.39,seatZ],.06,.06,'worn-steel');
       p.drum(1,[x,.43,seatZ],.09375,U,'worn-steel');
       p.drum(1,[x,.486,seatZ],.1875,.053,fabric);
+      p.solids.push({min:[x-.1875,.32,seatZ-.1875],max:[x+.1875,.54,seatZ+.1875]});
     }
   }
-  // One smooth circulation boundary encloses the swivel arms and the broken stool.
-  p.solids.push({min:[left,0,side<0?-.875:U],max:[right,top,side<0?-U:.875]});
+  p.solids.push({min:[left,.72,z-edge],max:[right,top,z+edge]});
+}
+
+function messTray(p: RoomParts, side: number) {
+  const z=side*.375, top=27*U;
   const trayX=side*.99;
   p.block([trayX-.25,top,z-.16],[trayX+.25,top+2*U,z+.16],rim,false);
   for(const [x0,x1,z0,z1] of [[-.21,0,-.12,.12],[.04,.21,-.12,-.015],[.04,.21,.025,.12]]) {
     p.carve([trayX+x0,top+U,z+z0],[trayX+x1,top+2*U,z+z1]);
   }
-  messMug(p,-side*1.38,top,z);
 }
 
-function tableService(p: RoomParts) {
+function soupUrn(p: RoomParts) {
   // The insulated urn rests on its bottom rim and rolled lip, with its mouth facing west.
   const x=-.39,y=1.045,z=.33;
   p.drum(0,[x,y,z],.18,.235,'enamel-cream');
@@ -509,8 +581,14 @@ function tableService(p: RoomParts) {
   p.drum(0,[x-.27,y,z],.15,U,'wood-walnut');
   for(const dz of [-.15,.15])
     p.bar([x+.04,y+.075,z+dz],[x-.07,y+.19,z+dz],.036,steel);
+}
+
+function soupLadle(p:RoomParts) {
   p.drum(1,[.18,.875,.33],.08,U,'worn-steel');
   p.bar([.21,.89,.34],[.52,.91,.45],.026,rim);
+}
+
+function condimentBasket(p:RoomParts) {
   p.block([.10,.844,-.59],[.45,.91,-.34],'wood-walnut',false);
   for(const zEdge of [-.575,-.36]) p.bar([.12,.98,zEdge],[.43,.98,zEdge],.022,'marine-brass');
   for(const xEdge of [.12,.43]) p.bar([xEdge,.87,-.46],[xEdge,1.03,-.46],.027,'marine-brass');
@@ -622,9 +700,16 @@ function servingCounter(p: RoomParts) {
   p.relief([left+.09,1.14,-2.66],[right-.09,1.69,-2.63],[0,1],
     (x,y)=>x<-.54-y*.55 || (x>.60 && y<-.07),'marine-glass');
   p.solids.push({min:[left,0,-2.84],max:[right,1.06,face+.35]});
+  p.solids.push({min:[left,1.06,-2.846],max:[right,2.41,-2.55]});
+}
+
+function menuBoard(p:RoomParts) {
   p.block([-1.54,1.47,-2.94],[-.49,2.18,-2.84],'wood-walnut',false);
   p.block([-1.48,1.53,-2.84],[-.55,2.12,-2.81],dark,false);
   p.decals.push({decal:'mess-menu',pos:[-1.016,1.824,snap(-2.81)+DECAL_LIFT],yaw:Math.PI});
+}
+
+function messClock(p:RoomParts) {
   const clockX=.15, clockY=1.91;
   p.drum(2,[clockX,clockY,-2.84],.255,.065,'marine-brass');
   p.drum(2,[clockX,clockY,-2.76],.208,U,'enamel-cream');
@@ -634,7 +719,7 @@ function servingCounter(p: RoomParts) {
   p.bar([clockX,clockY,-2.715],[clockX+.055,clockY+.14,-2.715],.022,dark);
 }
 
-function messSouth(p: RoomParts) {
+function coffeeStation(p: RoomParts) {
   const x=2.81,z=2.57;
   p.block([2.28,.85,2.30],[3.42,.94,2.82],rim,false);
   for (const dx of [-.38,.4]) p.bar([x+dx,.61,2.82],[x+dx,.88,2.34],.048,steel);
@@ -649,9 +734,15 @@ function messSouth(p: RoomParts) {
   }
   messMug(p,2.66,.94,2.34);
   p.solids.push({min:[2.28,.82,2.28],max:[3.42,1.93,2.84]});
+}
+
+function crewBoard(p:RoomParts) {
   p.block([-.55,1.48,2.83],[.94,2.18,2.94],'wood-walnut',false);
   p.block([-.49,1.54,2.80],[.88,2.12,2.84],'table-oak',false);
   p.decals.push({decal:'mess-roster',pos:[.195,1.83,snap(2.80)-DECAL_LIFT],yaw:0});
+}
+
+function trayReturn(p:RoomParts) {
   for(const xEdge of [-3.42,-2.19]) for(const zEdge of [2.32,2.76])
     p.block([xEdge,0,zEdge],[xEdge+.06,1.37,zEdge+.06],steel,false);
   for(const [i,y] of [.16,.59,1.04].entries()) {
@@ -663,13 +754,36 @@ function messSouth(p: RoomParts) {
   p.solids.push({min:[-3.42,0,2.32],max:[-2.13,1.37,2.82]});
 }
 
-function mess(p: RoomParts) {
-  diningTable(p,-1);
-  diningTable(p,1);
-  tableService(p);
-  messVending(p);
-  servingCounter(p);
-  messSouth(p);
+function mess(p:RoomParts,hx:number,hz:number) {
+  const dx=hx-4,dz=hz-3;
+  const furniture:RoomSolid[]=[], tabletop:RoomSolid[]=[];
+  const along:readonly [number,number]=[-hx+.125,hx-.125], tableSpan:readonly [number,number]=[-1.78125,1.8125];
+  const place=(occupied:RoomSolid[],span:readonly [number,number],min:V3,max:V3,anchor:V3,draw:(part:RoomParts)=>void,addCollider=false)=>{
+    const offset=reserveMessObject(occupied,{min,max},anchor,span);
+    p.translated(offset,part=>{
+      draw(part);
+      if(addCollider)part.solids.push({min,max});
+    });
+  };
+  const origin:V3=[0,0,0],top=27*U;
+  for(const side of [-1,1]){
+    place(furniture,along,[-1.78125,0,side<0?-.875:U],[1.8125,top,side<0?-U:.875],origin,part=>diningTable(part,side));
+    const z=side*.375,x=side*.99,mugX=-side*1.38;
+    place(tabletop,tableSpan,[x-.25,top,z-.16],[x+.25,top+2*U,z+.16],origin,part=>messTray(part,side),true);
+    place(tabletop,tableSpan,[mugX-.094,top,z-.094],[mugX+.18,top+6*U,z+.094],origin,part=>messMug(part,mugX,top,z),true);
+  }
+  place(tabletop,tableSpan,[-.70,top,.12],[-.15,1.26,.54],origin,soupUrn,true);
+  place(tabletop,tableSpan,[.10,top,.25],[.55,.94,.49],origin,soupLadle,true);
+  place(tabletop,tableSpan,[.09,top,-.60],[.46,1.14,-.33],origin,condimentBasket,true);
+  place(furniture,along,[2.47,0,-2.84],[3.80,2,-1.94],[dx,0,-dz],messVending);
+  place(furniture,along,[-3.79,0,-2.846],[-1.90,2.41,-1.98],[-dx,0,-dz],servingCounter);
+  place(furniture,along,[2.28,.61,2.28],[3.42,1.93,2.84],[dx,0,dz],coffeeStation);
+  place(furniture,along,[-3.42,0,2.32],[-2.13,1.37,2.82],[-dx,0,dz],trayReturn);
+  // The backboards mount on the finished rib face. The compact hull carries them above head height.
+  const lift=hz===3?.5625:0;
+  place(furniture,along,[-1.54,1.47,-2.94],[-.49,2.18,-2.81],[0,lift,-dz+2*U],menuBoard,true);
+  place(furniture,along,[-.11,1.65,-2.90625],[.41,2.17,-2.68],[0,lift,-dz+U],messClock,true);
+  place(furniture,along,[-.55,1.48,2.80],[.94,2.18,2.94],[0,lift,dz-2*U],crewBoard,true);
 }
 
 function cargo(p: RoomParts, shaftX?:number) {
@@ -1102,13 +1216,13 @@ function engineRoom(p: RoomParts) {
 }
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
-  part: 'full'|'interior'|Side = 'full', shaftX?:number) {
+  part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
-  const [length,nominalHeight,width]=def.size, hx=length/2, hz=id==='CON-01'?1.21875:width/2;
+  const [length,nominalHeight,width]=shellSize??def.size, hx=length/2, hz=id==='CON-01'&&!shellSize?1.21875:width/2;
   const height=part!=='full'&&(id==='CON-03'||id==='CON-04')?nominalHeight-.25:nominalHeight;
   const precision=id==='CON-01'||id==='RM-M01';
   if(part==='full'||part==='interior'){
-  if(precision) precisionDeck(p,hx,hz);
+  if(precision) precisionDeck(p,hx,hz,id==='CON-01');
   else deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
@@ -1124,7 +1238,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       p.block([x,height,-hz],[side<0?-gap:hx,height+.125,hz],'wall-rib');
       p.block([-gap,height,z],[gap,height+.125,side<0?-gap:hz],'wall-rib');
     }
-  } else if(precision) precisionCeiling(p,hx,hz,height);
+  } else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube);
   else p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
   }
   for(const side of ['bow','stern','port','starboard'] as const) {
@@ -1144,7 +1258,9 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     const face=(positive?1:-1)*(end?hx:hz);
     if(precision){
       precisionWall(p,side,face,end?hz:hx,height,doors,id==='RM-M01');
-      if(id==='CON-01'&&!end)corridorWall(p,side,doors.some(d=>d.open));
+      precisionPatina(p,id,side,face,end?hz:hx,doors);
+      if(id==='CON-01'&&!end)p.translated([0,0,(positive?1:-1)*(hz-1.21875)],
+        target=>corridorWall(target,side,doors.some(d=>d.open)));
       if(id==='RM-M01'&&!end){
         const x=positive?2.75:-2.11,z=face+(positive?-1:1)*.23;
         silt(p,x,z,.52,.19);
@@ -1161,10 +1277,11 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     }
   }
   if(part!=='interior' && part!=='full') return p;
-  if (id==='CON-01') ceilingTube(p,.81,height,.02);
+  if (id==='CON-01')return p;
+  else if(id==='RM-M01')mess(p,hx,hz);
   else if(id==='RM-L02')cargo(p,shaftX);
   else if(id==='CON-04'&&part==='interior') return p;
-  else ({'CON-03':stairs,'RM-S01':quarters,'RM-M01':mess,
+  else ({'CON-03':stairs,'RM-S01':quarters,
     'CON-02':junction,'CON-04':ladderWell,'RM-S02':rigging,'RM-S03':sickbay,
     'RM-S04':electrical,'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
     'RM-M04':chartRoom,'RM-L01':freight,'RM-L03':engineRoom})[id](p);

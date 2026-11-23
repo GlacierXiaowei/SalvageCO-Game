@@ -23,14 +23,13 @@ const add = (a: Cost, b: Cost, times = 1): Cost => ({ tris: a.tris + b.tris * ti
 const zero: Cost = { tris: 0, draws: 0 };
 
 if (process.argv.includes('--room-lab=2.5')) {
-  const { buildRoom } = await import('../src/data/room-models.ts');
-  const { freighterPack, default: roomLab } = await import('../assets/room-lab.pack.ts');
+  const { INSPECTION_SECTIONS, inspectionRoom, freighterPack, default: roomLab } = await import('../assets/room-lab.pack.ts');
   const { default: preview } = await import('../assets/freighter-preview.pack.ts');
-  for (const id of ['CON-01', 'RM-M01'] as const) {
-    const room = buildRoom(id, { 'stern:0': 'open', 'bow:0': 'open' });
+  for (const section of INSPECTION_SECTIONS) {
+    const room = inspectionRoom(section);
     const mesh = meshVoxels(voxelizeModel(room.model));
-    console.log(`${id}\t${measure(mesh).tris} tris\t${mesh.groups.glow.length / 3} glow tris\t${room.model.lights?.length ?? 0} lights`);
-    if (id !== 'RM-M01') continue;
+    console.log(`${section.key}\t${measure(mesh).tris} tris\t${mesh.groups.glow.length / 3} glow tris\t${room.model.lights?.length ?? 0} lights`);
+    if (section.id !== 'RM-M01') continue;
     // Sweep the length of the table at voxel resolution. Project collision boxes
     // across swimming height so a protruding cabinet counts even above the deck.
     for (const side of [-1, 1]) {

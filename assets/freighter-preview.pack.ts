@@ -20,7 +20,7 @@ import { VOXEL_MATERIALS } from './voxels.pack.ts';
 import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
 import { resolveGameEntity } from './shared/scene-refs.ts';
 import type {} from '../src/view/types.ts';
-import { inspectionDoor } from './room-lab.pack.ts';
+import { INSPECTION_SECTIONS, inspectionDoor, inspectionRoom } from './room-lab.pack.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
 const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
@@ -38,32 +38,19 @@ const modelIds=Object.keys(ROOM_MODULES) as RoomModuleId[];
 
 function inspectionLayout() {
   const floor = -25;
-  const pieces: Piece[] = [];
-  const rooms = [
-    {module:'CON-01', x:-6, open:['stern']},
-    {module:'RM-M01', x:0, open:['bow','stern']},
-    {module:'CON-01', x:6, open:['bow']},
-  ] as const;
-  for (const {module,x,open} of rooms) {
-    const def = ROOM_MODULES[module];
-    const pos: V3 = [x,floor,0];
-    const room: PlacedRoom = {module, deck:'L0', pos, turns:0, size:def.size,
-      doors:def.sockets.map(s => ({
-        type:s.type, normal:s.normal, pos:add(pos,s.pos), state:open.some(side => side === s.side) ? 'open' : 'sealed',
-      }))};
-    for (const spec of placedSpecs(room))
-      pieces.push({key:partKey(spec),pos,turns:0,parts:()=>makePart(spec),outside:false});
-  }
+  const pieces: Piece[] = INSPECTION_SECTIONS.map(section=>({
+    key:section.key,pos:[section.x,floor,0],turns:0,parts:()=>inspectionRoom(section),outside:false,
+  }));
   const door = inspectionDoor();
-  for (const x of [-4,4])
+  for (const x of [-4.5,4.5])
     pieces.push({key:'inspection-door',pos:[x,floor+.125,0],turns:0,parts:()=>door,outside:false,opened:false});
   const shots: View[] = [
-    {eye:[-7.37,1.42,.51],look:[-5.95,1.93,-.76]},
-    {eye:[-3.33,1.97,2.13],look:[.85,1.16,-.64]},
-    {eye:[-2.48,1.14,1.25],look:[-.58,.70,.35]},
-    {eye:[2.60,1.24,-.49],look:[3.15,1.05,-2.18]},
-    {eye:[2.72,1.67,.20],look:[-2.73,1.25,-.67]},
-    {eye:[5.97,.75,-.50],look:[7.07,.16,.74]},
+    {eye:[-9.03,1.51,.72],look:[-7.45,1.94,-1.14]},
+    {eye:[-3.89,2.12,2.95],look:[.90,1.23,-.86]},
+    {eye:[-2.37,1.15,1.38],look:[-.51,.70,.32]},
+    {eye:[3.13,1.23,-1.02],look:[3.63,1.04,-2.69]},
+    {eye:[1.72,1.70,.82],look:[-3.25,1.32,-2.00]},
+    {eye:[7.35,.81,-.22],look:[8.58,.17,1.09]},
   ];
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
@@ -246,7 +233,7 @@ export const preview:Plugin.Object<Config>={
         if(!active){
           arrangement??=inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
-          if (inspection) jump(-1,{eye:[-5.85,-23.74,.22],look:[-3.2,-23.74,.22]});
+          if (inspection) jump(-1,{eye:[-6.45,-23.74,.22],look:[-3.2,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
         }
         const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
@@ -296,6 +283,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   }
   for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
   meshes['inspection-door']={$asset:ref('roomLab','mesh/inspection-door')};
+  for(const {key} of INSPECTION_SECTIONS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};
   meshes.plate={$asset:ref('geometry','mesh/box')};
   return ok({'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},

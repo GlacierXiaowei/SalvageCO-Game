@@ -7,7 +7,22 @@ import { PACKAGE_IDS } from './shared/asset-refs.ts';
 import { SEAM_OVERLAP, voxelMeshAsset } from './voxels.pack.ts';
 import { hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
 import { ROOM_GROUPS, roomSpecs, makePart, partKey } from '../src/data/freighter-parts.ts';
-import type { VoxelModel } from '../src/data/voxel-shapes.ts';
+import type { V3, VoxelModel } from '../src/data/voxel-shapes.ts';
+import { ROOM_MODULES, type Side } from '../src/data/room-modules.ts';
+
+export const INSPECTION_SECTIONS = [
+  {key:'inspection-west',id:'CON-01',x:-7.5,size:[6,2.8125,3.25],open:['stern']},
+  {key:'inspection-mess',id:'RM-M01',x:0,size:[9,3,7.25],open:['bow','stern']},
+  {key:'inspection-east',id:'CON-01',x:7.5,size:[6,2.8125,3.25],open:['bow']},
+] as const satisfies readonly {key:string;id:'CON-01'|'RM-M01';x:number;size:V3;open:readonly Side[]}[];
+
+export function inspectionRoom({id,size,open}:typeof INSPECTION_SECTIONS[number]) {
+  const sockets = ROOM_MODULES[id].sockets.map(s=>({...s,pos:[
+    s.normal[0]*size[0]/2,s.pos[1],s.normal[2]*size[2]/2,
+  ] as V3}));
+  const doors = Object.fromEntries(open.map(side=>[`${side}:0`,'open' as const]));
+  return buildRoom(id,doors,sockets,'full',undefined,size);
+}
 
 // The inspection rig uses its own A leaf so entering it never constructs the freighter hull.
 export function inspectionDoor() {
@@ -52,6 +67,12 @@ export default definePack({
       const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
       if (!mesh.ok) return mesh;
       out[`mesh/${model.id.toLowerCase()}`]=mesh.value;
+    }
+    for(const section of INSPECTION_SECTIONS) {
+      const {model}=inspectionRoom(section);
+      const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
+      if(!mesh.ok)return mesh;
+      out[`mesh/${section.key}`]=mesh.value;
     }
     return ok(out);
   },
