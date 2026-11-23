@@ -25,9 +25,13 @@ const zero: Cost = { tris: 0, draws: 0 };
 if(process.argv.includes('--room-lab=2.5b')){
   const {default:preview,heavyInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
   const {freighterPack}=await import('../assets/room-lab.pack.ts');
-  const {pieces}=heavyInspectionLayout();
+  const seed=4, {pieces}=heavyInspectionLayout(seed);
+  console.log('seed',seed,pieces.filter(p=>p.key.startsWith('hold-')||p.key.startsWith('ceiling-lamp')).map(p=>p.key).join(' '));
   for(const id of ['rm-l01','rm-l03']){
-    const parts=pieces.filter(p=>p.key.startsWith(id+'/')).map(p=>p.parts());
+    const roomX=id==='rm-l01'?-8:8;
+    const mounted=pieces.filter(p=>p.key.startsWith(id+'/') ||
+      ((p.key.startsWith('hold-')||p.key.startsWith('ceiling-lamp'))&&Math.sign(p.pos[0])===Math.sign(roomX)));
+    const parts=mounted.map(p=>p.parts());
     let triangles=0,glow=0,lights=0;
     for(const room of parts){
       const mesh=meshVoxels(voxelizeModel(room.model));
@@ -35,7 +39,11 @@ if(process.argv.includes('--room-lab=2.5b')){
       glow+=mesh.groups.glow.length/3;
       lights+=room.model.lights?.length??0;
     }
-    const boxes=parts.flatMap(p=>p.solids).filter(b=>b.max[1]>.125&&b.min[1]<2);
+    const boxes=parts.flatMap((part,i)=>part.solids.map(({min,max})=>{
+      const {pos,turns}=mounted[i],x=pos[0]-roomX,y=pos[1]+25,z=pos[2];
+      return {min:[x+(turns===2?-max[0]:min[0]),y+min[1],z+(turns===2?-max[2]:min[2])],
+        max:[x+(turns===2?-min[0]:max[0]),y+max[1],z+(turns===2?-min[2]:max[2])]};
+    })).filter(b=>b.max[1]>.125&&b.min[1]<2);
     // Sweep each arm of the cross, or all four legs of the engine loop, in local metres.
     function clearance(axis:0|2,from:number,to:number,center:number){
       const across=axis===0?2:0;

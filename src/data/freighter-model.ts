@@ -1,5 +1,5 @@
 import { ladderWell, RoomParts } from './room-models.ts';
-import { SHIP_SHELLS, type Deck } from './room-modules.ts';
+import { SHIP_SHELLS, SOCKET_SIZES, type Deck } from './room-modules.ts';
 import type { PlacedRoom } from '../logic/ship-assembler.ts';
 import { type V3 } from './voxel-shapes.ts';
 
@@ -197,7 +197,7 @@ export function hullPieces():HullPiece[] {
       collar.block([x,bottom,z],[a,top,b],'wall-rib');
     place(key,'topsides',collar,[0,0,0]);
   }
-  for(const [key,width,height] of [['a',1.6,2.2],['b',2.4,2.5]] as const){
+  for(const [key,width,height] of [['a',1.6,2.2],['b',...SOCKET_SIZES.B]] as const){
     const door=new RoomParts('door');
     door.block([-.0625,0,-width/2],[.0625,height,width/2],'door-leaf');
     for(const s of [-1,1]) {

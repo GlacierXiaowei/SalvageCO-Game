@@ -34,6 +34,8 @@ FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax pr
 pnpm exec forgeax project preview --port 4178
 ```
 
+双舱预览可用 `?room-lab=2.5b&seed=4` 查看四箱两开两闭，`seed=7` 查看空舱。两舱各有四盏断电灯，同一种子固定箱位、箱门和灯具状态。2.5b 统计使用满载种子 4，计入道具网格与旋转后的碰撞盒。
+
 验收食堂为 9 × 7.25 米，东西走廊各长 8 米。顶角管线通过同高的舱壁接头衔接，食堂设两个风口，每段走廊一个。`node --import tsx scripts/scene-stats.ts --room-lab=2.5` 统计实际挂载的三间网格、食堂双桌两侧碰撞净宽及相关 Pack 构建耗时。
 
 `?room-lab&seed=42` 从潜艇斜上方查看三层货轮。主通路与舱位由模板固定，种子选择兼容房型和破口变体。`PageDown` / `PageUp` 遍历整船与 16 款舱室，`1` 回到外观，`2` 直达主机舱。`&room=RM-L03` 可直接定位指定房型。靠近房间水密门按 `F` 开门，普通走廊直接通行。未抽中的房型在船外独立样舱展示。

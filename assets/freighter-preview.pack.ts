@@ -55,7 +55,11 @@ function inspectionLayout() {
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
 
-export function heavyInspectionLayout() {
+import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers, holdColors } from '../src/data/room-models.ts';
+
+export function heavyInspectionLayout(seed:number) {
+  const rng=holdRandom(seed^0x752bc);
+  const cargo=rollHoldContainers(seed);
   const floor=-25, pieces:Piece[]=[];
   for(const id of ['RM-L01','RM-L03'] as const){
     const hold=id==='RM-L01', join=hold?'stern':'bow';
@@ -63,6 +67,14 @@ export function heavyInspectionLayout() {
       if(spec.mask!==(spec.side===join?3:0))continue;
       pieces.push({key:partKey(spec),pos:[hold?-8:8,floor,0],turns:0,parts:()=>makePart(spec),outside:false});
     }
+  }
+  for(const slot of cargo){
+    const prop=buildFreightContainer(slot.color,slot.open);
+    pieces.push({key:prop.model.id,pos:[-8+slot.x,floor,slot.z],turns:slot.turns,parts:()=>prop,outside:false});
+  }
+  for(const room of [-8,8])for(const x of [-4,4])for(const z of [-2.75,2.75]){
+    const prop=buildCeilingLamp(rng()<.35);
+    pieces.push({key:prop.model.id,pos:[room+x,floor+(room<0?6:6.5),z],turns:0,parts:()=>prop,outside:false});
   }
   const door=hullPieces().find(h=>h.key==='door-b')!.parts;
   for(const z of [-4,4])pieces.push({key:'door-b',pos:[0,floor+.125,z],turns:0,parts:()=>door,outside:false,opened:false});
@@ -208,7 +220,7 @@ export const preview:Plugin.Object<Config>={
         if(p.plates&&deckMaterial===undefined)deckMaterial=(await assetsApi.load(assetsApi.parseGuid(config.deckMaterial),'material')).unwrap();
         const mesh=(await assetsApi.load(assetsApi.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
         if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
-        const half=p.key==='door-b'?1.2:.8;
+        const half=p.key==='door-b'?1:.8;
         const pivot=p.opened?add(p.pos,rotate([half,0,-half],p.turns)):p.pos;
         const entities:EntityHandle[]=[],parts=p.parts(),yaw=(p.yaw??-p.turns*Math.PI/2)+(p.opened?Math.PI/2:0);
         const quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
@@ -257,7 +269,7 @@ export const preview:Plugin.Object<Config>={
           return;
         }
         if(!active){
-          arrangement??=heavy?heavyInspectionLayout():inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
@@ -279,7 +291,7 @@ export const preview:Plugin.Object<Config>={
           const nearby=[...mounted.keys()].filter(p=>p.opened!==undefined&&gap(p)<3).sort((a,b)=>gap(a)-gap(b))[0];
           if(nearby){
             const dx=player.position[0]-originX-nearby.pos[0],dz=player.position[2]-nearby.pos[2];
-            const across=nearby.turns?dz:dx,along=nearby.turns?-dx:dz,half=nearby.key==='door-b'?1.2:.8;
+            const across=nearby.turns?dz:dx,along=nearby.turns?-dx:dz,half=nearby.key==='door-b'?1:.8;
             const occupied=nearby.opened?Math.abs(across)<.45&&Math.abs(along)<half+.4:
               Math.abs(along+half)<.45&&across>-.4&&across<2*half+.4;
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
@@ -307,6 +319,8 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   for(const id of modelIds)for(const spec of roomSpecs(id)){
     const key=partKey(spec);meshes[key]={$asset:ref(groupOf(id),`mesh/${key}`)};
   }
+  for(const key of [...holdColors.flatMap(c=>['open','closed'].map(state=>`hold-${c}-${state}`)),
+    'ceiling-lamp-intact','ceiling-lamp-broken'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
   for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
   meshes['inspection-door']={$asset:ref('roomLab','mesh/inspection-door')};
   for(const {key} of INSPECTION_SECTIONS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};

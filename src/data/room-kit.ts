@@ -146,8 +146,8 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
 type Pit=readonly [number,number,number,number];
 const corridorPits:Pit[]=[[.96,.49,.76,.46],[-1.09,-.53,.58,.49]];
 const messPits:Pit[]=[[-2.58,1.72,1,.81],[2.42,.93,.98,.88],[-1.05,-1.76,1,.82],[1.28,2.32,1,.81]];
-const holdPits:Pit[]=[[-5.1,-.5,2.6,1.15],[.15,2.25,1.45,2.4],[4.8,4.4,2.35,1.35],
-  [-4.2,4.6,2.4,1.35],[3.6,-3.9,2.4,1.4]];
+const freightPits:Pit[]=[[-4.8,-.25,1.4,.83],[.22,2.65,.85,1.45],[4.32,4.18,1.37,.87],[-3.64,-4.32,1.46,.93]];
+const enginePits:Pit[]=[[-5.94,.77,.92,1.43],[.24,-4.13,1.5,.97],[2.73,3.89,1.34,.85],[6.34,3.38,.82,.95]];
 export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,pits:readonly Pit[]=corridor?corridorPits:messPits) {
   p.block([-hx,-4*U,-hz],[hx,0,hz],'deck-seam',false);
   p.solids.push({min:[-hx,-4*U,-hz],max:[hx,0,hz]});
@@ -169,6 +169,10 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,p
     const z=zBase+(corridor?Math.sign(zBase)*(hz-1.21875):0);
     p.model.shapes.push({kind:'pattern',min:[x-w/2,-4*U,z-d/2],max:[x+w/2,-U,z+d/2],
       materialAt([a,y,b]){
+        const margin=4*U+.65;
+        if(a<-hx+margin || a+U>hx-margin || b<-hz+margin || b+U>hz-margin)return;
+        if(p.model.id==='RM-L03' && ((a+U>4.75 && a<5.85) ||
+          (a+U>-5 && a<3.15 && b+U>-2.35 && b<2.35)))return;
         const u=(a-x)/(w/2),v=(b-z)/(d/2);
         const bank=Math.hypot(u+.13*Math.sin(v*3+x),v-.19*u)+.10*Math.sin(4*u+3*v+x)+.06*Math.cos(7*v-3*u);
         if(bank>1)return;
@@ -180,26 +184,16 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,p
 }
 
 export function heavyDeck(p:RoomParts,hx:number,hz:number) {
-  p.translated([0,4*U,0],deck=>precisionDeck(deck,hx,hz,false,holdPits));
+  precisionDeck(p,hx,hz,false,p.model.id==='RM-L01'?freightPits:enginePits);
 }
 
-export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:boolean,
-  lamp:(p:RoomParts,x:number,h:number,z:number)=>void) {
+export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:boolean) {
   const bays=shaft?[[-hx,-hz,-2,hz],[2,-hz,hx,hz],[-2,-hz,2,-2],[-2,2,2,hz]]:[[-hx,-hz,hx,hz]];
   for(const [x,z,a,b] of bays)p.block([x,h,z],[a,8,b],'door-frame');
-  for(const x of [-6,-2.25,2.25,6])beam(p,x,h,hz,3);
+  const beams=[-6,-2.25,2.25,6];
+  for(const x of beams)beam(p,x,h,hz,3);
+  ceilingServices(p,hx,hz,h,beams);
   for(const s of [-1,1]){
-    const z=s*(hz-.81);
-    for(const [offset,paint] of [[0,'galvanized-pipe'],[.27,'copper-pipe']] as const)
-      p.drum(0,[0,h-.34,z+offset],.075,hx-.25,paint);
-    for(let x=-hx+1;x<hx;x+=2){
-      p.cbox([x-.06,h-.46,z-.14],[x+.06,h-.39,z+.42],U,'wall-rib');
-      p.bar([x,h-.40,z-.13],[x,h,z-.13],.04,'wall-rib');
-    }
-    lamp(p,s*4,h,s*2.75);
-    const vent=s*3.5;
-    p.cbox([vent-.52,h-.16,-.29],[vent+.52,h,.29],U,'wall-skirt');
-    for(let i=-6;i<=6;i++)p.block([vent+i*.07,h-.19,-.24],[vent+i*.07+U,h-.14,.24],'worn-steel',false);
     if(shaft)for(const axis of [0,2]){
       const pt=(n:number,y:number,d:number):V3=>axis===0?[s*d,y,n]:[n,y,s*d];
       for(const y of [h+.09,7.25,7.875]){
@@ -210,22 +204,15 @@ export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:bool
   }
 }
 
-export function heavyWall(p:RoomParts,side:Side,face:number,half:number,h:number,doors:Opening[]){
-  precisionWall(p,side,face,half,8,doors,false,1);
+export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Opening[],damagedAt:(along:number,y:number)=>boolean){
+  precisionWall(p,side,face,half,8,doors,false,1,damagedAt);
   const end=side==='bow'||side==='stern',dir=-Math.sign(face);
   const pt=(a:number,y:number,d:number):V3=>end?[face+dir*d,y,a]:[a,y,face+dir*d];
   const clear=(a:number,y:number)=>!doors.some(o=>Math.abs(a-o.mid)<o.width/2+.4&&y>=o.sill-.25&&y<=o.top+.2);
-  for(let a=-half+.5;a<half;a+=1){
-    for(let y=.6;y<h;y+=.86){
-      if(!clear(a,y)||!clear(a,y+.42)||!clear(a,y-.42))continue;
-      p.bar(pt(a,y-.42,.125),pt(a,y+.42,.125),U,'worn-steel');
-      if(clear(a-.49,y)&&clear(a+.49,y))p.bar(pt(a-.49,y,.13),pt(a+.49,y,.13),y>3?.065:U,'wall-rib');
-    }
-  }
   for(const a of [-half+.8,half-.8]){
     const foot=pt(a,0,.29);
-    p.barnacles(foot[0],.125,foot[2]);
-    for(const n of [-.15,.04,.22])p.spike(pt(a+n,.125,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive');
+    p.barnacles(foot[0],0,foot[2]);
+    for(const n of [-.15,.04,.22])p.spike(pt(a+n,0,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive');
     if(!clear(a,1.7))continue;
     const axis=end?0:2;
     p.drum(axis,pt(a,1.7,.2),.26,.08,'door-frame');

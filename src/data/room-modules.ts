@@ -1,7 +1,7 @@
 import type { Quality } from './config.ts';
 import type { Point } from './ship.ts';
 
-export const SOCKET_SIZES = { A: [1.6, 2.2], B: [2.4, 2.5] } as const;
+export const SOCKET_SIZES = { A: [1.6, 2.2], B: [2.0, 2.3] } as const;
 export type SocketType = keyof typeof SOCKET_SIZES;
 export type Deck = 'L0' | 'B1' | 'B2';
 export type Range = readonly [number, number];

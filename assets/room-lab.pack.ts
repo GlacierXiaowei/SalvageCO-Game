@@ -37,7 +37,18 @@ export function inspectionDoor() {
   return door;
 }
 
+import { buildCeilingLamp, buildFreightContainer, holdColors } from '../src/data/room-models.ts';
+
+export function* freightProps(){
+  for(const color of holdColors)for(const open of [false,true]){
+    const prop=buildFreightContainer(color,open);
+    yield prop.model;
+  }
+  for(const broken of [false,true])yield buildCeilingLamp(broken).model;
+}
+
 export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Generator<[string,VoxelModel]> {
+  if(group==='freight')for(const model of freightProps())yield [model.id,model];
   if(Object.hasOwn(ROOM_GROUPS,group)){
     for(const id of ROOM_GROUPS[group as keyof typeof ROOM_GROUPS]) for(const spec of roomSpecs(id))
       yield [partKey(spec),makePart(spec).model];

@@ -1164,13 +1164,15 @@ function guard(p:RoomParts,a:V3,b:V3) {
     p.bar(at(.73),at(1),.05,h>.5?rim:steel,true);
   }
 }
-function freightContainer(p:RoomParts,x:number,z:number,paint:string,index:number) {
-  const width=77*U, bottom=.15625, top=bottom+2.59375;
-  const west=x<0, opening=index===0, end=west?x+6:x, inward=west?-1:1;
+export const holdColors=['cargo-blue','retro-coral','machine-olive','safety-yellow'] as const;
+export function buildFreightContainer(paint:typeof holdColors[number],opening:boolean) {
+  const p=new RoomParts(`hold-${paint}-${opening?'open':'closed'}`);
+  const x=-2.4,z=-.975,width=1.95,bottom=.15625,top=2.45,end=2.4,inward=-1;
+  const index=holdColors.indexOf(paint);
   // Sills and the landing cones separate the box from the wet deck.
-  for(const dx of [.32,3,5.68])
+  for(const dx of [.32,2.4,4.48])
     p.cbox([x+dx-.12,0,z+.09],[x+dx+.12,bottom,z+width-.09],U,'wood-walnut',true);
-  for(const dx of [.11,5.89])for(const dz of [.11,width-.11]){
+  for(const dx of [.14,4.66])for(const dz of [.14,width-.14]){
     const cx=x+dx,cz=z+dz;
     p.lathe([cx,0,cz],bottom,.13,h=>h<.065?.13:.13-(h-.065)*.65,'marine-brass');
     p.barnacles(cx+.10,0,cz);
@@ -1181,27 +1183,27 @@ function freightContainer(p:RoomParts,x:number,z:number,paint:string,index:numbe
       p.carve([cx-.055,y+.06,cz-.12],[cx+.055,y+.12,cz+.12]);
     }
   }
-  p.block([x,bottom,z],[x+6,bottom+.12,z+width],dark,true);
+  p.block([x,bottom,z],[x+4.8,bottom+.12,z+width],dark,true);
   const roof=top-.12;
-  p.block([x,roof,z],[x+6,roof+.0625,z+width],paint,true);
-  for(let dx=.25;dx<5.9;dx+=.375)
+  p.block([x,roof,z],[x+4.8,roof+.0625,z+width],paint,true);
+  for(let dx=.25;dx<4.6;dx+=.375)
     p.cbox([x+dx,roof+.0625,z+.13],[x+dx+.16,top,z+width-.13],U,paint);
   for(const side of [0,1]){
     const edge=side===0?z:z+width,dir=side===0?1:-1;
     const depth=(a:number,b:number):[number,number]=>side===0?[edge+a,edge+b]:[edge-b,edge-a];
     const [a,b]=depth(.09375,.15625);
-    p.block([x+.13,bottom+.12,a],[x+5.87,roof,b],paint,true);
+    p.block([x+.13,bottom+.12,a],[x+4.67,roof,b],paint,true);
     const [a1,b1]=depth(.03125,.125);
-    for(let dx=.25;dx<5.8;dx+=.3125)
+    for(let dx=.25;dx<4.55;dx+=.3125)
       p.cbox([x+dx,bottom+.21,a1],[x+dx+.14,roof-.08,b1],U,paint);
     const [a2,b2]=depth(0,.1875);
     for(const y of [bottom,top-.1875]){
-      p.cbox([x+.10,y,a2],[x+5.90,y+.1875,b2],U,paint);
-      for(const dx of [.81,2.94,4.88])
+      p.cbox([x+.10,y,a2],[x+4.70,y+.1875,b2],U,paint);
+      for(const dx of [.81,2.14,3.88])
         p.chip([x+dx,y,a2],[x+dx+.25,y+.16,b2],0,2,side===1);
     }
     // Turnbuckles cross the end bays against the skin, inside the corner castings.
-    for(const dx of [.2,5.0])for(const [low,high] of [[dx,dx+.78],[dx+.78,dx]]){
+    for(const dx of [.2,3.8])for(const [low,high] of [[dx,dx+.78],[dx+.78,dx]]){
       const za=edge+dir*.03125, lo:V3=[x+low,bottom+.19,za],hi:V3=[x+high,top-.19,za];
       p.bar(lo,hi,.027,'worn-steel');
       const middle=(t:number):V3=>[lo[0]+(hi[0]-lo[0])*t,lo[1]+(hi[1]-lo[1])*t,za];
@@ -1212,21 +1214,21 @@ function freightContainer(p:RoomParts,x:number,z:number,paint:string,index:numbe
     p.cbox([x+1.31,1.72,a3],[x+2.20,2.17,b3],U,'wall-skirt');
     // Four raised identity plates are legible from either aisle face.
     const digits=['0110100100100111','0010011000100111','1110001010001111','1110001011100011'];
-    p.relief([x+1.38,1.81,edge-(side===0?U:0)],[x+2.13,2.12,edge+(side===1?U:0)],
+    p.relief([x+1.38,1.81,edge+(side===0?U:-2*U)],[x+2.13,2.12,edge+(side===0?2*U:-U)],
       [0,1],(u,v)=>{const col=Math.floor(u/2),row=3-Math.floor(v/2);
         return col<8&&row>=0&&row<4&&digits[col<4?0:index][row*4+col%4]==='1';},'enamel-cream');
   }
-  const back=west?x:x+6-.125;
+  const back=x;
   p.cbox([back,bottom+.12,z+.12],[back+.125,roof,z+width-.12],U,paint,true);
-  for(const dz of [.48,.94,1.42,1.88])
-    p.block([back-.03125,bottom+.18,z+dz],[back+.15625,roof-.1,z+dz+.12],paint,false);
+  for(const dz of [.38,.78,1.18,1.58])
+    p.block([back,bottom+.18,z+dz],[back+.15625,roof-.1,z+dz+.12],paint,false);
   const doorX=end+inward*.125;
   if(opening){
     p.block([end-.16,bottom,z],[end,top,z+width],paint,false);
     p.carve([end-.17,bottom+.125,z+.15625],[end+.03125,roof,z+width-.15625]);
     for(let n=0;n<8;n++){
-      const left=z+.15625+n*.265625;
-      p.block([x+.13,bottom+.12,left],[x+5.90,bottom+.15625,left+.25],n%3?'table-oak':'wood-walnut',false);
+      const left=z+.15625+n*.203125;
+      p.block([x+.13,bottom+.12,left],[x+4.70,bottom+.15625,left+.1875],n%3?'table-oak':'wood-walnut',false);
     }
     p.cbox([x+.48,.32,z+.24],[x+1.26,.92,z+.93],U,'wood-walnut',true);
     for(const dx of [.55,1.08])
@@ -1246,8 +1248,8 @@ function freightContainer(p:RoomParts,x:number,z:number,paint:string,index:numbe
         [Math.max(a[0],b[0])+U,b[1],Math.max(a[2],b[2])+U],paint,true);
     }
     p.bar(point(leaf,bottom+.19),point(leaf,roof-.08),.043,dark);
-    for(const t of [.23,.77]){
-      for(const y of [.41,1.01,1.94,2.37])
+    for(const t of [.20,.59]){
+      for(const y of [.41,1.01,1.84,2.18])
         p.bar(point(t-.09,y,.045),point(t+.09,y,.045),.052,'worn-steel');
       p.bar(point(t,bottom+.17,.085),point(t,top-.18,.085),.043,rim);
       for(const y of [.38,top-.21])
@@ -1259,6 +1261,43 @@ function freightContainer(p:RoomParts,x:number,z:number,paint:string,index:numbe
   p.drum(0,[rollX,top+.14,rollZ],.16,.61,index%2?'kelp-olive':'canvas');
   for(const dx of [-.37,.37])p.ring(0,[rollX+dx,top+.14,rollZ],.15,.03,dark);
   p.cbox([rollX-.54,top,rollZ],[rollX+.55,top+.06,rollZ+.33],U,'canvas');
+  for(const box of p.solids){
+    box.min=[Math.max(x,box.min[0]),box.min[1],Math.max(z,box.min[2])];
+    box.max=[Math.min(-x,box.max[0]),box.max[1],Math.min(-z,box.max[2])];
+  }
+  return p;
+}
+
+export function holdRandom(seed:number){
+  let state=seed>>>0;
+  return ()=>{
+    state=(state+0x6d2b79f5)>>>0;
+    let n=Math.imul(state^(state>>>15),state|1);
+    n^=n+Math.imul(n^(n>>>7),n|61);
+    return ((n^(n>>>14))>>>0)/0x100000000;
+  };
+}
+
+export function rollHoldContainers(seed:number){
+  const rng=holdRandom(seed),count=Math.floor(rng()*5),slots=[0,1,2,3];
+  for(let i=3;i>0;i--){
+    const j=Math.floor(rng()*(i+1));
+    [slots[i],slots[j]]=[slots[j],slots[i]];
+  }
+  return slots.slice(0,count).map(i=>({
+    color:holdColors[i],open:rng()<.5,x:i%2?3.6:-3.6,z:i<2?-2.025:2.025,turns:i%2?2:0,
+  }));
+}
+
+export function buildCeilingLamp(broken:boolean){
+  const p=new RoomParts(broken?'ceiling-lamp-broken':'ceiling-lamp-intact');
+  if(broken)ceilingTube(p,0,0,0);
+  else{
+    p.cbox([-.625,-.09,-.16],[.625,0,.16],U,'worn-steel');
+    for(const x of [-.54,.54])p.block([x-.06,-.20,-.15],[x+.06,-.08,.15],steel,false);
+    for(const z of [-.075,.075])p.drum(0,[0,-.14,z],.046,.49,'tube-seafoam');
+  }
+  return p;
 }
 
 function freight(p: RoomParts) {
@@ -1267,7 +1306,7 @@ function freight(p: RoomParts) {
     if(s<0){
       walkway(p,-7.875,-2.91,z,z+2.1875,true);
       walkway(p,-1.66,7.875,z,z+2.1875,true);
-      walkway(p,-2.91,-1.66,z,-4.80,true);
+      walkway(p,-2.91,-1.66,-4.80,z+2.1875,true);
     }else walkway(p,-7.875,7.875,z,z+2.1875,true);
     walkway(p,x,x+2.1875,-3.6875,3.6875,false);
     if(s<0){
@@ -1277,22 +1316,9 @@ function freight(p: RoomParts) {
     guard(p,[s*5.6875,3.5,-3.6875],[s*5.6875,3.5,3.6875]);
     for(const n of [-5,s<0?-3.15:-2.5,0,2.5,5]) p.bar([n,2.65,s*5.87],[n,3.37,s*3.69],.08,steel);
   }
-  freightContainer(p,-7.25,-3.5625,'cargo-blue',0);
-  freightContainer(p,1.25,-3.5625,'retro-coral',1);
-  freightContainer(p,-7.25,1.15625,'machine-olive',2);
-  freightContainer(p,1.25,1.15625,'safety-yellow',3);
-  const ladderX=-2.28, ladderZ=-3.84;
+  const ladderX=-2.28, ladderZ=-5.80;
   for(const x of [ladderX-.35,ladderX+.35])p.bar([x,.08,ladderZ],[x,4.35,ladderZ],.05,'safety-yellow',true);
   for(let y=.28;y<3.6;y+=.31)p.bar([ladderX-.35,y,ladderZ],[ladderX+.35,y,ladderZ],.045,'safety-yellow',true);
-  for(const y of [1.95,2.62,3.29]){
-    for(let i=0;i<6;i++){
-      const arc=(n:number):V3=>[ladderX+.47*Math.cos(n*Math.PI/6),y,ladderZ-.48*Math.sin(n*Math.PI/6)];
-      p.bar(arc(i),arc(i+1),.039,'safety-yellow');
-      if(y===1.95 && i%2===1){
-        const a=arc(i);p.bar(a,[a[0],3.29,a[2]],.031,steel);
-      }
-    }
-  }
 }
 function engineRoom(p: RoomParts) {
   const olive='machine-olive', brass='marine-brass', copper='copper-pipe', jacket='galvanized-pipe';
@@ -1407,14 +1433,6 @@ function engineRoom(p: RoomParts) {
     for(const x of [-4,-2.25,-.5,1.25,2.88])p.bar([x,2.63,s*1.40],[x,3.38,s*2.85],.09,steel);
     for(const dx of [-.33,.33])p.bar([-2.5+dx,.15,outer],[-2.5+dx,4.23,outer],.049,'safety-yellow',true);
     for(let y=.3;y<3.62;y+=.30)p.bar([-2.83,y,outer],[-2.17,y,outer],.049,'safety-yellow');
-    for(const y of [1.56,2.25,2.94,3.64]){
-      for(let i=0;i<6;i++){
-        const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
-        p.bar([-2.50+.37*Math.cos(a),y,outer+s*.38*Math.sin(a)],
-          [-2.50+.37*Math.cos(b),y,outer+s*.38*Math.sin(b)],.032,'safety-yellow');
-      }
-    }
-    p.bar([-2.50,1.56,outer+s*.38],[-2.50,3.64,outer+s*.38],.033,'safety-yellow');
   }
   p.drum(0,[-3.46,.30,-2.03],.28,.43,'fire-pipe');
   for(const x of [-3.79,-3.13])p.drum(0,[x,.30,-2.03],.30,.035,steel);
@@ -1428,6 +1446,7 @@ function engineRoom(p: RoomParts) {
     const lo=s<0?-5.875:1.0625,hi=s<0?-1.0625:5.875;
     p.cbox([5.22,0,lo],[5.44,1.04,hi],.06,dark,true);
     p.cbox([5.20,.93,lo],[5.47,1.12,hi],.04,'worn-steel',true);
+    if(s<0)p.chip([5.20,.93,-3.25],[5.36,1.12,-2.94],2,0,false);
     p.cbox([5.22,2.75,lo],[5.44,2.94,hi],.04,steel,true);
     for(let i=0;i<4;i++){
       const a=lo+(hi-lo)*i/4,b=lo+(hi-lo)*(i+1)/4;
@@ -1436,6 +1455,9 @@ function engineRoom(p: RoomParts) {
         p.block([5.31,1.1,a+.09],[5.37,1.40,b],'marine-glass');
         p.relief([5.31,1.40,a+.09],[5.37,2.75,b],[2,1],
           (u,v)=>u<3+Math.floor(v/4)||u>30-Math.floor(v/7),'marine-glass');
+      }else if(s>0&&i===1){
+        p.block([5.31,1.1,a+.09],[5.37,2.75,b],'marine-glass');
+        p.carve([5.30,2.32,b-.36],[5.38,2.76,b],([,y,z])=>z>b-.07-(y-2.32)*.64);
       }else p.block([5.31,1.1,a+.09],[5.37,2.75,b],'marine-glass');
     }
     p.block([5.24,1.10,hi-.10],[5.43,2.78,hi],steel);
@@ -1464,10 +1486,11 @@ function engineRoom(p: RoomParts) {
     p.bar([6.83,1.35,-2.5],[6.79,1.62,-2.5+s*.19],.036,'worn-steel');
     p.drum(0,[6.79,1.62,-2.5+s*.19],.061,.063,'wood-walnut');
   }
-  p.rbox([6.18,.04,2.05],[6.75,.22,2.59],.07,'cushion-burgundy',true);
-  p.rbox([6.56,.18,2.10],[6.79,.60,2.56],.07,'cushion-burgundy',true);
-  p.bar([6.43,.17,2.32],[6.12,.47,2.61],.067,steel);
-  for(const dx of [-.23,.23])p.bar([6.12-dx,.45,2.44],[6.12+dx,.45,2.80],.044,steel);
+  p.cbox([6.20,0,2.12],[6.89,.36,2.51],.045,'cargo-blue',true);
+  p.cbox([6.18,.33,2.10],[6.91,.42,2.53],U,'worn-steel');
+  for(const x of [6.42,6.66])p.bar([x,.41,2.32],[x,.54,2.32],U,steel);
+  p.bar([6.42,.54,2.32],[6.66,.54,2.32],U,steel);
+  for(const x of [6.31,6.78])p.block([x,.27,2.08],[x+.075,.39,2.13],'marine-brass',false);
 }
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
@@ -1483,7 +1506,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
-  if(large)heavyCeiling(p,hx,hz,id==='RM-L01'?6:6.5,id==='RM-L03',ceilingTube);
+  if(large)heavyCeiling(p,hx,hz,id==='RM-L01'?6:6.5,id==='RM-L03');
   else if (part==='interior' && (id==='CON-03'||id==='RM-L02')) {
     const x0=id==='CON-03'?-3.35:(shaftX??0)-1.09375,x1=id==='CON-03'?1.25:(shaftX??0)+1.09375;
     const z0=id==='CON-03'?-.91:-2.09375,z1=id==='CON-03'?.91:.09375;
@@ -1531,7 +1554,14 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         kelp(p,x+.24,z,.37);
         p.barnacles(x,.03,z);
       }
-    }else if(large)heavyWall(p,side,face,end?hz:hx,id==='RM-L01'?6:6.5,doors);
+    }else if(large){
+      const scarSide=id==='RM-L01'?'port':'starboard', station=id==='RM-L01'?-2:2;
+      const damage=(a:number,y:number)=>side===scarSide && Math.abs(a-station)<.8 &&
+        Math.abs(y-1.28)<.54 && impactDepth('chip',(a-station)/.8,(y-1.28)/.54)>PRECISION_IMPACT_EDGE;
+      heavyWall(p,side,face,end?hz:hx,doors,damage);
+      if(side===scarSide)p.carve([station-.8,.74,face+(face>0?-.125:.0625)],
+        [station+.8,1.82,face+(face>0?-.0625:.125)],([x,y])=>damage(x,y));
+    }
     else wall(p,side,face,end?hz:hx,height,doors,id);
     if(id==='CON-01' && !end && doors.some(d=>d.open)) {
       // Short side throat joins the 2.2 m clear corridor to its 4 m grid socket.
