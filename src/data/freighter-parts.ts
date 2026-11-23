@@ -8,17 +8,19 @@ export const ROOM_GROUPS = {
   medium:['RM-M01','RM-M02','RM-M03','RM-M04'],
   freight:['RM-L01'], breach:['RM-L02'], engine:['RM-L03'],
 } as const satisfies Record<string,readonly RoomModuleId[]>;
-type Spec = {id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number; shaftX?:number};
+type Spec = {id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number; shaftX?:number;
+  doorStyles?:readonly [number,number]};
 const sides=['bow','stern','port','starboard'] as const;
 const offset=(s:Socket)=>s.pos[s.normal[0]===0?0:2];
-export function partKey({id,side,sockets,mask,shaftX}:Spec) {
+export function partKey({id,side,sockets,mask,shaftX,doorStyles}:Spec) {
   const profile=side==='interior'?'':sockets.map(s=>`${s.type}${offset(s)}`).join('');
-  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}`;
+  const frames=doorStyles?`-frames-${doorStyles.join('')}`:'';
+  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}${frames}`;
 }
 export function makePart(spec:Spec) {
   const {id,side,sockets,mask}=spec;
   const states=Object.fromEntries(sockets.map((s,i)=>[`${s.side}:${offset(s)}`,mask&(1<<i)?'open' as const:'sealed' as const]));
-  return buildRoom(id,states,sockets,side,spec.shaftX);
+  return buildRoom(id,states,sockets,side,spec.shaftX,undefined,undefined,spec.doorStyles);
 }
 export function* roomSpecs(id:RoomModuleId):Generator<Spec> {
   const all=ROOM_MODULES[id].sockets;
@@ -34,6 +36,11 @@ export function* roomSpecs(id:RoomModuleId):Generator<Spec> {
       profiles.push(original.map(s=>({...s,pos:[s.pos[0]+Math.abs(s.normal[2]),s.pos[1],s.pos[2]+Math.abs(s.normal[0])]})));
     }
     for(const sockets of profiles) for(let mask=0;mask<1<<sockets.length;mask++) yield {id,side,sockets,mask};
+    if((id==='RM-L01'&&side==='stern')||(id==='RM-L03'&&side==='bow')){
+      for(let north=0;north<4;north++)for(let south=0;south<4;south++){
+        if(north!==south)yield {id,side,sockets:original,mask:3,doorStyles:[north,south]};
+      }
+    }
   }
 }
 export function placedSpecs(room:PlacedRoom):Spec[] {

@@ -59,12 +59,16 @@ import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers
 
 export function heavyInspectionLayout(seed:number) {
   const rng=holdRandom(seed^0x752bc);
+  const frameRandom=holdRandom(seed^0x6b41);
+  const north=Math.floor(frameRandom()*4),south=Math.floor(frameRandom()*3);
+  const doorStyles=[north,south+(south>=north?1:0)] as const;
   const cargo=rollHoldContainers(seed);
   const floor=-25, pieces:Piece[]=[];
   for(const id of ['RM-L01','RM-L03'] as const){
     const hold=id==='RM-L01', join=hold?'stern':'bow';
     for(const spec of roomSpecs(id)){
       if(spec.mask!==(spec.side===join?3:0))continue;
+      if(spec.side===join&&(!spec.doorStyles||spec.doorStyles[0]!==doorStyles[0]||spec.doorStyles[1]!==doorStyles[1]))continue;
       pieces.push({key:partKey(spec),pos:[hold?-8:8,floor,0],turns:0,parts:()=>makePart(spec),outside:false});
     }
   }

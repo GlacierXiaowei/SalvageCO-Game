@@ -107,7 +107,7 @@ function kelp(p: RoomParts, x: number, z: number, height: number, base = 0) {
   }
 }
 
-type Opening = { mid: number; width: number; sill: number; top: number; open: boolean };
+type Opening = { mid: number; width: number; sill: number; top: number; open: boolean; frameStyle?:number };
 type Impact = readonly [
   side: Side, along: number, y: number, halfWidth: number, halfHeight: number,
   shape: 'dent' | 'chip' | 'scrape',
@@ -122,10 +122,22 @@ const IMPACTS: Record<SampleRoom, readonly Impact[]> = {
     ['starboard',2.8,2.01,1.34,.88,'dent']],
 };
 
+type LargeRoom = 'RM-L01'|'RM-L03';
+const upperImpacts:Record<LargeRoom,readonly Impact[]>={
+  'RM-L01':[['port',-6.1,4.48,.72,.56,'chip'],['starboard',2.05,4.09,.8,.48,'dent'],
+    ['stern',3.12,4.57,.74,.45,'dent'],['bow',-1.34,3.84,.92,.42,'scrape']],
+  'RM-L03':[['port',-2.06,4.65,.73,.52,'chip'],['starboard',6.09,4.17,.81,.56,'dent'],
+    ['stern',-1.18,4.48,.88,.54,'chip'],['bow',3.14,4.24,.65,.49,'scrape']],
+};
+
 type Stain = readonly [
   side: Side, along: number, y: number, halfWidth: number, halfHeight: number, tone: 'brown' | 'gray',
 ];
-const STAINS: Record<SampleRoom, readonly Stain[]> = {
+const STAINS: Record<SampleRoom|LargeRoom, readonly Stain[]> = {
+  'RM-L01':[['port',-5.74,4.07,.78,.76,'brown'],['starboard',2.38,4.31,1.12,.81,'gray'],
+    ['stern',3.12,4.29,.58,.86,'brown'],['bow',-1.18,3.87,.87,.59,'gray']],
+  'RM-L03':[['port',-2.17,4.32,.78,.88,'brown'],['starboard',6.16,3.96,.86,.77,'gray'],
+    ['stern',-1.31,4.09,.88,.91,'brown'],['bow',3.26,4.22,.75,.72,'gray']],
   'CON-01': [['port',1.39,1.76,.53,.65,'gray']],
   'CON-03': [['port',2.94,2.63,.53,.58,'gray'], ['starboard',-2.91,1.17,.49,.75,'brown']],
   'RM-S01': [['port',1.19,1.94,.42,.72,'brown'], ['stern',1.29,2.24,.39,.32,'gray']],
@@ -164,7 +176,8 @@ const PRECISION_IMPACT_EDGE = .10;
 const nearOpenDoor = (doors:Opening[],along:number,y:number) =>
   doors.some(d=>d.open&&Math.abs(along-d.mid)<d.width/2+.13&&y<d.top+.15);
 
-function precisionPatina(p:RoomParts,id:'CON-01'|'RM-M01',side:Side,face:number,half:number,doors:Opening[]) {
+function precisionPatina(p:RoomParts,id:'CON-01'|'RM-M01'|LargeRoom,side:Side,face:number,half:number,doors:Opening[],
+  impacts:readonly Impact[]=IMPACTS[id as SampleRoom]) {
   const end=side==='stern'||side==='bow', sign=face>0?-1:1;
   const plate=id==='RM-M01'&&!end&&Math.abs(face)<=3?U:4*U;
   const at=(a:number,y:number,depth:number):V3=>end?[face+depth,y,a]:[a,y,face+depth];
@@ -188,7 +201,7 @@ function precisionPatina(p:RoomParts,id:'CON-01'|'RM-M01',side:Side,face:number,
       if(strength>0)return `wall-${worldY>=1.25?'top':'mid'}-${tone}-${strength}`;
     });
   }
-  for(const [s,a,y,w,h,shape] of IMPACTS[id]){
+  for(const [s,a,y,w,h,shape] of impacts){
     if(s!==side)continue;
     stamps(a,y,w,h,(u,v,layer,worldY)=>{
       const depth=impactDepth(shape,u,v);
@@ -1143,7 +1156,7 @@ function walkway(p: RoomParts,left:number,right:number,front:number,back:number,
   for(const t of [.02,.5,.98]){
     const x=left+(right-left)*t,z=front+(back-front)*t;
     p.block([alongX?left:x-.03,3.29,alongX?z-.03:front],
-      [alongX?right:x+.03,3.42,alongX?z+.03:back],'wall-skirt',false);
+      [alongX?right:x+.03,3.42,alongX?z+.03:back],'wall-skirt',true);
   }
   const start=alongX?left:front, end=alongX?right:back;
   for(let n=start;n<end;n+=.25) {
@@ -1185,7 +1198,8 @@ export function buildFreightContainer(paint:typeof holdColors[number],opening:bo
   }
   p.block([x,bottom,z],[x+4.8,bottom+.12,z+width],dark,true);
   const roof=top-.12;
-  p.block([x,roof,z],[x+4.8,roof+.0625,z+width],paint,true);
+  p.block([x,roof,z],[x+4.8,roof+.0625,z+width],paint,false);
+  p.solids.push({min:[x,snap(roof),z],max:[-x,snap(top),-z]});
   for(let dx=.25;dx<4.6;dx+=.375)
     p.cbox([x+dx,roof+.0625,z+.13],[x+dx+.16,top,z+width-.13],U,paint);
   for(const side of [0,1]){
@@ -1193,6 +1207,8 @@ export function buildFreightContainer(paint:typeof holdColors[number],opening:bo
     const depth=(a:number,b:number):[number,number]=>side===0?[edge+a,edge+b]:[edge-b,edge-a];
     const [a,b]=depth(.09375,.15625);
     p.block([x+.13,bottom+.12,a],[x+4.67,roof,b],paint,true);
+    const [innerA,innerB]=depth(.03125,.09375);
+    p.solids.push({min:[x+.13,bottom+.12,innerA],max:[x+4.67,roof,innerB]});
     const [a1,b1]=depth(.03125,.125);
     for(let dx=.25;dx<4.55;dx+=.3125)
       p.cbox([x+dx,bottom+.21,a1],[x+dx+.14,roof-.08,b1],U,paint);
@@ -1259,6 +1275,7 @@ export function buildFreightContainer(paint:typeof holdColors[number],opening:bo
   }
   const rollX=x+2.91,rollZ=z+width*.5;
   p.drum(0,[rollX,top+.14,rollZ],.16,.61,index%2?'kelp-olive':'canvas');
+  p.solids.push({min:[rollX-.61,top,rollZ-.16],max:[rollX+.61,top+.3,rollZ+.16]});
   for(const dx of [-.37,.37])p.ring(0,[rollX+dx,top+.14,rollZ],.15,.03,dark);
   p.cbox([rollX-.54,top,rollZ],[rollX+.55,top+.06,rollZ+.33],U,'canvas');
   for(const box of p.solids){
@@ -1314,7 +1331,7 @@ function freight(p: RoomParts) {
       guard(p,[-1.66,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
     } else guard(p,[-5.6875,3.5,s*3.6875],[5.6875,3.5,s*3.6875]);
     guard(p,[s*5.6875,3.5,-3.6875],[s*5.6875,3.5,3.6875]);
-    for(const n of [-5,s<0?-3.15:-2.5,0,2.5,5]) p.bar([n,2.65,s*5.87],[n,3.37,s*3.69],.08,steel);
+    for(const n of [-5,s<0?-3.15:-2.5,0,2.5,5]) p.bar([n,2.65,s*5.87],[n,3.37,s*3.69],.08,steel,true);
   }
   const ladderX=-2.28, ladderZ=-5.80;
   for(const x of [ladderX-.35,ladderX+.35])p.bar([x,.08,ladderZ],[x,4.35,ladderZ],.05,'safety-yellow',true);
@@ -1430,9 +1447,9 @@ function engineRoom(p: RoomParts) {
     walkway(p,-4.38,3.15,Math.min(inner,outer),Math.max(inner,outer),true);
     guard(p,[-4.38,3.5,outer],[-2.94,3.5,outer]);
     guard(p,[-2.07,3.5,outer],[3.15,3.5,outer]);
-    for(const x of [-4,-2.25,-.5,1.25,2.88])p.bar([x,2.63,s*1.40],[x,3.38,s*2.85],.09,steel);
+    for(const x of [-4,-2.25,-.5,1.25,2.88])p.bar([x,2.63,s*1.40],[x,3.38,s*2.85],.09,steel,true);
     for(const dx of [-.33,.33])p.bar([-2.5+dx,.15,outer],[-2.5+dx,4.23,outer],.049,'safety-yellow',true);
-    for(let y=.3;y<3.62;y+=.30)p.bar([-2.83,y,outer],[-2.17,y,outer],.049,'safety-yellow');
+    for(let y=.3;y<3.62;y+=.30)p.bar([-2.83,y,outer],[-2.17,y,outer],.049,'safety-yellow',true);
   }
   p.drum(0,[-3.46,.30,-2.03],.28,.43,'fire-pipe');
   for(const x of [-3.79,-3.13])p.drum(0,[x,.30,-2.03],.30,.035,steel);
@@ -1451,14 +1468,10 @@ function engineRoom(p: RoomParts) {
     for(let i=0;i<4;i++){
       const a=lo+(hi-lo)*i/4,b=lo+(hi-lo)*(i+1)/4;
       p.block([5.24,1.1,a],[5.43,2.76,a+.09],steel);
-      if(s<0&&i===2){
-        p.block([5.31,1.1,a+.09],[5.37,1.40,b],'marine-glass');
-        p.relief([5.31,1.40,a+.09],[5.37,2.75,b],[2,1],
-          (u,v)=>u<3+Math.floor(v/4)||u>30-Math.floor(v/7),'marine-glass');
-      }else if(s>0&&i===1){
-        p.block([5.31,1.1,a+.09],[5.37,2.75,b],'marine-glass');
-        p.carve([5.30,2.32,b-.36],[5.38,2.76,b],([,y,z])=>z>b-.07-(y-2.32)*.64);
-      }else p.block([5.31,1.1,a+.09],[5.37,2.75,b],'marine-glass');
+      p.block([5.31,1.1,a+.09],[5.37,2.75,b],'marine-glass');
+      const cracks=s<0&&i===2?[[a+.12,2.7,.43,.66],[b-.13,1.48,.29,.37]]:
+        s>0&&i===1?[[b-.12,2.54,.28,.39]]:[];
+      for(const [z,y,w,h] of cracks)glassChip(p,5.31,5.37,z,y,w,h);
     }
     p.block([5.24,1.10,hi-.10],[5.43,2.78,hi],steel);
   }
@@ -1480,6 +1493,7 @@ function engineRoom(p: RoomParts) {
     p.drum(2,[6.84,1.20,z+.24],.06,.09,'retro-coral');
   }
   p.lathe([6.96,0,-2.50],1.08,.23,y=>y<.13?.23:y>.91?.15:.088,brass);
+  p.solids.push({min:[6.82,0,-2.65],max:[7.10,1.68,-2.35]});
   p.drum(0,[6.96,1.35,-2.50],.32,.105,brass);
   p.drum(0,[6.84,1.35,-2.50],.258,.027,'enamel-cream');
   for(const s of [-1,1]){
@@ -1487,14 +1501,22 @@ function engineRoom(p: RoomParts) {
     p.drum(0,[6.79,1.62,-2.5+s*.19],.061,.063,'wood-walnut');
   }
   p.cbox([6.20,0,2.12],[6.89,.36,2.51],.045,'cargo-blue',true);
-  p.cbox([6.18,.33,2.10],[6.91,.42,2.53],U,'worn-steel');
-  for(const x of [6.42,6.66])p.bar([x,.41,2.32],[x,.54,2.32],U,steel);
-  p.bar([6.42,.54,2.32],[6.66,.54,2.32],U,steel);
+  p.cbox([6.18,.33,2.10],[6.91,.42,2.53],U,'worn-steel',true);
+  for(const x of [6.42,6.66])p.bar([x,.41,2.32],[x,.54,2.32],U,steel,true);
+  p.bar([6.42,.54,2.32],[6.66,.54,2.32],U,steel,true);
   for(const x of [6.31,6.78])p.block([x,.27,2.08],[x+.075,.39,2.13],'marine-brass',false);
 }
 
+function glassChip(p:RoomParts,x0:number,x1:number,z:number,y:number,w:number,h:number){
+  p.carve([x0,y-h,z-w],[x1,y+h,z+w],([,row,col])=>{
+    const v=(row-y)/h,u=(col-z)/w;
+    return Math.abs(u+.22*v)<1-Math.abs(v)*.84+[.06,-.12,.10][Math.round(row/U)%3];
+  });
+}
+
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
-  part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0) {
+  part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0,
+  doorStyles?:readonly [number,number]) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,nominalHeight,width]=shellSize??def.size, hx=length/2, hz=id==='CON-01'&&!shellSize?1.21875:width/2;
   const height=part!=='full'&&(id==='CON-03'||id==='CON-04')?nominalHeight-.25:nominalHeight;
@@ -1527,14 +1549,17 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     const end=side==='bow'||side==='stern', positive=side==='stern'||side==='starboard';
     const doors:Opening[]=sockets.filter(s=>s.side===side).map(s=>{
       const mid=s.pos[end?2:0], [w,h]=SOCKET_SIZES[s.type];
-      return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open'};
+      return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open',
+        frameStyle:large&&s.type==='B'?doorStyles?.[mid<0?0:1]:undefined};
     }).filter(d=>part==='full'||d.open);
     if(part!=='full' && id==='RM-L02' && side==='starboard')
       doors.push({mid:0,width:1.6,sill:4.125,top:height,open:true});
     if(id==='RM-L03' && side==='bow'){
       doors.push({mid:0,width:3.5,sill:3.7,top:5.65,open:true});
       p.block([-hx,3.7,-1.75],[-hx+.125,5.65,1.75],'marine-glass',false);
-      p.carve([-hx,3.7,-.75],[-hx+.125,5.65,.5],([,y,z])=>Math.abs(z-.23*(y-4.6))<.11+.26*(y-3.7));
+      glassChip(p,-hx,-hx+.125,-1.48,5.45,.26,.48);
+      glassChip(p,-hx,-hx+.125,.17,4.11,.42,.31);
+      glassChip(p,-hx,-hx+.125,1.43,5.58,.24,.33);
       for(const z of [-1.75,-.65,.65,1.68])p.block([-hx,3.7,z],[-hx+.19,5.65,z+.07],steel);
       p.solids.push({min:[-hx,3.7,-1.75],max:[-hx+.125,5.65,1.75]});
     }
@@ -1555,12 +1580,12 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         p.barnacles(x,.03,z);
       }
     }else if(large){
-      const scarSide=id==='RM-L01'?'port':'starboard', station=id==='RM-L01'?-2:2;
-      const damage=(a:number,y:number)=>side===scarSide && Math.abs(a-station)<.8 &&
-        Math.abs(y-1.28)<.54 && impactDepth('chip',(a-station)/.8,(y-1.28)/.54)>PRECISION_IMPACT_EDGE;
+      const low:Impact=id==='RM-L01'?['port',-2,1.28,.8,.54,'chip']:['starboard',2,1.28,.8,.54,'chip'];
+      const impacts=[low,...upperImpacts[id]].filter(([s])=>s===side);
+      const damage=(a:number,y:number)=>!nearOpenDoor(doors,a,y)&&impacts.some(([,x,b,w,h,shape])=>
+        Math.abs(a-x)<w&&Math.abs(y-b)<h&&impactDepth(shape,(a-x)/w,(y-b)/h)>PRECISION_IMPACT_EDGE);
       heavyWall(p,side,face,end?hz:hx,doors,damage);
-      if(side===scarSide)p.carve([station-.8,.74,face+(face>0?-.125:.0625)],
-        [station+.8,1.82,face+(face>0?-.0625:.125)],([x,y])=>damage(x,y));
+      precisionPatina(p,id,side,face,end?hz:hx,doors,impacts);
     }
     else wall(p,side,face,end?hz:hx,height,doors,id);
     if(id==='CON-01' && !end && doors.some(d=>d.open)) {
