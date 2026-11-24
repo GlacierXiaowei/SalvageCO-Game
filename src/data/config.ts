@@ -49,14 +49,14 @@ export const COMBAT = {
 export const HUB = { walkSpeed: 3.4, gravity: 18, eye: 1.25, interactDistance: 3, interactRadius: 1.1 } as const;
 // 大厅与海里的大气：切换画面时由相机插件写进 Fog / DirectionalLight / Skylight。实现暂定。
 export const ATMOSPHERE = {
-  dive: { fogNear: 13, fogFar: 42, fogColor: [0.027, 0.18, 0.23], sun: 0.72, sky: 0.648 },
+  dive: { fogNear: 13, fogFar: 42, fogColor: [0.027, 0.18, 0.23], sun: 0.72, sky: 0.72 },
   // 大厅是室内：雾退到看不见的距离，主光压低，靠三盏点光把公告板、装备架和月池提出来。
   // 雾色就是窗外的天色：黄昏的深蓝。海面在远处渐渐融进天色，就是海平线。
   hub: { fogNear: 30, fogFar: 150, fogColor: [0.07, 0.13, 0.22], sun: 0.3, sky: 0.5 },
 } as const;
 // 深处的底光只交代轮廓，近处由头灯和舱内灯具照亮。
 export const DARKNESS = {
-  sunFloor: 0.09, skyFloor: 0.15, deepColor: [0.008, 0.061, 0.083],
+  sunFloor: 0.080 / ATMOSPHERE.dive.sun, skyFloor: 0.115 / ATMOSPHERE.dive.sky, deepColor: [0.008, 0.061, 0.083],
   deepFogNear: 6, deepFogFar: 28,
 } as const;
 /**
@@ -64,8 +64,8 @@ export const DARKNESS = {
  * range 从灯源算起，锥角为半角，强度单位为坎德拉。
  */
 export const HEADLAMP = {
-  intensity: 112, setback: 4.1, range: 24, tiltDownDeg: 5,
-  innerConeDeg: 6.3, outerConeDeg: 22.5, color: [1, 1, 1],
+  intensity: 138, setback: 4.1, range: 24, tiltDownDeg: 5,
+  innerConeDeg: 8.5, outerConeDeg: 19.0, color: [1, 1, 1],
 } as const;
 /**
  * 画面效果（美术铁律 11）：只用基础光照，不投影、不加光晕；保留屏幕空间环境光遮蔽，给接缝、凹槽、物体相接的地方一点立体感。
