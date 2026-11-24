@@ -10,7 +10,7 @@ import { assembleShip, type PlacedRoom } from '../src/logic/ship-assembler.ts';
 import { FREIGHTER_PREVIEW_X as originX, ROOM_MODULES, type RoomModuleId } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
-import { RoomParts } from '../src/data/room-models.ts';
+import { RoomParts, labReducer } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { lightColor } from '../src/data/palette.ts';
 import { DECALS } from '../src/data/decals.ts';
@@ -92,6 +92,51 @@ export function heavyInspectionLayout(seed:number) {
     {eye:[1.72,5.35,-4.67],look:[8.1,3.25,-.1]},
     {eye:[5.44,1.55,-2.81],look:[5.98,1.63,-1.24]},
     {eye:[13.76,1.74,-1.87],look:[15.22,1.12,-.95]},
+  ];
+  return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
+}
+
+export function breachInspectionLayout(seed:number) {
+  const rng=holdRandom(seed^0x4c023);
+  const frameRandom=holdRandom(seed^0x3b81);
+  const cargoStyle=Math.floor(frameRandom()*4);
+  const stairsBowStyle=Math.floor(frameRandom()*4);
+  const stairsPortStyle=(stairsBowStyle+1+Math.floor(frameRandom()*3))%4;
+  const floor=-25, pieces:Piece[]=[];
+  for(const spec of roomSpecs('RM-L02')){
+    if(spec.side==='interior'){
+      if(spec.shaftX!==-6)continue;
+    }else if(spec.side==='stern'){
+      if(spec.mask!==2||spec.doorStyles?.[1]!==cargoStyle)continue;
+    }else if(spec.mask!==0)continue;
+    pieces.push({key:partKey(spec),pos:[-8,floor,-4],turns:0,parts:()=>makePart(spec),outside:false});
+  }
+  for(const spec of roomSpecs('CON-03')){
+    if(spec.side==='bow'){
+      if(spec.mask!==1||spec.doorStyles?.[0]!==stairsBowStyle)continue;
+    }else if(spec.side==='port'){
+      if(spec.mask!==1||spec.doorStyles?.[0]!==stairsPortStyle)continue;
+    }else if(spec.mask!==0)continue;
+    pieces.push({key:partKey(spec),pos:[4,floor,0],turns:0,parts:()=>makePart(spec),outside:false});
+  }
+  const reducer=labReducer(), door=inspectionDoor();
+  pieces.push({key:'reducer',pos:[0,floor,0],turns:0,parts:()=>reducer,outside:false});
+  pieces.push({key:'inspection-door',pos:[0,floor+.125,0],turns:0,parts:()=>door,outside:false,opened:false});
+  for(const x of [-4,4])for(const z of [-2.75,2.75]){
+    const prop=buildCeilingLamp(rng()<.35);
+    pieces.push({key:prop.model.id,pos:[-8+x,floor+6,-4+z],turns:0,parts:()=>prop,outside:false});
+  }
+  for(const z of [-1.75,1.75]){
+    const prop=buildCeilingLamp(rng()<.35);
+    pieces.push({key:prop.model.id,pos:[4,floor+3.25,z],turns:0,parts:()=>prop,outside:false});
+  }
+  const shots:View[]=[
+    {eye:[-12.2,2.85,-1.2],look:[-7.6,1.35,-9.8]},
+    {eye:[-5.75,1.42,-1.15],look:[-7.75,.72,-4.45]},
+    {eye:[-11.5,4.35,-8.3],look:[-4.8,2.55,-1.2]},
+    {eye:[1.15,1.78,1.65],look:[4.35,1.75,-1.75]},
+    {eye:[4.35,1.12,.35],look:[6.05,.92,2.35]},
+    {eye:[-3.25,1.58,-1.75],look:[-.05,1.42,-1.35]},
   ];
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
@@ -183,7 +228,8 @@ export const preview:Plugin.Object<Config>={
     if(!assets) throw new Error('Freighter preview requires assets');
     const query=new URLSearchParams(globalThis.location?.search);
     const inspection=query.get('room-lab')==='2.5';
-    const heavy=query.get('room-lab')==='2.5b', preset=inspection||heavy;
+    const heavy=query.get('room-lab')==='2.5b';
+    const breach=query.get('room-lab')==='2.5c', preset=inspection||heavy||breach;
     const text=query.get('seed');
     if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
     const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -273,7 +319,7 @@ export const preview:Plugin.Object<Config>={
           return;
         }
         if(!active){
-          arrangement??=heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
@@ -301,7 +347,7 @@ export const preview:Plugin.Object<Config>={
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }
-        const range=(p:Piece)=>heavy?48:p.outside?(exterior?160:47):21;
+        const range=(p:Piece)=>heavy||breach?48:p.outside?(exterior?160:47):21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
@@ -327,6 +373,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
     'ceiling-lamp-intact','ceiling-lamp-broken'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
   for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
   meshes['inspection-door']={$asset:ref('roomLab','mesh/inspection-door')};
+  meshes['reducer']={$asset:ref('roomLab','mesh/reducer')};
   for(const {key} of INSPECTION_SECTIONS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};
   meshes.plate={$asset:ref('geometry','mesh/box')};

@@ -72,6 +72,54 @@ if(process.argv.includes('--room-lab=2.5b')){
   process.exit(0);
 }
 
+if(process.argv.includes('--room-lab=2.5c')){
+  const {default:preview,breachInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
+  const {freighterPack}=await import('../assets/room-lab.pack.ts');
+  const seed=4, {pieces}=breachInspectionLayout(seed);
+  console.log('seed',seed,pieces.filter(p=>p.key.startsWith('ceiling-lamp')||p.key.includes('-frames-')).map(p=>p.key).join(' '));
+  for(const [id,origin,halfX,halfZ] of [['rm-l02',[-8,-25,-4],8,6],['con-03',[4,-25,0],4,3]] as const){
+    const mounted=pieces.filter(p=>p.key.startsWith(id+'/') ||
+      (p.key.startsWith('ceiling-lamp')&&Math.sign(p.pos[0])===Math.sign(origin[0])));
+    const parts=mounted.map(p=>p.parts());
+    let triangles=0,glow=0,lights=0;
+    for(const room of parts){
+      const mesh=meshVoxels(voxelizeModel(room.model));
+      triangles+=measure(mesh).tris;
+      glow+=mesh.groups.glow.length/3;
+      lights+=room.model.lights?.length??0;
+    }
+    const boxes=parts.flatMap((part,i)=>part.solids.map(({min,max})=>{
+      const {pos}=mounted[i],x=pos[0]-origin[0],y=pos[1]-origin[1],z=pos[2]-origin[2];
+      return {min:[x+min[0],y+min[1],z+min[2]],max:[x+max[0],y+max[1],z+max[2]]};
+    })).filter(b=>b.max[1]>.125&&b.min[1]<2);
+    function clearance(axis:0|2,from:number,to:number,center:number,yMax=2){
+      const across=axis===0?2:0;
+      let least=Infinity;
+      for(let s=from+1/64;s<to;s+=1/32){
+        let left=across===0?-halfX:-halfZ,right=-left;
+        for(const b of boxes){
+          if(b.min[1]>=yMax||b.min[axis]>=s||b.max[axis]<=s)continue;
+          if(b.max[across]<=center)left=Math.max(left,b.max[across]);
+          else if(b.min[across]>=center)right=Math.min(right,b.min[across]);
+          else return 0;
+        }
+        least=Math.min(least,right-left);
+      }
+      return least;
+    }
+    const widths=id==='rm-l02'
+      ?[clearance(0,-7.2,7.2,3.1),clearance(0,-5.5,4.2,-2.85),clearance(2,-4.5,4.5,-4.2)]
+      :[clearance(0,-3.2,3.2,-1.75),clearance(2,-2.2,2.2,-2.8),clearance(0,-2,1.5,0,1.45)];
+    console.log(`${id.toUpperCase()}\t${triangles} tris\t${glow} glow tris\t${lights} lights\t${Math.min(...widths).toFixed(3)} m min (${widths.map(w=>w.toFixed(3)).join(', ')})`);
+  }
+  for(const [name,pack] of [['rooms-breach',freighterPack('breach')],['rooms-junctions',freighterPack('junctions')],['freighter-preview',preview]] as const){
+    const start=performance.now(),result=await pack.build!({} as never);
+    if(!result.ok)throw result.error;
+    console.log(`${name}\t${Math.round(performance.now()-start)} ms`);
+  }
+  process.exit(0);
+}
+
 if (process.argv.includes('--room-lab=2.5')) {
   const { INSPECTION_SECTIONS, inspectionRoom, freighterPack, default: roomLab } = await import('../assets/room-lab.pack.ts');
   const { default: preview } = await import('../assets/freighter-preview.pack.ts');
