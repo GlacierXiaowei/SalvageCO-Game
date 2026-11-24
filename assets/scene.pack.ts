@@ -1,6 +1,6 @@
 import { definePack } from '@forgeax/engine/pack/source';
 import { CharacterController, Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
-import { Camera, DirectionalLight, Fog, FogModeValue, MeshFilter, MeshRenderer, PointLight, Skylight, SpotLight, perspective, ANTIALIAS_FXAA, TONEMAP_ACES_FILMIC } from '@forgeax/engine/render';
+import { Camera, DirectionalLight, Fog, FogModeValue, MeshFilter, MeshRenderer, PointLight, Skylight, SpotLight, perspective, ANTIALIAS_FXAA, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
 import { ChildOf, Name, Transform } from '@forgeax/engine/scene';
 import { ok, type SceneAsset, type SceneEntity } from '@forgeax/engine/types';
 import { assetGuid, guidText, PACKAGE_IDS } from './shared/asset-refs.ts';
@@ -169,7 +169,7 @@ export function makeScene(): SceneAsset {
         innerConeDeg: HEADLAMP.innerConeDeg, outerConeDeg: HEADLAMP.outerConeDeg, castShadow: false } } },
     camera: { components: { Name: { value: 'Main Camera' }, Transform: { pos: HUB_SPAWN },
       Camera: { ...perspective({ fov: TUNING.cameraFov * Math.PI / 180, aspect: 16 / 9, near: 0.08, far: TUNING.cameraFar }),
-        antialias: ANTIALIAS_FXAA, tonemap: TONEMAP_ACES_FILMIC, exposure: CAMERA_OUTPUT.exposure, bloom: 0, bloomIntensity: 0,
+        antialias: ANTIALIAS_FXAA, tonemap: TONEMAP_NEUTRAL, exposure: CAMERA_OUTPUT.exposure, bloom: 0, bloomIntensity: 0,
         clearColor: [...air.fogColor, 1] } } },
     // 球形碰撞体：水里朝任意方向游，大厅里在地面上滚动式滑行。重力由玩家插件在大厅里自己积分。
     player: { components: {

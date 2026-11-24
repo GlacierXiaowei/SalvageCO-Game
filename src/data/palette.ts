@@ -42,10 +42,9 @@ export const WATER: Rgba = [0.16, 0.33, 0.37, 1];
  * 发光的东西要真的照亮周围：模型在发光位置放同色点光（voxel-samples.ts 的 lights，负责人 11-11）。数值均为实现暂定。
  */
 export const VOXEL_SURFACES = {
-  matte: { roughness: 1, metallic: 0, specular: 0 },
-  // 水下没有环境反射可照，金属度高了固有色就没了（金色发灰发黑，负责人 11-11）：只留一半金属感。
-  metal: { roughness: 0.35, metallic: 0.55 },
-  gloss: { roughness: 0.16, metallic: 0 },
+  matte: { roughness: 1, metallic: 0, specular: 0, clearcoat: 0 },
+  metal: { roughness: 1, metallic: 0, specular: 0, clearcoat: 0 },
+  gloss: { roughness: 1, metallic: 0, specular: 0, clearcoat: 0 },
   glow: { strength: 1 },
 } as const;
 export type VoxelSurface = keyof typeof VOXEL_SURFACES;
