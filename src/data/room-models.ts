@@ -911,12 +911,28 @@ function cargo(p: RoomParts, shaftX?:number) {
         [alongX ? right : x + .03, 3.42, alongX ? z + .03 : back], dark, true);
     }
     const start = alongX ? left : front, end = alongX ? right : back;
-    for (let n = start; n < end; n += .25) {
-      const edge = Math.min(n + .09375, end);
-      p.block([alongX ? n : left, 3.40625, alongX ? front : n],
+    // Lock all grating slats to one global 0.25 m pitch so splits around shaftX / ladder hatches align seamlessly.
+    const first = Math.floor(start / .25) * .25;
+    for (let n = first; n < end; n += .25) {
+      const lo = Math.max(n, start), edge = Math.min(n + .09375, end);
+      if (edge <= lo) continue;
+      p.block([alongX ? lo : left, 3.40625, alongX ? front : lo],
         [alongX ? edge : right, 3.5, alongX ? back : edge], steel, false);
     }
   };
+  // Clean steel coaming around the vertical shaft hatch when shaftX passes through the west/east catwalk.
+  if (shaftX !== undefined) {
+    const sx0 = Math.max(-outerX, shaftX - 1.1), sx1 = Math.min(outerX, shaftX + 1.1);
+    const onWest = shaftX < 0;
+    const cLeft = onWest ? Math.max(-outerX, sx0) : Math.max(innerX, sx0);
+    const cRight = onWest ? Math.min(-innerX, sx1) : Math.min(outerX, sx1);
+    if (cRight > cLeft) {
+      p.block([cLeft, 3.29, -2.1625], [cRight, 3.50, -2.1], dark, true);
+      p.block([cLeft, 3.29, .1], [cRight, 3.50, .1625], dark, true);
+      if (onWest && sx0 > -outerX + .06) p.block([sx0 - .0625, 3.29, -2.1625], [sx0, 3.50, .1625], dark, true);
+      if (!onWest && sx1 < outerX - .06) p.block([sx1, 3.29, -2.1625], [sx1 + .0625, 3.50, .1625], dark, true);
+    }
+  }
   // West (bow) strip with SW ladder hatch [-7.25..-6.16 x 4.45..outerZ] cut cleanly all the way to the wall.
   grate(-outerX, -innerX, -outerZ, 4.45, false);
   grate(-outerX, -7.25, 4.45, outerZ, false);
@@ -1871,7 +1887,10 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       const impacts=IMPACTS['CON-03'].filter(([wallSide])=>wallSide===side);
       const damage=impacts.length?(along:number,y:number)=>!nearOpenDoor(doors,along,y)&&impacts.some(([,a,b,w,h,shape])=>
         Math.abs(along-a)<=w&&Math.abs(y-b)<=h&&impactDepth(shape,(along-a)/w,(y-b)/h)>=PRECISION_IMPACT_EDGE):undefined;
-      precisionWall(p,side,face,end?hz:hx,4,doors,false,wear,damage,r=>!end&&Math.abs(Math.abs(r)-2)<5*U?height-.44:height);
+      precisionWall(p,side,face,end?hz:hx,4,doors,false,wear,damage,r=>{
+        if(!end && side==='starboard' && Math.abs(r-2)<5*U)return height+8*U;
+        return !end&&Math.abs(Math.abs(r)-2)<5*U?height-.44:height;
+      });
       precisionPatina(p,'CON-03',side,face,end?hz:hx,doors);
     }else if(large){
       const low:Impact=id==='RM-L01'?['port',-2,1.28,.8,.54,'chip']:['starboard',2,1.28,.8,.54,'chip'];

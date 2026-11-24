@@ -126,9 +126,9 @@ export function breachInspectionLayout(seed:number) {
     const prop=buildCeilingLamp(rng()<.35);
     pieces.push({key:prop.model.id,pos:[-8+x,floor+6,-4+z],turns:0,parts:()=>prop,outside:false});
   }
-  for(const z of [-1.75,1.75]){
+  for(const [lx,lz] of [[0,-1.75],[-1.10,1.75]] as const){
     const prop=buildCeilingLamp(rng()<.35);
-    pieces.push({key:prop.model.id,pos:[4,floor+3.25,z],turns:0,parts:()=>prop,outside:false});
+    pieces.push({key:prop.model.id,pos:[4+lx,floor+3.25,lz],turns:0,parts:()=>prop,outside:false});
   }
   const shots:View[]=[
     {eye:[-12.2,2.85,-1.2],look:[-7.6,1.35,-9.8]},

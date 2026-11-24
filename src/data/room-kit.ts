@@ -74,8 +74,10 @@ export abstract class RoomCarving {
 }
 
 function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,scarOffset=0,
-  gap?:readonly [number,number],solid=false) {
-  const segs:readonly (readonly [number,number])[]=gap
+  gap?:readonly [number,number],solid=false,omitSouth=false) {
+  const segs:readonly (readonly [number,number])[]=omitSouth&&gap
+    ? [[-hz+wallDepth,Math.min(hz-wallDepth,gap[0])]]
+    : gap
     ? [[-hz+wallDepth,Math.min(hz-wallDepth,gap[0])],[Math.max(-hz+wallDepth,gap[1]),hz-wallDepth]]
     : [[-hz+wallDepth,hz-wallDepth]];
   for(const [z0,z1] of segs){
@@ -84,7 +86,7 @@ function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,sc
     p.block([x-3*U,h-6*U,z0],[x+3*U,h-4*U,z1],'wall-rib',false);
     if(solid)p.solids.push({min:lower([x-3*U,h-6*U,z0]),max:lower([x+3*U,h,z1])});
   }
-  for(const sign of [-1,1]) {
+  for(const sign of (omitSouth?[-1]:[-1,1]) as readonly (-1|1)[]) {
     const edge=sign*(hz-(wallDepth===U?2*U:wallDepth)), tip=edge-sign*.41;
     const base=wallDepth===U?h-.43:h-heavyKneeDepth;
     const minZ=Math.min(edge,tip),maxZ=Math.max(edge,tip)-(wallDepth===U?0:U);
@@ -95,7 +97,7 @@ function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,sc
   const scars=[[],[-.42],[.64],[-.69,.21]][wear%4];
   for(const [i,position] of scars.entries()){
     const start=snap(hz*position+scarOffset), left=(wear+i)%2===0, end=start+(6+wear%5)*U;
-    if(gap && end>gap[0] && start<gap[1])continue;
+    if(gap && end>gap[0] && (omitSouth || start<gap[1]))continue;
     p.chip([x+(left?-3:0)*U,h-6*U,start],[x+(left?0:3)*U,h-4*U,end],2,0,!left);
   }
 }
@@ -153,16 +155,23 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   if(hole){
     const [x0,x1,z0,z1]=hole;
     if(opts?.bevelEast && maxX>x1){
-      // Inset solid ceiling around stairwell and step the east soffit upward for generous Flight-2 headroom.
-      for(const [x,z,a,b] of [[minX,minZ,x0,maxZ],[x0,minZ,x1,z0],[x0,z1,x1,maxZ],
-        [x1,minZ,maxX,z0],[x1,z1,maxX,maxZ]])
+      // Inset solid ceiling around stairwell and carve a 3-tier chamfered raised vault (3.25 -> 3.75 m)
+      // across the entire east stair turn & mid-landing for generous headroom.
+      const step0=1.50;
+      for(const [x,z,a,b] of [[minX,minZ,x0,maxZ],[x0,minZ,x1,z0],[x1,minZ,maxX,z0],[x0,z1,step0,maxZ]])
         if(snap(a)>snap(x)&&snap(b)>snap(z))p.block([x,h,z],[a,topY,b],'door-frame');
-      const s1=Math.min(maxX,snap(x1+.1875)), s2=Math.min(maxX,snap(x1+.375));
-      if(s1>x1)p.block([x1,h+8*U,z0],[s1,topY,z1],'door-frame');
-      if(s2>s1)p.block([s1,h+4*U,z0],[s2,topY,z1],'door-frame');
-      if(maxX>s2)p.block([s2,h,z0],[maxX,topY,z1],'door-frame');
-      // Sleek 1U coaming on west/north/south edges only; east edge stays flush into the stepped soffit.
-      for(const [x,z,a,b] of [[x0-2*U,z0-2*U,x0,z1+2*U],[x0,z0-2*U,x1,z0],[x0,z1,x1,z1+2*U]])
+      // 3-tier upward stepped chamfer over Flight-1 ascent into the raised 3.75 m turn corner.
+      const tiers:readonly (readonly [number,number,number])[]=[
+        [step0,1.8125,h+4*U],[1.8125,2.125,h+8*U],[2.125,2.4375,h+12*U],[2.4375,maxX,h+16*U],
+      ];
+      for(const [tx0,tx1,ty] of tiers)
+        if(snap(tx1)>snap(tx0)&&ty<topY)p.block([tx0,ty,z1],[Math.min(maxX,tx1),topY,maxZ],'door-frame');
+      // Thin raised ceiling east of Flight-2 opening (3.875 m lip -> 3.75 m turn vault).
+      const lipEnd=Math.min(maxX,snap(x1+.25));
+      if(lipEnd>x1)p.block([x1,Math.min(topY-4*U,h+20*U),z0],[lipEnd,topY,z1],'door-frame');
+      if(maxX>lipEnd)p.block([lipEnd,Math.min(topY-8*U,h+16*U),z0],[maxX,topY,z1],'door-frame');
+      // Sleek 1U coaming on west/north edges and flat portion of south edge only.
+      for(const [x,z,a,b] of [[x0-2*U,z0-2*U,x0,z1+2*U],[x0,z0-2*U,x1,z0],[x0,z1,Math.min(x1,step0),z1+2*U]])
         p.block([x,h-U,z],[a,h,b],'wall-rib',true);
     }else{
       for(const [x,z,a,b] of [[minX,minZ,x0,maxZ],[x1,minZ,maxX,maxZ],[x0,minZ,x1,z0],[x0,z1,x1,maxZ]])
@@ -184,7 +193,8 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     const x=snap(-hx+(i+.5)*2*hx/count);
     beams.push(x);
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
-    beam(p,x,h,hz,wear*3+i,wallDepth,0,beamGap,!!beamGap);
+    const omitSouth=!!(opts?.bevelEast&&x>0&&beamGap);
+    beam(p,x,h,hz,wear*3+i,wallDepth,0,beamGap,!!beamGap,omitSouth);
     if(!beamGap)reserve([x-3*U,h-6*U,-hz+wallDepth],[x+3*U,h,hz-wallDepth]);
     for(const s of [-1,1]){
       const edge=s*(hz-(wallDepth===U?2*U:wallDepth)), tip=edge-s*.41;
