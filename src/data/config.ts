@@ -64,7 +64,7 @@ export const DARKNESS = {
  * range 从灯源算起，锥角为半角，强度单位为坎德拉。
  */
 export const HEADLAMP = {
-  intensity: 138, setback: 4.1, range: 24, tiltDownDeg: 5,
+  intensity: 160, setback: 4.1, range: 24, tiltDownDeg: 5,
   innerConeDeg: 8.5, outerConeDeg: 19.0, color: [1, 1, 1],
 } as const;
 /**
