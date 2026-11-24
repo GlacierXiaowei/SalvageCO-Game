@@ -78,8 +78,8 @@ export const RENDER = { ao: { radius: 0.38, intensity: 0.68, resolutionScale: 0.
  * 引擎的视锥剔除直接把它们（沉船的分块、远处的容器）丢掉。大厅里用 TUNING.cameraFar。
  */
 export const CULLING = { farMargin: 4 } as const;
-/** 相机输出：ACES 色调映射压住高光（引擎 skill 对游戏的建议值）。实现暂定。 */
-export const CAMERA_OUTPUT = { exposure: 1.0 } as const;
+/** 相机输出：Neutral 色调映射 + 轻量 3D Color LUT 强度（0~1 可调）。实现暂定。 */
+export const CAMERA_OUTPUT = { exposure: 1.0, lutStrength: 0.78 } as const;
 // 新手引导（2026-11-10 新增方向）：每一步由玩家真的做了那件事来推进，阈值实现暂定。
 export const TUTORIAL = { turnRadians: 1.2, walkMeters: 3, swimDepth: 6 } as const;
 // 装备升级：负重上限可升级【已确认】（GDD §7.1）；潜水服耐久升级与全部档位、价格为实现暂定。

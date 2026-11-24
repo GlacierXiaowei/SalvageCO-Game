@@ -160,8 +160,11 @@ export function makeScene(): SceneAsset {
     'boat-light': { components: { Name: { value: 'Dive Boat Lamp' },
       Transform: { pos: DIVE_BOAT.light.at.map((v, i) => v + DIVE_BOAT.origin[i]) },
       PointLight: { color: lightColor(DIVE_BOAT.light.color), intensity: DIVE_BOAT.light.intensity, range: DIVE_BOAT.light.range } } },
-    sun: { components: { DirectionalLight: { direction: [-0.42, -0.8, -0.43], color: [0.55, 0.80, 0.92], intensity: air.sun, castShadow: false } } },
-    ambient: { components: { Skylight: { color: [0.55, 0.80, 0.92], groundColor: [0.045, 0.10, 0.14], intensity: air.sky } } },
+    sun: { components: { DirectionalLight: {
+      direction: [-0.42, -0.8, -0.43], color: [0.84, 0.92, 0.96], intensity: air.sun,
+      castShadow: true, mapSize: 512, cascadeCount: 2, shadowDistance: 36, normalBias: 0.06,
+    } } },
+    ambient: { components: { Skylight: { color: [0.84, 0.92, 0.96], groundColor: [0.06, 0.11, 0.15], intensity: air.sky } } },
     fog: { components: { Fog: { mode: FogModeValue.linear, color: air.fogColor, near: air.fogNear, far: air.fogFar } } },
     // 头灯（GDD §12.1 探照灯）：位置和朝向每帧跟随相机；大厅里强度为 0。
     headlamp: { components: { Name: { value: 'Headlamp' }, Transform: { pos: HUB_SPAWN },
@@ -170,6 +173,7 @@ export function makeScene(): SceneAsset {
     camera: { components: { Name: { value: 'Main Camera' }, Transform: { pos: HUB_SPAWN },
       Camera: { ...perspective({ fov: TUNING.cameraFov * Math.PI / 180, aspect: 16 / 9, near: 0.08, far: TUNING.cameraFar }),
         antialias: ANTIALIAS_FXAA, tonemap: TONEMAP_NEUTRAL, exposure: CAMERA_OUTPUT.exposure, bloom: 0, bloomIntensity: 0,
+        colorLut: guidText(assetGuid(PACKAGE_IDS.materials, 'texture/pop-lut')), colorLutStrength: CAMERA_OUTPUT.lutStrength,
         clearColor: [...air.fogColor, 1] } } },
     // 球形碰撞体：水里朝任意方向游，大厅里在地面上滚动式滑行。重力由玩家插件在大厅里自己积分。
     player: { components: {
