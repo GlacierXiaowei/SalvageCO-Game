@@ -108,7 +108,8 @@ type Bounds={min:V3;max:V3};
 const overlaps=(a:Bounds,b:Bounds)=>a.min.every((n,i)=>n<b.max[i]&&a.max[i]>b.min[i]);
 
 function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]){
-  const mess=p.model.id==='RM-M01', solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03';
+  const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
+  const mess=p.model.id==='RM-M01', solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail;
   // The single datum clears the beam flange and the tapered end of its knee.
   const y=h-8*U,z=-hz+15*U;
   const end=hx-(mess?.75:6*U);
@@ -123,7 +124,7 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]
         [Math.max(x,x-sign*2*U),y+3*U,z+3*U],'worn-steel',solidPipe);
     }
   }
-  if(p.model.id==='CON-03'){
+  if(p.model.id==='CON-03'||medDetail){
     for(const x of [-2.7,0,2.7]){
       for(const side of [-1,1]){
         const leg=z+side*2*U;
@@ -137,7 +138,7 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]
 
   const grilleZ=hz-.625;
   const plannedGrilles=p.model.id==='RM-L01'||p.model.id==='RM-L02'?[-7,-4,4,7]
-    :p.model.id==='CON-03'?[-1.1,1.1]:mess?[-hx*.34,hx*.34]:[0];
+    :p.model.id==='CON-03'?[-1.1,1.1]:mess||medDetail?[-hx*.34,hx*.34]:[0];
   for(const planned of plannedGrilles){
     const x=snap([planned,planned+.65,planned-.65].find(n=>beams.every(b=>Math.abs(b-n)>.34))!);
     p.block([x-.25,h,grilleZ-4*U],[x+.25,h+4*U,grilleZ+4*U],'wall-skirt',false);
@@ -225,11 +226,14 @@ type Pit=readonly [number,number,number,number];
 const corridorPits:Pit[]=[[.96,.49,.76,.46],[-1.09,-.53,.58,.49]];
 const messPits:Pit[]=[[-2.58,1.72,1,.81],[2.42,.93,.98,.88],[-1.05,-1.76,1,.82],[1.28,2.32,1,.81]];
 const stairsPits:Pit[]=[[-2.85,-1.65,.90,.70],[.35,-1.75,1.05,.72],[2.45,-1.70,.85,.68],[-2.85,1.60,.85,.75]];
+const freezerPits:Pit[]=[[-2.55,1.55,.90,.72],[2.48,-.45,.88,.84],[-.85,-1.68,.96,.76],[1.15,1.70,.92,.74]];
+const workshopPits:Pit[]=[[-2.55,-1.55,.90,.72],[2.48,.40,.88,.84],[-.95,1.48,.92,.70],[.85,-1.65,.96,.76]];
+const chartPits:Pit[]=[[-2.52,-1.52,.88,.72],[2.46,.15,.86,.82],[1.35,1.65,.92,.74],[-.85,-1.58,.96,.72]];
 const freightPits:Pit[]=[[-4.8,-.25,1.4,.83],[.22,2.65,.85,1.45],[4.32,4.18,1.37,.87],[-3.64,-4.32,1.46,.93]];
 const breachPits:Pit[]=[[-5.4,1.65,1.35,.88],[.85,3.35,1.45,.85],[5.25,1.95,1.25,.84],[-4.95,-2.05,1.15,.82]];
 const enginePits:Pit[]=[[-5.94,.77,.92,1.43],[.24,-4.13,1.5,.97],[2.73,3.89,1.34,.85],[6.34,3.38,.82,.95]];
 export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
-  pits:readonly Pit[]=corridor?corridorPits:p.model.id==='CON-03'?stairsPits:messPits,
+  pits:readonly Pit[]=corridor?corridorPits:p.model.id==='CON-03'?stairsPits:p.model.id==='RM-M02'?freezerPits:p.model.id==='RM-M03'?workshopPits:p.model.id==='RM-M04'?chartPits:messPits,
   hole?:readonly [number,number,number,number]) {
   if(hole){
     const [x0,x1,z0,z1]=hole;
@@ -266,6 +270,11 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
         if(hole && a+U>hole[0]-.15 && a<hole[1]+.15 && b+U>hole[2]-.15 && b<hole[3]+.15)return;
         if(p.model.id==='CON-03' && ((a+U>-1.05 && a<2.35 && b+U>.75 && b<2.60) ||
           (a+U>2.15 && a<3.45 && b+U>-.90 && b<2.60)))return;
+        if(p.model.id==='RM-M02' && a+U>-1.95 && a<1.95 && b+U>-1.10 && b<1.10)return;
+        if(p.model.id==='RM-M03' && ((a+U>-1.85 && a<1.70 && b+U>-.85 && b<.70) ||
+          (a+U>-1.05 && a<1.45 && b+U>2.25) || (a+U>1.55 && a<2.28 && b<-2.25)))return;
+        if(p.model.id==='RM-M04' && ((a+U>-1.45 && a<1.95 && b+U>-.75 && b<1.05) ||
+          (a+U>-2.80 && a<2.00 && b<-2.18) || (a<-1.48 && b+U>1.90) || (a+U>3.42 && b+U>-.70 && b<.70)))return;
         if(p.model.id==='RM-L03' && ((a+U>4.75 && a<5.85) ||
           (a+U>-5 && a<3.15 && b+U>-2.35 && b<2.35)))return;
         const u=(a-x)/(w/2),v=(b-z)/(d/2);
@@ -458,7 +467,7 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
   const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):[V3,V3]=>[
     at(a,y,sign>0?back:front),at(b,top,sign>0?front:back)];
   const holes=doors.filter(d=>d.open);
-  const endTrim=!end&&(p.model.id==='RM-L02'||p.model.id==='CON-03')?4*U:0;
+  const endTrim=!end&&(p.model.id==='RM-L02'||p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04')?4*U:0;
   const stops=[...new Set([-half+endTrim,...holes.flatMap(d=>[snap(d.mid-d.width/2),snap(d.mid+d.width/2)]),half-endTrim])].sort((a,b)=>a-b);
   const skin=(a:number,b:number,y:number,top:number)=>{
     if(top<=y)return;

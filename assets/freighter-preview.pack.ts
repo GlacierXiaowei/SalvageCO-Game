@@ -141,6 +141,47 @@ export function breachInspectionLayout(seed:number) {
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
 
+export function mediumInspectionLayout(seed:number) {
+  const rng=holdRandom(seed^0x5d24);
+  const frameRandom=holdRandom(seed^0x2e91);
+  const westStyle=Math.floor(frameRandom()*4);
+  const northStyle=Math.floor(frameRandom()*4);
+  const floor=-25, pieces:Piece[]=[];
+  const rooms:{id:'RM-M02'|'RM-M03'|'RM-M04';pos:V3;turns:number;open:Partial<Record<string,number>>}[]=[
+    {id:'RM-M03',pos:[0,floor,0],turns:0,open:{bow:westStyle,port:northStyle}},
+    {id:'RM-M02',pos:[-8,floor,0],turns:2,open:{bow:westStyle}},
+    {id:'RM-M04',pos:[0,floor,-7],turns:3,open:{bow:northStyle}},
+  ];
+  for(const r of rooms){
+    for(const spec of roomSpecs(r.id)){
+      if(spec.side==='interior'){/* always mount interior */}
+      else if(spec.side in r.open){
+        if(spec.mask!==1||spec.doorStyles?.[0]!==r.open[spec.side])continue;
+      }else if(spec.mask!==0)continue;
+      pieces.push({key:partKey(spec),pos:r.pos,turns:r.turns,parts:()=>makePart(spec),outside:false});
+    }
+    for(const lx of [-.95,.95]){
+      const prop=buildCeilingLamp(rng()<.35);
+      pieces.push({key:prop.model.id,pos:add(r.pos,rotate([lx,3,0],r.turns)),turns:r.turns,parts:()=>prop,outside:false});
+    }
+  }
+  const door=inspectionDoor();
+  pieces.push({key:'inspection-door',pos:[-4,floor+.125,0],turns:0,parts:()=>door,outside:false,opened:false});
+  pieces.push({key:'inspection-door',pos:[0,floor+.125,-3],turns:1,parts:()=>door,outside:false,opened:false});
+  const chest=new RoomParts('chest-gold');
+  chest.model=VOXEL_SAMPLES.find(m=>m.id==='chest-gold')!;
+  pieces.push({key:'control-chest',pos:add([0,floor,-7],rotate([3,0,1.5],3)),turns:3,parts:()=>chest,outside:false});
+  const shots:View[]=[
+    {eye:[-5.2,1.65,-1.95],look:[-8.3,1.35,.2]},
+    {eye:[-8.55,1.05,1.35],look:[-10.55,1.85,2.10]},
+    {eye:[-2.75,1.55,1.95],look:[.25,.95,-.05]},
+    {eye:[-1.85,1.38,1.55],look:[1.85,1.25,1.35]},
+    {eye:[1.85,1.58,-9.45],look:[-.85,1.12,-7.15]},
+    {eye:[1.72,1.45,-4.35],look:[1.55,.98,-8.45]},
+  ];
+  return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
+}
+
 function layout(seed:number) {
   const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
     {eye:[-43,-3,-87],look:[0,-26,0]}];
@@ -229,7 +270,8 @@ export const preview:Plugin.Object<Config>={
     const query=new URLSearchParams(globalThis.location?.search);
     const inspection=query.get('room-lab')==='2.5';
     const heavy=query.get('room-lab')==='2.5b';
-    const breach=query.get('room-lab')==='2.5c', preset=inspection||heavy||breach;
+    const breach=query.get('room-lab')==='2.5c';
+    const mediumLab=query.get('room-lab')==='2.5d', preset=inspection||heavy||breach||mediumLab;
     const text=query.get('seed');
     if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
     const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -319,7 +361,7 @@ export const preview:Plugin.Object<Config>={
           return;
         }
         if(!active){
-          arrangement??=breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
@@ -347,7 +389,7 @@ export const preview:Plugin.Object<Config>={
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }
-        const range=(p:Piece)=>heavy||breach?48:p.outside?(exterior?160:47):21;
+        const range=(p:Piece)=>heavy||breach||mediumLab?48:p.outside?(exterior?160:47):21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];

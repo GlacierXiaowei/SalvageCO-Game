@@ -72,6 +72,74 @@ if(process.argv.includes('--room-lab=2.5b')){
   process.exit(0);
 }
 
+if(process.argv.includes('--room-lab=2.5d')){
+  const {default:preview,mediumInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
+  const {freighterPack}=await import('../assets/room-lab.pack.ts');
+  const seed=4, {pieces}=mediumInspectionLayout(seed);
+  console.log('seed',seed,pieces.filter(p=>p.key.startsWith('ceiling-lamp')||p.key.includes('-frames-')).map(p=>p.key).join(' '));
+  const rot=(v:readonly [number,number,number],t:number):[number,number,number]=>{
+    let [x,y,z]=v;
+    for(let i=0;i<t;i++) [x,z]=[-z,x];
+    return [x,y,z];
+  };
+  const rooms=[
+    {id:'rm-m02',origin:[-8,-25,0] as const,turns:2,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]<-4,
+      checks:[[0,-1.75,1.75,-1.85],[0,-1.75,1.75,1.85],[2,-.95,.95,-2.8],[2,-.95,.95,2.8]] as const},
+    {id:'rm-m03',origin:[0,-25,0] as const,turns:0,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]>-4&&p.pos[2]>-3,
+      checks:[[0,-1.80,1.60,-1.80],[0,-1.80,1.60,1.50],[2,-.80,.64,-2.8],[2,-.80,.64,2.65]] as const},
+    {id:'rm-m04',origin:[0,-25,-7] as const,turns:3,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[2]<-3,
+      checks:[[0,-1.35,1.85,-1.47],[0,-1.35,1.85,1.85],[2,-.65,.95,-2.56],[2,-.65,.95,2.68]] as const},
+  ] as const;
+  for(const room of rooms){
+    const mounted=pieces.filter(p=>p.key.startsWith(room.id+'/')||(p.key.startsWith('ceiling-lamp')&&room.lampMatch(p)));
+    const parts=mounted.map(p=>p.parts());
+    let triangles=0,glow=0,lights=0;
+    for(const part of parts){
+      const mesh=meshVoxels(voxelizeModel(part.model));
+      triangles+=measure(mesh).tris;
+      glow+=mesh.groups.glow.length/3;
+      lights+=part.model.lights?.length??0;
+    }
+    const worldBoxes=parts.flatMap((part,i)=>part.solids.map(({min,max})=>{
+      const {pos,turns}=mounted[i];
+      const a=rot(min,turns),b=rot(max,turns);
+      return {
+        min:[pos[0]+Math.min(a[0],b[0]),pos[1]+min[1],pos[2]+Math.min(a[2],b[2])],
+        max:[pos[0]+Math.max(a[0],b[0]),pos[1]+max[1],pos[2]+Math.max(a[2],b[2])],
+      };
+    })).filter(b=>b.max[1]-room.origin[1]>.125&&b.min[1]-room.origin[1]<2);
+    // Transform world-rotated solids back into room-local space using inverse turns (-turns mod 4) to verify turns rotation.
+    const inv=(4-room.turns)%4;
+    const boxes=worldBoxes.map(b=>{
+      const a=rot([b.min[0]-room.origin[0],b.min[1]-room.origin[1],b.min[2]-room.origin[2]],inv);
+      const c=rot([b.max[0]-room.origin[0],b.max[1]-room.origin[1],b.max[2]-room.origin[2]],inv);
+      return {min:[Math.min(a[0],c[0]),a[1],Math.min(a[2],c[2])],max:[Math.max(a[0],c[0]),c[1],Math.max(a[2],c[2])]};
+    });
+    function clearance(axis:0|2,from:number,to:number,center:number,yMax=2){
+      const across=axis===0?2:0;
+      let least=Infinity;
+      for(let s=from+1/64;s<to;s+=1/32){
+        let left=across===0?-room.halfX:-room.halfZ,right=-left;
+        for(const b of boxes){
+          if(b.min[1]>=yMax||b.min[axis]>=s||b.max[axis]<=s)continue;
+          if(b.max[across]<=center)left=Math.max(left,b.max[across]);
+          else if(b.min[across]>=center)right=Math.min(right,b.min[across]);
+          else return 0;
+        }
+        least=Math.min(least,right-left);
+      }
+      return least;
+    }
+    const widths=room.checks.map(([axis,from,to,center])=>clearance(axis,from,to,center));
+    console.log(`${room.id.toUpperCase()}\t${triangles} tris\t${glow} glow tris\t${lights} lights\t${Math.min(...widths).toFixed(3)} m min (${widths.map(w=>w.toFixed(3)).join(', ')})`);
+  }
+  for(const [name,pack] of [['rooms-medium',freighterPack('medium')],['freighter-preview',preview]] as const){
+    const start=performance.now(),result=await pack.build!({} as never);
+    if(!result.ok)throw result.error;
+    console.log(`${name}\t${Math.round(performance.now()-start)} ms`);
+  }
+  process.exit(0);
+}
 if(process.argv.includes('--room-lab=2.5c')){
   const {default:preview,breachInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
   const {freighterPack}=await import('../assets/room-lab.pack.ts');

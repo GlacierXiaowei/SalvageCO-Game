@@ -47,6 +47,9 @@ export function* roomSpecs(id:RoomModuleId):Generator<Spec> {
     if(id==='CON-03'&&(side==='bow'||side==='port')){
       for(let style=0;style<4;style++)yield {id,side,sockets:original,mask:1,doorStyles:[style,0]};
     }
+    if(((id==='RM-M02'||id==='RM-M04')&&side==='bow')||(id==='RM-M03'&&(side==='bow'||side==='port'))){
+      for(let style=0;style<4;style++)yield {id,side,sockets:original,mask:1,doorStyles:[style,0]};
+    }
   }
 }
 export function placedSpecs(room:PlacedRoom):Spec[] {
