@@ -174,8 +174,8 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
  * saturation 是偏离灰度的倍数，brightness 是整体乘数；结果限制在 1 以内。发光面不调。数值为实现暂定。
  */
 export const VOXEL_ROLES = {
-  interactive: { saturation: 1.35, brightness: 1.12 },
-  scenery: { saturation: 1, brightness: 1 },
+  interactive: { saturation: 1.42, brightness: 1.15 },
+  scenery: { saturation: 1.16, brightness: 1.06 },
 } as const;
 export type VoxelRole = keyof typeof VOXEL_ROLES;
 

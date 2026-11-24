@@ -54,10 +54,10 @@ export const ATMOSPHERE = {
   // 雾色就是窗外的天色：黄昏的深蓝。海面在远处渐渐融进天色，就是海平线。
   hub: { fogNear: 30, fogFar: 150, fogColor: [0.07, 0.13, 0.22], sun: 0.3, sky: 0.5 },
 } as const;
-// 深处的底光只交代轮廓，近处由头灯和舱内灯具照亮。
+// 深处的底光只交代轮廓，近处由头灯和舱内灯具照亮；主光高于底光以保留体素三面明暗差。
 export const DARKNESS = {
-  sunFloor: 0.080 / ATMOSPHERE.dive.sun, skyFloor: 0.115 / ATMOSPHERE.dive.sky, deepColor: [0.008, 0.061, 0.083],
-  deepFogNear: 6, deepFogFar: 28,
+  sunFloor: 0.125 / ATMOSPHERE.dive.sun, skyFloor: 0.068 / ATMOSPHERE.dive.sky, deepColor: [0.008, 0.061, 0.083],
+  deepFogNear: 10, deepFogFar: 30,
 } as const;
 /**
  * 头灯亮度按平方反比衰减，适当后移灯源可缓和贴墙时的亮斑。
@@ -72,7 +72,7 @@ export const HEADLAMP = {
  * directLightingStrength 控制接缝处主光受遮蔽的比例。
  * 大厅、潜水、样张预览都开。数值为实现暂定。
  */
-export const RENDER = { ao: { radius: 0.3, intensity: 0.45, resolutionScale: 0.5, directLightingStrength: 0.25 } } as const;
+export const RENDER = { ao: { radius: 0.38, intensity: 0.68, resolutionScale: 0.5, directLightingStrength: 0.70 } } as const;
 /**
  * 水下低能见度剔除（性能硬约束 13）：潜水时相机的远裁剪面收到「雾的尽头 + farMargin」，再远的东西已经完全沉进雾色里，
  * 引擎的视锥剔除直接把它们（沉船的分块、远处的容器）丢掉。大厅里用 TUNING.cameraFar。
