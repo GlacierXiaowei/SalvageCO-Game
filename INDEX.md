@@ -71,8 +71,8 @@ pnpm exec forgeax project preview --port 4178
 | zh.ts | 全部界面文案、`money()`、`short()`、`itemName()`。写法约定见文件头：面板上不堆按键说明 | controls |
 | ship.ts | 沉船的规则层数据（80 × 14 米，三层，11-11 缩船）：`SHIP` 尺寸、`HATCHES`、`LEVELS`、碰撞盒 `shipSolids()`、杂物 `PROPS`、各档容器位、散件、怪物巢、容器碰撞盒尺寸 `CONTAINER_SIZE`、`OBJECT_TUNING`。尺寸都是 1/32 米的整数倍 | map §10.5–10.6 |
 | room-modules.ts | S4 模块表：16 款房间、门口插座、刷箱与刷怪候补点、三层船壳和竖井锚点 | map §10.3、S4 §6 |
-| room-kit.ts | S4-2.5 舱室公共精工底座：`RoomCarving`（`cbox/rbox/carve/lathe/spike/relief/ring/barnacles/chip`）、常规层 `precisionWall / precisionCeiling / precisionDeck`、双层大舱 `heavyWall / heavyCeiling / heavyDeck` | art-rules §23、S4 建模指南 §1.2 |
-| room-models.ts | S4 16 款舱室与动态道具模型：`buildRoom` 按门态生成骨架与三维分段碰撞；定型公共道具接口 `buildFreightContainer`、`rollHoldContainers`、`buildCeilingLamp`；`labReducer` 仅用于早期五舱试验场 | S4 建模指南 §1、§3 |
+| room-kit.ts | S4-2.5 舱室公共精工底座：`RoomCarving`（`cbox/rbox/spike/lathe/ring` 均带可选 `solid` 碰撞封装，另含 `carve/relief/barnacles/chip`）、常规层 `precisionWall / precisionCeiling / precisionDeck`、双层大舱 `heavyWall / heavyCeiling / heavyDeck`（顶板四边与侧墙端头退让 `4U` 防 Z-fighting） | art-rules §23、S4 建模指南 §1.2 |
+| room-models.ts | S4 16 款舱室与动态道具模型（`T2.5A–2.5C` 6 款已结项归档）：`RoomParts`（`block/bar/drum` 及 `fallenSheet/kelp` 均支持 `solid` 碰撞）、猫道全局 `0.25m` 网格锁定、`buildRoom` 分片构建；公共道具接口 `buildFreightContainer`、`rollHoldContainers`、`buildCeilingLamp`（含灯架碰撞）；`labReducer` 用于 A/B 口缩径衔接 | S4 建模指南 §1、§3 |
 | ship-model.ts | 沉船的画面：`shipModel()`（木板船壳与隔墙、钢舱壁、钢肋、横梁、舱口围板、破洞、缺板、驾驶楼、杂物），和 `ship.ts` 的碰撞盒出自同一份 `SHIP`；`SHIP_CHUNKS`（30 块）、`SHIP_DETAIL`（细节档位）、`wreckPackKey` | art §8.2、map §10.5 |
 | hub.ts | 作业平台（打捞母船的作业舱）的规则层数据：`HUB_ORIGIN`、`HUB_SPAWN`、`STATIONS`（board / gear / dock）、碰撞盒 `hubSolids()`（只有水面还画成方盒）、`HUB_BOAT`、`HUB_LIGHTS` | 新增方向，未并入 GDD |
 | hub-model.ts | 作业平台的画面：`hubModel()`（木板地面、白漆墙、方窗和舷窗、木梁、公告板上的六份 3D 合同、装备架、月池、舱外走道和栏杆），`HUB_CHUNKS`（3 块） | 新增方向 |
