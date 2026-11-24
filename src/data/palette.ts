@@ -101,6 +101,8 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'enamel-cream': maritimePaint(0xe0d4b7, 'matte'),
   'frost-ice': maritimePaint(0xc4dae2, 'matte'),
   'retro-coral': maritimePaint(0xc4604a, 'matte'),
+  'machine-petrol': maritimePaint(0x527579, 'matte'),
+  'oxide-red-primer': maritimePaint(0x986052, 'matte'),
   'machine-olive': maritimePaint(0x75855d, 'matte'),
   'copper-pipe': maritimePaint(0xb17554, 'metal'),
   'cushion-burgundy': maritimePaint(0x884650, 'matte'),
