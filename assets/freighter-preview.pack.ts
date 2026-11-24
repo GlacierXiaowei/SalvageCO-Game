@@ -174,12 +174,12 @@ export function mediumInspectionLayout(seed:number) {
   chest.model=VOXEL_SAMPLES.find(m=>m.id==='chest-gold')!;
   pieces.push({key:'control-chest',pos:add([0,floor,-7],rotate([3,0,1.5],3)),turns:3,parts:()=>chest,outside:false});
   const shots:View[]=[
-    {eye:[-4.95,1.55,-.25],look:[-8.6,1.25,.45]},
+    {eye:[-7.20,1.68,.28],look:[-5.10,1.03,-2.06]},
     {eye:[-7.65,1.52,-.35],look:[-9.85,1.82,2.15]},
-    {eye:[1.82,1.72,-1.65],look:[-.85,.98,2.08]},
+    {eye:[-.12,1.88,-2.57],look:[-.78,.84,2.14]},
     {eye:[-1.03,1.50,-.14],look:[-2.55,1.00,-2.45]},
     {eye:[-.80,1.65,-5.50],look:[.95,.95,-8.35]},
-    {eye:[-1.53,1.50,-8.77],look:[.62,1.02,-9.32]},
+    {eye:[-.75,1.52,-6.50],look:[2.30,.64,-4.56]},
   ];
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
