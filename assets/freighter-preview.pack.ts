@@ -176,10 +176,10 @@ export function mediumInspectionLayout(seed:number) {
   const shots:View[]=[
     {eye:[-4.95,1.55,-.25],look:[-8.6,1.25,.45]},
     {eye:[-7.65,1.52,-.35],look:[-9.85,1.82,2.15]},
-    {eye:[2.45,1.68,.35],look:[-2.25,1.05,-.45]},
-    {eye:[-1.25,1.25,.35],look:[1.25,.95,2.35]},
-    {eye:[-1.45,1.58,-9.25],look:[1.75,1.02,-5.05]},
-    {eye:[1.05,1.48,-4.15],look:[.25,.95,-9.85]},
+    {eye:[1.82,1.72,-1.65],look:[-.85,.98,2.08]},
+    {eye:[-1.03,1.50,-.14],look:[-2.55,1.00,-2.45]},
+    {eye:[-.80,1.65,-5.50],look:[.95,.95,-8.35]},
+    {eye:[-1.53,1.50,-8.77],look:[.62,1.02,-9.32]},
   ];
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
@@ -329,9 +329,12 @@ export const preview:Plugin.Object<Config>={
             {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:[.5,.5,.5]}}).unwrap());
           return;
         }
+        const matteCabin=/^rm-m0[234]\//.test(p.key) ||
+          (mediumLab && (p.key.startsWith('ceiling-lamp') || p.key.startsWith('inspection-door')));
         entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
           {component:Transform,data:{pos:position([0,0,0]),quat}},
-          {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[...materials]}}).unwrap());
+          {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
+            materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}}).unwrap());
         for(const {min,max} of parts.solids) {
           entities.push(world.spawn({component:Transform,data:{pos:position([(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2]),quat}},
             {component:RigidBody,data:{type:RigidBodyTypeValue.static}},

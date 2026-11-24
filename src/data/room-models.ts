@@ -1541,9 +1541,36 @@ function freezer(p: RoomParts) {
   frozenMeatCut(p, .56, 2.34, gz1, 0, false);
   frozenMeatCut(p, 1.22, 2.34, gz1, -.04, true);
 
-  // Two perforated turnover crates tucked beneath the hanging rack.
-  frozenCrate(p, -.95, -1.70, 'cargo-blue', false);
+  // A loading dolly projects partway out from the rail. Its raised handle faces the aisle.
+  for (const x of [-1.31, -.39]) for (const z of [-1.59, -.83]) {
+    p.drum(0, [x, .115, z], .115, .10, 'wall-skirt', true);
+    p.block([x - .09, .105, z - .04], [x - .045, .25, z + .04], rim, true);
+  }
+  p.cbox([-1.46, .23, -1.75], [-.24, .32, -.68], U, 'cargo-blue', true);
+  for (const x of [-1.35, -.36])
+    p.bar([x, .30, -.74], [x, .96, -.58], .035, 'galvanized-pipe', true);
+  p.bar([-1.35, .96, -.58], [-.36, .96, -.58], .04, 'galvanized-pipe', true);
+  for (const [x, y, z, paint] of [[-1.14,.32,-1.36,'enamel-cream'],[-.59,.32,-1.43,'cargo-blue'],[-1.14,.61,-1.36,'enamel-cream']] as const) {
+    p.rbox([x-.24,y,z-.26],[x+.24,y+.26,z+.26],U,paint,true);
+    p.cbox([x-.25,y+.24,z-.27],[x+.25,y+.29,z+.27],U,'wall-top',true);
+    for(const dx of [-.15,.15])
+      p.block([x+dx-U,y+.17,z+.25],[x+dx+U,y+.28,z+.29],'wall-skirt',true);
+  }
   frozenCrate(p, .68, -1.70, 'retro-coral', true);
+
+  // Incoming stock is weighed in the pocket between the door and the first rail upright.
+  p.cbox([-3.50,0,-2.70],[-2.37,.16,-1.92],2*U,'wall-skirt',true);
+  p.lathe([-2.94,.16,-2.30],.13,.26,()=>.26,'worn-steel',true);
+  p.cbox([-3.53,.29,-2.72],[-2.34,.36,-1.89],U,'galvanized-pipe',true);
+  p.cbox([-3.42,.36,-2.58],[-3.32,1.15,-2.47],U,'cargo-blue',true);
+  p.drum(2,[-3.37,1.24,-2.52],.20,.14,'wall-skirt',true);
+  p.drum(2,[-3.37,1.24,-2.44],.16,.04,'enamel-cream',true);
+  p.bar([-3.37,1.24,-2.41],[-3.45,1.32,-2.41],.018,'fire-pipe',true);
+  p.rbox([-3.16,.36,-2.57],[-2.44,.64,-2.05],U,'canvas',true);
+  for(const x of [-3.04,-2.58]) {
+    p.block([x,.36,-2.06],[x+.04,.65,-2.03],'paint-navy',true);
+    p.block([x,.63,-2.56],[x+.04,.66,-2.03],'paint-navy',true);
+  }
 
   // South wall: 5-layer industrial stainless reach-in chiller cabinet (x in [-2.85, -0.95], z in [1.96, 2.76]).
   p.cbox([-2.83, 0, 2.00], [-.97, .14, 2.74], U, 'wall-skirt', true);
@@ -1565,10 +1592,22 @@ function freezer(p: RoomParts) {
 
   // South wall: 3-tier stainless cold-chain shelving stocked with insulated coolers & seafood crates (x in [-0.65, 1.75]).
   for (const sx of [-.62, .55, 1.72]) for (const sz of [2.06, 2.72])
-    p.block([sx - .03, 0, sz - .03], [sx + .03, 1.92, sz + .03], 'galvanized-pipe', true);
-  for (const sy of [.18, .82, 1.46]) {
+    p.block([sx - .03, 0, sz - .03], [sx + .03, 2.24, sz + .03], 'galvanized-pipe', true);
+  for (const sy of [.18, .82, 1.46, 2.08]) {
     p.cbox([-.65, sy, 2.04], [1.75, sy + .06, 2.76], U / 2, rim, true);
-    p.bar([-.62, sy + .14, 2.73], [1.72, sy + .14, 2.73], .02, steel, false);
+    p.bar([-.62, sy + .14, 2.73], [1.72, sy + .14, 2.73], .02, steel, true);
+  }
+  // Reserve trays stack by their rolled rims. Each tray leaves the mouth and handholds open.
+  for(const [cx, count] of [[.05,3],[1.11,2]] as const) for(let i=0;i<count;i++){
+    const y=2.14+i*.13, cz=2.39+i*U;
+    p.cbox([cx-.36,y,cz-.22],[cx+.36,y+.04,cz+.22],U/2,'worn-steel',true);
+    for(const side of [-1,1]){
+      const end=cx+side*.34, lip=cz+side*.21;
+      p.block([end-.02,y+.04,cz-.21],[end+.02,y+.13,cz+.21],rim,true);
+      for(const offset of [-.20,.20])
+        p.block([cx+offset-.14,y+.04,lip-.02],[cx+offset+.14,y+.13,lip+.02],'cargo-blue',true);
+      p.bar([cx-.35,y+.12,lip],[cx+.35,y+.12,lip],.022,rim,true);
+    }
   }
   // Insulated thermal boxes & turnover baskets on shelves (all solid).
   for (const [bx, by, paint] of [
@@ -1616,111 +1655,120 @@ function freezer(p: RoomParts) {
 }
 
 function workshop(p: RoomParts) {
-  // Comb-layout Bay 1 (NW): Heavy 5-layer horizontal lathe projecting south from port wall (x in [-3.04, -1.82], z in [-2.74, -1.00]).
-  for (const [lz0, lz1] of [[-2.68, -2.06], [-1.42, -1.04]]) {
-    p.cbox([-2.92, 0, lz0], [-1.96, .72, lz1], U, 'wall-skirt', true);
-    p.cbox([-2.96, 0, lz0 - .04], [-1.92, 2 * U, lz1 + .04], U / 2, 'worn-steel', true);
+  // South wall, west to east: lathe, fitter's bench and grinder. All controls face the aisle.
+  for (const [left, right] of [[-3.47,-2.92],[-1.94,-1.48]]) {
+    p.cbox([left-.04,0,1.74],[right+.04,.09,2.64],U,'worn-steel',true);
+    p.rbox([left,.09,1.80],[right,.78,2.60],2*U,'machine-olive',true);
+    p.block([left+.06,.21,1.77],[right-.06,.68,1.81],'wall-skirt',true);
+    p.relief([left+.10,.28,1.75],[right-.10,.62,1.79],[0,1],
+      (_u,v)=>Math.floor(v/(2*U))%2===0,'worn-steel');
   }
-  p.barnacles(-2.90, .03, -1.02);
-  silt(p, -2.00, -1.12, .22, .16);
-  p.cbox([-3.02, .68, -2.72], [-1.86, .78, -1.00], U, 'worn-steel', true);
-  p.carve([-2.90, .72, -2.00], [-1.96, .79, -1.10]);
+  // The swarf tray has a narrow lip and an open center beneath the two bed ways.
+  p.cbox([-3.55,.78,1.68],[-1.41,.84,2.69],U,'worn-steel',true);
+  p.block([-3.55,.84,1.68],[-1.41,.90,1.74],rim,true);
+  p.block([-3.55,.84,2.62],[-1.41,.97,2.69],steel,true);
+  for (const x of [-3.55,-1.47]) p.block([x,.84,1.74],[x+.06,.90,2.62],rim,true);
+  for (const z of [1.99,2.34]) {
+    p.block([-3.48,.84,z],[-1.49,.96,z+.12],'machine-olive',true);
+    p.block([-3.48,.96,z+.02],[-1.49,1.00,z+.10],rim,true);
+  }
+  p.rbox([-3.46,.84,1.82],[-2.95,1.44,2.53],2*U,'machine-olive',true);
+  p.drum(2,[-3.22,1.25,1.80],.10,.03,'enamel-cream',true);
+  p.bar([-3.22,1.25,1.77],[-3.17,1.30,1.77],.022,'iron',true);
+  p.bar([-3.39,1.04,1.84],[-3.37,1.18,1.72],.025,rim,true);
+  p.drum(2,[-3.37,1.18,1.70],.047,.028,'retro-coral',true);
+  p.drum(0,[-2.87,1.24,2.20],.20,.08,'worn-steel',true);
+  for (const [dy,dz] of [[.12,0],[-.08,-.10],[-.08,.10]])
+    p.cbox([-2.81,1.20+dy,2.16+dz],[-2.71,1.28+dy,2.24+dz],U/2,'iron',true);
+  p.drum(0,[-2.45,1.24,2.20],.065,.34,'steel-bright',true);
+  p.drum(0,[-2.58,1.24,2.20],.098,.10,rim,true);
+  p.cbox([-1.96,1.00,2.04],[-1.64,1.35,2.38],U,'machine-olive',true);
+  p.drum(0,[-2.03,1.24,2.20],.07,.09,rim,true);
+  p.drum(0,[-1.59,1.24,2.20],.04,.06,rim,true);
+  p.ring(0,[-1.52,1.24,2.20],.105,.025,'marine-brass',true);
+  p.bar([-1.52,1.14,2.20],[-1.52,1.34,2.20],.022,'marine-brass',true);
+  p.cbox([-2.47,1.00,1.87],[-2.15,1.08,2.47],U,steel,true);
+  p.cbox([-2.46,.89,1.81],[-2.14,1.10,1.90],U,'machine-olive',true);
+  p.bar([-2.96,.93,1.87],[-1.66,.93,1.87],.026,'worn-steel',true);
+  p.drum(2,[-2.30,.96,1.77],.045,.06,rim,true);
+  p.ring(2,[-2.30,.96,1.69],.12,.025,'marine-brass',true);
+  p.bar([-2.40,.96,1.69],[-2.20,.96,1.69],.022,'marine-brass',true);
+  p.cbox([-2.45,1.08,1.94],[-2.21,1.20,2.09],U/2,'iron',true);
+  p.bar([-2.37,1.16,2.07],[-2.37,1.20,2.15],.025,rim,true);
+  p.bar([-2.48,1.05,2.40],[-2.44,1.47,2.39],.026,'copper-pipe',true);
+  p.bar([-2.44,1.47,2.39],[-2.31,1.36,2.22],.026,'copper-pipe',true);
 
-  p.rbox([-2.92, .78, -2.70], [-1.96, 1.28, -2.02], U, 'machine-olive', true);
-  p.block([-2.78, .88, -2.72], [-2.12, 1.18, -2.68], 'worn-steel', false);
-  p.drum(0, [-1.95, 1.12, -2.36], .045, .02, 'marine-glass', false);
-  for (const lz of [-2.48, -2.22]) {
-    p.bar([-1.94, 1.04, lz], [-1.85, 1.24, lz + .06], .02, rim, true);
-    p.drum(0, [-1.84, 1.24, lz + .06], .035, .02, 'retro-coral', true);
+  // A shallow bank of drawers leaves legroom beside the vise.
+  for (const x of [-1.22,.20]) for (const z of [1.78,2.58])
+    p.block([x,0,z],[x+.09,.85,z+.09],steel,true);
+  p.cbox([-1.26,.85,1.73],[.33,.96,2.70],U,'table-oak',true);
+  p.block([-1.24,.79,1.77],[.31,.85,1.85],'wood-walnut',true);
+  p.cbox([-.51,.35,1.84],[.26,.85,2.58],U,'wall-skirt',true);
+  for (const y of [.38,.53,.68]) {
+    p.cbox([-.48,y,1.80],[.23,y+.13,1.85],U/2,'cargo-blue',true);
+    p.cbox([-.24,y+.05,1.76],[-.02,y+.09,1.81],U/2,'worn-steel',true);
   }
-  // Twin prismatic ways + tailstock along Z.
-  for (const wx of [-2.64, -2.24]) {
-    p.block([wx - .08, .78, -2.02], [wx + .08, .87, -1.02], 'machine-olive', true);
-    p.block([wx - .05, .87, -2.02], [wx + .05, .91, -1.02], rim, true);
+  p.drum(1,[-.89,.99,1.99],.17,.035,'worn-steel',true);
+  p.cbox([-1.02,1.02,1.74],[-.76,1.17,2.14],U,'cargo-blue',true);
+  for (const z of [1.70,1.87]) {
+    p.rbox([-1.09,1.10,z],[-.69,1.26,z+.08],U,'cargo-blue',true);
+    p.block([-1.07,1.26,z],[-.71,1.30,z+.08],'worn-steel',true);
   }
-  p.cbox([-2.66, .90, -1.34], [-2.22, 1.16, -1.04], U, 'machine-olive', true);
-  p.drum(2, [-2.44, 1.06, -1.40], .04, .11, rim, true);
-  p.ring(2, [-2.44, 1.06, -.98], .11, .022, 'marine-brass', true);
-  // 3-jaw chuck, turned stepped shaft, leadscrew, carriage saddle, brass handwheels facing east aisle & copper coolant nozzle.
-  p.drum(2, [-2.44, 1.06, -1.94], .19, .08, rim, true);
-  for (const jx of [-.13, .13]) p.block([-2.44 + jx - .03, 1.02, -1.99], [-2.44 + jx + .03, 1.10, -1.82], 'iron', true);
-  p.block([-2.47, 1.15, -1.98], [-2.41, 1.25, -1.82], 'iron', true);
-  p.drum(2, [-2.44, 1.06, -1.62], .07, .24, 'steel-bright', true);
-  p.drum(2, [-2.44, 1.06, -1.66], .10, .10, rim, true);
-  p.bar([-2.10, .82, -2.02], [-2.10, .82, -1.04], .022, rim, true);
-  p.bar([-2.10, .76, -2.02], [-2.10, .76, -1.04], .018, 'worn-steel', true);
-  p.cbox([-2.68, .84, -1.78], [-2.00, 1.02, -1.46], U, steel, true);
-  p.cbox([-2.38, 1.02, -1.68], [-2.18, 1.14, -1.52], U / 2, 'iron', true);
-  p.ring(0, [-1.92, .74, -1.70], .12, .022, 'marine-brass', true);
-  p.ring(0, [-1.93, .92, -1.52], .09, .02, 'marine-brass', true);
-  p.bar([-2.66, .98, -1.60], [-2.54, 1.28, -1.60], .022, 'copper-pipe', true);
-  p.bar([-2.54, 1.28, -1.60], [-2.44, 1.18, -1.64], .022, 'copper-pipe', true);
+  p.drum(2,[-.89,1.13,1.69],.038,.085,'marine-brass',true);
+  p.bar([-.99,1.01,1.61],[-.77,1.26,1.61],.025,rim,true);
+  p.bar([-.47,.99,2.12],[-.21,.99,2.36],.033,'wood-walnut',true);
+  p.cbox([-.30,.96,2.31],[-.12,1.05,2.43],U/2,'iron',true);
 
-  // Comb-layout Bay 2 (SW): Heavy 5-layer steel-oak fitter's vise bench projecting north from starboard wall (x in [-3.04, -1.82], z in [1.04, 2.74]).
-  for (const x of [-2.98, -1.92]) for (const z of [1.10, 2.62])
-    p.block([x, 0, z], [x + .08, .82, z + .08], steel, true);
-  p.block([-2.96, .18, 1.12], [-1.86, .24, 2.68], 'worn-steel', true);
-  p.cbox([-2.72, .24, 1.62], [-2.14, .54, 2.18], U, 'retro-coral', true);
-  for (const px of [-2.86, -2.76]) p.bar([px, .28, 1.22], [px, .28, 2.58], .032, 'galvanized-pipe', true);
-  p.cbox([-3.04, .82, 1.04], [-1.82, .92, 2.74], U, 'table-oak', true);
-  p.block([-3.04, .82, 1.04], [-1.82, .86, 2.74], 'wood-walnut', false);
-  p.cbox([-2.20, .92, 1.12], [-1.86, 1.08, 1.46], U, 'cargo-blue', true);
-  p.block([-2.16, 1.08, 1.16], [-1.90, 1.14, 1.42], rim, true);
-  p.bar([-1.86, .98, 1.29], [-1.77, .98, 1.29], .02, 'marine-brass', true);
-  p.bar([-1.78, .98, 1.16], [-1.78, .98, 1.42], .018, 'marine-brass', true);
-  p.bar([-2.72, .93, 1.56], [-2.54, .93, 1.98], .02, rim, true);
-  p.ring(1, [-2.32, .94, 2.08], .065, .022, 'marine-brass', true);
-  p.lathe([-2.64, .92, 2.34], .16, .065, y => .06 * (1 - y / .22), 'retro-coral', true);
+  // Shorter steel bench with a motor on rubber feet and a divided parts tray at its right.
+  for (const x of [.53,1.70]) for (const z of [1.88,2.56])
+    p.block([x,0,z],[x+.08,.78,z+.08],steel,true);
+  p.cbox([.50,.21,1.88],[1.81,.27,2.65],U,'worn-steel',true);
+  p.cbox([.55,.27,2.02],[1.18,.48,2.52],U,'machine-olive',true);
+  p.cbox([.49,.78,1.81],[1.82,.89,2.69],U,'worn-steel',true);
+  p.cbox([.58,.89,1.92],[1.16,1.01,2.38],U,'wall-skirt',true);
+  p.cbox([.73,1.01,2.03],[1.01,1.17,2.29],U,'machine-olive',true);
+  p.drum(0,[.87,1.20,2.16],.15,.18,'machine-olive',true);
+  p.drum(0,[.87,1.20,2.16],.052,.31,'worn-steel',true);
+  for (const x of [.62,1.12]) {
+    p.drum(0,[x,1.20,2.16],.19,.055,'retro-coral',true);
+    // Recess the front of the guard, then insert the smaller abrasive wheel.
+    p.carve([x-.07,1.07,1.93],[x+.07,1.28,2.13]);
+    p.drum(0,[x,1.20,2.16],.145,.035,'enamel-cream',true);
+    p.block([x-.07,1.04,1.93],[x+.07,1.09,2.11],rim,true);
+    p.bar([x,1.35,2.21],[x,1.46,2.11],.023,rim,true);
+    p.block([x-.07,1.43,2.03],[x+.07,1.49,2.13],'marine-glass',true);
+  }
+  p.block([1.36,.89,2.16],[1.74,.94,2.56],'safety-yellow',true);
+  for (const x of [1.36,1.54,1.70]) p.block([x,.94,2.16],[x+.04,1.05,2.56],'safety-yellow',true);
+  for (const z of [2.16,2.52]) p.block([1.40,.94,z],[1.70,1.05,z+.04],'safety-yellow',true);
+  p.drum(1,[1.63,.97,2.30],.043,.03,'marine-brass',true);
 
-  // Comb-layout Bay 3 (NE): Assembly & dual-wheel bench grinder peninsula projecting south from port wall (x in [1.04, 1.92], z in [-2.74, -1.02]).
-  for (const x of [1.08, 1.80]) for (const z of [-2.68, -1.14])
-    p.block([x, 0, z], [x + .08, .82, z + .08], steel, true);
-  p.block([1.10, .18, -2.66], [1.86, .24, -1.08], 'worn-steel', true);
-  p.cbox([1.22, .24, -2.42], [1.74, .48, -1.96], U, 'cargo-blue', true);
-  for (const dy of [.27, .35]) p.drum(1, [1.48, dy, -1.46], .14, .03, 'enamel-cream', true);
-  p.cbox([1.04, .82, -2.74], [1.92, .92, -1.02], U, 'table-oak', true);
-  p.block([1.04, .82, -2.74], [1.92, .86, -1.02], 'worn-steel', false);
-  // Mounted dual-wheel bench grinder at south end of Bay 3.
-  p.cbox([1.26, .92, -1.56], [1.70, .99, -1.16], U / 2, 'wall-skirt', true);
-  p.drum(0, [1.48, 1.12, -1.36], .11, .16, 'machine-olive', true);
-  for (const sx of [-1, 1]) {
-    const wx = 1.48 + sx * .19;
-    p.cbox([wx - .05, 1.00, -1.50], [wx + .05, 1.26, -1.22], U, 'retro-coral', true);
-    p.drum(0, [wx, 1.12, -1.34], .10, .032, 'enamel-cream', true);
-    p.block([wx - .04, 1.26, -1.30], [wx + .04, 1.36, -1.20], 'marine-glass', true);
+  // Gas store in the northwest alcove. Front rails sit on three uprights and two return braces.
+  p.cbox([-3.56,0,-2.72],[-1.40,.10,-2.14],U,steel,true);
+  for (const x of [-3.53,-1.49]) {
+    p.cbox([x,.10,-2.70],[x+.08,1.55,-2.62],U,steel,true);
+    p.cbox([x,.10,-2.24],[x+.08,1.13,-2.16],U,steel,true);
+    for (const y of [.58,.98]) p.block([x,y,-2.65],[x+.08,y+.06,-2.18],steel,true);
   }
-  // North half of Bay 3: parts organizer tray + brass valve assembly.
-  p.cbox([1.18, .92, -2.56], [1.78, 1.04, -2.18], U / 2, 'safety-yellow', true);
-  p.carve([1.24, .96, -2.50], [1.72, 1.05, -2.24]);
-  p.drum(1, [1.48, .98, -1.90], .10, .06, 'marine-brass', true);
-  p.ring(1, [1.48, 1.05, -1.90], .085, .02, 'fire-pipe', true);
-
-  // South wall: Fully grounded 4-post high-pressure gas cylinder cage (x in [-0.92, 1.35], z in [2.24, 2.76]).
-  p.cbox([-.95, 0, 2.24], [1.35, .10, 2.76], U, steel, true);
-  // Rear corner posts + front grounded corner posts + center front divider post (zero floating guardrails!).
-  for (const x of [-.92, 1.28]) {
-    p.cbox([x, .10, 2.68], [x + .07, 1.54, 2.75], U, steel, true);
-    p.cbox([x, .10, 2.24], [x + .07, 1.14, 2.31], U, steel, true);
-    for (const ty of [.61, .97])
-      p.block([x, ty, 2.28], [x + .07, ty + .06, 2.72], steel, true);
+  p.block([-2.50,.10,-2.24],[-2.42,1.13,-2.16],steel,true);
+  p.block([-3.53,1.00,-2.70],[-1.41,1.08,-2.62],steel,true);
+  for (const [cx,h,paint] of [[-3.23,1.32,'cargo-blue'],[-2.74,1.32,'cargo-blue'],[-2.20,1.17,'safety-yellow'],[-1.72,1.17,'safety-yellow']] as const) {
+    p.lathe([cx,.10,-2.44],h,.18,y=>y<h-.24?.18:.18*Math.sqrt(Math.max(.08,1-((y-h+.24)/.24)**2)),paint,true);
+    p.drum(1,[cx,h+.15,-2.44],.052,.055,'marine-brass',true);
+    p.drum(2,[cx,h+.18,-2.37],.072,.046,'marine-brass',true);
+    p.drum(2,[cx,h+.18,-2.32],.053,.016,'enamel-cream',true);
   }
-  p.cbox([.18, .10, 2.24], [.25, 1.06, 2.31], U, steel, true);
-  p.block([-.92, .96, 2.68], [1.35, 1.06, 2.75], steel, true);
-  for (const [i, cx] of [-.58, -.04, .50, 1.04].entries()) {
-    const bodyPaint = i < 2 ? 'safety-yellow' : 'cargo-blue';
-    p.lathe([cx, .10, 2.50], 1.22, .18, y => y < .98 ? .175 : .175 * Math.sqrt(Math.max(.08, 1 - ((y - .98) / .24) ** 2)), bodyPaint, true);
-    p.drum(1, [cx, 1.38, 2.50], .048, .07, 'marine-brass', true);
-    p.drum(2, [cx + .05, 1.40, 2.43], .055, .022, 'enamel-cream', true);
-    p.ring(2, [cx + .05, 1.40, 2.42], .058, .016, 'marine-brass', true);
-  }
-  p.bar([-.58, 1.44, 2.50], [1.04, 1.44, 2.50], .022, 'copper-pipe', true);
-  p.block([-.92, .95, 2.25], [1.35, 1.03, 2.31], 'wall-skirt', true);
-  p.bar([-.90, .63, 2.275], [1.32, .63, 2.275], .024, rim, true);
+  p.bar([-3.23,1.47,-2.44],[-2.74,1.47,-2.44],.022,'copper-pipe',true);
+  p.bar([-2.20,1.32,-2.44],[-1.72,1.32,-2.44],.022,'copper-pipe',true);
+  p.block([-3.53,.97,-2.23],[-1.41,1.05,-2.16],'wall-skirt',true);
+  p.bar([-3.49,.61,-2.20],[-1.45,.61,-2.20],.027,rim,true);
 
   // East wall perforated tool board with 3D harpoon, prybar, saw blade & parts bins.
   p.cbox([3.68, 1.05, -1.15], [3.875, 2.25, 1.15], U, 'wall-skirt', true);
   p.relief([3.66, 1.12, -1.08], [3.69, 2.18, 1.08], [2, 1],
     (u, v) => Math.floor(u / (2 * U)) % 2 === 0 && Math.floor(v / (2 * U)) % 2 === 0, 'worn-steel');
+  for (const [y,z] of [[1.53,-.66],[1.95,-.37],[1.58,.24],[1.97,.27],[1.84,.72]])
+    p.drum(0,[3.65,y,z],.035,.055,'worn-steel',true);
   p.bar([3.62, 1.36, -.78], [3.62, 2.08, -.28], .028, 'wood-walnut', true);
   p.spike([3.62, 2.08, -.28], [3.62, 2.22, -.18], .055, .012, rim, true);
   p.bar([3.62, 1.38, .22], [3.62, 2.10, .28], .026, 'retro-coral', true);
@@ -1731,37 +1779,24 @@ function workshop(p: RoomParts) {
   }
 }
 
-function captainChair(p: RoomParts, cx: number, cz: number, armchair: boolean) {
-  if (armchair) {
-    // 5-layer captain's swivel armchair facing south (+Z) toward chart desk.
-    for (const [dx, dz] of [[-.22, -.22], [.22, -.22], [-.22, .22], [.22, .22]]) {
-      p.bar([cx, .12, cz], [cx + dx, .03, cz + dz], .026, 'wood-dark', true);
-      p.drum(1, [cx + dx, .025, cz + dz], .03, .025, 'marine-brass', false);
-    }
-    p.lathe([cx, .10, cz], .34, .065, y => y < .08 ? .06 : y > .26 ? .055 : .042, 'wood-walnut', true);
-    p.drum(1, [cx, .28, cz], .055, .02, 'marine-brass', false);
-    p.cbox([cx - .27, .43, cz - .26], [cx + .27, .53, cz + .26], U, 'wood-walnut', true);
-    p.rbox([cx - .24, .50, cz - .23], [cx + .24, .57, cz + .23], U / 2, 'cushion-burgundy', true);
-    // Backrest on north side (z = cz - 0.23) so chair faces south (+Z) into desk.
-    for (const sx of [-.23, .23]) {
-      p.block([cx + sx - .03, .53, cz - .25], [cx + sx + .03, 1.02, cz - .19], 'wood-walnut', true);
-      p.block([cx + sx - .03, .53, cz + .12], [cx + sx + .03, .72, cz + .18], 'wood-walnut', true);
-      p.cbox([cx + sx - .04, .69, cz - .24], [cx + sx + .04, .75, cz + .20], U / 2, 'wood-walnut', true);
-    }
-    p.cbox([cx - .26, .96, cz - .26], [cx + .26, 1.04, cz - .18], U / 2, 'wood-walnut', true);
-    p.rbox([cx - .21, .62, cz - .25], [cx + .21, .96, cz - .17], U, 'cushion-burgundy', true);
-  } else {
-    // 5-layer navigator's four-legged office chair facing south (+Z).
-    for (const dx of [-.20, .20]) for (const dz of [-.20, .20])
-      p.block([cx + dx - .025, 0, cz + dz - .025], [cx + dx + .025, .46, cz + dz + .025], 'wood-dark', true);
-    for (const dz of [-.18, .18]) p.bar([cx - .20, .16, cz + dz], [cx + .20, .16, cz + dz], .018, 'wood-walnut', false);
-    p.cbox([cx - .24, .45, cz - .23], [cx + .24, .51, cz + .23], U / 2, 'wood-walnut', true);
-    p.rbox([cx - .21, .50, cz - .20], [cx + .21, .55, cz + .20], U / 2, 'paint-navy', true);
-    for (const sx of [-.20, .20])
-      p.block([cx + sx - .025, .51, cz - .23], [cx + sx + .025, .94, cz - .18], 'wood-walnut', true);
-    p.cbox([cx - .22, .88, cz - .24], [cx + .22, .95, cz - .17], U / 2, 'wood-walnut', true);
-    p.rbox([cx - .18, .64, cz - .23], [cx + .18, .87, cz - .17], U / 2, 'cushion-burgundy', true);
+function captainChair(p: RoomParts, cx: number, cz: number) {
+  // The high back is east of the seat so the captain sees the west door across the chart.
+  for (const [dx, dz] of [[-.25, -.20], [.22, -.22], [-.25, .20], [.22, .22]]) {
+    p.drum(1, [cx + dx, U, cz + dz], .047, U, 'wall-skirt', true);
+    p.bar([cx, .16, cz], [cx + dx, .06, cz + dz], .042, 'wood-walnut', true);
   }
+  p.lathe([cx, .10, cz], .36, .10, y => y < .08 ? .10 : y < .27 ? .06 : .09, 'wood-walnut', true);
+  p.drum(1, [cx, .30, cz], .075, U, 'safety-yellow', true);
+  p.cbox([cx-.29,.44,cz-.29],[cx+.29,.54,cz+.29],U,'wood-walnut',true);
+  p.rbox([cx-.27,.53,cz-.26],[cx+.26,.61,cz+.26],U,'cushion-burgundy',true);
+  for (const s of [-1,1]) {
+    const z = cz + s * .255;
+    p.bar([cx+.20,.53,z],[cx+.28,1.19,z],.04,'wood-walnut',true);
+    p.bar([cx-.17,.54,z],[cx-.17,.76,z],.034,'wood-walnut',true);
+    p.rbox([cx-.23,.74,z-.04],[cx+.23,.81,z+.04],U,'table-oak',true);
+  }
+  p.rbox([cx+.19,.65,cz-.24],[cx+.28,1.15,cz+.24],U,'cushion-burgundy',true);
+  p.cbox([cx+.20,1.14,cz-.29],[cx+.32,1.23,cz+.29],U,'wood-walnut',true);
 }
 
 function chartRoom(p: RoomParts) {
@@ -1772,69 +1807,82 @@ function chartRoom(p: RoomParts) {
   wainscot(p, 'bow', -4, -2.875, 2.875, .22, 1.22, 'wood-walnut', 'wood-dark', [0], [0]);
   wainscot(p, 'stern', 4, -2.875, 2.875, .22, 1.22, 'wood-walnut', 'wood-dark', [0]);
 
-  // SW Wall-Hugging L-Shaped Captain's Chart & Office Desk (Wing A south wall + Wing B west return).
-  // Wing A: x in [-3.76, -0.82], z in [1.72, 2.76] (clears x=-2 rib & 2.8125 trim).
-  p.block([-3.72, 0, 1.76], [-.86, .14, 2.74], 'wood-dark', true);
-  p.barnacles(-.88, .03, 1.76);
-  for (const [dx0, dx1] of [[-3.72, -2.74], [-1.72, -.86]]) {
-    p.cbox([dx0, .14, 1.76], [dx1, .80, 2.74], U, 'wood-walnut', true);
-    for (const dy of [.20, .35, .50, .65]) {
-      p.block([dx0 + .06, dy, 1.74], [dx1 - .06, dy + .11, 1.77], 'table-oak', false);
-      p.drum(2, [(dx0 + dx1) / 2, dy + .055, 1.73], .03, .016, 'marine-brass', false);
+  // A standing visitor sees the chart across the desk. The seated captain has knee space on the east.
+  for (const z of [-.23, 1.46]) {
+    p.cbox([.75,0,z],[1.78,.09,z+.36],U,'wood-dark',true);
+    for (const x of [.80,1.62]) {
+      p.cbox([x,.09,z+.06],[x+.11,.77,z+.29],U,'wood-walnut',true);
+      p.block([x,.16,z+.06],[x+.11,.22,z+.29],'table-oak',true);
+    }
+    p.cbox([.78,.72,z+.04],[1.76,.81,z+.32],U,'wood-walnut',true);
+  }
+  p.block([.78,.60,-.14],[.87,.79,2.57],'wood-walnut',true);
+  p.cbox([.69,.78,-.31],[1.84,.91,2.72],U,'wood-walnut',true);
+  p.block([.75,.875,-.25],[1.78,.91,2.66],'table-oak',true);
+  p.relief([.75,.875,-.25],[1.78,.91,2.66],[0,2],(u,v)=>
+    Math.abs(u-.30)<.016 || (Math.abs(u+.31)<.016 && v<.68),'wood-light');
+
+  // South-wall plan chest: stepped plinth, drawer carcass, brass label frames and bow pulls.
+  p.cbox([.78,0,2.32],[2.66,.12,2.68],U,'wood-dark',true);
+  p.cbox([.75,.12,2.30],[2.69,.78,2.69],U,'wood-walnut',true);
+  p.cbox([1.84,.78,2.27],[2.72,.91,2.72],U,'wood-walnut',true);
+  p.block([1.84,.875,2.33],[2.66,.91,2.66],'table-oak',true);
+  for (const y of [.15,.30,.45,.60]) {
+    p.cbox([1.86,y,2.25],[2.64,y+.125,2.31],U/2,'table-oak',true);
+    p.block([2.13,y+.031,2.21875],[2.34,y+.094,2.25],'safety-yellow',true);
+    p.block([2.17,y+.031,2.21875],[2.30,y+.063,2.25],'paper',true);
+    for (const x of [1.98,2.50]) {
+      p.block([x-.031,y+.031,2.19],[x+.031,y+.094,2.25],'wood-walnut',true);
+      p.block([x-.063,y+.031,2.16],[x+.063,y+.063,2.19],'safety-yellow',true);
     }
   }
-  p.block([-2.74, .14, 2.66], [-1.72, .80, 2.74], 'wood-dark', true);
-  p.cbox([-3.76, .78, 1.72], [-.82, .90, 2.76], U, 'wood-walnut', true);
-  for (const cx of [-3.76, -.90]) for (const cz of [1.72, 2.68])
-    p.cbox([cx, .80, cz], [cx + .08, .91, cz + .08], U / 2, 'marine-brass', true);
-  p.model.shapes.push({ kind: 'pattern', min: [-3.66, .87, 1.82], max: [-.92, .90, 2.66], materialAt([x, , z]) {
-    const row = Math.floor((z - 1.82) / (4 * U));
-    const col = Math.floor((x + 3.66 + (row % 2) * .25) / .5);
-    return (row + col) % 2 ? 'table-oak' : 'wood-light';
-  } });
 
-  // Wing B: West-wall office return desk (x in [-3.76, -2.92], z in [1.02, 1.72], clear of bow:0 door).
-  p.block([-3.72, 0, 1.06], [-2.96, .14, 1.76], 'wood-dark', true);
-  p.cbox([-3.72, .14, 1.06], [-2.96, .80, 1.76], U, 'wood-walnut', true);
-  for (const dy of [.22, .44, .64]) {
-    p.block([-2.97, dy, 1.14], [-2.94, dy + .14, 1.66], 'table-oak', false);
-    p.drum(0, [-2.93, dy + .07, 1.40], .03, .016, 'marine-brass', false);
-  }
-  p.cbox([-3.76, .78, 1.02], [-2.92, .90, 1.76], U, 'wood-walnut', true);
-  p.block([-3.68, .87, 1.10], [-3.00, .90, 1.72], 'table-oak', false);
-  p.cbox([-3.60, .90, 1.18], [-3.24, 1.02, 1.54], U / 2, 'wood-dark', true);
-  p.block([-3.26, .94, 1.32], [-3.22, .98, 1.40], 'marine-brass', false);
-  p.cbox([-3.56, .90, 1.60], [-3.16, .97, 1.86], U / 2, 'paint-navy', true);
+  // A single open soundings chart: coastline, shoal contours, compass rose and linked parallel rulers.
+  p.block([.80,.91,.19],[1.72,.9375,1.50],'enamel-cream',true);
+  p.relief([.84,.91,.23],[1.68,.9375,1.46],[0,2],(u,v)=>{
+    const coast = u + .17 + .11*Math.sin(v*8) + .045*Math.cos(v*19);
+    return coast<0 || Math.abs(coast-.085)<.016;
+  },'vending-cyan');
+  p.relief([1.40,.91,.33],[1.65,.9375,.58],[0,2],(u,v)=>
+    Math.abs(u)+Math.abs(v)<.10 && (Math.abs(u)<.021 || Math.abs(v)<.021),'wood-walnut');
+  for (const dz of [0,.125])
+    p.bar([1.03,.959,.85+dz],[1.55,.959,.99+dz],.023,'wood-walnut',true);
+  for (const dx of [0,.28])
+    p.bar([1.13+dx,.978,.88+dx*.27],[1.19+dx,.978,1.02+dx*.27],.019,'safety-yellow',true);
+  p.drum(1,[.90,.97,1.40],.060,U,'worn-steel',true);
+  p.drum(0,[1.25,.975,1.67],.064,.36,'paper',true);
+  p.drum(0,[1.22,.975,1.67],.069,.035,'wood-walnut',true);
 
-  // Desktop nautical charts, parallel ruler, paperweight, 3D globe, dead brass desk lamp & logbook.
-  p.block([-2.78, .90, 1.94], [-1.72, .93, 2.54], 'enamel-cream', false);
-  p.block([-2.38, .91, 1.86], [-1.52, .94, 2.48], 'paper', false);
-  p.bar([-2.54, .94, 2.12], [-2.02, .94, 2.18], .022, 'marine-brass', true);
-  p.drum(1, [-1.74, .95, 2.38], .055, .035, 'marine-brass', true);
+  // Dead jointed reading lamp at the far corner and a bound log within reach of the captain's right hand.
+  p.lathe([.94,.91,-.09],.12,.13,y=>y<.045?.13:.078,'safety-yellow',true);
+  p.bar([.94,1.00,-.09],[.94,1.39,-.06],.034,'wood-walnut',true);
+  p.drum(2,[.94,1.39,-.06],.065,.047,'safety-yellow',true);
+  p.bar([.94,1.39,-.06],[1.17,1.51,.04],.032,'safety-yellow',true);
+  p.lathe([1.17,1.37,.04],.15,.14,y=>.14-y*.66,'machine-olive',true);
+  p.drum(1,[1.17,1.37,.04],.095,.016,'enamel-cream',true);
+  p.cbox([1.34,.91,-.20],[1.73,.97,.10],U/2,'cushion-burgundy',true);
+  p.block([1.37,.94,-.17],[1.71,.97,.08],'paper',true);
+  p.block([1.34,.97,-.20],[1.73,1.0,.10],'cushion-burgundy',true);
+  p.block([1.38,.97,-.20],[1.42,1.0,.10],'wood-walnut',true);
+  p.block([1.52,.97,-.12],[1.65,1.0,-.06],'safety-yellow',true);
 
-  // Turned pedestal & tilted brass meridian globe (zero glow).
-  p.lathe([-1.22, .90, 2.26], .26, .14, y => y < .06 ? .13 : y < .20 ? .045 : .08, 'wood-walnut', true);
-  p.ring(2, [-1.22, 1.37, 2.26], .27, .025, 'marine-brass', true);
-  p.model.shapes.push({ kind: 'custom', min: [-1.45, 1.14, 2.03], max: [-.99, 1.60, 2.49],
-    inside: ([x, y, z]) => Math.hypot(x + 1.22, y - 1.37, z - 2.26) <= .215, material: 'vending-cyan' });
-  p.model.shapes.push({ kind: 'pattern', min: [-1.45, 1.14, 2.03], max: [-.99, 1.60, 2.49], materialAt([x, y, z]) {
-    const r = Math.hypot(x + 1.22, y - 1.37, z - 2.26);
-    if (r < .19 || r > .22) return;
-    if (Math.sin((x + 1.22) * 14 + (z - 2.26) * 11) + Math.cos((y - 1.37) * 15) > .65) return 'machine-olive';
-  } });
-  p.solids.push({ min: [-1.47, 1.12, 2.01], max: [-.97, 1.62, 2.51] });
-
-  // Dead vintage brass desk lamp wreckage + burgundy leather ship's logbook.
-  p.drum(1, [-3.30, .93, 2.40], .11, .03, 'marine-brass', true);
-  p.bar([-3.30, .96, 2.40], [-3.20, 1.24, 2.32], .02, 'marine-brass', true);
-  p.bar([-3.20, 1.24, 2.32], [-3.04, 1.18, 2.24], .02, 'marine-brass', true);
-  p.drum(1, [-3.02, 1.15, 2.24], .13, .055, 'machine-olive', true);
-  p.cbox([-3.24, .90, 1.92], [-2.92, .98, 2.20], U / 2, 'cushion-burgundy', true);
-  p.block([-3.20, .95, 1.96], [-2.96, .99, 2.16], 'enamel-cream', false);
-
-  // Two captain / navigator office chairs tucked along the north side of the chart desk (clear of [0, 1.125, 2] spawn).
-  captainChair(p, -2.22, 1.32, true);
-  captainChair(p, -1.24, 1.18, false);
+  // Turned terrestrial globe with a printed graticule, brass yoke and two polar bearings.
+  const gx=2.18, gz=2.46, gy=1.36;
+  p.lathe([gx,.91,gz],.22,.14,y=>y<.06?.14:y<.16?.06:.09,'wood-walnut',true);
+  p.ring(2,[gx,gy,gz],.24,.025,'safety-yellow',true);
+  p.drum(2,[gx,gy-.21,gz],.041,.044,'safety-yellow',true);
+  p.drum(2,[gx,gy+.21,gz],.041,.044,'safety-yellow',true);
+  const globeRadius=.20;
+  p.model.shapes.push({kind:'pattern',min:[gx-globeRadius,gy-globeRadius,gz-globeRadius],
+    max:[gx+globeRadius,gy+globeRadius,gz+globeRadius],materialAt([x,y,z]){
+      const dx=x-gx, dy=y-gy, dz=z-gz;
+      if (Math.hypot(dx,dy,dz)>globeRadius) return;
+      if (Math.sin(dx*17+dz*10)+Math.cos(dy*21-dx*5)>.58) return 'machine-olive';
+      return Math.abs(dy)<.014?'wall-top':'vending-cyan';
+    }});
+  for (const [y0,y1,r] of [[-.20,-.125,.157],[-.125,.125,.20],[.125,.20,.157]])
+    p.solids.push({min:[gx-r,gy+y0,gz-r],max:[gx+r,gy+y1,gz+r]});
+  captainChair(p,2.29,.59);
 
   // NW slim vertical rolled-chart rack against bow wall north of the door (x in [-3.76, -3.38], z in [-2.35, -1.25]).
   p.cbox([-3.76, 0, -2.35], [-3.38, .66, -1.25], U, 'wood-walnut', true);

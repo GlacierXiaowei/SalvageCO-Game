@@ -270,13 +270,15 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
         if(hole && a+U>hole[0]-.15 && a<hole[1]+.15 && b+U>hole[2]-.15 && b<hole[3]+.15)return;
         if(p.model.id==='CON-03' && ((a+U>-1.05 && a<2.35 && b+U>.75 && b<2.60) ||
           (a+U>2.15 && a<3.45 && b+U>-.90 && b<2.60)))return;
-        if(p.model.id==='RM-M02' && ((a+U>-2.15 && a<1.70 && b<-.80) ||
+        if(p.model.id==='RM-M02' && ((a+U>-3.55 && a<-2.33 && b<-1.88) ||
+          (a+U>-2.15 && a<1.70 && b<-.80) || (a+U>-1.47 && a<-.23 && b<-.68) ||
           (a+U>-2.95 && a<1.85 && b+U>1.85)))return;
-        if(p.model.id==='RM-M03' && ((a+U>-3.15 && a<-1.68 && b<-.90) ||
-          (a+U>-3.15 && a<-1.72 && b+U>.95) || (a+U>.95 && a<2.02 && b<-.92) ||
-          (a+U>-1.05 && a<1.45 && b+U>2.15)))return;
+        if(p.model.id==='RM-M03' && ((a+U>-3.57 && a<-1.39 && b<-2.13) ||
+          (a+U>-3.57 && a<1.84 && b+U>1.56)))return;
         if(p.model.id==='RM-M04' && ((a+U>-2.02 && a<2.02 && b<-2.12) ||
-          (a<-.72 && b+U>.88) || (a<-3.45 && b<-1.15) || (a+U>3.42 && b+U>-.70 && b<.70)))return;
+          (a+U>.67 && a<1.86 && b+U>-.33) || (a+U>1.82 && a<2.75 && b+U>2.27) ||
+          (a+U>1.85 && a<2.86 && b+U>.05 && b<1.10) ||
+          (a<-3.37 && b<-1.15) || (a+U>3.42 && b+U>-.70 && b<.70)))return;
         if(p.model.id==='RM-L03' && ((a+U>4.75 && a<5.85) ||
           (a+U>-5 && a<3.15 && b+U>-2.35 && b<2.35)))return;
         const u=(a-x)/(w/2),v=(b-z)/(d/2);

@@ -86,9 +86,9 @@ if(process.argv.includes('--room-lab=2.5d')){
     {id:'rm-m02',origin:[-8,-25,0] as const,turns:2,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]<-4,
       checks:[[0,-3.2,3.2,.45],[2,-2.2,2.2,2.75],[2,-1.8,1.5,-2.95]] as const},
     {id:'rm-m03',origin:[0,-25,0] as const,turns:0,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]>-4&&p.pos[2]>-3,
-      checks:[[0,-3.4,3.4,0],[2,-2.4,1.9,-.35],[2,-2.2,2.2,2.75]] as const},
+      checks:[[0,-3.4,3.4,0],[2,-2.65,1.30,0],[2,-2.2,2.2,2.75]] as const},
     {id:'rm-m04',origin:[0,-25,-7] as const,turns:3,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[2]<-3,
-      checks:[[0,-3.0,3.0,-.55],[2,-2.0,2.4,1.25],[0,-.5,3.2,1.85]] as const},
+      checks:[[0,-3.3,-1.0,0],[0,-1.3,3.20,-1.13],[2,-1.2,2.10,-.60]] as const},
   ] as const;
   for(const room of rooms){
     const mounted=pieces.filter(p=>p.key.startsWith(room.id+'/')||(p.key.startsWith('ceiling-lamp')&&room.lampMatch(p)));
