@@ -272,7 +272,7 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
           (a+U>2.15 && a<3.45 && b+U>-.90 && b<2.60)))return;
         if(p.model.id==='RM-M02' && ((a+U>-3.55 && a<-2.33 && b<-1.88) ||
           (a+U>-2.15 && a<1.70 && b<-.80) || (a+U>-1.47 && a<-.23 && b<-.68) ||
-          (a+U>-3.69 && a<-2.97 && b+U>1.08) || (a+U>-2.95 && a<1.85 && b+U>1.85)))return;
+          (a+U>-3.75 && a<2.46 && b+U>1.85)))return;
         if(p.model.id==='RM-M03' && ((a+U>-3.57 && a<-1.39 && b<-2.13) ||
           (a+U>-3.50 && a<-2.62 && b+U>.98) || (a+U>-1.96 && a<-1.02 && b+U>1.14) ||
           (a+U>-.47 && a<.37 && b+U>1.15) || (a+U>1.12 && a<1.82 && b+U>1.29)))return;

@@ -1579,49 +1579,52 @@ function freezer(p: RoomParts) {
     p.block([x,.63,-2.56],[x+.04,.66,-2.03],'paint-navy',true);
   }
 
-  // South wall: 5-layer industrial stainless reach-in chiller cabinet (x in [-2.85, -0.95], z in [1.96, 2.76]).
-  p.cbox([-2.83, 0, 2.00], [-.97, .14, 2.74], U, 'wall-skirt', true);
-  p.barnacles(-2.82, .03, 1.98);
-  p.rbox([-2.85, .14, 1.96], [-.95, 1.82, 2.76], U, rim, true);
-  p.cbox([-2.80, 1.82, 2.02], [-1.00, 1.94, 2.74], U, 'worn-steel', true);
-  p.carve([-2.72, .20, 1.95], [-1.08, .44, 2.02]);
-  for (let ly = .23; ly <= .41; ly += 2 * U)
-    p.block([-2.70, ly, 1.96], [-1.10, ly + U, 2.01], 'wall-skirt', false);
-  for (const [dx0, dx1, hx] of [[-2.78, -1.93, -2.01], [-1.87, -1.02, -1.79]] as const) {
-    p.cbox([dx0, .50, 1.92], [dx1, 1.74, 1.98], U / 2, rim, true);
-    p.block([dx0 + .05, .56, 1.91], [dx1 - .05, 1.68, 1.93], 'wall-top', false);
-    p.bar([hx, .92, 1.89], [hx, 1.38, 1.89], .024, 'marine-brass', true);
+  // Two matching reach-ins by the door. Both pairs of doors swing out into the aisle.
+  for (const cx of [-2.98,-1.37]) {
+    p.cbox([cx-.72,0,2.00],[cx+.72,.14,2.74],U,'wall-skirt',true);
+    p.rbox([cx-.75,.14,1.96],[cx+.75,1.82,2.76],U,rim,true);
+    p.cbox([cx-.72,1.82,1.98],[cx+.72,1.94,2.74],U,'worn-steel',true);
+    p.carve([cx-.64,.20,1.94],[cx+.64,.44,2.02]);
+    for (const y of [.23,.30,.37])
+      p.block([cx-.62,y,1.96],[cx+.62,y+U,2.01],'wall-skirt',true);
+    for (const side of [-1,1]) {
+      const door=cx+side*.36, handle=cx+side*.11;
+      p.cbox([door-.34,.50,1.91],[door+.34,1.74,1.98],U,'wall-top',true);
+      p.block([door-.29,.56,1.90],[door+.29,1.68,1.93],'wall-top',true);
+      for (const y of [.92,1.36])
+        p.block([handle-U,y,1.83],[handle+U,y+U,1.92],'marine-brass',true);
+      p.bar([handle,.94,1.84],[handle,1.37,1.84],.025,'marine-brass',true);
+    }
+    p.drum(2,[cx,1.60,1.93],.065,.02,'enamel-cream',true);
+    p.ring(2,[cx,1.60,1.91],.07,.014,'marine-brass',true);
   }
-  p.drum(2, [-1.90, 1.60, 1.94], .065, .02, 'enamel-cream', true);
-  p.ring(2, [-1.90, 1.60, 1.93], .07, .014, 'marine-brass', true);
-  p.bar([-2.85, 1.86, 2.52], [-2.96, 1.86, 2.52], .026, 'copper-pipe', true);
-  p.bar([-2.96, 1.86, 2.52], [-2.96, .35, 2.70], .026, 'copper-pipe', true);
 
-  // The low freezer returns along the west wall, with twin lift lids opening toward the wall.
-  p.cbox([-3.64,0,1.15],[-3.00,.14,2.67],U,'wall-skirt',true);
-  p.rbox([-3.68,.14,1.09],[-2.98,.91,2.72],2*U,'enamel-cream',true);
-  p.cbox([-3.69,.90,1.08],[-2.97,.96,2.73],U,'wall-skirt',true);
-  for(const [start,end] of [[1.09,1.88],[1.93,2.72]] as const){
-    p.cbox([-3.68,.96,start],[-2.98,1.03,end],U,'wall-top',true);
-    const mid=(start+end)/2;
-    for(const z of [mid-.09,mid+.09])
-      p.block([-3.07,1.02,z-U],[-3.01,1.09,z+U],'door-frame',true);
-    p.bar([-3.04,1.09,mid-.09],[-3.04,1.09,mid+.09],.025,'galvanized-pipe',true);
-    p.drum(2,[-3.64,1.01,mid],.05,.11,'worn-steel',true);
+  // The chest sits beyond the shelves. Its hinges run along the back, handles face the aisle.
+  p.cbox([1.00,0,2.11],[2.01,.14,2.68],U,'wall-skirt',true);
+  p.rbox([.96,.14,2.06],[2.05,.91,2.72],2*U,'enamel-cream',true);
+  p.cbox([.95,.90,2.05],[2.06,.96,2.73],U,'wall-skirt',true);
+  for (const [left,right] of [[.96,1.48],[1.53,2.05]] as const) {
+    const mid=(left+right)/2;
+    p.cbox([left,.96,2.06],[right,1.03,2.72],U,'wall-top',true);
+    for (const x of [mid-.09,mid+.09])
+      p.block([x-U,1.02,2.13],[x+U,1.09,2.19],'door-frame',true);
+    p.bar([mid-.09,1.09,2.16],[mid+.09,1.09,2.16],.025,'galvanized-pipe',true);
+    p.drum(0,[mid,1.01,2.70],.05,.11,'worn-steel',true);
   }
-  p.carve([-3.52,.25,1.08],[-3.13,.50,1.16]);
-  for(const y of [.28,.36,.44])
-    p.block([-3.52,y,1.08],[-3.13,y+U,1.15],'door-frame',true);
+  p.carve([1.65,.25,2.05],[1.97,.50,2.13]);
+  for (const y of [.28,.36,.44])
+    p.block([1.65,y,2.06],[1.97,y+U,2.12],'door-frame',true);
 
   // South-wall cold-chain shelving.
-  for (const sx of [-.62, .55, 1.72]) for (const sz of [2.06, 2.72])
+  for (const sx of [-.47, .80]) for (const sz of [2.06, 2.72])
     p.block([sx - .03, 0, sz - .03], [sx + .03, 2.24, sz + .03], 'galvanized-pipe', true);
   for (const sy of [.18, .82, 1.46, 2.08]) {
-    p.cbox([-.65, sy, 2.04], [1.75, sy + .06, 2.76], U / 2, rim, true);
-    p.bar([-.62, sy + .14, 2.73], [1.72, sy + .14, 2.73], .02, steel, true);
+    p.cbox([-.50, sy, 2.04], [.83, sy + .06, 2.76], U / 2, rim, true);
+    p.bar([-.47, sy + .14, 2.73], [.80, sy + .14, 2.73], .02, steel, true);
   }
   // Reserve trays stack by their rolled rims. Each tray leaves the mouth and handholds open.
-  for(const [cx, count] of [[.05,3],[1.11,2]] as const) for(let i=0;i<count;i++){
+  const cx=.14;
+  for(let i=0;i<3;i++){
     const y=2.14+i*.13, cz=2.39+i*U;
     p.cbox([cx-.36,y,cz-.22],[cx+.36,y+.04,cz+.22],U/2,'worn-steel',true);
     for(const side of [-1,1]){
@@ -1634,9 +1637,9 @@ function freezer(p: RoomParts) {
   }
   // Insulated thermal boxes & turnover baskets on shelves (all solid).
   for (const [bx, by, paint] of [
-    [-.36, .24, 'enamel-cream'], [.22, .24, 'cargo-blue'], [.90, .24, 'retro-coral'], [1.44, .24, 'enamel-cream'],
-    [-.28, .88, 'cargo-blue'], [.32, .88, 'enamel-cream'], [1.02, .88, 'enamel-cream'],
-    [-.16, 1.52, 'retro-coral'], [.92, 1.52, 'cargo-blue'],
+    [-.17, .24, 'enamel-cream'], [.47, .24, 'cargo-blue'],
+    [-.14, .88, 'cargo-blue'], [.49, .88, 'enamel-cream'],
+    [-.15, 1.52, 'retro-coral'], [.48, 1.52, 'cargo-blue'],
   ] as const) {
     p.cbox([bx - .24, by, 2.14], [bx + .24, by + .34, 2.66], U, paint, true);
     if (paint === 'enamel-cream') {
