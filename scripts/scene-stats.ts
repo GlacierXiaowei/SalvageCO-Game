@@ -76,7 +76,7 @@ if(process.argv.includes('--room-lab=2.5d')){
   const {default:preview,mediumInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
   const {freighterPack}=await import('../assets/room-lab.pack.ts');
   const seed=4, {pieces}=mediumInspectionLayout(seed);
-  console.log('seed',seed,pieces.filter(p=>p.key.startsWith('ceiling-lamp')||p.key.includes('-frames-')).map(p=>p.key).join(' '));
+  console.log('seed',seed,pieces.filter(p=>p.key.startsWith('ceiling-lamp')||p.key.includes('-frames-')||p.key.startsWith('inspection-door')).map(p=>p.key).join(' '));
   const rot=(v:readonly [number,number,number],t:number):[number,number,number]=>{
     let [x,y,z]=v;
     for(let i=0;i<t;i++) [x,z]=[-z,x];
@@ -84,11 +84,11 @@ if(process.argv.includes('--room-lab=2.5d')){
   };
   const rooms=[
     {id:'rm-m02',origin:[-8,-25,0] as const,turns:2,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]<-4,
-      checks:[[0,-1.75,1.75,-1.85],[0,-1.75,1.75,1.85],[2,-.95,.95,-2.8],[2,-.95,.95,2.8]] as const},
+      checks:[[0,-3.2,3.2,.45],[2,-2.2,2.2,2.75],[2,-1.8,1.5,-2.95]] as const},
     {id:'rm-m03',origin:[0,-25,0] as const,turns:0,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]>-4&&p.pos[2]>-3,
-      checks:[[0,-1.80,1.60,-1.80],[0,-1.80,1.60,1.50],[2,-.80,.64,-2.8],[2,-.80,.64,2.65]] as const},
+      checks:[[0,-3.4,3.4,0],[2,-2.4,1.9,-.35],[2,-2.2,2.2,2.75]] as const},
     {id:'rm-m04',origin:[0,-25,-7] as const,turns:3,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[2]<-3,
-      checks:[[0,-1.35,1.85,-1.47],[0,-1.35,1.85,1.85],[2,-.65,.95,-2.56],[2,-.65,.95,2.68]] as const},
+      checks:[[0,-3.0,3.0,-.55],[2,-2.0,2.4,1.25],[0,-.5,3.2,1.85]] as const},
   ] as const;
   for(const room of rooms){
     const mounted=pieces.filter(p=>p.key.startsWith(room.id+'/')||(p.key.startsWith('ceiling-lamp')&&room.lampMatch(p)));

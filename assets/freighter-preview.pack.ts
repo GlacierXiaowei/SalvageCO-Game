@@ -20,7 +20,7 @@ import { VOXEL_MATERIALS } from './voxels.pack.ts';
 import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
 import { resolveGameEntity } from './shared/scene-refs.ts';
 import type {} from '../src/view/types.ts';
-import { INSPECTION_SECTIONS, inspectionDoor, inspectionRoom } from './room-lab.pack.ts';
+import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, inspectionDoor, inspectionRoom } from './room-lab.pack.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
 const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
@@ -145,7 +145,9 @@ export function mediumInspectionLayout(seed:number) {
   const rng=holdRandom(seed^0x5d24);
   const frameRandom=holdRandom(seed^0x2e91);
   const westStyle=Math.floor(frameRandom()*4);
-  const northStyle=Math.floor(frameRandom()*4);
+  const northStyle=(westStyle+1+Math.floor(frameRandom()*3))%4;
+  const westDoorVar=Math.floor(frameRandom()*3) as 0|1|2;
+  const northDoorVar=((westDoorVar+1+Math.floor(frameRandom()*2))%3) as 0|1|2;
   const floor=-25, pieces:Piece[]=[];
   const rooms:{id:'RM-M02'|'RM-M03'|'RM-M04';pos:V3;turns:number;open:Partial<Record<string,number>>}[]=[
     {id:'RM-M03',pos:[0,floor,0],turns:0,open:{bow:westStyle,port:northStyle}},
@@ -165,19 +167,19 @@ export function mediumInspectionLayout(seed:number) {
       pieces.push({key:prop.model.id,pos:add(r.pos,rotate([lx,3,0],r.turns)),turns:r.turns,parts:()=>prop,outside:false});
     }
   }
-  const door=inspectionDoor();
-  pieces.push({key:'inspection-door',pos:[-4,floor+.125,0],turns:0,parts:()=>door,outside:false,opened:false});
-  pieces.push({key:'inspection-door',pos:[0,floor+.125,-3],turns:1,parts:()=>door,outside:false,opened:false});
+  const westDoor=inspectionDoor(westDoorVar), northDoor=inspectionDoor(northDoorVar);
+  pieces.push({key:INSPECTION_DOOR_KEYS[westDoorVar],pos:[-4,floor+.125,0],turns:0,parts:()=>westDoor,outside:false,opened:false});
+  pieces.push({key:INSPECTION_DOOR_KEYS[northDoorVar],pos:[0,floor+.125,-3],turns:1,parts:()=>northDoor,outside:false,opened:false});
   const chest=new RoomParts('chest-gold');
   chest.model=VOXEL_SAMPLES.find(m=>m.id==='chest-gold')!;
   pieces.push({key:'control-chest',pos:add([0,floor,-7],rotate([3,0,1.5],3)),turns:3,parts:()=>chest,outside:false});
   const shots:View[]=[
-    {eye:[-5.2,1.65,-1.95],look:[-8.3,1.35,.2]},
-    {eye:[-8.55,1.05,1.35],look:[-10.55,1.85,2.10]},
-    {eye:[-2.75,1.55,1.95],look:[.25,.95,-.05]},
-    {eye:[-1.85,1.38,1.55],look:[1.85,1.25,1.35]},
-    {eye:[1.85,1.58,-9.45],look:[-.85,1.12,-7.15]},
-    {eye:[1.72,1.45,-4.35],look:[1.55,.98,-8.45]},
+    {eye:[-4.95,1.55,-.25],look:[-8.6,1.25,.45]},
+    {eye:[-7.65,1.52,-.35],look:[-9.85,1.82,2.15]},
+    {eye:[2.45,1.68,.35],look:[-2.25,1.05,-.45]},
+    {eye:[-1.25,1.25,.35],look:[1.25,.95,2.35]},
+    {eye:[-1.45,1.58,-9.25],look:[1.75,1.02,-5.05]},
+    {eye:[1.05,1.48,-4.15],look:[.25,.95,-9.85]},
   ];
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
@@ -414,7 +416,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   for(const key of [...holdColors.flatMap(c=>['open','closed'].map(state=>`hold-${c}-${state}`)),
     'ceiling-lamp-intact','ceiling-lamp-broken'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
   for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
-  meshes['inspection-door']={$asset:ref('roomLab','mesh/inspection-door')};
+  for(const key of INSPECTION_DOOR_KEYS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['reducer']={$asset:ref('roomLab','mesh/reducer')};
   for(const {key} of INSPECTION_SECTIONS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};

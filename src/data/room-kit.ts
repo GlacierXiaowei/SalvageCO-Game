@@ -189,7 +189,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     p.solids.push(bounds);
   };
   const count=Math.max(1,Math.round(2*hx/4)),beams:number[]=[];
-  const wallDepth=p.model.id==='CON-03'?4*U:U;
+  const wallDepth=p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'?4*U:U;
   for(let i=0;i<count;i++){
     const x=snap(-hx+(i+.5)*2*hx/count);
     beams.push(x);
@@ -226,9 +226,9 @@ type Pit=readonly [number,number,number,number];
 const corridorPits:Pit[]=[[.96,.49,.76,.46],[-1.09,-.53,.58,.49]];
 const messPits:Pit[]=[[-2.58,1.72,1,.81],[2.42,.93,.98,.88],[-1.05,-1.76,1,.82],[1.28,2.32,1,.81]];
 const stairsPits:Pit[]=[[-2.85,-1.65,.90,.70],[.35,-1.75,1.05,.72],[2.45,-1.70,.85,.68],[-2.85,1.60,.85,.75]];
-const freezerPits:Pit[]=[[-2.55,1.55,.90,.72],[2.48,-.45,.88,.84],[-.85,-1.68,.96,.76],[1.15,1.70,.92,.74]];
-const workshopPits:Pit[]=[[-2.55,-1.55,.90,.72],[2.48,.40,.88,.84],[-.95,1.48,.92,.70],[.85,-1.65,.96,.76]];
-const chartPits:Pit[]=[[-2.52,-1.52,.88,.72],[2.46,.15,.86,.82],[1.35,1.65,.92,.74],[-.85,-1.58,.96,.72]];
+const freezerPits:Pit[]=[[-2.55,.45,.90,.74],[2.42,-.35,.88,.84],[-.60,.35,.96,.76],[1.25,.85,.92,.72]];
+const workshopPits:Pit[]=[[-.45,-1.55,.90,.72],[2.48,.40,.88,.84],[-.55,.25,.96,.76],[-2.45,.05,.88,.72]];
+const chartPits:Pit[]=[[-2.40,-.95,.88,.72],[2.46,.15,.86,.82],[1.25,1.45,.92,.74],[.35,-.65,.96,.72]];
 const freightPits:Pit[]=[[-4.8,-.25,1.4,.83],[.22,2.65,.85,1.45],[4.32,4.18,1.37,.87],[-3.64,-4.32,1.46,.93]];
 const breachPits:Pit[]=[[-5.4,1.65,1.35,.88],[.85,3.35,1.45,.85],[5.25,1.95,1.25,.84],[-4.95,-2.05,1.15,.82]];
 const enginePits:Pit[]=[[-5.94,.77,.92,1.43],[.24,-4.13,1.5,.97],[2.73,3.89,1.34,.85],[6.34,3.38,.82,.95]];
@@ -270,11 +270,13 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
         if(hole && a+U>hole[0]-.15 && a<hole[1]+.15 && b+U>hole[2]-.15 && b<hole[3]+.15)return;
         if(p.model.id==='CON-03' && ((a+U>-1.05 && a<2.35 && b+U>.75 && b<2.60) ||
           (a+U>2.15 && a<3.45 && b+U>-.90 && b<2.60)))return;
-        if(p.model.id==='RM-M02' && a+U>-1.95 && a<1.95 && b+U>-1.10 && b<1.10)return;
-        if(p.model.id==='RM-M03' && ((a+U>-1.85 && a<1.70 && b+U>-.85 && b<.70) ||
-          (a+U>-1.05 && a<1.45 && b+U>2.25) || (a+U>1.55 && a<2.28 && b<-2.25)))return;
-        if(p.model.id==='RM-M04' && ((a+U>-1.45 && a<1.95 && b+U>-.75 && b<1.05) ||
-          (a+U>-2.80 && a<2.00 && b<-2.18) || (a<-1.48 && b+U>1.90) || (a+U>3.42 && b+U>-.70 && b<.70)))return;
+        if(p.model.id==='RM-M02' && ((a+U>-2.15 && a<1.70 && b<-.80) ||
+          (a+U>-2.95 && a<1.85 && b+U>1.85)))return;
+        if(p.model.id==='RM-M03' && ((a+U>-3.15 && a<-1.68 && b<-.90) ||
+          (a+U>-3.15 && a<-1.72 && b+U>.95) || (a+U>.95 && a<2.02 && b<-.92) ||
+          (a+U>-1.05 && a<1.45 && b+U>2.15)))return;
+        if(p.model.id==='RM-M04' && ((a+U>-2.02 && a<2.02 && b<-2.12) ||
+          (a<-.72 && b+U>.88) || (a<-3.45 && b<-1.15) || (a+U>3.42 && b+U>-.70 && b<.70)))return;
         if(p.model.id==='RM-L03' && ((a+U>4.75 && a<5.85) ||
           (a+U>-5 && a<3.15 && b+U>-2.35 && b<2.35)))return;
         const u=(a-x)/(w/2),v=(b-z)/(d/2);
