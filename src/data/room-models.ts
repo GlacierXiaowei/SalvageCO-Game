@@ -399,42 +399,41 @@ function corridorWall(p:RoomParts,side:Side,open:boolean) {
 }
 
 function stairs(p: RoomParts, ceiling = 3.5) {
-  // Parallel flights turn on the aft landing; the central transverse route stays open below.
-  const lowZ = .9, highZ = 2.5, steps = 10, dx = .4, rise = 1.625 / steps;
+  // Shifted east by ~1.0 m with 0.32 m treads so the west door opens onto a full solid lobby.
+  const xStart = -.96, steps = 10, dx = .32, xEnd = xStart + steps * dx; // [-0.96, 2.24]
+  const lowZ = .9, flightW = 1.56, highZ = lowZ + flightW, rise = 1.625 / steps;
   for (let flight = 0; flight < 2; flight++) {
-    const z = flight === 0 ? lowZ : lowZ - 1.7;
+    const z = flight === 0 ? lowZ : -.76;
     for (let i = 0; i < steps; i++) {
-      const x = flight === 0 ? -2 + i * dx : 2 - (i + 1) * dx;
+      const x = flight === 0 ? xStart + i * dx : xEnd - (i + 1) * dx;
       const y = (flight * steps + i + 1) * rise;
       const under = snap(y) - 5 * U;
-      p.block([x, y - .09375, z], [x + dx, y, z + 1.6], 'deck-plate-a', false);
-      p.block([x, under, z], [x + dx, y - .09375, z + 1.6], steel, false);
-      p.solids.push({ min: [snap(x), under, snap(z)], max: [snap(x + dx), snap(y), snap(z + 1.6)] });
+      p.block([x, y - .09375, z], [x + dx, y, z + flightW], 'deck-plate-a', false);
+      p.block([x, under, z], [x + dx, y - .09375, z + flightW], steel, false);
+      p.solids.push({ min: [snap(x), under, snap(z)], max: [snap(x + dx), snap(y), snap(z + flightW)] });
       const nose = flight === 0 ? x : x + dx - 2 * U;
-      p.block([nose, y - 2 * U, z], [nose + 2 * U, y, z + 1.6], 'safety-yellow', false);
-      // Raised tread traction bars on the maritime deck plate.
-      const midX = flight === 0 ? x + 4 * U : x + 2 * U;
-      for (let tz = z + .18; tz < z + 1.45; tz += .32)
-        p.block([midX, y - U, tz], [midX + 6 * U, y, tz + 3 * U], 'deck-tread', false);
+      p.block([nose, y - 2 * U, z], [nose + 2 * U, y, z + flightW], 'safety-yellow', false);
+      const midX = flight === 0 ? x + 3 * U : x + 2 * U;
+      for (let tz = z + .18; tz < z + flightW - .15; tz += .32)
+        p.block([midX, y - U, tz], [midX + 5 * U, y, tz + 3 * U], 'deck-tread', false);
     }
-    const start = flight === 0 ? -2 : 2, finish = -start;
-    for (const edge of [z, z + 1.6 - .15625]) {
-      p.model.shapes.push(custom([-2, 0, snap(edge)], [2 - U, (flight + 1) * 1.625, snap(edge) + 4 * U],
+    const start = flight === 0 ? xStart : xEnd, finish = flight === 0 ? xEnd : xStart;
+    for (const edge of [z, z + flightW - .15625]) {
+      p.model.shapes.push(custom([snap(xStart), 0, snap(edge)], [snap(xEnd) - U, (flight + 1) * 1.625, snap(edge) + 4 * U],
         ([x, y]) => {
           const top = (flight + (x + U / 2 - start) / (finish - start)) * 1.625;
           return y + U / 2 <= top + U && y + U / 2 >= top - .28;
         }, dark));
-      // Outer flange lip and steel rivets along the stringer face.
       const outer = edge === z ? edge - U / 2 : edge + 4.5 * U;
       for (let k = 1; k < 8; k++) {
         const t = k / 8, rx = start + (finish - start) * t, ry = (flight + t) * 1.625 - .12;
         p.drum(2, [rx, ry, outer], U, U / 2, rim, false);
       }
-      // Segmented sloped collider covering each heavy stringer.
       p.bar([start, flight * 1.625 - .06, edge + 2 * U], [finish, (flight + 1) * 1.625 - .06, edge + 2 * U], .085, dark, true);
     }
-    for (const railZ of [z + .0625, z + 1.5375]) {
-      const railY = (t: number, off: number) => Math.min(ceiling - 2 * U, (flight + t) * 1.625 + off);
+    for (const railZ of [z + .0625, z + flightW - .0625]) {
+      const railCap = Math.max(ceiling, 3.5) - 2 * U;
+      const railY = (t: number, off: number) => Math.min(railCap, (flight + t) * 1.625 + off);
       for (let k = 0; k <= 5; k++) {
         const t = k / 5, x = start + (finish - start) * t;
         p.bar([x, (flight + t) * 1.625, railZ], [x, railY(t, .84), railZ], .045, steel, true);
@@ -444,12 +443,12 @@ function stairs(p: RoomParts, ceiling = 3.5) {
         const x = start + (finish - start) * t, nx = start + (finish - start) * next;
         const dir = Math.sign(nx - x);
         if (flight === 0 && railZ > 2 && k === 3) {
-          // T2.5B railing break between stanchions: left end bends gently along the rail (never into treads),
+          // T2.5B railing break between stanchions: left end bends gently along the rail,
           // right end steps down 1-2U with oxidized-steel taper.
           for (const [off, upper] of [[.42, false], [.84, true]] as const) {
             const paint = upper ? 'marine-brass' : steel;
             const gapMid = (x + nx) / 2;
-            const leftX = gapMid - (upper ? .14 : .11), rightX = gapMid + (upper ? .12 : .16);
+            const leftX = gapMid - (upper ? .12 : .09), rightX = gapMid + (upper ? .10 : .13);
             const leftT = (leftX - start) / (finish - start), rightT = (rightX - start) / (finish - start);
             const drop = upper ? U : U / 2;
             p.bar([x, railY(t, off), railZ], [leftX, railY(leftT, off), railZ], .045, paint, true);
@@ -467,74 +466,67 @@ function stairs(p: RoomParts, ceiling = 3.5) {
     }
   }
   // Mid-landing: chamfered steel deck, anti-slip edge, under-ribs, gusseted H-columns, and outer guardrails.
-  p.cbox([2, 1.46875, -.8], [3.15, 1.625, highZ], U, steel, true);
-  p.block([2.0625, 1.5625, -.74], [3.08, 1.625, highZ - .0625], 'deck-plate-a', false);
-  p.block([2, 1.5625, -.8], [2 + 2 * U, 1.625, highZ], 'safety-yellow', false);
-  for (const lz of [-.45, .85, 2.1])
-    p.block([2.06, 1.375, lz], [3.08, 1.46875, lz + .125], dark, true);
-  for (const z of [-.8, highZ - .21875]) {
-    p.cbox([2.9375, 0, z], [3.15, 1.46875, z + .21875], U / 2, dark, true);
-    p.block([2.90, 0, z - U], [3.18, 3 * U, z + .25], 'worn-steel', true);
-    p.bar([2.95, 1.06, z + .11], [2.42, 1.44, z + .11], .055, steel, true);
+  const midX1 = 3.34;
+  p.cbox([xEnd, 1.46875, -.76], [midX1, 1.625, highZ], U, steel, true);
+  p.block([xEnd + .0625, 1.5625, -.70], [midX1 - .0625, 1.625, highZ - .0625], 'deck-plate-a', false);
+  p.block([xEnd, 1.5625, -.76], [xEnd + 2 * U, 1.625, highZ], 'safety-yellow', false);
+  for (const lz of [-.42, .85, 2.08])
+    p.block([xEnd + .06, 1.375, lz], [midX1 - .06, 1.46875, lz + .125], dark, true);
+  for (const z of [-.76, highZ - .21875]) {
+    p.cbox([midX1 - .21875, 0, z], [midX1, 1.46875, z + .21875], U / 2, dark, true);
+    p.block([midX1 - .25, 0, z - U], [midX1 + U, 3 * U, z + .25], 'worn-steel', true);
+    p.bar([midX1 - .20, 1.06, z + .11], [xEnd + .38, 1.44, z + .11], .055, steel, true);
   }
-  for (const lz of [-.74, .32, 1.38, 2.44])
-    p.bar([3.08, 1.625, lz], [3.08, 2.46, lz], .045, steel, true);
+  for (const lz of [-.70, .33, 1.37, highZ - .06])
+    p.bar([midX1 - .06, 1.625, lz], [midX1 - .06, 2.46, lz], .045, steel, true);
   for (const [off, paint] of [[.42, steel], [.84, 'marine-brass']] as const) {
-    p.bar([3.08, 1.625 + off, -.74], [3.08, 1.625 + off, 2.44], .045, paint, true);
-    for (const lz of [-.74, 2.44]) p.bar([2, 1.625 + off, lz], [3.08, 1.625 + off, lz], .045, paint, true);
+    p.bar([midX1 - .06, 1.625 + off, -.70], [midX1 - .06, 1.625 + off, highZ - .06], .045, paint, true);
+    for (const lz of [-.70, highZ - .06]) p.bar([xEnd, 1.625 + off, lz], [midX1 - .06, 1.625 + off, lz], .045, paint, true);
   }
-  // Top landing with wall brackets and gusseted diagonal knee braces (all solid).
-  p.cbox([-3.2, 3.09375, -.8], [-2, 3.25, .8], U, steel, true);
-  p.block([-3.125, 3.1875, -.74], [-2.0625, 3.25, .74], 'deck-plate-a', false);
-  p.block([-2 - 2 * U, 3.1875, -.8], [-2, 3.25, .8], 'safety-yellow', false);
-  for (const z of [-.69, .59]) {
-    p.block([-3.875, 3.04, z], [-2, 3.16, z + .125], dark, true);
-    p.bar([-3.86, 2.32, z + .06], [-2.62, 3.08, z + .06], .065, steel, true);
-    p.block([-3.875, 2.72, z + U], [-3.48, 3.04, z + .09375], dark, true);
+  // Top landing carried by splayed wall girders & knee braces anchored OUTSIDE the west doorframe (z = ±1.18).
+  p.cbox([-2.16, 3.09375, -.76], [xStart, 3.25, .80], U, steel, true);
+  p.block([-2.10, 3.1875, -.70], [xStart - .0625, 3.25, .74], 'deck-plate-a', false);
+  p.block([xStart - 2 * U, 3.1875, -.76], [xStart, 3.25, .80], 'safety-yellow', false);
+  p.block([-2.16, 2.98, -1.24], [-1.96, 3.125, 1.24], dark, true);
+  for (const gz of [-1.18, 1.18]) {
+    p.block([-3.875, 3.04, gz - .06], [-1.96, 3.16, gz + .06], dark, true);
+    p.block([-3.875, 2.18, gz - .11], [-3.8125, 3.18, gz + .11], 'worn-steel', true);
+    p.bar([-3.84, 2.26, gz], [-2.78, 3.06, gz], .06, steel, true);
+    p.block([-3.875, 2.74, gz - U], [-3.48, 3.04, gz + U], dark, true);
   }
-  // North wall (port) main exit sign — powered off (glow = 0, lights = 0), chamfered steel housing + cracked amber plate.
+  // Room numbering and hazard stripes only (no EXIT box over ordinary bulkhead doorway).
   p.decals.push({ decal: 'plate-03', pos: [-1.6, 1.72, -2.875 + DECAL_LIFT], yaw: Math.PI },
+    { decal: 'lab-stripes', pos: [1.5, 1.25, -2.875 + DECAL_LIFT], yaw: Math.PI },
     { decal: 'algae-base', pos: [1.94, .22, 2.875 - DECAL_LIFT], yaw: 0 });
-  const lintel = snap(.125 + SOCKET_SIZES.A[1]) + .125;
-  const bottom = lintel + .125;
-  p.cbox([-.66, bottom, -2.875], [.66, bottom + .44, -2.75], U, dark, true);
-  p.carve([-.58, bottom + 2 * U, -2.78125], [.58, bottom + .44 - 2 * U, -2.74]);
-  p.block([-.58, bottom + 2 * U, -2.8125], [.58, bottom + .44 - 2 * U, -2.78125], 'oxidized-steel', false);
-  p.model.shapes.push(custom([-.5625, bottom + 2 * U, -2.78125], [.53125, bottom + .375, -2.78125],
-    ([x, y]) => x < .44 - (y - bottom) * .52, 'exit-amber'));
-  p.drum(1, [0, bottom + .56, -2.82], .03, .12, 'galvanized-pipe', true);
-  p.decals.push({ decal: 'lab-exit', pos: [0, bottom + .21875, -2.75 + DECAL_LIFT], yaw: Math.PI },
-    { decal: 'lab-stripes', pos: [1.5, 1.25, -2.875 + DECAL_LIFT], yaw: Math.PI });
-  p.bar([.46, bottom + .36, -2.765], [.52, bottom + .06, -2.715], U, 'oxidized-steel', true);
 
-  // Five-layer under-stair emergency steel cabinet & copper valve manifold (tucked safely under mid-landing, clear of [3, 0, -2]).
-  p.cbox([1.68, 0, 2.18], [2.74, .14, 2.74], U, dark, true);
-  p.cbox([1.68, .14, 2.18], [2.74, 1.34, 2.74], 2 * U, 'machine-olive', true);
-  p.block([1.65, 1.32, 2.15], [2.77, 1.38, 2.76], 'worn-steel', true);
-  for (const [x0, x1] of [[1.76, 2.18], [2.24, 2.66]] as const) {
-    p.carve([x0, .24, 2.16], [x1, 1.24, 2.24]);
-    p.block([x0 + U, .26, 2.20], [x1 - U, 1.22, 2.25], 'door-leaf', false);
-    for (const ly of [.36, .46, 1.02, 1.12])
-      p.block([x0 + 2 * U, ly, 2.18], [x1 - 2 * U, ly + U, 2.21], dark, false);
-    const hx = x0 < 2 ? x1 - 3 * U : x0 + 3 * U;
-    p.bar([hx, .64, 2.15], [hx, .82, 2.15], .022, rim, true);
-    const hingeX = x0 < 2 ? x0 : x1;
-    for (const hy of [.38, 1.08]) p.drum(1, [hingeX, hy, 2.18], .024, .04, 'marine-brass', false);
+  // Five-layer under-stair emergency steel cabinet & copper valve manifold (tucked cleanly under mid-landing, clear of [3, 0, -2]).
+  p.cbox([2.04, 0, 2.24], [3.04, .12, 2.78], U, dark, true);
+  p.cbox([2.04, .12, 2.24], [3.04, 1.18, 2.78], 2 * U, 'machine-olive', true);
+  p.block([2.01, 1.16, 2.21], [3.07, 1.24, 2.80], 'worn-steel', true);
+  for (const [x0, x1] of [[2.12, 2.50], [2.56, 2.94]] as const) {
+    p.carve([x0, .20, 2.22], [x1, 1.08, 2.30]);
+    p.block([x0 + U, .22, 2.26], [x1 - U, 1.06, 2.31], 'door-leaf', false);
+    for (const ly of [.30, .40, .88, .98])
+      p.block([x0 + 2 * U, ly, 2.24], [x1 - 2 * U, ly + U, 2.27], dark, false);
+    const hx = x0 < 2.5 ? x1 - 3 * U : x0 + 3 * U;
+    p.bar([hx, .56, 2.21], [hx, .74, 2.21], .022, rim, true);
+    const hingeX = x0 < 2.5 ? x0 : x1;
+    for (const hy of [.34, .94]) p.drum(1, [hingeX, hy, 2.24], .024, .04, 'marine-brass', false);
   }
-  p.block([1.84, .88, 2.17], [2.10, .94, 2.20], 'fire-pipe', false);
-  p.drum(1, [1.54, .70, 2.52], .045, .70, 'copper-pipe', true);
-  p.drum(2, [1.54, .84, 2.44], .08, .06, 'marine-brass', true);
-  p.ring(2, [1.54, .84, 2.34], .13, .028, 'fire-pipe', true);
-  p.barnacles(1.72, 0, 2.14);
-  p.barnacles(2.70, 0, 2.14);
+  p.block([2.18, .76, 2.23], [2.44, .82, 2.26], 'fire-pipe', false);
+  p.drum(1, [1.90, .62, 2.56], .045, .62, 'copper-pipe', true);
+  p.drum(2, [1.90, .74, 2.48], .08, .06, 'marine-brass', true);
+  p.ring(2, [1.90, .74, 2.38], .13, .028, 'fire-pipe', true);
+  p.barnacles(2.06, 0, 2.20);
+  p.barnacles(3.00, 0, 2.20);
 
   // Wet-zone ecology: warped steel sheet, silt, barnacles, and solid kelp tufts along wall bases.
-  fallenSheet(p, .18, 2.28, 1.25, .42, .34, true);
-  silt(p, .85, 2.55, .82, .24);
+  fallenSheet(p, .25, 2.28, 1.25, .42, .34, true);
+  silt(p, .92, 2.55, .82, .24);
   silt(p, -2.95, 2.52, .65, .24);
-  for (const [x, z, h] of [[.35, 2.66, .39], [1.02, 2.70, .62], [-3.32, 2.58, .48], [-3.45, -2.55, .44]])
+  for (const [x, z, h] of [[.42, 2.66, .39], [1.10, 2.70, .62], [-3.32, 2.58, .48], [-3.45, -2.55, .44]])
     kelp(p, x, z, h, 0, true);
-  for (const [bx, bz] of [[-3.55, -2.62], [3.45, 2.58], [-1.25, 2.68]]) p.barnacles(bx, 0, bz);
+  for (const [bx, bz] of [[-3.55, -2.62], [3.50, 2.58], [-1.25, 2.68]]) p.barnacles(bx, 0, bz);
 }
 
 function quarters(p: RoomParts) {
@@ -925,17 +917,37 @@ function cargo(p: RoomParts, shaftX?:number) {
         [alongX ? edge : right, 3.5, alongX ? back : edge], steel, false);
     }
   };
-  // West (bow) strip with SW ladder hatch [−7.34375..−6.09375 × 4.375..5.625].
-  grate(-outerX, -innerX, -outerZ, 4.375, false);
-  grate(-outerX, -7.34375, 4.375, 5.625, false);
-  grate(-6.09375, -innerX, 4.375, 5.625, false);
-  grate(-outerX, -innerX, 5.625, outerZ, false);
-  // East (stern) strip with collapsed middle span [−1.875..0.625].
-  grate(innerX, outerX, -outerZ, -1.875, false);
-  grate(innerX, outerX, .625, outerZ, false);
-  grate(outerX - .55, outerX, -1.875, .625, false);
-  p.bar([innerX, 3.46875, -1.875], [innerX + .68, 2.45, -1.33], .08, 'oxidized-steel', true);
-  p.bar([innerX, 3.46, .625], [innerX + .63, 2.86, .18], .07, 'oxidized-steel', true);
+  // West (bow) strip with SW ladder hatch [-7.25..-6.16 x 4.45..outerZ] cut cleanly all the way to the wall.
+  grate(-outerX, -innerX, -outerZ, 4.45, false);
+  grate(-outerX, -7.25, 4.45, outerZ, false);
+  grate(-6.16, -innerX, 4.45, outerZ, false);
+  // Steel coaming framing the 3 open catwalk sides of the SW ladder hatch (wall side fully open).
+  p.block([-7.25, 3.29, 4.45], [-6.16, 3.50, 4.5125], dark, true);
+  p.block([-7.25, 3.29, 4.45], [-7.1875, 3.50, outerZ], dark, true);
+  p.block([-6.2225, 3.29, 4.45], [-6.16, 3.50, outerZ], dark, true);
+  // East (stern) strip with ragged torn grating, jagged oxidized tips, and snapped under-beams across [-2.0..0.75].
+  grate(innerX, outerX, -outerZ, -2.0, false);
+  grate(innerX, outerX, .75, outerZ, false);
+  p.block([outerX - .06, 3.29, -2.0], [outerX, 3.42, .75], dark, true);
+  const jaggedSlats: readonly (readonly [z: number, startX: number])[] = [
+    [-2.00, 6.08], [-1.75, 6.46], [-1.50, 6.96], [-1.25, 7.28], [-1.00, 7.42],
+    [-.75, 7.12], [-.50, 7.48], [-.25, 7.20], [.00, 7.02], [.25, 7.36], [.50, 6.64],
+  ];
+  for (const [sz, sx] of jaggedSlats) {
+    const tip = Math.min(outerX, sx + 3 * U);
+    p.block([sx, 3.40625, sz], [tip, 3.5, sz + .09375], 'oxidized-steel', false);
+    if (tip < outerX) p.block([tip, 3.40625, sz], [outerX, 3.5, sz + .09375], steel, false);
+    p.solids.push({ min: [snap(sx), 3.375, snap(sz)], max: [snap(outerX), 3.5, snap(sz + .09375)] });
+  }
+  // Snapped inner & center longitudinal beam stubs drooping into the collapsed gap.
+  p.block([innerX, 3.29, -2.0], [innerX + .06, 3.42, -1.78], 'oxidized-steel', true);
+  p.block([innerX, 3.29, .54], [innerX + .06, 3.42, .75], 'oxidized-steel', true);
+  p.block([6.70, 3.29, -2.0], [6.76, 3.42, -1.56], 'oxidized-steel', true);
+  p.block([6.70, 3.29, .44], [6.76, 3.42, .75], 'oxidized-steel', true);
+  p.bar([innerX + .03, 3.42, -1.82], [innerX + .54, 2.52, -1.30], .065, 'oxidized-steel', true);
+  p.bar([6.73, 3.36, -1.56], [6.88, 2.94, -1.24], .055, 'oxidized-steel', true);
+  p.bar([innerX + .03, 3.42, .56], [innerX + .48, 2.86, .16], .06, 'oxidized-steel', true);
+  p.bar([6.73, 3.36, .44], [6.92, 3.04, .18], .05, 'oxidized-steel', true);
   // North (port) and South (starboard) strips.
   grate(-innerX, innerX, -outerZ, -innerZ, true);
   grate(-innerX, innerX, innerZ, outerZ, true);
@@ -947,12 +959,12 @@ function cargo(p: RoomParts, shaftX?:number) {
   } else {
     guard(p, [-innerX, 3.5, -innerZ], [-innerX, 3.5, innerZ]);
   }
-  guard(p, [innerX, 3.5, -innerZ], [innerX, 3.5, shaftX !== undefined && shaftX > 0 ? -2.1 : -1.875]);
-  guard(p, [innerX, 3.5, .625], [innerX, 3.5, innerZ]);
+  guard(p, [innerX, 3.5, -innerZ], [innerX, 3.5, shaftX !== undefined && shaftX > 0 ? -2.1 : -2.0]);
+  guard(p, [innerX, 3.5, .75], [innerX, 3.5, innerZ]);
   guard(p, [-innerX, 3.5, -innerZ], [innerX, 3.5, -innerZ]);
   guard(p, [-innerX, 3.5, innerZ], [innerX, 3.5, innerZ]);
 
-  // Cantilever brackets and diagonal braces (all solid, avoiding shaftX opening and port breach).
+  // Cantilever brackets and diagonal braces (including severed east z = 0 stub so the break reads physically).
   for (const s of [-1, 1]) {
     for (const x of [-5, -2.5, 0, 2.5, 5]) {
       p.block([x - .08, 3.26, Math.min(s * outerZ, s * innerZ)], [x + .08, 3.42, Math.max(s * outerZ, s * innerZ)], dark, true);
@@ -965,6 +977,12 @@ function cargo(p: RoomParts, shaftX?:number) {
       p.bar([s * outerX, 3.37, z], [s * innerX, 3.37, z], .07, dark, true);
     }
   }
+  // Severed east cantilever bracket stub at z = 0 with oxidized fracture ends.
+  p.block([outerX - 2 * U, 2.48, -.12], [outerX, 3.44, .12], dark, true);
+  p.bar([outerX, 3.37, 0], [6.96, 3.37, 0], .07, dark, true);
+  p.bar([6.96, 3.37, 0], [6.72, 3.20, -.05], .055, 'oxidized-steel', true);
+  p.bar([outerX, 2.57, 0], [7.08, 3.03, 0], .07, steel, true);
+  p.bar([7.08, 3.03, 0], [6.88, 2.94, .04], .055, 'oxidized-steel', true);
 
   // Five-layer side-resting yellow forklift (central trench landmark; all sub-assemblies solid, >=2 m aisles clear).
   // 1) Chamfered chassis, underbelly axle frame, and cast-iron counterweight with carved ventilation louvers & tow pin.
@@ -1072,16 +1090,22 @@ function cargo(p: RoomParts, shaftX?:number) {
   p.barnacles(c.x - .48, 0, c.z + .48);
   p.barnacles(c.x + .46, 0, c.z - .48);
 
-  // SW wall-mounted vertical ladder (uncaged per T2.5B; all rails, standoffs & rungs solid).
-  for (const x of [-6.95, -6.46]) p.bar([x, .06, 5.58], [x, 4.35, 5.58], .055, 'safety-yellow', true);
-  for (const x of [-6.95, -6.46]) for (const y of [.45, 1.65, 2.85, 3.95])
-    p.bar([x, y, 5.58], [x, y, 5.875], .045, steel, true);
-  for (let y = .31; y <= 3.45; y += .31) p.bar([-6.95, y, 5.58], [-6.46, y, 5.58], .035, steel, true);
+  // SW wall-mounted vertical ladder aligned with 2.5B reusable safety-yellow standard + clean wall brackets.
+  const ladderX = -6.705, ladderZ = 5.68;
+  for (const x of [ladderX - .35, ladderX + .35]) {
+    p.bar([x, .08, ladderZ], [x, 4.35, ladderZ], .05, 'safety-yellow', true);
+    for (const y of [.55, 1.85, 3.05, 4.15]) {
+      p.bar([x, y, ladderZ], [x, y, 5.875], .038, 'safety-yellow', true);
+      p.block([x - .06, y - .06, 5.84], [x + .06, y + .06, 5.875], dark, false);
+    }
+  }
+  for (let y = .28; y < 3.6; y += .31)
+    p.bar([ladderX - .35, y, ladderZ], [ladderX + .35, y, ladderZ], .045, 'safety-yellow', true);
 
   // Breach ecology, corner silt, barnacles, fallen steel plate & pit wreckage (chest slots & spawn clear).
   p.decals.push({ decal: 'algae-base', pos: [5.72, .22, -5.875 + DECAL_LIFT], yaw: Math.PI });
   for (const [x, z, h] of [[-4.2, -5.38, .91], [-3.82, -5.63, .59], [3.85, -5.58, .78], [4.35, -5.28, .54],
-    [-5.1, -4.72, .36], [5.15, -4.65, .88], [7.25, -1.65, 1.05], [6.95, 1.48, .72],
+    [-5.1, -4.72, .36], [5.15, -4.65, .88], [7.25, -2.25, 1.05], [6.95, 1.48, .72],
     [-6.6, -3.17, .97], [-6.93, -2.85, .76], [-5.98, -2.56, .47], [-.02, -2.18, .48]])
     kelp(p, x, z, h, 0, true);
   for (const [x, z, w, d] of [[-4.36, -5.42, .67, .39], [4.68, -5.27, 1.15, .52],
@@ -1095,22 +1119,48 @@ function cargo(p: RoomParts, shaftX?:number) {
   kelp(p, 4.72, -3.66, .49, -7 * U, true);
   kelp(p, 5.65, -3.24, .34, -5 * U, true);
 
-  // Collapsed east catwalk remnant resting against east wall (4-step sloped colliders + twisted beams solid).
-  p.model.shapes.push(custom([5.28, 0, -1.875], [outerX, .95, .5], ([x, y, z]) => {
-    const height = (x - 5.28) * .33;
-    const strip = snap(z + 1.875) % .25;
-    return y >= height - .08 && y <= height && (strip < .094 || x < 5.41 || x > outerX - .12);
-  }, 'rust'));
+  // Collapsed east catwalk remnant leaning against east wall: exact same 0.25m steel grating rhythm,
+  // 3 dark I-beam stringers, jagged oxidized fracture edges, and attached twisted guardrail.
+  const fallX0 = 5.44, fallY = (x: number) => .09 + (x - fallX0) * .34;
+  p.model.shapes.push({
+    kind: 'pattern', min: [snap(fallX0), 0, -1.9375], max: [snap(outerX) - U, snap(fallY(outerX)) + U, .625],
+    materialAt([x, y, z]) {
+      const top = fallY(x);
+      if (y < .03 || y < top - 3 * U || y > top) return;
+      const idx = Math.floor((z + 1.9375) / .25);
+      const localZ = (z + 1.9375) - idx * .25;
+      const northCut = -1.90 + ((idx * 3 + Math.round((x - fallX0) * 4)) % 3) * .06;
+      const southCut = .56 - ((idx * 5 + Math.round((x - fallX0) * 3)) % 3) * .06;
+      if (z < northCut || z > southCut) return;
+      const isStringer = Math.abs(x - fallX0) < .07 || Math.abs(x - 6.58) < .05 || Math.abs(x - (outerX - .06)) < .07;
+      const nearEdge = z < northCut + .12 || z > southCut - .12 || x > outerX - .18;
+      if (isStringer) return nearEdge ? 'oxidized-steel' : dark;
+      if (localZ < .094 && y >= top - 2 * U) return nearEdge ? 'oxidized-steel' : ((idx + Math.floor(x * 2)) % 5 === 0 ? 'rust' : steel);
+      return;
+    },
+  });
   p.solids.push(
-    { min: [5.28, 0, -1.875], max: [5.90, .24, .5] },
-    { min: [5.90, 0, -1.875], max: [6.55, .46, .5] },
-    { min: [6.55, 0, -1.875], max: [7.20, .68, .5] },
-    { min: [7.20, 0, -1.875], max: [outerX, .90, .5] },
+    { min: [fallX0, .03, -1.90], max: [6.02, .30, .56] },
+    { min: [6.02, .12, -1.90], max: [6.60, .50, .56] },
+    { min: [6.60, .32, -1.90], max: [7.18, .70, .56] },
+    { min: [7.18, .52, -1.90], max: [outerX, .91, .56] },
   );
-  for (const z of [-1.61, .27])
-    p.bar([5.34, .04, z], [outerX, .88, z], .065, steel, true);
-  p.bar([5.72, .22, -1.61], [5.56, .76, -1.48], .045, 'oxidized-steel', true);
-  p.bar([6.85, .58, .27], [6.62, 1.12, .12], .045, 'oxidized-steel', true);
+  // 3 tilted I-beam stringers & 2 torn cross-channels (all solid).
+  for (const [bx, z0, z1] of [[fallX0 + .03, -1.84, .50], [6.58, -1.78, .44], [outerX - .06, -1.66, .34]] as const)
+    p.bar([bx, fallY(bx) - .05, z0], [bx, fallY(bx) - .05, z1], .055, dark, true);
+  for (const [tz, paint] of [[-1.72, steel], [.38, 'oxidized-steel']] as const)
+    p.bar([fallX0 + .04, fallY(fallX0 + .04) - .03, tz], [outerX - .06, fallY(outerX - .06) - .03, tz], .055, paint, true);
+  // Attached twisted guardrail remnant along the lower-west edge (stanchions + steel mid-rail + brass top-rail).
+  const posts: readonly (readonly [z: number, leanX: number, leanZ: number, h: number])[] = [
+    [-1.62, -.22, -.08, .82], [-.58, -.32, .04, .78], [.34, -.18, .12, .74],
+  ];
+  for (const [pz, lx, lz, ph] of posts) {
+    p.bar([fallX0 + .04, fallY(fallX0 + .04), pz], [fallX0 + .04 + lx, fallY(fallX0 + .04) + ph, pz + lz], .045, steel, true);
+  }
+  p.bar([fallX0 + .04 - .11, fallY(fallX0 + .04) + .41, -1.66], [fallX0 + .04 - .16, fallY(fallX0 + .04) + .39, -.56], .04, steel, true);
+  p.bar([fallX0 + .04 - .16, fallY(fallX0 + .04) + .39, -.56], [fallX0 + .04 - .09, fallY(fallX0 + .04) + .37, .40], .04, 'oxidized-steel', true);
+  p.bar([fallX0 + .04 - .22, fallY(fallX0 + .04) + .82, -1.70], [fallX0 + .04 - .32, fallY(fallX0 + .04) + .78, -.54], .045, rim, true);
+  p.bar([fallX0 + .04 - .32, fallY(fallX0 + .04) + .78, -.54], [fallX0 + .04 - .24, fallY(fallX0 + .04) + .64, -.12], .038, 'oxidized-steel', true);
 }
 
 // The port impact continues through the bottom of the hull opening, into the deck.
@@ -1757,7 +1807,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   if(part==='full'||part==='interior'){
   if(large)heavyDeck(p,hx,hz);
   else if(breachHold)heavyDeck(p,hx,hz,CARGO_DECK_BREAKS);
-  else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'?[-3.35,1.25,-.91,.91]:undefined);
+  else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'?[-2.16,2.24,-.88,.88]:undefined);
   else if(precision) precisionDeck(p,hx,hz,id==='CON-01');
   else deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
@@ -1765,7 +1815,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   if(large)heavyCeiling(p,hx,hz,id==='RM-L01'?6:6.5,id==='RM-L03');
   else if(breachHold)heavyCeiling(p,hx,hz,6,false,part==='interior'?shaftX:undefined);
   else if(stairsHall)precisionCeiling(p,hx,hz,height,ceilingTube,wear,{
-    topY:4,hole:part==='interior'?[-3.35,1.25,-.91,.91]:undefined,noLamp:true,
+    topY:4,hole:part==='interior'?[-2.16,2.50,-.88,.88]:undefined,noLamp:true,inset:4*U,bevelEast:true,
   });
   else if (id==='CON-04') {
     const gap=id==='CON-04'?1.09375:2;

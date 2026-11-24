@@ -109,7 +109,7 @@ if(process.argv.includes('--room-lab=2.5c')){
     }
     const widths=id==='rm-l02'
       ?[clearance(0,-7.2,7.2,3.1),clearance(0,-5.5,4.2,-2.85),clearance(2,-4.5,4.5,-4.2)]
-      :[clearance(0,-3.2,3.2,-1.75),clearance(2,-2.2,2.2,-2.8),clearance(0,-2,1.5,0,1.45)];
+      :[clearance(0,-3.2,3.2,-1.75),clearance(2,-2.2,2.2,-2.95),clearance(0,-2,1.5,0,1.45)];
     console.log(`${id.toUpperCase()}\t${triangles} tris\t${glow} glow tris\t${lights} lights\t${Math.min(...widths).toFixed(3)} m min (${widths.map(w=>w.toFixed(3)).join(', ')})`);
   }
   for(const [name,pack] of [['rooms-breach',freighterPack('breach')],['rooms-junctions',freighterPack('junctions')],['freighter-preview',preview]] as const){

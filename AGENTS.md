@@ -101,3 +101,10 @@ expected start, not an environment failure.
 ## Deep Salvage Co. navigation
 
 Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID before searching broadly. The [workspace index](../INDEX.md) locates the matching design documents and system cards.
+
+## 项目级交付与验收覆盖规则（Deep Salvage Co. 2026-11-24 固化）
+
+以下规则在本项目范围内**覆盖**上文引擎默认的 `project play` / `dev verify` 验收流程：
+
+1. **3D 建模与预览验收由负责人本机目视完成**：3D 建模与预览阶段由项目负责人在本机浏览器打开 `?room-lab`（如 `http://localhost:4178/?room-lab=2.5c&seed=4`）直接目视与试玩验收，**严禁 AI 调用 `forgeax project play`、`dev verify` 或启动任何无头浏览器/截图脚本**。
+2. **经济迭代与构建命令**：单舱精修迭代期仅运行 `pnpm typecheck`（按需辅以 `node --import tsx scripts/scene-stats.ts --room-lab=...`）；最终交付前运行一次 `FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json` 重建静态预览产物即可，**无需运行全量 `forgeax project check`**。

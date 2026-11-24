@@ -147,17 +147,31 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]
 
 export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   drawLamp:(p:RoomParts,x:number,h:number,z:number)=>void,wear=0,
-  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean}) {
-  const topY=opts?.topY??h+4*U, hole=opts?.hole;
+  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean}) {
+  const topY=opts?.topY??h+4*U, hole=opts?.hole, pad=opts?.inset??0;
+  const minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
   if(hole){
     const [x0,x1,z0,z1]=hole;
-    for(const [x,z,a,b] of [[-hx,-hz,x0,hz],[x1,-hz,hx,hz],[x0,-hz,x1,z0],[x0,z1,x1,hz]])
-      if(snap(a)>snap(x)&&snap(b)>snap(z))p.block([x,h,z],[a,topY,b],'door-frame');
-    // Steel coaming lip framing the stairwell opening without encroaching into the shaft.
-    for(const [x,z,a,b] of [[x0-2*U,z0-2*U,x0,z1+2*U],[x1,z0-2*U,x1+2*U,z1+2*U],
-      [x0,z0-2*U,x1,z0],[x0,z1,x1,z1+2*U]])
-      p.block([x,h-2*U,z],[a,h,b],'wall-rib',true);
-  }else p.block([-hx,h,-hz],[hx,topY,hz],'door-frame');
+    if(opts?.bevelEast && maxX>x1){
+      // Inset solid ceiling around stairwell and step the east soffit upward for generous Flight-2 headroom.
+      for(const [x,z,a,b] of [[minX,minZ,x0,maxZ],[x0,minZ,x1,z0],[x0,z1,x1,maxZ],
+        [x1,minZ,maxX,z0],[x1,z1,maxX,maxZ]])
+        if(snap(a)>snap(x)&&snap(b)>snap(z))p.block([x,h,z],[a,topY,b],'door-frame');
+      const s1=Math.min(maxX,snap(x1+.1875)), s2=Math.min(maxX,snap(x1+.375));
+      if(s1>x1)p.block([x1,h+8*U,z0],[s1,topY,z1],'door-frame');
+      if(s2>s1)p.block([s1,h+4*U,z0],[s2,topY,z1],'door-frame');
+      if(maxX>s2)p.block([s2,h,z0],[maxX,topY,z1],'door-frame');
+      // Sleek 1U coaming on west/north/south edges only; east edge stays flush into the stepped soffit.
+      for(const [x,z,a,b] of [[x0-2*U,z0-2*U,x0,z1+2*U],[x0,z0-2*U,x1,z0],[x0,z1,x1,z1+2*U]])
+        p.block([x,h-U,z],[a,h,b],'wall-rib',true);
+    }else{
+      for(const [x,z,a,b] of [[minX,minZ,x0,maxZ],[x1,minZ,maxX,maxZ],[x0,minZ,x1,z0],[x0,z1,x1,maxZ]])
+        if(snap(a)>snap(x)&&snap(b)>snap(z))p.block([x,h,z],[a,topY,b],'door-frame');
+      for(const [x,z,a,b] of [[x0-2*U,z0-2*U,x0,z1+2*U],[x1,z0-2*U,x1+2*U,z1+2*U],
+        [x0,z0-2*U,x1,z0],[x0,z1,x1,z1+2*U]])
+        p.block([x,h-2*U,z],[a,h,b],'wall-rib',true);
+    }
+  }else p.block([minX,h,minZ],[maxX,topY,maxZ],'door-frame');
   const occupied:Bounds[]=[];
   const reserve=(min:V3,max:V3)=>{
     const bounds={min:lower(min),max:lower(max)};
@@ -200,7 +214,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
 type Pit=readonly [number,number,number,number];
 const corridorPits:Pit[]=[[.96,.49,.76,.46],[-1.09,-.53,.58,.49]];
 const messPits:Pit[]=[[-2.58,1.72,1,.81],[2.42,.93,.98,.88],[-1.05,-1.76,1,.82],[1.28,2.32,1,.81]];
-const stairsPits:Pit[]=[[-2.35,-1.55,.95,.72],[.55,-1.62,1.05,.74],[2.45,-1.58,.85,.68],[-2.65,1.55,.88,.75]];
+const stairsPits:Pit[]=[[-2.85,-1.65,.90,.70],[.35,-1.75,1.05,.72],[2.45,-1.70,.85,.68],[-2.85,1.60,.85,.75]];
 const freightPits:Pit[]=[[-4.8,-.25,1.4,.83],[.22,2.65,.85,1.45],[4.32,4.18,1.37,.87],[-3.64,-4.32,1.46,.93]];
 const breachPits:Pit[]=[[-5.4,1.65,1.35,.88],[.85,3.35,1.45,.85],[5.25,1.95,1.25,.84],[-4.95,-2.05,1.15,.82]];
 const enginePits:Pit[]=[[-5.94,.77,.92,1.43],[.24,-4.13,1.5,.97],[2.73,3.89,1.34,.85],[6.34,3.38,.82,.95]];
@@ -240,8 +254,8 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
         const margin=4*U+.65;
         if(a<-hx+margin || a+U>hx-margin || b<-hz+margin || b+U>hz-margin)return;
         if(hole && a+U>hole[0]-.15 && a<hole[1]+.15 && b+U>hole[2]-.15 && b<hole[3]+.15)return;
-        if(p.model.id==='CON-03' && ((a+U>-2.1 && a<3.25 && b+U>.75 && b<2.65) ||
-          (a+U>1.9 && a<3.25 && b+U>-.95 && b<2.65)))return;
+        if(p.model.id==='CON-03' && ((a+U>-1.05 && a<2.35 && b+U>.75 && b<2.60) ||
+          (a+U>2.15 && a<3.45 && b+U>-.90 && b<2.60)))return;
         if(p.model.id==='RM-L03' && ((a+U>4.75 && a<5.85) ||
           (a+U>-5 && a<3.15 && b+U>-2.35 && b<2.35)))return;
         const u=(a-x)/(w/2),v=(b-z)/(d/2);
@@ -317,10 +331,11 @@ export function heavyDeck(p:RoomParts,hx:number,hz:number,breaks?:readonly DeckB
 
 export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:boolean,shaftX?:number) {
   const breachHold=p.model.id==='RM-L02';
-  const hole=shaftX!==undefined?[Math.max(-hx,shaftX-1.09375),Math.min(hx,shaftX+1.09375),-2.09375,.09375] as const:undefined;
+  const pad=breachHold?4*U:0, minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
+  const hole=shaftX!==undefined?[Math.max(minX,shaftX-1.09375),Math.min(maxX,shaftX+1.09375),-2.09375,.09375] as const:undefined;
   const bays=shaft?[[-hx,-hz,-2,hz],[2,-hz,hx,hz],[-2,-hz,2,-2],[-2,2,2,hz]]
-    :hole?[[-hx,-hz,hole[0],hz],[hole[1],-hz,hx,hz],[hole[0],-hz,hole[1],hole[2]],[hole[0],hole[3],hole[1],hz]]
-    :[[-hx,-hz,hx,hz]];
+    :hole?[[minX,minZ,hole[0],maxZ],[hole[1],minZ,maxX,maxZ],[hole[0],minZ,hole[1],hole[2]],[hole[0],hole[3],hole[1],maxZ]]
+    :[[minX,minZ,maxX,maxZ]];
   for(const [x,z,a,b] of bays)if(snap(a)>snap(x)&&snap(b)>snap(z))p.block([x,h,z],[a,8,b],'door-frame');
   for(const [i,x] of heavyBeams.entries()){
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
@@ -396,9 +411,12 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
     const upper=doors.find(d=>d.raw&&d.sill>3);
     if(upper){
       const a=snap(upper.mid-upper.width/2),b=snap(upper.mid+upper.width/2),sill=snap(upper.sill),top=snap(upper.top);
-      p.cbox([a-.16,sill,face-.25],[a,top,face],U,'door-frame',true);
-      p.cbox([b,sill,face-.25],[b+.16,top,face],U,'door-frame',true);
-      p.block([a,sill-3*U,face-.22],[b,sill,face],'worn-steel',true);
+      // Keep frame jambs, lintel and sill strictly on the interior side of the 4U hull skin to prevent exterior coplanar clipping.
+      p.cbox([a-.16,sill,face-.25],[a,top,face-4*U],U,'door-frame',true);
+      p.cbox([b,sill,face-.25],[b+.16,top,face-4*U],U,'door-frame',true);
+      p.cbox([a-.16,top,face-.25],[b+.16,top+4*U,face-4*U],U,'door-frame',true);
+      p.block([a,sill-3*U,face-.25],[b,sill,face-4*U],'worn-steel',true);
+      p.block([a,sill-U,face-4*U],[b,sill,face-U],'worn-steel',false);
     }
   }
   const pt=(a:number,y:number,d:number):V3=>end?[face+dir*d,y,a]:[a,y,face+dir*d];
@@ -430,7 +448,8 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
   const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):[V3,V3]=>[
     at(a,y,sign>0?back:front),at(b,top,sign>0?front:back)];
   const holes=doors.filter(d=>d.open);
-  const stops=[...new Set([-half,...holes.flatMap(d=>[snap(d.mid-d.width/2),snap(d.mid+d.width/2)]),half])].sort((a,b)=>a-b);
+  const endTrim=!end&&(p.model.id==='RM-L02'||p.model.id==='CON-03')?4*U:0;
+  const stops=[...new Set([-half+endTrim,...holes.flatMap(d=>[snap(d.mid-d.width/2),snap(d.mid+d.width/2)]),half-endTrim])].sort((a,b)=>a-b);
   const skin=(a:number,b:number,y:number,top:number)=>{
     if(top<=y)return;
     // The mess side skins sit behind their stiffeners so both central aisles retain 2 m.
