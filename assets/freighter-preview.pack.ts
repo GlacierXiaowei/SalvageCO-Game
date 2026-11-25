@@ -291,7 +291,7 @@ export function finaleInspectionLayout(seed:number){
     }
     for(const site of [[-.81,90/32,.62],[.84,90/32,-.68]] as const){
       const lamp=buildCeilingLamp(lamps()<.35);
-      pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,
+      if(id==='RM-S02') pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,
         outside:false,parts:()=>lamp});
     }
   }
@@ -333,6 +333,15 @@ export function finaleInspectionLayout(seed:number){
     {room:3,eye:[.54,1.48,.28],look:[-1.12,1.08,1.80]},
     {room:4,eye:[-1.48,1.52,-.42],look:[.62,1.05,1.20]},
     {room:4,eye:[-.97,1.44,.55],look:[.64,1.04,-1.98]},
+    // PageDown from stop 6 visits the eight rework details in acceptance order.
+    {room:1,eye:[1.01,.63,.82],look:[1.71,-.66,1.81]},
+    {room:0,eye:[.45,1.28,.63],look:[0,2.55,0]},
+    {room:4,eye:[-.52,1.40,.46],look:[-1.74,1.40,1.34]},
+    {room:3,eye:[.48,.96,.12],look:[0,2.74,.20]},
+    {room:3,eye:[.91,1.23,.78],look:[-.46,1.04,2.25]},
+    {room:3,eye:[-.56,1.62,-1.35],look:[-.62,1.81,-2.72]},
+    {room:3,eye:[.18,1.85,-.53],look:[1.62,2.15,-.89]},
+    {room:4,eye:[-.72,1.34,-1.34],look:[-.96,1.11,-2.46]},
   ];
   const views=shots.map(({room,eye,look})=>{
     const {pos,turns}=rooms[room];

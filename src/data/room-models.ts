@@ -558,32 +558,35 @@ function stairs(p: RoomParts, ceiling = 3.5) {
 }
 
 // Dimensions for these two fitted-out cabins are in standard 1/32 m shipyard cells.
-function cabinTools(p:RoomParts, solid=true) {
-  const pt=(x:number,y:number,z:number):V3=>[x*U,y*U,z*U];
-  const slab=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.block(pt(x,y,z),pt(X,Y,Z),c,solid);
-  const edge=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.cbox(pt(x,y,z),pt(X,Y,Z),U,c,solid);
-  const pad=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.rbox(pt(x,y,z),pt(X,Y,Z),2*U,c,solid);
+function cabinTools(p:RoomParts, solid=true, turnBunk=false) {
+  const pt=(x:number,y:number,z:number):V3=>turnBunk?[(z-76)*U,y*U,(33-x)*U]:[x*U,y*U,z*U];
+  const bounds=(x:number,y:number,z:number,X:number,Y:number,Z:number):[V3,V3]=>turnBunk?
+    [pt(X,y,z),pt(x,Y,Z)]:[pt(x,y,z),pt(X,Y,Z)];
+  const axle=(axis:0|1|2):0|1|2=>turnBunk?(axis===0?2:axis===2?0:1):axis;
+  const slab=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.block(...bounds(x,y,z,X,Y,Z),c,solid);
+  const edge=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.cbox(...bounds(x,y,z,X,Y,Z),U,c,solid);
+  const pad=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.rbox(...bounds(x,y,z,X,Y,Z),2*U,c,solid);
   const bar=(a:V3,b:V3,r:number,c:string)=>p.bar(pt(...a),pt(...b),r*U,c,solid);
-  const disc=(axis:0|1|2,x:number,y:number,z:number,r:number,half:number,c:string)=>p.drum(axis,pt(x,y,z),r*U,half*U,c,solid);
-  const ring=(axis:0|1|2,x:number,y:number,z:number,r:number,t:number,c:string)=>p.ring(axis,pt(x,y,z),r*U,t*U,c,solid);
+  const disc=(axis:0|1|2,x:number,y:number,z:number,r:number,half:number,c:string)=>p.drum(axle(axis),pt(x,y,z),r*U,half*U,c,solid);
+  const ring=(axis:0|1|2,x:number,y:number,z:number,r:number,t:number,c:string)=>p.ring(axle(axis),pt(x,y,z),r*U,t*U,c,solid);
   const taper=(a:V3,b:V3,r:number,s:number,c:string)=>p.spike(pt(...a),pt(...b),r*U,s*U,c,solid);
-  return {pt,slab,edge,pad,bar,disc,ring,taper};
+  return {pt,bounds,slab,edge,pad,bar,disc,ring,taper};
 }
 
 function quarters(p: RoomParts) {
   const {pt,slab,edge,pad,bar,disc,ring,taper}=cabinTools(p,false);
   const navy='paint-navy', wool='enamel-cream',wood='wood-walnut', brass='marine-brass', chrome='marine-steel';
   const solid=(a:V3,b:V3)=>p.solids.push({min:pt(...a),max:pt(...b)});
-  // The raincoat screen sits across the head of the bunk, away from the ladder.
-  slab(-13,0,89,12,34,92,steel);
-  for(const x of [-13,9])slab(x,33,89,x+3,72,92,wood);
-  for(let y=35;y<72;y+=5)edge(-12,y,89,11,y+3,92,wood);
-  for(const x of [-11,10])for(const y of [5,27])disc(2,x,y,89,1,1,chrome);
-  bar([0,57,89],[0,57,85],1,brass);
-  taper([0,56,85],[0,40,85],2.5,5,'machine-ochre');
-  pad(-5,26,84,5,42,89,'machine-ochre');
-  for(const x of [-5,5])taper([x,51,85],[x,39,85],2,1.5,'safety-yellow');
-  solid([-13,0,89],[12,72,92]);
+  // Set the raincoat screen beside the bed's foot, out of the ladder approach.
+  slab(-57,0,59,-54,34,87,steel);
+  for(const z of [59,84])slab(-57,33,z,-54,72,z+3,wood);
+  for(let y=35;y<72;y+=5)edge(-57,y,60,-54,y+3,86,wood);
+  for(const z of [61,85])for(const y of [5,27])disc(0,-54,y,z,1,1,chrome);
+  bar([-54,57,73],[-53,57,73],1,brass);
+  taper([-53,56,73],[-53,40,73],2.5,5,'machine-ochre');
+  pad(-54,26,68,-51,42,78,'machine-ochre');
+  for(const z of [68,78])taper([-53,51,z],[-53,39,z],2,1.5,'safety-yellow');
+  solid([-57,0,59],[-54,72,87]);
 
   // East wall between the two frames at z = ±48 cells. The mirror and pipe flanges
   // seat against the flat skin at x = 60, above and below the horizontal belt.
@@ -615,12 +618,13 @@ function quarters(p: RoomParts) {
   solid([45,27,-3],[60,31,25]);
   solid([46,0,14],[56,10,24]);
 
-  // Fit the bunk between the door approach and the head screen.
-  // Turning the bunks along the west wall frees the entire eastern luggage bay.
-  // The drawers sit below the low first berth; both mattresses are 35 cells wide.
-  p.translated(pt(3,0,0),bunk=>{
-    const {slab,edge,pad,bar,disc,taper}=cabinTools(bunk,false);
-    const bedBox=(a:V3,b:V3)=>bunk.solids.push({min:pt(...a),max:pt(...b)});
+  // Turn the bunk across the end bulkhead, with its ladder facing the open bay.
+  {
+    const {bounds,slab,edge,pad,bar,disc,taper}=cabinTools(p,false,true);
+    const bedBox=(a:V3,b:V3)=>{
+      const [min,max]=bounds(...a,...b);
+      p.solids.push({min,max});
+    };
     for(const x of [-55,-19])for(const z of [27,88])slab(x,0,z,x+2,63,z+2,navy);
     for(const [level,cover] of [[11,navy],[46,'oxide-red-primer']] as const){
       edge(-55,level,27,-17,level+2,90,navy);
@@ -655,7 +659,7 @@ function quarters(p: RoomParts) {
     bedBox([-55,46,27],[-17,56,90]);
     bedBox([-19,54,45],[-17,64,90]);
     bedBox([-17,0,30],[-14,55,41]);
-  });
+  }
 
   // East wall locker faces west. Narrow leaves pivot on their hinges, including the handle.
   const front=43,back=60;
@@ -682,8 +686,15 @@ function quarters(p: RoomParts) {
   disc(1,51,64,-20,6,1,'med-white');p.lathe(pt(51,65,-20),5*U,5*U,h=>Math.sqrt(Math.max(0,25-(h/U)**2))*U,'med-white');
 
   solid([43,0,-47],[60,63,-13]);
+  solid([44,63,-46],[58,75,-14]);
   solid([40,3,-30],[43,60,-22]);
   solid([37,3,-22],[41,60,-15]);
+
+  p.translated([0,90*U,0],target=>{
+    const lamp=buildCeilingLamp(false);
+    target.model.shapes.push(...lamp.model.shapes);
+    target.solids.push(...lamp.solids);
+  });
 
   // The south desk ends before the eastern map-case anchor.
   for(let z=-91;z<-73;z+=5)slab(-40,22,z,11,25,Math.min(z+5,-72),z===-86?'stash-pine':'table-oak');
@@ -711,6 +722,7 @@ function quarters(p: RoomParts) {
   solid([-39,0,-90],[-21,22,-72]);
   for(const z of [-90,-75])solid([8,0,z],[10,22,z+2]);
   solid([-20,0,-71],[-6,28,-57]);
+  solid([-40,44,-91],[0,71,-81]);
   slab(-39,44,-91,-37,71,-88,wood);slab(-3,44,-91,-1,71,-88,wood);
   slab(2,44,-91,12,57,-90,wool);slab(2,54,-90,12,57,-89,'retro-coral');
   p.relief(pt(3,45,-90),pt(11,53,-89),[0,1],(u,v)=>Math.round(u/U)%2===0 && Math.round(v/U)%3===0,steel);
@@ -1488,11 +1500,15 @@ function junction(p:RoomParts) {
     p.model.shapes.push(custom([-r,y,-r],[r,e-U,r],([x,,z])=>Math.abs(x+U/2)+Math.abs(z+U/2)<r*1.42,paint));
     p.solids.push({min:[-r,y,-r],max:[r,e,r]});
   };
-  plate(.45,h-.20,h,steel);plate(.37,h-.24,h-.20,'wall-rib');
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;p.drum(1,[.32*Math.cos(a),h-.25,.32*Math.sin(a)],.034,U,'marine-brass');
+  plate(.45,h-.17,h,steel);plate(.37,h-.21,h-.17,'wall-rib');
+  const pipeY=h-10*U;
+  p.cbox([-5*U,pipeY-4*U,-5*U],[5*U,h-.21,5*U],U,'stash-emerald',true);
+  for(const axis of [0,2] as const)for(const sign of [-1,1]){
+    const face=(along:number,y:number,cross:number):V3=>axis===0?[sign*along,y,cross]:[cross,y,sign*along];
+    p.drum(axis,face(6.5*U,pipeY,0),3.75*U,1.5*U,'galvanized-pipe',true);
+    for(const y of [-2,2])for(const cross of [-2,2])
+      p.drum(axis,face(8.5*U,pipeY+y*U,cross*U),.9*U,.5*U,'marine-brass');
   }
-  p.cbox([-.16,h-.38,-.16],[.16,h-.24,.16],U,'stash-emerald',true);
   // The pack mounts its seed-selected buildCeilingLamp directly beneath the distributor.
 }
 
@@ -1500,9 +1516,11 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
   const end=side==='bow'||side==='stern',s=side==='bow'||side==='port'?-1:1;
   const f=fitting(p,end?2*s:0,end?0:2*s,end?-s:0,end?0:-s),axis=end?0:2;
   // Each of the four cast branches belongs to its side, so open/closed kit pieces share the hub exactly.
-  const stop=open?.125:.3125,pipeY=90*U-.31;
-  f.disc(0,pipeY,stop,.060,1.875-stop,'copper-pipe',true);
-  for(const d of [stop,1.74])f.disc(0,pipeY,d,.103,.06,'galvanized-pipe',true);
+  const stop=open?.125:.3125,pipeY=80*U;
+  const connection=2-8*U;
+  const pipeCenter=f.at(0,pipeY,(stop+connection)/2);
+  p.drum(axis,pipeCenter,.060,(connection-stop)/2,'copper-pipe',true);
+  f.disc(0,pipeY,stop,.103,.06,'galvanized-pipe',true);
   if(open)return;
   // Blind branches turn up into a gland at the underside of the suspended ceiling.
   const branch=f.at(0,pipeY,stop);
@@ -1630,9 +1648,11 @@ function shaftInterior(p:RoomParts,rise:number){
       if(y>=-2*U&&iz===0)return 'galvanized-pipe';
     }});
   };
-  grate(-2,-accessHalf,-2,-edge);grate(accessHalf,2,-2,-edge);
-  grate(-2,2,edge,2);
-  grate(-2,-edge,-edge,edge);grate(edge,2,-edge,edge);
+  // Stop the grate at the skin and leave a sleeve through its rim for the scale.
+  grate(-limit,-accessHalf,-limit,-edge);grate(accessHalf,limit,-limit,-edge);
+  grate(-limit,limit,edge,1.75);
+  grate(-limit,1.625,1.75,limit);
+  grate(-limit,-edge,-edge,edge);grate(edge,limit,-edge,edge);
   for(const s of [-1,1])for(const side of [0,2] as const){
     const f=fitting(p,side===0?s*edge:0,side===2?s*edge:0,side===0?s:0,side===2?s:0);
     const half=side===0?edge:edge+.125;
@@ -1736,10 +1756,11 @@ function shaftInterior(p:RoomParts,rise:number){
   for(let i=2;i*.55<trayEnd;i++)wall.plate(trayX-.13,trayX+.13,i*.55,i*.55+.032,.23,.27,steel);
   // Outboard of the cable tray and the upper landing's gusset, readable down the full face.
   const gauge=-1.75;
-  wall.plate(gauge-.10,gauge+.10,.30,rise,.125,.1875,'paint-navy');
-  wall.plate(gauge-.125,gauge+.125,rise-5*U,rise,.125,.25,'door-frame',true);
-  for(let i=0;.40+i*.125+U<rise-5*U;i++)
-    wall.plate(gauge-.073,gauge+(i%4===0?.075:0),.40+i*.125,.40+i*.125+U,.19,.22,'med-white');
+  wall.plate(gauge-3*U,gauge+3*U,0,rise,.125,.21875,'paint-navy',true);
+  for(let i=0;(4*i+3)*U<rise;i++){
+    const y=(4*i+2)*U;
+    wall.plate(gauge-2*U,gauge+(i%4===0?2*U:0),y,y+U,.21875,.25,'med-white');
+  }
   // The float's four canvas straps wrap its toroidal body; the opening remains clear.
   const f=fitting(p,0,-2,0,1),a=1.15,y=2.50;
   f.plate(a-.18,a+.18,y-.31,y-.23,.13,.29,'door-leaf');
@@ -1786,6 +1807,7 @@ function rigging(p: RoomParts) {
   p.lathe(pt(-53,40,42),9*U,5*U,h=>(2.2+2.8*(1-h/(9*U))**2)*U,bronze);
   bar([-57,51,42],[-53,50,42],1.2,bronze);disc(1,-53,39,42,1.3,1.2,bronze);
   bar([-53,38,42],[-54,35,42],.7,'enamel-cream');
+  solid([-60,34,35],[-47,52,49]);
   slab(-60,32,55,-58,39,72,steel);
   edge(-58,32,55,-56,41,72,bronze);
   p.relief(pt(-56,34,57),pt(-55,40,70),[2,1],(u,v)=>Math.round(v/U)%2===0&&Math.round(u/U)%5!==0,iron);
@@ -1852,7 +1874,7 @@ function rigging(p: RoomParts) {
   solid([23,1,72],[41,28,90]);
 
   // Keep the case entirely on the middle deck, inside the rack's steel apron.
-  p.translated(pt(4,0,2),rack=>{
+  p.translated(pt(4,0,6),rack=>{
     const {slab,edge,pad,bar,disc,ring,taper}=cabinTools(rack,false);
     const rackBox=(a:V3,b:V3)=>rack.solids.push({min:pt(...a),max:pt(...b)});
     for(const x of [-36,-8,47])for(const z of [-91,-68]){
@@ -3734,8 +3756,8 @@ function glassChip(p:RoomParts,x0:number,x1:number,z:number,y:number,w:number,h:
 // their overhead beam. End-wall stations leave full bays for fixtures and doors.
 const finaleStations={
   'CON-02':{bow:[-1.25,1.25],stern:[-1.25,1.25],port:[-1.25,1.25],starboard:[-1.25,1.25]},
-  'CON-04':{bow:[-1.375,1.375],stern:[-1.375,1.375],port:[-.625,.625],starboard:[-.3125,.3125]},
-  'RM-S01':{bow:[-1.5,1.5],stern:[-1.5,1.5],port:[0],starboard:[0]},
+  'CON-04':{bow:[-1.375,1.375],stern:[-1.375,1.375],port:[-.8125,.8125],starboard:[-.8125,.8125]},
+  'RM-S01':{bow:[],stern:[],port:[],starboard:[]},
   'RM-S02':{bow:[-1.375],stern:[.75],port:[-1.5],starboard:[-1.5]},
 } as const;
 
@@ -3806,7 +3828,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     const face=(positive?1:-1)*(end?hx:hz);
     if(finale){
       precisionWall(p,side,face,end?hz:hx,4,doors,false,wear,undefined,
-        ()=>shaft?4:end?height:height-14*U,finaleStations[id][side]);
+        ()=>shaft?shaftRise-.125:end?height:height-14*U,finaleStations[id][side]);
       if(hub)junctionWall(p,side,doors.some(d=>d.open));
       if(shaft)shaftWallLanding(p,side);
     }else if(precision){

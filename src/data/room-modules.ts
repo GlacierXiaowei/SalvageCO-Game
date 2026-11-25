@@ -109,7 +109,7 @@ const modules = {
   },
   'RM-S02': {
     size: small, sockets: doors(small, 'bow'), count: [1, 3],
-    chests: slots({ white: 25, blue: 45, purple: 30 }, [0.7, [1, 0, 0]], [0.6, [0.5, 0.75, -2.375]]),
+    chests: slots({ white: 25, blue: 45, purple: 30 }, [0.7, [1, 0, 0]], [0.6, [0.5, 0.75, -2.25]]),
     spawns: spawn([0.5, 1.125, 0], 0.4, [1, 1]),
   },
   'RM-S03': {
