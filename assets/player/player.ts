@@ -108,9 +108,10 @@ const player: Plugin = {
     // 存档由界面侧读回来；没读到之前不往外写，免得用新档覆盖旧档。
     let loaded = false;
     let turned = 0, toolUsed = false;
+    const initialNv = new URLSearchParams(globalThis.location?.search).get('nv') === '1';
     const state: SalvagePlayer = Object.assign(session.dive, { entity, yaw: 0, pitch: 0,
       position: HUB_SPAWN as readonly [number, number, number], bagOpen: false, pointerLocked: false, message: '',
-      station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null, roomLab: false, roomLabSeed: 0, session, begin });
+      station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null, roomLab: false, roomLabSeed: 0, nightVision: initialNv, session, begin });
 
     function useStation(station: StationId): void {
       if (station === 'dock') {
@@ -136,7 +137,7 @@ const player: Plugin = {
       let hudAge = 0;
       const projection = () => ({ ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, pointerLocked: state.pointerLocked, message: state.message,
-        station: state.station, alert: alert?.code ?? null, gallery: state.gallery, roomLab: state.roomLab, roomLabSeed: state.roomLabSeed,
+        station: state.station, alert: alert?.code ?? null, gallery: state.gallery, roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
         // 注意不要叫 loaded：潜水状态里的 loaded 是「鱼叉已上膛」。
@@ -173,6 +174,7 @@ const player: Plugin = {
           const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
           state.pointerLocked = input.mouse.pointerLocked;
           if (input.keyboard.justPressedCode('Tab') && diving()) state.bagOpen = !state.bagOpen;
+          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) state.nightVision = !state.nightVision;
           // 开场那段话：点一下画面（鼠标随之锁定）就开始。
           if (walking() && welcome() && state.pointerLocked) acknowledgeWelcome(tutorial);
           // 预览场景里 1 / 2 在浅水、深水两份样张之间来回。

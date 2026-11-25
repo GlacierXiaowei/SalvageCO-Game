@@ -1,4 +1,4 @@
-import { ATMOSPHERE, CULLING, DARKNESS, HEADLAMP, TUNING } from '../data/config.ts';
+import { ATMOSPHERE, CULLING, DARKNESS, HEADLAMP, LIGHT_COLORS, NIGHT_VISION, TUNING } from '../data/config.ts';
 import { SHIP } from '../data/ship.ts';
 import type { Screen } from './session.ts';
 
@@ -6,6 +6,8 @@ import type { Screen } from './session.ts';
 export interface Air {
   fogNear: number; fogFar: number; color: [number, number, number];
   sun: number; sky: number;
+  sunColor: [number, number, number]; skyColor: [number, number, number]; groundColor: [number, number, number];
+  castShadow: boolean;
   /** 水下头灯的强度。 */
   lamp: number;
   /** 相机远裁剪面：潜水时贴着雾的尽头，远处的东西不画（性能硬约束 13）。 */
@@ -19,18 +21,33 @@ export function darkness(y: number): number {
   return Math.max(0, Math.min(1, (entry - y) / (entry - SHIP.deck)));
 }
 
-/** 大厅是室内；潜水和结算用水下的大气，按眼睛的深度变暗。 */
-export function airAt(screen: Screen, y: number): Air {
+/** 大厅是室内；潜水和结算用水下的大气，按眼睛的深度变暗。开启夜视仪时切为去雾全彩照明。 */
+export function airAt(screen: Screen, y: number, nightVision = false): Air {
+  const baseColors = {
+    sunColor: [...LIGHT_COLORS.sun] as [number, number, number],
+    skyColor: [...LIGHT_COLORS.sky] as [number, number, number],
+    groundColor: [...LIGHT_COLORS.ground] as [number, number, number],
+    castShadow: true,
+  };
   if (screen === 'base') {
     const a = ATMOSPHERE.hub;
-    return { fogNear: a.fogNear, fogFar: a.fogFar, color: [...a.fogColor], sun: a.sun, sky: a.sky, lamp: 0, far: TUNING.cameraFar };
+    return { fogNear: a.fogNear, fogFar: a.fogFar, color: [...a.fogColor], sun: a.sun, sky: a.sky, ...baseColors, lamp: 0, far: TUNING.cameraFar };
+  }
+  if (nightVision) {
+    return {
+      fogNear: NIGHT_VISION.fogNear, fogFar: NIGHT_VISION.fogFar, far: NIGHT_VISION.fogFar + CULLING.farMargin,
+      color: [...NIGHT_VISION.fogColor],
+      sun: NIGHT_VISION.sun, sky: NIGHT_VISION.sky,
+      sunColor: [...NIGHT_VISION.sunColor], skyColor: [...NIGHT_VISION.skyColor], groundColor: [...NIGHT_VISION.groundColor],
+      castShadow: false, lamp: NIGHT_VISION.lamp,
+    };
   }
   const a = ATMOSPHERE.dive, k = darkness(y), fogFar = mix(a.fogFar, DARKNESS.deepFogFar, k);
   return {
     fogNear: mix(a.fogNear, DARKNESS.deepFogNear, k), fogFar, far: fogFar + CULLING.farMargin,
     color: [0, 1, 2].map(i => mix(a.fogColor[i], DARKNESS.deepColor[i], k)) as [number, number, number],
     sun: a.sun * mix(1, DARKNESS.sunFloor, k), sky: a.sky * mix(1, DARKNESS.skyFloor, k),
-    lamp: HEADLAMP.intensity,
+    ...baseColors, lamp: HEADLAMP.intensity,
   };
 }
 

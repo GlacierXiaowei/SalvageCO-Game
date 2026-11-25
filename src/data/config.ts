@@ -59,6 +59,19 @@ export const DARKNESS = {
   sunFloor: 0.125 / ATMOSPHERE.dive.sun, skyFloor: 0.068 / ATMOSPHERE.dive.sky, deepColor: [0.008, 0.061, 0.083],
   deepFogNear: 10, deepFogFar: 30,
 } as const;
+export const LIGHT_COLORS = {
+  sun: [0.84, 0.92, 0.96] as readonly [number, number, number],
+  sky: [0.84, 0.92, 0.96] as readonly [number, number, number],
+  ground: [0.06, 0.11, 0.15] as readonly [number, number, number],
+} as const;
+/** 全彩清晰夜视仪视觉参数（去雾去污、纯白中性光还原物体本色，不泛绿不泛白；预览验证用，暂定）。 */
+export const NIGHT_VISION = {
+  fogNear: 36, fogFar: 110, fogColor: [0.035, 0.10, 0.15] as readonly [number, number, number],
+  sun: 0.95, sunColor: [1, 1, 1] as readonly [number, number, number],
+  sky: 0.48, skyColor: [0.95, 0.98, 1] as readonly [number, number, number],
+  groundColor: [0.24, 0.28, 0.32] as readonly [number, number, number],
+  lamp: 0,
+} as const;
 /**
  * 头灯亮度按平方反比衰减，适当后移灯源可缓和贴墙时的亮斑。
  * range 从灯源算起，锥角为半角，强度单位为坎德拉。

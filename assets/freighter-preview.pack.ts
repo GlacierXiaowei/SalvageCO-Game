@@ -378,11 +378,11 @@ export const preview:Plugin.Object<Config>={
         for(let i=0;i<(preset?6:5);i++)
           if(input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?n-1:i);
         const exterior=player.position[1]>-17;
-        const air=airAt('dive',player.position[1]);
-        world.set(camera,Camera,{far:exterior?155:air.far}).unwrap();
-        world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar}).unwrap();
-        world.set(sun,DirectionalLight,{intensity:air.sun}).unwrap();
-        world.set(sky,Skylight,{intensity:air.sky}).unwrap();
+        const air=airAt('dive',player.position[1],player.nightVision);
+        world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1]}).unwrap();
+        world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
+        world.set(sun,DirectionalLight,{intensity:air.sun,color:air.sunColor,castShadow:air.castShadow}).unwrap();
+        world.set(sky,Skylight,{intensity:air.sky,color:air.skyColor,groundColor:air.groundColor}).unwrap();
         const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
         if(input.justPressedCode('KeyF')){
           const nearby=[...mounted.keys()].filter(p=>p.opened!==undefined&&gap(p)<3).sort((a,b)=>gap(a)-gap(b))[0];

@@ -19,7 +19,7 @@ type State = ReturnType<typeof publicSession> & {
   chart: ReturnType<typeof publicChart>;
   coach: TutorialStep | null; coachIndex: number; coachTotal: number;
   saveLoaded: boolean; save: SaveData;
-  gallery: string | null; roomLab: boolean; roomLabSeed: number;
+  gallery: string | null; roomLab: boolean; roomLabSeed: number; nightVision?: boolean;
 };
 type Named = { id: ItemId; antique: boolean };
 
@@ -438,7 +438,8 @@ export async function createGuideUi(asset: UiAsset, host: Pick<GameHost, 'uiRoot
     show('lab-location', !!s.roomLab);
     if(s.roomLab){
       const [x,y,z]=s.position;
-      text('lab-location', `种子 ${s.roomLabSeed}   X ${(x-FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m`);
+      const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
+      text('lab-location', `种子 ${s.roomLabSeed}   X ${(x-FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);
     }
     if (s.gallery) {
       for (const name of ['hub', 'dive', 'result', 'board', 'gear', 'inventory', 'welcome', 'scrim', 'reticle', 'focus', 'coach'] as const) show(name, false);

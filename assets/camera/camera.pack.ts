@@ -28,13 +28,13 @@ export const camera: Plugin = {
      */
     const applyAir = (y: number) => {
       // 体素样张预览场景用潜水时的大气。
-      const air = player.roomLab ? airAt('dive', SHIP.deck) : airAt(player.gallery ? 'dive' : player.session.screen, y);
-      const key = `${air.fogNear}|${air.fogFar}|${air.far}|${air.sun}|${air.sky}|${air.lamp}|${air.color.join(',')}`;
+      const air = player.roomLab ? airAt('dive', SHIP.deck, player.nightVision) : airAt(player.gallery ? 'dive' : player.session.screen, y, player.nightVision);
+      const key = `${air.fogNear}|${air.fogFar}|${air.far}|${air.sun}|${air.sky}|${air.lamp}|${air.castShadow}|${air.color.join(',')}|${air.sunColor.join(',')}|${air.skyColor.join(',')}|${air.groundColor.join(',')}`;
       if (key === applied) return;
       applied = key;
       if (fog !== undefined) world.set(fog, Fog, { near: air.fogNear, far: air.fogFar, color: air.color }).unwrap();
-      if (sun !== undefined) world.set(sun, DirectionalLight, { intensity: air.sun }).unwrap();
-      if (ambient !== undefined) world.set(ambient, Skylight, { intensity: air.sky }).unwrap();
+      if (sun !== undefined) world.set(sun, DirectionalLight, { intensity: air.sun, color: air.sunColor, castShadow: air.castShadow }).unwrap();
+      if (ambient !== undefined) world.set(ambient, Skylight, { intensity: air.sky, color: air.skyColor, groundColor: air.groundColor }).unwrap();
       if (lamp !== undefined) world.set(lamp, SpotLight, { intensity: air.lamp }).unwrap();
       // 背景色跟着雾色走，远处的东西才是「沉进黑里」而不是贴在一块亮色幕布上。
       // 远裁剪面跟着雾收缩：雾外的东西由引擎的视锥剔除丢掉。

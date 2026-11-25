@@ -44,6 +44,19 @@ describe('darkness', () => {
     // 大厅不随高度变化。
     expect(airAt('base', -30)).toEqual(hub);
   });
+  it('clears fog and uses neutral true-color lighting when night vision is enabled underwater', () => {
+    const deep = airAt('dive', SHIP.bottom);
+    const nv = airAt('dive', SHIP.bottom, true);
+    expect(nv.fogNear).toBeGreaterThan(deep.fogNear * 2);
+    expect(nv.fogFar).toBeGreaterThan(deep.fogFar * 2);
+    expect(nv.sunColor).toEqual([1, 1, 1]);
+    expect(nv.sun).toBeGreaterThan(deep.sun * 4);
+    expect(nv.sky).toBeGreaterThan(deep.sky * 4);
+    expect(nv.lamp).toBe(0);
+    expect(nv.castShadow).toBe(false);
+    // 基地大厅不受夜视仪影响。
+    expect(airAt('base', 403, true)).toEqual(airAt('base', 403, false));
+  });
 });
 
 describe('facing', () => {
