@@ -131,6 +131,10 @@ if(process.argv.includes('--room-lab=2.5d')){
       return least;
     }
     const widths=room.checks.map(([axis,from,to,center])=>clearance(axis,from,to,center));
+    if(room.id==='rm-m03'){
+      const bays=[-1.20,.55].map(x=>clearance(2,.45,2.70,x));
+      console.log('Workshop operator gaps (grinder/vise, vise/lathe):',bays.map(w=>w.toFixed(3)+' m').join(', '));
+    }
     console.log(`${room.id.toUpperCase()}\t${triangles} tris\t${glow} glow tris\t${lights} lights\t${Math.min(...widths).toFixed(3)} m min (${widths.map(w=>w.toFixed(3)).join(', ')})`);
   }
   for(const [name,pack] of [['rooms-medium',freighterPack('medium')],['freighter-preview',preview]] as const){
