@@ -330,18 +330,19 @@ export function finaleInspectionLayout(seed:number){
     {room:0,eye:[-.16,1.48,-1.62],look:[.14,1.37,1.86]},
     {room:1,eye:[.65,1.05,.69],look:[-.20,-.98,-1.13]},
     {room:3,eye:[-.95,1.52,-.40],look:[1.68,1.30,.34]},
-    {room:3,eye:[.54,1.48,.28],look:[-1.12,1.08,1.80]},
+    {room:3,eye:[.68,1.16,-.22],look:[.81,1.06,2.42]},
     {room:4,eye:[-1.48,1.52,-.42],look:[.62,1.05,1.20]},
     {room:4,eye:[-.97,1.44,.55],look:[.64,1.04,-1.98]},
     // PageDown from stop 6 visits the eight rework details in acceptance order.
-    {room:1,eye:[1.01,.63,.82],look:[1.71,-.66,1.81]},
+    {room:1,eye:[.80,.63,.52],look:[1.71,-.66,1.81]},
     {room:0,eye:[.45,1.28,.63],look:[0,2.55,0]},
     {room:4,eye:[-.52,1.40,.46],look:[-1.74,1.40,1.34]},
     {room:3,eye:[.48,.96,.12],look:[0,2.74,.20]},
-    {room:3,eye:[.91,1.23,.78],look:[-.46,1.04,2.25]},
+    {room:3,eye:[-.95,1.04,2.27],look:[.95,1.02,2.18]},
     {room:3,eye:[-.56,1.62,-1.35],look:[-.62,1.81,-2.72]},
     {room:3,eye:[.18,1.85,-.53],look:[1.62,2.15,-.89]},
     {room:4,eye:[-.72,1.34,-1.34],look:[-.96,1.11,-2.46]},
+    {room:3,eye:[.44,.23,.92],look:[.84,.13,2.30]},
   ];
   const views=shots.map(({room,eye,look})=>{
     const {pos,turns}=rooms[room];

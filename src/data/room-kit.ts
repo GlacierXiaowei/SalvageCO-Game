@@ -510,7 +510,7 @@ export function fittedFrame(p:RoomParts,style:number,width:number,sill:number,he
         const face=normal<0?0:DOG_MOUNT.frameDepth;
         const mount=(i:number,j:number,lo:number,hi:number,depth:number,paint:string,offset=0)=>{
           const seat=face+normal*offset,back=seat+normal*depth;
-          boxAt(Math.min(sign*i,sign*j),Math.max(sign*i,sign*j),lo,hi,Math.min(seat,back),Math.max(seat,back),paint);
+          boxAt(Math.min(sign*i,sign*j),Math.max(sign*i,sign*j),lo,hi,Math.min(seat,back),Math.max(seat,back),paint,true);
         };
         const packer=y===10?1:0;
         mount(outer-2,outer,y,y+3,DOG_MOUNT.footDepth+packer,'door-frame');

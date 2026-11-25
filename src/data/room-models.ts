@@ -558,40 +558,45 @@ function stairs(p: RoomParts, ceiling = 3.5) {
 }
 
 // Dimensions for these two fitted-out cabins are in standard 1/32 m shipyard cells.
-function cabinTools(p:RoomParts, solid=true, turnBunk=false) {
-  const pt=(x:number,y:number,z:number):V3=>turnBunk?[(z-76)*U,y*U,(33-x)*U]:[x*U,y*U,z*U];
+function cabinTools(p:RoomParts, turnBunk=false) {
+  const pt=(x:number,y:number,z:number):V3=>turnBunk?[(z-32)*U,y*U,(35-x)*U]:[x*U,y*U,z*U];
   const bounds=(x:number,y:number,z:number,X:number,Y:number,Z:number):[V3,V3]=>turnBunk?
     [pt(X,y,z),pt(x,Y,Z)]:[pt(x,y,z),pt(X,Y,Z)];
   const axle=(axis:0|1|2):0|1|2=>turnBunk?(axis===0?2:axis===2?0:1):axis;
-  const slab=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.block(...bounds(x,y,z,X,Y,Z),c,solid);
-  const edge=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.cbox(...bounds(x,y,z,X,Y,Z),U,c,solid);
-  const pad=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.rbox(...bounds(x,y,z,X,Y,Z),2*U,c,solid);
-  const bar=(a:V3,b:V3,r:number,c:string)=>p.bar(pt(...a),pt(...b),r*U,c,solid);
-  const disc=(axis:0|1|2,x:number,y:number,z:number,r:number,half:number,c:string)=>p.drum(axle(axis),pt(x,y,z),r*U,half*U,c,solid);
-  const ring=(axis:0|1|2,x:number,y:number,z:number,r:number,t:number,c:string)=>p.ring(axle(axis),pt(x,y,z),r*U,t*U,c,solid);
-  const taper=(a:V3,b:V3,r:number,s:number,c:string)=>p.spike(pt(...a),pt(...b),r*U,s*U,c,solid);
-  return {pt,bounds,slab,edge,pad,bar,disc,ring,taper};
+  const slab=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string,solid=true)=>p.block(...bounds(x,y,z,X,Y,Z),c,solid);
+  const edge=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.cbox(...bounds(x,y,z,X,Y,Z),U,c,true);
+  const pad=(x:number,y:number,z:number,X:number,Y:number,Z:number,c:string)=>p.rbox(...bounds(x,y,z,X,Y,Z),2*U,c,true);
+  const bar=(a:V3,b:V3,r:number,c:string)=>p.bar(pt(...a),pt(...b),r*U,c,true);
+  const disc=(axis:0|1|2,x:number,y:number,z:number,r:number,half:number,c:string)=>p.drum(axle(axis),pt(x,y,z),r*U,half*U,c,true);
+  const ring=(axis:0|1|2,x:number,y:number,z:number,r:number,t:number,c:string)=>p.ring(axle(axis),pt(x,y,z),r*U,t*U,c,true);
+  const taper=(a:V3,b:V3,r:number,s:number,c:string)=>p.spike(pt(...a),pt(...b),r*U,s*U,c,true);
+  return {pt,slab,edge,pad,bar,disc,ring,taper};
 }
 
 function quarters(p: RoomParts) {
-  const {pt,slab,edge,pad,bar,disc,ring,taper}=cabinTools(p,false);
+  const {pt,slab,edge,pad,bar,disc,ring,taper}=cabinTools(p);
   const navy='paint-navy', wool='enamel-cream',wood='wood-walnut', brass='marine-brass', chrome='marine-steel';
-  const solid=(a:V3,b:V3)=>p.solids.push({min:pt(...a),max:pt(...b)});
-  // Set the raincoat screen beside the bed's foot, out of the ladder approach.
+  // The divider stays on the entry side of the bay, clear of the bed ladder.
   slab(-57,0,59,-54,34,87,steel);
   for(const z of [59,84])slab(-57,33,z,-54,72,z+3,wood);
-  for(let y=35;y<72;y+=5)edge(-57,y,60,-54,y+3,86,wood);
+  for(let y=35;y<72;y+=5)edge(-57,y,62,-54,y+3,84,wood);
   for(const z of [61,85])for(const y of [5,27])disc(0,-54,y,z,1,1,chrome);
   bar([-54,57,73],[-53,57,73],1,brass);
   taper([-53,56,73],[-53,40,73],2.5,5,'machine-ochre');
   pad(-54,26,68,-51,42,78,'machine-ochre');
   for(const z of [68,78])taper([-53,51,z],[-53,39,z],2,1.5,'safety-yellow');
-  solid([-57,0,59],[-54,72,87]);
 
   // East wall between the two frames at z = ±48 cells. The mirror and pipe flanges
   // seat against the flat skin at x = 60, above and below the horizontal belt.
-  edge(45,27,-3,60,31,25,chrome);
-  p.carve(pt(47,29,-1),pt(59,32,23),([x,,z])=>((x/U-53)/6)**2+((z/U-11)/12)**2<1);
+  const inBasin=(x:number,z:number)=>((x-53)/6)**2+((z-11)/12)**2<1;
+  p.cbox(pt(45,27,-3),pt(60,31,25),U,chrome);
+  p.carve(pt(47,29,-1),pt(59,32,23),([x,,z])=>inBasin(x/U,z/U));
+  p.solids.push({min:pt(45,27,-3),max:pt(60,29,25)});
+  for(let z=-3;z<25;z++){
+    const opening=Array.from({length:12},(_,i)=>47+i).filter(x=>inBasin(x+.5,z+.5));
+    const spans=opening.length?[[45,opening[0]],[opening[opening.length-1]+1,60]]:[[45,60]];
+    for(const [a,b] of spans)p.solids.push({min:pt(a,29,z),max:pt(b,31,z+1)});
+  }
   disc(1,53,29,11,2,.65,dark);
   for(const z of [5,17]){
     bar([57,31,z],[57,36,z],1,brass);bar([57,36,z-2],[57,36,z+2],1,brass);
@@ -612,19 +617,12 @@ function quarters(p: RoomParts) {
   bar([55,35,29],[55,35,41],1,chrome);
   slab(54,22,31,56,36,39,'med-white');
   for(const y of [24,27,32])slab(53,y,31,54,y+1,39,'cargo-blue');
-  p.lathe(pt(51,0,19),10*U,5*U,h=>(4+h/(10*U))*U,'galvanized-pipe');
+  p.lathe(pt(51,0,19),10*U,5*U,h=>(4+h/(10*U))*U,'galvanized-pipe',true);
   ring(0,51,10,19,4,1,chrome);disc(1,51,10,19,3.5,.55,dark);
 
-  solid([45,27,-3],[60,31,25]);
-  solid([46,0,14],[56,10,24]);
-
-  // Turn the bunk across the end bulkhead, with its ladder facing the open bay.
+  // The bunk follows the side bulkhead into the far corner. The ladder faces the aisle.
   {
-    const {bounds,slab,edge,pad,bar,disc,taper}=cabinTools(p,false,true);
-    const bedBox=(a:V3,b:V3)=>{
-      const [min,max]=bounds(...a,...b);
-      p.solids.push({min,max});
-    };
+    const {slab,edge,pad,bar,disc,taper}=cabinTools(p,true);
     for(const x of [-55,-19])for(const z of [27,88])slab(x,0,z,x+2,63,z+2,navy);
     for(const [level,cover] of [[11,navy],[46,'oxide-red-primer']] as const){
       edge(-55,level,27,-17,level+2,90,navy);
@@ -634,31 +632,27 @@ function quarters(p: RoomParts) {
       for(const x of [-45,-29])slab(x,level+8,30,x+1,level+9,72,level===11?'cargo-blue':'machine-oxblood');
       pad(-48,level+6,74,-24,level+9,85,'med-white');pad(-46,level+9,75,-25,level+10,84,wool);
     }
-    for(const [front,z] of [[-15,34],[-19,57]]){
-      edge(-52,1,z,front,8,z+21,'table-oak');slab(front,2,z+1,front+1,8,z+20,wood);
-      bar([front+2,5,z+7],[front+2,5,z+14],.9,brass);
+    for(const z of [45,66]){
+      for(const n of [z+2,z+16])slab(-50,0,n,-22,1,n+2,navy);
+      edge(-52,1,z,-20,8,z+18,'table-oak');
+      slab(-20,2,z+1,-18,8,z+17,wood);
+      bar([-18,5,z+6],[-18,5,z+12],.9,brass);
     }
-    for(const y of [8,9])slab(-24,y,37,-16,y+1,52,y===8?navy:wool);
-    for(const z of [47,66,88])slab(-19,48,z,-17,63,z+2,chrome);
-    slab(-19,48,45,-17,63,48,chrome);
+    for(const z of [45,66,88])slab(-19,48,z,-17,63,z+2,chrome);
     for(const y of [57,62])bar([-18,y,46],[-18,y,89],1,chrome);
-    for(const z of [31,39])slab(-17,1,z,-15,55,z+2,chrome);
-    for(let y=6;y<55;y+=7)bar([-16,y,32],[-16,y,40],1,chrome);
+    for(const z of [31,39])slab(-17,0,z,-15,55,z+2,chrome);
+    for(let y=6;y<55;y+=7)slab(-17,y,33,-15,y+2,39,chrome);
     pad(-32,55,30,-19,58,42,'med-white');slab(-20,52,31,-18,56,40,'med-white');
     for(const y of [52,54])slab(-18,y,31,-17,y+1,40,navy);
-    for(const y of [23,59]){
-      slab(-45,y,83,-27,y+1,87,wood);slab(-45,y+1,86,-27,y+11,87,wood);
-      for(const x of [-45,-28])slab(x,y,83,x+1,y+11,87,wood);
-      slab(-45,y+10,83,-27,y+11,87,wood);
-      edge(-43,y+1,84,-38,y+3,86,'stash-emerald');disc(2,-31,y+4,85,2.4,1,brass);
-      disc(2,-31,y+4,84,1.6,.55,wool);bar([-37,y+9,85],[-37,y+7,83],1,brass);
-      taper([-37,y+7,83],[-37,y+5,83],1,2,brass);
+    // Fit the two reading niches to the end wall, beyond the pillows.
+    for(const y of [24,59]){
+      slab(-45,y,86,-27,y+1,92,wood);slab(-45,y+1,91,-27,y+10,92,wood);
+      for(const x of [-45,-28])slab(x,y+1,86,x+1,y+10,92,wood);
+      slab(-45,y+10,86,-27,y+11,92,wood);
+      edge(-43,y+1,87,-38,y+3,91,'stash-emerald');disc(2,-31,y+4,90,2.4,1,brass);
+      disc(2,-31,y+4,89,1.6,.55,wool);bar([-37,y+9,90],[-37,y+7,87],1,brass);
+      taper([-37,y+7,87],[-37,y+5,87],1,2,brass);
     }
-
-    bedBox([-55,0,27],[-17,21,90]);
-    bedBox([-55,46,27],[-17,56,90]);
-    bedBox([-19,54,45],[-17,64,90]);
-    bedBox([-17,0,30],[-14,55,41]);
   }
 
   // East wall locker faces west. Narrow leaves pivot on their hinges, including the handle.
@@ -670,7 +664,7 @@ function quarters(p: RoomParts) {
     const face=(z:number)=>front-(opened?Math.round((z-z0)*Math.tan(Math.PI/9)):0);
     for(let z=z0;z<z0+15;z++){
       const x=face(z);slab(x-1,3,z,x+1,60,z+1,steel);
-      for(const y of [48,51,54])if(z>z0+2&&z<z0+12)slab(x-2,y,z,x-1,y+1,z+1,dark);
+      for(const y of [48,51,54])if(z>z0+2&&z<z0+12)slab(x-2,y,z,x-1,y+1,z+1,dark,false);
     }
     const x=face(z0+8);slab(x-3,40,z0+4,x-1,44,z0+12,chrome);
     slab(x-4,41,z0+5,x-3,43,z0+11,'med-white');ring(0,face(z0+13)-2,29,z0+13,1.5,.8,brass);
@@ -683,12 +677,7 @@ function quarters(p: RoomParts) {
   pad(44,63,-46,58,72,-27,'stash-emerald');
   for(const z of [-42,-32])slab(45,72,z,57,73,z+2,'rubber-carbon');
   bar([50,73,-40],[50,74,-33],1,dark);
-  disc(1,51,64,-20,6,1,'med-white');p.lathe(pt(51,65,-20),5*U,5*U,h=>Math.sqrt(Math.max(0,25-(h/U)**2))*U,'med-white');
-
-  solid([43,0,-47],[60,63,-13]);
-  solid([44,63,-46],[58,75,-14]);
-  solid([40,3,-30],[43,60,-22]);
-  solid([37,3,-22],[41,60,-15]);
+  disc(1,51,64,-20,6,1,'med-white');p.lathe(pt(51,65,-20),5*U,5*U,h=>Math.sqrt(Math.max(0,25-(h/U)**2))*U,'med-white',true);
 
   p.translated([0,90*U,0],target=>{
     const lamp=buildCeilingLamp(false);
@@ -718,13 +707,8 @@ function quarters(p: RoomParts) {
     for(let x=-37,i=0;x<-10;x+=4,i++)slab(x,y+2,-90,x+3,y+8+i%4,-84,[navy,'stash-emerald','oxide-red-primer',wool][i%4]);
     for(const x of [-8,-4])disc(1,x,y+6,-87,1.5,4,wool);
   }
-  solid([-40,22,-91],[11,25,-72]);
-  solid([-39,0,-90],[-21,22,-72]);
-  for(const z of [-90,-75])solid([8,0,z],[10,22,z+2]);
-  solid([-20,0,-71],[-6,28,-57]);
-  solid([-40,44,-91],[0,71,-81]);
   slab(-39,44,-91,-37,71,-88,wood);slab(-3,44,-91,-1,71,-88,wood);
-  slab(2,44,-91,12,57,-90,wool);slab(2,54,-90,12,57,-89,'retro-coral');
+  slab(2,44,-91,12,57,-90,wool,false);slab(2,54,-90,12,57,-89,'retro-coral',false);
   p.relief(pt(3,45,-90),pt(11,53,-89),[0,1],(u,v)=>Math.round(u/U)%2===0 && Math.round(v/U)%3===0,steel);
   disc(2,28,54,-90,9,1,dark);disc(2,28,54,-89,7.5,.7,'marine-glass');ring(2,28,54,-88,8,1.5,brass);
   for(const x of [19,37])disc(2,x,54,-87,1.4,1,chrome);
@@ -1400,16 +1384,19 @@ function fitting(p:RoomParts,x:number,z:number,nx:number,nz:number) {
         const u=dx*nz-dz*nx,v=dx*nx+dz*nz;
         return u>=a&&u<b&&v>=d&&v<e&&q[1]+U/2>=y&&q[1]+U/2<h;
       },paint));
-      if(solid)p.solids.push({min:lo,max:hi});
+      if(solid)for(let left=a;left<b;left+=2*U){
+        const [min,max]=bounds(left,Math.min(left+2*U,b),y,h,d,e);
+        p.solids.push({min,max});
+      }
     }
   };
   const disc=(a:number,y:number,d:number,r:number,t:number,paint:string,solid=false)=>
     p.spike(at(a,y,d),at(a,y,d+t),r,r,paint,solid);
   const line=(a:number,y:number,d:number,b:number,h:number,e:number,r:number,paint:string,solid=false)=>
     p.bar(at(a,y,d),at(b,h,e),r,paint,solid);
-  const dial=(a:number,y:number,d:number,r:number,dual=false,solid=true)=>{
-    disc(a,y,d,r,2*U,'marine-brass',solid);
-    disc(a,y,d+2*U,r-U,U,'enamel-cream');
+  const dial=(a:number,y:number,d:number,r:number,dual=false)=>{
+    disc(a,y,d,r,2*U,'marine-brass',true);
+    disc(a,y,d+2*U,r-U,U,'enamel-cream',true);
     for(let i=0;i<7;i++){
       const t=(i*40-30)*Math.PI/180;
       disc(a+(r-1.5*U)*Math.cos(t),y+(r-1.5*U)*Math.sin(t),d+3*U,.55*U,U,dark);
@@ -1420,76 +1407,78 @@ function fitting(p:RoomParts,x:number,z:number,nx:number,nz:number) {
   return {at,bounds,plate,disc,line,dial};
 }
 
+const junctionChamferCourses=(sx:number,sz:number)=>sx>0&&sz>0?12:18;
+const junctionStrapEnd=.29;
+
+function junctionRibStations(end:boolean,positive:boolean){
+  const sign=positive?1:-1;
+  return [-1,1].map(along=>{
+    const courses=junctionChamferCourses(end?sign:along,end?along:sign);
+    const chamferCenter=1.875-courses*U/2;
+    return snap(along*(chamferCenter-(junctionStrapEnd+U)*Math.SQRT1_2));
+  });
+}
+
 function junction(p:RoomParts) {
   const h=90*U;
   for(const sx of [-1,1])for(const sz of [-1,1]){
     // Exact stair-step collision follows the chamfer; the innermost step stops at 1.3125 m.
-    const courses=sx>0&&sz>0?12:18;
+    const courses=junctionChamferCourses(sx,sz);
     for(let i=0;i<courses;i++){
       const a=sx*(1.875-i*U),b=sz*(1.875-(courses-i)*U);
       const x0=Math.min(a,a-sx*U),x1=Math.max(a,a-sx*U);
-      p.block([x0,7*U,Math.min(b,sz*1.875)],[x1,h,Math.max(b,sz*1.875)],steel,false);
+      p.block([x0,7*U,Math.min(b,sz*1.875)],[x1,h,Math.max(b,sz*1.875)],steel);
       // The shoe seats through the two recessed drain courses and ends flush with the wall skirting.
       const toe=b-sz*2*U;
-      p.block([x0,-2*U,Math.min(toe,sz*1.875)],[x1,7*U,Math.max(toe,sz*1.875)],dark,false);
-      if(i%2===0){
-        // One box per pair, inscribed in the chamfer so the passage never shrinks.
-        const pairX=a-sx*2*U;
-        const inset=toe+sz*U;
-        const cornerBox=(y:number,top:number,face:number)=>p.solids.push({
-          min:[Math.min(a,pairX),y,Math.min(face,sz*1.875)],
-          max:[Math.max(a,pairX),top,Math.max(face,sz*1.875)]});
-        cornerBox(-2*U,7*U,inset);
-        if(b!==sz*1.875)cornerBox(7*U,h,b+sz*U);
-      }
+      p.block([x0,-2*U,Math.min(toe,sz*1.875)],[x1,7*U,Math.max(toe,sz*1.875)],dark);
     }
     const station=1.875-courses*U/2;
     const f=fitting(p,sx*station,sz*station,-sx*Math.SQRT1_2,-sz*Math.SQRT1_2);
     for(const y of [.95,2.52]){
-      f.plate(-.365,.365,y,y+.09,-U,U,'door-leaf');
-      for(const a of [-.29,.29])f.disc(a,y+.045,U,U,U,rim);
+      f.plate(-.365,.365,y,y+.09,-U,U,'door-leaf',true);
+      for(const a of [-junctionStrapEnd,junctionStrapEnd])f.disc(a,y+.045,U,U,U,rim);
     }
     if(sz<0&&sx<0){
-      f.dial(-.13,1.76,0,.17,false,false);f.dial(.17,1.71,0,.13,true,false);
-      f.plate(-.24,.24,1.26,1.52,0,.06,'paint-navy');
+      f.dial(-.13,1.76,0,.17);f.dial(.17,1.71,0,.13,true);
+      f.plate(-.24,.24,1.26,1.52,0,.06,'paint-navy',true);
       // Raised brass stencil "02".
       for(const [a,b,y,e] of [[-.18,-.15,1.31,1.47],[-.08,-.05,1.31,1.47],[-.15,-.08,1.44,1.47],[-.15,-.08,1.31,1.34],
         [.02,.16,1.44,1.47],[.13,.16,1.39,1.45],[.02,.16,1.37,1.4],[.02,.05,1.32,1.38],[.02,.16,1.31,1.34]])
         f.plate(a,b,y,e,.06,.10,'marine-brass');
     }else if(sz<0){
       f.plate(-.18,.16,1.18,1.74,0,.13,'stash-emerald',true);
-      f.disc(-.01,1.49,.13,.105,.035,'marine-brass');f.disc(-.01,1.49,.165,.067,.035,dark);
-      f.line(.16,1.40,.08,.23,1.40,.08,U,rim,true);f.line(.23,1.40,.08,.23,1.28,.09,U,rim);
+      f.disc(-.01,1.49,.13,.105,.035,'marine-brass',true);f.disc(-.01,1.49,.165,.067,.035,dark,true);
+      f.line(.16,1.40,.08,.23,1.40,.08,U,rim,true);f.line(.23,1.40,.08,.23,1.28,.09,U,rim,true);
       f.line(.23,1.28,.09,.23,1.28,.17,U,'wood-walnut',true);
-      f.line(-.17,1.53,.08,-.28,1.53,.13,U,'marine-brass');
+      f.line(-.17,1.53,.08,-.28,1.53,.13,U,'marine-brass',true);
       f.line(-.27,1.33,.13,-.27,1.63,.13,.043,'rubber-carbon',true);
-      for(const y of [1.33,1.63])f.disc(-.27,y,.10,.071,.09,'rubber-carbon');
+      for(const y of [1.33,1.63])f.disc(-.27,y,.10,.071,.09,'rubber-carbon',true);
       for(let i=0;i<12;i++)f.line(-.27+i*.012,1.31-.25*Math.sin(i*Math.PI/12),.12+(i%2)*.04,
-        -.27+(i+1)*.012,1.31-.25*Math.sin((i+1)*Math.PI/12),.12+((i+1)%2)*.04,.021,'rubber-carbon');
+        -.27+(i+1)*.012,1.31-.25*Math.sin((i+1)*Math.PI/12),.12+((i+1)%2)*.04,.021,'rubber-carbon',true);
       f.disc(.02,2.06,0,.18,.06,dark,true);f.disc(.02,2.06,.06,.15,.075,'paint-red',true);
-      f.disc(.02,2.06,.135,.08,.035,'retro-coral');f.line(.17,1.94,.08,.21,2.03,.11,U,rim);
+      f.disc(.02,2.06,.135,.08,.035,'retro-coral',true);f.line(.17,1.94,.08,.21,2.03,.11,U,rim,true);
     }else if(sx<0){
       f.plate(-.28,.25,1.19,1.50,0,.12,'machine-graphite',true);
       for(const a of [-.18,-.015,.15]){
-        f.disc(a,1.34,.12,.052,U,'marine-brass');f.line(a,1.34,.14,a+.03,1.41,.20,.029,rim,true);
+        f.disc(a,1.34,.12,.052,U,'marine-brass',true);f.line(a,1.34,.14,a+.03,1.41,.20,.029,rim,true);
       }
       const feed=f.at(.21,1.49,.04);
       p.drum(1,[feed[0],(1.49+h)/2,feed[2]],U,(h-1.49)/2,'galvanized-pipe',true);
       p.drum(1,[feed[0],h-U,feed[2]],2*U,U,steel,true);
-      f.plate(-.28,.12,1.66,2.02,0,.055,'marine-brass');f.plate(-.245,.085,1.69,1.99,.055,.085,'enamel-cream');
+      f.plate(-.28,.12,1.66,2.02,0,.055,'marine-brass',true);f.plate(-.245,.085,1.69,1.99,.055,.085,'enamel-cream');
       for(const [a,y,b,e] of [[-.22,1.84,-.155,1.84],[.065,1.84,.085,1.84],
         [-.155,1.775,-.155,1.905],[.065,1.775,.065,1.905],
         [-.155,1.775,.065,1.905],[-.155,1.905,.065,1.775]])
         f.line(a,y,.094,b,e,.094,.018,'paint-navy');
     }else{
-      for(let i=-3;i<3;i++)f.plate(i*.078125,(i+1)*.078125,7*U,.72,0,.05,'safety-yellow');
-      for(const a of [-.19,-.04,.11])f.line(a,.26,.055,a+.075,.67,.055,.031,'rubber-carbon');
+      for(let i=-3;i<3;i++)f.plate(i*.078125,(i+1)*.078125,7*U,.72,0,.05,'safety-yellow',true);
+      for(const a of [-.19,-.04,.11])f.line(a,.26,.055,a+.075,.67,.055,.031,'rubber-carbon',true);
       silt(p,1.77,1.66,.13,.16);p.barnacles(1.77,0,1.60);
     }
     const x=sx*1.07,z=sz*1.07;
-    p.carve([x-.31,h,z-.25],[x+.31,h+3*U,z+.25]);
+    cutJunctionPocket(p,[x-.31,h,z-.25],[x+.31,h+3*U,z+.25]);
     p.block([x-.31,h+3*U,z-.25],[x+.31,h+4*U,z+.25],dark,false);
-    for(let i=-3;i<=3;i++)p.block([x+i*.08-U/2,h+U,z-.24],[x+i*.08+U/2,h+3*U,z+.24],'galvanized-pipe',false);
+    for(let i=-3;i<=3;i++)p.block([x+i*.08-U/2,h+U,z-.24],[x+i*.08+U/2,h+3*U,z+.24],'galvanized-pipe');
   }
   for(const s of [-1,1])for(const axis of [0,2] as const){
     const f=fitting(p,axis===0?2*s:0,axis===2?2*s:0,axis===0?-s:0,axis===2?-s:0);
@@ -1497,19 +1486,60 @@ function junction(p:RoomParts) {
     f.plate(-.14,.14,h-.19,h-.15,0,1.58,'wall-rib',true);
   }
   const plate=(r:number,y:number,e:number,paint:string)=>{
-    p.model.shapes.push(custom([-r,y,-r],[r,e-U,r],([x,,z])=>Math.abs(x+U/2)+Math.abs(z+U/2)<r*1.42,paint));
-    p.solids.push({min:[-r,y,-r],max:[r,e,r]});
+    const hasCell=(x:number,z:number)=>Math.abs(x+U/2)+Math.abs(z+U/2)<r*1.42;
+    p.model.shapes.push(custom([-r,y,-r],[r,e-U,r],([x,,z])=>hasCell(x,z),paint));
+    const first=Math.ceil(-r/U)*U, bottom=Math.ceil(y/U)*U, top=Math.floor(e/U)*U;
+    let previous:RoomSolid|undefined;
+    for(let x=first;x<=r;x+=U){
+      let z=first;
+      while(z<=r&&!hasCell(x,z))z+=U;
+      if(z>r)continue;
+      let end=z+U;
+      while(end<=r&&hasCell(x,end))end+=U;
+      if(previous&&previous.max[0]===x&&previous.min[2]===z&&previous.max[2]===end){
+        previous.max=[x+U,top,end];
+      }else{
+        previous={min:[x,bottom,z],max:[x+U,top,end]};
+        p.solids.push(previous);
+      }
+    }
   };
-  plate(.45,h-.17,h,steel);plate(.37,h-.21,h-.17,'wall-rib');
+  const flangeStep=snap(h-.17),flangeBase=snap(h-.21);
+  plate(.45,flangeStep,h,steel);plate(.37,flangeBase,flangeStep,'wall-rib');
   const pipeY=h-10*U;
-  p.cbox([-5*U,pipeY-4*U,-5*U],[5*U,h-.21,5*U],U,'stash-emerald',true);
+  p.cbox([-5*U,pipeY-4*U,-5*U],[5*U,flangeBase,5*U],U,'stash-emerald',true);
   for(const axis of [0,2] as const)for(const sign of [-1,1]){
     const face=(along:number,y:number,cross:number):V3=>axis===0?[sign*along,y,cross]:[cross,y,sign*along];
     p.drum(axis,face(6.5*U,pipeY,0),3.75*U,1.5*U,'galvanized-pipe',true);
     for(const y of [-2,2])for(const cross of [-2,2])
-      p.drum(axis,face(8.5*U,pipeY+y*U,cross*U),.9*U,.5*U,'marine-brass');
+      p.drum(axis,face(8.5*U,pipeY+y*U,cross*U),.9*U,.5*U,'marine-brass',true);
   }
   // The pack mounts its seed-selected buildCeilingLamp directly beneath the distributor.
+}
+
+function cutJunctionPocket(p:RoomParts,lo:V3,hi:V3){
+  p.carve(lo,hi);
+  const cutMin=vector(lo,snap),cutMax=vector(hi,snap);
+  for(let i=p.solids.length-1;i>=0;i--){
+    const {min,max}=p.solids[i];
+    const insideMin=min.map((v,j)=>Math.max(v,cutMin[j]));
+    const insideMax=max.map((v,j)=>Math.min(v,cutMax[j]));
+    if(insideMin.some((v,j)=>v>=insideMax[j]))continue;
+    const strips:RoomSolid[]=[];
+    const a:[number,number,number]=[...min],b:[number,number,number]=[...max];
+    for(const j of [0,1,2] as const){
+      if(a[j]<insideMin[j]){
+        const edge:[number,number,number]=[...b];edge[j]=insideMin[j];
+        strips.push({min:[...a],max:edge});
+      }
+      if(b[j]>insideMax[j]){
+        const edge:[number,number,number]=[...a];edge[j]=insideMax[j];
+        strips.push({min:edge,max:[...b]});
+      }
+      a[j]=insideMin[j];b[j]=insideMax[j];
+    }
+    p.solids.splice(i,1,...strips);
+  }
 }
 
 function junctionWall(p:RoomParts,side:Side,open:boolean){
@@ -1528,12 +1558,24 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
   p.drum(1,[branch[0],89*U,branch[2]],.105,U,steel,true);
   const housing=(a:number,b:number,y:number,h:number,d:number,e:number,paint:string)=>
     p.cbox(...f.bounds(a,b,y,h,d,e),U,paint,true);
+  const ring=(a:number,y:number,d:number,r:number,tube:number,paint:string)=>{
+    p.ring(axis,f.at(a,y,d),r,tube,paint);
+    // Each arc uses its own bounds so the center of the ring stays open.
+    for(let i=0;i<16;i++){
+      const start=i*Math.PI/8,end=(i+1)*Math.PI/8;
+      const x0=a+r*Math.cos(start),x1=a+r*Math.cos(end);
+      const y0=y+r*Math.sin(start),y1=y+r*Math.sin(end);
+      const [min,max]=f.bounds(Math.min(x0,x1)-tube,Math.max(x0,x1)+tube,
+        Math.min(y0,y1)-tube,Math.max(y0,y1)+tube,d-tube,d+tube);
+      p.solids.push({min,max});
+    }
+  };
   // Leave an unbroken outer hull behind each pocket; only the inner skin, waist band and stiffeners are cut.
   for(const [a,b,y,h] of [[-.91,.12,.42,1.44],[-.58,.56,1.53,2.34]])
-    p.carve(...f.bounds(a,b,y,h,2*U,.25));
+    cutJunctionPocket(p,...f.bounds(a,b,y,h,2*U,.25));
   if(end){
-    f.disc(0,1.93,2*U,.34,.04,'marine-glass');
-    p.ring(axis,f.at(0,1.93,.17),.32,.071,'marine-brass',true);
+    f.disc(0,1.93,2*U,.34,.04,'marine-glass',true);
+    ring(0,1.93,.17,.32,.071,'marine-brass');
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4;f.disc(.32*Math.cos(a),1.93+.32*Math.sin(a),.216,U,.04,rim);
     }
@@ -1543,25 +1585,21 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
     for(const a of [-.28,.28]){
       housing(a-.26,a+.26,1.63,2.25,.07,.14,'door-frame');
       f.plate(a-.21,a+.21,1.67,2.21,.14,.17,dark);
-      for(let i=0;i<5;i++)f.plate(a-.20,a+.20,1.69+i*.10,1.74+i*.10,.17,.23,'galvanized-pipe');
+      for(let i=0;i<5;i++)f.plate(a-.20,a+.20,1.69+i*.10,1.74+i*.10,.17,.23,'galvanized-pipe',true);
     }
   }
   housing(-.88,.09,.48,1.38,.07,.15,'paint-red');
   f.plate(-.82,.03,.53,1.33,.15,.18,dark);
-  for(const a of [-.85,.05])f.plate(a-U,a+U,.51,1.35,.14,.28,'oxide-red-primer');
-  for(const y of [.51,1.32])f.plate(-.85,.05,y,y+.045,.14,.28,'oxide-red-primer');
-  for(const r of [.10,.17,.235])p.ring(axis,f.at(-.39,.94,.205),r,.033,'med-white');
-  f.disc(-.39,.94,.19,.068,.07,'marine-brass');
-  f.line(-.55,.77,.22,-.61,.64,.24,.041,'med-white');
-  p.spike(f.at(-.61,.64,.24),f.at(-.46,.63,.24),.062,.031,'marine-brass');
-  f.disc(-.08,.76,.19,.075,.08,'paint-red');
-  f.line(-.08,.76,.28,-.08,.86,.28,.031,'paint-red');
+  for(const a of [-.85,.05])f.plate(a-U,a+U,.51,1.35,.14,.28,'oxide-red-primer',true);
+  for(const y of [.51,1.32])f.plate(-.85,.05,y,y+.045,.14,.28,'oxide-red-primer',true);
+  for(const r of [.10,.17,.235])ring(-.39,.94,.205,r,.033,'med-white');
+  f.disc(-.39,.94,.19,.068,.07,'marine-brass',true);
+  f.line(-.55,.77,.22,-.61,.64,.24,.041,'med-white',true);
+  p.spike(f.at(-.61,.64,.24),f.at(-.46,.63,.24),.062,.031,'marine-brass',true);
+  f.disc(-.08,.76,.19,.075,.08,'paint-red',true);
+  f.line(-.08,.76,.28,-.08,.86,.28,.031,'paint-red',true);
   // Half-open narrow red access leaf swinging away from the hose.
-  for(let i=0;i<7;i++)f.plate(-.86+i*.031,-.82+i*.031,.55,1.30,.25+i*.018,.30+i*.018,'paint-red');
-  {
-    const [min,max]=f.bounds(-.86,-.63,.55,1.30,.25,.41);
-    p.solids.push({min,max});
-  }
+  for(let i=0;i<7;i++)f.plate(-.86+i*.031,-.82+i*.031,.55,1.30,.25+i*.018,.30+i*.018,'paint-red',true);
   for(const [a,vy] of [[.40,.91],[.80,1.16]]){
     const center=f.at(a,0,.32);
     p.lathe(center,.16,.145,y=>y<.055?.145:y<.10?.12:.098,'door-frame',true);
@@ -1573,43 +1611,40 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
       p.drum(1,f.at(a+da,87.5*U,.32+dd),.025,U/2,rim);
     p.lathe(f.at(a,vy-.15,.32),.31,.118,y=>y<.04||y>.26?.117:.086,'stash-emerald',true);
     f.disc(a,vy,.35,.075,.12,'machine-graphite',true);
-    p.ring(axis,f.at(a,vy,.49),.095,.027,'marine-brass',true);
-    f.line(a-.07,vy,.49,a+.07,vy,.49,.020,'marine-brass');
-    f.line(a,vy+.14,.32,a+.10,vy+.25,.36,U,'copper-pipe');f.dial(a+.10,vy+.29,.36,.083,false,false);
-    for(const y of [.35,2.03]){f.plate(a-.13,a+.13,y,y+.065,.12,.35,steel,true);p.ring(1,f.at(a,y+.04,.32),.074,.023,rim);}
+    ring(a,vy,.49,.095,.027,'marine-brass');
+    f.line(a-.07,vy,.49,a+.07,vy,.49,.020,'marine-brass',true);
+    f.line(a,vy+.14,.32,a+.10,vy+.25,.36,U,'copper-pipe',true);f.dial(a+.10,vy+.29,.36,.083);
+    for(const y of [.35,2.03]){f.plate(a-.13,a+.13,y,y+.065,.12,.35,steel,true);p.ring(1,f.at(a,y+.04,.32),.074,.023,rim,true);}
   }
 }
 
 // The through-hold standalone ladder faces east. The shaft kit mounts the same hardware on its north wall.
 function shaftLadder(p:RoomParts,height:number,north:boolean) {
   const f=north?fitting(p,0,-1.125,0,1):fitting(p,-1.125,0,1,0);
+  // Leave the full boarding notch clear below one metre.
+  const mounts=north?[1.125,2.3125,height-.21875]:[];
+  if(!north)for(let y=.18;y<height-.11;y+=1.2)mounts.push(y);
   for(const a of [-.34375,.34375]){
     const q=f.at(a,height/2,.28125);
-    p.drum(1,q,.052,height/2,'safety-yellow',!north);
-    for(let step=.18;step<height-.11;step+=1.2){
-      // Lift the middle wall plate clear of the waist strip.
-      const y=north&&step>1.37&&step<1.39?1.5:step;
-      f.plate(a-.11,a+.11,y-.12,y+.12,-.035,.035,steel,!north);
+    p.drum(1,q,.052,height/2,'safety-yellow',true);
+    for(const y of mounts){
+      f.plate(a-.11,a+.11,y-.12,y+.12,-.035,.035,steel,true);
       for(const da of [-.065,.065])for(const dy of [-.074,.074])f.disc(a+da,y+dy,.034,.024,U,rim);
-      f.line(a,y,.034,a,y,.282,.045,'galvanized-pipe',!north);
+      f.line(a,y,.034,a,y,.282,.045,'galvanized-pipe',true);
       if(north){
         // Folded standoff bracket welds the girder web all the way back to the load-bearing bulkhead.
         const wallDepth=-.75, wallPlate=-.6875;
-        f.plate(a-.0625,a+.0625,y-.0625,y+.0625,wallPlate,-.03125,steel);
-        f.plate(a-.095,a+.095,y-.125,y+.125,wallDepth,wallPlate,'wall-rib');
+        f.plate(a-.0625,a+.0625,y-.0625,y+.0625,wallPlate,-.03125,steel,true);
+        f.plate(a-.095,a+.095,y-.125,y+.125,wallDepth,wallPlate,'wall-rib',true);
         for(const d of [-.075,.075])f.disc(a+d,y,wallPlate,U,U,rim);
       }
     }
-    if(north)f.plate(a-.09,a+.09,0,height,-.095,0,'door-leaf');
+    if(north)f.plate(a-.09,a+.09,0,height,-.21875,-.125,'door-leaf',true);
   }
   for(let y=.125;y<height;y+=.25){
-    f.line(-.344,y,.28125,.344,y,.28125,.041,rim,!north);
+    f.line(-.344,y,.28125,.344,y,.28125,.041,rim,true);
     for(let k=-2;k<=2;k++)
       f.line(k*.10,y+.022,.286,k*.10+.045,y+.022,.286,.024,'galvanized-pipe');
-  }
-  if(north){
-    const [min,max]=f.bounds(-.40625,.40625,0,height,.21875,.34375);
-    p.solids.push({min,max});
   }
 }
 export function ladderWell(p:RoomParts,height=4) {shaftLadder(p,height,false);}
@@ -1640,6 +1675,14 @@ function shaftWallLanding(p:RoomParts,side:Side){
 function shaftInterior(p:RoomParts,rise:number){
   const edge=1.09375,limit=1.875,accessHalf=16*U;
   const returnOffset=rise-4;
+  const ringCollision=(center:V3,radius:number,tube:number)=>{
+    for(let i=0;i<12;i++){
+      const point=(j:number)=>[center[0]+radius*Math.cos(j*Math.PI/6),center[1]+radius*Math.sin(j*Math.PI/6)];
+      const [x0,y0]=point(i),[x1,y1]=point(i+1),z=center[2];
+      p.solids.push({min:[Math.min(x0,x1)-tube,Math.min(y0,y1)-tube,z-tube],
+        max:[Math.max(x0,x1)+tube,Math.max(y0,y1)+tube,z+tube]});
+    }
+  };
   const grate=(x0:number,x1:number,z0:number,z1:number)=>{
     p.solids.push({min:[x0,-.125,z0],max:[x1,0,z1]});
     p.model.shapes.push({kind:'pattern',min:[x0,-.125,z0],max:[x1-U,-U,z1-U],materialAt([x,y,z]){
@@ -1659,22 +1702,20 @@ function shaftInterior(p:RoomParts,rise:number){
     const ladderSide=side===2&&s===-1;
     const spans=ladderSide?[[-half,-accessHalf],[accessHalf,half]]:[[-half,half]];
     for(const [lo,hi] of spans){
-      f.plate(lo,hi,-.25,-.06,0,.0625,'door-leaf');
-      for(const y of [-.25,-.0625])f.plate(lo,hi,y,y+.0625,0,.125,steel);
-      const [min,max]=f.bounds(lo,hi,-.25,-.0625,0,.09375);
-      p.solids.push({min,max});
+      f.plate(lo,hi,-.1875,-.0625,0,.0625,'door-leaf',true);
+      for(const y of [-.25,-.0625])f.plate(lo,hi,y,y+.0625,0,.125,steel,true);
       for(let a=-.92;a<1;a+=.375)if(a-.032>=lo&&a+.032<=hi)f.disc(a,-.16,0,.032,.04,'worn-steel');
     }
-    // The triangular web is punched before welding. The diagonal flange carries collision along the edge of the web.
+    // Use the same stepped strips for the punched web and its collision.
     const along=s*.63;
     for(let i=0;i<25;i++){
       const d=i*U,top=-.125,bottom=top-(i+1)*U*.83;
       const diff=d-.54,cut=.112**2-diff**2,centerY=-.37;
-      if(cut<=0)f.plate(along-.047,along+.047,bottom,top,d,d+U,steel);
+      if(cut<=0)f.plate(along-.047,along+.047,bottom,top,d,d+U,steel,true);
       else {
         const span=Math.sqrt(cut);
-        if(snap(centerY-span)>snap(bottom))f.plate(along-.047,along+.047,bottom,centerY-span,d,d+U,steel);
-        if(snap(top)>snap(centerY+span))f.plate(along-.047,along+.047,centerY+span,top,d,d+U,steel);
+        if(snap(centerY-span)>snap(bottom))f.plate(along-.047,along+.047,bottom,centerY-span,d,d+U,steel,true);
+        if(snap(top)>snap(centerY+span))f.plate(along-.047,along+.047,centerY+span,top,d,d+U,steel,true);
       }
     }
     f.line(along,-.17,0,along,-.79,limit-edge,.046,'wall-rib',true);
@@ -1684,13 +1725,12 @@ function shaftInterior(p:RoomParts,rise:number){
   // East/west door leaves sweep through the middle of their landings. Short return rails flank that path.
   const rails=(x0:number,z0:number,x1:number,z1:number)=>{
     const xlo=Math.min(x0,x1),xhi=Math.max(x0,x1),zlo=Math.min(z0,z1),zhi=Math.max(z0,z1);
-    p.block([xlo-U,0,zlo-U],[xhi+U,.0625,zhi+U],steel);
+    p.block([xlo-U,0,zlo-U],[xhi+U,.0625,zhi+U],steel,true);
     for(const [x,z] of [[x0,z0],[x1,z1]]){
-      p.block([x-.0625,.0625,z-.0625],[x+.0625,.125,z+.0625],'door-leaf');
-      p.drum(1,[x,.5875,z],.038,.4625,'galvanized-pipe');
+      p.block([x-.0625,.0625,z-.0625],[x+.0625,.125,z+.0625],'door-leaf',true);
+      p.drum(1,[x,.5875,z],.038,.4625,'galvanized-pipe',true);
     }
-    for(const y of [.52,1.015625])p.bar([x0,y,z0],[x1,y,z1],.037,'galvanized-pipe');
-    p.solids.push({min:[xlo-.0625,0,zlo-.0625],max:[xhi+.0625,1.0625,zhi+.0625]});
+    for(const y of [.52,1.015625])p.bar([x0,y,z0],[x1,y,z1],.037,'galvanized-pipe',true);
   };
   // The 16U post centers leave slightly over 0.95 m between the inside rail faces.
   for(const s of [-1,1]){
@@ -1715,19 +1755,21 @@ function shaftInterior(p:RoomParts,rise:number){
       p.drum(1,wall.at(shoe+da,rise-2.5*U,depth+dd),.023,U/2,rim);
     for(const y of [.94,2.34,3.04+returnOffset]){
       wall.plate(a-r-.075,a+r+.075,y-.065,y+.065,.13,.29,steel,true);
-      p.ring(1,wall.at(a,y,.27),r,.032,rim);
+      p.ring(1,wall.at(a,y,.27),r,.032,rim,true);
       for(const da of [-r-.045,r+.045])wall.disc(a+da,y,.287,.028,.048,rim);
     }
   }
   p.lathe(wall.at(pipe,1.05,.27),.51,.17,y=>y<.055||y>.45?.17:.122+Math.sin(y*6)*.035,'stash-emerald',true);
   wall.disc(pipe,1.33,.34,.12,.13,'machine-graphite',true);
-  p.ring(2,wall.at(pipe,1.33,.49),.19,.033,'marine-brass',true);
+  const wheel=wall.at(pipe,1.33,.49);
+  p.ring(2,wheel,.19,.033,'marine-brass');
+  ringCollision(wheel,.19,.033);
   for(let i=0;i<3;i++){
     const a=i*Math.PI/3;wall.line(pipe-.17*Math.cos(a),1.33-.17*Math.sin(a),.49,
-      pipe+.17*Math.cos(a),1.33+.17*Math.sin(a),.49,.022,'marine-brass');
+      pipe+.17*Math.cos(a),1.33+.17*Math.sin(a),.49,.022,'marine-brass',true);
   }
-  wall.line(pipe,1.59,.27,pipe-.12,1.59,.28,.033,'copper-pipe');
-  wall.line(pipe-.12,1.59,.28,pipe-.12,1.80,.29,.03,'copper-pipe');
+  wall.line(pipe,1.59,.27,pipe-.12,1.59,.28,.033,'copper-pipe',true);
+  wall.line(pipe-.12,1.59,.28,pipe-.12,1.80,.29,.03,'copper-pipe',true);
   wall.dial(pipe-.12,1.85,.28,.10);
   // Perforated galvanized cable tray with distinct black cable bundles and penetration seals.
   const trayX=-1.48, trayEnd=3+returnOffset, trayReturn=3.47+returnOffset;
@@ -1739,21 +1781,35 @@ function shaftInterior(p:RoomParts,rise:number){
     const low=foot+a-trayX;
     wall.plate(low-.025,low+.025,0,.47,.18,.31,'galvanized-pipe',true);
     wall.line(low,.46,.235,a,.93,.235,.055,'galvanized-pipe',true);
-    wall.plate(a-.025,a+.025,.90,trayEnd,.18,.31,'galvanized-pipe',true);
+    wall.plate(a-.025,a+.025,.90,trayEnd,.18,.31,'galvanized-pipe');
     wall.line(a,trayEnd-U/2,.235,low,trayReturn,.235,.055,'galvanized-pipe',true);
     wall.plate(low-.025,low+.025,trayReturn,rise,.18,.31,'galvanized-pipe',true);
-    for(let i=5;i*.18+.115<trayEnd;i++)p.carve(...wall.bounds(a-.04,a+.04,i*.18+.055,i*.18+.115,.22,.285));
+    // The punched slots leave a continuous lip on each side of the tray's web.
+    const brace=(y:number,h:number,d:number,e:number)=>{
+      const [min,max]=wall.bounds(a-.025,a+.025,y,h,d,e);
+      p.solids.push({min:vector(min,snap),max:vector(max,snap)});
+    };
+    brace(.90,trayEnd,.18,.22);
+    brace(.90,trayEnd,.285,.31);
+    let webBottom=.90;
+    for(let i=5;i*.18+.115<trayEnd;i++){
+      const lo=i*.18+.055,hi=i*.18+.115;
+      p.carve(...wall.bounds(a-.04,a+.04,lo,hi,.22,.285));
+      brace(webBottom,lo,.22,.285);
+      webBottom=hi;
+    }
+    if(snap(webBottom)<snap(trayEnd))brace(webBottom,trayEnd,.22,.285);
   }
   for(const a of [-.068,.0,.068]){
-    wall.line(foot+a,0,.215,foot+a,.44,.215,.035,'rubber-carbon');
-    wall.line(foot+a,.44,.215,trayX+a,.91,.215,.035,'rubber-carbon');
-    wall.line(trayX+a,.91,.215,trayX+a,trayEnd,.215,.035,'rubber-carbon');
-    wall.line(trayX+a,trayEnd,.215,foot+a,trayReturn,.215,.035,'rubber-carbon');
-    wall.line(foot+a,trayReturn,.215,foot+a,rise-U,.215,.035,'rubber-carbon');
+    wall.line(foot+a,0,.215,foot+a,.44,.215,.035,'rubber-carbon',true);
+    wall.line(foot+a,.44,.215,trayX+a,.91,.215,.035,'rubber-carbon',true);
+    wall.line(trayX+a,.91,.215,trayX+a,trayEnd,.215,.035,'rubber-carbon',true);
+    wall.line(trayX+a,trayEnd,.215,foot+a,trayReturn,.215,.035,'rubber-carbon',true);
+    wall.line(foot+a,trayReturn,.215,foot+a,rise-U,.215,.035,'rubber-carbon',true);
   }
   wall.plate(foot-.15,foot+.15,.03,.18,.13,.33,'oxide-red-primer',true);
   wall.plate(foot-.15,foot+.15,rise-6*U,rise,.13,.33,'oxide-red-primer',true);
-  for(let i=2;i*.55<trayEnd;i++)wall.plate(trayX-.13,trayX+.13,i*.55,i*.55+.032,.23,.27,steel);
+  for(let i=2;i*.55<trayEnd;i++)wall.plate(trayX-.13,trayX+.13,i*.55,i*.55+.032,.23,.27,steel,true);
   // Outboard of the cable tray and the upper landing's gusset, readable down the full face.
   const gauge=-1.75;
   wall.plate(gauge-3*U,gauge+3*U,0,rise,.125,.21875,'paint-navy',true);
@@ -1763,8 +1819,8 @@ function shaftInterior(p:RoomParts,rise:number){
   }
   // The float's four canvas straps wrap its toroidal body; the opening remains clear.
   const f=fitting(p,0,-2,0,1),a=1.15,y=2.50;
-  f.plate(a-.18,a+.18,y-.31,y-.23,.13,.29,'door-leaf');
-  for(const d of [-.15,.15])f.line(a+d,y-.28,.26,a+d,y-.17,.40,U,rim);
+  f.plate(a-.18,a+.18,y-.31,y-.23,.13,.29,'door-leaf',true);
+  for(const d of [-.15,.15])f.line(a+d,y-.28,.26,a+d,y-.17,.40,U,rim,true);
   p.ring(2,f.at(a,y,.32),.235,.075,'retro-coral');
   for(let i=0;i<4;i++){
     const angle=Math.PI/4+i*Math.PI/2,q=f.at(a,y,.32);
@@ -1774,13 +1830,7 @@ function shaftInterior(p:RoomParts,rise:number){
         xx*Math.cos(angle)+yy*Math.sin(angle)>0&&Math.abs(-xx*Math.sin(angle)+yy*Math.cos(angle))<.052;
     },'med-white'));
   }
-  for(let i=0;i<12;i++){
-    const angle=i*Math.PI/6,next=(i+1)*Math.PI/6;
-    const q=f.at(a+.235*Math.cos(angle),y+.235*Math.sin(angle),.32);
-    const r=f.at(a+.235*Math.cos(next),y+.235*Math.sin(next),.32);
-    p.solids.push({min:[Math.min(q[0],r[0])-.075,Math.min(q[1],r[1])-.075,q[2]-.075],
-      max:[Math.max(q[0],r[0])+.075,Math.max(q[1],r[1])+.075,q[2]+.075]});
-  }
+  ringCollision(f.at(a,y,.32),.235,.077);
 }
 
 function worktop(p: RoomParts,x:number,z:number,length:number,width:number,height:number,paint:string) {
@@ -1799,15 +1849,27 @@ function rack(p: RoomParts, x:number,z:number,length:number,width:number,height:
 }
 
 function rigging(p: RoomParts) {
-  const {pt,slab,edge,pad,bar,disc,ring,taper}=cabinTools(p,false);
+  const {pt,slab,edge,bar,disc,ring,taper}=cabinTools(p);
   const solid=(a:V3,b:V3)=>p.solids.push({min:pt(...a),max:pt(...b)});
+  // Slice the large round parts into voxel-aligned bands to keep their corners clear.
+  const roundSolid=(axis:0|1,at:V3,r:number,from:number,to:number)=>{
+    const across=at[1-axis], last=Math.floor(across-.5+r)+1;
+    for(let lo=Math.ceil(across-.5-r);lo<last;){
+      const hi=Math.min(lo+3,last);
+      const near=Math.max(0,lo+.5-across,across-hi+.5);
+      const depth=Math.sqrt(r*r-near*near);
+      const z0=Math.ceil(at[2]-.5-depth),z1=Math.floor(at[2]-.5+depth)+1;
+      if(z0<z1)solid(axis===0?[from,lo,z0]:[lo,from,z0],axis===0?[to,hi,z1]:[hi,to,z1]);
+      lo=hi;
+    }
+  };
   const bronze='marine-brass', iron='machine-graphite', green='stash-emerald', rope='stash-pine', zinc='galvanized-pipe';
   // Watch station on the west bulkhead, clear of the door's swing.
   slab(-60,49,35,-56,52,49,'wood-walnut');
   p.lathe(pt(-53,40,42),9*U,5*U,h=>(2.2+2.8*(1-h/(9*U))**2)*U,bronze);
+  for(const [y,Y,r] of [[40,43,4.7],[43,46,3.25],[46,49,2.45]])roundSolid(1,[-53,y,42],r,y,Y);
   bar([-57,51,42],[-53,50,42],1.2,bronze);disc(1,-53,39,42,1.3,1.2,bronze);
   bar([-53,38,42],[-54,35,42],.7,'enamel-cream');
-  solid([-60,34,35],[-47,52,49]);
   slab(-60,32,55,-58,39,72,steel);
   edge(-58,32,55,-56,41,72,bronze);
   p.relief(pt(-56,34,57),pt(-55,40,70),[2,1],(u,v)=>Math.round(v/U)%2===0&&Math.round(u/U)%5!==0,iron);
@@ -1823,22 +1885,24 @@ function rigging(p: RoomParts) {
     }
     disc(0,x,19,79,2.2,15,zinc);
     for(const end of [x-10,x+10]){
-      disc(0,end,19,79,11.5,1,iron);
+      p.drum(0,pt(end,19,79),11.5*U,U,iron);
+      roundSolid(0,[end,19,79],11.5,end-1,end+1);
       for(let i=0;i<6;i++){const a=i*Math.PI/3;bar([end+(end<x?-1:1),19,79],[end+(end<x?-1:1),19+9*Math.sin(a),79+9*Math.cos(a)],.8,zinc);}
     }
-    disc(0,x,19,79,9,9,c);
-    for(let d=-8;d<=8;d+=2.3)ring(0,x+d,19,79,9.4,1.35,c);
+    p.drum(0,pt(x,19,79),9*U,9*U,c);
+    for(let d=-8;d<=8;d+=2.3)p.ring(0,pt(x+d,19,79),9.4*U,1.35*U,c);
+    roundSolid(0,[x,19,79],10.75,x-9,x+7);
+    roundSolid(0,[x,19,79],9,x+7,x+9);
     for(const a of [x-5,x+5])edge(a-1,2,64,a+1,9,69,green);
     disc(0,x,7,66,2.6,5,zinc);bar([x+5,13,71],[x+2,9,67],1.2,c);bar([x+2,9,67],[x,5,60],1.2,c);
-    solid([x-13,1,66],[x+14,10,91]);
-    solid([x-12,10,68],[x+12,30,90]);
   }
-  solid([-58,0,53],[-44,20,67]);
   edge(-58,1,53,-44,5,67,green);p.lathe(pt(-51,5,60),13*U,6*U,h=>(h<2*U||h>10*U?6:4)*U,green);
+  for(const [y,Y,r] of [[5,7,6],[7,15,4],[15,18,6]])roundSolid(1,[-51,y,60],r,y,Y);
   disc(1,-51,18,60,5,1.5,iron);
   for(let i=0;i<9;i++){const a=i*Math.PI*2/9,x=-51+5*Math.cos(a),z=60+5*Math.sin(a);slab(x-1,18,z-1,x+1,20,z+1,bronze);}
   bar([-51,20,60],[-44,21,60],1,zinc);bar([-44,21,60],[-44,25,60],1.2,'wood-walnut');
-  for(const r of [4,6.4,8.8])ring(1,-30,1.6,52,r,1.15,rope);
+  for(const r of [4,6.4,8.8])p.ring(1,pt(-30,1.6,52),r*U,1.15*U,rope);
+  roundSolid(1,[-30,1.6,52],9.95,0,3);
   bar([-30,2,43],[-19,2,45],1,rope);
 
   // North-east cage. The short west return stops well before its open access.
@@ -1852,7 +1916,7 @@ function rigging(p: RoomParts) {
       if(b>a)p.bar(pt(...pos(start+sign*a,24+a)),pt(...pos(start+sign*b,24+b)),.65*U,zinc);
     }
     // A diver cannot fit through a 0.15 m mesh opening; one thin plane covers the panel.
-    solid([x-1,0,z-1],[x+dx*n+2,69,z+dz*n+2]);
+    solid([x-1,24,z-1],[x+dx*n+1,67,z+dz*n+1]);
   };
   fence(19,47,1,0,36);fence(19,79,0,1,9);
   // Short feet bridge the gap to the skin, clear of the waist strip.
@@ -1870,13 +1934,9 @@ function rigging(p: RoomParts) {
   for(const y of [4,10,16,22]){slab(24,y,72,40,y+4,74,'switchboard-jade');bar([29,y+2,71],[36,y+2,71],.8,bronze);}
   disc(2,38,25,72,1.4,.7,bronze);
 
-  solid([42,0,54],[59,39,86]);
-  solid([23,1,72],[41,28,90]);
-
   // Keep the case entirely on the middle deck, inside the rack's steel apron.
   p.translated(pt(4,0,6),rack=>{
-    const {slab,edge,pad,bar,disc,ring,taper}=cabinTools(rack,false);
-    const rackBox=(a:V3,b:V3)=>rack.solids.push({min:pt(...a),max:pt(...b)});
+    const {slab,edge,pad,bar,disc,ring,taper}=cabinTools(rack);
     for(const x of [-36,-8,47])for(const z of [-91,-68]){
       slab(x,0,z,x+2,69,z+3,steel);slab(x,0,z,x+4,69,z+1,steel);
       for(let y=5;y<68;y+=7)slab(x+1,y,z+3,x+2,y+2,z+4,dark);
@@ -1901,7 +1961,7 @@ function rigging(p: RoomParts) {
       for(const z of [-81,-79])disc(2,x,31,z,3.7,1,bronze);
       ring(2,x,37,-80,2,1,zinc);
     }
-    for(const x of [-12,-7,-3]){
+    for(const x of [-12,-7,33]){
       ring(2,x,29,-81,2.4,.85,iron);bar([x-2,27,-81],[x+2,27,-81],.8,zinc);
       bar([x-1,25,-72],[x+2,26,-75],.65,zinc);
     }
@@ -1916,8 +1976,6 @@ function rigging(p: RoomParts) {
     pad(24,53,-87,45,62,-73,'machine-olive');for(const x of [29,39])slab(x,62,-86,x+2,63,-74,'wood-walnut');
     slab(32,62,-82,36,63,-74,'enamel-cream');slab(32,63,-80,36,64,-76,'paint-red');
 
-    for(const y of [6,24,53])rackBox([-36,y-3,-91],[51,y,-65]);
-    for(const x of [-36,-8,47])for(const z of [-91,-68])rackBox([x,0,z],[x+4,69,z+3]);
   });
 
   // East workbench turned across the shelving, with a continuous return for wall tools.
@@ -1932,9 +1990,6 @@ function rigging(p: RoomParts) {
   disc(1,52,32,-24,2.5,3,'oxide-red-primer');taper([51,34,-24],[45,38,-22],1.2,.6,zinc);
   slab(45,2,-48,55,3,-31,steel);for(const x of [45,53])slab(x,3,-48,x+2,10,-31,steel);
   for(const z of [-48,-33])slab(45,3,z,55,10,z+2,steel);bar([50,10,-47],[50,13,-32],1,iron);
-  solid([41,25,-58],[59,29,-20]);
-  solid([45,2,-48],[55,13,-31]);
-  for(const x of [41,56])for(const z of [-58,-23])solid([x,0,z],[x+3,25,z+3]);
   edge(58,42,-61,60,72,-18,iron);slab(57,44,-59,58,70,-20,'worn-steel');
   p.relief(pt(56,44,-59),pt(57,70,-20),[2,1],(u,v)=>Math.round(u/U)%4!==0||Math.round(v/U)%4!==0,steel);
   for(const [i,z] of [-55,-46,-37,-27].entries()){
@@ -1947,6 +2002,7 @@ function rigging(p: RoomParts) {
   for(const z of [-56,-24]){
     bar([57,69,z],[47,70,z],.8,rope);ring(2,47,67,z,1.5,.7,rope);
     p.lathe(pt(47,55,z),11*U,5*U,h=>Math.sqrt(Math.max(0,1-((h/U-5.5)/5.5)**2))*5*U,'retro-coral');
+    for(const [y,Y,r] of [[55,58,4.2],[58,63,5],[63,66,4.2]])roundSolid(1,[47,y,z],r,y,Y);
     disc(1,47,66,z,1.5,1,'oxide-red-primer');
   }
 }
@@ -3827,8 +3883,10 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     }
     const face=(positive?1:-1)*(end?hx:hz);
     if(finale){
+      const junctionBlind=hub&&!doors.some(d=>d.open);
       precisionWall(p,side,face,end?hz:hx,4,doors,false,wear,undefined,
-        ()=>shaft?shaftRise-.125:end?height:height-14*U,finaleStations[id][side]);
+        ()=>shaft?shaftRise-.125:junctionBlind||end?height:height-14*U,
+        junctionBlind?junctionRibStations(end,positive):finaleStations[id][side]);
       if(hub)junctionWall(p,side,doors.some(d=>d.open));
       if(shaft)shaftWallLanding(p,side);
     }else if(precision){
