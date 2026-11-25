@@ -78,6 +78,10 @@ if(smallLab||process.argv.includes('--room-lab=2.5d')){
   const {freighterPack}=await import('../assets/room-lab.pack.ts');
   const {ROOM_MODULES}=await import('../src/data/room-modules.ts');
   const seed=4, {pieces,views}=smallLab?smallInspectionLayout(seed):mediumInspectionLayout(seed);
+  if(smallLab)for(const piece of pieces)for(const [i,{min,max}] of piece.parts().solids.entries()){
+    if(min.some((n,axis)=>!Number.isFinite(max[axis]-n)||max[axis]<=n))
+      throw new Error(`${piece.key} collider ${i} has invalid bounds: ${min} .. ${max}`);
+  }
   console.log('seed',seed,pieces.filter(p=>p.key.startsWith('ceiling-lamp')||p.key.includes('-frames-')||p.key.startsWith('inspection-door')).map(p=>p.key).join(' '));
   const rot=(v:readonly [number,number,number],t:number):[number,number,number]=>{
     let [x,y,z]=v;

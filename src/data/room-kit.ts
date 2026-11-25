@@ -38,10 +38,14 @@ export abstract class RoomCarving {
     if(!solid)return;
     const mid:V3=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
     const midRadius=(ra+rb)/2;
+    const dx=b[0]-a[0], dy=b[1]-a[1], dz=b[2]-a[2];
+    const length=Math.hypot(dx,dy,dz);
+    // Project the circular cross-section onto each world axis.
+    const radial=[Math.hypot(dy,dz)/length,Math.hypot(dx,dz)/length,Math.hypot(dx,dy)/length];
     for(const [start,end,radius] of [[a,mid,Math.max(ra,midRadius)],[mid,b,Math.max(rb,midRadius)]] as const){
       this.solids.push({
-        min:[snap(Math.min(start[0],end[0])-radius),snap(Math.min(start[1],end[1])),snap(Math.min(start[2],end[2])-radius)],
-        max:[snap(Math.max(start[0],end[0])+radius),snap(Math.max(start[1],end[1])),snap(Math.max(start[2],end[2])+radius)],
+        min:[0,1,2].map(i=>Math.min(start[i],end[i])-radius*radial[i]) as [number,number,number],
+        max:[0,1,2].map(i=>Math.max(start[i],end[i])+radius*radial[i]) as [number,number,number],
       });
     }
   }
