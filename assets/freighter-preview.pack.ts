@@ -176,7 +176,7 @@ export function mediumInspectionLayout(seed:number) {
   const shots:View[]=[
     {eye:[-10.98,2.30,1.09],look:[-7.64,1.03,-2.30]},
     {eye:[-7.65,1.52,-.35],look:[-9.85,1.82,2.15]},
-    {eye:[-.12,1.88,-2.57],look:[-.78,.84,2.14]},
+    {eye:[-3.32,2.15,-1.75],look:[.55,.95,1.10]},
     {eye:[-1.03,1.50,-.14],look:[-2.55,1.00,-2.45]},
     {eye:[-.80,1.65,-5.50],look:[.95,.95,-8.35]},
     {eye:[-.75,1.52,-6.50],look:[2.30,.64,-4.56]},
@@ -379,7 +379,7 @@ export const preview:Plugin.Object<Config>={
           if(input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?n-1:i);
         const exterior=player.position[1]>-17;
         const air=airAt('dive',player.position[1],player.nightVision);
-        world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1]}).unwrap();
+        world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
         world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
         world.set(sun,DirectionalLight,{intensity:air.sun,color:air.sunColor,castShadow:air.castShadow}).unwrap();
         world.set(sky,Skylight,{intensity:air.sky,color:air.skyColor,groundColor:air.groundColor}).unwrap();

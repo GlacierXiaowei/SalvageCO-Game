@@ -1681,108 +1681,129 @@ function freezer(p: RoomParts) {
 }
 
 function workshop(p: RoomParts) {
-  // The four benches meet the south wall end-on. The lathe spindle runs along Z.
-  for (const [front,back] of [[1.08,1.46],[2.20,2.64]]) {
-    p.cbox([-3.45,0,front],[-2.68,.09,back],U,'worn-steel',true);
-    p.rbox([-3.40,.09,front],[-2.73,.77,back],2*U,'door-frame',true);
-    p.block([-2.74,.21,front+.05],[-2.70,.66,back-.05],'wall-skirt',true);
-    p.relief([-2.71,.27,front+.08],[-2.68,.60,back-.08],[2,1],
-      (_u,v)=>Math.floor(v/(2*U))%2===0,'worn-steel');
-  }
-  p.cbox([-3.48,.77,1.00],[-2.64,.84,2.72],U,'worn-steel',true);
-  for (const x of [-3.48,-2.70]) p.block([x,.84,1.00],[x+.06,.92,2.72],rim,true);
-  for (const z of [1.00,2.66]) p.block([-3.42,.84,z],[-2.70,.92,z+.06],rim,true);
-  for (const x of [-3.26,-2.98]) {
-    p.block([x,.84,1.10],[x+.12,.96,2.62],'door-frame',true);
-    p.block([x+.025,.96,1.10],[x+.095,1.00,2.62],rim,true);
-  }
-  p.rbox([-3.36,.87,2.22],[-2.75,1.44,2.63],2*U,'machine-petrol',true);
-  p.drum(0,[-2.73,1.25,2.43],.092,.03,'enamel-cream',true);
-  p.bar([-2.69,1.25,2.43],[-2.69,1.30,2.39],.02,'iron',true);
-  p.bar([-2.78,1.02,2.54],[-2.68,1.14,2.58],.023,rim,true);
-  p.drum(0,[-2.67,1.15,2.58],.04,.03,'retro-coral',true);
-  p.drum(2,[-3.07,1.24,2.15],.18,.08,'worn-steel',true);
-  for (const [dx,dy] of [[0,.11],[-.10,-.07],[.10,-.07]])
-    p.cbox([-3.11+dx,1.20+dy,2.00],[-3.03+dx,1.28+dy,2.10],U/2,'iron',true);
-  p.drum(2,[-3.07,1.24,1.81],.06,.25,'steel-bright',true);
-  p.drum(2,[-3.07,1.24,1.90],.09,.075,rim,true);
-  p.cbox([-3.22,1.00,1.23],[-2.94,1.35,1.52],U,'machine-petrol',true);
-  p.drum(2,[-3.07,1.24,1.55],.065,.06,rim,true);
-  p.drum(2,[-3.07,1.24,1.19],.04,.06,rim,true);
-  p.ring(2,[-3.07,1.24,1.12],.10,.025,'worn-steel',true);
-  p.bar([-3.16,1.24,1.12],[-2.98,1.24,1.12],.022,'worn-steel',true);
-  p.cbox([-3.30,1.00,1.63],[-2.82,1.09,1.92],U,steel,true);
-  p.cbox([-2.87,.91,1.62],[-2.77,1.10,1.93],U,'machine-petrol',true);
-  p.bar([-2.86,.93,1.17],[-2.86,.93,2.25],.026,'worn-steel',true);
-  p.drum(0,[-2.74,.98,1.79],.046,.05,rim,true);
-  p.ring(0,[-2.67,.98,1.79],.10,.025,'worn-steel',true);
-  p.bar([-2.67,.88,1.79],[-2.67,1.08,1.79],.022,'worn-steel',true);
-  p.cbox([-3.00,1.09,1.65],[-2.86,1.22,1.85],U/2,'iron',true);
-  p.bar([-2.92,1.18,1.77],[-3.02,1.22,1.77],.025,rim,true);
-  p.bar([-3.28,1.08,1.71],[-3.25,1.46,1.72],.026,'copper-pipe',true);
-  p.bar([-3.25,1.46,1.72],[-3.10,1.35,1.80],.026,'copper-pipe',true);
+  // Long-bed lathe with the tailstock and front pedestal carried forward.
+  p.translated([.8125,0,0], p => {
+    for (const [front,back] of [[.51,.89],[2.20,2.64]]) {
+      p.cbox([-3.45,0,front],[-2.68,.09,back],U,'worn-steel',true);
+      p.rbox([-3.40,.09,front],[-2.73,.77,back],2*U,'machine-graphite',true);
+      p.block([-2.74,.21,front+.05],[-2.70,.66,back-.05],'wall-skirt',true);
+      p.relief([-2.71,.27,front+.08],[-2.68,.60,back-.08],[2,1],
+        (_u,v)=>Math.floor(v/(2*U))%2===0,'worn-steel');
+    }
+    p.cbox([-3.48,.77,.42],[-2.64,.84,2.72],U,'worn-steel',true);
+    for (const x of [-3.48,-2.70]) p.block([x,.84,.42],[x+.06,.92,2.72],rim,true);
+    for (const z of [.42,2.66]) p.block([-3.42,.84,z],[-2.70,.92,z+.06],rim,true);
+    for (const x of [-3.26,-2.98]) {
+      p.block([x,.84,.52],[x+.12,.96,2.62],'machine-graphite',true);
+      p.block([x+.025,.96,.52],[x+.095,1.00,2.62],rim,true);
+    }
+    p.rbox([-3.36,.87,2.22],[-2.75,1.44,2.63],2*U,'machine-dove',true);
+    p.drum(0,[-2.73,1.25,2.43],.092,.03,'enamel-cream',true);
+    p.bar([-2.69,1.25,2.43],[-2.69,1.30,2.39],.02,'iron',true);
+    p.bar([-2.78,1.02,2.54],[-2.68,1.14,2.58],.023,rim,true);
+    p.drum(0,[-2.67,1.15,2.58],.04,.03,'retro-coral',true);
+    p.drum(2,[-3.07,1.24,2.15],.18,.08,'worn-steel',true);
+    for (const [dx,dy] of [[0,.11],[-.10,-.07],[.10,-.07]])
+      p.cbox([-3.11+dx,1.20+dy,2.00],[-3.03+dx,1.28+dy,2.10],U/2,'iron',true);
+    p.drum(2,[-3.07,1.24,1.53],.06,.53,'steel-bright',true);
+    p.drum(2,[-3.07,1.24,1.90],.09,.075,rim,true);
+    p.cbox([-3.22,1.00,.66],[-2.94,1.35,.95],U,'machine-dove',true);
+    p.drum(2,[-3.07,1.24,.98],.065,.06,rim,true);
+    p.drum(2,[-3.07,1.24,.62],.04,.06,rim,true);
+    p.ring(2,[-3.07,1.24,.55],.10,.025,'worn-steel',true);
+    p.bar([-3.16,1.24,.55],[-2.98,1.24,.55],.022,'worn-steel',true);
+    p.cbox([-3.30,1.00,1.63],[-2.82,1.09,1.92],U,steel,true);
+    p.cbox([-2.87,.91,1.62],[-2.77,1.10,1.93],U,'machine-dove',true);
+    p.bar([-2.86,.93,.60],[-2.86,.93,2.25],.026,'worn-steel',true);
+    p.drum(0,[-2.74,.98,1.79],.046,.05,rim,true);
+    p.ring(0,[-2.67,.98,1.79],.10,.025,'worn-steel',true);
+    p.bar([-2.67,.88,1.79],[-2.67,1.08,1.79],.022,'worn-steel',true);
+    p.cbox([-3.00,1.09,1.65],[-2.86,1.22,1.85],U/2,'iron',true);
+    p.bar([-2.92,1.18,1.77],[-3.02,1.22,1.77],.025,rim,true);
+    p.bar([-3.28,1.08,1.71],[-3.25,1.46,1.72],.026,'copper-pipe',true);
+    p.bar([-3.25,1.46,1.72],[-3.10,1.35,1.80],.026,'copper-pipe',true);
+  });
 
-  // Narrow timber bench. The vise faces its right-hand working aisle.
-  for (const x of [-1.92,-1.19]) for (const z of [1.20,2.58])
-    p.block([x,0,z],[x+.09,.85,z+.09],steel,true);
-  p.cbox([-1.94,.85,1.16],[-1.08,.96,2.72],U,'wood-walnut',true);
-  p.block([-1.19,.79,1.19],[-1.10,.85,2.68],'wood-walnut',true);
-  p.cbox([-1.84,.35,1.92],[-1.19,.85,2.64],U,'wall-skirt',true);
-  for (const y of [.38,.53,.68]) {
-    p.cbox([-1.21,y,1.95],[-1.16,y+.13,2.61],U/2,'machine-petrol',true);
-    p.cbox([-1.17,y+.05,2.16],[-1.12,y+.09,2.37],U/2,'worn-steel',true);
-  }
-  p.drum(1,[-1.34,.99,1.49],.15,.035,'worn-steel',true);
-  p.cbox([-1.49,1.02,1.38],[-1.12,1.17,1.60],U,'machine-petrol',true);
-  for (const x of [-1.36,-1.18]) {
-    p.rbox([x,1.10,1.32],[x+.07,1.26,1.66],U,'machine-petrol',true);
-    p.block([x,1.26,1.34],[x+.07,1.30,1.64],'worn-steel',true);
-  }
-  p.drum(0,[-1.11,1.13,1.49],.038,.062,'marine-brass',true);
-  p.bar([-1.045,1.01,1.40],[-1.045,1.25,1.58],.024,rim,true);
-  p.bar([-1.64,.99,2.11],[-1.41,.99,2.34],.033,'wood-walnut',true);
-  p.cbox([-1.49,.96,2.30],[-1.32,1.05,2.41],U/2,'iron',true);
+  // Fitting bench with a clear landing area for long parts.
+  p.translated([1.00,0,0], p => {
+    for (const x of [-1.92,-1.19]) for (const z of [.55,2.58])
+      p.block([x,0,z],[x+.09,.85,z+.09],steel,true);
+    p.cbox([-1.94,.85,.50],[-1.08,.96,2.72],U,'bench-ash',true);
+    p.block([-1.19,.79,.54],[-1.10,.85,2.68],'bench-ash',true);
+    p.cbox([-1.84,.35,1.92],[-1.19,.85,2.64],U,'wall-skirt',true);
+    for (const y of [.38,.53,.68]) {
+      p.cbox([-1.21,y,1.95],[-1.16,y+.13,2.61],U/2,'machine-oxblood',true);
+      p.cbox([-1.17,y+.05,2.16],[-1.12,y+.09,2.37],U/2,'worn-steel',true);
+    }
+    p.drum(1,[-1.34,.99,1.49],.15,.035,'worn-steel',true);
+    p.cbox([-1.49,1.02,1.38],[-1.12,1.17,1.60],U,'machine-oxblood',true);
+    for (const x of [-1.36,-1.18]) {
+      p.rbox([x,1.10,1.32],[x+.07,1.26,1.66],U,'machine-oxblood',true);
+      p.block([x,1.26,1.34],[x+.07,1.30,1.64],'worn-steel',true);
+    }
+    p.drum(0,[-1.11,1.13,1.49],.038,.062,'marine-brass',true);
+    p.bar([-1.045,1.01,1.40],[-1.045,1.25,1.58],.024,rim,true);
+    p.bar([-1.64,.99,2.11],[-1.41,.99,2.34],.033,'bench-ash',true);
+    p.cbox([-1.49,.96,2.30],[-1.32,1.05,2.41],U/2,'iron',true);
+  });
 
-  // Grinder nearest the aisle, with a removable abrasive-wheel box underneath.
-  for (const x of [-.42,.24]) for (const z of [1.21,2.59])
-    p.block([x,0,z],[x+.08,.78,z+.08],steel,true);
-  p.cbox([-.44,.21,1.22],[.34,.28,2.65],U,'worn-steel',true);
-  p.cbox([-.36,.28,1.88],[.23,.51,2.51],U,'door-frame',true);
-  p.cbox([-.45,.78,1.17],[.35,.89,2.72],U,'worn-steel',true);
-  p.cbox([-.32,.89,1.29],[.22,1.01,1.77],U,'wall-skirt',true);
-  p.cbox([-.20,1.01,1.40],[.10,1.17,1.68],U,'door-frame',true);
-  p.drum(0,[-.05,1.20,1.54],.15,.17,'door-frame',true);
-  p.drum(0,[-.05,1.20,1.54],.052,.31,'worn-steel',true);
-  for (const x of [-.30,.20]) {
-    p.drum(0,[x,1.20,1.54],.19,.055,'oxide-red-primer',true);
-    p.carve([x-.07,1.07,1.32],[x+.07,1.28,1.51]);
-    p.drum(0,[x,1.20,1.54],.145,.035,'worn-steel',true);
-    p.block([x-.07,1.04,1.31],[x+.07,1.09,1.49],rim,true);
-    p.bar([x,1.35,1.59],[x,1.46,1.49],.023,rim,true);
-    p.block([x-.07,1.43,1.41],[x+.07,1.49,1.51],'wall-rib',true);
-  }
-  p.block([-.30,.89,2.13],[.20,.94,2.53],'galvanized-pipe',true);
-  for (const x of [-.30,-.06,.16]) p.block([x,.94,2.13],[x+.04,1.05,2.53],'galvanized-pipe',true);
-  for (const z of [2.13,2.49]) p.block([-.26,.94,z],[.16,1.05,z+.04],'galvanized-pipe',true);
-  p.drum(1,[.07,.97,2.27],.05,.03,'marine-brass',true);
+  // Grinding bench with a clear inspection surface in front.
+  p.translated([1.1875,0,0], p => {
+    for (const x of [-.42,.24]) for (const z of [.61,2.59])
+      p.block([x,0,z],[x+.08,.78,z+.08],steel,true);
+    p.cbox([-.44,.21,.62],[.34,.28,2.65],U,'worn-steel',true);
+    p.cbox([-.36,.28,1.88],[.23,.51,2.51],U,'machine-graphite',true);
+    p.cbox([-.45,.78,.56],[.35,.89,2.72],U,'worn-steel',true);
+    p.cbox([-.32,.89,1.29],[.22,1.01,1.77],U,'wall-skirt',true);
+    p.cbox([-.20,1.01,1.40],[.10,1.17,1.68],U,'machine-graphite',true);
+    p.drum(0,[-.05,1.20,1.54],.15,.17,'machine-graphite',true);
+    p.drum(0,[-.05,1.20,1.54],.052,.31,'worn-steel',true);
+    for (const x of [-.30,.20]) {
+      p.drum(0,[x,1.20,1.54],.19,.055,'machine-ochre',true);
+      p.carve([x-.07,1.07,1.32],[x+.07,1.28,1.51]);
+      p.drum(0,[x,1.20,1.54],.145,.035,'worn-steel',true);
+      p.block([x-.07,1.04,1.31],[x+.07,1.09,1.49],rim,true);
+      p.bar([x,1.35,1.59],[x,1.46,1.49],.023,rim,true);
+      p.block([x-.07,1.43,1.41],[x+.07,1.49,1.51],'wall-rib',true);
+    }
+    p.block([-.30,.89,2.13],[.20,.94,2.53],'galvanized-pipe',true);
+    for (const x of [-.30,-.06,.16]) p.block([x,.94,2.13],[x+.04,1.05,2.53],'galvanized-pipe',true);
+    for (const z of [2.13,2.49]) p.block([-.26,.94,z],[.16,1.05,z+.04],'galvanized-pipe',true);
+    p.drum(1,[.07,.97,2.27],.05,.03,'marine-brass',true);
+  });
 
-  // A separate, lower spares bench carries shaft bearings and tagged parts bins.
-  for (const x of [1.17,1.69]) for (const z of [1.35,2.59])
-    p.block([x,0,z],[x+.08,.71,z+.08],steel,true);
-  p.cbox([1.14,.20,1.34],[1.80,.26,2.67],U,'worn-steel',true);
-  for (const z of [1.56,2.22]) {
-    p.cbox([1.24,.26,z],[1.66,.46,z+.32],U,'door-frame',true);
-    p.block([1.37,.32,z-.03],[1.54,.39,z],'enamel-cream',true);
+  // Shaft inspection bench on the opposite wall near the tool board.
+  p.translated([.25,0,-4.00], p => {
+    for (const x of [1.17,1.69]) for (const z of [1.35,2.59])
+      p.block([x,0,z],[x+.08,.71,z+.08],steel,true);
+    p.cbox([1.14,.20,1.34],[1.80,.26,2.67],U,'worn-steel',true);
+    for (const z of [1.56,2.22]) {
+      p.cbox([1.24,.26,z],[1.66,.46,z+.32],U,'door-frame',true);
+      p.block([1.37,.32,z-.03],[1.54,.39,z],'enamel-cream',true);
+    }
+    p.cbox([1.14,.71,1.31],[1.80,.81,2.72],U,'worn-steel',true);
+    p.block([1.15,.81,2.63],[1.79,.94,2.70],'worn-steel',true);
+    for (const z of [1.65,2.07]) {
+      p.cbox([1.25,.81,z-.08],[1.68,.87,z+.08],U/2,'bench-ash',true);
+      for (const x of [1.29,1.56]) p.bar([x,.87,z],[x+.07,.97,z],.035,'bench-ash',true);
+    }
+    p.drum(2,[1.47,.982,1.89],.10,.36,'worn-steel',true);
+    p.drum(2,[1.47,.982,1.50],.15,.05,'galvanized-pipe',true);
+    p.drum(2,[1.47,.982,2.18],.13,.06,'oxidized-steel',true);
+  });
+
+  // Stock cradle: wall plates and gusseted arms carry three lengths of bar above the benches.
+  for (const x of [-.92,.62]) {
+    p.cbox([x-.09,1.60,2.78],[x+.09,2.26,2.89],U,'machine-graphite',true);
+    for (const y of [1.78,2.10]) {
+      p.block([x-.05,y,2.47],[x+.05,y+.06,2.79],'worn-steel',true);
+      p.bar([x,y-.15,2.82],[x,y+.01,2.51],.027,'galvanized-pipe',true);
+      p.block([x-.05,y+.04,2.47],[x+.05,y+.13,2.52],'machine-ochre',true);
+    }
   }
-  p.cbox([1.14,.71,1.31],[1.80,.81,2.72],U,'worn-steel',true);
-  p.block([1.15,.81,2.63],[1.79,.94,2.70],'worn-steel',true);
-  for (const z of [1.65,2.07]) {
-    p.cbox([1.25,.81,z-.08],[1.68,.87,z+.08],U/2,'wood-walnut',true);
-    for (const x of [1.29,1.56]) p.bar([x,.87,z],[x+.07,.97,z],.035,'wood-walnut',true);
-  }
-  p.drum(2,[1.47,.982,1.89],.10,.36,'worn-steel',true);
-  p.drum(2,[1.47,.982,1.50],.15,.05,'galvanized-pipe',true);
-  p.drum(2,[1.47,.982,2.18],.13,.06,'oxidized-steel',true);
+  for (const [y,z,half,paint] of [[1.89,2.58,1.12,'galvanized-pipe'],[1.89,2.70,1.01,'worn-steel'],
+    [2.21,2.62,1.22,'machine-graphite']] as const)
+    p.drum(0,[-.12,y,z],.055,half,paint,true);
 
   // Gas store in the northwest alcove. Front rails sit on three uprights and two return braces.
   p.cbox([-3.56,0,-2.72],[-1.40,.10,-2.14],U,steel,true);
