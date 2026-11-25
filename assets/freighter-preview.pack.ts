@@ -243,6 +243,29 @@ function drawVariants(seed:number,count:number){
   const second=Math.floor(holdRandom(seed+1)()*(count-1));
   return [first,second+(second>=first?1:0)];
 }
+function mountPassageLamp(pieces:Piece[],id:'CON-02'|'CON-04',origin:V3,turns:number,broken:boolean){
+  const shaft=id==='CON-04';
+  // Hub: the strip of flat ceiling between the axial pipe and the corner grilles.
+  // Shaft: the negative-X bay on the ladder wall, below the shortest deck's overhead gussets.
+  const site:V3=shaft?[-1.125,2.59375,-1.59375]:[1.125,2.75,.53125];
+  const pos=add(origin,rotate(site,turns)),lamp=buildCeilingLamp(broken);
+  const mount=new RoomParts('lamp-mount'),plates:NonNullable<Piece['plates']>=[];
+  function block(min:V3,max:V3){
+    mount.block(min,max,'worn-steel');
+    const center:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
+    const size:V3=[max[0]-min[0],max[1]-min[1],max[2]-min[2]];
+    plates.push({pos:add(pos,rotate(center,turns)),size:turns%2?[size[2],size[1],size[0]]:size});
+  }
+  for(const x of [-.375,.375]){
+    if(shaft){
+      // The upright's rear face bears on the bulkhead skin. Its folded shelf meets the lamp housing.
+      block([x-.0625,-.1875,-.28125],[x+.0625,.0625,-.21875]);
+      block([x-.0625,0,-.21875],[x+.0625,.0625,.09375]);
+    }else block([x-.09375,0,-.09375],[x+.09375,.0625,.09375]);
+  }
+  pieces.push({key:'plate',pos,turns,outside:false,parts:()=>mount,plates},
+    {key:lamp.model.id,pos,turns,outside:false,parts:()=>lamp});
+}
 export function finaleInspectionLayout(seed:number){
   const floor=-25,rooms:FinaleRoom[]=[
     {id:'CON-02',pos:[0,floor,0],turns:0,open:['bow','stern','port'],pieces:[]},
@@ -262,11 +285,13 @@ export function finaleInspectionLayout(seed:number){
       const prop=opened?rawDoorWall(spec):{key:partKey(spec),parts:()=>makePart(spec)};
       pieces.push({...prop,pos,turns,outside:false});
     }
-    const sites:V3[]=id==='CON-02'?[[0,2.4375,0]]:
-      id==='CON-04'?[[1.53,pos[1]===floor?4:3.875,0]]:[[-.81,90/32,.62],[.84,90/32,-.68]];
-    for(const site of sites){
+    if(id==='CON-02'||id==='CON-04'){
+      mountPassageLamp(pieces,id,pos,turns,lamps()<.35);
+      continue;
+    }
+    for(const site of [[-.81,90/32,.62],[.84,90/32,-.68]] as const){
       const lamp=buildCeilingLamp(lamps()<.35);
-      pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns:id==='CON-04'?1:turns,
+      pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,
         outside:false,parts:()=>lamp});
     }
   }
@@ -304,8 +329,8 @@ export function finaleInspectionLayout(seed:number){
   const shots:{room:number;eye:V3;look:V3}[]=[
     {room:0,eye:[-.16,1.48,-1.62],look:[.14,1.37,1.86]},
     {room:1,eye:[.65,1.05,.69],look:[-.20,-.98,-1.13]},
-    {room:3,eye:[-1.45,1.55,.96],look:[-1.10,1.36,2.72]},
-    {room:3,eye:[-1.53,1.50,-.12],look:[1.40,1.14,-.06]},
+    {room:3,eye:[-.95,1.52,-.40],look:[1.68,1.30,.34]},
+    {room:3,eye:[.54,1.48,.28],look:[-1.12,1.08,1.80]},
     {room:4,eye:[-1.48,1.52,-.42],look:[.62,1.05,1.20]},
     {room:4,eye:[-.97,1.44,.55],look:[.64,1.04,-1.98]},
   ];
@@ -402,6 +427,8 @@ function layout(seed:number) {
     const interior=shaft&&spec.side==='interior',col=(anchor:{x:number;z:number})=>room.pos[0]===anchor.x&&room.pos[2]===anchor.z;
     const turns=interior&&col(SHAFTS.V2)?3:interior&&col(SHAFTS.V3)?2:room.turns;
     pieces.push({...short?shortShaft(piece):piece,pos:room.pos,turns,outside:false});
+    if(spec.side==='interior'&&(id==='CON-02'||id==='CON-04'))
+      mountPassageLamp(pieces,id,room.pos,turns,holdRandom((seed+index)^0x462ae)()<.35);
   }
   const chest=VOXEL_SAMPLES.find(s=>s.id==='chest-gold')!;
   pieces.push({key:'control-chest',pos:[42,-35.5,3],turns:1,outside:false,parts:()=>{

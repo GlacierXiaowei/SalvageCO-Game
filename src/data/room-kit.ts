@@ -147,7 +147,7 @@ function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number){
 
 }
 
-function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]){
+function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly number[]){
   if(p.model.id!=='RM-S04')ceilingPipe(p,hx,hz,h);
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
   const mess=p.model.id==='RM-M01';
@@ -165,7 +165,7 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]
 
 export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   drawLamp:(p:RoomParts,x:number,h:number,z:number)=>void,wear=0,
-  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean}) {
+  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[]}) {
   const topY=opts?.topY??h+4*U, hole=opts?.hole, pad=opts?.inset??0;
   const minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
   if(hole){
@@ -203,11 +203,10 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     occupied.push(bounds);
     p.solids.push(bounds);
   };
-  const count=Math.max(1,Math.round(2*hx/4)),beams:number[]=[];
+  const count=Math.max(1,Math.round(2*hx/4));
+  const beams=opts?.beamStations??Array.from({length:count},(_,i)=>snap(-hx+(i+.5)*2*hx/count));
   const wallDepth=p.model.id==='RM-M01'&&hz<=3?U:4*U;
-  for(let i=0;i<count;i++){
-    const x=snap(-hx+(i+.5)*2*hx/count);
-    beams.push(x);
+  for(const [i,x] of beams.entries()){
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
     const omitSouth=!!(opts?.bevelEast&&x>0&&beamGap);
     const firstSolid=p.solids.length;
@@ -477,6 +476,8 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
 }
 
 type Opening={mid:number;width:number;sill:number;top:number;open:boolean;frameStyle?:number;raw?:boolean};
+// Depths in voxel cells, measured outward from each exposed face of the jamb.
+const DOG_MOUNT={frameDepth:8,footDepth:2,lugDepth:3};
 // Lay the same steel section through all eight depth cells. A damaged edge is
 // visible from either compartment, and its collision ends at the surviving steel.
 export function fittedFrame(p:RoomParts,style:number,width:number,sill:number,head:number,
@@ -505,12 +506,17 @@ export function fittedFrame(p:RoomParts,style:number,width:number,sill:number,he
     }
     for(const y of [10,top-10]){
       const broken=style===2&&sign>0&&y===10;
-      for(const face of [0,7]){
-        const a=sign*(outer-1),b=sign*(outer+(broken?1:3));
-        boxAt(Math.min(a,b),Math.max(a,b),y,y+3,face,face+1,broken?'rust-dark':'marine-brass',true);
+      for(const normal of [-1,1]){
+        const face=normal<0?0:DOG_MOUNT.frameDepth;
+        const mount=(i:number,j:number,lo:number,hi:number,depth:number,paint:string)=>{
+          const back=face+normal*depth;
+          boxAt(Math.min(sign*i,sign*j),Math.max(sign*i,sign*j),lo,hi,Math.min(face,back),Math.max(face,back),paint,true);
+        };
+        mount(outer-2,outer,y,y+3,DOG_MOUNT.footDepth,'door-frame');
+        mount(outer,outer+(broken?1:3),y,y+3,DOG_MOUNT.footDepth,broken?'rust-dark':'marine-brass');
         if(!broken){
-          const c=sign*(outer+2),d=sign*(outer+4),drop=style===4&&sign>0?2:0;
-          boxAt(Math.min(c,d),Math.max(c,d),y-drop,y+4-drop,face,face+1,'worn-steel',true);
+          const drop=style===4&&sign>0?2:0;
+          mount(outer+3,outer+5,y-drop,y+4-drop,DOG_MOUNT.lugDepth,'worn-steel');
         }
       }
     }
@@ -554,7 +560,7 @@ export function fittedFrame(p:RoomParts,style:number,width:number,sill:number,he
   }
 }
 export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:number,doors:Opening[],mess:boolean,wear=0,
-  damagedAt?:(along:number,y:number)=>boolean,ribLimit?:(along:number)=>number) {
+  damagedAt?:(along:number,y:number)=>boolean,ribLimit?:(along:number)=>number,ribStations?:readonly number[]) {
   const end=side==='bow'||side==='stern',sign=face>0?-1:1,axis=end?0:2, along=end?2:0;
   const at=(a:number,y:number,depth:number):V3=>end?[face+sign*depth,y,a]:[a,y,face+sign*depth];
   const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):[V3,V3]=>[
@@ -570,11 +576,16 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
     const plate=mess&&!end&&Math.abs(face)<=3?U:4*U, rib=plate+3*U;
     const medical=p.model.id==='RM-S03';
     p.block(...bounds(a,b,y,top,0,plate),medical?'med-white':'wall-top',false);
-    p.solids.push({min:bounds(a,b,y,top,0,rib)[0],max:bounds(a,b,y,top,0,rib)[1]});
+    const [skinMin,skinMax]=bounds(a,b,y,top,0,finale?plate:rib);
+    p.solids.push({min:skinMin,max:skinMax});
     const strip=(bottom:number,upper:number,back:number,front:number,paint:string)=>{
       const low=Math.max(bottom,y), high=Math.min(upper,top);
       if(high<=low)return;
       p.block(...bounds(a,b,low,high,back,front),paint,false);
+      if(finale&&front>plate){
+        const [min,max]=bounds(a,b,low,high,plate,front);
+        p.solids.push({min,max});
+      }
       if(damagedAt && front>plate)
         p.carve(...bounds(a,b,low,high,plate,front),q=>damagedAt(q[along]-U/2,q[1]-U/2));
     };
@@ -589,17 +600,22 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
         if(Math.round(q[1]/U)%10===0||Math.round(q[along]/U)%16===0)return 'med-white';
       }});
     }
-    const ribCount=Math.max(1,Math.round(2*half/4)),step=2*half/ribCount;
-    for(let r=-half+step*.5;r<b;r+=step){
+    const automaticCount=Math.max(1,Math.round(2*half/4));
+    const stations=ribStations??Array.from({length:automaticCount},(_,i)=>-half+(i+.5)*2*half/automaticCount);
+    const ribCount=stations.length;
+    for(const [index,r] of stations.entries()){
       if(r-.0625<a || r+.0625>b)continue;
       const ribTop=ribLimit?Math.min(top,ribLimit(r)):end?top:top-heavyKneeDepth;
       if(ribTop<=y)continue;
-      const index=Math.round((r+half)/step-.5);
       const selected=side==='port' || (side==='starboard' && wear%3===1);
       const chipY=.43+.31*((wear+index)%4);
       const drawRib=(bottom:number,ribTop:number,brokenBelow:boolean,brokenAbove:boolean)=>{
         if(snap(ribTop)<=snap(bottom))return;
         const left=r-2*U,right=r+2*U;
+        if(finale){
+          const [min,max]=bounds(left,right,bottom,ribTop,plate,rib);
+          p.solids.push({min,max});
+        }
         const weatherRows=6;
         if(brokenBelow||brokenAbove){
           const [lo,hi]=bounds(left,right,bottom,ribTop,plate,rib);

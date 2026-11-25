@@ -573,67 +573,72 @@ function cabinTools(p:RoomParts) {
 function quarters(p: RoomParts) {
   const {pt,slab,edge,pad,bar,disc,ring,taper}=cabinTools(p);
   const navy='paint-navy', wool='enamel-cream',wood='wood-walnut', brass='marine-brass', chrome='marine-steel';
-  // North vestibule. The two corners of the wall-hung basin remain solid after dishing the bowl.
+  // The raincoat hangs on the aisle side of the privacy screen.
   slab(-16,0,65,-11,34,92,steel);
   for(const z of [65,89])slab(-16,33,z,-11,72,z+3,wood);
   for(let y=35;y<72;y+=5)edge(-16,y,66,-12,y+3,90,wood);
   for(const z of [68,87])for(const y of [5,27])disc(0,-16,y,z,1,1,chrome);
-  bar([-17,57,67],[-21,57,67],1,brass);
-  taper([-20,56,67],[-20,40,67],2.5,5,'machine-ochre');
-  pad(-24,26,63,-18,42,72,'machine-ochre');
-  for(const z of [63,71])taper([-21,51,z],[-24,39,z-1],2,1.5,'safety-yellow');
-  edge(-52,27,77,-23,31,91,chrome);
-  // The visible inside has a lower dark steel bowl, a tapered lining and a drain.
-  p.carve(pt(-50,29,78),pt(-25,32,90),([x,,z])=>((x/U+37.5)/12)**2+((z/U-84)/6)**2<1);
-  disc(1,-38,29,84,2,.65,dark);
-  for(const x of [-43,-32]){
-    bar([x,31,89],[x,36,89],1,brass);bar([x-2,36,89],[x+2,36,89],1,brass);
-    bar([x,36,87],[x,36,91],1,brass);
-  }
-  bar([-37,31,89],[-37,36,89],1,chrome);bar([-37,36,89],[-37,36,85],1,chrome);
-  for(const [a,b] of [[[ -38,27,84],[-38,18,84]],[[-38,18,84],[-38,17,87]],[[-38,17,87],[-38,22,88]],[[-38,22,88],[-38,22,91]]] as const)bar(a,b,1.2,chrome);
-  edge(-51,42,89,-24,63,91,chrome);
-  slab(-49,44,88,-26,61,89,'med-glass');
-  p.carve(pt(-30,56,87),pt(-25,62,90),([x,y])=>x/U+y/U>31);
-  slab(-52,40,84,-22,42,91,chrome);disc(0,-37,66,89,1.5,11,'med-white');
-  for(const x of [-50,-25])slab(x,64,88,x+2,68,92,dark);
-  disc(1,-47,44,87,2,2,'cargo-blue');disc(1,-40,44,87,1.8,2,wool);
-  bar([-40,45,87],[-39,50,87],.7,navy);pad(-35,42,85,-28,44,89,'med-mint');
-  for(const z of [73,88])bar([-60,38,z],[-57,38,z],1,chrome);
-  bar([-57,38,73],[-57,38,88],1,chrome);
-  slab(-58,25,76,-56,39,85,'med-white');
-  for(const y of [27,30,36])slab(-56,y,76,-55,y+1,85,'cargo-blue');
-  p.lathe(pt(-29,0,84),10*U,5*U,h=>(4+h/(10*U))*U,'galvanized-pipe',true);
-  ring(2,-29,10,84,4,1,chrome);disc(1,-29,10,84,3.5,.55,dark);
+bar([-11,57,68],[-7,57,68],1,brass);
+  taper([-7,56,68],[-7,40,68],2.5,5,'machine-ochre');
+  pad(-10,26,63,-4,42,73,'machine-ochre');
+  for(const z of [64,72])taper([-7,51,z],[-4,39,z-1],2,1.5,'safety-yellow');
 
-  // The raised lower bunk leaves its eastern luggage bay and the original chest anchor open.
-  for(const x of [-9,54])for(const z of [63,89])slab(x,0,z,x+2,67,z+2,navy);
-  for(const [level,cover] of [[26,navy],[49,'oxide-red-primer']] as const){
-    edge(-9,level,63,57,level+3,92,navy);
-    pad(-8,level+3,64,56,level+7,91,wool);
-    pad(10,level+7,64,55,level+9,91,cover);
-    for(let x=16;x<53;x+=10)slab(x,level+9,65,x+2,level+10,90,level===26?'med-navy':'retro-coral');
-    for(const z of [70,83])slab(11,level+9,z,54,level+10,z+1,level===26?'cargo-blue':'machine-oxblood');
-    pad(-6,level+7,69,8,level+10,87,'med-white');pad(-5,level+9,71,6,level+11,86,wool);
+  // East wall between the two frames at z = ±48 cells. The mirror and pipe flanges
+  // seat against the flat skin at x = 60, above and below the horizontal belt.
+  edge(45,27,-3,60,31,25,chrome);
+  p.carve(pt(47,29,-1),pt(59,32,23),([x,,z])=>((x/U-53)/6)**2+((z/U-11)/12)**2<1);
+  disc(1,53,29,11,2,.65,dark);
+  for(const z of [5,17]){
+    bar([57,31,z],[57,36,z],1,brass);bar([57,36,z-2],[57,36,z+2],1,brass);
+    bar([55,36,z],[59,36,z],1,brass);
   }
-  for(const [x,z] of [[-8,63],[4,59]]){
-    edge(x,2,z,x+11,22,89,'table-oak');slab(x+1,3,z-1,x+10,21,z,wood);
-    bar([x+3,14,z-2],[x+8,14,z-2],.9,brass);
+  bar([57,31,11],[57,36,11],1,chrome);bar([57,36,11],[53,36,11],1,chrome);
+  bar([53,27,11],[53,18,11],1.2,chrome);bar([53,18,11],[56,17,11],1.2,chrome);
+  bar([56,17,11],[57,22,11],1.2,chrome);bar([57,22,11],[60,22,11],1.2,chrome);
+  disc(0,59,22,11,2.5,1,chrome);
+  edge(58,44,-2,60,65,24,chrome);
+  slab(57,46,0,58,63,22,'med-glass');
+  p.carve(pt(56,58,18),pt(59,64,23),([,y,z])=>y/U+z/U>80);
+  slab(52,42,-3,60,44,25,chrome);disc(2,57,68,11,1.5,11,'med-white');
+  for(const z of [-2,23])slab(56,66,z,60,70,z+2,dark);
+  disc(1,55,46,3,2,2,'cargo-blue');disc(1,55,46,10,1.8,2,wool);
+  bar([55,47,10],[54,52,11],.7,navy);pad(53,44,15,57,46,22,'med-mint');
+  for(const z of [29,41])bar([60,35,z],[55,35,z],1,chrome);
+  bar([55,35,29],[55,35,41],1,chrome);
+  slab(54,22,31,56,36,39,'med-white');
+  for(const y of [24,27,32])slab(53,y,31,54,y+1,39,'cargo-blue');
+  p.lathe(pt(51,0,19),10*U,5*U,h=>(4+h/(10*U))*U,'galvanized-pipe',true);
+  ring(0,51,10,19,4,1,chrome);disc(1,51,10,19,3.5,.55,dark);
+
+  // Turning the bunks along the west wall frees the entire eastern luggage bay.
+  // The drawers sit below the low first berth; both mattresses are 35 cells wide.
+  for(const x of [-55,-19])for(const z of [27,90])slab(x,0,z,x+2,63,z+2,navy);
+  for(const [level,cover] of [[11,navy],[46,'oxide-red-primer']] as const){
+    edge(-55,level,27,-17,level+2,92,navy);
+    pad(-54,level+2,28,-19,level+6,91,wool);
+    pad(-53,level+6,29,-20,level+8,73,cover);
+    for(let z=33;z<73;z+=9)slab(-52,level+8,z,-21,level+9,z+2,level===11?'med-navy':'retro-coral');
+    for(const x of [-45,-29])slab(x,level+8,30,x+1,level+9,72,level===11?'cargo-blue':'machine-oxblood');
+    pad(-48,level+6,76,-24,level+9,89,'med-white');pad(-46,level+9,77,-25,level+10,88,wool);
   }
-  for(const y of [23,24])slab(5,y,62,14,y+1,76,y===23?navy:wool);
-  for(const x of [-7,19,42])slab(x,59,63,x+2,67,65,chrome);
-  for(const y of [61,66])bar([-7,y,64],[43,y,64],1,chrome);
-  for(const x of [48,55])slab(x,1,60,x+2,61,62,chrome);
-  for(let y=8;y<61;y+=8)bar([49,y,61],[56,y,61],1,chrome);
-  pad(38,58,65,53,61,73,'med-white');slab(43,53,63,51,59,65,'med-white');
-  for(const y of [54,57])slab(43,y,62,51,y+1,64,navy);
-  for(const y of [33,61]){
-    slab(-8,y,88,9,y+1,92,wood);slab(-8,y+1,91,9,y+11,92,wood);
-    for(const x of [-8,8])slab(x,y,87,x+1,y+11,92,wood);
-    slab(-8,y+10,88,9,y+11,92,wood);
-    edge(-6,y+1,88,-1,y+3,91,'stash-emerald');disc(2,4,y+4,89,2.4,1,brass);
-    disc(2,4,y+4,88,1.6,.55,wool);bar([0,y+9,90],[0,y+7,87],1,brass);
-    taper([0,y+7,87],[0,y+5,87],1,2,brass);
+  for(const [front,z] of [[-15,34],[-19,57]]){
+    edge(-52,1,z,front,8,z+21,'table-oak');slab(front,2,z+1,front+1,8,z+20,wood);
+    bar([front+2,5,z+7],[front+2,5,z+14],.9,brass);
+  }
+  for(const y of [8,9])slab(-24,y,37,-16,y+1,52,y===8?navy:wool);
+  for(const z of [47,66,89])slab(-19,54,z,-17,63,z+2,chrome);
+  for(const y of [57,62])bar([-18,y,47],[-18,y,90],1,chrome);
+  for(const z of [31,39])slab(-17,1,z,-15,55,z+2,chrome);
+  for(let y=6;y<55;y+=7)bar([-16,y,32],[-16,y,40],1,chrome);
+  pad(-32,55,30,-19,58,42,'med-white');slab(-20,52,31,-18,56,40,'med-white');
+  for(const y of [52,54])slab(-18,y,31,-17,y+1,40,navy);
+  for(const y of [23,59]){
+    slab(-45,y,87,-27,y+1,92,wood);slab(-45,y+1,91,-27,y+11,92,wood);
+    for(const x of [-45,-28])slab(x,y,87,x+1,y+11,92,wood);
+    slab(-45,y+10,87,-27,y+11,92,wood);
+    edge(-43,y+1,88,-38,y+3,91,'stash-emerald');disc(2,-31,y+4,89,2.4,1,brass);
+    disc(2,-31,y+4,88,1.6,.55,wool);bar([-37,y+9,90],[-37,y+7,87],1,brass);
+    taper([-37,y+7,87],[-37,y+5,87],1,2,brass);
   }
 
   // East wall locker faces west. Narrow leaves pivot on their hinges, including the handle.
@@ -1386,12 +1391,15 @@ function junction(p:RoomParts) {
     const courses=sx>0&&sz>0?12:18;
     for(let i=0;i<courses;i++){
       const a=sx*(1.875-i*U),b=sz*(1.875-(courses-i)*U);
-      p.block([Math.min(a,a-sx*U),0,Math.min(b,sz*1.875)],
-        [Math.max(a,a-sx*U),h,Math.max(b,sz*1.875)],steel);
+      const x0=Math.min(a,a-sx*U),x1=Math.max(a,a-sx*U);
+      p.block([x0,7*U,Math.min(b,sz*1.875)],[x1,h,Math.max(b,sz*1.875)],steel);
+      // The shoe seats through the two recessed drain courses and ends flush with the wall skirting.
+      const toe=b-sz*2*U;
+      p.block([x0,-2*U,Math.min(toe,sz*1.875)],[x1,7*U,Math.max(toe,sz*1.875)],dark);
     }
     const station=1.875-courses*U/2;
     const f=fitting(p,sx*station,sz*station,-sx*Math.SQRT1_2,-sz*Math.SQRT1_2);
-    for(const y of [.15,.95,2.52]){
+    for(const y of [.95,2.52]){
       f.plate(-.365,.365,y,y+.09,-U,U,'door-leaf');
       for(const a of [-.29,.29])f.disc(a,y+.045,U,U,U,rim);
     }
@@ -1419,12 +1427,14 @@ function junction(p:RoomParts) {
       for(const a of [-.18,-.015,.15]){
         f.disc(a,1.34,.12,.052,U,'marine-brass');f.line(a,1.34,.14,a+.03,1.41,.20,.029,rim,true);
       }
-      f.line(.21,1.49,.04,.21,h,.04,U,'galvanized-pipe',true);
+      const feed=f.at(.21,1.49,.04);
+      p.drum(1,[feed[0],(1.49+h)/2,feed[2]],U,(h-1.49)/2,'galvanized-pipe',true);
+      p.drum(1,[feed[0],h-U,feed[2]],2*U,U,steel,true);
       f.plate(-.28,.12,1.66,2.02,0,.055,'marine-brass',true);f.plate(-.245,.085,1.69,1.99,.055,.085,'enamel-cream');
       for(const [a,y,b,e] of [[-.21,1.78,.06,1.78],[-.13,1.78,-.13,1.91],[-.13,1.91,.03,1.91],[.01,1.73,.01,1.85]])
         f.line(a,y,.094,b,e,.094,.018,'paint-navy');
     }else{
-      for(let i=-3;i<3;i++)f.plate(i*.078125,(i+1)*.078125,.21,.72,0,.05,'safety-yellow',true);
+      for(let i=-3;i<3;i++)f.plate(i*.078125,(i+1)*.078125,7*U,.72,0,.05,'safety-yellow',true);
       for(const a of [-.19,-.04,.11])f.line(a,.26,.055,a+.075,.67,.055,.031,'rubber-carbon');
       silt(p,1.77,1.66,.13,.16);p.barnacles(1.77,0,1.60);
     }
@@ -1454,10 +1464,14 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
   const end=side==='bow'||side==='stern',s=side==='bow'||side==='port'?-1:1;
   const f=fitting(p,end?2*s:0,end?0:2*s,end?-s:0,end?0:-s),axis=end?0:2;
   // Each of the four cast branches belongs to its side, so open/closed kit pieces share the hub exactly.
-  const stop=open?.13:1.28,pipeY=90*U-.31;
-  f.line(0,pipeY,stop,0,pipeY,1.86,.060,'copper-pipe',true);
-  for(const d of [stop+.055,1.74])f.disc(0,pipeY,d,.103,.06,'galvanized-pipe',true);
+  const stop=open?.125:.3125,pipeY=90*U-.31;
+  f.disc(0,pipeY,stop,.060,1.875-stop,'copper-pipe',true);
+  for(const d of [stop,1.74])f.disc(0,pipeY,d,.103,.06,'galvanized-pipe',true);
   if(open)return;
+  // Blind branches turn up into a gland at the underside of the suspended ceiling.
+  const branch=f.at(0,pipeY,stop);
+  p.drum(1,[branch[0],(pipeY+90*U)/2,branch[2]],.060,(90*U-pipeY)/2,'copper-pipe',true);
+  p.drum(1,[branch[0],89*U,branch[2]],.105,U,steel,true);
   const housing=(a:number,b:number,y:number,h:number,d:number,e:number,paint:string)=>
     p.cbox(...f.bounds(a,b,y,h,d,e),U,paint,true);
   // Leave an unbroken outer hull behind each pocket; only the inner skin, waist band and stiffeners are cut.
@@ -1495,7 +1509,10 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
     p.lathe(center,.16,.145,y=>y<.055?.145:y<.10?.12:.098,'door-frame',true);
     for(const da of [-.086,.086])for(const dd of [-.082,.082])
       p.drum(1,f.at(a+da,.067,.32+dd),.027,.021,rim);
-    p.drum(1,f.at(a,1.15,.32),.069,1.10,'galvanized-pipe',true);
+    p.drum(1,f.at(a,45*U,.32),.069,45*U,'galvanized-pipe',true);
+    p.drum(1,f.at(a,89*U,.32),.125,U,'door-frame',true);
+    for(const da of [-.075,.075])for(const dd of [-.075,.075])
+      p.drum(1,f.at(a+da,87.5*U,.32+dd),.025,U/2,rim);
     p.lathe(f.at(a,vy-.15,.32),.31,.118,y=>y<.04||y>.26?.117:.086,'stash-emerald',true);
     f.disc(a,vy,.35,.075,.12,'machine-graphite',true);
     p.ring(axis,f.at(a,vy,.49),.095,.027,'marine-brass',true);
@@ -1555,7 +1572,7 @@ function shaftWallLanding(p:RoomParts,side:Side){
 }
 
 function shaftInterior(p:RoomParts){
-  const edge=1.09375,limit=1.875;
+  const edge=1.09375,limit=1.875,accessHalf=16*U;
   const grate=(x0:number,x1:number,z0:number,z1:number)=>{
     p.solids.push({min:[x0,-.125,z0],max:[x1,0,z1]});
     p.model.shapes.push({kind:'pattern',min:[x0,-.125,z0],max:[x1-U,-U,z1-U],materialAt([x,y,z]){
@@ -1564,14 +1581,19 @@ function shaftInterior(p:RoomParts){
       if(y>=-2*U&&iz===0)return 'galvanized-pipe';
     }});
   };
-  grate(-2,2,-2,-edge);grate(-2,2,edge,2);
+  grate(-2,-accessHalf,-2,-edge);grate(accessHalf,2,-2,-edge);
+  grate(-2,2,edge,2);
   grate(-2,-edge,-edge,edge);grate(edge,2,-edge,edge);
   for(const s of [-1,1])for(const side of [0,2] as const){
     const f=fitting(p,side===0?s*edge:0,side===2?s*edge:0,side===0?s:0,side===2?s:0);
     const half=side===0?edge:edge+.125;
-    f.plate(-half,half,-.25,-.06,0,.0625,'door-leaf',true);
-    for(const y of [-.25,-.0625])f.plate(-half,half,y,y+.0625,0,.125,steel,true);
-    for(let a=-.92;a<1;a+=.375)f.disc(a,-.16,0,.032,.04,'worn-steel');
+    const ladderSide=side===2&&s===-1;
+    const spans=ladderSide?[[-half,-accessHalf],[accessHalf,half]]:[[-half,half]];
+    for(const [lo,hi] of spans){
+      f.plate(lo,hi,-.25,-.06,0,.0625,'door-leaf',true);
+      for(const y of [-.25,-.0625])f.plate(lo,hi,y,y+.0625,0,.125,steel,true);
+      for(let a=-.92;a<1;a+=.375)if(a-.032>=lo&&a+.032<=hi)f.disc(a,-.16,0,.032,.04,'worn-steel');
+    }
     // The triangular web is punched before welding. Stepped collision strips follow both the bevel and the hole.
     const along=s*.63;
     for(let i=0;i<25;i++){
@@ -1601,7 +1623,7 @@ function shaftInterior(p:RoomParts){
   // The 16U post centers leave slightly over 0.95 m between the inside rail faces.
   for(const s of [-1,1]){
     rails(s*.53125,edge+.0625,s*(edge+.06),edge+.0625);
-    rails(s*.53125,-edge-.0625,s*(edge+.06),-edge-.0625);
+    rails(s*(accessHalf+2*U),-edge-.0625,s*(edge+.06),-edge-.0625);
     for(const end of [-1,1])rails(s*(edge+.06),end*.88,s*(edge+.06),end*edge);
   }
   shaftLadder(p,4,true);
@@ -1611,8 +1633,15 @@ function shaftInterior(p:RoomParts){
     const shoe=a===pipe?.984375:.90625,depth=a===pipe?.27:.46;
     p.drum(1,wall.at(shoe,.219,depth),r,.219,paint,true);
     wall.line(shoe,.438,depth,a,.86,.27,r,paint,true);
-    p.drum(1,wall.at(a,2.43,.27),r,1.57,paint,true);
-    for(const y of [.94,2.34,3.61]){
+    // Return to the same penetration coordinates used by the foot of the floor above.
+    p.drum(1,wall.at(a,1.95,.27),r,1.09,paint,true);
+    wall.line(a,3.04,.27,shoe,3.46875,depth,r,paint,true);
+    p.drum(1,wall.at(shoe,3.734375,depth),r,.265625,paint,true);
+    const flange=r+U;
+    p.drum(1,wall.at(shoe,4-U,depth),flange,U,'door-frame',true);
+    for(const da of [-.61*flange,.61*flange])for(const dd of [-.61*flange,.61*flange])
+      p.drum(1,wall.at(shoe+da,4-2.5*U,depth+dd),.023,U/2,rim);
+    for(const y of [.94,2.34,3.04]){
       wall.plate(a-r-.075,a+r+.075,y-.065,y+.065,.13,.29,steel,true);
       p.ring(1,wall.at(a,y,.27),r,.032,rim);
       for(const da of [-r-.045,r+.045])wall.disc(a+da,y,.287,.028,.048,rim);
@@ -1632,23 +1661,29 @@ function shaftInterior(p:RoomParts){
   const trayX=-1.48;
   const foot=-.96;
   wall.plate(foot-.15,foot+.15,0,.44,.14,.19,'galvanized-pipe',true);
-  wall.plate(trayX-.15,trayX+.15,.91,4,.14,.19,'galvanized-pipe',true);
+  wall.plate(trayX-.15,trayX+.15,.91,3.0,.14,.19,'galvanized-pipe',true);
+  wall.plate(foot-.15,foot+.15,3.47,4,.14,.19,'galvanized-pipe',true);
   for(const a of [trayX-.125,trayX+.125]){
     const low=foot+a-trayX;
     wall.plate(low-.025,low+.025,0,.47,.18,.31,'galvanized-pipe',true);
     wall.line(low,.46,.235,a,.93,.235,.055,'galvanized-pipe',true);
-    wall.plate(a-.025,a+.025,.90,4,.18,.31,'galvanized-pipe',true);
-    for(let i=5;i<22;i++)p.carve(...wall.bounds(a-.04,a+.04,i*.18+.055,i*.18+.115,.22,.285));
+    wall.plate(a-.025,a+.025,.90,3,.18,.31,'galvanized-pipe',true);
+    wall.line(a,2.99,.235,low,3.47,.235,.055,'galvanized-pipe',true);
+    wall.plate(low-.025,low+.025,3.47,4,.18,.31,'galvanized-pipe',true);
+    for(let i=5;i<16;i++)p.carve(...wall.bounds(a-.04,a+.04,i*.18+.055,i*.18+.115,.22,.285));
   }
   for(const a of [-.068,.0,.068]){
     wall.line(foot+a,0,.215,foot+a,.44,.215,.035,'rubber-carbon');
     wall.line(foot+a,.44,.215,trayX+a,.91,.215,.035,'rubber-carbon');
-    wall.line(trayX+a,.91,.215,trayX+a,3.99,.215,.035,'rubber-carbon');
+    wall.line(trayX+a,.91,.215,trayX+a,3,.215,.035,'rubber-carbon');
+    wall.line(trayX+a,3,.215,foot+a,3.47,.215,.035,'rubber-carbon');
+    wall.line(foot+a,3.47,.215,foot+a,3.97,.215,.035,'rubber-carbon');
   }
   wall.plate(foot-.15,foot+.15,.03,.18,.13,.33,'oxide-red-primer',true);
-  wall.plate(trayX-.19,trayX+.19,3.81,3.96,.13,.33,'oxide-red-primer',true);
-  for(let i=2;i<7;i++)wall.plate(trayX-.13,trayX+.13,i*.55,i*.55+.032,.23,.27,steel);
-  const gauge=-1.07;
+  wall.plate(foot-.15,foot+.15,3.83,4,.13,.33,'oxide-red-primer',true);
+  for(let i=2;i<=5;i++)wall.plate(trayX-.13,trayX+.13,i*.55,i*.55+.032,.23,.27,steel);
+  // Outboard of the cable tray and the upper landing's gusset, readable down the full face.
+  const gauge=-1.75;
   wall.plate(gauge-.10,gauge+.10,.30,3.55,.13,.19,'paint-navy',true);
   for(let i=0;i<24;i++)
     wall.plate(gauge-.073,gauge+(i%4===0?.075:0),.40+i*.125,.40+i*.125+U,.19,.22,'med-white');
@@ -3623,6 +3658,15 @@ function glassChip(p:RoomParts,x0:number,x1:number,z:number,y:number,w:number,h:
   });
 }
 
+// Wall stations are local metres along each wall. The two cabin side ribs meet
+// their overhead beam. End-wall stations leave full bays for fixtures and doors.
+const finaleStations={
+  'CON-02':{bow:[-1.25,1.25],stern:[-1.25,1.25],port:[-1.25,1.25],starboard:[-1.25,1.25]},
+  'CON-04':{bow:[-1.375,1.375],stern:[-1.375,1.375],port:[-.625,.625],starboard:[-.3125,.3125]},
+  'RM-S01':{bow:[-1.5,1.5],stern:[-1.5,1.5],port:[0],starboard:[0]},
+  'RM-S02':{bow:[-1.375],stern:[.75],port:[-1.5],starboard:[-1.5]},
+} as const;
+
 export function watertightFrame(style:number){
   const p=new RoomParts('watertight-frame-'+style);
   fittedFrame(p,style,SOCKET_SIZES.A[0],.125,.125+SOCKET_SIZES.A[1],
@@ -3658,7 +3702,8 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     topY:4,hole:part==='interior'?[-2.16,2.50,-.88,.88]:undefined,noLamp:true,inset:4*U,bevelEast:true,
   });
   else if(hub)p.block([-hx+4*U,height,-hz+4*U],[hx-4*U,4,hz-4*U],'door-frame');
-  else if(medDetail||smallDetail||cabin) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{topY:4,noLamp:true,inset:4*U});
+  else if(medDetail||smallDetail||cabin) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{
+    topY:4,noLamp:true,inset:4*U,beamStations:cabin?finaleStations[id].port:undefined});
   else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube,wear);
   else if(!shaft)p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
   }
@@ -3689,7 +3734,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     const face=(positive?1:-1)*(end?hx:hz);
     if(finale){
       precisionWall(p,side,face,end?hz:hx,4,doors,false,wear,undefined,
-        ()=>shaft?4:end?height:height-14*U);
+        ()=>shaft?4:end?height:height-14*U,finaleStations[id][side]);
       if(hub)junctionWall(p,side,doors.some(d=>d.open));
       if(shaft)shaftWallLanding(p,side);
     }else if(precision){
