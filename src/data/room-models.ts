@@ -1339,7 +1339,8 @@ function sickbay(p: RoomParts) {
   const white='med-white', mint='med-mint', glass='med-glass', navy='med-navy';
   const green='med-green', coral='med-coral', amber='med-amber', blue='med-cobalt';
   // Shop dimensions below are 1/32 m cells. +Z faces the pharmacy and X joins the doors.
-  const at=(x:number,y:number,z:number):V3=>[x*U,y*U,z*U];
+  let stationX=0, stationZ=0;
+  const at=(x:number,y:number,z:number):V3=>[(x+stationX)*U,y*U,(z+stationZ)*U];
   const slab=(x:number,y:number,z:number,X:number,Y:number,Z:number,paint:string)=>
     p.block(at(x,y,z),at(X,Y,Z),paint);
   const chamfer=(x:number,y:number,z:number,X:number,Y:number,Z:number,paint:string)=>
@@ -1354,6 +1355,7 @@ function sickbay(p: RoomParts) {
     disc(1,x,y+h,z,Math.max(1,r-.6),1,white);
   };
   // Tiled observation sill. The two surviving glass sections have independent jagged edges.
+  stationX=45;
   slab(-76,0,-92,-70,3,-33,steel);
   slab(-76,3,-92,-70,29,-33,'deck-tread');
   for(let row=0;row<3;row++) for(let z=-92;z<-33;z+=15)
@@ -1365,9 +1367,32 @@ function sickbay(p: RoomParts) {
     const yTop=z<-64?62:Math.min(62,39+Math.floor(Math.abs(z+51)*.98)+(z%2===0?3:0));
     slab(-74,32,z,-73,yTop,Math.min(z+3,-35),glass);
   }
+  stationX=0;
+  // The eastern return separates monitored care from the ward. The two front jambs frame
+  // a 1.875 m opening, aligned with the working side of the surgery table.
+  for(const [left,right] of [[-124,-100],[-40,-25]]){
+    slab(left,0,-39,right,3,-33,steel);
+    slab(left,3,-39,right,30,-33,mint);
+    slab(left,30,-39,right,32,-33,rim);
+    for(const x of [left,right-2])slab(x,32,-38,x+2,65,-35,steel);
+    slab(left,63,-38,right,65,-35,rim);
+    for(let x=left+2;x<right-2;x+=3){
+      const top=Math.min(63,47+Math.abs(right-x-7)*2);
+      slab(x,32,-37,Math.min(x+3,right-2),top,-36,glass);
+    }
+  }
+  // Emergency kit and consumables face the bed, on the west bulkhead inside the partition.
+  chamfer(-123,37,-87,-117,54,-68,white);
+  slab(-117,38,-86,-116,53,-69,mint);
+  slab(-116,41,-80,-115,50,-76,green);
+  slab(-116,44,-83,-115,47,-73,green);
+  for(const z of [-84,-71])slab(-116,39,z,-115,42,z+1,coral);
+  chamfer(-123,29,-85,-112,31,-70,rim);
+  for(const [z,paint] of [[-82,blue],[-75,'med-bottle-amber']] as const)bottle(-117,31,z,2,4,paint);
   // Operating table: anchored plinth, ram, separate hinged pads and folding side rails.
+  stationX=-54; stationZ=-15;
   chamfer(-45,0,-56,-6,4,-39,steel);
-  p.barnacles(-40*U,U,-39*U);
+  p.barnacles(...at(-40,1,-39));
   for(const x of [-41,-10])for(const z of [-53,-42])disc(1,x,4,z,1.4,1,rim);
   p.lathe(at(-25,4,-48),15*U,7*U,y=>(y<3*U?7:y<9*U?5:3)*U,rim,true);
   for(const x of [-42,-9])p.spike(at(-25,13,-48),at(x,19,-48),2*U,U,rim,true);
@@ -1381,6 +1406,7 @@ function sickbay(p: RoomParts) {
     disc(2,-29,23,z,1.6,.7,coral);
   }
   // Tripod IV stand with double hooks, a vented bag, liquid line and drip chamber.
+  stationX=-64; stationZ=14;
   const ivX=-54, ivZ=-76;
   for(const [dx,dz] of [[-3,-2],[4,-2],[0,4]])tube([ivX,4,ivZ],[ivX+dx,1,ivZ+dz],1,rim);
   tube([ivX,2,ivZ],[ivX,66,ivZ],1,rim);
@@ -1400,6 +1426,7 @@ function sickbay(p: RoomParts) {
     }
     for(const y of [8,24])chamfer(x-wide,y,z-deep,x+wide,y+2,z+deep,rim);
   }
+  stationX=-54; stationZ=-16;
   trolley(-42,-69,8,5);
   chamfer(-50,11,-74,-34,20,-65,mint);
   slab(-47,17,-65,-37,18,-64,rim);
@@ -1417,6 +1444,7 @@ function sickbay(p: RoomParts) {
     disc(2,x+2,30,z+1,1,1,i===0?coral:mint);
   }
   for(const y of [16,19])p.ring(0,at(-51,y,-69),3*U,U,navy,true);
+  stationX=-91; stationZ=0;
   trolley(50,-78,7,6);
   pane(45,10,-82,54,17,-75,amber);
   slab(45,17,-82,54,18,-75,coral);
@@ -1430,6 +1458,7 @@ function sickbay(p: RoomParts) {
   }
   bottle(54,26,-81,1.7,5,blue);
   // Articulated light and a tilted retaining ring. The missing lens reveals the dark socket.
+  stationX=-54; stationZ=-15;
   disc(1,-45,88,-41,5,2,white);
   tube([-45,88,-41],[-45,77,-41],2,rim);
   tube([-45,77,-41],[-30,74,-34],1.6,rim);
@@ -1451,10 +1480,11 @@ function sickbay(p: RoomParts) {
   for(const [left,right,span] of [[-10,-6,7],[-6,0,10],[0,6,10],[6,10,7]])
     p.solids.push({min:at(-22+left,60+left*.22,-46-span),max:at(-22+right,66+right*.22,-46+span)});
   tube([-22,61,-46],[-22,57,-46],1,mint);
+  stationX=0; stationZ=0;
 
   // Recovery berths face the aisle. Their painted headboards, white linen and folded blankets
   // distinguish them from the hydraulic operating table in the middle of the room.
-  for(const [center,blanket] of [[-104,mint],[98,blue]] as const){
+  for(const [center,blanket] of [[-8,mint],[56,'frost-ice'],[105,mint]] as const){
     for(const x of [center-10,center+10])for(const z of [-84,-34]){
       disc(0,x,2,z,2,1,navy);
       tube([x,4,z],[x,16,z],1.3,rim);
@@ -1475,6 +1505,17 @@ function sickbay(p: RoomParts) {
       for(const z of [-75,-63])tube([x,16,z],[x,26,z],1,rim);
       tube([x,26,-75],[x,26,-63],1,rim);
     }
+    // Each foot remains free. Lockers sit beside the pillow at the bulkhead, with drawers
+    // and a water cup accessible from the bed. The first locker is on its right.
+    const locker=center+(center<0?22:-22);
+    chamfer(locker-6,0,-90,locker+6,3,-78,steel);
+    chamfer(locker-7,3,-91,locker+7,20,-77,mint);
+    for(const y of [5,12]){
+      slab(locker-6,y,-77,locker+6,y+6,-76,white);
+      slab(locker-2,y+3,-76,locker+2,y+4,-75,rim);
+    }
+    chamfer(locker-7,20,-91,locker+7,22,-76,rim);
+    disc(1,locker,24,-81,2,2,white);
   }
 
   // Physician's desk, with a knee well, chart folio and a height-adjustable upholstered stool.
@@ -1500,6 +1541,37 @@ function sickbay(p: RoomParts) {
   p.lathe(at(stoolX,3,stoolZ),10*U,2.5*U,y=>(y<4*U?2.5:1.3)*U,rim,true);
   disc(1,stoolX,13,stoolZ,6,1,steel);
   disc(1,stoolX,15,stoolZ,6.5,1.5,navy);
+
+  // Both people enter from the north aisle and turn onto opposite sides of this table.
+  // The narrow apron leaves room for knees; each backrest faces away from the tabletop.
+  chamfer(71,23,42,93,26,69,white);
+  for(const x of [73,90])for(const z of [44,66])tube([x,1,z],[x,24,z],1,rim);
+  slab(77,26,52,87,27,64,navy);
+  slab(78,27,53,86,28,62,white);
+  tube([88,27,51],[88,27,59],.65,blue);
+  for(const [cx,direction,paint] of [[57,1,mint],[106,-1,navy]] as const){
+    for(const dx of [-5,5])for(const dz of [-5,5]){
+      tube([cx+dx,1,51+dz],[cx+dx,14,51+dz],1,rim);
+      slab(cx+dx-1,0,50+dz,cx+dx+1,2,52+dz,navy);
+    }
+    pane(cx-7,13,44,cx+7,16,58,paint);
+    const back=cx-direction*6;
+    for(const z of [45,57])tube([back,14,z],[back,29,z],1,rim);
+    pane(back-1,22,44,back+2,29,58,paint);
+  }
+  // Dressing cabinet opposite the beds: sterile packs, gauze rolls, forceps and screw-top jars.
+  chamfer(70,0,76,99,4,90,steel);
+  slab(70,4,88,99,56,90,mint);
+  for(const x of [70,97])slab(x,4,76,x+2,56,90,white);
+  for(const y of [5,20,37,54])chamfer(70,y,75,99,y+2,90,white);
+  for(const x of [76,83,91])bottle(x,39,84,2,6,x===83?'med-bottle-amber':blue);
+  for(const x of [77,85,91])disc(2,x,25,83,2.6,4,white);
+  pane(73,7,78,85,11,87,mint);
+  slab(77,11,80,80,12,85,green);
+  for(const z of [80,84]){
+    p.ring(1,at(88,8,z),1.5*U,.7*U,rim,true);
+    tube([89,8,z],[94,8,82],.7,rim);
+  }
 
   // Wash station: open lower cabinet, two pressed bowls, two traps and swan-neck taps.
   slab(-55,2,88,-11,26,90,mint);
@@ -1586,23 +1658,46 @@ function sickbay(p: RoomParts) {
       }
     }
   }
-  // Step-cut corner riser, paired copper risers, regulators and independent gauges.
-  for(let i=0;i<15;i++)slab(109+i,0,90-i,110+i,90,92,mint);
-  for(const [x,z] of [[114,82],[120,76]]){
-    tube([x,2,z],[x,88,z],1.5,'copper-pipe');
+  // The hull drain occupies Z=85..92. Both feet land on deck and the cantilevered
+  // rear overhang leaves the grate open beneath the sill; steel returns meet each wall.
+  for(const [x,z] of [[108,80],[115,73]]){
+    chamfer(x-4,0,z-4,x+4,3,z+4,'wall-skirt');
+    chamfer(x-3,3,z-3,x+3,8,z+3,steel);
+  }
+  for(let x=102;x<121;x++){
+    const faceZ=191-x;
+    slab(x,8,Math.min(faceZ-7,86),x+1,11,89,steel);
+    slab(x,11,Math.min(faceZ-7,86),x+1,12,89,rim);
+    if(faceZ<89)slab(x,12,faceZ,x+1,90,89,mint);
+  }
+  slab(102,8,89,121,90,90,steel);
+  slab(121,8,69,122,90,90,steel);
+  // Keep the return faces forward of the hull's 6U bumper; close their outer ends onto bare steel.
+  for(const [low,high] of [[8,39],[42,90]]){
+    slab(102,low,90,104,high,92,steel);
+    slab(122,low,69,124,high,71,steel);
+  }
+  for(const [x,z] of [[108,80],[115,73]]){
+    disc(1,x,13,z,3.5,1,steel);
+    disc(1,x,15,z,2.4,1,'marine-brass');
+    for(const dx of [-2,2])for(const dz of [-2,2])disc(1,x+dx,14.5,z+dz,.8,.5,rim);
+    tube([x,15,z],[x,88,z],1.5,'copper-pipe');
     chamfer(x-3,86,z-3,x+3,90,z+3,rim);
-    for(const y of [9,42,74])disc(1,x,y,z,2.3,1,rim);
+    for(const y of [24,53,74]){
+      slab(x-1,y-1,z+1,x+1,y+1,z+5,steel);
+      disc(1,x,y,z,2.3,1,rim);
+    }
     tube([x,37,z],[x-2,37,z-3],1.3,'marine-brass');
     p.ring(2,at(x-2,37,z-4),2.5*U,U,coral,true);
     disc(2,x-2,44,z-3,2.5,1,rim);
     disc(2,x-2,44,z-4,2,1,white);
     tube([x-2,44,z-5],[x-1,45,z-5],.7,navy);
   }
-  p.lathe(at(56,1,62),16*U,4*U,y=>y<2*U?3*U:4*U,rim,true);
-  p.ring(1,at(56,16,62),4*U,.75*U,steel,true);
-  disc(1,56,18,62,4.5,1.5,amber);
-  tube([56,3,59],[56,15,58],.7,rim);
-  chamfer(54,1,56,58,3,60,navy);
+  p.lathe(at(-18,1,62),16*U,4*U,y=>y<2*U?3*U:4*U,rim,true);
+  p.ring(1,at(-18,16,62),4*U,.75*U,steel,true);
+  disc(1,-18,18,62,4.5,1.5,amber);
+  tube([-18,3,59],[-18,15,58],.7,rim);
+  chamfer(-20,1,56,-16,3,60,navy);
 }
 
 function electrical(p: RoomParts) {
@@ -3122,8 +3217,9 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       const impacts=hits.filter(([wallSide])=>wallSide===side);
       const damage=impacts.length?(along:number,y:number)=>!nearOpenDoor(doors,along,y)&&impacts.some(([,a,b,w,h,shape])=>
         Math.abs(along-a)<=w&&Math.abs(y-b)<=h&&impactDepth(shape,(along-a)/w,(y-b)/h)>=PRECISION_IMPACT_EDGE):undefined;
+      // Side ribs and roof beams share the same span-derived stations (including the 8 m sickbay).
       precisionWall(p,side,face,end?hz:hx,4,doors,false,wear,damage,
-        r=>!end&&Math.abs(smallDetail?r:Math.abs(r)-2)<5*U?height-14*U:height);
+        ()=>end?height:height-14*U);
       precisionPatina(p,id,side,face,end?hz:hx,doors,hits,stains);
       if(smallDetail && side==='bow'){
         const z=hz-.46,x=-hx+.25;

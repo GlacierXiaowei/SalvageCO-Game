@@ -91,12 +91,14 @@ function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,sc
     if(solid)p.solids.push({min:lower([x-3*U,h-6*U,z0]),max:lower([x+3*U,h,z1])});
   }
   for(const sign of (omitSouth?[-1]:[-1,1]) as readonly (-1|1)[]) {
-    const edge=sign*(hz-(wallDepth===U?2*U:wallDepth)), tip=edge-sign*.41;
-    const base=wallDepth===U?h-.43:h-heavyKneeDepth;
-    const minZ=Math.min(edge,tip),maxZ=Math.max(edge,tip)-(wallDepth===U?0:U);
-    p.model.shapes.push(custom([x-2*U,base,minZ],[x+U,h-U,maxZ],
-      ([,y,z])=>y>=base-(wallDepth===U?.01:0)+Math.floor(Math.abs(z-edge)/(2*U))*(2*U)*.78,'door-frame'));
-    if(solid)p.solids.push({min:lower([x-2*U,base,minZ]),max:lower([x+2*U,h,maxZ+U])});
+    const edge=sign*(hz-wallDepth);
+    // The first three cells sit flat on the rib's full flange. Each higher
+    // step ends at the underside of the T beam, with the same mesh and collider.
+    for(const [start,end,rise] of [[0,3,0],[3,5,1],[5,7,2],[7,9,4],[9,11,5],[11,13,7]]){
+      const a=edge-sign*start*U,b=edge-sign*end*U;
+      p.block([x-2*U,h-heavyKneeDepth+rise*U,Math.min(a,b)],
+        [x+2*U,h-6*U,Math.max(a,b)],'door-frame',solid);
+    }
   }
   const scars=[[],[-.42],[.64],[-.69,.21]][wear%4];
   for(const [i,position] of scars.entries()){
@@ -202,18 +204,15 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     p.solids.push(bounds);
   };
   const count=Math.max(1,Math.round(2*hx/4)),beams:number[]=[];
-  const wallDepth=p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'||detailSmall(p.model.id)?4*U:U;
+  const wallDepth=p.model.id==='RM-M01'&&hz<=3?U:4*U;
   for(let i=0;i<count;i++){
     const x=snap(-hx+(i+.5)*2*hx/count);
     beams.push(x);
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
     const omitSouth=!!(opts?.bevelEast&&x>0&&beamGap);
-    beam(p,x,h,hz,wear*3+i,wallDepth,0,beamGap,!!beamGap,omitSouth);
-    if(!beamGap)reserve([x-3*U,h-6*U,-hz+wallDepth],[x+3*U,h,hz-wallDepth]);
-    for(const s of [-1,1]){
-      const edge=s*(hz-(wallDepth===U?2*U:wallDepth)), tip=edge-s*.41;
-      if(!beamGap)reserve([x-2*U,h-.44,Math.min(edge,tip)],[x+2*U,h,Math.max(edge,tip)]);
-    }
+    const firstSolid=p.solids.length;
+    beam(p,x,h,hz,wear*3+i,wallDepth,0,beamGap,true,omitSouth);
+    occupied.push(...p.solids.slice(firstSolid));
   }
   // A fixture and its fasteners share one envelope. Separate assemblies require
   // disjoint interiors; touching the overhead steel is an intentional mounting face.
@@ -515,7 +514,7 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
     const ribCount=Math.max(1,Math.round(2*half/4)),step=2*half/ribCount;
     for(let r=-half+step*.5;r<b;r+=step){
       if(r-.0625<a || r+.0625>b)continue;
-      const ribTop=ribLimit?Math.min(top,ribLimit(r)):top;
+      const ribTop=ribLimit?Math.min(top,ribLimit(r)):end?top:top-heavyKneeDepth;
       if(ribTop<=y)continue;
       const index=Math.round((r+half)/step-.5);
       const selected=side==='port' || (side==='starboard' && wear%3===1);

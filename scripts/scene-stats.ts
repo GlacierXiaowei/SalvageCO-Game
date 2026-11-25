@@ -154,7 +154,7 @@ if(smallLab||process.argv.includes('--room-lab=2.5d')){
         if(intersects([Math.min(a,b),.125,-half],[Math.max(a,b),2.20,half]))error('door vestibule obstructed');
       }
       if(room.id==='rm-s03'){
-        const mouth=clearance(2,-1.65,-.95,1.1);
+        const mouth=clearance(2,-1.16,-1.03,-2.18);
         console.log('Surgery bay opening:',mouth.toFixed(3),'m');
         if(mouth<1.80)error('surgery bay opening too narrow');
       }
