@@ -74,7 +74,7 @@ if(process.argv.includes('--room-lab=2.5b')){
 
 const smallLab=process.argv.includes('--room-lab=2.5e');
 if(smallLab||process.argv.includes('--room-lab=2.5d')){
-  const {default:preview,mediumInspectionLayout,smallInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
+  const {default:preview,mediumInspectionLayout,smallInspectionLayout,smallLabCenters}=await import('../assets/freighter-preview.pack.ts');
   const {freighterPack}=await import('../assets/room-lab.pack.ts');
   const {ROOM_MODULES}=await import('../src/data/room-modules.ts');
   const seed=4, {pieces,views}=smallLab?smallInspectionLayout(seed):mediumInspectionLayout(seed);
@@ -89,9 +89,9 @@ if(smallLab||process.argv.includes('--room-lab=2.5d')){
     return [x,y,z];
   };
   const rooms=smallLab?(['rm-s03','rm-s04','rm-s05'] as const).map((id,i)=>({
-    id,origin:[4*i-4,-25,0] as const,turns:0,halfX:2,halfZ:i===2?2:3,
-    lampMatch:(p:{pos:readonly [number,number,number]})=>Math.abs(p.pos[0]-(4*i-4))<2,
-    checks:[[0,-1.68,i===2?.30:1.68,0]] as const,
+    id,origin:[smallLabCenters[i],-25,0] as const,turns:0,halfX:i===0?4:2,halfZ:i===2?2:3,
+    lampMatch:(p:{pos:readonly [number,number,number]})=>Math.abs(p.pos[0]-smallLabCenters[i])<(i===0?4:2),
+    checks:[[0,i===0?-3.68:-1.68,i===0?3.68:i===2?.30:1.68,0]] as const,
   })):[
     {id:'rm-m02',origin:[-8,-25,0] as const,turns:2,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]<-4,
       checks:[[0,-3.2,3.2,.45],[2,-2.2,2.2,2.75],[2,-1.8,1.5,-2.95]] as const},
@@ -150,16 +150,16 @@ if(smallLab||process.argv.includes('--room-lab=2.5d')){
         if(intersects([x-.54,0,z-.321],[x+.54,.752,z+.306]))error('chest slot obstructed');
       for(const {normal:[sign]} of def.sockets){
         const depth=room.id==='rm-s05'?1.6:room.id==='rm-s03'?1.30:1.25, half=room.id==='rm-s05'?.9:.875;
-        const a=sign*1.75,b=sign*(1.75-depth);
+        const a=sign*(room.halfX-.25),b=a-sign*depth;
         if(intersects([Math.min(a,b),.125,-half],[Math.max(a,b),2.20,half]))error('door vestibule obstructed');
       }
       if(room.id==='rm-s03'){
-        const mouth=clearance(2,-1.15625,-.96875,.78);
+        const mouth=clearance(2,-1.65,-.95,1.1);
         console.log('Surgery bay opening:',mouth.toFixed(3),'m');
         if(mouth<1.80)error('surgery bay opening too narrow');
       }
       if(Math.min(...widths)<(room.id==='rm-s05'?1.75:1.719))error('aisle below specification: '+widths);
-      for(const {eye} of views.filter(v=>Math.abs(v.eye[0]-room.origin[0])<2)){
+      for(const {eye} of views.filter(v=>Math.abs(v.eye[0]-room.origin[0])<room.halfX)){
         if(worldBoxes.some(b=>eye.every((n,i)=>n>b.min[i]&&n<b.max[i])))error('camera intersects solid');
       }
     }

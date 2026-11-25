@@ -75,6 +75,7 @@ const spawn = (pos: Point, trigger: number, count: Range, elites = 0): SpawnPoin
 
 const con: Point = [4, 2.8, 4], stairs: Point = [8, 3.5, 6], shaft: Point = [4, 3.5, 4];
 const small: Point = [4, 2.8, 6], secret: Point = [4, 2.8, 4], medium: Point = [8, 3, 6];
+const sickbaySize:Point=[8,2.8125,6];
 const hold: Point = [16, 6, 12], engine: Point = [16, 6.5, 12];
 const catwalkRise = SHIP_SHELLS.B1.floor - SHIP_SHELLS.B2.floor;
 export const BREACH_CATWALK = {
@@ -112,7 +113,7 @@ const modules = {
     spawns: spawn([0.5, 1.125, 0], 0.4, [1, 1]),
   },
   'RM-S03': {
-    size: small, sockets: doors(small, 'bow', 'stern'), count: [0, 2], chestGroup: [2, 2],
+    size: sickbaySize, sockets: doors(sickbaySize, 'bow', 'stern'), count: [0, 2], chestGroup: [2, 2],
     chests: slots({ blue: 50, purple: 40, gold: 10 }, [0.8, [0.75, 0, -2]], [0.8, [1, 0, 2]]),
     spawns: spawn([0.75, 1.125, 1.5], 0.35, [1, 2]),
   },

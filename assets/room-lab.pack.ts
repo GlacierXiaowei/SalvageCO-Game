@@ -25,19 +25,26 @@ export function inspectionRoom({id,size,open,x}:typeof INSPECTION_SECTIONS[numbe
 }
 
 // The inspection rig uses its own A leaf so entering it never constructs the freighter hull.
-// Supports procedural battle-damage variants (0..2) while keeping the y=0 sill edge strictly flush.
-export const INSPECTION_DOOR_KEYS = ['inspection-door', 'inspection-door-1', 'inspection-door-2'] as const;
-export function inspectionDoor(variant: 0 | 1 | 2 = 0) {
+export const INSPECTION_DOOR_KEYS = ['inspection-door','inspection-door-1','inspection-door-2',
+  'inspection-door-intact','inspection-door-gouged','inspection-door-creased','inspection-door-battered'] as const;
+type DoorScar=readonly [z:number,y:number,halfWidth:number,halfHeight:number,kind:'scrape'|'dent'|'crease'];
+const DOOR_SCARS:readonly (readonly DoorScar[])[]=[
+  [[-.26,1.66,.20,.14,'scrape'],[.30,.58,.15,.13,'dent']],
+  [[.24,1.56,.22,.16,'dent'],[-.28,.66,.18,.12,'scrape']],
+  [[-.22,.44,.14,.11,'dent']],
+  [],
+  [[-.32,1.82,.24,.19,'dent'],[.15,1.31,.32,.16,'scrape'],[.33,.40,.14,.20,'crease']],
+  [[.17,1.54,.35,.28,'crease']],
+  [[.31,1.90,.20,.12,'scrape'],[-.33,1.29,.16,.24,'crease'],[-.12,.47,.26,.18,'dent']],
+];
+export function inspectionDoor(variant=0) {
   const door = new RoomParts(INSPECTION_DOOR_KEYS[variant]);
   const U = 1 / 32;
   door.block([-.0625,0,-.8125],[.0625,2.1875,.8125],'door-leaf');
   // Flush bottom kick-plate band (same X thickness, y >= 0, zero bottom protrusion).
   door.block([-.0625,0,-.8125],[.0625,.15625,.8125],'wall-skirt',false);
   // Procedural battle-damage: inward-carved dents/scrapes exposing oxidized core + rust wear patches.
-  const scars: readonly (readonly [z0: number, y0: number, hw: number, hh: number, kind: 'scrape' | 'dent'])[] =
-    variant === 0 ? [[-.26, 1.66, .20, .14, 'scrape'], [.30, .58, .15, .13, 'dent']]
-    : variant === 1 ? [[.24, 1.56, .22, .16, 'dent'], [-.28, .66, .18, .12, 'scrape']]
-    : [[-.22, .44, .14, .11, 'dent']];
+  const scars=DOOR_SCARS[variant];
   for (const sign of [-1,1]) {
     const faceX = sign > 0 ? U : -2 * U;
     const innerX = sign > 0 ? 0 : -U;
@@ -50,6 +57,7 @@ export function inspectionDoor(variant: 0 | 1 | 2 = 0) {
           const u = (z - zc) / hw, v = (y - yc) / hh;
           const depth = kind === 'scrape'
             ? 1 - Math.max(Math.abs(v - u * .45) * 2.4, Math.abs(u) * 1.05) + .08 * Math.sin(u * 14)
+            : kind==='crease' ? 1-Math.max(Math.abs(u+.32*v-.18*Math.abs(v))*2.9,Math.abs(v))
             : 1 - Math.hypot(u * 1.15, (v - u * .15) * 1.18) + .09 * Math.sin(9 * u + 7 * v);
           if (depth < .25) return;
           const isOuter = Math.abs(x - faceX) < U * .5;
@@ -61,7 +69,7 @@ export function inspectionDoor(variant: 0 | 1 | 2 = 0) {
     }
     // Subtle localized rust/grime staining on the lower door panel, clear of bars and wheel.
     const stainZ = variant === 1 ? -.28 : .26;
-    door.model.shapes.push({
+    if(scars.length)door.model.shapes.push({
       kind: 'pattern',
       min: [faceX, .1875, stainZ - .20],
       max: [faceX, .6875, stainZ + .20],
@@ -129,7 +137,7 @@ export default definePack({
   build() {
     const out: Record<string,MeshAsset> = {};
     for(const {model} of [...LAB_ROOMS.map(r=>buildRoom(r.id,r.doors)),labReducer(),
-      inspectionDoor(0),inspectionDoor(1),inspectionDoor(2)]) {
+      ...INSPECTION_DOOR_KEYS.map((_,i)=>inspectionDoor(i))]) {
       const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
       if (!mesh.ok) return mesh;
       out[`mesh/${model.id.toLowerCase()}`]=mesh.value;

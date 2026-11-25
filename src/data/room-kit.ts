@@ -113,7 +113,7 @@ const overlaps=(a:Bounds,b:Bounds)=>a.min.every((n,i)=>n<b.max[i]&&a.max[i]>b.mi
 
 const detailSmall=(id:string)=>id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
 
-function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]){
+function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number){
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
   const small=detailSmall(p.model.id);
   const mess=p.model.id==='RM-M01', solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail||small;
@@ -143,6 +143,12 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]
     }
   }
 
+}
+
+function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]){
+  if(p.model.id!=='RM-S04')ceilingPipe(p,hx,hz,h);
+  const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
+  const mess=p.model.id==='RM-M01';
   const grilleZ=hz-.625;
   const plannedGrilles=p.model.id==='RM-L01'||p.model.id==='RM-L02'?[-7,-4,4,7]
     :p.model.id==='CON-03'?[-1.1,1.1]:mess||medDetail?[-hx*.34,hx*.34]:[0];

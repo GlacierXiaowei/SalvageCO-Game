@@ -146,8 +146,7 @@ export function mediumInspectionLayout(seed:number) {
   const frameRandom=holdRandom(seed^0x2e91);
   const westStyle=Math.floor(frameRandom()*4);
   const northStyle=(westStyle+1+Math.floor(frameRandom()*3))%4;
-  const westDoorVar=Math.floor(frameRandom()*3) as 0|1|2;
-  const northDoorVar=((westDoorVar+1+Math.floor(frameRandom()*2))%3) as 0|1|2;
+  const [westDoorVar,northDoorVar]=doorPair(frameRandom);
   const floor=-25, pieces:Piece[]=[];
   const rooms:{id:'RM-M02'|'RM-M03'|'RM-M04';pos:V3;turns:number;open:Partial<Record<string,number>>}[]=[
     {id:'RM-M03',pos:[0,floor,0],turns:0,open:{bow:westStyle,port:northStyle}},
@@ -184,11 +183,20 @@ export function mediumInspectionLayout(seed:number) {
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
 
+function doorPair(random:()=>number){
+  const count=INSPECTION_DOOR_KEYS.length;
+  const first=Math.floor(random()*count);
+  return [first,(first+1+Math.floor(random()*(count-1)))%count] as const;
+}
+export const smallLabCenters=[
+  -(ROOM_MODULES['RM-S04'].size[0]+ROOM_MODULES['RM-S03'].size[0])/2,0,
+  (ROOM_MODULES['RM-S04'].size[0]+ROOM_MODULES['RM-S05'].size[0])/2,
+] as const;
 export function smallInspectionLayout(seed:number){
   const floor=-25, pieces:Piece[]=[], rng=holdRandom(seed^0x5e31);
   const styles=[0,1].map(i=>Math.floor(holdRandom((seed+i)^0x6d35)()*4));
   for(const [i,id] of smallLabIds.entries()){
-    const pos:V3=[4*i-4,floor,0];
+    const pos:V3=[smallLabCenters[i],floor,0];
     for(const spec of roomSpecs(id)){
       const open=(spec.side==='stern'&&i<2)||(spec.side==='bow'&&i>0);
       if(spec.mask!==Number(open))continue;
@@ -202,9 +210,8 @@ export function smallInspectionLayout(seed:number){
       pieces.push({key:lamp.model.id,pos:add(pos,[x,90/32,z]),turns:0,outside:false,parts:()=>lamp});
     }
   }
-  const first=Math.floor(rng()*3), second=(first+1+Math.floor(rng()*2))%3;
-  for(const [i,variant] of [first,second].entries()){
-    const door=inspectionDoor(variant as 0|1|2);
+  for(const [i,variant] of doorPair(rng).entries()){
+    const door=inspectionDoor(variant);
     pieces.push({key:door.model.id,pos:[4*i-2,floor+.125,0],turns:0,outside:false,opened:i===1,parts:()=>door});
   }
   const chest=new RoomParts('chest-gold');
@@ -212,15 +219,15 @@ export function smallInspectionLayout(seed:number){
   chest.solids.push({min:[-.48,0,-.32],max:[.48,.51,.31]},{min:[-.45,.51,-.28],max:[.45,.74,.28]});
   pieces.push({key:'control-chest',pos:add([4,floor+chest.model.unit/2,0],ROOM_MODULES['RM-S05'].chests[0].pos),turns:0,outside:false,parts:()=>chest});
   const shots:View[]=[
-    {eye:[1.23,1.48,.30],look:[-.45,1.05,-2.28]},
-    {eye:[.90,1.51,.52],look:[-.45,1.30,2.63]},
+    {eye:[2.02,1.50,.70],look:[-.70,1.15,-1.52]},
+    {eye:[.92,1.50,.52],look:[-1.7,1.14,2.45]},
     {eye:[-1.56,1.53,.18],look:[.90,1.30,-1.65]},
     {eye:[-.75,1.50,.25],look:[.05,.90,2.55]},
     {eye:[-3.12,1.50,.03],look:[1.55,1.10,-.65]},
     {eye:[-1.55,1.55,-.64],look:[.42,.94,.53]},
   ];
   return {pieces,views:shots.map(({eye,look},i)=>{
-    const pos:V3=[4*Math.floor(i/2)-4,floor,0];
+    const pos:V3=[smallLabCenters[Math.floor(i/2)],floor,0];
     return {eye:add(pos,eye),look:add(pos,look)};
   })};
 }
@@ -259,6 +266,7 @@ function layout(seed:number) {
     }
     piece.plates!.push(plate);
   }
+  const doorRandom=holdRandom(seed^0x51da);
   for(const [i,room] of ship.rooms.entries()){
     if(room.module==='CON-04'){
       const key=room.deck==='B2'?'shaft-4':'shaft-3.5';
@@ -269,8 +277,8 @@ function layout(seed:number) {
       if(!Array.isArray(door.peer)||door.peer[0]<=i)continue;
       const peer=ship.rooms[door.peer[0]];
       if(!(room.module.startsWith('RM')||peer.module.startsWith('RM')))continue;
-      const key=`door-${door.type.toLowerCase()}`;
-      pieces.push({key,pos:door.pos,turns:door.normal[0]===0?1:0,parts:()=>byKey.get(key)!.parts,outside:false,opened:false});
+      const leaf=door.type==='A'?inspectionDoor(Math.floor(doorRandom()*INSPECTION_DOOR_KEYS.length)):byKey.get('door-b')!.parts;
+      pieces.push({key:door.type==='B'?'door-b':leaf.model.id,pos:door.pos,turns:door.normal[0]===0?1:0,parts:()=>leaf,outside:false,opened:false});
     }
   }
   pieces.push({key:'hold-collar',pos:[-4,-35.5,-2],turns:0,parts:()=>byKey.get('hold-collar')!.parts,outside:false});

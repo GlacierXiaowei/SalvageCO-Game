@@ -169,13 +169,19 @@ function layout(random: () => number) {
     return [r, d];
   });
 
-  // West-facing service bays all share the same footprint and entrance.
+  // The two L0 bays have the additional four metres behind the entrance in every layout.
   const service=shuffle<RoomModuleId>(['RM-S01','RM-S01','RM-S02','RM-S04',
     random()<.5?'RM-S03':'RM-S02',random()<.5?'RM-S01':'RM-S03'],random);
+  for(const i of [0,1,4,5]){
+    if(service[i]!=='RM-S03')continue;
+    const slot=service[2]==='RM-S03'?3:2;
+    [service[i],service[slot]]=[service[slot],service[i]];
+  }
+  const halfDepth=(slot:number)=>ROOM_MODULES[service[slot]].size[0]/2;
   fixed(service[0],'B1',14,4,2);
   fixed(service[1],'B1',-32,4,1);
-  fixed(service[2],'L0',-47,0,2);
-  fixed(service[3],'L0',-4,2,1);
+  fixed(service[2],'L0',-45-halfDepth(2),0,2);
+  fixed(service[3],'L0',-4,halfDepth(3),1);
   fixed(service[4],'B1',-47,0,2);
   fixed('CON-01','B1',22,0,1);
   fixed(service[5],'B1',22,-4,3);
