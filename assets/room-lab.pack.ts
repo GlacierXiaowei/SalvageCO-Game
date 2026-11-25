@@ -1,14 +1,14 @@
 import { definePack } from '@forgeax/engine/pack/source';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
-import { LAB_ROOMS, RoomParts, buildRoom, labReducer } from '../src/data/room-models.ts';
+import { LAB_ROOMS, RoomParts, buildRoom, labReducer, watertightFrame } from '../src/data/room-models.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 import { SEAM_OVERLAP, voxelMeshAsset } from './voxels.pack.ts';
 import { hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
-import { ROOM_GROUPS, roomSpecs, makePart, partKey } from '../src/data/freighter-parts.ts';
+import { ROOM_GROUPS, roomSpecs, makePart, partKey, type placedSpecs } from '../src/data/freighter-parts.ts';
 import type { V3, VoxelModel } from '../src/data/voxel-shapes.ts';
-import { ROOM_MODULES, type Side } from '../src/data/room-modules.ts';
+import { ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 
 export const INSPECTION_SECTIONS = [
   {key:'inspection-west',id:'CON-01',x:-8.5,size:[8,2.8125,3.25],open:['stern']},
@@ -90,6 +90,44 @@ export function inspectionDoor(variant=0) {
 import { buildCeilingLamp, buildFreightContainer, holdColors } from '../src/data/room-models.ts';
 
 export const smallLabIds=['RM-S03','RM-S04','RM-S05'] as const;
+export const finaleRoomIds=['CON-02','CON-04','RM-S01','RM-S02'] as const;
+export const isFinaleRoom=(id:RoomModuleId):id is typeof finaleRoomIds[number]=>finaleRoomIds.some(key=>key===id);
+export const FRAME_COUNT=8;
+export const frameKey=(style:number)=>`watertight-frame-${style}`;
+type RoomSpec=ReturnType<typeof placedSpecs>[number];
+
+export function rawDoorWall(spec:RoomSpec){
+  return {key:`${partKey(spec)}-bare`,parts:()=>makePart({...spec,doorStyles:[-1,-1]})};
+}
+export function supportsSharedFrame(spec:RoomSpec){
+  return isFinaleRoom(spec.id)&&spec.side!=='interior'&&spec.mask===1&&spec.sockets[0].type==='A';
+}
+type RoomMesh={key:string;parts:()=>RoomParts};
+export function shortShaft(piece:RoomMesh):RoomMesh{
+  return {key:piece.key+'-rise35',parts:()=>{
+    const p=piece.parts(),cut=3.5;
+    p.carve([-2,cut,-2],[2,4.125,2]);
+    p.solids=p.solids.filter(s=>s.min[1]<cut).map(({min,max})=>({min,max:[max[0],Math.min(max[1],cut),max[2]]}));
+    p.decals=p.decals.filter(d=>d.pos[1]<cut);
+    return p;
+  }};
+}
+export function* sharedDoorMeshes(group:keyof typeof ROOM_GROUPS|HullGroup){
+  if(group!=='junctions'&&group!=='small')return;
+  if(group==='junctions')for(let style=0;style<FRAME_COUNT;style++)
+    yield {key:frameKey(style),parts:()=>watertightFrame(style)};
+  for(const id of finaleRoomIds){
+    if(!(ROOM_GROUPS[group] as readonly RoomModuleId[]).includes(id))continue;
+    for(const spec of roomSpecs(id)){
+      if(supportsSharedFrame(spec)){
+        const bare=rawDoorWall(spec);
+        yield bare;
+        if(id==='CON-04')yield shortShaft(bare);
+      }
+      if(id==='CON-04')yield shortShaft({key:partKey(spec),parts:()=>makePart(spec)});
+    }
+  }
+}
 type SmallRoom=typeof smallLabIds[number];
 export function smallFrame(id:SmallRoom,side:Side,style:number){
   const key=`${id.toLowerCase()}/${side}-frames-${style}`;
@@ -105,6 +143,7 @@ export function* freightProps(){
 }
 
 export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Generator<[string,VoxelModel]> {
+  for(const prop of sharedDoorMeshes(group))yield [prop.key,prop.parts().model];
   if(group==='freight')for(const model of freightProps())yield [model.id,model];
   if(group==='small')for(const id of smallLabIds)for(const {side} of ROOM_MODULES[id].sockets)
     for(let style=0;style<4;style++){

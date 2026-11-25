@@ -7,10 +7,10 @@ import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, Sk
 import { Name, Transform } from '@forgeax/engine/scene';
 import { ok } from '@forgeax/engine/types';
 import { assembleShip, type PlacedRoom } from '../src/logic/ship-assembler.ts';
-import { FREIGHTER_PREVIEW_X as originX, ROOM_MODULES, type RoomModuleId } from '../src/data/room-modules.ts';
+import { FREIGHTER_PREVIEW_X as originX, ROOM_MODULES, SHAFTS, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
-import { RoomParts, labReducer } from '../src/data/room-models.ts';
+import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { lightColor } from '../src/data/palette.ts';
 import { DECALS } from '../src/data/decals.ts';
@@ -20,7 +20,8 @@ import { VOXEL_MATERIALS } from './voxels.pack.ts';
 import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
 import { resolveGameEntity } from './shared/scene-refs.ts';
 import type {} from '../src/view/types.ts';
-import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, inspectionDoor, inspectionRoom, smallFrame, smallLabIds } from './room-lab.pack.ts';
+import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, FRAME_COUNT, finaleRoomIds, frameKey, inspectionDoor,
+  inspectionRoom, isFinaleRoom, rawDoorWall, sharedDoorMeshes, shortShaft, smallFrame, smallLabIds, supportsSharedFrame } from './room-lab.pack.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
 const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
@@ -232,6 +233,89 @@ export function smallInspectionLayout(seed:number){
   })};
 }
 
+type FinaleId=typeof finaleRoomIds[number];
+type FinaleRoom={id:FinaleId;pos:V3;turns:number;open:Side[];pieces:Piece[]};
+function sharedFramePiece(style:number,pos:V3,turns:number):Piece {
+  return {key:frameKey(style),pos,turns,parts:()=>watertightFrame(style),outside:false};
+}
+function drawVariants(seed:number,count:number){
+  const first=Math.floor(holdRandom(seed)()*count);
+  const second=Math.floor(holdRandom(seed+1)()*(count-1));
+  return [first,second+(second>=first?1:0)];
+}
+export function finaleInspectionLayout(seed:number){
+  const floor=-25,rooms:FinaleRoom[]=[
+    {id:'CON-02',pos:[0,floor,0],turns:0,open:['bow','stern','port'],pieces:[]},
+    {id:'CON-04',pos:[-4,floor,0],turns:0,open:['stern'],pieces:[]},
+    {id:'CON-04',pos:[-4,floor-4,0],turns:0,open:[],pieces:[]},
+    {id:'RM-S01',pos:[0,floor,-4],turns:3,open:['bow'],pieces:[]},
+    {id:'RM-S02',pos:[4,floor,0],turns:0,open:['bow'],pieces:[]},
+  ];
+  const lamps=holdRandom(seed^0x462ae);
+  for(const room of rooms){
+    const {id,pos,turns,pieces}=room;
+    for(const spec of roomSpecs(id)){
+      // CON-02 also cooks B sockets and offset A sockets for the assembled ship.
+      if(spec.sockets.some(s=>s.type!=='A'||s.pos[s.normal[0]===0?0:2]!==0))continue;
+      const opened=spec.side!=='interior'&&room.open.includes(spec.side);
+      if(spec.mask!==Number(opened))continue;
+      const prop=opened?rawDoorWall(spec):{key:partKey(spec),parts:()=>makePart(spec)};
+      pieces.push({...prop,pos,turns,outside:false});
+    }
+    const sites:V3[]=id==='CON-02'?[[0,2.4375,0]]:
+      id==='CON-04'?[[1.53,pos[1]===floor?4:3.875,0]]:[[-.81,90/32,.62],[.84,90/32,-.68]];
+    for(const site of sites){
+      const lamp=buildCeilingLamp(lamps()<.35);
+      pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns:id==='CON-04'?1:turns,
+        outside:false,parts:()=>lamp});
+    }
+  }
+  // Close the outside ends only. The lower platform's underside braces project below its floor.
+  for(const [index,y] of [[1,floor+4+.0625],[2,floor-4-.875-.0625]]){
+    const pos:V3=[-4,y,0],cap=new RoomParts('shaft-cap');
+    cap.block([-2,-.0625,-2],[2,.0625,2],'wall-rib');
+    const plates=[{pos,size:[4,.125,4] as V3}];
+    if(index===2){
+      for(const sign of [-1,1]){
+        for(const [offset,size] of [
+          [[sign*1.9375,.50,0],[.125,.875,4]],[[0,.50,sign*1.9375],[3.75,.875,.125]],
+        ] as const){
+          plates.push({pos:add(pos,offset),size});
+          cap.block(offset.map((v,i)=>v-size[i]/2) as unknown as V3,offset.map((v,i)=>v+size[i]/2) as unknown as V3,'wall-rib');
+        }
+      }
+    }
+    rooms[index].pieces.push({key:'plate',pos,turns:0,outside:false,parts:()=>cap,plates});
+  }
+  const pieces=rooms.flatMap(r=>r.pieces);
+  const frames=drawVariants(seed^0xad75,FRAME_COUNT),leaves=drawVariants(seed^0x9bd3,INSPECTION_DOOR_KEYS.length);
+  for(const [index,room] of rooms.slice(3).entries()){
+    const sill=add(room.pos,rotate(ROOM_MODULES[room.id].sockets[0].pos,room.turns));
+    pieces.push(sharedFramePiece(frames[index],add(sill,[0,-.125,0]),room.turns));
+    const leaf=inspectionDoor(leaves[index]);
+    pieces.push({key:leaf.model.id,pos:sill,turns:room.turns,parts:()=>leaf,outside:false,opened:false});
+  }
+  pieces.push(sharedFramePiece(Math.floor(holdRandom(seed^0x582a)()*FRAME_COUNT),[-2,floor,0],0));
+  const chest=new RoomParts('chest-gold'),rig=rooms[4];
+  chest.model=VOXEL_SAMPLES.find(m=>m.id==='chest-gold')!;
+  chest.solids.push({min:[-.48,0,-.32],max:[.48,.51,.31]},{min:[-.45,.51,-.28],max:[.45,.74,.28]});
+  const chestPos=add(rig.pos,ROOM_MODULES['RM-S02'].chests[0].pos);
+  pieces.push({key:'control-chest',pos:add(chestPos,[0,chest.model.unit/2,0]),turns:0,parts:()=>chest,outside:false});
+  const shots:{room:number;eye:V3;look:V3}[]=[
+    {room:0,eye:[-.16,1.48,-1.62],look:[.14,1.37,1.86]},
+    {room:1,eye:[.65,1.05,.69],look:[-.20,-.98,-1.13]},
+    {room:3,eye:[-1.45,1.55,.96],look:[-1.10,1.36,2.72]},
+    {room:3,eye:[-1.53,1.50,-.12],look:[1.40,1.14,-.06]},
+    {room:4,eye:[-1.48,1.52,-.42],look:[.62,1.05,1.20]},
+    {room:4,eye:[-.97,1.44,.55],look:[.64,1.04,-1.98]},
+  ];
+  const views=shots.map(({room,eye,look})=>{
+    const {pos,turns}=rooms[room];
+    return {eye:add(pos,rotate(eye,turns)),look:add(pos,rotate(look,turns))};
+  });
+  return {rooms,pieces,views};
+}
+
 function layout(seed:number) {
   const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
     {eye:[-43,-3,-87],look:[0,-26,0]}];
@@ -266,18 +350,21 @@ function layout(seed:number) {
     }
     piece.plates!.push(plate);
   }
-  const doorRandom=holdRandom(seed^0x51da);
+  let doorNumber=0;
+  const rawSides=new Set<string>();
   for(const [i,room] of ship.rooms.entries()){
-    if(room.module==='CON-04'){
-      const key=room.deck==='B2'?'shaft-4':'shaft-3.5';
-      pieces.push({key,pos:room.pos,turns:0,parts:()=>byKey.get(key)!.parts,outside:false});
-      if(room.deck==='B2')pieces.push({key:'well-collar',pos:room.pos,turns:0,parts:()=>byKey.get('well-collar')!.parts,outside:false});
-    }
-    for(const door of room.doors){
+    for(const [d,door] of room.doors.entries()){
       if(!Array.isArray(door.peer)||door.peer[0]<=i)continue;
       const peer=ship.rooms[door.peer[0]];
+      const ordinal=doorNumber++;
+      if(door.type==='A'&&isFinaleRoom(room.module)&&isFinaleRoom(peer.module)){
+        const side=ROOM_MODULES[room.module].sockets[d].side,peerSide=ROOM_MODULES[peer.module].sockets[door.peer[1]].side;
+        rawSides.add(`${i}/${side}`);rawSides.add(`${door.peer[0]}/${peerSide}`);
+        const style=Math.floor(holdRandom((seed+ordinal)^0xad75)()*FRAME_COUNT);
+        pieces.push(sharedFramePiece(style,add(door.pos,[0,-.125,0]),door.normal[0]===0?1:0));
+      }
       if(!(room.module.startsWith('RM')||peer.module.startsWith('RM')))continue;
-      const leaf=door.type==='A'?inspectionDoor(Math.floor(doorRandom()*INSPECTION_DOOR_KEYS.length)):byKey.get('door-b')!.parts;
+      const leaf=door.type==='A'?inspectionDoor(Math.floor(holdRandom((seed+ordinal)^0x9bd3)()*INSPECTION_DOOR_KEYS.length)):byKey.get('door-b')!.parts;
       pieces.push({key:door.type==='B'?'door-b':leaf.model.id,pos:door.pos,turns:door.normal[0]===0?1:0,parts:()=>leaf,outside:false,opened:false});
     }
   }
@@ -306,9 +393,15 @@ function layout(seed:number) {
   for(const [index,room] of rooms.entries())for(const spec of placedSpecs(room)){
     const id=room.module;
     const openSmall=(id==='RM-S03'||id==='RM-S04'||id==='RM-S05')&&spec.mask===1&&(spec.side==='bow'||spec.side==='stern');
-    const piece=openSmall?smallFrame(id,spec.side as 'bow'|'stern',Math.floor(holdRandom(seed+index*2+Number(spec.side==='stern'))()*4)):
+    const piece=rawSides.has(`${index}/${spec.side}`)&&supportsSharedFrame(spec)?rawDoorWall(spec):
+      openSmall?smallFrame(id,spec.side as 'bow'|'stern',Math.floor(holdRandom(seed+index*2+Number(spec.side==='stern'))()*4)):
       {key:partKey(spec),parts:()=>makePart(spec)};
-    pieces.push({...piece,pos:room.pos,turns:room.turns,outside:false});
+    const shaft=id==='CON-04',short=shaft&&room.deck==='B1';
+    // On V2 the shaft must line up with the cargo ladder. The V3 ladder follows
+    // the sealed +Z wall on all decks, even where its two horizontal sockets turn.
+    const interior=shaft&&spec.side==='interior',col=(anchor:{x:number;z:number})=>room.pos[0]===anchor.x&&room.pos[2]===anchor.z;
+    const turns=interior&&col(SHAFTS.V2)?3:interior&&col(SHAFTS.V3)?2:room.turns;
+    pieces.push({...short?shortShaft(piece):piece,pos:room.pos,turns,outside:false});
   }
   const chest=VOXEL_SAMPLES.find(s=>s.id==='chest-gold')!;
   pieces.push({key:'control-chest',pos:[42,-35.5,3],turns:1,outside:false,parts:()=>{
@@ -328,7 +421,8 @@ export const preview:Plugin.Object<Config>={
     const heavy=query.get('room-lab')==='2.5b';
     const breach=query.get('room-lab')==='2.5c';
     const mediumLab=query.get('room-lab')==='2.5d', smallLab=query.get('room-lab')==='2.5e';
-    const preset=inspection||heavy||breach||mediumLab||smallLab;
+    const finale=query.get('room-lab')==='2.5f';
+    const preset=inspection||heavy||breach||mediumLab||smallLab||finale;
     const text=query.get('seed');
     if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
     const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -421,7 +515,7 @@ export const preview:Plugin.Object<Config>={
           return;
         }
         if(!active){
-          arrangement??=smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
@@ -443,13 +537,13 @@ export const preview:Plugin.Object<Config>={
           const nearby=[...mounted.keys()].filter(p=>p.opened!==undefined&&gap(p)<3).sort((a,b)=>gap(a)-gap(b))[0];
           if(nearby){
             const dx=player.position[0]-originX-nearby.pos[0],dz=player.position[2]-nearby.pos[2];
-            const across=nearby.turns?dz:dx,along=nearby.turns?-dx:dz,half=nearby.key==='door-b'?1:.8;
+            const [across,,along]=rotate([dx,0,dz],(4-nearby.turns)%4),half=nearby.key==='door-b'?1:.8;
             const occupied=nearby.opened?Math.abs(across)<.45&&Math.abs(along)<half+.4:
               Math.abs(along+half)<.45&&across>-.4&&across<2*half+.4;
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }
-        const range=(p:Piece)=>heavy||breach||mediumLab||smallLab?48:p.outside?(exterior?160:47):21;
+        const range=(p:Piece)=>heavy||breach||mediumLab||smallLab||finale?48:p.outside?(exterior?160:47):21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
@@ -471,6 +565,8 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   for(const id of modelIds)for(const spec of roomSpecs(id)){
     const key=partKey(spec);meshes[key]={$asset:ref(groupOf(id),`mesh/${key}`)};
   }
+  for(const group of ['junctions','small'] as const)for(const {key} of sharedDoorMeshes(group))
+    meshes[key]={$asset:ref(group,`mesh/${key}`)};
   for(const key of [...holdColors.flatMap(c=>['open','closed'].map(state=>`hold-${c}-${state}`)),
     'ceiling-lamp-intact','ceiling-lamp-broken'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
   for(const id of smallLabIds)for(const {side} of ROOM_MODULES[id].sockets)for(let style=0;style<4;style++){

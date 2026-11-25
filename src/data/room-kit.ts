@@ -477,14 +477,92 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
 }
 
 type Opening={mid:number;width:number;sill:number;top:number;open:boolean;frameStyle?:number;raw?:boolean};
+// Lay the same steel section through all eight depth cells. A damaged edge is
+// visible from either compartment, and its collision ends at the surviving steel.
+export function fittedFrame(p:RoomParts,style:number,width:number,sill:number,head:number,
+  bounds:(a:number,b:number,y:number,top:number,back:number,front:number)=>[V3,V3]){
+  const half=Math.round(width/(2*U)), top=Math.round(head/U), outer=half+5;
+  const boxAt=(a:number,b:number,y:number,h:number,back:number,front:number,paint:string,solid=false)=>
+    p.block(...bounds(a*U,b*U,y*U,h*U,back*U,front*U),paint,solid);
+  const bite=(row:number,start:number,length:number)=>row<start||row>=start+length?0:
+    Math.min(3,1+Math.floor(Math.min(row-start,start+length-1-row)/2));
+  for(const sign of [-1,1]){
+    const cut=(row:number)=>{
+      if(style===1&&sign<0)return bite(row,top-7,12);
+      if(style===2&&sign>0)return bite(row,40,11);
+      if(style===4)return sign<0?bite(row,22,11):bite(row,47,14);
+      if(style===7)return sign<0?Math.max(bite(row,1,9),bite(row,14,7)):bite(row,5,12);
+      return 0;
+    };
+    for(let y=0;y<top+5;){
+      const loss=cut(y);
+      let end=y+1;
+      while(end<top+5&&cut(end)===loss)end++;
+      const edge=sign*(half+loss),back=sign*outer;
+      boxAt(Math.min(edge,back),Math.max(edge,back),y,end,0,8,'door-frame',true);
+      if(loss)boxAt(Math.min(edge,edge+sign),Math.max(edge,edge+sign),y,end,0,8,'oxidized-steel');
+      y=end;
+    }
+    for(const y of [10,top-10]){
+      const broken=style===2&&sign>0&&y===10;
+      for(const face of [0,7]){
+        const a=sign*(outer-1),b=sign*(outer+(broken?1:3));
+        boxAt(Math.min(a,b),Math.max(a,b),y,y+3,face,face+1,broken?'rust-dark':'marine-brass',true);
+        if(!broken){
+          const c=sign*(outer+2),d=sign*(outer+4),drop=style===4&&sign>0?2:0;
+          boxAt(Math.min(c,d),Math.max(c,d),y-drop,y+4-drop,face,face+1,'worn-steel',true);
+        }
+      }
+    }
+  }
+  for(let x=-half;x<half;){
+    const loss=(i:number)=>style===6?bite(i,-8,17):style===1&&i< -half+4?2:0;
+    const n=loss(x);
+    let end=x+1;
+    while(end<half&&loss(end)===n)end++;
+    boxAt(x,end,top+n,top+5,0,8,'door-frame',true);
+    if(n)boxAt(x,end,top+n,top+n+1,0,8,'oxidized-steel');
+    x=end;
+  }
+  const sillRows=Math.round(sill/U);
+  for(let x=-half;x<half;){
+    const groove=(i:number)=>style===3&&(Math.abs(i-10)<2||Math.abs(i+8)<2);
+    let end=x+1;
+    while(end<half&&groove(end)===groove(x))end++;
+    boxAt(x,end,0,sillRows-(groove(x)?2:0),0,8,groove(x)?'worn-steel':'marine-steel',true);
+    x=end;
+  }
+  for(const face of [0,7]){
+    for(let x=-7;x<7;x+=2){
+      const y=top+1+(style===6?Math.floor((x+7)/5):0);
+      boxAt(x,x+2,y,y+2,face,face+1,x===-7||x===5?'worn-steel':'marine-brass');
+    }
+    if(style===3)for(const y of [9,14,22])boxAt(-outer,-outer+1,y,y+3,face,face+1,'worn-steel');
+    if(style===5){
+      const outside=face===0?-1:8;
+      boxAt(half+1,outer+2,23,39,outside,outside+1,'oxidized-steel',true);
+      for(const y of [24,36])for(const x of [half+1,outer])boxAt(x,x+1,y,y+1,outside,outside+1,'worn-steel');
+    }
+    if(style===5||style===7)for(const sign of style===7?[-1,1]:[1]){
+      const count=style===7?9:4;
+      for(let i=0;i<count;i++){
+        const x=sign*(half+2+(i*7%4)), y=Math.floor(i*1.45);
+        boxAt(x-1,x+2,y,y+2,face,face+1,'barnacle-shell');
+        boxAt(x,x+1,y+1,y+2,face,face+1,'grime');
+      }
+    }
+  }
+}
 export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:number,doors:Opening[],mess:boolean,wear=0,
   damagedAt?:(along:number,y:number)=>boolean,ribLimit?:(along:number)=>number) {
   const end=side==='bow'||side==='stern',sign=face>0?-1:1,axis=end?0:2, along=end?2:0;
   const at=(a:number,y:number,depth:number):V3=>end?[face+sign*depth,y,a]:[a,y,face+sign*depth];
   const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):[V3,V3]=>[
     at(a,y,sign>0?back:front),at(b,top,sign>0?front:back)];
-  const holes=doors.filter(d=>d.open);
-  const endTrim=!end&&(p.model.id==='RM-L02'||p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'||detailSmall(p.model.id))?4*U:0;
+  const finale=['CON-02','CON-04','RM-S01','RM-S02'].includes(p.model.id);
+  const holes=doors.filter(d=>d.open).map(d=>finale&&d.frameStyle!==undefined
+    ?{...d,width:2*snap(d.width/2)+10*U,sill:0,top:snap(d.top)+5*U}:d);
+  const endTrim=!end&&(finale||p.model.id==='RM-L02'||p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'||detailSmall(p.model.id))?4*U:0;
   const stops=[...new Set([-half+endTrim,...holes.flatMap(d=>[snap(d.mid-d.width/2),snap(d.mid+d.width/2)]),half-endTrim])].sort((a,b)=>a-b);
   const skin=(a:number,b:number,y:number,top:number)=>{
     if(top<=y)return;
@@ -578,6 +656,11 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
     else skin(a,b,0,h);
   }
   for(const d of doors.filter(d=>!d.raw&&(end||d.open))){
+    if(finale&&d.frameStyle!==undefined){
+      if(d.open&&d.frameStyle>=0)fittedFrame(p,d.frameStyle,d.width,d.sill,d.top,
+        (a,b,y,t,back,front)=>bounds(a+d.mid,b+d.mid,y,t,back,front));
+      continue;
+    }
     const a=snap(d.mid-d.width/2),b=snap(d.mid+d.width/2),top=snap(d.top);
     // Both faces of a shared transverse doorway use the same station identity.
     const station=wear+({bow:0,stern:1,port:2,starboard:3}[side])+Math.abs(Math.round(d.mid/U));

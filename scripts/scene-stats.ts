@@ -22,6 +22,89 @@ const measure = (mesh: ReturnType<typeof meshVoxels>): Cost => {
 const add = (a: Cost, b: Cost, times = 1): Cost => ({ tris: a.tris + b.tris * times, draws: a.draws + b.draws * times });
 const zero: Cost = { tris: 0, draws: 0 };
 
+if(process.argv.includes('--room-lab=2.5f')){
+  const {default:preview,finaleInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
+  const {freighterPack}=await import('../assets/room-lab.pack.ts');
+  const {ROOM_MODULES}=await import('../src/data/room-modules.ts');
+  const {watertightFrame}=await import('../src/data/room-models.ts');
+  type Vec=readonly [number,number,number];
+  type Bounds={min:Vec;max:Vec};
+  const {rooms,pieces,views}=finaleInspectionLayout(4);
+  function rotate([x,y,z]:Vec,turns:number):Vec{
+    for(let i=0;i<(turns+4)%4;i++)[x,z]=[-z,x];
+    return [x,y,z];
+  }
+  function valid(key:string,boxes:Bounds[]){
+    for(const {min,max} of boxes)if(min.some((v,i)=>!Number.isFinite(max[i]-v)||max[i]<=v))
+      throw new Error(key+' degenerate collider '+min+' .. '+max);
+  }
+  for(const piece of pieces)valid(piece.key,piece.parts().solids);
+  for(let i=0;i<8;i++)valid('frame '+i,watertightFrame(i).solids);
+  const hits=(b:Bounds,min:Vec,max:Vec)=>min.every((v,i)=>v<b.max[i]&&max[i]>b.min[i]);
+  function width(boxes:Bounds[],axis:0|2,from:number,to:number,center:number,half:number,bottom:number,top:number){
+    let narrowest=2*half;
+    const cross=axis===0?2:0;
+    for(let s=from+1/64;s<to;s+=1/32){
+      let left=-half,right=half;
+      for(const b of boxes){
+        if(b.max[1]<=bottom||b.min[1]>=top||b.max[axis]<=s||b.min[axis]>=s)continue;
+        if(b.max[cross]<=center)left=Math.max(left,b.max[cross]);
+        else if(b.min[cross]>=center)right=Math.min(right,b.min[cross]);
+        else return 0;
+      }
+      narrowest=Math.min(narrowest,right-left);
+    }
+    return narrowest;
+  }
+  const errors:string[]=[];
+  const worldBoxes:Bounds[]=[];
+  const bounds=(a:Vec,b:Vec):Bounds=>({min:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.min(a[2],b[2])],
+    max:[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.max(a[2],b[2])]});
+  for(const room of rooms){
+    const boxes:Bounds[]=[];
+    let tris=0,glow=0,lights=0;
+    for(const piece of room.pieces){
+      const part=piece.parts(),mesh=meshVoxels(voxelizeModel(part.model));
+      tris+=measure(mesh).tris;glow+=mesh.groups.glow.length/3;lights+=part.model.lights?.length??0;
+      const world=(v:Vec):Vec=>{
+        const [x,y,z]=rotate(v,piece.turns);
+        return [x+piece.pos[0],y+piece.pos[1],z+piece.pos[2]];
+      };
+      const local=([x,y,z]:Vec)=>rotate([x-room.pos[0],y-room.pos[1],z-room.pos[2]],-room.turns);
+      for(const b of part.solids){
+        const a=world(b.min),c=world(b.max);
+        worldBoxes.push(bounds(a,c));boxes.push(bounds(local(a),local(c)));
+      }
+    }
+    const id=room.id;
+    const def=ROOM_MODULES[id];
+    const isShaft=id==='CON-04',hub=id==='CON-02';
+    for(const {pos:[x,y,z]} of def.chests){
+      // Connection modules reserve the small tool crate, including its two rope handles.
+      const [rx,h,rz]=hub||isShaft?[.373,.366,.222]:[.48,.74,.32];
+      if(boxes.some(b=>hits(b,[x-rx,y+.001,z-rz],[x+rx,y+h,z+rz])))errors.push(id+' obstructed chest '+[x,y,z]);
+    }
+    const span=hub?Math.min(width(boxes,0,-1.43,1.43,0,2,.125,2.15),width(boxes,2,-1.43,1.43,0,2,.125,2.15)):
+      isShaft?Math.min(width(boxes,0,-.42,.42,0,2,-1/32,0),width(boxes,2,-.42,.42,0,2,-1/32,0)):
+      width(boxes,0,-1.68,1.05,0,3,.125,2.15);
+    if(span<(hub?2.55:isShaft?.95:id==='RM-S01'?1.85:1.8))errors.push(id+' insufficient width '+span);
+    if(!hub&&!isShaft&&boxes.some(b=>hits(b,[-1.75,.125,-.80],[-.35,2.20,.80])))errors.push(id+' obstructed vestibule');
+    if(glow||lights)errors.push(id+' static light');
+    console.log(id,room.pos,tris+' tris',glow+' glow tris',lights+' lights',boxes.length+' colliders',isShaft?'bore':'aisle',span.toFixed(3)+' m');
+  }
+  for(const [i,{eye}] of views.entries())if(worldBoxes.some(b=>eye.every((v,j)=>v>b.min[j]&&v<b.max[j])))errors.push('camera '+(i+1)+' embedded');
+  console.log('Seed 4:',pieces.filter(p=>p.opened!==undefined||p.key.includes('frame')||p.key.includes('lamp')).map(p=>p.key).join(' '),'| invalid colliders: 0');
+  for(const [name,pack] of [['rooms-junctions',freighterPack('junctions')],['rooms-small',freighterPack('small')],['freighter-preview',preview]] as const){
+    const start=performance.now(),result=await pack.build!({} as never);
+    if(!result.ok)throw result.error;
+    const ms=Math.round(performance.now()-start);
+    console.log(name,ms+' ms');
+    if(ms>=8000)errors.push(name+' exceeds 8 s');
+  }
+  if(errors.length)throw new Error(errors.join('\n'));
+  process.exit(0);
+}
+
 if(process.argv.includes('--room-lab=2.5b')){
   const {default:preview,heavyInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
   const {freighterPack}=await import('../assets/room-lab.pack.ts');
