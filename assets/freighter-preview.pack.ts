@@ -20,7 +20,7 @@ import { VOXEL_MATERIALS } from './voxels.pack.ts';
 import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
 import { resolveGameEntity } from './shared/scene-refs.ts';
 import type {} from '../src/view/types.ts';
-import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, inspectionDoor, inspectionRoom } from './room-lab.pack.ts';
+import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, inspectionDoor, inspectionRoom, smallFrame, smallLabIds } from './room-lab.pack.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
 const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
@@ -184,6 +184,47 @@ export function mediumInspectionLayout(seed:number) {
   return {pieces,views:shots.map(({eye,look})=>({eye:add(eye,[0,floor,0]),look:add(look,[0,floor,0])}))};
 }
 
+export function smallInspectionLayout(seed:number){
+  const floor=-25, pieces:Piece[]=[], rng=holdRandom(seed^0x5e31);
+  const styles=[0,1].map(i=>Math.floor(holdRandom((seed+i)^0x6d35)()*4));
+  for(const [i,id] of smallLabIds.entries()){
+    const pos:V3=[4*i-4,floor,0];
+    for(const spec of roomSpecs(id)){
+      const open=(spec.side==='stern'&&i<2)||(spec.side==='bow'&&i>0);
+      if(spec.mask!==Number(open))continue;
+      const piece=open?smallFrame(id,spec.side as 'bow'|'stern',styles[spec.side==='stern'?i:i-1]):
+        {key:partKey(spec),parts:()=>makePart(spec)};
+      pieces.push({...piece,pos,turns:0,outside:false});
+    }
+    const sites=i===0?[[-.90,.50],[.90,.50]]:i===1?[[-.90,-.66],[.90,.83]]:[[.90,0]];
+    for(const [x,z] of sites){
+      const lamp=buildCeilingLamp(rng()<.35);
+      pieces.push({key:lamp.model.id,pos:add(pos,[x,90/32,z]),turns:0,outside:false,parts:()=>lamp});
+    }
+  }
+  const first=Math.floor(rng()*3), second=(first+1+Math.floor(rng()*2))%3;
+  for(const [i,variant] of [first,second].entries()){
+    const door=inspectionDoor(variant as 0|1|2);
+    pieces.push({key:door.model.id,pos:[4*i-2,floor+.125,0],turns:0,outside:false,opened:i===1,parts:()=>door});
+  }
+  const chest=new RoomParts('chest-gold');
+  chest.model=VOXEL_SAMPLES.find(m=>m.id==='chest-gold')!;
+  chest.solids.push({min:[-.48,0,-.32],max:[.48,.51,.31]},{min:[-.45,.51,-.28],max:[.45,.74,.28]});
+  pieces.push({key:'control-chest',pos:add([4,floor+chest.model.unit/2,0],ROOM_MODULES['RM-S05'].chests[0].pos),turns:0,outside:false,parts:()=>chest});
+  const shots:View[]=[
+    {eye:[1.23,1.48,.30],look:[-.45,1.05,-2.28]},
+    {eye:[.90,1.51,.52],look:[-.45,1.30,2.63]},
+    {eye:[-1.56,1.53,.18],look:[.90,1.30,-1.65]},
+    {eye:[-.75,1.50,.25],look:[.05,.90,2.55]},
+    {eye:[-3.12,1.50,.03],look:[1.55,1.10,-.65]},
+    {eye:[-1.55,1.55,-.64],look:[.42,.94,.53]},
+  ];
+  return {pieces,views:shots.map(({eye,look},i)=>{
+    const pos:V3=[4*Math.floor(i/2)-4,floor,0];
+    return {eye:add(pos,eye),look:add(pos,look)};
+  })};
+}
+
 function layout(seed:number) {
   const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
     {eye:[-43,-3,-87],look:[0,-26,0]}];
@@ -254,8 +295,13 @@ function layout(seed:number) {
       id==='RM-L03'?{eye:sight([-6.9,4.8,4.72]),look:sight([.72,3.51,-.15])}:
       {eye:sight([-l*.38,1.45,w*.26]),look:sight([l*.15,1.34,0])});
   }
-  for(const room of rooms) for(const spec of placedSpecs(room))
-    pieces.push({key:partKey(spec),pos:room.pos,turns:room.turns,parts:()=>makePart(spec),outside:false});
+  for(const [index,room] of rooms.entries())for(const spec of placedSpecs(room)){
+    const id=room.module;
+    const openSmall=(id==='RM-S03'||id==='RM-S04'||id==='RM-S05')&&spec.mask===1&&(spec.side==='bow'||spec.side==='stern');
+    const piece=openSmall?smallFrame(id,spec.side as 'bow'|'stern',Math.floor(holdRandom(seed+index*2+Number(spec.side==='stern'))()*4)):
+      {key:partKey(spec),parts:()=>makePart(spec)};
+    pieces.push({...piece,pos:room.pos,turns:room.turns,outside:false});
+  }
   const chest=VOXEL_SAMPLES.find(s=>s.id==='chest-gold')!;
   pieces.push({key:'control-chest',pos:[42,-35.5,3],turns:1,outside:false,parts:()=>{
     const p=new RoomParts('control-chest');p.model=chest;return p;
@@ -273,7 +319,8 @@ export const preview:Plugin.Object<Config>={
     const inspection=query.get('room-lab')==='2.5';
     const heavy=query.get('room-lab')==='2.5b';
     const breach=query.get('room-lab')==='2.5c';
-    const mediumLab=query.get('room-lab')==='2.5d', preset=inspection||heavy||breach||mediumLab;
+    const mediumLab=query.get('room-lab')==='2.5d', smallLab=query.get('room-lab')==='2.5e';
+    const preset=inspection||heavy||breach||mediumLab||smallLab;
     const text=query.get('seed');
     if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
     const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -366,7 +413,7 @@ export const preview:Plugin.Object<Config>={
           return;
         }
         if(!active){
-          arrangement??=mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else jump(requested===null?0:Math.max(0,modelIds.indexOf(requested as RoomModuleId)+1));
@@ -394,7 +441,7 @@ export const preview:Plugin.Object<Config>={
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }
-        const range=(p:Piece)=>heavy||breach||mediumLab?48:p.outside?(exterior?160:47):21;
+        const range=(p:Piece)=>heavy||breach||mediumLab||smallLab?48:p.outside?(exterior?160:47):21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
@@ -418,6 +465,10 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   }
   for(const key of [...holdColors.flatMap(c=>['open','closed'].map(state=>`hold-${c}-${state}`)),
     'ceiling-lamp-intact','ceiling-lamp-broken'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
+  for(const id of smallLabIds)for(const {side} of ROOM_MODULES[id].sockets)for(let style=0;style<4;style++){
+    const {key}=smallFrame(id,side,style);
+    meshes[key]={$asset:ref('small',`mesh/${key}`)};
+  }
   for(const h of hullPieces())meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
   for(const key of INSPECTION_DOOR_KEYS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['reducer']={$asset:ref('roomLab','mesh/reducer')};

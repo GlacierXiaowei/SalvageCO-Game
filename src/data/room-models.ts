@@ -141,6 +141,17 @@ const IMPACTS: Record<SampleRoom, readonly Impact[]> = {
 };
 
 type LargeRoom = 'RM-L01'|'RM-L03';
+type SmallDetailRoom = 'RM-S03'|'RM-S04'|'RM-S05';
+const SMALL_IMPACTS:Record<SmallDetailRoom,readonly Impact[]>={
+  'RM-S03':[['bow',-1.55,1.7,.42,.30,'chip'],['starboard',.64,2.1,.50,.27,'scrape']],
+  'RM-S04':[['stern',1.8,1.45,.50,.36,'dent'],['port',-.84,2.18,.43,.24,'scrape']],
+  'RM-S05':[['bow',1.38,1.85,.36,.44,'scrape'],['port',.74,1.48,.42,.30,'chip']],
+};
+const SMALL_STAINS:Record<SmallDetailRoom,readonly Stain[]>={
+  'RM-S03':[['bow',1.46,.94,.30,.45,'gray'],['starboard',-.8,1.8,.4,.62,'gray']],
+  'RM-S04':[['port',.64,1.66,.42,.50,'brown'],['stern',-1.43,.81,.33,.44,'gray']],
+  'RM-S05':[['port',-.63,2.06,.38,.48,'gray'],['stern',.81,.48,.4,.38,'brown']],
+};
 type MediumDetailRoom = 'RM-M02'|'RM-M03'|'RM-M04';
 const MEDIUM_IMPACTS: Record<MediumDetailRoom, readonly Impact[]> = {
   'RM-M02': [['port',-1.85,1.88,.68,.52,'chip'], ['starboard',1.65,1.72,.74,.50,'dent'],
@@ -212,7 +223,7 @@ const PRECISION_IMPACT_EDGE = .10;
 const nearOpenDoor = (doors:Opening[],along:number,y:number) =>
   doors.some(d=>d.open&&Math.abs(along-d.mid)<d.width/2+.13&&y<d.top+.15);
 
-function precisionPatina(p:RoomParts,id:'CON-01'|'CON-03'|'RM-M01'|'RM-L02'|LargeRoom|MediumDetailRoom,side:Side,face:number,half:number,doors:Opening[],
+function precisionPatina(p:RoomParts,id:'CON-01'|'CON-03'|'RM-M01'|'RM-L02'|LargeRoom|MediumDetailRoom|SmallDetailRoom,side:Side,face:number,half:number,doors:Opening[],
   impacts:readonly Impact[]=IMPACTS[id as SampleRoom],stains:readonly Stain[]=STAINS[id as SampleRoom|LargeRoom]) {
   const end=side==='stern'||side==='bow', sign=face>0?-1:1;
   const plate=id==='RM-M01'&&!end&&Math.abs(face)<=3?U:4*U;
@@ -1325,49 +1336,560 @@ function rigging(p: RoomParts) {
 }
 
 function sickbay(p: RoomParts) {
-  worktop(p,0,.5,1.9,.8,.85,rim);
-  p.block([-.9,.85,.16],[-.5,.94,.84],'tube-seafoam');
-  p.bar([.68,.1,1.19],[.68,2.11,1.19],.04,rim,true);
-  p.drum(1,[.68,.07,1.19],.24,.07,steel);
-  p.bar([.65,2.1,1.19],[.94,2.1,1.19],.04,rim);
-  p.block([.84,1.78,1.13],[1,2.08,1.25],'tube-seafoam',false);
-  p.block([-1.55,0,-2.875],[.4,2,-2.38],'wall-rib');
-  for(const x of [-1.46,-.55]) {
-    p.block([x,.83,-2.38],[x+.81,1.9,-2.32],'marine-glass');
-    p.block([x+.62,1.18,-2.32],[x+.70,1.45,-2.25],rim,false);
+  const white='med-white', mint='med-mint', glass='med-glass', navy='med-navy';
+  const green='med-green', coral='med-coral', amber='med-amber', blue='med-cobalt';
+  // Shop dimensions below are 1/32 m cells. +Z faces the pharmacy and X joins the doors.
+  const at=(x:number,y:number,z:number):V3=>[x*U,y*U,z*U];
+  const slab=(x:number,y:number,z:number,X:number,Y:number,Z:number,paint:string)=>
+    p.block(at(x,y,z),at(X,Y,Z),paint);
+  const chamfer=(x:number,y:number,z:number,X:number,Y:number,Z:number,paint:string)=>
+    p.cbox(at(x,y,z),at(X,Y,Z),U,paint,true);
+  const tube=(a:V3,b:V3,r:number,paint:string)=>p.bar(at(...a),at(...b),r*U,paint,true);
+  const disc=(axis:0|1|2,x:number,y:number,z:number,r:number,half:number,paint:string)=>
+    p.drum(axis,at(x,y,z),r*U,half*U,paint,true);
+  const pane=(x:number,y:number,z:number,X:number,Y:number,Z:number,paint:string)=>
+    p.rbox(at(x,y,z),at(X,Y,Z),U,paint,true);
+  const bottle=(x:number,y:number,z:number,r:number,h:number,paint:string)=>{
+    p.lathe(at(x,y,z),h*U,r*U,v=>v<h*.65*U?r*U:Math.max(U,r*U-(v-h*.65*U)),paint,true);
+    disc(1,x,y+h,z,Math.max(1,r-.6),1,white);
+  };
+  // Tiled observation sill. The two surviving glass sections have independent jagged edges.
+  slab(-60,0,-37,-1,3,-31,steel);
+  slab(-60,3,-37,-1,29,-31,'deck-tread');
+  for(let row=0;row<3;row++) for(let x=-60;x<-1;x+=15)
+    slab(x,3+9*row,-37,Math.min(x+14,-1),11+9*row,-31,mint);
+  slab(-60,29,-37,-1,32,-31,rim);
+  for(const x of [-60,-31,-3])slab(x,32,-36,x+2,65,-33,steel);
+  slab(-60,63,-36,-1,65,-33,rim);
+  for(let x=-58;x<-3;x+=3){
+    const yTop=x<-32?62:Math.min(62,39+Math.floor(Math.abs(x+19)*.98)+(x%2===0?3:0));
+    slab(x,32,-35,Math.min(x+3,-3),yTop,-34,glass);
   }
-  p.decals.push({decal:'lab-first-aid',pos:[.9,1.7,-2.875+DECAL_LIFT],yaw:Math.PI});
-  ceilingTube(p,0,2.8125,.45);
+  // Operating table: anchored plinth, ram, separate hinged pads and folding side rails.
+  chamfer(-45,0,-84,-6,4,-67,steel);
+  p.barnacles(-40*U,U,-67*U);
+  for(const x of [-41,-10])for(const z of [-81,-70])disc(1,x,4,z,1.4,1,rim);
+  p.lathe(at(-25,4,-76),15*U,7*U,y=>(y<3*U?7:y<9*U?5:3)*U,rim,true);
+  for(const x of [-42,-9])p.spike(at(-25,13,-76),at(x,19,-76),2*U,U,rim,true);
+  chamfer(-47,16,-82,-3,20,-70,mint);
+  chamfer(-56,20,-89,5,23,-64,rim);
+  for(const [a,b,h] of [[-55,-47,30],[-47,-39,29],[-39,-32,28],[-31,-10,27],[-9,4,27]])
+    pane(a,23,-88,b,h,-65,navy);
+  for(const z of [-88,-65]){
+    for(const x of [-29,-13])tube([x,22,z],[x+2,31,z],1,rim);
+    tube([-27,31,z],[-11,31,z],1,rim);
+    disc(2,-29,23,z,1.6,.7,coral);
+  }
+  // Tripod IV stand with double hooks, a vented bag, liquid line and drip chamber.
+  const ivX=-54, ivZ=-60;
+  for(const [dx,dz] of [[-3,-2],[4,-2],[0,4]])tube([ivX,4,ivZ],[ivX+dx,1,ivZ+dz],1,rim);
+  tube([ivX,2,ivZ],[ivX,66,ivZ],1,rim);
+  for(const sign of [-1,1]){
+    tube([ivX,65,ivZ],[ivX+sign*4,67,ivZ],1,rim);
+    tube([ivX+sign*4,67,ivZ],[ivX+sign*4,64,ivZ],.8,rim);
+  }
+  pane(-52,52,-62,-47,63,-59,glass);
+  pane(-52,52,-62,-47,57,-59,mint);
+  tube([-49,52,-60],[-49,49,-60],.9,white);
+  tube([-49,49,-60],[-48,37,-61],.65,green);
+  // The west trolley carries the monitor. The east trolley has a separate tray and instruments.
+  function trolley(x:number,z:number,wide:number,deep:number){
+    for(const dx of [-wide+1,wide-1])for(const dz of [-deep+1,deep-1]){
+      disc(0,x+dx,2,z+dz,2,1,navy);
+      tube([x+dx,3,z+dz],[x+dx,26,z+dz],1,rim);
+    }
+    for(const y of [8,24])chamfer(x-wide,y,z-deep,x+wide,y+2,z+deep,rim);
+  }
+  trolley(-42,-53,8,5);
+  chamfer(-50,11,-58,-34,20,-49,mint);
+  slab(-47,17,-49,-37,18,-48,rim);
+  chamfer(-47,26,-56,-38,29,-51,white);
+  // The stepped bezel turns the screen slightly towards the southwest working position.
+  for(let i=0;i<3;i++){
+    const x=-50+i*5,z=-51-i;
+    slab(x,29,z-4,x+5,41,z+1,white);
+    slab(x+(i===0?1:0),32,z+1,x+5-(i===2?1:0),40,z+2,navy);
+    const trace=[[35,35,36,38,33],[35,35,36,36,35],[35,36,35,35,35]][i]!;
+    for(let j=0;j<5;j++){
+      const last=j===0?35:trace[j-1]!, next=trace[j]!;
+      slab(x+j,Math.min(last,next),z+2,x+j+1,Math.max(last,next)+1,z+3,'deck-tread');
+    }
+    disc(2,x+2,30,z+1,1,1,i===0?coral:mint);
+  }
+  for(const y of [16,19])p.ring(0,at(-51,y,-53),3*U,U,navy,true);
+  trolley(50,-78,7,6);
+  pane(45,10,-82,54,17,-75,amber);
+  slab(45,17,-82,54,18,-75,coral);
+  slab(47,17,-80,52,18,-78,navy);
+  pane(44,26,-82,52,28,-76,white);
+  p.carve(at(45,27,-81),at(51,28,-77));
+  slab(45,27,-78,48,28,-76,rim);
+  for(const z of [-74,-72]){
+    p.ring(1,at(46,27,z),1.2*U,.65*U,rim,true);
+    tube([47,27,z],[52,27,-73],.65,rim);
+  }
+  bottle(54,26,-81,1.7,5,blue);
+  // Articulated light and a tilted retaining ring. The missing lens reveals the dark socket.
+  disc(1,-45,88,-69,5,2,white);
+  tube([-45,88,-69],[-45,77,-69],2,rim);
+  tube([-45,77,-69],[-30,74,-62],1.6,rim);
+  tube([-30,74,-62],[-22,66,-74],1.6,rim);
+  for(const [x,y,z] of [[-45,77,-69],[-30,74,-62],[-22,66,-74]])disc(2,x,y,z,3,2,mint);
+  const head=at(-22,64,-74);
+  const tilted=(r:number,bottom:number,top:number,paint:string)=>{
+    p.model.shapes.push(custom(at(-35,56,-87),at(-9,72,-61),q=>{
+      const x=(q[0]+U/2-head[0])/U,z=(q[2]+U/2-head[2])/U;
+      const y=(q[1]+U/2-head[1])/U-x*.22;
+      return x*x+z*z<=r*r && y>=bottom && y<top;
+    },paint));
+  };
+  tilted(10,-1,2,white);
+  tilted(9,-2,-1,rim);
+  tilted(8,-3,-2,navy);
+  for(const [dx,dz] of [[-5,0],[-2,-4],[3,-4],[5,1],[0,4]])
+    disc(1,-22+dx,61+dx*.22,-74+dz,2.2,.8,glass);
+  for(const [left,right,span] of [[-10,-6,7],[-6,0,10],[0,6,10],[6,10,7]])
+    p.solids.push({min:at(-22+left,60+left*.22,-74-span),max:at(-22+right,66+right*.22,-74+span)});
+  tube([-22,61,-74],[-22,57,-74],1,mint);
+
+  // Wash station: open lower cabinet, two pressed bowls, two traps and swan-neck taps.
+  slab(-55,2,88,-11,26,90,mint);
+  for(const x of [-55,-12])slab(x,1,73,x+2,26,90,mint);
+  chamfer(-55,2,73,-10,5,90,steel);
+  // The upper lip is open above both bowls. Its collision follows the rims and bowl walls.
+  p.cbox(at(-56,26,72),at(-10,29,91),U,rim);
+  for(const x of [-49,-37]){
+    p.carve(at(x-4,26,75),at(x+5,29,85));
+    slab(x-5,20,74,x+6,21,86,rim);
+    for(const edge of [x-5,x+5])slab(edge,21,74,edge+1,29,86,rim);
+    for(const edge of [74,85])slab(x-4,21,edge,x+5,29,edge+1,rim);
+    disc(1,x,21,80,1.4,.6,navy);
+    tube([x,20,80],[x,14,80],1.4,rim);
+    tube([x,14,80],[x,12,84],1.4,rim);
+    tube([x,12,84],[x,16,88],1.4,rim);
+    tube([x,29,87],[x,39,87],1,rim);
+    tube([x,39,87],[x,40,83],1,rim);
+    tube([x,40,83],[x,37,81],1,rim);
+  }
+  for(const [x0,x1] of [[-56,-53],[-44,-41],[-32,-10]])
+    p.solids.push({min:at(x0,26,72),max:at(x1,29,91)});
+  for(const [z0,z1] of [[72,75],[85,91]])p.solids.push({min:at(-53,26,z0),max:at(-32,29,z1)});
+  // Bench sterilizer points its dogged lid and radial locking wheel into the aisle.
+  chamfer(-29,29,74,-11,32,89,mint);
+  p.relief(at(-28,30,73),at(-12,32,74),[0,1],u=>Math.round(u/U)%3===0,steel);
+  disc(2,-20,39,82,8,7,white);
+  disc(2,-20,39,75,7,1.5,rim);
+  p.ring(2,at(-20,39,73),4*U,U,coral,true);
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5;
+    tube([-20,39,73],[-20+4*Math.cos(a),39+4*Math.sin(a),73],.7,coral);
+  }
+  tube([-20,46,81],[-20,49,81],1,rim);
+  disc(2,-20,50,81,2.5,1,white);
+  tube([-20,50,80],[-19,51,80],.6,navy);
+  chamfer(-54,49,85,-34,66,91,white);
+  slab(-54,50,84,-35,65,85,mint);
+  slab(-47,52,83,-43,63,84,green);
+  slab(-50,56,83,-40,60,84,green);
+  slab(-37,56,83,-35,60,84,coral);
+  p.decals.push({decal:'lab-first-aid',pos:[-.63,2.05,2.875-DECAL_LIFT],yaw:0});
+  tube([-28,39,89],[-28,43,83],1.3,green);
+  for(const dx of [-1,1]){
+    tube([-28,43,83],[-28+4*dx,46,81],1,green);
+    disc(1,-28+4*dx,46,81,1.6,1,white);
+  }
+  // Pair of medicine cupboards. Frame and glazing occupy individual cells; bottles stay visible
+  // between the narrow surviving pieces of wired glass in this opaque voxel renderer.
+  for(const [index,start] of [-10,3].entries()){
+    const end=start+13;
+    chamfer(start,0,75,end,3,91,steel);
+    chamfer(start,3,75,end,23,91,mint);
+    for(const dx of [1,7]){
+      slab(start+dx,5,74,start+dx+5,21,75,white);
+      slab(start+dx+1,6,73,start+dx+4,20,74,mint);
+      slab(start+dx+3,13,72,start+dx+4,17,73,rim);
+    }
+    // Cut an actual recess from the casing and keep its jambs, back and lintel collidable.
+    p.cbox(at(start,23,74),at(end,66,91),U,white);
+    p.carve(at(start+1,24,74),at(end-1,64,89));
+    for(const lo of [start,end-1])slab(lo,23,74,lo+1,65,91,white);
+    slab(start,64,74,end,66,91,white);
+    slab(start+1,23,89,end-1,64,91,mint);
+    for(let tier=0;tier<3;tier++){
+      const y=24+tier*13;
+      slab(start+1,y,76,end-1,y+1,89,rim);
+      bottle(start+3,y+1,83,1.6,5+tier%2,[blue,'med-bottle-amber',white][(tier+index)%3]!);
+      if(tier===1)chamfer(start+6,y+1,80,end-2,y+5,86,white);
+      else bottle(start+9,y+1,85,1.8,7-tier,[white,blue][index]!);
+    }
+    for(let leaf=0;leaf<2;leaf++){
+      const hinge=start+(leaf===0?0:13), sign=leaf===0?1:-1;
+      for(let step=0;step<7;step++){
+        const x=hinge+sign*step-(leaf===1?1:0);
+        const z=74-(index===0&&leaf===0?Math.round(step*Math.tan(Math.PI/9)):0);
+        for(const y of [25,63])slab(x,y,z-1,x+1,y+2,z,rim);
+        if(step===0||step===6)slab(x,25,z-1,x+1,63,z,rim);
+        else {
+          slab(x,25,z-1,x+1,27+(step%3),z,glass);
+          slab(x,60-step%3,z-1,x+1,63,z,glass);
+        }
+        if(step===5)slab(x,40,z-2,x+1,45,z-1,navy);
+      }
+    }
+  }
+  // Step-cut corner riser, paired copper risers, regulators and independent gauges.
+  for(let i=0;i<15;i++)slab(45+i,0,90-i,46+i,84,92,mint);
+  for(const [x,z] of [[50,82],[56,76]]){
+    tube([x,2,z],[x,83,z],1.5,'copper-pipe');
+    for(const y of [9,42,74])disc(1,x,y,z,2.3,1,rim);
+    tube([x,37,z],[x-2,37,z-3],1.3,'marine-brass');
+    p.ring(2,at(x-2,37,z-4),2.5*U,U,coral,true);
+    disc(2,x-2,44,z-3,2.5,1,rim);
+    disc(2,x-2,44,z-4,2,1,white);
+    tube([x-2,44,z-5],[x-1,45,z-5],.7,navy);
+  }
+  p.lathe(at(56,1,62),16*U,4*U,y=>y<2*U?3*U:4*U,rim,true);
+  p.ring(1,at(56,16,62),4*U,.75*U,steel,true);
+  disc(1,56,18,62,4.5,1.5,amber);
+  tube([56,3,59],[56,15,58],.7,rim);
+  chamfer(54,1,56,58,3,60,navy);
 }
 
 function electrical(p: RoomParts) {
-  for(const x of [-1.65,-.55,.55]) {
-    p.block([x,0,-2.85],[x+1.02,2.2,-2.18],dark);
-    p.block([x+.06,.12,-2.18],[x+.96,2.12,-2.12],steel,false);
-    for(const dx of [.28,.7]) p.drum(2,[x+dx,1.68,-2.10],.12,.035,'tube-seafoam');
-    p.bar([x+.47,1.24,-2.12],[x+.47,1.03,-1.97],.055,dark,true);
+  const jade='switchboard-jade', blue='battery-cobalt', rubber='rubber-carbon', copper='busbar-copper';
+  const zinc='galvanized-pipe', brass='marine-brass', yellow='safety-yellow', red='red';
+  // North switchboards have a recessed lower plinth beside the original chest position.
+  for(let i=0;i<3;i++){
+    const x=-1.64+i*.70, front=i===2?-2.20:-2.47;
+    p.cbox([x,0,-2.85],[x+.68,.16,front],U,steel,true);
+    p.cbox([x,.16,-2.84],[x+.68,1.00,front],U,jade,true);
+    p.relief([x+.09,.28,front],[x+.60,.55,front+U],[0,1],(_u,v)=>Math.floor(v/(2*U))%2===0,steel);
+    p.solids.push({min:[x+.09,.28,front],max:[x+.60,.55,front+U]});
+    const upperFront=-2.20;
+    p.cbox([x,1,-2.84],[x+.68,2.08,upperFront],U,jade);
+    p.carve([x+.07,1.08,-2.66],[x+.62,2.02,upperFront+U]);
+    p.block([x,1,-2.84],[x+.68,2.08,-2.66],zinc);
+    for(const edge of [x,x+.62])p.block([edge,1,-2.66],[edge+.06,2.08,upperFront],jade);
+    p.block([x+.06,1,-2.66],[x+.62,1.08,upperFront],jade);
+    p.block([x+.06,2.02,-2.66],[x+.62,2.08,upperFront],jade);
+    p.cbox([x-.01,2.08,-2.83],[x+.69,2.16,-2.18],U,'machine-olive',true);
+    // Instruments and handles follow the leaf, including the 25-degree open third leaf.
+    const angle=i===2?25*Math.PI/180:0;
+    const point=(s:number,y:number,d:number):V3=>[x+.035+s*Math.cos(angle)-d*Math.sin(angle),y,upperFront+s*Math.sin(angle)+d*Math.cos(angle)];
+    const panel=(from:number,to:number,low:number,high:number,d:number,paint:string)=>{
+      const a=point(from,low,d), b=point(to,high,d);
+      p.cbox([a[0],low,Math.min(a[2],b[2])-U],[b[0],high,Math.max(a[2],b[2])+U],U/2,paint,true);
+    };
+    if(i===2){
+      for(let n=0;n<3;n++){
+        const bx=x+.16+n*.17;
+        p.block([bx,1.18,-2.64],[bx+.07,1.97,-2.57],['paint-red',yellow,blue][n]);
+        for(const h of [1.28,1.66])p.cbox([bx-.03,h,-2.58],[bx+.10,h+.09,-2.50],U,copper,true);
+        p.bar([bx+.035,1.40,-2.56],[bx+.035,1.61,-2.43],U,copper,true);
+      }
+    }
+    for(let strip=0;strip<5;strip++)panel(strip*.125,(strip+1)*.125,1.03,2.04,0,jade);
+    for(const s of [.16,.45]){
+      p.drum(2,point(s,1.79,.03),.104,.046,zinc,true);
+      p.drum(2,point(s,1.79,.077),.076,.025,'glass',true);
+      p.bar(point(s,1.76,.10),point(s-.034,1.82,.10),.018,'paint-white',true);
+    }
+    for(const s of [.19,.30,.41]){
+      p.block(point(s-.025,1.36,.03),point(s+.035,1.42,.10),rubber);
+      p.bar(point(s,1.40,.09),point(s,1.53,.15),.024,copper,true);
+    }
+    p.bar(point(.16,1.54,.15),point(.44,1.54,.15),.043,red,true);
+    for(const [s,paint] of [[.16,red],[.31,jade]] as const)p.drum(2,point(s,1.22,.055),.047,.035,paint,true);
+    panel(.41,.59,1.17,1.25,.055,'paint-white');
   }
-  rack(p,0,2.21,3.16,.84,1.4);
-  for(const y of [.15,.60]) for(const x of [-1.28,-.60,.08,.76]) {
-    p.block([x,y,1.94],[x+.54,y+.37,2.55],'door-leaf');
-    for(const dx of [.09,.41]) p.drum(1,[x+dx,y+.40,2.09],.05,.04,'marine-brass');
+  // The grounded rubber mat starts beyond the north-west chest footprint.
+  p.rbox([-.43,0,-2.14],[.42,U,-1.47],U,rubber,true);
+  p.relief([-.40,U,-2.10],[.39,2*U,-1.50],[0,2],(u)=>Math.floor(u/(2*U))%3===0,rubber);
+  p.solids.push({min:[-.40,U,-2.10],max:[.39,2*U,-1.50]});
+  // Fire barrier with a stepped bevel to its free end, inset louvers and painted warning bands.
+  p.cbox([.51,0,-2.88],[.67,2.19,-1.55],U,steel,true);
+  p.cbox([.50,.15,-2.75],[.69,2.09,-1.63],U,'wall-mid',true);
+  p.block([.48,1.09,-2.39],[.51,1.72,-1.80],rubber);
+  for(let row=0;row<6;row++)p.cbox([.44,1.12+row*.10,-2.34],[.50,1.18+row*.10,-1.85],U/2,zinc,true);
+  p.block([.50,.28,-1.55],[.68,1.86,-1.51],yellow);
+  p.relief([.50,.28,-1.51],[.68,1.86,-1.48],[0,1],(u,v)=>Math.floor((u+v)/(.125))%2===0,rubber);
+  p.solids.push({min:[.5,.28,-1.51],max:[.68,1.86,-1.48]});
+  // Transformer skid, vertical cooling fins, three ribbed porcelain bushings and overhead bus bars.
+  p.cbox([.79,0,-2.72],[1.71,.17,-1.78],U,steel,true);
+  p.cbox([.89,.17,-2.63],[1.62,1.02,-1.84],2*U,'machine-olive',true);
+  for(let i=0;i<8;i++){
+    const x=.91+i*.095;
+    p.cbox([x,.26,-1.87],[x+.05,.94,-1.72],U/2,steel,true);
   }
-  for(let i=0;i<4;i++) p.model.shapes.push(torus(1,[1.45,.05+i*.065,1.23],.28,.04,'copper'));
+  for(let i=0;i<6;i++){
+    const z=-2.55+i*.11;
+    p.block([.79,.25,z],[.91,.91,z+.055],steel);
+  }
+  p.cbox([.86,1.01,-2.68],[1.65,1.12,-1.79],U,jade,true);
+  for(let i=0;i<3;i++){
+    const x=.98+i*.25, z=-2.51+i*.13, y=2.30+i*.11;
+    p.lathe([x,1.12,z],.38,.106,h=>h<.04||Math.floor(h/.058)%2===0?.103:.056,'porcelain',true);
+    p.drum(1,[x,1.52,z],.062,.04,brass,true);
+    p.block([x-U,1.55,z-U],[x+U,y,z+U],copper);
+    p.block([-.02,y-U,z-U],[x+U,y+U,z+U],copper);
+    p.block([-.02,2.14,z-U],[.05,y,z+U],copper);
+  }
+  p.block([1.54,.12,-2.60],[1.75,.18,-2.53],brass);
+  p.block([1.70,.14,-2.60],[1.77,.50,-2.53],brass);
+  p.cbox([1.32,2.62,-2.62],[1.67,2.8125,-2.29],U,zinc,true);
+  p.bar([1.50,1.11,-2.51],[1.50,2.64,-2.51],.052,rubber,true);
+  p.block([1.29,.61,-1.72],[1.58,.91,-1.68],yellow);
+  p.relief([1.29,.61,-1.68],[1.58,.91,-1.65],[0,1],(u,v)=>Math.abs(u-v*.55+(v>0?.035:-.035))<.031,rubber);
+  p.solids.push({min:[1.29,.61,-1.68],max:[1.58,.91,-1.65]});
+
+  // Re-entrant edge leaves a full-height landing pocket in the deck for the south-east loot slot.
+  for(const [a,b,edge] of [[-1.83,.31,1.39],[.31,1.68,2.44],[1.68,1.84,1.39]]){
+    p.block([a,0,edge],[b,.125,2.86],'wall-mid');
+    p.cbox([a,.125,edge],[b,.188,edge+.09],U,yellow,true);
+  }
+  for(const x of [.31,1.68])p.block([x-.035,.125,1.39],[x+.035,.188,2.47],yellow);
+  // Rack front is stepped back above the chest bay. Uprights have open L sections.
+  for(const x of [-.43,1.61])for(const z of [2.49,2.80]){
+    p.block([x,.125,z],[x+.08,1.74,z+.04],zinc);
+    p.block([x,.125,z+.04],[x+.04,1.74,z+.10],zinc);
+  }
+  for(const y of [.28,1.03]){
+    const front=y>1?2.16:2.46;
+    p.cbox([-.47,y,front],[1.70,y+.09,2.86],U,zinc,true);
+    if(y>1)for(const x of [-.41,1.63])p.bar([x,.85,2.52],[x,y,front+.04],.035,zinc,true);
+    p.bar([-.39,y+.10,2.80],[1.60,y+.67,2.80],.031,zinc,true);
+    for(let i=0;i<4;i++){
+      const x=-.37+i*.50, z=front+.03, terminal=z+.11;
+      p.rbox([x,y+.10,z],[x+.42,y+.48,2.81],U,i%2===0?blue:'cargo-blue',true);
+      p.cbox([x-.01,y+.47,z-.01],[x+.43,y+.54,2.82],U,rubber,true);
+      p.block([x+.10,y+.26,z-U],[x+.32,y+.35,z],'paint-white');
+      for(const dx of [.09,.32]){
+        p.drum(1,[x+dx,y+.56,terminal],.051,.055,brass,true);
+        p.drum(1,[x+dx,y+.59,terminal],.039,.032,dx<.2?red:'paint-navy',true);
+      }
+      if(i<3){
+        p.bar([x+.32,y+.59,terminal],[x+.40,y+.64,terminal-.05],.029,'paint-navy',true);
+        p.bar([x+.40,y+.64,terminal-.05],[x+.53,y+.64,terminal-.05],.029,red,true);
+        p.bar([x+.53,y+.64,terminal-.05],[x+.59,y+.59,terminal],.029,red,true);
+      }
+    }
+  }
+  // Bench with an open underframe, portable charger and analog multimeter on a rubber top.
+  for(const x of [-1.71,-.73])for(const z of [2.19,2.66])
+    p.cbox([x,.125,z],[x+.08,.91,z+.08],U/2,zinc,true);
+  p.block([-1.75,.31,2.15],[-.61,.38,2.78],jade);
+  p.cbox([-1.68,.38,2.23],[-1.02,.71,2.70],U,blue,true);
+  p.relief([-1.63,.44,2.20],[-1.28,.64,2.23],[0,1],u=>Math.floor(u/(2*U))%2===0,zinc);
+  p.solids.push({min:[-1.63,.44,2.20],max:[-1.28,.64,2.23]});
+  p.bar([-1.52,.75,2.45],[-1.21,.75,2.45],.036,rubber,true);
+  p.cbox([-1.75,.90,2.15],[-.61,.99,2.77],U,jade,true);
+  p.block([-1.71,.99,2.18],[-.65,1.03,2.72],rubber);
+  p.rbox([-1.61,1.03,2.27],[-1.33,1.28,2.50],U,yellow,true);
+  p.block([-1.58,1.15,2.24],[-1.36,1.25,2.28],'glass');
+  p.bar([-1.47,1.16,2.23],[-1.52,1.22,2.23],.02,'paint-white',true);
+  p.drum(2,[-1.47,1.09,2.25],.04,.04,rubber,true);
+  p.cbox([-1.24,1.03,2.47],[-1.00,1.10,2.69],U,zinc,true);
+  for(let n=0;n<3;n++)p.ring(0,[-1.21+n*.065,1.19,2.56],.068,.024,rim,true);
+  for(const sign of [-1,1]){
+    p.bar([-.98,1.06,2.30+sign*.06],[-.84,1.06,2.30],.025,red,true);
+    p.spike([-.84,1.07,2.30],[-.74,1.07,2.30+sign*.042],.032,.018,zinc,true);
+  }
+  // Wooden reel flanges retain a separate copper winding and a visible axial bore.
+  const reel:V3=[-1.37,.55,1.73];
+  for(const x of [-1.62,-1.12]){
+    p.drum(0,[x,reel[1],reel[2]],.36,.045,'table-oak',true);
+    p.ring(0,[x-.025,reel[1],reel[2]],.25,.022,'wood-walnut');
+    p.drum(0,[x,reel[1],reel[2]],.095,.055,zinc);
+    p.drum(0,[x,reel[1],reel[2]],.044,.065,rubber);
+  }
+  p.drum(0,reel,.235,.23,copper,true);
+  for(let i=0;i<7;i++)p.ring(0,[-1.55+i*.064,.55,1.73],.238,.027,copper);
+  p.bar([-1.51,.28,1.59],[-1.71,.19,1.55],.036,copper,true);
+  // Disconnected battery canted on its skid. Three horizontal slices follow the lean.
+  for(let i=0;i<3;i++){
+    const x=-.64+i*U;
+    p.cbox([x,.15+i*.10,1.71],[x+.37,.25+i*.10,2.00],U,blue,true);
+  }
+  p.cbox([-.58,.45,1.71],[-.19,.52,2.00],U,rubber,true);
+  for(const x of [-.50,-.29])p.drum(1,[x,.55,1.83],.048,.04,brass,true);
+  // CO₂ bottle bracket, taper, trigger and separate discharge horn.
+  p.cbox([-1.76,1.04,2.71],[-1.45,1.59,2.84],U,zinc,true);
+  p.lathe([-1.62,1.04,2.63],.64,.13,h=>h<.07?.10:h<.49?.13:Math.max(.045,.13-(h-.49)*.62),red,true);
+  p.ring(1,[-1.62,1.29,2.63],.13,.020,zinc,true);
+  p.bar([-1.62,1.71,2.63],[-1.48,1.73,2.60],.030,brass,true);
+  p.bar([-1.61,1.66,2.61],[-1.43,1.53,2.56],.027,rubber,true);
+  p.spike([-1.43,1.53,2.56],[-1.38,1.32,2.52],.032,.076,rubber,true);
+}
+
+function stashWineRack(p: RoomParts) {
+  const wood='stash-teak', front=-1.27, back=-1.79;
+  p.cbox([-1.68,0,back], [.02,.16,front],U,'wood-dark',true);
+  p.block([-1.67,.14,back],[-1.59,1.89,front],wood);
+  p.block([-.78,.14,back],[-.70,1.89,front],wood);
+  // The starboard half has racked sideways. Both posts and the broken shelf follow that lean.
+  for (let band=0; band<5; band++) {
+    const shift=band*U;
+    p.block([-.06+shift,.14+band*.34,back],[.02+shift,.48+band*.34,front],wood);
+  }
+  p.block([-1.64,.16,back],[.03,1.84,back+2*U],'wood-dark');
+  for (const y of [.23,.62,1.01,1.40,1.81]) {
+    p.cbox([-1.65,y,back],[y===1.01?-.42:.02+(y-.2)*.07,y+.07,front],U,wood,true);
+    if(y===1.01) p.bar([-.39,y+.02,front-.05],[.08,y-.09,front-.05],U,wood,true);
+  }
+  for (const x of [-1.36,-1.09,-.44,-.18]) {
+    for(let tier=0;tier<4;tier++){
+      const y=.3+.39*tier;
+      if(x<-.6 || tier<2)p.block([x,y,back+U],[x+U,y+.31,front-U],wood);
+      if(x>-.6 && tier===2)continue;
+      const cx=x+.12, glass=(tier+Math.round(-x*8))%3?'stash-bottle-green':'stash-bottle-claret';
+      p.drum(2,[cx,y+.095,-1.58],.079,.14,glass,true);
+      p.spike([cx,y+.095,-1.46],[cx,y+.105,-1.38],.078,.037,glass,true);
+      p.drum(2,[cx,y+.105,-1.35],.037,.055,glass,true);
+      p.drum(2,[cx,y+.105,-1.30],.039,U/2,'stash-pine',true);
+      p.drum(2,[cx,y+.095,-1.49],.081,U,'enamel-cream');
+    }
+  }
+  p.block([-.67,.12,front-U],[.04,.24,front+U],'stash-teak');
+  for (const [cx,y] of [[-.50,.23],[-.26,.24],[-.35,.33]]) {
+    p.drum(0,[cx,y,-1.38],.055,.12,'stash-bottle-green',true);
+    p.drum(0,[cx+.14,y,-1.38],U,.05,'stash-bottle-green',true);
+  }
+  p.barnacles(-1.54,.02,-1.32);
+  p.solids.push({min:[-1.64,0,-1.43],max:[-1.41,.16,-1.20]});
+}
+
+function stashNiche(p: RoomParts) {
+  const front=1.34, back=1.84, z0=-1.75, z1=-.27, sill=1.04, top=2.35;
+  // The deep cupboard starts above a recessed steel plinth so the floor chest can sit below the sill.
+  p.block([1.71,0,z0],[back,sill,z1],'stash-teak');
+  p.cbox([front,sill,z0],[back,top,z1],U,'stash-teak');
+  p.carve([front-U,sill+.11,z0+.14],[back-.04,top-.15,z1-.14]);
+  p.block([back-.07,sill+.11,z0+.14],[back-.03,top-.15,z1-.14],'wall-mid');
+  p.block([front,sill,z0],[back,sill+.11,z1],'stash-teak');
+  p.block([front,top-.15,z0],[back,top,z1],'stash-teak');
+  for(const z of [z0,z1-.14])p.block([front,sill+.11,z],[back,top-.15,z+.14],'stash-teak');
+  p.block([front+U,1.62,z0+.14],[back-.05,1.69,z1-.14],'wood-walnut');
+  // A loose louvered shutter hangs from its upper north hinge, slumped toward the center.
+  for (let i=0;i<7;i++) {
+    const y=1.24+i*.13, x=1.23+i*.018, z=-1.65+i*.013;
+    p.cbox([x,y,z],[x+.075,y+.08,z+.43],U,'stash-teak',true);
+    for(const dz of [0,.37])p.block([x,y,z+dz],[x+.08,y+.14,z+dz+.06],'wood-walnut');
+  }
+  p.block([1.26,2.14,-1.68],[1.42,2.22,-1.43],'marine-brass');
+  // The sextant arc joins its index arm and sighting tube; separate telescoping brass tubes sit beside it.
+  const pivot:V3=[1.46,1.99,-.86];
+  for(const dir of [-1,1])p.bar(pivot,[1.46,1.76,-.86+dir*.17],U,'marine-brass',true);
+  p.bar([1.46,1.76,-1.03],[1.46,1.72,-.86],U,'marine-brass',true);
+  p.bar([1.46,1.72,-.86],[1.46,1.76,-.69],U,'marine-brass',true);
+  p.bar(pivot,[1.46,1.72,-.89],U,'marine-brass',true);
+  p.drum(2,[1.45,1.90,-.78],.04,.10,'marine-brass',true);
+  for(const [z,r,length] of [[-.66,.075,.11],[-.54,.055,.06],[-.46,.035,.04]])
+    p.drum(2,[1.61,1.77,z],r,length,'marine-brass',true);
+  p.cbox([1.40,1.15,-1.17],[1.74,1.22,-.49],U,'table-oak',true);
+  for (const [x,y,z] of [[1.43,1.22,-1.11],[1.43,1.22,-.86],[1.49,1.32,-1.00]])
+    p.cbox([x,y,z],[x+.21,y+.095,z+.23],U,'gold-deep',true);
+}
+
+function stashCrate(p:RoomParts,x:number,y:number,z:number,w:number,h:number,d:number,opened:boolean) {
+  p.cbox([x,y,z],[x+w,y+h,z+d],U,'wood-walnut',!opened);
+  if(opened){
+    p.carve([x+.08,y+.09,z+.08],[x+w-.08,y+h+U,z+d-.08]);
+    p.block([x,y,z],[x+w,y+.09,z+d],'wood-walnut');
+    for(const px of [x,x+w-.08])p.block([px,y,z],[px+.08,y+h,z+d],'stash-pine');
+    for(const pz of [z,z+d-.08])p.block([x,y,pz],[x+w,y+h,pz+.08],'stash-pine');
+    p.rbox([x+.08,y+.09,z+.08],[x+w-.08,y+.18,z+d-.08],U,'velvet',true);
+    for(const px of [x+.08,x+w-.13]) p.block([px,y+.13,z+.09],[px+.05,y+h-U,z+d-.09],'velvet');
+    for(const pz of [z+.08,z+d-.13]) p.block([x+.09,y+.13,pz],[x+w-.09,y+h-U,pz+.05],'velvet');
+    p.lathe([x+.24,y+.18,z+.25],.31,.13,t=>t<.07?.085:t<.14?.055:.06+(t-.14)*.38,'marine-brass',true);
+    p.ring(0,[x+w-.20,y+.26,z+.31],.16,U,'silver',true);
+    for(let i=0;i<5;i++) {
+      const dz=.08*i, dy=.07*i;
+      p.block([x+.04,y+h+dy,z+d-.42+dz],[x+w-.04,y+h+.07+dy,z+d-.33+dz],'stash-pine');
+    }
+    for(const px of [x+.15,x+w-.18])p.bar([px,y+h+.06,z+d-.41],[px,y+h+.34,z+d-.03],U,'wall-skirt',true);
+  } else {
+    for(let i=0;i<5;i++)p.block([x+i*w/5+U/2,y+h-U,z+U],[x+(i+1)*w/5-U/2,y+h+U,z+d-U],'stash-pine');
+  }
+  for(let row=0;row<3;row++) {
+    const py=y+row*h/3+U;
+    p.block([x+U,py,z-U],[x+w-U,py+h/3-U,z+U],row===1?'table-oak':'stash-pine');
+    p.block([x-U,py,z+U],[x+U,py+h/3-U,z+d-U],'stash-pine');
+  }
+  for(const px of [x+U,x+w-3*U]){
+    p.block([px,y+U,z-U],[px+2*U,y+h,z+U],'wall-skirt');
+    for(const py of [y+.09,y+h-.08])p.drum(2,[px+U,py,z-U],U,.018,'marine-steel',true);
+  }
+  // White "this side up" shipping stencil painted into the facing slats.
+  p.relief([x+w*.35,y+h*.30,z-U],[x+w*.35+.26,y+h*.30+.19,z],[0,1],
+    (u,v)=>v===0 || ((u===2||u===6)&&v<5) || (v===4&&(u===1||u===3||u===5||u===7)),'paint-white');
+}
+
+function stashSafe(p:RoomParts) {
+  const z=-.25;
+  p.cbox([1.17,0,z],[1.83,.14,z+.72],U,'wall-skirt',true);
+  p.rbox([1.20,.14,z],[1.81,.97,z+.72],.065,'stash-emerald');
+  p.carve([1.17,.25,z+.09],[1.57,.85,z+.63]);
+  p.block([1.56,.24,z+.09],[1.62,.86,z+.63],'wall-skirt');
+  for(const dz of [0,.63])p.block([1.20,.17,z+dz],[1.80,.94,z+dz+.09],'stash-emerald');
+  for(const y of [.14,.85])p.cbox([1.20,y,z],[1.81,y+.12,z+.72],U,'stash-emerald',true);
+  p.block([1.60,.23,z],[1.80,.85,z+.72],'stash-emerald');
+  // Discrete slices fit the fifteen-degree door and preserve the dark gap at its free edge.
+  for(let i=0;i<6;i++){
+    const x=1.15-i*U, pz=z+.06+i*.10;
+    p.block([x,.23,pz],[x+.10,.87,pz+.11],'stash-emerald');
+    p.block([x-U,.29,pz],[x,.32,pz+.10],'wall-skirt');
+  }
+  for(const y of [.31,.72])p.drum(1,[1.16,y,z+.05],.057,.092,'marine-steel',true);
+  p.drum(0,[1.05,.69,z+.32],.12,.07,'marine-brass',true);
+  p.drum(0,[.98,.69,z+.32],.085,U,'wall-skirt',true);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    p.block([.94,.68+Math.sin(a)*.083,z+.31+Math.cos(a)*.083],[.98,.71+Math.sin(a)*.083,z+.34+Math.cos(a)*.083],'marine-brass');
+  }
+  const hub:V3=[.97,.48,z+.48];
+  p.drum(0,hub,.06,.06,'marine-brass',true);
+  for(let i=0;i<3;i++){
+    const a=i*2*Math.PI/3;
+    p.bar(hub,[.94,hub[1]+Math.cos(a)*.12,hub[2]+Math.sin(a)*.12],.033,'marine-brass',true);
+  }
+  p.drum(2,[1.46,1.06,z+.48],.09,.17,'wood-walnut',true);
+  for(const dz of [.33,.62])p.drum(2,[1.46,1.06,z+dz],.094,U,'marine-brass',true);
+  p.drum(1,[1.46,1.16,z+.49],.052,U,'paint-red',true);
+  p.lathe([1.53,.97,z+.17],.32,.12,t=>t<.06?.12:t<.23?.04:.057,'marine-brass',true);
+  p.lathe([1.53,1.29,z+.17],.15,.15,t=>.15-t*.64,'copper-pipe',true);
 }
 
 function stash(p: RoomParts) {
-  for(let i=0;i<9;i++) {
-    const x=-1.7+i*.38;
-    p.block([x,.2,1.77],[x+.32,1.25+(i%3)*.17,1.875],'wood-dark');
+  // Salvaged board lengths terminate independently, exposing the cold shell between torn panels.
+  for(const side of [-1,1]){
+    for(let i=0;i<15;i++){
+      if((i+side)%7===3)continue;
+      const x=-1.84+i*.245, z=side<0?-1.86:1.81;
+      p.block([x,.23,z],[x+.225,1.63+((i*3+side+5)%5)*.13,z+.055],'stash-teak');
+    }
   }
-  for(const [x,y,z] of [[.56,0,-1.66],[-.43,0,-1.55],[.47,.67,-1.61],[.87,0,.78]]) {
-    p.block([x,y,z],[x+.9,y+.65,z+.74],'wood-mid');
-    for(const dx of [.09,.72]) p.block([x+dx,y,z-.03],[x+dx+.1,y+.67,z+.76],'table-oak');
+  for(const side of [-1,1])for(let i=0;i<14;i++){
+    const z=-1.81+i*.26;
+    if((side<0 && z<1.0 && z+.24>-.99) || (side>0 && z<-.27))continue;
+    const x=side<0?-1.86:1.81;
+    p.block([x,.25,z],[x+.055,1.87+(i%3)*.12,z+.24],'stash-teak');
   }
-  rack(p,-.57,1.25,1.8,.64,.69);
-  for(const x of [-1.19,-.84,-.5,-.15]) p.drum(2,[x,.32,1.24],.11,.24,'vending-cyan');
-  for(let i=0;i<6;i++)
-    p.model.shapes.push(torus(i%2?0:2,[-1.79,1.39-i*.095,-.94],.072,.025,'oxidized-steel'));
+  for(const side of [-1,1]){
+    const z=side*1.04;
+    p.cbox([-1.84,1.59,z-.08],[-1.71,1.76,z+.08],U,'wall-skirt',true);
+    p.bar([-1.75,1.67,z],[-1.63,1.64,z+side*.08],.042,'marine-steel',true);
+    p.bar([-1.63,1.64,z+side*.08],[-1.60,1.56,z+side*.10],.038,'galvanized-pipe',true);
+    for(let i=0;i<(side<0?5:3);i++)
+      p.ring(i%2?2:0,[-1.68,1.53-i*.12,z+side*.08],.075,.027,'galvanized-pipe',true);
+  }
+  p.ring(0,[-1.77,.18,1.16],.084,U,'marine-steel',true);
+  p.cbox([-1.82,.04,1.07],[-1.69,.17,1.26],U,'marine-brass',true);
+  stashWineRack(p);
+  stashNiche(p);
+  stashCrate(p,-1.67,0,1.11,1.12,.51,.70,false);
+  stashCrate(p,-.53,0,.99,.84,.62,.82,false);
+  stashCrate(p,-.50,.65,1.02,.75,.43,.71,true);
+  stashSafe(p);
 }
 
 function wainscot(p: RoomParts, side: Side, face: number, a0: number, a1: number, y0: number, y1: number,
@@ -2443,7 +2965,8 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   doorStyles?:readonly [number,number]) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,nominalHeight,width]=shellSize??def.size, hx=length/2, hz=id==='CON-01'&&!shellSize?1.21875:width/2;
-  const height=part!=='full'&&(id==='CON-03'||id==='CON-04')?nominalHeight-.25:nominalHeight;
+  const smallDetail=id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
+  const height=smallDetail?90*U:part!=='full'&&(id==='CON-03'||id==='CON-04')?nominalHeight-.25:nominalHeight;
   const precision=id==='CON-01'||id==='RM-M01';
   const medDetail=id==='RM-M02'||id==='RM-M03'||id==='RM-M04';
   const large=id==='RM-L01'||id==='RM-L03';
@@ -2452,6 +2975,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   if(large)heavyDeck(p,hx,hz);
   else if(breachHold)heavyDeck(p,hx,hz,CARGO_DECK_BREAKS);
   else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'?[-2.16,2.24,-.88,.88]:undefined);
+  else if(smallDetail)precisionDeck(p,hx,hz,false,[[-.65,.20,.56,.37],[.58,-.36,.49,.32]]);
   else if(precision||medDetail) precisionDeck(p,hx,hz,id==='CON-01');
   else deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
@@ -2468,7 +2992,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       p.block([x,height,-hz],[side<0?-gap:hx,height+.125,hz],'wall-rib');
       p.block([-gap,height,z],[gap,height+.125,side<0?-gap:hz],'wall-rib');
     }
-  } else if(medDetail) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{topY:4,noLamp:true,inset:4*U});
+  } else if(medDetail||smallDetail) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{topY:4,noLamp:true,inset:4*U});
   else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube,wear);
   else p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
   }
@@ -2481,7 +3005,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       const fallbackStyle=[2,0,3,1][(wear+sideIndex+Math.abs(Math.round(mid/U)))%4];
       const frameStyle=large&&s.type==='B'?doorStyles?.[mid<0?0:1]
         :breachHold&&s.type==='B'?(doorStyles?.[mid<0?0:1]??fallbackStyle)
-        :stairsHall||medDetail?(doorStyles?.[0]??fallbackStyle)
+        :stairsHall||medDetail||smallDetail?(doorStyles?.[0]??fallbackStyle)
         :undefined;
       return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open',frameStyle};
     }).filter(d=>part==='full'||d.open);
@@ -2512,13 +3036,19 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         kelp(p,x+.24,z,.37);
         p.barnacles(x,.03,z);
       }
-    }else if(medDetail){
-      const impacts=MEDIUM_IMPACTS[id].filter(([wallSide])=>wallSide===side);
+    }else if(medDetail||smallDetail){
+      const hits=smallDetail?SMALL_IMPACTS[id]:MEDIUM_IMPACTS[id];
+      const stains=smallDetail?SMALL_STAINS[id]:MEDIUM_STAINS[id];
+      const impacts=hits.filter(([wallSide])=>wallSide===side);
       const damage=impacts.length?(along:number,y:number)=>!nearOpenDoor(doors,along,y)&&impacts.some(([,a,b,w,h,shape])=>
         Math.abs(along-a)<=w&&Math.abs(y-b)<=h&&impactDepth(shape,(along-a)/w,(y-b)/h)>=PRECISION_IMPACT_EDGE):undefined;
       precisionWall(p,side,face,end?hz:hx,4,doors,false,wear,damage,
-        r=>!end&&Math.abs(Math.abs(r)-2)<5*U?height-14*U:height);
-      precisionPatina(p,id,side,face,end?hz:hx,doors,MEDIUM_IMPACTS[id],MEDIUM_STAINS[id]);
+        r=>!end&&Math.abs(smallDetail?r:Math.abs(r)-2)<5*U?height-14*U:height);
+      precisionPatina(p,id,side,face,end?hz:hx,doors,hits,stains);
+      if(smallDetail && side==='bow'){
+        const z=hz-.46,x=-hx+.25;
+        silt(p,x,z,.23,.14); kelp(p,x+.05,z-.20,.31,0,true); p.barnacles(x,0,z);
+      }
       if(!end){
         const z=face+(positive?-1:1)*.24;
         if(id==='RM-M02'&&!positive){

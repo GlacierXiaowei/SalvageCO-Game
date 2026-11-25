@@ -81,6 +81,13 @@ export function inspectionDoor(variant: 0 | 1 | 2 = 0) {
 
 import { buildCeilingLamp, buildFreightContainer, holdColors } from '../src/data/room-models.ts';
 
+export const smallLabIds=['RM-S03','RM-S04','RM-S05'] as const;
+type SmallRoom=typeof smallLabIds[number];
+export function smallFrame(id:SmallRoom,side:Side,style:number){
+  const key=`${id.toLowerCase()}/${side}-frames-${style}`;
+  return {key,parts:()=>buildRoom(id,{[`${side}:0`]:'open'},ROOM_MODULES[id].sockets,side,undefined,undefined,0,[style,style])};
+}
+
 export function* freightProps(){
   for(const color of holdColors)for(const open of [false,true]){
     const prop=buildFreightContainer(color,open);
@@ -91,6 +98,11 @@ export function* freightProps(){
 
 export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Generator<[string,VoxelModel]> {
   if(group==='freight')for(const model of freightProps())yield [model.id,model];
+  if(group==='small')for(const id of smallLabIds)for(const {side} of ROOM_MODULES[id].sockets)
+    for(let style=0;style<4;style++){
+      const frame=smallFrame(id,side,style);
+      yield [frame.key,frame.parts().model];
+    }
   if(Object.hasOwn(ROOM_GROUPS,group)){
     for(const id of ROOM_GROUPS[group as keyof typeof ROOM_GROUPS]) for(const spec of roomSpecs(id))
       yield [partKey(spec),makePart(spec).model];

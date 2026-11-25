@@ -107,9 +107,12 @@ const heavyBeams=[-6,-2.25,2.25,6];
 type Bounds={min:V3;max:V3};
 const overlaps=(a:Bounds,b:Bounds)=>a.min.every((n,i)=>n<b.max[i]&&a.max[i]>b.min[i]);
 
+const detailSmall=(id:string)=>id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
+
 function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]){
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
-  const mess=p.model.id==='RM-M01', solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail;
+  const small=detailSmall(p.model.id);
+  const mess=p.model.id==='RM-M01', solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail||small;
   // The single datum clears the beam flange and the tapered end of its knee.
   const y=h-8*U,z=-hz+15*U;
   const end=hx-(mess?.75:6*U);
@@ -124,8 +127,8 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:number[]
         [Math.max(x,x-sign*2*U),y+3*U,z+3*U],'worn-steel',solidPipe);
     }
   }
-  if(p.model.id==='CON-03'||medDetail){
-    for(const x of [-2.7,0,2.7]){
+  if(p.model.id==='CON-03'||medDetail||small){
+    for(const x of small?[-1.35,1.35]:[-2.7,0,2.7]){
       for(const side of [-1,1]){
         const leg=z+side*2*U;
         p.block([x-U,y-2*U,leg-U/2],[x+U,h,leg+U/2],'worn-steel',false);
@@ -189,7 +192,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     p.solids.push(bounds);
   };
   const count=Math.max(1,Math.round(2*hx/4)),beams:number[]=[];
-  const wallDepth=p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'?4*U:U;
+  const wallDepth=p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'||detailSmall(p.model.id)?4*U:U;
   for(let i=0;i<count;i++){
     const x=snap(-hx+(i+.5)*2*hx/count);
     beams.push(x);
@@ -472,13 +475,14 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
   const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):[V3,V3]=>[
     at(a,y,sign>0?back:front),at(b,top,sign>0?front:back)];
   const holes=doors.filter(d=>d.open);
-  const endTrim=!end&&(p.model.id==='RM-L02'||p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04')?4*U:0;
+  const endTrim=!end&&(p.model.id==='RM-L02'||p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'||detailSmall(p.model.id))?4*U:0;
   const stops=[...new Set([-half+endTrim,...holes.flatMap(d=>[snap(d.mid-d.width/2),snap(d.mid+d.width/2)]),half-endTrim])].sort((a,b)=>a-b);
   const skin=(a:number,b:number,y:number,top:number)=>{
     if(top<=y)return;
     // The mess side skins sit behind their stiffeners so both central aisles retain 2 m.
     const plate=mess&&!end&&Math.abs(face)<=3?U:4*U, rib=plate+3*U;
-    p.block(...bounds(a,b,y,top,0,plate),'wall-top',false);
+    const medical=p.model.id==='RM-S03';
+    p.block(...bounds(a,b,y,top,0,plate),medical?'med-white':'wall-top',false);
     p.solids.push({min:bounds(a,b,y,top,0,rib)[0],max:bounds(a,b,y,top,0,rib)[1]});
     const strip=(bottom:number,upper:number,back:number,front:number,paint:string)=>{
       const low=Math.max(bottom,y), high=Math.min(upper,top);
@@ -487,11 +491,17 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
       if(damagedAt && front>plate)
         p.carve(...bounds(a,b,low,high,plate,front),q=>damagedAt(q[along]-U/2,q[1]-U/2));
     };
-    strip(0,1.25,0,plate,'wall-mid');
+    strip(0,1.25,0,plate,medical?'med-mint':'wall-mid');
     strip(0,.42,0,plate,'wall-mid-gray-2');
     strip(0,.29,0,plate,'wall-mid-gray-4');
     strip(0,7*U,0,plate+2*U,'wall-skirt');
-    strip(1.22,1.31,plate,plate+2*U,'door-frame');
+    strip(1.22,1.31,plate,plate+2*U,medical?'marine-steel':'door-frame');
+    if(medical && y<1.22){
+      const [lo,hi]=bounds(a,b,Math.max(y,.30),Math.min(top,1.22),plate-U,plate);
+      if(hi[1]>lo[1])p.model.shapes.push({kind:'pattern',min:lower(lo),max:upper(hi),materialAt(q){
+        if(Math.round(q[1]/U)%10===0||Math.round(q[along]/U)%16===0)return 'med-white';
+      }});
+    }
     const ribCount=Math.max(1,Math.round(2*half/4)),step=2*half/ribCount;
     for(let r=-half+step*.5;r<b;r+=step){
       if(r-.0625<a || r+.0625>b)continue;

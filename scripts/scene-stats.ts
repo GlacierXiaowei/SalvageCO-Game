@@ -72,17 +72,23 @@ if(process.argv.includes('--room-lab=2.5b')){
   process.exit(0);
 }
 
-if(process.argv.includes('--room-lab=2.5d')){
-  const {default:preview,mediumInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
+const smallLab=process.argv.includes('--room-lab=2.5e');
+if(smallLab||process.argv.includes('--room-lab=2.5d')){
+  const {default:preview,mediumInspectionLayout,smallInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
   const {freighterPack}=await import('../assets/room-lab.pack.ts');
-  const seed=4, {pieces}=mediumInspectionLayout(seed);
+  const {ROOM_MODULES}=await import('../src/data/room-modules.ts');
+  const seed=4, {pieces,views}=smallLab?smallInspectionLayout(seed):mediumInspectionLayout(seed);
   console.log('seed',seed,pieces.filter(p=>p.key.startsWith('ceiling-lamp')||p.key.includes('-frames-')||p.key.startsWith('inspection-door')).map(p=>p.key).join(' '));
   const rot=(v:readonly [number,number,number],t:number):[number,number,number]=>{
     let [x,y,z]=v;
     for(let i=0;i<t;i++) [x,z]=[-z,x];
     return [x,y,z];
   };
-  const rooms=[
+  const rooms=smallLab?(['rm-s03','rm-s04','rm-s05'] as const).map((id,i)=>({
+    id,origin:[4*i-4,-25,0] as const,turns:0,halfX:2,halfZ:i===2?2:3,
+    lampMatch:(p:{pos:readonly [number,number,number]})=>Math.abs(p.pos[0]-(4*i-4))<2,
+    checks:[[0,-1.68,i===2?.30:1.68,0]] as const,
+  })):[
     {id:'rm-m02',origin:[-8,-25,0] as const,turns:2,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]<-4,
       checks:[[0,-3.2,3.2,.45],[2,-2.2,2.2,2.75],[2,-1.8,1.5,-2.95]] as const},
     {id:'rm-m03',origin:[0,-25,0] as const,turns:0,halfX:4,halfZ:3,lampMatch:(p:{pos:readonly [number,number,number]})=>p.pos[0]>-4&&p.pos[2]>-3,
@@ -107,7 +113,7 @@ if(process.argv.includes('--room-lab=2.5d')){
         min:[pos[0]+Math.min(a[0],b[0]),pos[1]+min[1],pos[2]+Math.min(a[2],b[2])],
         max:[pos[0]+Math.max(a[0],b[0]),pos[1]+max[1],pos[2]+Math.max(a[2],b[2])],
       };
-    })).filter(b=>b.max[1]-room.origin[1]>.125&&b.min[1]-room.origin[1]<2);
+    }));
     // Transform world-rotated solids back into room-local space using inverse turns (-turns mod 4) to verify turns rotation.
     const inv=(4-room.turns)%4;
     const boxes=worldBoxes.map(b=>{
@@ -121,7 +127,7 @@ if(process.argv.includes('--room-lab=2.5d')){
       for(let s=from+1/64;s<to;s+=1/32){
         let left=across===0?-room.halfX:-room.halfZ,right=-left;
         for(const b of boxes){
-          if(b.min[1]>=yMax||b.min[axis]>=s||b.max[axis]<=s)continue;
+          if(b.max[1]<=.125||b.min[1]>=yMax||b.min[axis]>=s||b.max[axis]<=s)continue;
           if(b.max[across]<=center)left=Math.max(left,b.max[across]);
           else if(b.min[across]>=center)right=Math.min(right,b.min[across]);
           else return 0;
@@ -131,13 +137,36 @@ if(process.argv.includes('--room-lab=2.5d')){
       return least;
     }
     const widths=room.checks.map(([axis,from,to,center])=>clearance(axis,from,to,center));
+    if(smallLab){
+      const error=(why:string)=>{throw new Error(room.id+' '+why);};
+      if(glow||lights)error('static glow/light');
+      const def=ROOM_MODULES[room.id.toUpperCase() as 'RM-S03'|'RM-S04'|'RM-S05'];
+      const intersects=(lo:number[],hi:number[])=>boxes.some(b=>lo.every((v,i)=>v<b.max[i]&&hi[i]>b.min[i]));
+      for(const {pos:[x,,z]} of def.chests)
+        if(intersects([x-.54,0,z-.321],[x+.54,.752,z+.306]))error('chest slot obstructed');
+      for(const {normal:[sign]} of def.sockets){
+        const depth=room.id==='rm-s05'?1.6:room.id==='rm-s03'?1.30:1.25, half=room.id==='rm-s05'?.9:.875;
+        const a=sign*1.75,b=sign*(1.75-depth);
+        if(intersects([Math.min(a,b),.125,-half],[Math.max(a,b),2.20,half]))error('door vestibule obstructed');
+      }
+      if(room.id==='rm-s03'){
+        const mouth=clearance(2,-1.15625,-.96875,.78);
+        console.log('Surgery bay opening:',mouth.toFixed(3),'m');
+        if(mouth<1.80)error('surgery bay opening too narrow');
+      }
+      if(Math.min(...widths)<(room.id==='rm-s05'?1.75:1.719))error('aisle below specification: '+widths);
+      for(const {eye} of views.filter(v=>Math.abs(v.eye[0]-room.origin[0])<2)){
+        if(worldBoxes.some(b=>eye.every((n,i)=>n>b.min[i]&&n<b.max[i])))error('camera intersects solid');
+      }
+    }
     if(room.id==='rm-m03'){
       const bays=[-1.20,.55].map(x=>clearance(2,.45,2.70,x));
       console.log('Workshop operator gaps (grinder/vise, vise/lathe):',bays.map(w=>w.toFixed(3)+' m').join(', '));
     }
     console.log(`${room.id.toUpperCase()}\t${triangles} tris\t${glow} glow tris\t${lights} lights\t${Math.min(...widths).toFixed(3)} m min (${widths.map(w=>w.toFixed(3)).join(', ')})`);
   }
-  for(const [name,pack] of [['rooms-medium',freighterPack('medium')],['freighter-preview',preview]] as const){
+  const group=smallLab?'small':'medium';
+  for(const [name,pack] of [[`rooms-${group}`,freighterPack(group)],['freighter-preview',preview]] as const){
     const start=performance.now(),result=await pack.build!({} as never);
     if(!result.ok)throw result.error;
     console.log(`${name}\t${Math.round(performance.now()-start)} ms`);
