@@ -1682,7 +1682,7 @@ function freezer(p: RoomParts) {
 
 function workshop(p: RoomParts) {
   // Long-bed lathe with the tailstock and front pedestal carried forward.
-  p.translated([.8125,0,0], p => {
+  p.translated([2.0625,0,0], p => {
     for (const [front,back] of [[.51,.89],[2.20,2.64]]) {
       p.cbox([-3.45,0,front],[-2.68,.09,back],U,'worn-steel',true);
       p.rbox([-3.40,.09,front],[-2.73,.77,back],2*U,'machine-graphite',true);
@@ -1725,7 +1725,7 @@ function workshop(p: RoomParts) {
   });
 
   // Fitting bench with a clear landing area for long parts.
-  p.translated([1.00,0,0], p => {
+  p.translated([1.75,0,0], p => {
     for (const x of [-1.92,-1.19]) for (const z of [.55,2.58])
       p.block([x,0,z],[x+.09,.85,z+.09],steel,true);
     p.cbox([-1.94,.85,.50],[-1.08,.96,2.72],U,'bench-ash',true);
@@ -1748,7 +1748,7 @@ function workshop(p: RoomParts) {
   });
 
   // Grinding bench with a clear inspection surface in front.
-  p.translated([1.1875,0,0], p => {
+  p.translated([1.50,0,0], p => {
     for (const x of [-.42,.24]) for (const z of [.61,2.59])
       p.block([x,0,z],[x+.08,.78,z+.08],steel,true);
     p.cbox([-.44,.21,.62],[.34,.28,2.65],U,'worn-steel',true);
