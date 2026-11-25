@@ -88,6 +88,11 @@ if(process.argv.includes('--room-lab=2.5f')){
       isShaft?Math.min(width(boxes,0,-.42,.42,0,2,-1/32,0),width(boxes,2,-.42,.42,0,2,-1/32,0)):
       width(boxes,0,-1.68,1.05,0,3,.125,2.15);
     if(span<(hub?2.55:isShaft?.95:id==='RM-S01'?1.85:1.8))errors.push(id+' insufficient width '+span);
+    if(isShaft){
+      const throat=width(boxes,2,-1.23,-1.095,0,2,-.125,1);
+      if(throat<1)errors.push(id+' obstructed ladder opening '+throat);
+      console.log(id,'ladder opening',throat.toFixed(3)+' m');
+    }
     if(!hub&&!isShaft&&boxes.some(b=>hits(b,[-1.75,.125,-.80],[-.35,2.20,.80])))errors.push(id+' obstructed vestibule');
     if(glow||lights)errors.push(id+' static light');
     console.log(id,room.pos,tris+' tris',glow+' glow tris',lights+' lights',boxes.length+' colliders',isShaft?'bore':'aisle',span.toFixed(3)+' m');

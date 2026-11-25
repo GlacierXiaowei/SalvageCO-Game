@@ -17,10 +17,10 @@ export function partKey({id,side,sockets,mask,shaftX,doorStyles}:Spec) {
   const frames=doorStyles?`-frames-${doorStyles.join('')}`:'';
   return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}${frames}`;
 }
-export function makePart(spec:Spec) {
+export function makePart(spec:Spec,shaftRise?:number) {
   const {id,side,sockets,mask}=spec;
   const states=Object.fromEntries(sockets.map((s,i)=>[`${s.side}:${offset(s)}`,mask&(1<<i)?'open' as const:'sealed' as const]));
-  return buildRoom(id,states,sockets,side,spec.shaftX,undefined,undefined,spec.doorStyles);
+  return buildRoom(id,states,sockets,side,spec.shaftX,undefined,undefined,spec.doorStyles,shaftRise);
 }
 export function* roomSpecs(id:RoomModuleId):Generator<Spec> {
   const all=ROOM_MODULES[id].sockets;

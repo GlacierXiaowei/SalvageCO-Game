@@ -97,15 +97,15 @@ export const frameKey=(style:number)=>`watertight-frame-${style}`;
 type RoomSpec=ReturnType<typeof placedSpecs>[number];
 
 export function rawDoorWall(spec:RoomSpec){
-  return {key:`${partKey(spec)}-bare`,parts:()=>makePart({...spec,doorStyles:[-1,-1]})};
+  return {key:`${partKey(spec)}-bare`,parts:(shaftRise?:number)=>makePart({...spec,doorStyles:[-1,-1]},shaftRise)};
 }
 export function supportsSharedFrame(spec:RoomSpec){
   return isFinaleRoom(spec.id)&&spec.side!=='interior'&&spec.mask===1&&spec.sockets[0].type==='A';
 }
-type RoomMesh={key:string;parts:()=>RoomParts};
+type RoomMesh={key:string;parts:(shaftRise?:number)=>RoomParts};
 export function shortShaft(piece:RoomMesh):RoomMesh{
   return {key:piece.key+'-rise35',parts:()=>{
-    const p=piece.parts(),cut=3.5;
+    const cut=3.5, p=piece.parts(cut);
     p.carve([-2,cut,-2],[2,4.125,2]);
     p.solids=p.solids.filter(s=>s.min[1]<cut).map(({min,max})=>({min,max:[max[0],Math.min(max[1],cut),max[2]]}));
     p.decals=p.decals.filter(d=>d.pos[1]<cut);
@@ -124,7 +124,7 @@ export function* sharedDoorMeshes(group:keyof typeof ROOM_GROUPS|HullGroup){
         yield bare;
         if(id==='CON-04')yield shortShaft(bare);
       }
-      if(id==='CON-04')yield shortShaft({key:partKey(spec),parts:()=>makePart(spec)});
+      if(id==='CON-04')yield shortShaft({key:partKey(spec),parts:rise=>makePart(spec,rise)});
     }
   }
 }

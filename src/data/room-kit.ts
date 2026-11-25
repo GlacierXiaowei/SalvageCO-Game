@@ -508,15 +508,16 @@ export function fittedFrame(p:RoomParts,style:number,width:number,sill:number,he
       const broken=style===2&&sign>0&&y===10;
       for(const normal of [-1,1]){
         const face=normal<0?0:DOG_MOUNT.frameDepth;
-        const mount=(i:number,j:number,lo:number,hi:number,depth:number,paint:string)=>{
-          const back=face+normal*depth;
-          boxAt(Math.min(sign*i,sign*j),Math.max(sign*i,sign*j),lo,hi,Math.min(face,back),Math.max(face,back),paint,true);
+        const mount=(i:number,j:number,lo:number,hi:number,depth:number,paint:string,offset=0)=>{
+          const seat=face+normal*offset,back=seat+normal*depth;
+          boxAt(Math.min(sign*i,sign*j),Math.max(sign*i,sign*j),lo,hi,Math.min(seat,back),Math.max(seat,back),paint);
         };
-        mount(outer-2,outer,y,y+3,DOG_MOUNT.footDepth,'door-frame');
-        mount(outer,outer+(broken?1:3),y,y+3,DOG_MOUNT.footDepth,broken?'rust-dark':'marine-brass');
+        const packer=y===10?1:0;
+        mount(outer-2,outer,y,y+3,DOG_MOUNT.footDepth+packer,'door-frame');
+        mount(outer,outer+(broken?1:3),y,y+3,DOG_MOUNT.footDepth,broken?'rust-dark':'marine-brass',packer);
         if(!broken){
           const drop=style===4&&sign>0?2:0;
-          mount(outer+3,outer+5,y-drop,y+4-drop,DOG_MOUNT.lugDepth,'worn-steel');
+          mount(outer+3,outer+5,y-drop,y+4-drop,DOG_MOUNT.lugDepth,'worn-steel',packer);
         }
       }
     }

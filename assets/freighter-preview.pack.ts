@@ -420,7 +420,7 @@ function layout(seed:number) {
     const openSmall=(id==='RM-S03'||id==='RM-S04'||id==='RM-S05')&&spec.mask===1&&(spec.side==='bow'||spec.side==='stern');
     const piece=rawSides.has(`${index}/${spec.side}`)&&supportsSharedFrame(spec)?rawDoorWall(spec):
       openSmall?smallFrame(id,spec.side as 'bow'|'stern',Math.floor(holdRandom(seed+index*2+Number(spec.side==='stern'))()*4)):
-      {key:partKey(spec),parts:()=>makePart(spec)};
+      {key:partKey(spec),parts:(rise?:number)=>makePart(spec,rise)};
     const shaft=id==='CON-04',short=shaft&&room.deck==='B1';
     // On V2 the shaft must line up with the cargo ladder. The V3 ladder follows
     // the sealed +Z wall on all decks, even where its two horizontal sockets turn.
