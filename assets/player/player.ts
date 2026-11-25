@@ -158,6 +158,12 @@ const player: Plugin = {
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
         else if (data.action === 'drop' && typeof data.index === 'number' && diving()) dropItem(state, data.index, state.position);
         else if (data.action === 'gallery' && !state.gallery) enterGallery('deep');
+        else if (data.action === 'room-lab' && !state.roomLab) {
+          const search = typeof data.search === 'string' ? data.search : '';
+          state.roomLabSearch = search;
+          if (new URLSearchParams(search).get('nv') === '1') state.nightVision = true;
+          labRequested = true;
+        }
         else if (data.action === 'load' && !loaded) {
           loaded = true;
           if (applySave(session, data.save)?.tutorialDone) finishTutorial(tutorial);

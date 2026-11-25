@@ -3,7 +3,7 @@
 // 改 HTML 或控制器时漏掉一边，测试会直接指出是哪个槽位。
 export const SLOT_NAMES = [
   // 共用的第一人称层
-  'scrim', 'reticle', 'focus', 'target', 'open-bar', 'open-fill', 'actions', 'message', 'prompt',
+  'scrim', 'nv-vignette', 'reticle', 'focus', 'target', 'open-bar', 'open-fill', 'actions', 'message', 'prompt',
   'coach', 'coach-card', 'lab-location',
   // 首次进入
   'welcome', 'welcome-eyebrow', 'welcome-title', 'welcome-body', 'welcome-start', 'welcome-skip',

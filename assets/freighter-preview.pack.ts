@@ -416,16 +416,20 @@ export const preview:Plugin.Object<Config>={
   async apply(ctx,config){
     const {world,assets,salvagePlayer:player}=ctx;
     if(!assets) throw new Error('Freighter preview requires assets');
-    const query=new URLSearchParams(globalThis.location?.search);
-    const inspection=query.get('room-lab')==='2.5';
-    const heavy=query.get('room-lab')==='2.5b';
-    const breach=query.get('room-lab')==='2.5c';
-    const mediumLab=query.get('room-lab')==='2.5d', smallLab=query.get('room-lab')==='2.5e';
-    const finale=query.get('room-lab')==='2.5f';
-    const preset=inspection||heavy||breach||mediumLab||smallLab||finale;
-    const text=query.get('seed');
-    if(query.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
-    const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
+    const readLabParams=(search:string)=>{
+      const q=new URLSearchParams(search);
+      const inspection=q.get('room-lab')==='2.5';
+      const heavy=q.get('room-lab')==='2.5b';
+      const breach=q.get('room-lab')==='2.5c';
+      const mediumLab=q.get('room-lab')==='2.5d', smallLab=q.get('room-lab')==='2.5e';
+      const finale=q.get('room-lab')==='2.5f';
+      const preset=inspection||heavy||breach||mediumLab||smallLab||finale;
+      const text=q.get('seed');
+      if(q.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
+      const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
+      return {query:q,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed};
+    };
+    let {query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(globalThis.location?.search??'');
     const camera=resolveGameEntity(world,ctx.gameScene,'camera'), fog=resolveGameEntity(world,ctx.gameScene,'fog');
     const sun=resolveGameEntity(world,ctx.gameScene,'sun'),sky=resolveGameEntity(world,ctx.gameScene,'ambient');
     const assetsApi=assets;
@@ -515,6 +519,7 @@ export const preview:Plugin.Object<Config>={
           return;
         }
         if(!active){
+          if(player.roomLabSearch) ({query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch));
           arrangement??=finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():layout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});

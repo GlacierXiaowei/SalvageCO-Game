@@ -26,6 +26,7 @@ export interface SalvagePlayer extends Dive {
   gallery: GalleryStop | null;
   roomLab: boolean;
   roomLabSeed: number;
+  roomLabSearch?: string;
   /** 预览/实机夜视仪开关（按 N 切换，或 URL 传 &nv=1 默认开启）。 */
   nightVision: boolean;
   /** session.screen 决定当前是大厅（base）、潜水（dive）还是结算（result）。 */

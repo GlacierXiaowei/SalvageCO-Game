@@ -66,26 +66,28 @@ export const LIGHT_COLORS = {
 } as const;
 /** 全彩清晰夜视仪视觉参数（去雾去污、纯白中性光还原物体本色，不泛绿不泛白；预览验证用，暂定）。 */
 export const NIGHT_VISION = {
-  fogNear: 36, fogFar: 110, fogColor: [0.035, 0.10, 0.15] as readonly [number, number, number],
-  sun: 0.95, sunColor: [1, 1, 1] as readonly [number, number, number],
-  sky: 0.48, skyColor: [0.95, 0.98, 1] as readonly [number, number, number],
-  groundColor: [0.24, 0.28, 0.32] as readonly [number, number, number],
+  fogNear: 28, fogFar: 34, fogColor: [0.035, 0.10, 0.15] as readonly [number, number, number],
+  sun: 0.72, sunColor: [1, 1, 1] as readonly [number, number, number],
+  sky: 0.96, skyColor: [0.95, 0.98, 1] as readonly [number, number, number],
+  groundColor: [0.44, 0.50, 0.56] as readonly [number, number, number],
+  exposure: 1.0,
   lamp: 0,
 } as const;
 /**
- * 头灯亮度按平方反比衰减，适当后移灯源可缓和贴墙时的亮斑。
+ * 头灯亮度按平方反比衰减，适当后移灯源并配合前方宽采样平滑降光，避免贴墙刺眼或忽亮忽暗。
  * range 从灯源算起，锥角为半角，强度单位为坎德拉。
  */
 export const HEADLAMP = {
-  intensity: 215, setback: 4.1, range: 24, tiltDownDeg: 5,
+  intensity: 175, setback: 4.1, range: 24, tiltDownDeg: 5,
   innerConeDeg: 8.5, outerConeDeg: 19.0, color: [1, 1, 1],
+  minScale: 0.50, nearDist: 0.8, farDist: 4.5, dimRate: 8, brightenRate: 2.5,
 } as const;
 /**
  * 画面效果（美术铁律 11）：只用基础光照，不投影、不加光晕；保留屏幕空间环境光遮蔽，给接缝、凹槽、物体相接的地方一点立体感。
  * directLightingStrength 控制接缝处主光受遮蔽的比例。
  * 大厅、潜水、样张预览都开。数值为实现暂定。
  */
-export const RENDER = { ao: { radius: 0.38, intensity: 0.68, resolutionScale: 0.5, directLightingStrength: 0.70 } } as const;
+export const RENDER = { ao: { radius: 0.25, intensity: 0.35, resolutionScale: 0.5, directLightingStrength: 0.15 } } as const;
 /**
  * 水下低能见度剔除（性能硬约束 13）：潜水时相机的远裁剪面收到「雾的尽头 + farMargin」，再远的东西已经完全沉进雾色里，
  * 引擎的视锥剔除直接把它们（沉船的分块、远处的容器）丢掉。大厅里用 TUNING.cameraFar。

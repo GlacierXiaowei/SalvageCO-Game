@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ATMOSPHERE, DARKNESS, TUNING } from '../../data/config.ts';
+import { ATMOSPHERE, CAMERA_OUTPUT, DARKNESS, HEADLAMP, TUNING } from '../../data/config.ts';
 import { SHIP } from '../../data/ship.ts';
-import { airAt, darkness, facingQuat, forwardOf } from '../atmosphere.ts';
+import { airAt, darkness, facingQuat, forwardOf, headlampScale, stepSmooth } from '../atmosphere.ts';
 
 describe('darkness', () => {
   it('fades linearly from the dive entry to the wreck deck', () => {
@@ -47,8 +47,9 @@ describe('darkness', () => {
   it('clears fog and uses neutral true-color lighting when night vision is enabled underwater', () => {
     const deep = airAt('dive', SHIP.bottom);
     const nv = airAt('dive', SHIP.bottom, true);
-    expect(nv.fogNear).toBeGreaterThan(deep.fogNear * 2);
-    expect(nv.fogFar).toBeGreaterThan(deep.fogFar * 2);
+    expect(nv.fogNear).toBeGreaterThan(deep.fogNear);
+    expect(nv.fogFar).toBeGreaterThan(deep.fogFar);
+    expect(nv.exposure).toBeGreaterThanOrEqual(CAMERA_OUTPUT.exposure);
     expect(nv.sunColor).toEqual([1, 1, 1]);
     expect(nv.sun).toBeGreaterThan(deep.sun * 4);
     expect(nv.sky).toBeGreaterThan(deep.sky * 4);
@@ -75,5 +76,15 @@ describe('facing', () => {
       // 不带侧倾：模型的右手边始终水平。
       expect(rotate(q, [1, 0, 0])[1]).toBeCloseTo(0);
     }
+  });
+  it('smoothly dims headlamp near walls and avoids sudden jumps', () => {
+    expect(headlampScale(0)).toBeCloseTo(HEADLAMP.minScale);
+    expect(headlampScale(HEADLAMP.farDist)).toBeCloseTo(1);
+    const mid = headlampScale((HEADLAMP.nearDist + HEADLAMP.farDist) / 2);
+    expect(mid).toBeGreaterThan(HEADLAMP.minScale);
+    expect(mid).toBeLessThan(1);
+    const dimmed = stepSmooth(1, HEADLAMP.minScale, 0.05);
+    const brightened = stepSmooth(HEADLAMP.minScale, 1, 0.05);
+    expect(1 - dimmed).toBeGreaterThan(brightened - HEADLAMP.minScale);
   });
 });

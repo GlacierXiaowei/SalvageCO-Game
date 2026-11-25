@@ -46,7 +46,9 @@ export async function createGuideUi(asset: UiAsset, host: Pick<GameHost, 'uiRoot
   const mounted = result.value;
   const shadow = mounted.host.shadowRoot!;
   const doc = mounted.host.ownerDocument;
-  const wantGallery = new URLSearchParams(doc.defaultView?.location.search ?? '').has('gallery');
+  const rawSearch = doc.defaultView?.location.search ?? '';
+  const wantGallery = new URLSearchParams(rawSearch).has('gallery');
+  const wantRoomLab = new URLSearchParams(rawSearch).has('room-lab');
   let diving = false;
   // Tab 属于游戏背包，阻止浏览器把焦点移到地址栏；事件仍交给引擎输入扫描。
   const onKeyDown = (event: KeyboardEvent) => {
@@ -435,6 +437,8 @@ export async function createGuideUi(asset: UiAsset, host: Pick<GameHost, 'uiRoot
     if (s?.channel !== 'salvage/state') return;
     // 体素样张预览：网址里带 ?gallery 就请引擎侧进预览场景；在里面时游戏界面全部藏起来，只留「点击画面」的提示。
     if (wantGallery && !s.gallery) post({ action: 'gallery' });
+    if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
+    show('nv-vignette', !!s.nightVision && (s.roomLab || !!s.gallery || s.screen === 'dive'));
     show('lab-location', !!s.roomLab);
     if(s.roomLab){
       const [x,y,z]=s.position;
