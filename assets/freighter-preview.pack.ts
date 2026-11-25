@@ -219,7 +219,7 @@ export function smallInspectionLayout(seed:number){
   chest.solids.push({min:[-.48,0,-.32],max:[.48,.51,.31]},{min:[-.45,.51,-.28],max:[.45,.74,.28]});
   pieces.push({key:'control-chest',pos:add([4,floor+chest.model.unit/2,0],ROOM_MODULES['RM-S05'].chests[0].pos),turns:0,outside:false,parts:()=>chest});
   const shots:View[]=[
-    {eye:[2.05,1.50,.65],look:[-.85,1.08,-1.95]},
+    {eye:[-2.30,1.56,.87],look:[-2.30,.95,-1.96]},
     {eye:[.30,1.50,.01],look:[1.14,.99,2.35]},
     {eye:[-1.56,1.53,.18],look:[.90,1.30,-1.65]},
     {eye:[-.75,1.50,.25],look:[.05,.90,2.55]},

@@ -1355,7 +1355,7 @@ function sickbay(p: RoomParts) {
     disc(1,x,y+h,z,Math.max(1,r-.6),1,white);
   };
   // Tiled observation sill. The two surviving glass sections have independent jagged edges.
-  stationX=45;
+  stationX=48;
   slab(-76,0,-92,-70,3,-33,steel);
   slab(-76,3,-92,-70,29,-33,'deck-tread');
   for(let row=0;row<3;row++) for(let z=-92;z<-33;z+=15)
@@ -1369,8 +1369,8 @@ function sickbay(p: RoomParts) {
   }
   stationX=0;
   // The eastern return separates monitored care from the ward. The two front jambs frame
-  // a 1.875 m opening, aligned with the working side of the surgery table.
-  for(const [left,right] of [[-124,-100],[-40,-25]]){
+  // a 2.625 m opening. Both bedside lanes continue through it to the foot of the table.
+  for(const [left,right] of [[-124,-116],[-32,-22]]){
     slab(left,0,-39,right,3,-33,steel);
     slab(left,3,-39,right,30,-33,mint);
     slab(left,30,-39,right,32,-33,rim);
@@ -1382,6 +1382,7 @@ function sickbay(p: RoomParts) {
     }
   }
   // Emergency kit and consumables face the bed, on the west bulkhead inside the partition.
+  stationZ=34;
   chamfer(-123,37,-87,-117,54,-68,white);
   slab(-117,38,-86,-116,53,-69,mint);
   slab(-116,41,-80,-115,50,-76,green);
@@ -1389,24 +1390,24 @@ function sickbay(p: RoomParts) {
   for(const z of [-84,-71])slab(-116,39,z,-115,42,z+1,coral);
   chamfer(-123,29,-85,-112,31,-70,rim);
   for(const [z,paint] of [[-82,blue],[-75,'med-bottle-amber']] as const)bottle(-117,31,z,2,4,paint);
-  // Operating table: anchored plinth, ram, separate hinged pads and folding side rails.
-  stationX=-54; stationZ=-15;
-  chamfer(-45,0,-56,-6,4,-39,steel);
-  p.barnacles(...at(-40,1,-39));
-  for(const x of [-41,-10])for(const z of [-53,-42])disc(1,x,4,z,1.4,1,rim);
-  p.lathe(at(-25,4,-48),15*U,7*U,y=>(y<3*U?7:y<9*U?5:3)*U,rim,true);
-  for(const x of [-42,-9])p.spike(at(-25,13,-48),at(x,19,-48),2*U,U,rim,true);
-  chamfer(-47,16,-54,-3,20,-42,mint);
-  chamfer(-56,20,-61,5,23,-36,rim);
-  for(const [a,b,h] of [[-55,-47,30],[-47,-39,29],[-39,-32,28],[-31,-10,27],[-9,4,27]])
-    pane(a,23,-60,b,h,-37,navy);
-  for(const z of [-60,-37]){
-    for(const x of [-29,-13])tube([x,22,z],[x+2,31,z],1,rim);
-    tube([-27,31,z],[-11,31,z],1,rim);
-    disc(2,-29,23,z,1.6,.7,coral);
+  stationZ=0;
+  // Raised head segments face the north bulkhead. The uninterrupted south foot faces the aisle.
+  chamfer(-83,0,-79,-66,4,-40,steel);
+  p.barnacles(...at(-82,1,-72));
+  for(const x of [-80,-69])for(const z of [-75,-44])disc(1,x,4,z,1.4,1,rim);
+  p.lathe(at(-75,4,-60),15*U,7*U,y=>(y<3*U?7:y<9*U?5:3)*U,rim,true);
+  for(const z of [-77,-44])p.spike(at(-75,13,-60),at(-75,19,z),2*U,U,rim,true);
+  chamfer(-81,16,-81,-69,20,-37,mint);
+  chamfer(-87,20,-90,-62,23,-29,rim);
+  for(const [a,b,h] of [[-89,-81,30],[-81,-73,29],[-73,-66,28],[-65,-44,27],[-43,-30,27]])
+    pane(-86,23,a,-63,h,b,navy);
+  for(const x of [-86,-63]){
+    for(const z of [-63,-47])tube([x,22,z],[x,31,z+2],1,rim);
+    tube([x,31,-61],[x,31,-45],1,rim);
+    disc(0,x,23,-63,1.6,.7,coral);
   }
   // Tripod IV stand with double hooks, a vented bag, liquid line and drip chamber.
-  stationX=-64; stationZ=14;
+  stationX=-65; stationZ=17;
   const ivX=-54, ivZ=-76;
   for(const [dx,dz] of [[-3,-2],[4,-2],[0,4]])tube([ivX,4,ivZ],[ivX+dx,1,ivZ+dz],1,rim);
   tube([ivX,2,ivZ],[ivX,66,ivZ],1,rim);
@@ -1426,39 +1427,39 @@ function sickbay(p: RoomParts) {
     }
     for(const y of [8,24])chamfer(x-wide,y,z-deep,x+wide,y+2,z+deep,rim);
   }
-  stationX=-54; stationZ=-16;
-  trolley(-42,-69,8,5);
-  chamfer(-50,11,-74,-34,20,-65,mint);
-  slab(-47,17,-65,-37,18,-64,rim);
-  chamfer(-47,26,-72,-38,29,-67,white);
+  stationX=-75; stationZ=-12;
+  trolley(-42,-69,5,7);
+  chamfer(-47,11,-76,-37,20,-63,mint);
+  slab(-45,17,-63,-39,18,-62,rim);
+  chamfer(-46,26,-72,-39,29,-67,white);
   // The stepped bezel turns the screen slightly towards the southwest working position.
   for(let i=0;i<3;i++){
-    const x=-50+i*5,z=-67-i;
-    slab(x,29,z-4,x+5,41,z+1,white);
-    slab(x+(i===0?1:0),32,z+1,x+5-(i===2?1:0),40,z+2,navy);
+    const x=-48+i*4,z=-67-i;
+    slab(x,29,z-4,x+4,41,z+1,white);
+    slab(x+(i===0?1:0),32,z+1,x+4-(i===2?1:0),40,z+2,navy);
     const trace=[[35,35,36,38,33],[35,35,36,36,35],[35,36,35,35,35]][i]!;
-    for(let j=0;j<5;j++){
+    for(let j=0;j<4;j++){
       const last=j===0?35:trace[j-1]!, next=trace[j]!;
       slab(x+j,Math.min(last,next),z+2,x+j+1,Math.max(last,next)+1,z+3,'deck-tread');
     }
     disc(2,x+2,30,z+1,1,1,i===0?coral:mint);
   }
-  for(const y of [16,19])p.ring(0,at(-51,y,-69),3*U,U,navy,true);
-  stationX=-91; stationZ=0;
-  trolley(50,-78,7,6);
+  for(const y of [16,19])p.ring(2,at(-42,y,-62),3*U,U,navy,true);
+  stationX=-83; stationZ=-4;
+  trolley(50,-78,5,7);
   pane(45,10,-82,54,17,-75,amber);
   slab(45,17,-82,54,18,-75,coral);
   slab(47,17,-80,52,18,-78,navy);
-  pane(44,26,-82,52,28,-76,white);
+  pane(45,26,-82,52,28,-76,white);
   p.carve(at(45,27,-81),at(51,28,-77));
   slab(45,27,-78,48,28,-76,rim);
   for(const z of [-74,-72]){
-    p.ring(1,at(46,27,z),1.2*U,.65*U,rim,true);
-    tube([47,27,z],[52,27,-73],.65,rim);
+    p.ring(1,at(47,27,z),1.2*U,.65*U,rim,true);
+    tube([48,27,z],[52,27,-73],.65,rim);
   }
-  bottle(54,26,-81,1.7,5,blue);
+  bottle(53,26,-81,1.5,5,blue);
   // Articulated light and a tilted retaining ring. The missing lens reveals the dark socket.
-  stationX=-54; stationZ=-15;
+  stationX=-53; stationZ=-17;
   disc(1,-45,88,-41,5,2,white);
   tube([-45,88,-41],[-45,77,-41],2,rim);
   tube([-45,77,-41],[-30,74,-34],1.6,rim);

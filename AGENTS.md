@@ -106,5 +106,5 @@ Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID befo
 
 以下规则在本项目范围内**覆盖**上文引擎默认的 `project play` / `dev verify` 验收流程：
 
-1. **3D 建模与预览验收由负责人本机目视完成**：3D 建模与预览阶段由项目负责人在本机浏览器打开 `?room-lab`（如 `http://localhost:4178/?room-lab=2.5c&seed=4`）直接目视与试玩验收，**严禁 AI 调用 `forgeax project play`、`dev verify` 或启动任何无头浏览器/截图脚本**。
+1. **3D 建模后的实机自查**：AI 可以运行本地 `?room-lab`、操作相机或角色、截图并检查实机画面。可按任务需要使用浏览器、`forgeax project play` 或 `dev verify`。交回时说明实机观察结果与尚未验证的部分，负责人可在同一预览中复验。
 2. **经济迭代与构建命令**：单舱精修迭代期仅运行 `pnpm typecheck`（按需辅以 `node --import tsx scripts/scene-stats.ts --room-lab=...`）；最终交付前运行一次 `FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json` 重建静态预览产物即可，**无需运行全量 `forgeax project check`**。

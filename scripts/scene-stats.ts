@@ -154,7 +154,12 @@ if(smallLab||process.argv.includes('--room-lab=2.5d')){
         if(intersects([Math.min(a,b),.125,-half],[Math.max(a,b),2.20,half]))error('door vestibule obstructed');
       }
       if(room.id==='rm-s03'){
-        const mouth=clearance(2,-1.16,-1.03,-2.18);
+        // The bed now projects through the opening. Measure the physical jambs separately
+        // from the two routes people actually take around the bed.
+        const mouth=clearance(2,-1.215,-1.04,-2.31,.12);
+        for(const [lo,hi] of [[-3.46875,-2.71875],[-1.9375,-1.1875]])
+          if(intersects([lo,.02,-2.75],[hi,2.05,0]))error('bedside access obstructed');
+        if(intersects([-3.5,.02,-.90625],[-1.15625,2.05,.375]))error('bed foot obstructed');
         console.log('Surgery bay opening:',mouth.toFixed(3),'m');
         if(mouth<1.80)error('surgery bay opening too narrow');
       }
