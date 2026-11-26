@@ -268,10 +268,11 @@ function mountPassageLamp(pieces:Piece[],id:'CON-02'|'CON-04',origin:V3,turns:nu
 }
 export function finaleInspectionLayout(seed:number){
   const floor=-25,rooms:FinaleRoom[]=[
-    {id:'CON-02',pos:[0,floor,0],turns:0,open:['bow','stern','port'],pieces:[]},
-    {id:'CON-04',pos:[-4,floor,0],turns:0,open:['stern'],pieces:[]},
+    {id:'CON-02',pos:[0,floor,0],turns:0,open:['bow','stern'],pieces:[]},
+    {id:'CON-04',pos:[-4,floor,0],turns:0,open:['bow','stern'],pieces:[]},
     {id:'CON-04',pos:[-4,floor-4,0],turns:0,open:[],pieces:[]},
-    {id:'RM-S01',pos:[0,floor,-4],turns:3,open:['bow'],pieces:[]},
+    // Opposite ends of the upper passage leave both 6 m cabin walls unobstructed.
+    {id:'RM-S01',pos:[-8,floor,0],turns:2,open:['bow'],pieces:[]},
     {id:'RM-S02',pos:[4,floor,0],turns:0,open:['bow'],pieces:[]},
   ];
   const lamps=holdRandom(seed^0x462ae);
@@ -343,6 +344,11 @@ export function finaleInspectionLayout(seed:number){
     {room:3,eye:[.18,1.85,-.53],look:[1.62,2.15,-.89]},
     {room:4,eye:[-.72,1.34,-1.34],look:[-.96,1.11,-2.46]},
     {room:3,eye:[.44,.23,.92],look:[.84,.13,2.30]},
+    {room:3,eye:[.51,2.09,.43],look:[-1.58,1.65,2.49]},
+    {room:4,eye:[.76,2.35,.51],look:[-1.44,1.53,-2.68]},
+    {room:0,eye:[-.90,1.50,.22],look:[-1.50,1.80,1.48]},
+    {room:2,eye:[-1.33,1.38,-1.45],look:[-.50,3.94,-1.48]},
+    {room:2,eye:[-.80,3.19,-1.41],look:[-.50,3.94,-1.48]},
   ];
   const views=shots.map(({room,eye,look})=>{
     const {pos,turns}=rooms[room];

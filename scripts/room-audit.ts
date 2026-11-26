@@ -193,14 +193,16 @@ const baselineMarkers:Record<string,[number,string[]][]>={
   ]
 };
 const phase=process.argv.includes('--before')?'before':'after';
-if(phase==='before'){
+const snapshot=process.argv.includes('--snapshot-b5fb35d');
+if(phase==='before'||snapshot){
   const project=new URL('../',import.meta.url),ts=createRequire(import.meta.url)('typescript') as typeof import('typescript');
   const files=['src/data/room-kit.ts','src/data/room-models.ts','assets/freighter-preview.pack.ts','src/data/room-modules.ts'];
   registerHooks({load(url,ctx,next){
     const file=files.find(f=>url.split('?')[0]===new URL(f,project).href);
     if(!file)return next(url,ctx);
-    const lines=execFileSync('git',['show','20fa1dbb53472c8d89957b5ca9be7bad467fb99f:'+file],{cwd:fileURLToPath(project),encoding:'utf8'}).split(/\r?\n/);
-    for(const [line,labels] of [...(baselineMarkers[file]??[])].reverse())lines.splice(line-1,0,...labels);
+    const ref=phase==='before'?'20fa1dbb53472c8d89957b5ca9be7bad467fb99f':'b5fb35d';
+    const lines=execFileSync('git',['show',ref+':'+file],{cwd:fileURLToPath(project),encoding:'utf8'}).split(/\r?\n/);
+    if(phase==='before')for(const [line,labels] of [...(baselineMarkers[file]??[])].reverse())lines.splice(line-1,0,...labels);
     const source=ts.transpileModule(lines.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
     return {format:'module',source,shortCircuit:true};
   }});
@@ -235,7 +237,7 @@ const plus=(a:V3,b:V3):Vec=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 const minus=(a:V3,b:V3):Vec=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const key=(x:number,y:number,z:number)=>((y+256)*512+z+256)*512+x+256;
 const unpack=(n:number):Vec=>[(n%512)-256,Math.floor(n/262144)-256,(Math.floor(n/512)%512)-256];
-const out=fileURLToPath(new URL('../../artifacts/room-audit-2.5f/',import.meta.url));
+const out=fileURLToPath(new URL(snapshot?'../../artifacts/room-audit-2.5f/b5fb35d/':'../../artifacts/room-audit-2.5f/',import.meta.url));
 mkdirSync(out,{recursive:true});
 type AuditBox={lo:Vec;hi:Vec};
 type Group={kind:string;name:string;cells:Set<number>;lo:number[];hi:number[];boxes:AuditBox[]};
@@ -243,6 +245,9 @@ type Finding={room:string;a:string;b:string;localU:number[][];worldM:number[][];
 const issues:Finding[]=[];
 for(const room of layout.rooms.filter((r,i)=>i!==2)){
   const shaft=room.id==='CON-04', parts=shaft?[room,layout.rooms[2]]:[room];
+  const hz=ROOM_MODULES[room.id].size[2]/(2*U),hx=ROOM_MODULES[room.id].size[0]/(2*U);
+  const neighbor=(g:Group)=>g.name.startsWith('adjacent/');
+  const crop:AuditBox={lo:[-hx,shaft?-158:-4,-hz],hi:[hx,shaft?132:128,hz]};
   const groups=new Map<string,Group>(),colors=new Map<number,number>(),kinds=new Map<number,string>(),red=new Set<number>();
   const get=(kind:string,name:string)=>{
     let group=groups.get(name);
@@ -250,6 +255,7 @@ for(const room of layout.rooms.filter((r,i)=>i!==2)){
     return group;
   };
   const put=(g:Group,x:number,y:number,z:number,color?:number)=>{
+    if(neighbor(g)&&(x<crop.lo[0]||x>=crop.hi[0]||y<crop.lo[1]||y>=crop.hi[1]||z<crop.lo[2]||z>=crop.hi[2]))return;
     const k=key(x,y,z);g.cells.add(k);
     if(color!==undefined)colors.set(k,color);
     if(g.kind!=='facility'&&g.kind!=='base')kinds.set(k,g.kind);
@@ -262,6 +268,10 @@ for(const room of layout.rooms.filter((r,i)=>i!==2)){
   // straddle a cell boundary and miss both centres.
   function addBox(g:Group,a:V3,b:V3){
     const lo=a.map((v,i)=>Math.min(v,b[i])/U) as Vec,hi=a.map((v,i)=>Math.max(v,b[i])/U) as Vec;
+    if(neighbor(g)){
+      for(let i=0;i<3;i++){lo[i]=Math.max(lo[i],crop.lo[i]);hi[i]=Math.min(hi[i],crop.hi[i]);}
+      if(lo.some((v,i)=>v>=hi[i]))return;
+    }
     g.boxes.push({lo,hi});
     for(let i=0;i<3;i++){
       g.lo[i]=Math.min(g.lo[i],Math.floor(lo[i]+1e-7));
@@ -355,16 +365,26 @@ for(const room of layout.rooms.filter((r,i)=>i!==2)){
     const finding={room:room.id,a,b,localU:bounds,worldM:[p.map((v,i)=>Math.min(v,q[i])),p.map((v,i)=>Math.max(v,q[i]))],cells:points.length,depthU:depth,cm:depth*3.125,source:exact?'solid-aabb':'voxel'};
     issues.push(finding);console.log(JSON.stringify(finding));
   }
-  const all=[...groups.values()];
+  for(const [index,r] of layout.rooms.entries()){
+    if(parts.includes(r))continue;
+    r.pieces.forEach((piece,i)=>ingest(piece,i,'adjacent/'+r.id+'-'+index));
+  }
+  const all=[...groups.values()].filter(g=>g.cells.size||g.boxes.length);
   for(let i=0;i<all.length;i++)for(const b of all.slice(i+1)){
     const a=all[i],reserved=(g:Group)=>['loot','spawn','shaft-opening','boarding-notch'].includes(g.kind);
-    if(a.kind!=='facility'&&b.kind!=='facility'&&!reserved(a)&&!reserved(b))continue;
+    if(neighbor(a)&&neighbor(b))continue;
+    const crossRoom=neighbor(a)||neighbor(b);
+    const column=a.kind==='pillar'?b:b.kind==='pillar'?a:undefined;
+    const pillarWall=column&&['rib','wainscot','base'].includes(column.kind);
+    if(!crossRoom&&!pillarWall&&a.kind!=='facility'&&b.kind!=='facility'&&!reserved(a)&&!reserved(b))continue;
+    // The common frame and door swing intentionally occupy both sides of a joining socket.
+    if(crossRoom&&(a.name.startsWith('shared/')||b.name.startsWith('shared/')||a.kind==='door-swing'||b.kind==='door-swing'))continue;
     if(a.lo.some((v,i)=>v>b.hi[i]||b.lo[i]>a.hi[i]))continue;
     const [s,l]=a.cells.size<b.cells.size?[a,b]:[b,a],hits=new Set<number>();
     for(const k of s.cells)if(l.cells.has(k))hits.add(k);
     const reported=new Set<number>();
     const other=a.kind==='facility'?b:a;
-    const minimum=reserved(a)||reserved(b)?0:other.kind==='base'||other.kind==='facility'?2:0;
+    const minimum=crossRoom||pillarWall||reserved(a)||reserved(b)?0:other.kind==='base'||other.kind==='facility'?2:0;
     while(hits.size){
       const start=hits.values().next().value!,block=[start];hits.delete(start);
       for(let j=0;j<block.length;j++)for(const d of [1,-1,512,-512,262144,-262144])if(hits.delete(block[j]+d))block.push(block[j]+d);
@@ -410,7 +430,6 @@ for(const room of layout.rooms.filter((r,i)=>i!==2)){
       }
     }
   }
-  const hz=room.id.startsWith('RM')?96:64;
   renderRoomCT(out+room.id+'-'+phase+'.png',room.id,phase,[-64,shaft?-158:-8,-hz],[64,shaft?130:128,hz],
     (x,y,z)=>{const n=key(x,y,z);return {color:colors.get(n)??0,kind:kinds.get(n)??'',conflict:red.has(n)};},
     shaft?[{axis:'z',u:56},{axis:'x',u:0}]:undefined,[...red].map(unpack));

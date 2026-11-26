@@ -1461,14 +1461,13 @@ function fitting(p:RoomParts,x:number,z:number,nx:number,nz:number) {
 }
 
 const junctionChamferCourses=(sx:number,sz:number)=>sx>0&&sz>0?12:18;
-const junctionStrapEnd=.29;
 
 function junctionRibStations(end:boolean,positive:boolean){
   const sign=positive?1:-1;
   return [-1,1].map(along=>{
     const courses=junctionChamferCourses(end?sign:along,end?along:sign);
-    const chamferCenter=1.875-courses*U/2;
-    return snap(along*(chamferCenter-(junctionStrapEnd+U)*Math.SQRT1_2));
+    // Keep a full rib outside the widest step of the pillar shoe.
+    return along*(1.875-(courses+5)*U);
   });
 }
 
@@ -1482,15 +1481,16 @@ function junction(p:RoomParts) {
       const a=sx*(1.875-i*U),b=sz*(1.875-(courses-i)*U);
       const x0=Math.min(a,a-sx*U),x1=Math.max(a,a-sx*U);
       p.block([x0,7*U,Math.min(b,sz*1.875)],[x1,h,Math.max(b,sz*1.875)],steel);
-      // The shoe seats through the two recessed drain courses and ends flush with the wall skirting.
+      // The continuous shoe bridges the drain and bears on the upper deck surface.
       const toe=b-sz*2*U;
-      p.block([x0,-2*U,Math.min(toe,sz*1.875)],[x1,7*U,Math.max(toe,sz*1.875)],dark);
+      p.block([x0,0,Math.min(toe,sz*1.875)],[x1,7*U,Math.max(toe,sz*1.875)],dark);
     }
     const station=1.875-courses*U/2;
     const straps=fitting(p,sx*station,sz*station,-sx*Math.SQRT1_2,-sz*Math.SQRT1_2);
+    const strapHalf=Math.min(.365,(courses*.5-1)*U*Math.SQRT2);
     for(const y of [.95,2.52]){
-      straps.plate(-.365,.365,y,y+.09,-U,U,'door-leaf',true);
-      for(const a of [-junctionStrapEnd,junctionStrapEnd])straps.disc(a,y+.045,U,U,U,rim);
+      straps.plate(-strapHalf,strapHalf,y,y+.09,-U,U,'door-leaf',true);
+      for(const a of [2*U-strapHalf,strapHalf-2*U])straps.disc(a,y+.045,U,U,U,rim);
     }
     // Pack the stair-stepped chamfer to the back of the mounted instrument panel.
     const seat=station-1.5*U;
@@ -1616,6 +1616,18 @@ function cutJunctionPocket(p:RoomParts,lo:V3,hi:V3){
 function junctionWall(p:RoomParts,side:Side,open:boolean){
   const end=side==='bow'||side==='stern',s=side==='bow'||side==='port'?-1:1;
   const f=fitting(p,end?2*s:0,end?0:2*s,end?-s:0,end?0:-s),axis=end?0:2;
+  // Finish the skirting and the projecting belt at each chamfer. The unbroken
+  // 4U wall itself remains behind the pillar, including at both roof corners.
+  p.auditMark?.('shell-cut',`pillar-return-${side}`);
+  for(const along of [-1,1]){
+    const courses=junctionChamferCourses(end?s:along,end?along:s);
+    const localSign=end?s*along:-s*along;
+    for(const [y,top,span] of [[0,7*U,courses+(end?2:0)],[7*U,90*U,courses]]){
+      const near=1.875-span*U,far=1.875;
+      const [a,b]=localSign<0?[-far,-near]:[near,far];
+      cutJunctionPocket(p,...f.bounds(a,b,y,top,4*U,7*U));
+    }
+  }
   // Each of the four cast branches belongs to its side, so open/closed kit pieces share the hub exactly.
   const stop=open?.125:.3125,pipeY=80*U;
   const connection=2-8*U;
@@ -1773,6 +1785,14 @@ function shaftInterior(p:RoomParts,rise:number){
   p.auditMark?.('base','landing-grate');
   // Stop the grate at the skin and leave a sleeve through its rim for the scale.
   grate(-limit,-accessHalf,-limit,-edge);grate(accessHalf,limit,-limit,-edge);
+  // Band the cut grating in its original footprint, including the thin cross bars
+  // at the ladder notch. Its existing deck collider already covers these edges.
+  for(const [x0,x1] of [[-limit,-accessHalf],[accessHalf,limit]]){
+    const lip=x1<0?x1-U:x0;
+    p.block([lip,-.125,-limit],[lip+U,0,-edge],'marine-steel',false);
+    for(const z of [-limit,-edge-U])
+      p.block([x0,-.125,z],[x1,0,z+U],'marine-steel',false);
+  }
   // South landing service sleeves continue through the upper deck. The grating and
   // its collision use the same strips around the flanges, cable tray and depth scale.
   const sleeves=[[-1.75,-1.5,1.375,1.625],[-1.4375,-1.09375,1.5,1.84375],
@@ -4003,7 +4023,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         Math.abs(a-x)<w&&Math.abs(y-b)<h&&impactDepth(shape,(a-x)/w,(y-b)/h)>=PRECISION_IMPACT_EDGE);
       finishedPrecisionWall(p,side,face,end?hz:hx,4,doors,false,wear,damage,
         ()=>shaft?shaftRise-.125:junctionBlind||end?height:height-14*U,
-        junctionBlind?junctionRibStations(end,positive):finaleStations[id][side]);
+        hub?junctionRibStations(end,positive):finaleStations[id][side]);
       if(hub)junctionWall(p,side,doors.some(d=>d.open));
       if(shaft)shaftWallLanding(p,side);
       const wetFoot:readonly [number,number]|undefined=
