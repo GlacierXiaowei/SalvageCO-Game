@@ -186,3 +186,5 @@ pnpm exec forgeax project preview --port 4178
 | docs/feedback.md | 已确认的引擎 / SDK 问题 |
 | docs/template-disposition.md | 模板保留、改写、删除记录 |
 | skills/ | 随本工程版本提供的引擎合同 |
+
+`node --import tsx scripts/room-audit.ts --room-lab=2.5f` 离线审计种子 4 四舱，逐簇比较体素和碰撞盒，检查门扇、槽位和双层竖井。诊断 JSON 与六像素每格的正交 CT 输出至工程外层的 `artifacts/room-audit-2.5f/`。追加 `--before` 可以原地回放 `20fa1db` 的模型和装配，不切换工作区。报告有硬冲突时退出码为 1，清零时为 0。

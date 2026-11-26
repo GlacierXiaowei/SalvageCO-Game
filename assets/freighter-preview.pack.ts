@@ -247,7 +247,7 @@ function mountPassageLamp(pieces:Piece[],id:'CON-02'|'CON-04',origin:V3,turns:nu
   const shaft=id==='CON-04';
   // Hub: the strip of flat ceiling between the axial pipe and the corner grilles.
   // Shaft: the negative-X bay on the ladder wall, below the shortest deck's overhead gussets.
-  const site:V3=shaft?[-1.125,2.59375,-1.59375]:[1.125,2.75,.53125];
+  const site:V3=shaft?[-1,2.59375,-1.59375]:[1.125,2.75,.53125];
   const pos=add(origin,rotate(site,turns)),lamp=buildCeilingLamp(broken);
   const mount=new RoomParts('lamp-mount'),plates:NonNullable<Piece['plates']>=[];
   function block(min:V3,max:V3){
@@ -289,7 +289,7 @@ export function finaleInspectionLayout(seed:number){
       mountPassageLamp(pieces,id,pos,turns,lamps()<.35);
       continue;
     }
-    for(const site of [[-.81,90/32,.62],[.84,90/32,-.68]] as const){
+    for(const site of [[-.6875,90/32,.625],[.84375,90/32,-.6875]] as const){
       const lamp=buildCeilingLamp(lamps()<.35);
       if(id==='RM-S02') pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,
         outside:false,parts:()=>lamp});

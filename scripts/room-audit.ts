@@ -1,0 +1,420 @@
+// Orthographic sections use local integer cell coordinates. All panels retain 6 px/U.
+import { writeFileSync as writeCT } from 'node:fs';
+import { deflateSync as deflateCT, crc32 as crcCT } from 'node:zlib';
+
+type CTCell = {color:number; kind:string; conflict:boolean};
+type CTCut = {axis:'x'|'z'; u:number};
+const ctFont:Record<string,string> = {
+  A:'ehhvhhh',B:'uhhuhhu',C:'fgggggf',D:'uhhhhhu',E:'vgguggv',F:'vgguggg',
+  G:'fggnhhf',H:'hhhvhhh',I:'e44444e',J:'71111ie',K:'hikokih',L:'ggggggv',
+  M:'hrllhhh',N:'hpljhhh',O:'ehhhhhe',P:'uhhuggg',Q:'ehhhlif',R:'uhhukih',
+  S:'fgg e11u'.replace(/ /g,''),T:'v444444',U:'hhhhhhe',V:'hhhhha4',W:'hhhllla',
+  X:'hha4ahh',Y:'hha4444',Z:'v1248gv','0':'ehjlphe','1':'4c4444e','2':'eh1248v',
+  '3':'u11611u','4':'26ai v22'.replace(/ /g,''),'5':'vggu11u','6':'eggu hhe'.replace(/ /g,''),
+  '7':'v124888','8':'ehhehhe','9':'ehhf11e','-':'000v000','.':'0000066','/':'112448g',
+  '+':'004e400','=':'00v0v00',':':'0660660',',':'0000664','(':'2488842',')':'8422248',
+};
+
+function renderRoomCT(file:string,id:string,phase:string,lo:readonly number[],hi:readonly number[],
+  sample:(x:number,y:number,z:number)=>CTCell,cuts:readonly CTCut[]=[{axis:'x',u:0},{axis:'z',u:0}],
+  conflicts?:Iterable<readonly number[]>):void {
+  const magnify=6, margin=24, header=134, left=60, top=50, foot=32;
+  const paper=0x11202b, panel=0x1d303b, empty=0x293f48, white=0xeef4f3, muted=0xaec2c9;
+  const pink=0xff00ff, yellow=0xffdb46, green=0x58f08a, cyan=0x53d6f6, orange=0xffa36b;
+  const xSpan=hi[0]-lo[0],zSpan=hi[2]-lo[2];
+  const footprint=new Set<number>();
+  if(conflicts) for(const [x,,z] of conflicts) footprint.add(x-lo[0]+xSpan*(z-lo[2]));
+  type Slice={title:string,axis:'x'|'y'|'z',u:number,projection?:boolean};
+  const slices:Slice[]=[.35,1.25,2.05,2.60].map(m=>({title:'Y = '+m.toFixed(2)+' M',axis:'y',u:Math.floor(m*32)}));
+  if(id==='CON-04') for(const u of [-1,0,1]) slices.push({title:'SEAM Y = '+u+' U',axis:'y',u});
+  for(const {axis,u} of cuts) slices.push({title:'SECTION '+axis.toUpperCase()+' = '+(u/32).toFixed(3)+' M',axis,u});
+  if(conflicts) slices.push({title:'CONFLICTS / ALL HEIGHTS',axis:'y',u:40,projection:true});
+
+  function panelSize(s:Slice):[number,number] {
+    return [left+(s.axis==='x'?zSpan:xSpan)*magnify+24,top+(s.axis==='y'?zSpan:hi[1]-lo[1])*magnify+foot];
+  }
+  const colWidth=Math.max(...slices.map(s=>panelSize(s)[0]));
+  const width=Math.max(1150,colWidth*2+margin*3),rows:number[]=[];
+  for(let i=0;i<slices.length;i+=2)rows.push(Math.max(...slices.slice(i,i+2).map(s=>panelSize(s)[1])));
+  const height=header+rows.reduce((a,b)=>a+b+margin,0);
+  const stride=width*3+1, raw=Buffer.alloc(stride*height);
+  function rect(x:number,y:number,w:number,h:number,color:number){
+    for(let row=y;row<y+h;row++){
+      let b=row*stride+1+x*3;
+      for(let i=0;i<w;i++){raw[b++]=color>>16;raw[b++]=color>>8;raw[b++]=color;}
+    }
+  }
+  function text(x:number,y:number,word:string,color:number,size=2){
+    for(const c of word.toUpperCase()){
+      const glyph=ctFont[c];
+      if(glyph)for(let row=0;row<7;row++){
+        const bits=parseInt(glyph[row],32);
+        for(let bit=0;bit<5;bit++)if(bits&(16>>bit))rect(x+bit*size,y+row*size,size,size,color);
+      }
+      x+=size*6;
+    }
+  }
+  rect(0,0,width,height,paper);
+  text(margin,18,id+' / '+phase+' / VOXEL CT',white,4);
+  text(margin,58,'ORTHOGRAPHIC   6 PX/U   32 U/M   GRID 0.50 M / 1.00 M   LOCAL AXES',muted);
+  let legendX=margin;
+  for(const [name,col] of [['CONFLICT',pink],['STRUCTURE',cyan],['DOOR SWING',yellow],['LOOT',green],['SPAWN',orange]] as const){
+    rect(legendX,92,18,14,col); text(legendX+26,92,name,white);
+    legendX+=name.length*12+55;
+  }
+  let panelY=header;
+  for(let i=0;i<slices.length;i++){
+    const s=slices[i], elev=s.axis!=='y', along=s.axis==='x'?2:0, vertical=elev?1:2;
+    const ox=margin+(i%2)*(colWidth+margin),gx=ox+left,gy=panelY+top;
+    const nx=hi[along]-lo[along],ny=hi[vertical]-lo[vertical];
+    const [pw,ph]=panelSize(s);
+    rect(ox,panelY,pw,ph,panel);
+    text(ox+16,panelY+15,s.title,white);
+    const outline=new Uint32Array(nx*ny),hot=new Uint8Array(nx*ny);
+    for(let v=0;v<ny;v++)for(let h=0;h<nx;h++){
+      const a=lo[along]+h,b=elev?hi[vertical]-1-v:lo[vertical]+v;
+      const x=s.axis==='x'?s.u:a, y=elev?b:s.u, z=s.axis==='x'?a:s.axis==='z'?s.u:b;
+      const {color,kind,conflict}=sample(x,y,z);
+      const at=v*nx+h,hit=s.projection?footprint.has(x-lo[0]+xSpan*(z-lo[2])):conflict;
+      const category=/door.swing/.test(kind)?yellow:/loot/.test(kind)?green:/spawn/.test(kind)?orange:
+        /pillar|rib|wainscot|beam|gusset|frame/.test(kind)?cyan:0;
+      outline[at]=s.projection?0:category; hot[at]=+hit;
+      rect(gx+6*h,gy+6*v,6,6,hit?pink:color||empty);
+    }
+    for(let v=0;v<ny;v++)for(let h=0;h<nx;h++){
+      const at=v*nx+h,x=gx+h*6,y=gy+v*6,edge=outline[at];
+      if(hot[at]) continue;
+      const a=h+lo[along],b=elev?hi[vertical]-v:v+lo[vertical];
+      if(a%16===0)rect(x,y,1,6,a%32===0?0x83969d:0x536971);
+      if(b%16===0)rect(x,y,6,1,b%32===0?0x83969d:0x536971);
+      if(edge){
+        if(h===0||outline[at-1]!==edge)rect(x,y,2,6,edge);
+        if(h===nx-1||outline[at+1]!==edge)rect(x+4,y,2,6,edge);
+        if(v===0||outline[at-nx]!==edge)rect(x,y,6,2,edge);
+        if(v===ny-1||outline[at+nx]!==edge)rect(x,y+4,6,2,edge);
+      }
+    }
+    for(let u=Math.ceil(lo[along]/16)*16;u<=hi[along];u+=16){
+      const x=gx+(u-lo[along])*6;rect(x,gy+ny*6,1,5,muted);
+      if(u%32===0)text(x-6,gy+ny*6+9,String(u/32),muted);
+    }
+    for(let u=Math.ceil(lo[vertical]/16)*16;u<=hi[vertical];u+=16){
+      const y=gy+(elev?hi[vertical]-u:u-lo[vertical])*6;rect(gx-5,y,5,1,muted);
+      if(u%32===0)text(gx-43,y-6,String(u/32),muted);
+    }
+    text(gx+nx*6-64,panelY+15,(along===0?'X':'Z')+'/'+(elev?'Y':'Z')+' M',muted);
+    if(i%2===1)panelY+=rows[Math.floor(i/2)]+margin;
+  }
+  function chunk(tag:string,data:Buffer){
+    const name=Buffer.from(tag),length=Buffer.alloc(4),crc=Buffer.alloc(4);
+    length.writeUInt32BE(data.length);crc.writeUInt32BE(crcCT(data,crcCT(name)));
+    return Buffer.concat([length,name,data,crc]);
+  }
+  const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(width);ihdr.writeUInt32BE(height,4);
+  ihdr[8]=8;ihdr[9]=2;
+  writeCT(file,Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),
+    chunk('IDAT',deflateCT(raw)),chunk('IEND',Buffer.alloc(0))]));
+}
+
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {registerHooks,createRequire} from 'node:module';
+import type {RoomParts as Parts,RoomSolid} from '../src/data/room-models.ts';
+
+// The pinned model has no audit hooks. Insert only labels at its original source
+// lines, in memory, so --before needs neither a checkout nor a dirty-tree reset.
+const baselineMarkers:Record<string,[number,string[]][]>={
+  "src/data/room-models.ts":[
+    [18, ["declare auditMark?: (kind:string,name:string)=>void;", "declare auditReplaceSolid?: (before:RoomSolid,after:RoomSolid[])=>void;"]],
+    [579, ["p.auditMark?.('facility','entry-divider');"]],
+    [589, ["p.auditMark?.('facility','washbasin');"]],
+    [609, ["p.auditMark?.('facility','mirror-cabinet');"]],
+    [616, ["p.auditMark?.('facility','towel-rail');"]],
+    [620, ["p.auditMark?.('facility','waste-bin');"]],
+    [623, ["p.auditMark?.('facility','bunk');"]],
+    [647, ["p.auditMark?.('facility','bunk-niches');"]],
+    [658, ["p.auditMark?.('facility','locker');"]],
+    [682, ["p.auditMark?.('facility','cabin-lamp');"]],
+    [688, ["p.auditMark?.('facility','desk');"]],
+    [702, ["p.auditMark?.('facility','desk-chair');"]],
+    [705, ["p.auditMark?.('facility','bookshelf');"]],
+    [713, ["p.auditMark?.('facility','porthole');"]],
+    [1425, ["p.auditMark?.('pillar',`pillar-${sx}-${sz}`);"]],
+    [1441, ["p.auditMark?.('facility',`pillar-equipment-${sx}-${sz}`);"]],
+    [1479, ["p.auditMark?.('shell-cut','ceiling-vent-recess');"]],
+    [1480, ["p.auditMark?.('facility',`vent-${sx}-${sz}`);"]],
+    [1484, ["p.auditMark?.('beam',`hub-beam-${axis}-${s}`);"]],
+    [1507, ["p.auditMark?.('facility','distributor');"]],
+    [1541, ["p.auditReplaceSolid?.(p.solids[i],strips);"]],
+    [1551, ["p.auditMark?.('facility',`branch-${side}`);"]],
+    [1574, ["p.auditMark?.('shell-cut',`blind-recess-${side}`);"]],
+    [1576, ["p.auditMark?.('facility',`upper-niche-${side}`);"]],
+    [1591, ["p.auditMark?.('facility',`hose-reel-${side}`);"]],
+    [1604, ["p.auditMark?.('facility',`riser-${side}-${a}`);"]],
+    [1657, ["p.auditMark?.('shell-cut',`landing-notch-${side}`);"]],
+    [1670, ["p.auditReplaceSolid?.(b,pieces);"]],
+    [1694, ["p.auditMark?.('base','landing-grate');"]],
+    [1700, ["p.auditMark?.('beam',`landing-channel-${side}-${s}`);"]],
+    [1727, ["p.auditMark?.('facility',`rail-${x0}-${z0}-${x1}-${z1}`);"]],
+    [1741, ["p.auditMark?.('facility','ladder');"]],
+    [1745, ["p.auditMark?.('facility',a===pipe?'riser-main':'riser-hydraulic');"]],
+    [1762, ["p.auditMark?.('facility','riser-main');"]],
+    [1774, ["p.auditMark?.('facility','cable-tray');"]],
+    [1813, ["p.auditMark?.('facility','depth-scale');"]],
+    [1820, ["p.auditMark?.('facility','lifering');"]],
+    [1867, ["p.auditMark?.('facility','watch-station');"]],
+    [1881, ["p.auditMark?.('facility',`rope-drum-${x}`);"]],
+    [1899, ["p.auditMark?.('facility','winch');"]],
+    [1904, ["p.auditMark?.('facility','floor-coil');"]],
+    [1921, ["p.auditMark?.('facility','tool-fence');"]],
+    [1924, ["p.auditMark?.('facility','long-tool-rack');"]],
+    [1933, ["p.auditMark?.('facility','tool-drawers');"]],
+    [1937, ["p.auditMark?.('facility','stores-rack');"]],
+    [1981, ["p.auditMark?.('facility','vise-bench');"]],
+    [1993, ["p.auditMark?.('facility','tool-board');"]],
+    [3841, ["p.auditMark?.('base','floor');"]],
+    [3849, ["p.auditMark?.('base','ceiling');"]]
+  ],
+  "src/data/room-kit.ts":[
+    [82, ["p.auditMark?.('beam',`roof beam x=${x}`);"]],
+    [94, ["p.auditMark?.('gusset',`roof knee x=${x} z=${sign*hz}`);"]],
+    [104, ["p.auditMark?.('beam',`roof beam x=${x}`);"]],
+    [151, ["p.auditMark?.('service','ceiling pipe and clamps');"]],
+    [158, ["p.auditMark?.('service',`ceiling grille x=${planned}`);"]],
+    [170, ["p.auditMark?.('base','ceiling plate');"]],
+    [231, ["p.auditMark?.('service','ceiling lamp');"]],
+    [249, ["p.auditMark?.('base','deck plate');"]],
+    [576, ["p.auditMark?.('base',`${side} wall plate`);"]],
+    [596, ["p.auditMark?.('wainscot',`${side} skirting`);"]],
+    [597, ["p.auditMark?.('wainscot',`${side} waist rail`);"]],
+    [611, ["p.auditMark?.('rib',`${side} rib at ${r}`);"]],
+    [676, ["p.auditMark?.('frame',`${side} door frame at ${d.mid}`);"]]
+  ]
+};
+const phase=process.argv.includes('--before')?'before':'after';
+if(phase==='before'){
+  const project=new URL('../',import.meta.url),ts=createRequire(import.meta.url)('typescript') as typeof import('typescript');
+  const files=['src/data/room-kit.ts','src/data/room-models.ts','assets/freighter-preview.pack.ts','src/data/room-modules.ts'];
+  registerHooks({load(url,ctx,next){
+    const file=files.find(f=>url.split('?')[0]===new URL(f,project).href);
+    if(!file)return next(url,ctx);
+    const lines=execFileSync('git',['show','20fa1dbb53472c8d89957b5ca9be7bad467fb99f:'+file],{cwd:fileURLToPath(project),encoding:'utf8'}).split(/\r?\n/);
+    for(const [line,labels] of [...(baselineMarkers[file]??[])].reverse())lines.splice(line-1,0,...labels);
+    const source=ts.transpileModule(lines.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+    return {format:'module',source,shortCircuit:true};
+  }});
+}
+const {RoomParts}=await import('../src/data/room-models.ts');
+const {ROOM_MODULES}=await import('../src/data/room-modules.ts');
+const {voxelize}=await import('../src/logic/voxelize.ts');
+const {finaleInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
+import type {V3} from '../src/data/voxel-shapes.ts';
+
+type Marker={kind:string;name:string;at:number;solid:number};
+const marks=new WeakMap<Parts,Marker[]>(), owners=new WeakMap<RoomSolid,Marker>();
+RoomParts.prototype.auditMark=function(kind,name){
+  let list=marks.get(this);
+  if(!list){list=[];marks.set(this,list);}
+  const prev=list.at(-1);
+  if(prev)for(const box of this.solids.slice(prev.solid))if(!owners.has(box))owners.set(box,prev);
+  list.push({kind,name,at:this.model.shapes.length,solid:this.solids.length});
+};
+RoomParts.prototype.auditReplaceSolid=function(before,after){
+  const m=owners.get(before);
+  if(m)for(const box of after)owners.set(box,m);
+};
+const layout=finaleInspectionLayout(4), U=1/32;
+type Room=typeof layout.rooms[number];
+type Piece=typeof layout.pieces[number];
+type Vec=[number,number,number];
+const rot=([x,y,z]:V3,t:number):Vec=>{
+  switch((t+4)%4){case 1:return [-z,y,x];case 2:return [-x,y,-z];case 3:return [z,y,-x];default:return [x,y,z];}
+};
+const plus=(a:V3,b:V3):Vec=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const minus=(a:V3,b:V3):Vec=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const key=(x:number,y:number,z:number)=>((y+256)*512+z+256)*512+x+256;
+const unpack=(n:number):Vec=>[(n%512)-256,Math.floor(n/262144)-256,(Math.floor(n/512)%512)-256];
+const out=fileURLToPath(new URL('../../artifacts/room-audit-2.5f/',import.meta.url));
+mkdirSync(out,{recursive:true});
+type AuditBox={lo:Vec;hi:Vec};
+type Group={kind:string;name:string;cells:Set<number>;lo:number[];hi:number[];boxes:AuditBox[]};
+type Finding={room:string;a:string;b:string;localU:number[][];worldM:number[][];cells:number;depthU:number;cm:number};
+const issues:Finding[]=[];
+for(const room of layout.rooms.filter((r,i)=>i!==2)){
+  const shaft=room.id==='CON-04', parts=shaft?[room,layout.rooms[2]]:[room];
+  const groups=new Map<string,Group>(),colors=new Map<number,number>(),kinds=new Map<number,string>(),red=new Set<number>();
+  const get=(kind:string,name:string)=>{
+    let group=groups.get(name);
+    if(!group){group={kind,name,cells:new Set(),lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity],boxes:[]};groups.set(name,group);}
+    return group;
+  };
+  const put=(g:Group,x:number,y:number,z:number,color?:number)=>{
+    const k=key(x,y,z);g.cells.add(k);
+    if(color!==undefined)colors.set(k,color);
+    if(g.kind!=='facility'&&g.kind!=='base')kinds.set(k,g.kind);
+    if(x<g.lo[0])g.lo[0]=x;if(y<g.lo[1])g.lo[1]=y;if(z<g.lo[2])g.lo[2]=z;
+    if(x>g.hi[0])g.hi[0]=x;if(y>g.hi[1])g.hi[1]=y;if(z>g.hi[2])g.hi[2]=z;
+  };
+  const local=(w:V3)=>rot(minus(w,room.pos),-room.turns);
+  const world=(v:V3)=>plus(rot(v,room.turns),room.pos);
+  // Store exact collision bounds in voxel units. A box thinner than one voxel can
+  // straddle a cell boundary and miss both centres.
+  function addBox(g:Group,a:V3,b:V3){
+    const lo=a.map((v,i)=>Math.min(v,b[i])/U) as Vec,hi=a.map((v,i)=>Math.max(v,b[i])/U) as Vec;
+    g.boxes.push({lo,hi});
+    for(let i=0;i<3;i++){
+      g.lo[i]=Math.min(g.lo[i],Math.floor(lo[i]+1e-7));
+      g.hi[i]=Math.max(g.hi[i],Math.ceil(hi[i]-1e-7)-1);
+    }
+  }
+  function ingest(piece:Piece,index:number,tag:string,external=false){
+    const p=piece.parts(), model=p.model, list=marks.get(p)??[];
+    const cap=piece.key==='plate'&&p.model.id==='shaft-cap';
+    const fallback={kind:external?'frame':cap?'base':piece.key.includes('lamp')||piece.key==='plate'?'facility':'base',
+      name:external?'frame-'+index:cap?'shaft-cap':piece.key,at:0,solid:0};
+    const ranges=[fallback,...list], toRoom=(v:V3)=>local(plus(piece.pos,rot(v,piece.turns)));
+    const component=(m:Marker)=>get(m.kind,tag+'/'+(list.length?piece.key+'/':'')+m.name);
+    const mapCell=(v:V3)=>toRoom(v).map(t=>Math.floor(t/U+1e-7)) as Vec;
+    for(let i=0;i<ranges.length;i++){
+      const m=ranges[i],shapes=model.shapes.slice(m.at,ranges[i+1]?.at??model.shapes.length);
+      if(m.kind==='shell-cut'||!shapes.some(s=>s.kind==='pattern'||s.material!==null))continue;
+      // Shell pockets subtract from the preceding substrate even across ownership boundaries.
+      for(let j=i+1;j<ranges.length;j++)if(ranges[j].kind==='shell-cut')
+        shapes.push(...model.shapes.slice(ranges[j].at,ranges[j+1]?.at??model.shapes.length).filter(s=>s.kind!=='pattern'&&s.material===null));
+      const g=component(m),grid=voxelize({...model,shapes},U),[nx,ny]=grid.size;
+      const palette=grid.palette.map(c=>c.color.slice(0,3).reduce((n,k)=>(n<<8)+Math.round(k*255),0));
+      const first=mapCell(plus(grid.origin,[U/2,U/2,U/2])),turns=piece.turns-room.turns;
+      for(let n=0;n<grid.cells.length;n++){
+        const c=grid.cells[n];if(!c)continue;
+        const d=rot([n%nx,Math.floor(n/nx)%ny,Math.floor(n/(nx*ny))],turns);
+        put(g,first[0]+d[0],first[1]+d[1],first[2]+d[2],palette[c-1]);
+      }
+    }
+    for(const [i,b] of p.solids.entries()){
+      const m=owners.get(b)??ranges.findLast(r=>r.solid<=i)??fallback,g=component(m);
+      const a=toRoom(b.min),c=toRoom(b.max);
+      addBox(g,a,c);
+      const low=a.map((v,i)=>Math.ceil(Math.min(v,c[i])/U-.5-1e-7)),high=a.map((v,i)=>Math.ceil(Math.max(v,c[i])/U-.5-1e-7));
+      for(let y=low[1];y<high[1];y++)for(let z=low[2];z<high[2];z++)for(let x=low[0];x<high[0];x++)put(g,x,y,z);
+    }
+  }
+  for(const r of parts){
+    const tag=r===room?'main':'lower';
+    r.pieces.forEach((p,i)=>ingest(p,i,tag));
+    const def=ROOM_MODULES[r.id],dy=Math.round((r.pos[1]-room.pos[1])/U);
+    const reserve=(kind:string,i:number,pos:V3,half:V3)=>{
+      const g=get(kind,tag+'/'+kind+'-'+i);
+      const center=plus(pos,[0,dy*U,0]);
+      addBox(g,minus(center,half),plus(center,half));
+      for(let y=Math.ceil((pos[1]-half[1])/U-.5);y<(pos[1]+half[1])/U-.5;y++)
+        for(let z=Math.ceil((pos[2]-half[2])/U-.5);z<(pos[2]+half[2])/U-.5;z++)
+          for(let x=Math.ceil((pos[0]-half[0])/U-.5);x<(pos[0]+half[0])/U-.5;x++)put(g,x,y+dy,z);
+    };
+    def.chests.forEach((c,i)=>{const half:Vec=r.id.startsWith('CON')?[.373,.183,.222]:[.48,.37,.32];reserve('loot',i,plus(c.pos,[0,half[1],0]),half);});
+    def.spawns.forEach((s,i)=>reserve('spawn',i,s.pos,[U/2+.00001,U/2+.00001,U/2+.00001]));
+    if(shaft){
+      reserve('shaft-opening',0,[0,-2*U,0],[.475,2*U,.475]);
+      reserve('boarding-notch',0,[0,.4375,-1.15625],[.5,.5625,.0625]);
+    }
+  }
+  const extra=layout.pieces.filter(p=>!layout.rooms.some(r=>r.pieces.includes(p)));
+  for(const [i,p] of extra.entries()){
+    const v=local(p.pos),half=ROOM_MODULES[room.id].size;
+    if(Math.abs(v[0])>half[0]/2+.1||Math.abs(v[2])>half[2]/2+.1||p.key==='control-chest')continue;
+    if(p.opened===undefined){ingest(p,i,'shared',true);continue;}
+    // The runtime opens +90 degrees around the local negative-Z hinge.
+    const swing=get('door-swing','door-swing-'+i),door=p.parts(),grid=voxelize(door.model,U);
+    const [nx,ny]=grid.size, shells=new Map<number,Set<number>>();
+    for(let n=0;n<grid.cells.length;n++)if(grid.cells[n]){
+      const y=Math.floor(n/nx)%ny,x=n%nx,z=Math.floor(n/(nx*ny));
+      let profile=shells.get(y);if(!profile){profile=new Set();shells.set(y,profile);}
+      profile.add(z*nx+x);
+    }
+    const cache=new Map<string,number[]>();
+    for(const [row,profile] of shells){
+      const signature=[...profile].join(','),y=grid.origin[1]+(row+.5)*U;
+      let footprint=cache.get(signature);
+      if(!footprint){const cells=new Set<number>();
+        for(const n of profile){
+          const x=grid.origin[0]+(n%nx+.5)*U,z=grid.origin[2]+(Math.floor(n/nx)+.5)*U+.8;
+          for(let k=0;k<=128;k++){const a=k*Math.PI/256;
+            const q=local(plus(p.pos,rot([x*Math.cos(a)+z*Math.sin(a),0,-x*Math.sin(a)+z*Math.cos(a)-.8],p.turns)));
+            cells.add(key(Math.floor(q[0]/U),0,Math.floor(q[2]/U)));
+          }
+        } footprint=[...cells];cache.set(signature,footprint);
+      }
+      for(const k of footprint){const [x,,z]=unpack(k);put(swing,x,Math.floor((v[1]+y)/U),z);}
+    }
+  }
+  function report(a:string,b:string,points:number[],depth:number,exact?:AuditBox){
+    const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+    for(const n of points){red.add(n);unpack(n).forEach((v,i)=>{lo[i]=Math.min(lo[i],v);hi[i]=Math.max(hi[i],v+1);});}
+    const bounds=exact?[exact.lo,exact.hi]:[lo,hi];
+    const p=world(bounds[0].map(x=>x*U) as Vec),q=world(bounds[1].map(x=>x*U) as Vec);
+    const finding={room:room.id,a,b,localU:bounds,worldM:[p.map((v,i)=>Math.min(v,q[i])),p.map((v,i)=>Math.max(v,q[i]))],cells:points.length,depthU:depth,cm:depth*3.125,source:exact?'solid-aabb':'voxel'};
+    issues.push(finding);console.log(JSON.stringify(finding));
+  }
+  const all=[...groups.values()];
+  for(let i=0;i<all.length;i++)for(const b of all.slice(i+1)){
+    const a=all[i],reserved=(g:Group)=>['loot','spawn','shaft-opening','boarding-notch'].includes(g.kind);
+    if(a.kind!=='facility'&&b.kind!=='facility'&&!reserved(a)&&!reserved(b))continue;
+    if(a.lo.some((v,i)=>v>b.hi[i]||b.lo[i]>a.hi[i]))continue;
+    const [s,l]=a.cells.size<b.cells.size?[a,b]:[b,a],hits=new Set<number>();
+    for(const k of s.cells)if(l.cells.has(k))hits.add(k);
+    const reported=new Set<number>();
+    const other=a.kind==='facility'?b:a;
+    const minimum=reserved(a)||reserved(b)?0:other.kind==='base'||other.kind==='facility'?2:0;
+    while(hits.size){
+      const start=hits.values().next().value!,block=[start];hits.delete(start);
+      for(let j=0;j<block.length;j++)for(const d of [1,-1,512,-512,262144,-262144])if(hits.delete(block[j]+d))block.push(block[j]+d);
+      const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+      for(const n of block)unpack(n).forEach((v,i)=>{lo[i]=Math.min(lo[i],v);hi[i]=Math.max(hi[i],v);});
+      const depth=Math.min(...hi.map((v,i)=>v-lo[i]+1));
+      if(depth<minimum)continue;
+      for(const cell of block)reported.add(cell);
+      report(a.name,b.name,block,depth);
+    }
+    for(const aBox of a.boxes)for(const bBox of b.boxes){
+      const lo=aBox.lo.map((v,i)=>Math.max(v,bBox.lo[i])) as Vec,hi=aBox.hi.map((v,i)=>Math.min(v,bBox.hi[i])) as Vec;
+      const depth=Math.min(...hi.map((v,i)=>v-lo[i]));
+      if(depth<=1e-7||depth+1e-7<minimum)continue;
+      const covered:number[]=[];
+      for(let y=Math.floor(lo[1]+1e-7);y<Math.ceil(hi[1]-1e-7);y++)
+        for(let z=Math.floor(lo[2]+1e-7);z<Math.ceil(hi[2]-1e-7);z++)
+          for(let x=Math.floor(lo[0]+1e-7);x<Math.ceil(hi[0]-1e-7);x++)covered.push(key(x,y,z));
+      // An analytic box frequently extends into the neighbouring partial cells
+      // of an already recorded voxel block. Keep a single row for that contact.
+      if(covered.some(k=>reported.has(k)))continue;
+      report(a.name,b.name,covered,depth,{lo,hi});
+    }
+  }
+  if(shaft){
+    for(const label of ['riser-main','riser-hydraulic','depth-scale','cable-tray','ladder']){
+      const pair=all.filter(g=>g.name.endsWith('/'+label)).sort((a,b)=>a.lo[1]-b.lo[1]);
+      if(pair.length!==2)throw Error('missing stacked '+label);
+      for(const [idx,g] of pair.entries()){
+        const top=idx===0?0:128;const face=[...g.cells].filter(k=>unpack(k)[1]===top-1);
+        if(!face.length){const last=[...g.cells].filter(k=>unpack(k)[1]===g.hi[1]);report(g.name,'open end',last,top-1-g.hi[1]);}
+        else if(idx===0){
+          const foot=[...pair[1].cells].filter(k=>unpack(k)[1]===0);
+          const lowerFace=new Set(face.map(k=>k+262144)),upperFace=new Set(foot);
+          const narrower=foot.length<=face.length?foot:[...lowerFace],wider=foot.length<=face.length?lowerFace:upperFace;
+          const missed=narrower.filter(k=>!wider.has(k));
+          if(missed.length)report(g.name,'misaligned joint',missed,1);
+        }else{
+          const cap=all.find(g=>g.name==='main/shaft-cap')!;
+          const missed=face.filter(k=>!cap.cells.has(k+262144));
+          if(missed.length)report(g.name,'open ceiling joint',missed,1);
+        }
+      }
+    }
+  }
+  const hz=room.id.startsWith('RM')?96:64;
+  renderRoomCT(out+room.id+'-'+phase+'.png',room.id,phase,[-64,shaft?-158:-8,-hz],[64,shaft?130:128,hz],
+    (x,y,z)=>{const n=key(x,y,z);return {color:colors.get(n)??0,kind:kinds.get(n)??'',conflict:red.has(n)};},
+    shaft?[{axis:'z',u:56},{axis:'x',u:0}]:undefined,[...red].map(unpack));
+}
+writeFileSync(out+phase+'.json',JSON.stringify(issues,null,2));
+console.log(issues.length+' hard conflicts ('+phase+')');
+process.exitCode=issues.length?1:0;
