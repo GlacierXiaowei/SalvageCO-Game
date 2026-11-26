@@ -352,22 +352,47 @@ if (process.argv.includes('--room-lab=2.5')) {
 }
 
 if(process.argv.includes('--room-lab')){
-  const {freighterModels,freighterPack}=await import('../assets/room-lab.pack.ts');
+  const {freighterModels,freighterPack,default:roomLab}=await import('../assets/room-lab.pack.ts');
   const {ROOM_GROUPS}=await import('../src/data/freighter-parts.ts');
+  const {shipLayout,default:preview}=await import('../assets/freighter-preview.pack.ts');
   const groups=[...Object.keys(ROOM_GROUPS),'bow','mid','stern','topsides'] as Parameters<typeof freighterPack>[0][];
-  console.log('pack\tbuild_ms\tmeshes\tcatalog_tris\tsubmeshes\tpoint_lights');
+  console.log('pack\tbuild_ms\tmeshes\tcatalog_tris\tsubmeshes\tglow_tris\tpoint_lights');
   for(const group of groups){
     const start=performance.now();
     const result=freighterPack(group).build!({} as never);
     const output=await result;
     if(!output.ok) throw output.error;
     const elapsed=Math.round(performance.now()-start);
-    let tris=0,draws=0,lights=0,count=0;
+    let tris=0,draws=0,lights=0,glow=0,count=0;
     for(const [,model] of freighterModels(group)){
-      const c=measure(meshVoxels(voxelizeModel(model)));
+      const mesh=meshVoxels(voxelizeModel(model)), c=measure(mesh);
+      glow+=mesh.groups.glow.length/3;
       tris+=c.tris;draws+=c.draws;lights+=model.lights?.length??0;count++;
     }
-    console.log([group,elapsed,count,tris,draws,lights].join('\t'));
+    console.log([group,elapsed,count,tris,draws,glow,lights].join('\t'));
+    if(glow||lights||elapsed>=15000)throw new Error('Static mesh or time budget exceeded: '+group);
+  }
+  for(const [name,pack] of [['room-lab',roomLab],['freighter-preview',preview]] as const){
+    const start=performance.now(),output=await pack.build!({} as never);
+    if(!output.ok)throw output.error;
+    const elapsed=Math.round(performance.now()-start);
+    console.log(name+'\t'+elapsed);
+    if(elapsed>=15000)throw new Error('Pack time budget exceeded: '+name);
+  }
+  for(const seed of [4,7,42]){
+    let solids=0;
+    for(const piece of shipLayout(seed).pieces){
+      for(const {min,max} of piece.parts().solids){
+        if(min.some((v,axis)=>!Number.isFinite(max[axis]-v)||max[axis]<=v))
+          throw new Error('Invalid solid in '+piece.key+' / seed '+seed+' '+JSON.stringify({min,max}));
+        solids++;
+      }
+      for(const {size} of piece.plates??[]){
+        if(size.some(v=>!Number.isFinite(v)||v<=0))throw new Error('Invalid deck plate '+JSON.stringify(size));
+        solids++;
+      }
+    }
+    console.log('seed '+seed+': '+solids+' colliders, 0 degenerate');
   }
   process.exit(0);
 }

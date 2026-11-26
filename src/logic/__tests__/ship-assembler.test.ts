@@ -6,7 +6,7 @@ import { deckPlates, hullPieces } from '../../data/freighter-model.ts';
 import { makePart, placedSpecs } from '../../data/freighter-parts.ts';
 
 const seeds = [101, 208, ...Array.from({ length: 22 }, (_, i) => i)];
-const shells = { L0: [58, -28, 11], B1: [52, -31.5, 9], B2: [44, -35.5, 7] };
+const shells = { L0: [58, -28, 11], B1: [52, -32, 9], B2: [44, -36, 7] };
 const caps = { L0: 7, B1: 10, B2: 9 };
 
 describe('assembleShip', () => {
@@ -19,7 +19,7 @@ describe('assembleShip', () => {
       for(const [x,z] of [[-1.1,0],[1.1,0],[0,-1.1],[0,1.1]])expect(covered(x,z)).toBe(true);
       expect(covered(0,0)).toBe(false);
     }
-    for(const [floor,upper] of [[-35.5,-31.5],[-31.5,-28]]){
+    for(const [floor,upper] of [[-36,-32],[-32,-28]]){
       const strips=hull.filter(p=>p.pos[1]===floor&&/^(b1|b2)-/i.test(p.key));
       expect(strips.length).toBeGreaterThan(0);
       for(const p of strips)expect(Math.max(...p.parts.solids.map(s=>s.max[1]))+floor).toBeLessThanOrEqual(upper-.25);
@@ -31,7 +31,7 @@ describe('assembleShip', () => {
     const hold=ship.rooms[ship.catwalk.room];
     for(const [x,z] of [[hold.pos[0],hold.pos[2]-5.5],[-4,-2]]){
       expect(plates.filter(({pos,size})=>Math.abs(x-pos[0])<size[0]/2&&Math.abs(z-pos[2])<size[2]/2
-        && (x===-4||pos[1]<-35))).toHaveLength(0);
+        && pos[1]+size[1]/2>=shells.B2[1] && (x===-4||pos[1]<-35))).toHaveLength(0);
     }
     const part=makePart(placedSpecs(hold)[0]);
     const ladderX=-4-hold.pos[0]+.6;
@@ -62,15 +62,18 @@ describe('assembleShip', () => {
       expect(count, id).toBeLessThanOrEqual(module.count[1]);
     }
     expect(ship.rooms.filter(room => room.module === 'RM-L02').map(room => room.deck)).toEqual(['B2']);
+    expect(ship.rooms.filter(r => r.module === 'RM-L01').map(r => r.deck)).toEqual(['B2']);
+    expect(ship.rooms.filter(r => r.module === 'CON-03' && r.pos[0] === 24).map(r => r.pos))
+      .toEqual([[24,-28,0], [24,-32,0], [24,-36,0]]);
     const [landing, landingDoor] = ship.catwalk.door;
     expect(ship.rooms[ship.catwalk.room].module).toBe('RM-L02');
     expect(ship.rooms[landing].deck).toBe('B1');
     expect(ship.rooms[landing].doors[landingDoor]).toMatchObject({ state: 'open', peer: 'catwalk', pos: ship.catwalk.pos });
-    for (const [deck, x, z] of [['B1', 26, 0], ['B2', -32, 0]]) {
+    for (const [deck, x, z] of [['B1', 24, 0], ['B2', -32, 0]]) {
       const room = ship.rooms.find(r => r.deck === deck && r.pos[0] === x && r.pos[2] === z);
       expect(room?.doors.some(door => door.state === 'open')).toBe(true);
     }
-    expect(ship.rooms.filter(room => room.module === 'RM-L03').map(room => room.pos)).toEqual([[36, -35.5, 0]]);
+    expect(ship.rooms.filter(room => room.module === 'RM-L03').map(room => room.pos)).toEqual([[36, -36, 0]]);
     expect(ship.breach[2]).toBe(-7);
     for (const [i, room] of ship.rooms.entries()) {
       const [halfX, floor, halfZ] = shells[room.deck];
@@ -90,7 +93,7 @@ describe('assembleShip', () => {
         expect(r).not.toBe(i);
         const peer = ship.rooms[r].doors[d];
         expect(peer.peer).toEqual([i, j]);
-        expect(peer.type).toBe(door.type);
+        if (peer.type !== door.type) expect([peer.type, door.type].sort()).toEqual(['A', 'B']);
         expect(peer.pos).toEqual(door.pos);
         expect(peer.normal).toEqual(door.normal.map(n => n === 0 ? 0 : -n));
       }

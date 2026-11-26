@@ -105,6 +105,9 @@ function renderRoomCT(file:string,id:string,phase:string,lo:readonly number[],hi
     text(gx+nx*6-64,panelY+15,(along===0?'X':'Z')+'/'+(elev?'Y':'Z')+' M',muted);
     if(i%2===1)panelY+=rows[Math.floor(i/2)]+margin;
   }
+  writePng(file,width,height,raw);
+}
+function writePng(file:string,width:number,height:number,raw:Buffer){
   function chunk(tag:string,data:Buffer){
     const name=Buffer.from(tag),length=Buffer.alloc(4),crc=Buffer.alloc(4);
     length.writeUInt32BE(data.length);crc.writeUInt32BE(crcCT(data,crcCT(name)));
@@ -212,6 +215,17 @@ const {ROOM_MODULES}=await import('../src/data/room-modules.ts');
 const {voxelize}=await import('../src/logic/voxelize.ts');
 const {finaleInspectionLayout}=await import('../assets/freighter-preview.pack.ts');
 import type {V3} from '../src/data/voxel-shapes.ts';
+
+if(process.argv.includes('--room-lab=ship')){
+  const input=process.argv.find(a=>a.startsWith('--seed='))?.slice(7)??'4,7,42';
+  const seeds=input.split(',').map(s=>{
+    if(!/^-?\d+$/.test(s)||!Number.isSafeInteger(Number(s)))throw new Error('Invalid ship audit seed: '+s);
+    return Number(s);
+  });
+  let failed=false;
+  for(const seed of seeds)if(await auditShip(seed))failed=true;
+  process.exit(failed?1:0);
+}
 
 type Marker={kind:string;name:string;at:number;solid:number};
 const marks=new WeakMap<Parts,Marker[]>(), owners=new WeakMap<RoomSolid,Marker>();
@@ -437,3 +451,181 @@ for(const room of layout.rooms.filter((r,i)=>i!==2)){
 writeFileSync(out+phase+'.json',JSON.stringify(issues,null,2));
 console.log(issues.length+' hard conflicts ('+phase+')');
 process.exitCode=issues.length?1:0;
+
+type ShipAuditBox={min:V3;max:V3;part:number};
+type ShipHit={check:string;a:string;b:string;count:number;worldM:V3};
+async function auditShip(seed:number){
+  const {shipLayout}=await import('../assets/freighter-preview.pack.ts');
+  const {SHIP_SHELLS,SHAFTS}=await import('../src/data/room-modules.ts');
+  const {ship,pieces}=shipLayout(seed);
+  const directory=fileURLToPath(new URL('../../artifacts/room-audit-ship/',import.meta.url));
+  mkdirSync(directory,{recursive:true});
+  const boxes:ShipAuditBox[]=[],bins=new Map<string,number[]>(),hits=new Map<string,ShipHit>();
+  const owner=pieces.map(piece=>ship.rooms.findIndex(r=>r.pos.every((v,i)=>v===piece.pos[i])&&piece.key.startsWith(r.module.toLowerCase()+'/')));
+  const label=(i:number)=>pieces[i].key+'@'+pieces[i].pos.join(',');
+  const record=(check:string,a:string,b:string,worldM:V3)=>{
+    const key=[check,a,b].join('|'),old=hits.get(key);
+    if(old)old.count++;
+    else hits.set(key,{check,a,b,count:1,worldM});
+  };
+  const keys=function*(b:{min:V3;max:V3}){
+    for(let x=Math.floor(b.min[0]/2);x<Math.ceil(b.max[0]/2);x++)
+      for(let z=Math.floor(b.min[2]/2);z<Math.ceil(b.max[2]/2);z++)
+        for(let y=Math.floor(b.min[1]/4);y<Math.ceil(b.max[1]/4);y++)yield x+'/'+z+'/'+y;
+  };
+  const intersect=(a:{min:V3;max:V3},b:{min:V3;max:V3})=>
+    a.min.every((v,i)=>Math.min(a.max[i],b.max[i])-Math.max(v,b.min[i])>1e-6);
+  function* near(b:{min:V3;max:V3}){
+    const seen=new Set<number>();
+    for(const k of keys(b))for(const i of bins.get(k)??[]){
+      if(!seen.has(i)&&intersect(b,boxes[i]))yield boxes[i];
+      seen.add(i);
+    }
+  }
+  const pos=(x:number,y:number,z:number):V3=>[x,y,z];
+  const add=(a:V3,b:V3):V3=>pos(a[0]+b[0],a[1]+b[1],a[2]+b[2]);
+  const turn=(v:V3,t:number):V3=>t===0?v:t===1?pos(-v[2],v[1],v[0]):t===2?pos(-v[0],v[1],-v[2]):pos(v[2],v[1],-v[0]);
+  const lo=(a:V3,b:V3):V3=>pos(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.min(a[2],b[2]));
+  const hi=(a:V3,b:V3):V3=>pos(Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.max(a[2],b[2]));
+  const geom=new Map<string,Parts>();
+  const {modelBounds}=await import('../src/logic/voxelize.ts');
+  const models:{part:number;min:V3;max:V3;src:Parts}[]=[];
+  for(const [index,p] of pieces.entries()){
+    // Satellites and the submarine are disjoint from the ship; use only installed ship structure.
+    if(p.pos[2]>40||p.key==='submarine')continue;
+    const insert=(min:V3,max:V3)=>{
+      const b={min,max,part:index};
+      for(const other of near(b)){
+        const j=other.part;
+        const roomPair=owner[index]>=0&&owner[j]>=0&&owner[index]!==owner[j];
+        const hullPair=(owner[index]>=0&&pieces[j].outside)||(owner[j]>=0&&p.outside);
+        if(roomPair||hullPair)record(roomPair?'adjacent-room':'hull-room',label(j),label(index),hi(min,other.min));
+      }
+      const id=boxes.push(b)-1;
+      for(const k of keys(b)){
+        let bucket=bins.get(k);
+        if(!bucket){bucket=[];bins.set(k,bucket);}
+        bucket.push(id);
+      }
+    };
+    if(p.plates){
+      for(const {pos:c,size} of p.plates)insert(pos(c[0]-size[0]/2,c[1]-size[1]/2,c[2]-size[2]/2),
+        pos(c[0]+size[0]/2,c[1]+size[1]/2,c[2]+size[2]/2));
+    }else{
+      let src=geom.get(p.key);
+      if(!src){src=p.parts();geom.set(p.key,src);}
+      if(owner[index]>=0){
+        const [a,b]=modelBounds(src.model),u=src.model.unit;
+        const lower=add(p.pos,turn(a,p.turns)),upper=add(p.pos,turn(add(b,pos(u,u,u)),p.turns));
+        models.push({part:index,min:lo(lower,upper),max:hi(lower,upper),src});
+      }
+      for(const box of src.solids){
+        const a=add(p.pos,turn(box.min,p.turns)),b=add(p.pos,turn(box.max,p.turns));
+        insert(lo(a,b),hi(a,b));
+      }
+    }
+  }
+  // Rasterize only intersecting world-space seams. Standalone room interiors
+  // span millions of cells, while the shared edges are usually a few cells deep.
+  const u=1/32;
+  for(const [i,a] of models.entries())for(const b of models.slice(i+1)){
+    if(owner[a.part]===owner[b.part]||!intersect(a,b))continue;
+    const low=hi(a.min,b.min).map(v=>Math.ceil(v/u-.5-1e-8)) as Vec;
+    const high=lo(a.max,b.max).map(v=>Math.ceil(v/u-.5-1e-8)) as Vec;
+    if(low.some((v,k)=>high[k]<=v))continue;
+    const slice=(m:typeof a)=>{
+      const piece=pieces[m.part],inv=(4-piece.turns)%4;
+      const local=(v:V3)=>turn(pos(v[0]*u-piece.pos[0],v[1]*u-piece.pos[1],v[2]*u-piece.pos[2]),inv);
+      const c=local(low),d=local(high);
+      const grid=voxelize(m.src.model,u,{
+        lo:lo(c,d).map(v=>Math.round(v/u)-1) as Vec,
+        hi:hi(c,d).map(v=>Math.round(v/u)+1) as Vec});
+      return (w:V3)=>{
+        const p=local(w),q=p.map((v,k)=>Math.floor((v-grid.origin[k])/u+1e-8));
+        return q.every((v,k)=>v>=0&&v<grid.size[k])&&grid.cells[(q[2]*grid.size[1]+q[1])*grid.size[0]+q[0]]!==0;
+      };
+    };
+    const occupiedA=slice(a),occupiedB=slice(b);
+    let found=false;
+    for(let y=low[1];y<high[1]&&!found;y++)for(let z=low[2];z<high[2]&&!found;z++)for(let x=low[0];x<high[0];x++){
+      const w=pos(x+.5,y+.5,z+.5);
+      if(occupiedA(w)&&occupiedB(w)){
+        record('voxel-seam',label(a.part),label(b.part),pos(x*u,y*u,z*u));found=true;break;
+      }
+    }
+  }
+  const probe=(check:string,name:string,min:V3,max:V3,select:(part:number)=>boolean)=>{
+    for(const b of near({min,max}))if(select(b.part))record(check,name,label(b.part),hi(min,b.min));
+  };
+  const fixed=(i:number)=>pieces[i].opened===undefined;
+  for(const [name,s] of Object.entries(SHAFTS))for(const deck of s.decks){
+    const y=SHIP_SHELLS[deck].floor;
+    if(s.kind==='stairs'&&deck!=='L0'){
+      for(let f=0;f<2;f++)for(let n=0;n<10;n++){
+        const x=s.x+(f?2.24-(n+.5)*.32:-.96+(n+.5)*.32),z=s.z+(f?0:1.62);
+        const step=Math.round((f*1.625+(n+1)/10*(f?2.375:1.625))*32)/32;
+        probe('stair-headroom',name+' '+deck+' '+f+'/'+n,pos(x-.12,y+step+.01,z-.16),pos(x+.12,y+step+2,z+.16),fixed);
+      }
+    }else if(s.kind==='ladder'&&deck!==s.decks.at(-1)){
+      probe('ladder-aperture',name+' '+deck,pos(s.x-.32,y-.25,s.z-.32),pos(s.x+.32,y+.875,s.z+.32),fixed);
+    }else if(s.kind==='view'&&deck==='L0'){
+      probe('exhaust-aperture',name,pos(s.x-1.75,y-.20,s.z-1.75),pos(s.x+1.75,y+.06,s.z+1.75),
+        i=>fixed(i)&&ship.rooms[owner[i]]?.module!=='RM-L03');
+      probe('exhaust-throat',name,pos(s.x-.25,y-1.5,s.z-.25),pos(s.x+.25,y+.06,s.z+.25),fixed);
+    }
+  }
+  const breach=ship.rooms.find(r=>r.module==='RM-L02')!;
+  probe('breach-to-sea','RM-L02 port',pos(breach.pos[0]-3.75,breach.pos[1]+.5,breach.pos[2]-12),
+    pos(breach.pos[0]+3.75,breach.pos[1]+2,breach.pos[2]-6),i=>pieces[i].outside);
+  for(const [index,p] of pieces.entries())if(p.opened!==undefined&&p.pos[2]<40){
+    const half=p.key==='door-b'?1:.8;
+    const query={min:pos(p.pos[0]-2,p.pos[1]+.03125,p.pos[2]-2),max:pos(p.pos[0]+2,p.pos[1]+2.15,p.pos[2]+2)};
+    for(const b of near(query)){
+      if(!fixed(b.part)||owner[b.part]<0&&!pieces[b.part].outside&&!/container|lamp|chest/.test(pieces[b.part].key))continue;
+      // Test the actual leaf around its hinge at intervals of 1 degree. The
+      // separating axes of the leaf and obstacle reject broad-phase corner hits.
+      const c=turn(pos((b.min[0]+b.max[0])/2-p.pos[0],0,(b.min[2]+b.max[2])/2-p.pos[2]),(4-p.turns)%4);
+      const dx=(b.max[0]-b.min[0])/2,dz=(b.max[2]-b.min[2])/2;
+      const rx=p.turns%2?dz:dx,rz=p.turns%2?dx:dz;
+      for(let degree=1;degree<=90;degree++){
+        const ang=degree*Math.PI/180,s=Math.sin(ang),co=Math.cos(ang);
+        const lx=half*s,lz=-half+half*co,xx=c[0]-lx,zz=(p.flipHinge?-c[2]:c[2])-lz;
+        if(Math.abs(xx)>=rx+half*s+.0625*co||Math.abs(zz)>=rz+half*co+.0625*s||
+          Math.abs(xx*s+zz*co)>=half+rx*s+rz*co||Math.abs(xx*co-zz*s)>=.0625+rx*co+rz*s)continue;
+        record('door-swing',label(index),label(b.part),b.min);break;
+      }
+    }
+  }
+  const findings=[...hits.values()];
+  for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings);
+  const report={seed,roomCount:ship.rooms.length,solidCount:boxes.length,hardConflicts:findings.length,findings};
+  writeFileSync(directory+seed+'.json',JSON.stringify(report,null,2));
+  console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,directory}));
+  return findings.length;
+}
+
+function writeShipCT(file:string,floor:number,boxes:ShipAuditBox[],owner:number[],pieces:{outside:boolean}[],hits:ShipHit[]){
+  const scale=14,width=120*scale,height=48*scale,stride=width*3+1,data=Buffer.alloc(stride*height);
+  const rect=(x0:number,z0:number,x1:number,z1:number,color:number)=>{
+    for(let y=Math.max(0,Math.floor(z0));y<Math.min(height,Math.ceil(z1));y++){
+      let n=y*stride+1+3*Math.max(0,Math.floor(x0));
+      for(let x=Math.max(0,Math.floor(x0));x<Math.min(width,Math.ceil(x1));x++){
+        data[n++]=color>>16;data[n++]=color>>8;data[n++]=color;
+      }
+    }
+  };
+  rect(0,0,width,height,0x18323c);
+  // Two plan sections: top is the slab immediately below FFL; bottom is eye height.
+  for(const [panel,y] of [floor-.04,floor+1.4].entries()){
+    const offset=(12+panel*24)*scale;
+    for(const b of boxes)if(b.min[1]<=y&&y<b.max[1]){
+      const color=pieces[b.part].outside?0x648ba5:owner[b.part]>=0?0xbbd2cd:0xe9a541;
+      rect((60+b.min[0])*scale,offset+b.min[2]*scale,(60+b.max[0])*scale,offset+b.max[2]*scale,color);
+    }
+    for(const hit of hits)if(Math.abs(hit.worldM[1]-y)<.25){
+      const x=(60+hit.worldM[0])*scale,z=offset+hit.worldM[2]*scale;rect(x-2,z-2,x+2,z+2,0xff398a);
+    }
+  }
+  rect(0,height/2-1,width,height/2+1,0x6c9caa);
+  writePng(file,width,height,data);
+}

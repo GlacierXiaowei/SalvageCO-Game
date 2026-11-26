@@ -117,7 +117,7 @@ function place(rooms: PlacedRoom[], room: PlacedRoom): number {
     if (other.deck !== room.deck) continue;
     for (const [j, peer] of other.doors.entries()) {
       if (peer.state === 'open') continue;
-      const k = room.doors.findIndex(door => door.state === 'sealed' && door.type === peer.type
+      const k = room.doors.findIndex(door => door.state === 'sealed'
         && opposite(door.normal, peer.normal) && samePoint(door.pos, peer.pos));
       if (k === -1) continue;
       Object.assign(peer, { state: 'open', peer: [id, k] });
@@ -158,38 +158,35 @@ function layout(random: () => number) {
     room: breachRoom, door: [catwalkRoom, catwalkDoor],
     pos: world(rooms[breachRoom], BREACH_CATWALK.pos), size: BREACH_CATWALK.size,
   };
-  fixed('CON-02', 'B2', breachX - 10, 3, 0, 'stern');
-  fixed('CON-02', 'B2', breachX + 10, 3, 0, 'bow');
+  for (let x = -22; x < breachX; x += 4) fixed('CON-01', 'B1', x, 7);
+  const freightX = breachX < 0 ? breachX + 16 : breachX - 16;
+  fixed('RM-L01', 'B2', freightX, -1);
+  if (breachX < 0) fixed('CON-01', 'B2', -20, 3);
   fixed('RM-L03', 'B2', SHAFTS.V5.x, SHAFTS.V5.z);
 
-  const portals = DECK_PORTALS.map(([x, z]): DoorRef => {
+  const portals = DECK_PORTALS.map(([x, z, side]): DoorRef => {
     const r = rooms.findIndex(room => room.deck === 'L0' && room.pos[0] === x && room.pos[2] === z);
-    const d = rooms[r].doors.findIndex(door => door.normal[2] === -1);
+    const d = ROOM_MODULES[rooms[r].module].sockets.findIndex(socket => socket.side === side);
     Object.assign(rooms[r].doors[d], { state: 'open', peer: 'deck' });
     return [r, d];
   });
 
-  // The two L0 bays have the additional four metres behind the entrance in every layout.
-  const service=shuffle<RoomModuleId>(['RM-S01','RM-S01','RM-S02','RM-S04',
-    random()<.5?'RM-S03':'RM-S02',random()<.5?'RM-S01':'RM-S03'],random);
-  for(const i of [0,1,4,5]){
-    if(service[i]!=='RM-S03')continue;
-    const slot=service[2]==='RM-S03'?3:2;
-    [service[i],service[slot]]=[service[slot],service[i]];
+  const service = shuffle<RoomModuleId>(['RM-S01','RM-S01','RM-S02','RM-S04'], random);
+  const foreCabin = random() < .75 ? 'RM-S03' : 'RM-S01';
+  fixed(foreCabin, 'L0', -45 - ROOM_MODULES[foreCabin].size[0]/2, 0, 2);
+  fixed(service[0], 'B1', -41, -5, 3);
+  fixed(service[1], 'L0', 30, 0);
+  fixed(service[2], 'B1', 24, -5, 3);
+  fixed(service[3], 'B1', -47, 0, 2);
+  fixed('RM-M03', 'B1', -28, -6, 2);
+  const mess = (['RM-M04','RM-M01','RM-M02'] as const)[integer(random, [0,2])];
+  fixed(mess, 'L0', 44, -3 + ROOM_MODULES[mess].size[0]/2, 1);
+  if (random() < .75) fixed('RM-S05', 'B2', -36, 0, 2);
+  if (random() < .5) {
+    if (breachX < 0) fixed('RM-S02', 'B1', -22, -6);
+    else fixed('RM-S02', 'B1', 14, 0, 2);
   }
-  const halfDepth=(slot:number)=>ROOM_MODULES[service[slot]].size[0]/2;
-  fixed(service[0],'B1',14,4,2);
-  fixed(service[1],'B1',-32,4,1);
-  fixed(service[2],'L0',-45-halfDepth(2),0,2);
-  fixed(service[3],'L0',-4,halfDepth(3),1);
-  fixed(service[4],'B1',-47,0,2);
-  fixed('CON-01','B1',22,0,1);
-  fixed(service[5],'B1',22,-4,3);
-  fixed('RM-M03','L0',-33,0);
-  fixed('CON-02','B1',-29,-4);
-  fixed((['RM-M01','RM-M02','RM-M04'] as const)[integer(random,[0,2])],'B1',-23,-4);
-  fixed('CON-02','B2',breachX-10,-1,1);
-  if(random()<.75)fixed('RM-S05','B2',breachX-10,-5,3);
+  if (random() < .5 && breachX > 0) fixed('CON-02', 'B2', 14, -4);
   return { rooms, portals, landings, breachRoom, catwalk };
 }
 
@@ -260,6 +257,15 @@ function navigation(
     const [x, y] = nodes[id].pos;
     const approach = node([x, y, DECK_LANE_Z]);
     link(id, approach);
+    link(approach, deckLane);
+  }
+  for (const shaft of ['V2', 'V3'] as const) {
+    const [, deckRoom] = landings.get(shaft)![0];
+    const { x, z } = SHAFTS[shaft];
+    const hatch = node([x, SHIP_SHELLS.L0.floor + SWIM_Y, z]);
+    const approach = node([x, SHIP_SHELLS.L0.floor + SWIM_Y, DECK_LANE_Z]);
+    access[deckRoom](hatch);
+    link(hatch, approach);
     link(approach, deckLane);
   }
   const upperAccess = perimeter(rooms[catwalk.room], SHIP_SHELLS.B1.floor + SWIM_Y);

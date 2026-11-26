@@ -6,9 +6,9 @@ import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 import { SEAM_OVERLAP, voxelMeshAsset } from './voxels.pack.ts';
 import { hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
-import { ROOM_GROUPS, roomSpecs, makePart, partKey, type placedSpecs } from '../src/data/freighter-parts.ts';
+import { ROOM_GROUPS, roomSpecs, shipSpecs, makePart, partKey, type placedSpecs } from '../src/data/freighter-parts.ts';
 import type { V3, VoxelModel } from '../src/data/voxel-shapes.ts';
-import { ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
+import { BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 
 export const INSPECTION_SECTIONS = [
   {key:'inspection-west',id:'CON-01',x:-8.5,size:[8,2.8125,3.25],open:['stern']},
@@ -151,10 +151,10 @@ export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Gener
       yield [frame.key,frame.parts().model];
     }
   if(Object.hasOwn(ROOM_GROUPS,group)){
-    for(const id of ROOM_GROUPS[group as keyof typeof ROOM_GROUPS]) for(const spec of roomSpecs(id))
+    for(const id of ROOM_GROUPS[group as keyof typeof ROOM_GROUPS]) for(const spec of [...roomSpecs(id),...shipSpecs(id)])
       yield [partKey(spec),makePart(spec).model];
   } else {
-    const unique=new Map(hullPieces().filter(p=>p.group===group).map(p=>[p.key,p.parts.model]));
+    const unique=new Map(BREACH_HOLD_X.flatMap(x=>hullPieces(x)).filter(p=>p.group===group).map(p=>[p.key,p.parts.model]));
     yield* unique;
   }
 }
@@ -175,7 +175,7 @@ export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.roomLab, name: 'Salvage / S4 room lab',
   build() {
     const out: Record<string,MeshAsset> = {};
-    for(const {model} of [...LAB_ROOMS.map(r=>buildRoom(r.id,r.doors)),labReducer(),
+    for(const {model} of [...LAB_ROOMS.map(r=>buildRoom(r.id,r.doors)),labReducer(),labReducer(true),
       ...INSPECTION_DOOR_KEYS.map((_,i)=>inspectionDoor(i))]) {
       const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
       if (!mesh.ok) return mesh;

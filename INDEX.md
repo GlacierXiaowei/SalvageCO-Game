@@ -188,3 +188,7 @@ pnpm exec forgeax project preview --port 4178
 | skills/ | 随本工程版本提供的引擎合同 |
 
 `node --import tsx scripts/room-audit.ts --room-lab=2.5f` 离线审计种子 4 四舱，逐簇比较体素和碰撞盒，检查门扇、槽位和双层竖井。诊断 JSON 与六像素每格的正交 CT 输出至工程外层的 `artifacts/room-audit-2.5f/`。追加 `--before` 可以原地回放 `20fa1db` 的模型和装配，不切换工作区。报告有硬冲突时退出码为 1，清零时为 0。
+
+整船 `?room-lab&seed=42` 的 F2–F4 分别定位 V4 的顶层、中层与底层，F5 定位 V2 甲板井口，F6 定位二层猫道踏步，F7 定位机舱观察窗，F8 定位变径框，F9 定位左舷破口。食堂可用 `&room=RM-M01` 定位。
+
+运行 `node --import tsx scripts/room-audit.ts --room-lab=ship --seed=4,7,42` 检查整船并生成分层 CT。

@@ -39,8 +39,8 @@ export interface RoomModule {
 // S4 3D guide: Y-up, origin at floor center. Only the horizontal footprint uses the 2 m module grid.
 export const SHIP_SHELLS = {
   L0: { floor: -28, halfX: 58, halfZ: 11, chestQuota: [4, 7] },
-  B1: { floor: -31.5, halfX: 52, halfZ: 9, chestQuota: [6, 10] },
-  B2: { floor: -35.5, halfX: 44, halfZ: 7, chestQuota: [5, 9] },
+  B1: { floor: -32, halfX: 52, halfZ: 9, chestQuota: [6, 10] },
+  B2: { floor: -36, halfX: 44, halfZ: 7, chestQuota: [5, 9] },
 } as const;
 export const SUBMARINE: Point = [-26, -15, -42];
 export const FREIGHTER_PREVIEW_X = 800;
@@ -52,9 +52,9 @@ export const SHAFTS = {
   V1: { x: -41, z: 0, decks: ['L0', 'B1'], footprint: [8, 6], kind: 'stairs' },
   V2: { x: -4, z: -2, decks: ['L0', 'B1', 'B2'], footprint: [4, 4], kind: 'ladder' },
   V3: { x: 18, z: 4, decks: ['L0', 'B1', 'B2'], footprint: [4, 4], kind: 'ladder' },
-  V4: { x: 26, z: 0, decks: ['L0', 'B1', 'B2'], footprint: [8, 6], kind: 'stairs' },
+  V4: { x: 24, z: 0, decks: ['L0', 'B1', 'B2'], footprint: [8, 6], kind: 'stairs' },
   V5: { x: 36, z: 0, decks: ['L0', 'B1', 'B2'], footprint: [16, 12], kind: 'view' },
-  V6: { x: -32, z: 0, decks: ['B1', 'B2'], footprint: [4, 4], kind: 'stairs' },
+  V6: { x: -32, z: 0, decks: ['B1', 'B2'], footprint: [4, 4], kind: 'ladder' },
 } as const;
 export type ShaftId = keyof typeof SHAFTS;
 
@@ -75,17 +75,18 @@ const spawn = (pos: Point, trigger: number, count: Range, elites = 0): SpawnPoin
 
 const con: Point = [4, 2.8, 4], stairs: Point = [8, 3.5, 6], shaft: Point = [4, 3.5, 4];
 const small: Point = [4, 2.8, 6], secret: Point = [4, 2.8, 4], medium: Point = [8, 3, 6];
+const mess: Point = [10, 3, 8];
 const sickbaySize:Point=[8,2.8125,6];
 const hold: Point = [16, 6, 12], engine: Point = [16, 6.5, 12];
 const catwalkRise = SHIP_SHELLS.B1.floor - SHIP_SHELLS.B2.floor;
 export const BREACH_CATWALK = {
   pos: [0, catwalkRise + 0.125, hold[2] / 2] as Point,
-  size: [SOCKET_SIZES.A[0], hold[1] - catwalkRise - 0.125] as const,
+  size: SOCKET_SIZES.A,
 };
 
 const modules = {
   'CON-01': {
-    size: con, sockets: doors(con, 'bow', 'stern', 'port', 'starboard'), count: [0, Infinity],
+    size: con, sockets: doors(con, 'bow', 'stern'), count: [0, Infinity],
     chests: slots({ white: 70, blue: 30 }, [0.15, [1, 0, 0.75]]), spawns: [],
   },
   'CON-02': {
@@ -95,11 +96,11 @@ const modules = {
     spawns: spawn([0, 1.125, 0], 0.35, [1, 1]),
   },
   'CON-03': {
-    size: stairs, sockets: doors(stairs, 'bow', 'stern', 'port'), count: [3, 3],
+    size: stairs, sockets: doors(stairs, 'bow', 'stern', 'port'), count: [5, 5],
     chests: slots({ white: 50, blue: 50 }, [0.3, [3, 0, -2]]), spawns: [],
   },
   'CON-04': {
-    size: shaft, sockets: doors(shaft, 'bow', 'stern'), count: [8, 8],
+    size: shaft, sockets: doors(shaft, 'bow', 'stern'), count: [6, 6],
     chests: slots({ white: 50, blue: 50 }, [0.25, [1.5, 0, 1.5]]), spawns: [],
   },
   'RM-S01': {
@@ -128,7 +129,7 @@ const modules = {
     spawns: spawn([0.5, 1.125, 0], 0.75, [2, 2]),
   },
   'RM-M01': {
-    size: medium, sockets: doors(medium, 'bow', 'stern'), count: [0, 2], chestGroup: [1, 2], ring: true,
+    size: mess, sockets: doors(mess, 'bow', 'stern'), count: [0, 2], chestGroup: [1, 2], ring: true,
     chests: slots({ white: 20, blue: 45, purple: 30, gold: 5 },
       [0.8, [-2.5, 0, -2]], [0.8, [2.5, 0, -2]], [0.8, [3, 0, 2]]),
     spawns: spawn([0, 1.125, 2], 0.65, [2, 3]),
@@ -152,7 +153,7 @@ const modules = {
   },
   'RM-L01': {
     size: hold, sockets: longDoors(hold, 'bow', 'stern'), count: [1, 2], chestGroup: [2, 3], ring: true,
-    decks: ['L0', 'B2'],
+    decks: ['B2'],
     chests: slots({ blue: 25, purple: 45, gold: 25, red: 5 },
       [0.85, [-6, 0, -4.5]], [0.85, [-6, 0, 4.5]], [0.85, [6, 0, -4.5]], [0.85, [6, 0, 4.5]]),
     spawns: spawn([0, 1.125, 4.5], 0.9, [3, 5]),
@@ -176,19 +177,20 @@ export type RoomModuleId = keyof typeof modules;
 export const ROOM_MODULES: Readonly<Record<RoomModuleId, RoomModule>> = modules;
 
 // Each entry is [module, x, z, quarter turns?, wide face?, shifted A face?].
-type BackbonePiece = readonly [RoomModuleId, number, number, (0 | 1)?, Side?, Side?];
+type BackbonePiece = readonly [RoomModuleId, number, number, (0 | 1 | 2 | 3)?, Side?, Side?];
 export const BACKBONE: Record<Deck, readonly BackbonePiece[]> = {
   L0: [
-    ['CON-02', -41, -5], ['CON-02', -4, -6], ['CON-02', 18, 0],
-    ['CON-01', 18, -4], ['CON-02', 18, -8], ['CON-02', 26, -5],
-    ['RM-L01', -20, 5], ['CON-02', -10, 1, 0, 'bow'], ['CON-01', -10, -3], ['CON-02', -10, -7],
+    ['CON-02', 24, -5], ['CON-01', 28, -5], ['CON-01', 32, -5], ['CON-01', 36, -5],
+    ['CON-01', 40, -5], ['CON-02', 44, -5],
   ],
   B1: [
-    ['CON-02', -41, -5], ['CON-02', -37, -5, 0, undefined, 'stern'],
-    ['CON-02', -33, -4, 0, undefined, 'starboard'], ['CON-02', 22, 4], ['CON-02', 26, 4],
+    ['CON-02', -28, -1, 0, undefined, 'bow'], ['CON-02', -28, 3, 0, undefined, 'starboard'],
+    ['CON-02', -26, 7, 2, undefined, 'starboard'], ['CON-02', 18, 0],
   ],
   B2: [
-    ['CON-02', -32, 4], ['CON-02', 22, 4], ['CON-02', 26, 4, 0, 'stern'],
+    ['CON-02', -28, 0], ['CON-02', -28, 4], ['CON-02', -24, 3, 0, undefined, 'bow'],
+    ['CON-02', 18, 0], ['CON-02', 18, -4], ['CON-02', 22, -5, 0, undefined, 'bow'],
+    ['CON-02', 26, -5, 0, undefined, 'stern'],
   ],
 };
 
@@ -196,13 +198,13 @@ export const BACKBONE: Record<Deck, readonly BackbonePiece[]> = {
 export const SHAFT_ROOMS = [
   ['V1', 'L0', 'CON-03', 0], ['V1', 'B1', 'CON-03', 0],
   ['V2', 'L0', 'CON-04', 1],
-  ['V3', 'L0', 'CON-04', 1], ['V3', 'B1', 'CON-04', 0], ['V3', 'B2', 'CON-04', 0],
-  ['V4', 'L0', 'CON-03', 0], ['V4', 'B1', 'CON-04', 1], ['V4', 'B2', 'CON-04', 1],
-  ['V6', 'B1', 'CON-04', 1], ['V6', 'B2', 'CON-04', 1],
+  ['V3', 'L0', 'CON-04', 1], ['V3', 'B1', 'CON-04', 1], ['V3', 'B2', 'CON-04', 1],
+  ['V4', 'L0', 'CON-03', 0], ['V4', 'B1', 'CON-03', 0], ['V4', 'B2', 'CON-03', 0],
+  ['V6', 'B1', 'CON-04', 0], ['V6', 'B2', 'CON-04', 0],
 ] as const satisfies readonly (readonly [ShaftId, Deck, RoomModuleId, 0 | 1])[];
 
 // Moving the hold keeps the ladder inside either end of its perimeter lane.
 export const BREACH_HOLD_X = [-10, 2] as const;
 export const DECK_PORTALS = [
-  [-41, -5], [-4, -6], [18, -8], [26, -5], [-10, -7],
+  [-41, 0, 'port'], [24, 0, 'bow'],
 ] as const;

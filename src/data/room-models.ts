@@ -445,15 +445,19 @@ function corridorWall(p:RoomParts,side:Side,open:boolean) {
   }
 }
 
-function stairs(p: RoomParts, ceiling = 3.5) {
+export type ShipVariant = 'ship' | 'bottom' | 'middle' | 'top';
+
+function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant) {
   // Shifted east by ~1.0 m with 0.32 m treads so the west door opens onto a full solid lobby.
   const xStart = -.96, steps = 10, dx = .32, xEnd = xStart + steps * dx; // [-0.96, 2.24]
-  const lowZ = .9, flightW = 1.56, highZ = lowZ + flightW, rise = 1.625 / steps;
+  const lowZ = .9, flightW = 1.56, highZ = lowZ + flightW;
+  const landingLift = variant ? .75 : 0;
   for (let flight = 0; flight < 2; flight++) {
     const z = flight === 0 ? lowZ : -.76;
+    const level = (t: number) => flight * 1.625 + t * (1.625 + flight * landingLift);
     for (let i = 0; i < steps; i++) {
       const x = flight === 0 ? xStart + i * dx : xEnd - (i + 1) * dx;
-      const y = (flight * steps + i + 1) * rise;
+      const y = level((i + 1) / steps);
       const under = snap(y) - 5 * U;
       p.block([x, y - .09375, z], [x + dx, y, z + flightW], 'deck-plate-a', false);
       p.block([x, under, z], [x + dx, y - .09375, z + flightW], steel, false);
@@ -466,24 +470,24 @@ function stairs(p: RoomParts, ceiling = 3.5) {
     }
     const start = flight === 0 ? xStart : xEnd, finish = flight === 0 ? xEnd : xStart;
     for (const edge of [z, z + flightW - .15625]) {
-      p.model.shapes.push(custom([snap(xStart), 0, snap(edge)], [snap(xEnd) - U, (flight + 1) * 1.625, snap(edge) + 4 * U],
+      p.model.shapes.push(custom([snap(xStart), 0, snap(edge)], [snap(xEnd) - U, level(1), snap(edge) + 4 * U],
         ([x, y]) => {
-          const top = (flight + (x + U / 2 - start) / (finish - start)) * 1.625;
+          const top = level((x + U / 2 - start) / (finish - start));
           return y + U / 2 <= top + U && y + U / 2 >= top - .28;
         }, dark));
       const outer = edge === z ? edge - U / 2 : edge + 4.5 * U;
       for (let k = 1; k < 8; k++) {
-        const t = k / 8, rx = start + (finish - start) * t, ry = (flight + t) * 1.625 - .12;
+        const t = k / 8, rx = start + (finish - start) * t, ry = level(t) - .12;
         p.drum(2, [rx, ry, outer], U, U / 2, rim, false);
       }
-      p.bar([start, flight * 1.625 - .06, edge + 2 * U], [finish, (flight + 1) * 1.625 - .06, edge + 2 * U], .085, dark, true);
+      p.bar([start, flight * 1.625 - .06, edge + 2 * U], [finish, level(1) - .06, edge + 2 * U], .085, dark, true);
     }
     for (const railZ of [z + .0625, z + flightW - .0625]) {
-      const railCap = Math.max(ceiling, 3.5) - 2 * U;
-      const railY = (t: number, off: number) => Math.min(railCap, (flight + t) * 1.625 + off);
+      const railCap = variant ? 5 : Math.max(ceiling, 3.5) - 2 * U;
+      const railY = (t: number, off: number) => Math.min(railCap, level(t) + off);
       for (let k = 0; k <= 5; k++) {
         const t = k / 5, x = start + (finish - start) * t;
-        p.bar([x, (flight + t) * 1.625, railZ], [x, railY(t, .84), railZ], .045, steel, true);
+        p.bar([x, level(t), railZ], [x, railY(t, .84), railZ], .045, steel, true);
       }
       for (let k = 0; k < 5; k++) {
         const t = k / 5, next = (k + 1) / 5;
@@ -531,6 +535,7 @@ function stairs(p: RoomParts, ceiling = 3.5) {
     for (const lz of [-.70, highZ - .06]) p.bar([xEnd, 1.625 + off, lz], [midX1 - .06, 1.625 + off, lz], .045, paint, true);
   }
   // Top landing carried by splayed wall girders & knee braces anchored OUTSIDE the west doorframe (z = ±1.18).
+  p.translated([0,landingLift,0],p=>{
   p.cbox([-2.16, 3.09375, -.76], [xStart, 3.25, .80], U, steel, true);
   p.block([-2.10, 3.1875, -.70], [xStart - .0625, 3.25, .74], 'deck-plate-a', false);
   p.block([xStart - 2 * U, 3.1875, -.76], [xStart, 3.25, .80], 'safety-yellow', false);
@@ -541,12 +546,14 @@ function stairs(p: RoomParts, ceiling = 3.5) {
     p.bar([-3.84, 2.26, gz], [-2.78, 3.06, gz], .06, steel, true);
     p.block([-3.875, 2.74, gz - U], [-3.48, 3.04, gz + U], dark, true);
   }
+  });
   // Room numbering and hazard stripes only (no EXIT box over ordinary bulkhead doorway).
   p.decals.push({ decal: 'plate-03', pos: [-1.6, 1.72, -2.875 + DECAL_LIFT], yaw: Math.PI },
     { decal: 'lab-stripes', pos: [1.5, 1.25, -2.875 + DECAL_LIFT], yaw: Math.PI },
     { decal: 'algae-base', pos: [1.94, .22, 2.875 - DECAL_LIFT], yaw: 0 });
 
   // Five-layer under-stair emergency steel cabinet & copper valve manifold (tucked cleanly under mid-landing, clear of [3, 0, -2]).
+  if(variant!=='middle'){
   p.cbox([2.04, 0, 2.24], [3.04, .12, 2.78], U, dark, true);
   p.cbox([2.04, .12, 2.24], [3.04, 1.18, 2.78], 2 * U, 'machine-olive', true);
   p.block([2.01, 1.16, 2.21], [3.07, 1.24, 2.80], 'worn-steel', true);
@@ -566,6 +573,7 @@ function stairs(p: RoomParts, ceiling = 3.5) {
   p.ring(2, [1.90, .74, 2.38], .13, .028, 'fire-pipe', true);
   p.barnacles(2.06, 0, 2.20);
   p.barnacles(3.00, 0, 2.20);
+  }
 
   // Wet-zone ecology: warped steel sheet, silt, barnacles, and solid kelp tufts along wall bases.
   fallenSheet(p, .25, 2.28, 1.25, .42, .34, true);
@@ -3958,9 +3966,10 @@ export function watertightFrame(style:number){
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
   part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0,
-  doorStyles?:readonly [number,number], shaftRise=4) {
+  doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
-  const [length,nominalHeight,width]=shellSize??def.size, hx=length/2, hz=id==='CON-01'&&!shellSize?1.21875:width/2;
+  const [length,nominalHeight,width]=shellSize??(id==='RM-M01'&&!shipVariant?[8,3,6]:def.size);
+  const hx=length/2, hz=id==='CON-01'&&!shellSize?(shipVariant?1.625:1.21875):width/2;
   const smallDetail=id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
   const cabin=id==='RM-S01'||id==='RM-S02',hub=id==='CON-02',shaft=id==='CON-04';
   const finale=cabin||hub||shaft;
@@ -3973,7 +3982,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   p.auditMark?.('base','floor');
   if(large)heavyDeck(p,hx,hz);
   else if(breachHold)heavyDeck(p,hx,hz,CARGO_DECK_BREAKS);
-  else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'?[-2.16,2.24,-.88,.88]:undefined);
+  else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'&&shipVariant!=='bottom'?[-2.16,2.24,-.88,.88]:undefined);
   else if(smallDetail||cabin||hub)precisionDeck(p,hx,hz,false,[[-.65,.20,.56,.37],[.58,-.36,.49,.32]]);
   else if(precision||medDetail) precisionDeck(p,hx,hz,id==='CON-01');
   else if(!shaft)deck(p,id,hx,hz,part==='interior');
@@ -3982,13 +3991,13 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   p.auditMark?.('base','ceiling');
   if(large)heavyCeiling(p,hx,hz,id==='RM-L01'?6:6.5,id==='RM-L03');
   else if(breachHold)heavyCeiling(p,hx,hz,6,false,part==='interior'?shaftX:undefined);
-  else if(stairsHall)precisionCeiling(p,hx,hz,height,ceilingTube,wear,{
-    topY:4,hole:part==='interior'?[-2.16,2.50,-.88,.88]:undefined,noLamp:true,inset:4*U,bevelEast:true,
+  else if(stairsHall)precisionCeiling(p,hx,hz,shipVariant?3.5:height,ceilingTube,wear,{
+    topY:4,hole:part==='interior'&&shipVariant!=='top'?[-2.16,2.50,-.88,.88]:undefined,noLamp:true,inset:4*U,bevelEast:true,
   });
   else if(hub)p.block([-hx+4*U,height,-hz+4*U],[hx-4*U,4,hz-4*U],'door-frame');
   else if(medDetail||smallDetail||cabin) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{
     topY:4,noLamp:true,inset:4*U,beamStations:cabin?finaleStations[id].port:undefined});
-  else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube,wear);
+  else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube,wear,shipVariant?{topY:4,noLamp:true,inset:4*U}:undefined);
   else if(!shaft)p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
   }
   for(const side of ['bow','stern','port','starboard'] as const) {
@@ -4002,10 +4011,14 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         :breachHold&&s.type==='B'?(doorStyles?.[mid<0?0:1]??fallbackStyle)
         :stairsHall||medDetail||smallDetail?(doorStyles?.[0]??fallbackStyle)
         :undefined;
+      if(shipVariant)return {mid,width:2*snap(w/2)+10*U,sill:0,top:snap(s.pos[1]+h)+5*U,
+        open:states[`${side}:${mid}`]==='open',raw:true};
       return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open',frameStyle};
     }).filter(d=>part==='full'||d.open);
     if(part!=='full' && id==='RM-L02' && side==='starboard')
-      doors.push({mid:0,width:1.6,sill:4.125,top:height,open:true,raw:true});
+      doors.push({mid:0,width:1.6,sill:4.125,top:shipVariant?6.34375:height,open:true,raw:true});
+    if(stairsHall && shipVariant==='middle' && side==='stern')
+      doors.push({mid:0,width:3.5,sill:0,top:1.65625,open:true,raw:true});
     if(id==='RM-L03' && side==='bow'){
       doors.push({mid:0,width:3.5,sill:3.7,top:5.65,open:true});
       p.block([-hx,3.7,-1.75],[-hx+.125,5.65,1.75],'marine-glass',false);
@@ -4114,8 +4127,14 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   if(part!=='interior' && part!=='full') return p;
   if (id==='CON-01')return p;
   else if(id==='RM-M01')mess(p,hx,hz);
-  else if(id==='RM-L02')cargo(p,shaftX);
-  else if(id==='CON-03')stairs(p,height);
+  else if(id==='RM-L02'){
+    cargo(p,shaftX);
+    if(shipVariant)breachStair(p);
+  }
+  else if(id==='CON-03'){
+    if(shipVariant==='top')stairOpeningRail(p);
+    else stairs(p,height,shipVariant);
+  }
   else if(shaft)shaftInterior(p,shaftRise);
   else ({'RM-S01':quarters,
     'CON-02':junction,'RM-S02':rigging,'RM-S03':sickbay,
@@ -4142,10 +4161,76 @@ export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
 ];
 
 // Located within the open cargo-side half wall, independent of the reusable B socket.
-export function labReducer() {
-  const p=new RoomParts('reducer'), a=snap(SOCKET_SIZES.A[0]/2), b=snap(SOCKET_SIZES.B[0]/2);
+// Recess the steel above the catwalk steps. Cut both the voxels and their
+// colliders so the lintel height is usable all the way through the return.
+function cutRoomBox(p:RoomParts,min:V3,max:V3) {
+  p.carve(min,max);
+  p.solids=p.solids.flatMap(solid=>{
+    const low=solid.min.map((v,i)=>Math.max(v,min[i])) as [number,number,number];
+    const high=solid.max.map((v,i)=>Math.min(v,max[i])) as [number,number,number];
+    if(low.some((v,i)=>v>=high[i]))return [solid];
+    const left=[...solid.min] as [number,number,number],right=[...solid.max] as [number,number,number];
+    const pieces:RoomSolid[]=[];
+    for(const i of [0,1,2]){
+      if(left[i]<low[i]){
+        const end=[...right] as [number,number,number];end[i]=low[i];
+        pieces.push({min:[...left],max:end});left[i]=low[i];
+      }
+      if(right[i]>high[i]){
+        const start=[...left] as [number,number,number];start[i]=high[i];
+        pieces.push({min:start,max:[...right]});right[i]=high[i];
+      }
+    }
+    return pieces;
+  });
+}
+
+function breachStair(p:RoomParts) {
+  cutRoomBox(p,[-.8125,5.625,4.25],[.8125,6.34375,5.875]);
+  for(let i=0;i<3;i++){
+    const z=4.625+i*.375,top=3.5+(i+1)*.1875;
+    p.block([-.8125,3.5,z],[.8125,top,z+.375],'deck-plate-a');
+    p.block([-.8125,top-U,z],[.8125,top,z+2*U],'safety-yellow',false);
+    for(const x of [-.5,-.25,0,.25,.5])
+      p.block([x,top-U,z+.125],[x+2*U,top,z+.25],'deck-tread',false);
+  }
+  p.block([-.8125,3.5,5.75],[.8125,4.125,5.78125],steel);
+}
+
+function stairOpeningRail(p:RoomParts){
+  const x0=snap(-2.16),x1=snap(2.24),z0=snap(-.88),z1=snap(.88);
+  // The west end is the exit from the flight below. Keep its channel flush.
+  p.block([x0-2*U,-4*U,z0],[x0,0,z1],steel);
+  for(const z of [z0-2*U,z1]){
+    p.block([x0,-4*U,z],[x1+2*U,0,z+2*U],steel);
+    p.block([x0,0,z],[x1+2*U,.125,z+U],'safety-yellow');
+    for(const x of [x0,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
+    for(const h of [.5,1])p.block([x0,h,z],[x1+2*U,h+2*U,z+2*U],rim);
+  }
+  p.block([x1,-4*U,z0],[x1+2*U,0,z1],steel);
+  p.block([x1,0,z0],[x1+U,.125,z1],'safety-yellow');
+  for(const h of [.5,1])p.block([x1,h,z0],[x1+2*U,h+2*U,z1],rim);
+}
+
+export function labReducer(ship=false) {
+  const p=new RoomParts(ship?'ship-reducer':'reducer'), a=snap(SOCKET_SIZES.A[0]/2), b=snap(SOCKET_SIZES.B[0]/2);
   const topA=snap(.125+SOCKET_SIZES.A[1]), topB=.125+SOCKET_SIZES.B[1];
-  for(const z of [-b,a]) p.block([-.125,.125,z],[0,topA,z+b-a],steel);
-  p.block([-.125,topA,-b],[0,topB,b],steel);
+  if(ship){
+    // The A frame owns the inner 5U jamb and lintel. On the wide side
+    // fill only the annulus beyond that frame, up to the wide socket cut.
+    const inner=a+5*U, outer=b+5*U, lintel=topA+5*U, head=snap(topB)+5*U;
+    for(const z of [-outer,inner])p.block([-.125,0,z],[0,lintel,z+outer-inner],steel);
+    p.block([-.125,lintel,-outer],[0,head,outer],steel);
+    for(const z of [-(inner+outer)/2,(inner+outer)/2]){
+      for(const y of [.1875,.625,1.125,1.625,2.125])for(const x of [-.125+U/2,-U/2])
+        p.drum(0,[x,y,z],U,U/2,'worn-steel',false);
+    }
+    for(const z of [-.75,-.25,.25,.75])for(const x of [-.125+U/2,-U/2])
+      p.drum(0,[x,head-2*U,z],U,U/2,'worn-steel',false);
+    return p;
+  }
+  const face=0;
+  for(const z of [-b,a]) p.block([-.125,.125,z],[face,topA,z+b-a],steel);
+  p.block([-.125,topA,-b],[face,topB,b],steel);
   return p;
 }
