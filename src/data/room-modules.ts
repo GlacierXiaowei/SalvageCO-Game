@@ -183,28 +183,43 @@ export const BACKBONE: Record<Deck, readonly BackbonePiece[]> = {
     ['CON-02', 24, -5], ['CON-01', 28, -5], ['CON-01', 32, -5], ['CON-01', 36, -5],
     ['CON-01', 40, -5], ['CON-02', 44, -5],
   ],
-  B1: [
-    ['CON-02', -28, -1, 0, undefined, 'bow'], ['CON-02', -28, 3, 0, undefined, 'starboard'],
-    ['CON-02', -26, 7, 2, undefined, 'starboard'], ['CON-02', 18, 0],
-  ],
+  B1: [],
   B2: [
-    ['CON-02', -28, 0], ['CON-02', -28, 4], ['CON-02', -24, 3, 0, undefined, 'bow'],
-    ['CON-02', 18, 0], ['CON-02', 18, -4], ['CON-02', 22, -5, 0, undefined, 'bow'],
-    ['CON-02', 26, -5, 0, undefined, 'stern'],
+    ['RM-S02',-40,0,2], ['RM-S05',-36,-3.5,2],
+    ['RM-L01',-22,-1], ['RM-L03',36,0],
+    ['CON-01',4,-5], ['CON-01',8,-5], ['CON-01',12,-5], ['CON-01',16,-5],
+    ['RM-M03',6,3], ['RM-S04',14,4],
   ],
 };
+
+// Site-built junctions between sealed production modules. Door offsets are in the local X/Z plane.
+function junction(x:number,z:number,length:number,width:number,openings:readonly (readonly [Side,number])[]){
+  const size:Point=[length,2.8125,width];
+  return {x,z,size,sockets:openings.map(([side,offset])=>socket(side,size,offset))};
+}
+export const B2_JUNCTIONS={
+  foreLobby:junction(-36,2,4,7,[['bow',-2],['stern',2]]),
+  forePort:junction(-32,-4,4,4,[['bow',.5],['stern',-1],['starboard',0]]),
+  foreStarboard:junction(-32,4,4,4,[['bow',0],['stern',-1],['port',0]]),
+  workshopLobby:junction(6,-1.5,8,3,[['starboard',0],['stern',0]]),
+  serviceTurn:junction(11,1.5,2,9,[['bow',-3],['stern',-1.5],['stern',2.5]]),
+  mainApproach:junction(16,-1,8,4,[['bow',1],['stern',1]]),
+  portGallery:junction(23,-5,10,4,[['bow',0],['stern',1],['starboard',1]]),
+  starboardGallery:junction(24,5,8,4,[['bow',-1],['stern',-1]]),
+};
+export type JunctionId=keyof typeof B2_JUNCTIONS;
 
 // V5 is a sightline, and V2's lower two stops are inside the tall breach hold.
 export const SHAFT_ROOMS = [
   ['V1', 'L0', 'CON-03', 0], ['V1', 'B1', 'CON-03', 0],
   ['V2', 'L0', 'CON-04', 1],
-  ['V3', 'L0', 'CON-04', 1], ['V3', 'B1', 'CON-04', 1], ['V3', 'B2', 'CON-04', 1],
+  ['V3', 'L0', 'CON-04', 1], ['V3', 'B1', 'CON-04', 1], ['V3', 'B2', 'CON-04', 0],
   ['V4', 'L0', 'CON-03', 0], ['V4', 'B1', 'CON-03', 0], ['V4', 'B2', 'CON-03', 0],
-  ['V6', 'B1', 'CON-04', 0], ['V6', 'B2', 'CON-04', 0],
+  ['V6', 'B1', 'CON-04', 0], ['V6', 'B2', 'CON-04', 1],
 ] as const satisfies readonly (readonly [ShaftId, Deck, RoomModuleId, 0 | 1])[];
 
-// Moving the hold keeps the ladder inside either end of its perimeter lane.
-export const BREACH_HOLD_X = [-10, 2] as const;
+// Fixed port breach, shared by the renderer and hull Pack.
+export const BREACH_HOLD_X = [-6] as const;
 export const DECK_PORTALS = [
   [-41, 0, 'port'], [24, 0, 'bow'],
 ] as const;

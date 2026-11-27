@@ -46,7 +46,7 @@ pnpm exec forgeax project preview --port 4178
 
 验收食堂为 9 × 7.25 米，东西走廊各长 8 米。顶角管线通过同高的舱壁接头衔接，食堂设两个风口，每段走廊一个。`node --import tsx scripts/scene-stats.ts --room-lab=2.5` 统计实际挂载的三间网格、食堂双桌两侧碰撞净宽及相关 Pack 构建耗时。
 
-`?room-lab&seed=42` 从潜艇斜上方查看三层货轮。主通路与舱位由模板固定，种子选择兼容房型和破口变体。`PageDown` / `PageUp` 遍历整船与 16 款舱室，`1` 回到外观，`2` 直达主机舱。`&room=RM-L03` 可直接定位指定房型。靠近房间水密门按 `F` 开门，普通走廊直接通行。未抽中的房型在船外独立样舱展示。
+`?room-lab&seed=42` 从 B2 左舷破口外进入固定货轮。按 `0` 看远景，`2` 定位主机舱，`PageDown / PageUp` 切换船内机位，靠近水密门按 `F` 开关。船头私藏室、索具室经 V6 接入两座双门货舱。破口舱以东分为北侧连续消防走廊与南侧维修工坊、电工室和 V3 直梯，两路分别接入主机舱；V4 在北门与西门接入回环。可追加 `&station=corridor|secret|cargo|breach|workshop|battery|engine|portEngine` 中的一个机位名。种子改变宝箱、波次、门灯外观与舱内货箱开闭。
 
 `src/data/freighter-model.ts` 负责三层船壳、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。动态/轻量道具网格（如 8 个货箱 + 2 个断电顶灯）走三段注册链：`assets/room-lab.pack.ts` 枚举 → 归属分组 Pack（如 `assets/rooms-freight.pack.ts`）实际注册 → `assets/freighter-preview.pack.ts` 引用并按观察位置/种子挂载卸载。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。
 
@@ -112,7 +112,7 @@ pnpm exec forgeax project preview --port 4178
 | projection.ts | 发给界面的唯一状态出口；不含未开容器内容、隐藏鉴定倍率、怪物位置 | loot §6.2 |
 | loot.ts、inventory.ts、opening.ts | 品质 / 物品 / 古董抽取与鉴定、背包与替换、开箱曲线 | loot §6.2–6.5、inventory §7.1–7.2 |
 | movement.ts、navigation.ts | 游泳向量与负重减速；返航折线与净空检查 | map §10.5–10.6、inventory §7.1 |
-| ship-assembler.ts | `assembleShip(seed, contractRank)`：随机房间拼接、门口开闭、箱位与波次、到潜艇的返航路径 | map §10.3、S4 §6 |
+| ship-assembler.ts | `assembleShip(seed, contractRank)`：固定舱位与门口对接、按种子抽取箱位与波次、到潜艇的返航路径 | map §10.3、S4 §6 |
 | look.ts、input-latch.ts | 鼠标位移积分与俯仰限制；渲染帧按键边沿锁存、固定步消费一次 | controls |
 | `__tests__/` | 规则回归：rules、dive、economy、combat、hub、tutorial（含存档）、atmosphere、models（游戏模型能生成、容器模型与碰撞盒一致、发光必带灯、手和工具的摆法、小船与船梯）、voxel（共面合并、**分块拼起来等于整体**、pivot / clip）、sounds、minimap、ship（返航路线、破洞捷径、容器位、**贴画贴在墙上**）、movement、look、input-latch | architecture |
 

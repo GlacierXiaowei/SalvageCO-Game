@@ -491,8 +491,7 @@ async function auditShip(seed:number){
   const {modelBounds}=await import('../src/logic/voxelize.ts');
   const models:{part:number;min:V3;max:V3;src:Parts}[]=[];
   for(const [index,p] of pieces.entries()){
-    // Satellites and the submarine are disjoint from the ship; use only installed ship structure.
-    if(p.pos[2]>40||p.key==='submarine')continue;
+    if(p.key==='submarine')continue;
     const insert=(min:V3,max:V3)=>{
       const b={min,max,part:index};
       for(const other of near(b)){
@@ -577,8 +576,8 @@ async function auditShip(seed:number){
   const breach=ship.rooms.find(r=>r.module==='RM-L02')!;
   probe('breach-to-sea','RM-L02 port',pos(breach.pos[0]-3.75,breach.pos[1]+.5,breach.pos[2]-12),
     pos(breach.pos[0]+3.75,breach.pos[1]+2,breach.pos[2]-6),i=>pieces[i].outside);
-  for(const [index,p] of pieces.entries())if(p.opened!==undefined&&p.pos[2]<40){
-    const half=p.key==='door-b'?1:.8;
+  for(const [index,p] of pieces.entries())if(p.opened!==undefined){
+    const half=p.key.endsWith('-b')?1:.8125;
     const query={min:pos(p.pos[0]-2,p.pos[1]+.03125,p.pos[2]-2),max:pos(p.pos[0]+2,p.pos[1]+2.15,p.pos[2]+2)};
     for(const b of near(query)){
       if(!fixed(b.part)||owner[b.part]<0&&!pieces[b.part].outside&&!/container|lamp|chest/.test(pieces[b.part].key))continue;

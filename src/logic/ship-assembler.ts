@@ -1,6 +1,6 @@
 import { CONTRACT_ORDER, CONTRACTS, type ContractId, type Quality } from '../data/config.ts';
 import {
-  BACKBONE, BOARDING, BREACH_CATWALK, BREACH_HOLD_X, DECK_PORTALS, MAX_RETURN_METERS, ROOM_MODULES, SHAFT_ROOMS,
+  B2_JUNCTIONS, type JunctionId, BACKBONE, BOARDING, BREACH_CATWALK, BREACH_HOLD_X, DECK_PORTALS, MAX_RETURN_METERS, ROOM_MODULES, SHAFT_ROOMS,
   SHAFTS, SHIP_CHEST_CAP, SHIP_SHELLS, SUBMARINE,
   type ChestSlot, type Deck, type Range, type RoomModuleId, type ShaftId, type Side, type SocketType,
 } from '../data/room-modules.ts';
@@ -22,6 +22,8 @@ export interface PlacedRoom {
   size: Point;
   turns: number;
   doors: PlacedDoor[];
+  hydrant?:boolean;
+  junction?:JunctionId;
 }
 export interface ActiveChest {
   room: number;
@@ -97,14 +99,9 @@ function makeRoom(module: RoomModuleId, deck: Deck, pos: Point, turns: number, w
   return { module, deck, pos, turns, size: turns % 2 === 0 ? [length, height, width] : [width, height, length], doors };
 }
 
-function fits(room: PlacedRoom, rooms: readonly PlacedRoom[], growing: boolean): boolean {
+function fits(room: PlacedRoom, rooms: readonly PlacedRoom[]): boolean {
   const { halfX, halfZ } = SHIP_SHELLS[room.deck];
   if (Math.abs(room.pos[0]) + room.size[0] / 2 > halfX || Math.abs(room.pos[2]) + room.size[2] / 2 > halfZ) return false;
-  if (growing && room.deck === 'L0' && room.pos[2] - room.size[2] / 2 < -7) return false;
-  const casing = SHAFTS.V5;
-  if (growing && room.deck === 'L0'
-    && Math.abs(room.pos[0] - casing.x) < (room.size[0] + casing.footprint[0]) / 2
-    && Math.abs(room.pos[2] - casing.z) < (room.size[2] + casing.footprint[1]) / 2) return false;
   return !rooms.some(other =>
     Math.abs(room.pos[0] - other.pos[0]) < (room.size[0] + other.size[0]) / 2 &&
     Math.abs(room.pos[2] - other.pos[2]) < (room.size[2] + other.size[2]) / 2 &&
@@ -130,12 +127,12 @@ function place(rooms: PlacedRoom[], room: PlacedRoom): number {
 
 
 type Landings = [Deck, number][];
-function layout(random: () => number) {
+function layout() {
   const rooms: PlacedRoom[] = [];
   const landings = new Map<ShaftId, Landings>();
   function fixed(module: RoomModuleId, deck: Deck, x: number, z: number, turns = 0, wide?: Side, shift?: Side): number {
     const room = makeRoom(module, deck, [x, SHIP_SHELLS[deck].floor, z], turns, wide, shift);
-    if (!fits(room, rooms, false)) throw new Error(`Backbone room ${module} at ${room.pos} does not fit`);
+    if (!fits(room, rooms)) throw new Error(`Backbone room ${module} at ${room.pos} does not fit`);
     return place(rooms, room);
   }
   for (const [shaft, deck, module, turns] of SHAFT_ROOMS) {
@@ -148,7 +145,14 @@ function layout(random: () => number) {
   for (const deck of DECKS) {
     for (const [module, x, z, turns, wide, shift] of BACKBONE[deck]) fixed(module, deck, x, z, turns, wide, shift);
   }
-  const breachX = BREACH_HOLD_X[integer(random, [0, BREACH_HOLD_X.length - 1])];
+  for(const [key,site] of Object.entries(B2_JUNCTIONS)){
+    const pos:Point=[site.x,SHIP_SHELLS.B2.floor,site.z];
+    const room:PlacedRoom={module:'CON-02',deck:'B2',pos,turns:0,size:site.size,junction:key as JunctionId,
+      doors:site.sockets.map(s=>({pos:add(pos,s.pos),normal:s.normal,type:s.type,state:'sealed'}))};
+    if(!fits(room,rooms))throw new Error('B2 junction does not fit: '+key);
+    place(rooms,room);
+  }
+  const breachX = BREACH_HOLD_X[0];
   const breachRoom = fixed('RM-L02', 'B2', breachX, -1);
   landings.get('V2')!.push(['B1', breachRoom], ['B2', breachRoom]);
   const catwalkRoom = fixed('CON-02', 'B1', breachX, 7);
@@ -158,12 +162,6 @@ function layout(random: () => number) {
     room: breachRoom, door: [catwalkRoom, catwalkDoor],
     pos: world(rooms[breachRoom], BREACH_CATWALK.pos), size: BREACH_CATWALK.size,
   };
-  for (let x = -22; x < breachX; x += 4) fixed('CON-01', 'B1', x, 7);
-  const freightX = breachX < 0 ? breachX + 16 : breachX - 16;
-  fixed('RM-L01', 'B2', freightX, -1);
-  if (breachX < 0) fixed('CON-01', 'B2', -20, 3);
-  fixed('RM-L03', 'B2', SHAFTS.V5.x, SHAFTS.V5.z);
-
   const portals = DECK_PORTALS.map(([x, z, side]): DoorRef => {
     const r = rooms.findIndex(room => room.deck === 'L0' && room.pos[0] === x && room.pos[2] === z);
     const d = ROOM_MODULES[rooms[r].module].sockets.findIndex(socket => socket.side === side);
@@ -171,22 +169,15 @@ function layout(random: () => number) {
     return [r, d];
   });
 
-  const service = shuffle<RoomModuleId>(['RM-S01','RM-S01','RM-S02','RM-S04'], random);
-  const foreCabin = random() < .75 ? 'RM-S03' : 'RM-S01';
-  fixed(foreCabin, 'L0', -45 - ROOM_MODULES[foreCabin].size[0]/2, 0, 2);
-  fixed(service[0], 'B1', -41, -5, 3);
-  fixed(service[1], 'L0', 30, 0);
-  fixed(service[2], 'B1', 24, -5, 3);
-  fixed(service[3], 'B1', -47, 0, 2);
-  fixed('RM-M03', 'B1', -28, -6, 2);
-  const mess = (['RM-M04','RM-M01','RM-M02'] as const)[integer(random, [0,2])];
-  fixed(mess, 'L0', 44, -3 + ROOM_MODULES[mess].size[0]/2, 1);
-  if (random() < .75) fixed('RM-S05', 'B2', -36, 0, 2);
-  if (random() < .5) {
-    if (breachX < 0) fixed('RM-S02', 'B1', -22, -6);
-    else fixed('RM-S02', 'B1', 14, 0, 2);
-  }
-  if (random() < .5 && breachX > 0) fixed('CON-02', 'B2', 14, -4);
+  fixed('RM-S03','L0',-49,0,2);
+  fixed('RM-S01','B1',-41,-5,3);
+  fixed('RM-S01','B1',-47,0,2);
+  fixed('RM-S01','B1',24,-5,3);
+  fixed('RM-S04','L0',30,0);
+  fixed('RM-M04','L0',44,1,1);
+  // One cabinet at the junction end of each installed straight run.
+  for(const room of rooms)if(room.module==='CON-01'&&
+    ((room.deck==='B2'&&room.pos[0]===16)||(room.deck==='L0'&&room.pos[0]===28)))room.hydrant=true;
   return { rooms, portals, landings, breachRoom, catwalk };
 }
 
@@ -342,7 +333,7 @@ function rollSpawns(rooms: PlacedRoom[], rank: ContractId, random: () => number)
   const slots = DECKS.flatMap(deck => {
     const guaranteed: { room: number; slot: number }[] = [], eligible: typeof guaranteed = [];
     for (const [room, placed] of rooms.entries()) {
-      if (placed.deck !== deck) continue;
+      if (placed.deck !== deck || placed.junction) continue;
       const { chests, chestGroup, spawns } = ROOM_MODULES[placed.module];
       for (const spawn of spawns) {
         if (random() < spawn.trigger) {
@@ -377,7 +368,7 @@ export function assembleShip(seed: number, contractRank: ContractId): AssembledS
   if (!Number.isSafeInteger(seed)) throw new RangeError('Ship seed must be a safe integer');
   if (!CONTRACT_ORDER.includes(contractRank)) throw new RangeError(`Unknown contract rank: ${contractRank}`);
   const random = seededRandom(seed);
-  const { rooms, portals, landings, breachRoom, catwalk } = layout(random);
+  const { rooms, portals, landings, breachRoom, catwalk } = layout();
   const breach = world(rooms[breachRoom], ROOM_MODULES['RM-L02'].breach!.pos);
   const { maxReturnMeters, route } = navigation(rooms, portals, landings, catwalk, breach);
   const { slots, waves } = rollSpawns(rooms, contractRank, random);

@@ -40,17 +40,54 @@ describe('assembleShip', () => {
   });
   it('reproduces the entire ship from a seed and contract', () => {
     expect(assembleShip(101, 'A')).toEqual(assembleShip(101, 'A'));
-    expect(assembleShip(101 + 2 ** 32, 'A').rooms).not.toEqual(assembleShip(101, 'A').rooms);
+    expect(assembleShip(101 + 2 ** 32, 'A').rooms).toEqual(assembleShip(101, 'A').rooms);
   });
 
-  it('varies room layouts, breach positions, and slots inside the breach hold', () => {
+  it('keeps all rooms, breach and doors fixed across seeds while varying loot', () => {
     const ships = seeds.map(seed => assembleShip(seed, 'A'));
-    expect(new Set(ships.map(ship => JSON.stringify(ship.rooms.map(room => [room.module, room.pos, room.turns])))).size)
-      .toBe(seeds.length);
-    expect(new Set(ships.map(ship => ship.breach[0])).size).toBeGreaterThan(1);
+    for(const ship of ships){
+      expect(ship.rooms).toEqual(ships[0].rooms);
+      expect(ship.breach).toEqual(ships[0].breach);
+    }
     expect(new Set(ships.map(ship => ship.chests
       .filter(chest => ship.rooms[chest.room].module === 'RM-L02')
       .map(chest => chest.slot).sort().join(','))).size).toBeGreaterThan(1);
+  });
+
+  it('connects every B2 compartment horizontally and preserves an independent route for each cargo exit',()=>{
+    const {rooms}=assembleShip(42,'A'), b2=rooms.filter(r=>r.deck==='B2');
+    const required=['RM-S05','RM-M03','RM-S04','RM-L01','RM-L02','RM-L03'];
+    for(const id of required)expect(b2.filter(r=>r.module===id)).toHaveLength(1);
+    expect(b2.some(r=>r.module==='RM-S02'||r.module==='RM-S01')).toBe(true);
+    for(const r of b2.filter(r=>required.includes(r.module)))expect(r.doors.every(d=>Array.isArray(d.peer)),r.module).toBe(true);
+    const hold=rooms.find(r=>r.module==='RM-L02')!, engine=rooms.find(r=>r.module==='RM-L03')!;
+    const walk=(start:number,blocked:Set<number>)=>{
+      const seen=new Set([start]), queue=[start];
+      for(const index of queue)for(const door of rooms[index].doors){
+        if(!Array.isArray(door.peer))continue;
+        const next=door.peer[0];
+        if(rooms[next].deck!=='B2'||blocked.has(next)||seen.has(next))continue;
+        seen.add(next);queue.push(next);
+      }
+      return seen;
+    };
+    expect(walk(rooms.indexOf(hold),new Set()).size).toBe(b2.length);
+    const exits=hold.doors.filter(d=>d.normal[0]===1).map(d=>(d.peer as readonly [number,number])[0]);
+    const entrances=engine.doors.map(d=>(d.peer as readonly [number,number])[0]);
+    for(const i of [0,1]){
+      const blocked=new Set([rooms.indexOf(hold),rooms.indexOf(engine),exits[1-i],entrances[1-i]]);
+      expect(walk(exits[i],blocked).has(entrances[i])).toBe(true);
+    }
+  });
+
+  it('keeps the four B2 gallery bays distinct, mostly intact and equipped with a single hydrant',()=>{
+    const {rooms}=assembleShip(42,'A');
+    const bays=rooms.filter(r=>r.deck==='B2'&&r.module==='CON-01').sort((a,b)=>a.pos[0]-b.pos[0]);
+    const wear=bays.map(room=>placedSpecs(room,rooms).find(s=>s.side==='port')!.wear!);
+    expect(new Set(wear).size).toBe(4);
+    expect(wear).toContain(0);
+    expect(wear.filter(w=>w>=4).length).toBeLessThanOrEqual(2);
+    expect(bays.filter(r=>r.hydrant)).toHaveLength(1);
   });
 
   it.each(seeds)('fits and connects the modules for seed %i', seed => {

@@ -1,6 +1,6 @@
 import { ROOM_MODULES, SOCKET_SIZES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
-import { RoomCarving, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, finishedPrecisionWall } from './room-kit.ts';
+import { RoomCarving, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall } from './room-kit.ts';
 import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
@@ -395,9 +395,8 @@ function wall(p: RoomParts, side: Side, face: number, half: number, height: numb
   }
 }
 
-function corridorWall(p:RoomParts,side:Side,open:boolean) {
-  if(side==='port'){
-    const x=open?1.35:-.45;
+function corridorHydrant(p:RoomParts) {
+    const x=-.45;
     p.rbox([x-.45,.96,-1.20],[x+.45,1.95,-.98],2*U,'paint-red');
     p.carve([x-.37,1.05,-1.125],[x+.37,1.86,-.96]);
     p.block([x-.37,1.05,-1.156],[x+.37,1.86,-1.125],'rust-dark',false);
@@ -413,35 +412,55 @@ function corridorWall(p:RoomParts,side:Side,open:boolean) {
       ([a,,z])=>Math.abs(z+1.01+(a-hinge)*.87)<.034,'paint-red'));
     for(const y of [1.13,1.73])p.drum(1,[hinge,y,-1.005],.045,.07,'worn-steel');
     p.block([hinge-.23,1.40,-.87],[hinge-.17,1.55,-.79],'marine-brass',false);
-    p.cbox([-1.82,1.18,-1.13],[-1.15,1.89,-.91],U,'machine-olive');
-    p.cbox([-1.77,1.23,-.94],[-1.2,1.84,-.875],U/2,'door-frame');
-    p.relief([-1.68,1.29,-.875],[-1.36,1.48,-.844],[0,1],(_,v)=>Math.floor((v+.10)/U)%2===0,'wall-skirt');
-    p.cbox([-1.26,1.48,-.91],[-1.16,1.62,-.81],U/2,'marine-brass');
-    p.decals.push({decal:'warning',pos:[-1.49,1.56,-.875+DECAL_LIFT],yaw:Math.PI});
-    p.solids.push({min:[-1.82,1.18,-1.13],max:[-1.15,1.89,-.84]},
-      {min:[hinge-.23,.96,-1.20],max:[x+.45,1.95,-.94]});
-    for(const x of [-1.66,-1.44]){
-      p.bar([x,1.87,-1.02],[x,2.08,-1.02],.045,'galvanized-pipe');
-      p.bar([x,2.08,-1.02],[x-.12,2.19,-1.03],.045,'galvanized-pipe');
-      p.bar([x-.12,2.19,-1.03],[x-.12,2.19,-1.15],.05,steel);
+    p.solids.push({min:[x-.45,.96,-1.20],max:[x+.45,1.95,-.98]});
+    for(let i=0;i<4;i++){
+      const dx=i*.055;
+      p.solids.push({min:[hinge-dx-.055,1,-1.04+dx*.87],max:[hinge-dx,1.91,-.96+dx*.87]});
     }
-  }else if(side==='starboard'&&!open){
-    const at:V3=[.34,1.65,1.08];
-    p.drum(2,at,.36,.086,'door-frame');
-    p.ring(2,[.34,1.65,1.005],.30,.044,'marine-brass');
-    p.carve([-.01,1.3,.95],[.70,2,1.156],([x,y])=>Math.hypot(x-.34,y-1.65)<.254);
-    p.drum(2,[.34,1.65,1.168],.257,.018,'wall-skirt');
-    p.relief([.08,1.39,1.126],[.60,1.91,1.157],[0,1],(a,b)=>Math.hypot(a,b)<.255 &&
-      (a<b*.42-.035||a>b*.42+.07&&b<.06),'marine-glass');
+}
+
+const galleryHeight=90*U;
+function corridorCeiling(p:RoomParts,hx:number,hz:number,ship:boolean){
+  const h=galleryHeight, top=ship?4:h+4*U;
+  // Split the ceiling around the recessed grille so its collision matches the pocket.
+  for(let station=-hx;station<hx;station+=4){
+    const end=Math.min(station+4,hx), x=(station+end)/2-.86;
+    for(const [a,b,z,c,base] of [[station,x-.5,-hz,hz,h],[x+.5,end,-hz,hz,h],
+      [x-.5,x+.5,-hz,-.15625,h],[x-.5,x+.5,.15625,hz,h],[x-.5,x+.5,-.15625,.15625,h+3*U]]){
+      p.block([a,base,z],[b,top,c],steel);
+    }
     for(let i=0;i<8;i++){
-      const angle=i*Math.PI/4;
-      p.drum(2,[.34+.30*Math.cos(angle),1.65+.30*Math.sin(angle),.965],.03,.023,'worn-steel');
+      const gx=x-.46875+i*.125;
+      p.block([gx,h+U,-.15625],[gx+U,h+2*U,.15625],'worn-steel');
     }
-    fallenSheet(p,.37,.73,.58,.27,.12);
-    silt(p,1.17,.95,.45,.15);
-    kelp(p,1.5,.91,.36);
-    p.barnacles(1.17,.03,.92);
-    p.decals.push({decal:'algae-base',pos:[-.48,.44,1.09375-DECAL_LIFT],yaw:0});
+    if(!ship) p.translated([(station+end)/2+.625,h,0],lamp=>{
+      const fixture=buildCeilingLamp(false);
+      lamp.model.shapes.push(...fixture.model.shapes);lamp.solids.push(...fixture.solids);
+    });
+  }
+  const z=-hz+.4375;
+  p.drum(0,[0,h-.25,z],2*U,hx-(ship?.25:.125),'copper-pipe',true);
+}
+
+// Each open boundary has one owner for the portal steel. The pipe is split flush at the voxel grid.
+export function corridorEnd(p:RoomParts,side:'bow'|'stern',through:boolean,portal:boolean){
+  const dir=side==='bow'?-1:1, h=galleryHeight,hz=1.625,z=-hz+.4375;
+  const x=(d:number)=>dir*(2-d);
+  const plate=(a:number,b:number,lo:number,hi:number,front:number,back:number,paint:string)=>
+    p.block([Math.min(x(a),x(b)),lo,front],[Math.max(x(a),x(b)),hi,back],paint);
+  const inset=through?0:.1875;
+  p.drum(0,[(x(.25)+x(inset))/2,h-.25,z],2*U,(.25-inset)/2,'copper-pipe',true);
+  if(!through){
+    plate(.125,.1875,h-.34375,h-.15625,z-.09375,z+.09375,'worn-steel');
+  }else if(portal){
+    for(const sign of [-1,1]){
+      const edge=sign*(hz-.1875);
+      const inside=edge-sign*.09375;
+      plate(0,.0625,0,h-.15625,Math.min(edge,inside),Math.max(edge,inside),steel);
+      plate(0,.125,0,h-.15625,Math.min(inside,inside-sign*U),Math.max(inside,inside-sign*U),'wall-rib');
+    }
+    for(const [a,b,lo,hi] of [[0,.125,h-.15625,h-.125],[0,.0625,h-.125,h-U],[0,.125,h-U,h]])
+      plate(a,b,lo,hi,-hz+.125,hz-.125,'wall-rib');
   }
 }
 
@@ -3966,7 +3985,7 @@ export function watertightFrame(style:number){
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
   part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0,
-  doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant) {
+  doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant, hydrant=false) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,nominalHeight,width]=shellSize??(id==='RM-M01'&&!shipVariant?[8,3,6]:def.size);
   const hx=length/2, hz=id==='CON-01'&&!shellSize?(shipVariant?1.625:1.21875):width/2;
@@ -3984,7 +4003,14 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else if(breachHold)heavyDeck(p,hx,hz,CARGO_DECK_BREAKS);
   else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'&&shipVariant!=='bottom'?[-2.16,2.24,-.88,.88]:undefined);
   else if(smallDetail||cabin||hub)precisionDeck(p,hx,hz,false,[[-.65,.20,.56,.37],[.58,-.36,.49,.32]]);
-  else if(precision||medDetail) precisionDeck(p,hx,hz,id==='CON-01');
+  else if(id==='CON-01'){
+    const pits=wear===4?[[.75,.28,.70,.44] as const]:wear===5?[[-.67,-.20,.64,.49] as const]:[];
+    precisionDeck(p,hx,hz,true,pits);
+    for(const sign of [-1,1]){
+      const z=sign<0?-hz+4*U:hz-11*U;
+      for(const x of [-hx,hx-4*U])p.carve([x,-2*U,z],[x+4*U,0,z+7*U]);
+    }
+  }else if(precision||medDetail) precisionDeck(p,hx,hz,false);
   else if(!shaft)deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
@@ -3997,6 +4023,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else if(hub)p.block([-hx+4*U,height,-hz+4*U],[hx-4*U,4,hz-4*U],'door-frame');
   else if(medDetail||smallDetail||cabin) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{
     topY:4,noLamp:true,inset:4*U,beamStations:cabin?finaleStations[id].port:undefined});
+  else if(id==='CON-01')corridorCeiling(p,hx,hz,!!shipVariant);
   else if(precision) precisionCeiling(p,hx,hz,height,ceilingTube,wear,shipVariant?{topY:4,noLamp:true,inset:4*U}:undefined);
   else if(!shaft)p.block([-hx,height,-hz],[hx,height+.125,hz],'wall-rib');
   }
@@ -4051,14 +4078,24 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         p.barnacles(x+.10,0,z-.03);
         kelp(p,x,z,shaft?.31:.39,0,true);
       }
+    }else if(id==='CON-01'){
+      const half=end?hz:hx;
+      precisionWall(p,side,face,half,galleryHeight,doors,false,wear,undefined,undefined,[]);
+      if(!end){
+        const impacts:Impact[]=wear===3?[['port',-.8,1.6,.42,.33,'scrape']]:
+          wear===5?[['starboard',.58,.86,.5,.38,'chip']]:[];
+        const stains:Stain[]=wear===1?[['port',1.12,.71,.32,.42,'gray']]:
+          wear===2?[['starboard',-1.06,1.47,.27,.55,'brown']]:[];
+        precisionPatina(p,id,side,face,half,doors,impacts,stains);
+        if(hydrant&&side==='port')p.translated([0,0,-(hz-1.21875)],corridorHydrant);
+        if(wear===5&&side==='starboard')kelp(p,-1.10,hz-.34,.31,0,true);
+      }
     }else if(precision){
       const impacts=IMPACTS[id].filter(([wallSide])=>wallSide===side);
-      finishedPrecisionWall(p,side,face,end?hz:hx,height,doors,id==='RM-M01',wear,impacts.length?(along,y)=>
+      finishedPrecisionWall(p,side,face,end?hz:hx,height,doors,true,wear,impacts.length?(along,y)=>
         !nearOpenDoor(doors,along,y) && impacts.some(([,a,b,w,h,shape])=>
           Math.abs(along-a)<=w && Math.abs(y-b)<=h &&
           impactDepth(shape,(along-a)/w,(y-b)/h)>=PRECISION_IMPACT_EDGE):undefined);
-      if(id==='CON-01'&&!end)p.translated([0,0,(positive?1:-1)*(hz-1.21875)],
-        target=>corridorWall(target,side,doors.some(d=>d.open)));
       if(id==='RM-M01'&&!end){
         const x=positive?2.75:-2.11,z=face+(positive?-1:1)*.23;
         silt(p,x,z,.52,.19);

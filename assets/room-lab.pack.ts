@@ -8,7 +8,8 @@ import { SEAM_OVERLAP, voxelMeshAsset } from './voxels.pack.ts';
 import { hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
 import { ROOM_GROUPS, roomSpecs, shipSpecs, makePart, partKey, type placedSpecs } from '../src/data/freighter-parts.ts';
 import type { V3, VoxelModel } from '../src/data/voxel-shapes.ts';
-import { BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
+import { fittedFrame } from '../src/data/room-kit.ts';
+import { BREACH_HOLD_X, SOCKET_SIZES, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 
 export const INSPECTION_SECTIONS = [
   {key:'inspection-west',id:'CON-01',x:-8.5,size:[8,2.8125,3.25],open:['stern']},
@@ -21,7 +22,7 @@ export function inspectionRoom({id,size,open,x}:typeof INSPECTION_SECTIONS[numbe
     s.normal[0]*size[0]/2,s.pos[1],s.normal[2]*size[2]/2,
   ] as V3}));
   const doors = Object.fromEntries(open.map(side=>[`${side}:0`,'open' as const]));
-  return buildRoom(id,doors,sockets,'full',undefined,size,Math.sign(x)+1);
+  return buildRoom(id,doors,sockets,'full',undefined,size,Math.sign(x)+1,undefined,4,undefined,id==='CON-01'&&x<0);
 }
 
 // The inspection rig uses its own A leaf so entering it never constructs the freighter hull.
@@ -37,12 +38,13 @@ const DOOR_SCARS:readonly (readonly DoorScar[])[]=[
   [[.17,1.54,.35,.28,'crease']],
   [[.31,1.90,.20,.12,'scrape'],[-.33,1.29,.16,.24,'crease'],[-.12,.47,.26,.18,'dent']],
 ];
-export function inspectionDoor(variant=0) {
-  const door = new RoomParts(INSPECTION_DOOR_KEYS[variant]);
+export function inspectionDoor(variant=0,wide=false) {
+  const door = new RoomParts(INSPECTION_DOOR_KEYS[variant]+(wide?'-b':''));
+  const half=wide?1:.8125, top=wide?2.3125:2.1875;
   const U = 1 / 32;
-  door.block([-.0625,0,-.8125],[.0625,2.1875,.8125],'door-leaf');
+  door.block([-.0625,0,-half],[.0625,top,half],'door-leaf');
   // Flush bottom kick-plate band (same X thickness, y >= 0, zero bottom protrusion).
-  door.block([-.0625,0,-.8125],[.0625,.15625,.8125],'wall-skirt',false);
+  door.block([-.0625,0,-half],[.0625,.15625,half],'wall-skirt',false);
   // Procedural battle-damage: inward-carved dents/scrapes exposing oxidized core + rust wear patches.
   const scars=DOOR_SCARS[variant];
   for (const sign of [-1,1]) {
@@ -93,7 +95,13 @@ export const smallLabIds=['RM-S03','RM-S04','RM-S05'] as const;
 export const finaleRoomIds=['CON-02','CON-04','RM-S01','RM-S02'] as const;
 export const isFinaleRoom=(id:RoomModuleId):id is typeof finaleRoomIds[number]=>finaleRoomIds.some(key=>key===id);
 export const FRAME_COUNT=8;
-export const frameKey=(style:number)=>`watertight-frame-${style}`;
+export const frameKey=(style:number,wide=false)=>`watertight-frame-${style}${wide?'-b':''}`;
+export function wideFrame(style:number){
+  const p=new RoomParts(frameKey(style,true));
+  fittedFrame(p,style,SOCKET_SIZES.B[0],.125,.125+SOCKET_SIZES.B[1],
+    (a,b,y,h,back,front)=>[[back-.125,y,a],[front-.125,h,b]]);
+  return p;
+}
 type RoomSpec=ReturnType<typeof placedSpecs>[number];
 
 export function rawDoorWall(spec:RoomSpec){
@@ -114,8 +122,10 @@ export function shortShaft(piece:RoomMesh):RoomMesh{
 }
 export function* sharedDoorMeshes(group:keyof typeof ROOM_GROUPS|HullGroup){
   if(group!=='junctions'&&group!=='small')return;
+  if(group==='junctions')for(const [i,key] of INSPECTION_DOOR_KEYS.entries())
+    yield {key:key+'-b',parts:()=>inspectionDoor(i,true)};
   if(group==='junctions')for(let style=0;style<FRAME_COUNT;style++)
-    yield {key:frameKey(style),parts:()=>watertightFrame(style)};
+    for(const wide of [false,true])yield {key:frameKey(style,wide),parts:()=>wide?wideFrame(style):watertightFrame(style)};
   for(const id of finaleRoomIds){
     if(!(ROOM_GROUPS[group] as readonly RoomModuleId[]).includes(id))continue;
     for(const spec of roomSpecs(id)){

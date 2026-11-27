@@ -30,7 +30,16 @@ function hullStrip(deck:Deck,x:number,breachX:number):RoomParts {
       const outer=sign*(width+.21875),inner=sign*(width+.03125);
       const a=Math.min(inner,outer),b=Math.max(inner,outer);
       if(deck==='L0'&&sign<0&&mid>=-24&&mid< -16) continue;
-      if(deck!=='L0' && sign<0 && mid>=breachX-4.5 && mid<breachX+4.5) continue;
+      if(deck==='B2'&&sign<0&&mid>=breachX-4.5&&mid<breachX+4.5){
+        // Follow the eight stepped bays of the finished cargo wall, including both torn sill ends.
+        const bay=Math.floor(mid-breachX+4);
+        const edgeRib=bay<0||bay>7;
+        const head=edgeRib?1.875:[2.25,2.75,3,3.1875,3,3.125,2.875,2.375][bay]+(bay===1?.5:.28125);
+        const sill=edgeRib?.50:bay===0||bay===7?.125:0;
+        p.block([x0,-thickness,a],[x1,sill,b],'oxidized-steel');
+        p.block([x0,head,a],[x1,top-floor,b],blue);
+        continue;
+      }
       const h=top-floor+surface;
       p.block([x0,-thickness,a],[x1,h,b],deck==='B2'?'oxidized-steel':blue,step===.5);
       if(step===unit && i%8===0){
@@ -61,8 +70,9 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
     let active:{pos:V3;size:V3}[]=[];
     for(let x=-halfX;x<halfX;x+=.25){
       const width=breadth(x+.125,halfX,halfZ)+.03125;
-      const cuts=occupied.filter(r=>Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
-        .map(r=>[r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2]).sort((a,b)=>a[0]-b[0]);
+      const extent=(r:PlacedRoom,axis:0|2)=>r.module==='CON-01'&&axis===(r.turns%2?0:2)?1.625:r.size[axis]/2;
+      const cuts=occupied.filter(r=>Math.abs(r.pos[0]-x-.125)<extent(r,0))
+        .map(r=>[r.pos[2]-extent(r,2),r.pos[2]+extent(r,2)]).sort((a,b)=>a[0]-b[0]);
       if(deck==='L0'&&Math.abs(x+.125-SHAFTS.V5.x)<2){
         cuts.push([-2,2]);cuts.sort((a,b)=>a[0]-b[0]);
       }
