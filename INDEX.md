@@ -16,8 +16,8 @@
 | S7 战斗、怪物、武器、耐久 | [战斗规则](src/logic/combat.ts)、[战斗显示](src/view/combat-view.ts) | [战斗测试](src/logic/__tests__/combat.test.ts)、[战斗试玩脚本](scripts/combat.mjs)（历史验证状态见脚本表） |
 | S10 / S11 合同、结算、船贷、升级 | [流程](src/logic/session.ts)、[账本](src/logic/economy.ts)、[合同表](src/data/config.ts) | [经济测试](src/logic/__tests__/economy.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S12 肉鸽 | 设计阶段 | 见系统清单 |
-| S13 大厅、设施与月池 | [设施数据](src/data/hub.ts)、[步行和设施交互](src/logic/hub.ts)、[大厅模型](src/data/hub-model.ts)、[玩家插件](assets/player/player.ts) | [大厅测试](src/logic/__tests__/hub.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
-| S15 HUD、菜单、文案、引导、存档 | [HTML](assets/salvage.ui.html)、[CSS](assets/salvage.ui.css)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
+| S13 大厅、设施与月池 | [2D 大厅与预览](#界面frontend-根)、[玩家插件](assets/player/player.ts)、旧 3D 大厅的[设施数据](src/data/hub.ts)、[交互规则](src/logic/hub.ts)与[模型](src/data/hub-model.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[大厅规则测试](src/logic/__tests__/hub.test.ts) |
+| S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[CSS](assets/salvage.ui.css)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
 | S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[播放](src/view/sound-view.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
 
@@ -146,18 +146,22 @@ pnpm exec forgeax project preview --port 4178
 
 ## 界面（frontend 根）
 
+`UI-T1-fix` 已合入 `main`（`97e06c5`、`e9d23de`）。在本地网页地址加 `?ui-preview=1` 打开双端组件样板，再加 `&ui-kit=light` 或 `&ui-kit=dark` 可单独查看一套。弹窗与样板台只有签名变化时才重建。正式大厅等业务界面的进度见 [系统清单](../docs/systems.md#3-系统清单)。
+
 | 文件 | 用途 |
 |---|---|
 | assets/salvage.ui.html、.css、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
 | assets/ui/tokens.ts | 单点 Design Token（色板、4 套加载主题、XS/S/M/L/modal/strokeless 档位、`1920×1080` 等比自适应舞台 `computeStageScale` 与 `--fx-*` 注入） |
 | assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（14 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
-| assets/ui/components.ts | 双端公共组件工厂（1:1 映射 Pencil `pZJ7i` & `e9Ow3`）：`popPanel`、`popButton`、`popBackButton`、`popCloseButton`、`popCashCapsule`、`popProgressBar`、`popTopTimer`、`popSquareSlot`、`popConfirmModal`、`popUnfinishedModal` 等 |
+| assets/ui/components.ts | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，用 SVG 等宽描边绘制切角轮廓、错位阴影和弹窗顶栏 |
 | assets/ui/slots.ts | HTML 里全部 `data-slot` 的名字；控制器只能按这里的名字取节点，`ui.test.ts` 核对它与 HTML 一致 |
 | assets/ui/guide-controller.ts | 界面控制器：舞台等比缩放、资源 URL 解析、无走动 2D 大厅、公共组件样板预览（`?ui-preview=1`）、水下 HUD/暂停放弃、结算及 `?room-lab` / `?gallery` 兼容层 |
 | assets/ui/save-store.ts | 存档读写口，走造化 SDK `storage`（本地开发落到 localStorage） |
 | assets/ui/raw-mouse-lock.ts | Pointer Lock 请求改用原始鼠标输入，不支持时回退；实体鼠标视角突跳的绕行 |
-| assets/ui/ui.pack.ts、fonts/ | frontend 根与界面挂载入口；含 `hydrateSvgResources`（将 `.svg.bin` 水合为 `data:image/svg+xml`）与 `loadBarlowCondensed`（加载随包打包的 `BarlowCondensed-ExtraBold/Black.woff2` 字体） |
+| assets/ui/ui.pack.ts、assets/ui/fonts/ | frontend 根与界面挂载入口。`hydrateSvgResources` 使浏览器能解码流式 SVG 资源。`loadBarlowCondensed` 注册随包分发的 WOFF2。 |
 | assets/runtime/、vendor/ | 造化平台初始化与 SDK |
+
+构建已随包发布 Barlow Condensed 800／900，许可文本嵌入字体文件。Noto Sans SC 目前由系统提供。[字体打包规范](../docs/art/design/design.md#3-字体层级与凝缩数字规范)
 
 ## 适配层测试
 
