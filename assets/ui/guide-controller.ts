@@ -8,9 +8,9 @@ import type { publicSession } from '../../src/logic/projection.ts';
 import type { SaveData } from '../../src/logic/save.ts';
 import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import {
-  popBackButton, popButton, popCashCapsule, popCloseButton, popConfirmModal, popExpandButton,
+  createUiFactoryContext, popBackButton, popButton, popCashCapsule, popCloseButton, popConfirmModal, popExpandButton,
   popFilterButton, popKeycap, popPagerButton, popPanel, popPotentialEntry, popProgressBar,
-  popSidebarTab, popSquareSlot, popTopTimer, popUnfinishedModal, type UiFactoryContext,
+  popSidebarTab, popSquareSlot, popTopTimer, popUnfinishedModal,
 } from './components.ts';
 import {
   ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, LOADING_PATTERNS, PLACEHOLDERS,
@@ -42,7 +42,7 @@ type State = ReturnType<typeof publicSession> & {
 };
 
 type ActiveModal =
-  | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
+  | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark'; readonly returnToPause: boolean }
   | { readonly kind: 'confirm-light' }
   | { readonly kind: 'confirm-dark' }
   | { readonly kind: 'abort-confirm' }
@@ -67,56 +67,74 @@ export async function createGuideUi(
   let showcaseOpen = false;
   let activeModal: ActiveModal = null;
   let latestState: State | null = null;
-  const renderLocalModalsRef = { current: () => {} };
+  let showcasePage = 1;
+  let showcaseClicks = 0;
+  let showcaseFilter = false;
+  let showcaseExpanded = false;
+
+  const openPause = () => {
+    activeModal = { kind: 'esc-menu' };
+    post({ action: 'pause' });
+    renderLocalModals();
+  };
+
+  const closeModal = () => {
+    const closing = activeModal;
+    activeModal = closing?.kind === 'unfinished' && closing.returnToPause ? { kind: 'esc-menu' } : null;
+    if (closing?.kind === 'esc-menu' || closing?.kind === 'abort-confirm') post({ action: 'resume' });
+    renderLocalModals();
+  };
 
   const result = mountUi(asset, {
     root: host.uiRoot,
     layer: 50,
     onAction(action, event) {
-      const target = (event.target as Element | null)?.closest<HTMLElement>('[data-ui-action]');
-      const data = target?.dataset ?? {};
+      const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
+      const data = target.dataset;
       if (action === 'toggle-showcase') {
         showcaseOpen = !showcaseOpen;
-        renderLocalModalsRef.current();
+        renderLocalModals();
+        return;
+      }
+      if (action === 'showcase-feedback') {
+        updateShowcase(target);
         return;
       }
       if (action === 'unfinished') {
-        activeModal = { kind: 'unfinished', feature: data.feature, theme: data.theme === 'dark' ? 'dark' : 'light' };
-        renderLocalModalsRef.current();
+        activeModal = {
+          kind: 'unfinished', feature: data.feature, theme: data.theme === 'dark' ? 'dark' : 'light',
+          returnToPause: activeModal?.kind === 'esc-menu',
+        };
+        renderLocalModals();
         return;
       }
       if (action === 'preview-confirm-light') {
         activeModal = { kind: 'confirm-light' };
-        renderLocalModalsRef.current();
+        renderLocalModals();
         return;
       }
       if (action === 'preview-confirm-dark') {
         activeModal = { kind: 'confirm-dark' };
-        renderLocalModalsRef.current();
+        renderLocalModals();
         return;
       }
       if (action === 'open-esc') {
-        activeModal = { kind: 'esc-menu' };
-        post({ action: 'pause' });
-        renderLocalModalsRef.current();
+        openPause();
         return;
       }
       if (action === 'open-abort-confirm') {
         activeModal = { kind: 'abort-confirm' };
-        renderLocalModalsRef.current();
+        renderLocalModals();
         return;
       }
       if (action === 'confirm-abort') {
         activeModal = null;
         post({ action: 'abort' });
-        renderLocalModalsRef.current();
+        renderLocalModals();
         return;
       }
       if (action === 'close-modal') {
-        const wasDiveMenu = activeModal?.kind === 'esc-menu' || activeModal?.kind === 'abort-confirm';
-        activeModal = null;
-        if (wasDiveMenu) post({ action: 'resume' });
-        renderLocalModalsRef.current();
+        closeModal();
         return;
       }
       if (action === 'accept') post({ action, contract: data.contract });
@@ -141,13 +159,14 @@ export async function createGuideUi(
   const searchParams = new URLSearchParams(rawSearch);
   const wantGallery = searchParams.has('gallery');
   const wantRoomLab = searchParams.has('room-lab');
+  const kitTheme = searchParams.get('ui-kit');
   if (searchParams.get('ui-preview') === '1') showcaseOpen = true;
 
   const resolveUrl = (reference: string): string => {
     const resolved = mounted.resourceUrl(reference);
     return resolved.ok ? resolved.value : reference;
   };
-  const uiCtx: UiFactoryContext = { doc, resolveUrl };
+  const uiCtx = createUiFactoryContext(doc, resolveUrl);
 
   const slots = new Map<SlotName, HTMLElement>();
   const slot = (name: SlotName): HTMLElement => {
@@ -172,6 +191,7 @@ export async function createGuideUi(
     const parent = slot(name);
     if (parent.getAttribute('data-key') === key) return;
     parent.setAttribute('data-key', key);
+    uiCtx.release(parent);
     parent.replaceChildren();
     build(parent);
   };
@@ -188,15 +208,59 @@ export async function createGuideUi(
 
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
-    if (diving && event.code === 'Tab') event.preventDefault();
-    if (event.code === 'Escape' && activeModal) {
-      const wasDiveMenu = activeModal.kind === 'esc-menu' || activeModal.kind === 'abort-confirm';
-      activeModal = null;
-      if (wasDiveMenu) post({ action: 'resume' });
+    if (event.code === 'Tab' && diving && !activeModal) event.preventDefault();
+    if (event.code !== 'Escape' || event.repeat) return;
+    if (activeModal) {
+      closeModal();
+    } else if (showcaseOpen) {
+      showcaseOpen = false;
       renderLocalModals();
+    } else if (diving) {
+      openPause();
     }
   };
   doc.addEventListener('keydown', onKeyDown, true);
+
+  function updateShowcase(target: HTMLElement) {
+    const showcase = slot('showcase');
+    const feedback = showcase.querySelector<HTMLElement>('.showcase-feedback')!;
+    const { preview } = target.dataset;
+    const label = target.getAttribute('aria-label') || target.textContent?.trim();
+    let message = label ? `已点击 ${label}` : '';
+    if (preview === 'equipment' || preview === 'buy') {
+      for (const tab of showcase.querySelectorAll<HTMLButtonElement>('.pop-sidebar-tab')) {
+        const selected = tab === target;
+        tab.classList.toggle('pop-btn--selected', selected);
+        tab.classList.toggle('pop-btn--default', !selected);
+        tab.classList.toggle('pop-shadow--yellow', selected);
+        tab.classList.toggle('pop-shadow--cyan', !selected);
+        tab.setAttribute('aria-pressed', String(selected));
+        uiCtx.refresh(tab);
+      }
+      message = `已切换到${label}`;
+    } else if (preview === 'prev' || preview === 'next') {
+      showcasePage = (showcasePage - 1 + (preview === 'next' ? 1 : 2)) % 3 + 1;
+      showcase.querySelector('.showcase-page')!.textContent = `${showcasePage} / 3`;
+      message = `已翻到第 ${showcasePage} 页`;
+    } else if (preview === 'expand') {
+      showcaseExpanded = !showcaseExpanded;
+      target.classList.toggle('is-expanded', showcaseExpanded);
+      target.setAttribute('aria-expanded', String(showcaseExpanded));
+      showcase.querySelector<HTMLElement>('.showcase-details')!.hidden = !showcaseExpanded;
+      message = showcaseExpanded ? '已展开示例说明' : '已折叠示例说明';
+    } else if (preview === 'filter') {
+      showcaseFilter = !showcaseFilter;
+      target.setAttribute('aria-pressed', String(showcaseFilter));
+      target.classList.toggle('pop-btn--selected', showcaseFilter);
+      target.classList.toggle('pop-btn--default', !showcaseFilter);
+      for (const control of showcase.querySelectorAll<HTMLElement>('.pop-tier--xs')) {
+        control.hidden = showcaseFilter;
+      }
+      uiCtx.refresh(target);
+      message = showcaseFilter ? '已开启样板筛选' : '已关闭样板筛选';
+    }
+    feedback.textContent = `${message} · ${++showcaseClicks}`;
+  }
 
   const buildShowcase = () => {
     rebuild('showcase', 'pop-component-showcase-v1', parent => {
@@ -206,31 +270,42 @@ export async function createGuideUi(
         el('span', 'showcase-title', '波普 UI 工程底座 & 公共组件样板'),
         el('span', 'showcase-sub', 'POP UI COMPONENTS // 63 SVGS & 8 PLATES'),
       );
-      header.append(titleGroup, popCloseButton(uiCtx, { theme: 'dark', action: 'toggle-showcase' }));
+      const feedback = el('output', 'showcase-feedback', '点击控件可查看反馈');
+      feedback.setAttribute('role', 'status');
+      header.append(titleGroup, feedback, popCloseButton(uiCtx, { theme: 'dark', action: 'toggle-showcase' }));
 
-      const grid = el('div', 'showcase-grid');
+      const oneTheme = kitTheme === 'light' || kitTheme === 'dark';
+      const grid = el('div', oneTheme ? 'showcase-grid showcase-grid--single' : 'showcase-grid');
 
       // 左区：浅色主组件库 pZJ7i
       const lightZone = el('div', 'showcase-zone showcase-zone--light');
       lightZone.append(el('div', 'showcase-zone-title', 'pZJ7i // 浅色波普组件库'));
 
       const row1 = el('div', 'showcase-row');
+      const prev = popPagerButton(uiCtx, 'prev', 'showcase-feedback');
+      const next = popPagerButton(uiCtx, 'next', 'showcase-feedback');
+      const expand = popExpandButton(uiCtx, false, 'showcase-feedback');
+      const filter = popFilterButton(uiCtx, 'showcase-feedback');
+      prev.dataset.preview = 'prev';
+      next.dataset.preview = 'next';
+      expand.dataset.preview = 'expand';
+      filter.dataset.preview = 'filter';
+      filter.setAttribute('aria-pressed', 'false');
+      expand.setAttribute('aria-controls', 'pop-showcase-details');
       row1.append(
         popBackButton(uiCtx, { action: 'toggle-showcase' }),
         popCloseButton(uiCtx, { theme: 'light', action: 'toggle-showcase' }),
-        popSidebarTab(uiCtx, { label: '装备', selected: false }),
-        popSidebarTab(uiCtx, { label: '购买', selected: true }),
-        popPagerButton(uiCtx, 'prev'),
-        popPagerButton(uiCtx, 'next'),
-        popExpandButton(uiCtx, false),
-        popFilterButton(uiCtx),
+        popSidebarTab(uiCtx, { label: '装备', selected: false, action: 'showcase-feedback', dataset: { preview: 'equipment' } }),
+        popSidebarTab(uiCtx, { label: '购买', selected: true, action: 'showcase-feedback', dataset: { preview: 'buy' } }),
+        prev, el('span', 'showcase-page', '1 / 3'), next, expand, filter,
       );
 
       const row2 = el('div', 'showcase-row');
       row2.append(
-        popButton(uiCtx, { label: 'XS 迷你签', tier: 'xs', variant: 'default' }),
-        popButton(uiCtx, { label: 'S 常规钮', tier: 's', variant: 'selected' }),
-        popButton(uiCtx, { label: '确认主钮', tier: 's', variant: 'primary', action: 'preview-confirm-light' }),
+        popButton(uiCtx, { label: 'XS 迷你签', tier: 'xs', variant: 'default', action: 'showcase-feedback' }),
+        popButton(uiCtx, { label: 'S 常规钮', tier: 's', variant: 'selected', action: 'showcase-feedback' }),
+        popButton(uiCtx, { label: '确认主钮', tier: 's', variant: 'primary', action: 'preview-confirm-light', className: 'pop-modal-confirm-btn' }),
+        popButton(uiCtx, { label: '取消', tier: 's', variant: 'default', shadow: 'none', keycap: 'ESC', action: 'preview-confirm-light', className: 'pop-modal-cancel-btn' }),
         popCashCapsule(uiCtx, '100,000'),
         popKeycap(uiCtx, 'SPACE', 'dark'),
         popKeycap(uiCtx, 'E', 'yellow'),
@@ -238,7 +313,7 @@ export async function createGuideUi(
 
       const row3 = el('div', 'showcase-row');
       row3.append(
-        popPotentialEntry(uiCtx, '突飞猛进', 'unfinished'),
+        popPotentialEntry(uiCtx, '突飞猛进', 'showcase-feedback'),
         popButton(uiCtx, {
           label: '打开「尚未完成」弹窗',
           tier: 's',
@@ -261,7 +336,10 @@ export async function createGuideUi(
         themeRow.append(chip);
       }
 
-      lightZone.append(row1, row2, row3, loadingBar, themeRow);
+      const details = el('p', 'showcase-details', '此处展示展开与折叠状态。');
+      details.id = 'pop-showcase-details';
+      details.hidden = true;
+      lightZone.append(row1, details, row2, row3, loadingBar, themeRow);
 
       // 右区：深色水下组件库 e9Ow3
       const darkZone = el('div', 'showcase-zone showcase-zone--dark');
@@ -283,18 +361,19 @@ export async function createGuideUi(
 
       const darkRow3 = el('div', 'showcase-row');
       darkRow3.append(
-        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', iconSrc: TOOL_ICONS.crowbar, keycap: '1', selected: true, durabilityRatio: 1 }),
-        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', iconSrc: TOOL_ICONS.harpoon, keycap: '2', countText: '6', durabilityRatio: 0.8 }),
-        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', iconSrc: TOOL_ICONS.repair, keycap: '3', countText: '2' }),
-        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', iconSrc: UI_ICONS.potentialSkillBolt, keycap: 'E', countText: '2/3' }),
-        popSquareSlot(uiCtx, { size: 'bag', theme: 'dark', iconSrc: ITEM_ICONS.ruby }),
-        popSquareSlot(uiCtx, { size: 'bag', theme: 'dark', iconSrc: ITEM_ICONS.crown }),
+        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark' }),
+        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '撬棍', action: 'showcase-feedback', iconSrc: TOOL_ICONS.crowbar, keycap: '1', selected: true, durabilityRatio: 1 }),
+        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '鱼叉枪', action: 'showcase-feedback', iconSrc: TOOL_ICONS.harpoon, keycap: '2', countText: '6', durabilityRatio: 0.8 }),
+        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '维修包', action: 'showcase-feedback', iconSrc: TOOL_ICONS.repair, keycap: '3', countText: '2' }),
+        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '核心潜能', action: 'showcase-feedback', iconSrc: UI_ICONS.potentialSkillBolt, keycap: 'E', countText: '2/3' }),
+        popSquareSlot(uiCtx, { size: 'bag', theme: 'dark', label: '红宝石', action: 'showcase-feedback', iconSrc: ITEM_ICONS.ruby }),
+        popSquareSlot(uiCtx, { size: 'bag', theme: 'dark', label: '王冠', action: 'showcase-feedback', iconSrc: ITEM_ICONS.crown }),
       );
 
       const darkRow4 = el('div', 'showcase-row');
       darkRow4.append(
-        popButton(uiCtx, { label: '取消', tier: 's', variant: 'dark-default', keycap: 'ESC', action: 'preview-confirm-dark' }),
-        popButton(uiCtx, { label: '深色确认', tier: 's', variant: 'dark-primary', action: 'preview-confirm-dark' }),
+        popButton(uiCtx, { label: '取消', tier: 's', variant: 'dark-default', keycap: 'ESC', action: 'preview-confirm-dark', className: 'pop-modal-cancel-btn' }),
+        popButton(uiCtx, { label: '深色确认', tier: 's', variant: 'dark-primary', action: 'preview-confirm-dark', className: 'pop-modal-confirm-btn' }),
         popButton(uiCtx, {
           label: '深色未完成弹窗',
           tier: 's',
@@ -305,6 +384,8 @@ export async function createGuideUi(
       );
 
       darkZone.append(darkRow1, darkRow2, darkRow3, darkRow4);
+      lightZone.hidden = kitTheme === 'dark';
+      darkZone.hidden = kitTheme === 'light';
       grid.append(lightZone, darkZone);
 
       // 底部全量 63 枚 SVG 图标验收条
@@ -328,98 +409,99 @@ export async function createGuideUi(
   };
 
   function renderLocalModals() {
-    const s = latestState;
-    const hideUi = !!s && (!!s.gallery || s.roomLab);
-    if (hideUi) {
-      show('showcase', false);
-      show('modal-layer', false);
-      show('scrim', false);
-      return;
-    }
-    show('showcase', showcaseOpen);
-    if (showcaseOpen) buildShowcase();
+    const hiddenFor3dPreview = !!(latestState?.gallery || latestState?.roomLab);
+    const showShowcase = showcaseOpen && !hiddenFor3dPreview;
+    const modal = hiddenFor3dPreview ? null : activeModal;
+    show('showcase', showShowcase);
+    if (showShowcase) buildShowcase();
+    show('modal-layer', modal !== null);
+    show('scrim', modal !== null);
 
-    const modalLayer = slot('modal-layer');
-    modalLayer.replaceChildren();
-    if (!activeModal) {
-      show('modal-layer', false);
-      show('scrim', false);
-      return;
+    const background = modal !== null || showShowcase;
+    for (const name of ['hub', 'dive', 'result', 'welcome'] as const) {
+      const screen = slot(name);
+      if (screen.inert !== background) screen.inert = background;
     }
+    const showcase = slot('showcase');
+    if (showcase.inert !== (modal !== null)) showcase.inert = modal !== null;
 
-    show('scrim', true);
-    show('modal-layer', true);
-    if (activeModal.kind === 'unfinished') {
-      modalLayer.append(popUnfinishedModal(uiCtx, { feature: activeModal.feature, theme: activeModal.theme }));
-    } else if (activeModal.kind === 'confirm-light') {
-      modalLayer.append(popConfirmModal(uiCtx, {
-        theme: 'light',
-        title: '确认操作',
-        subtitle: 'CONFIRM',
-        heading: '确定要执行此操作吗？',
-        message: '公共组件 G5hkjv 浅色弹窗预览。',
-        confirmAction: 'close-modal',
-        cancelAction: 'close-modal',
-      }));
-    } else if (activeModal.kind === 'confirm-dark') {
-      modalLayer.append(popConfirmModal(uiCtx, {
-        theme: 'dark',
-        title: '确认操作',
-        subtitle: 'CONFIRM',
-        heading: '确定要执行此操作吗？',
-        message: '公共组件 pd50u 深色弹窗预览。',
-        confirmAction: 'close-modal',
-        cancelAction: 'close-modal',
-      }));
-    } else if (activeModal.kind === 'abort-confirm') {
-      modalLayer.append(popConfirmModal(uiCtx, {
-        theme: 'dark',
-        title: '直接放弃',
-        subtitle: 'EMERGENCY RESCUE',
-        heading: '确认呼叫紧急救援？',
-        message: '背包内未存入安全箱的打捞品将会全部遗失，入场费不退还。',
-        confirmLabel: '确认放弃',
-        confirmAction: 'confirm-abort',
-        cancelAction: 'close-modal',
-      }));
-    } else if (activeModal.kind === 'esc-menu') {
-      const { root, body } = popPanel(uiCtx, {
-        theme: 'light',
-        shadow: 'cyan',
-        title: '菜单',
-        subtitle: 'MENU',
-        closeAction: 'close-modal',
-      });
-      const actions = el('div', 'showcase-row');
-      actions.append(
-        popButton(uiCtx, {
-          label: '设置',
-          tier: 'm',
-          variant: 'default',
-          iconSrc: UI_ICONS.settingsGear,
-          action: 'unfinished',
-          dataset: { feature: '设置', theme: 'light' },
-        }),
-        popButton(uiCtx, {
-          label: '直接放弃',
-          tier: 'm',
-          variant: 'default',
+    rebuild('modal-layer', JSON.stringify(modal), modalLayer => {
+      if (!modal) return;
+      if (modal.kind === 'unfinished') {
+        modalLayer.append(popUnfinishedModal(uiCtx, { feature: modal.feature, theme: modal.theme }));
+      } else if (modal.kind === 'confirm-light') {
+        modalLayer.append(popConfirmModal(uiCtx, {
+          theme: 'light',
+          title: '确认操作',
+          subtitle: 'CONFIRM',
+          heading: '确定要执行此操作吗？',
+          message: '二次确认补充说明槽位',
+          showClose: true,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        }));
+      } else if (modal.kind === 'confirm-dark') {
+        modalLayer.append(popConfirmModal(uiCtx, {
+          theme: 'dark',
+          title: '确认操作',
+          subtitle: 'CONFIRM',
+          heading: '确定要执行此操作吗？',
+          message: '二次确认补充说明槽位',
+          showClose: true,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        }));
+      } else if (modal.kind === 'abort-confirm') {
+        modalLayer.append(popConfirmModal(uiCtx, {
+          theme: 'dark',
+          title: '直接放弃',
+          subtitle: 'EMERGENCY RESCUE',
+          heading: '确认呼叫紧急救援？',
+          message: '背包内未存入安全箱的打捞品将会全部遗失，入场费不退还。',
+          showClose: true,
+          confirmLabel: '确认放弃',
+          confirmAction: 'confirm-abort',
+          cancelAction: 'close-modal',
+        }));
+      } else if (modal.kind === 'esc-menu') {
+        const { root, body } = popPanel(uiCtx, {
+          theme: 'light',
           shadow: 'cyan',
-          iconSrc: UI_ICONS.warning,
-          action: 'open-abort-confirm',
-        }),
-        popButton(uiCtx, {
-          label: '继续下潜',
-          tier: 'm',
-          variant: 'primary',
-          action: 'close-modal',
-        }),
-      );
-      body.append(actions);
-      modalLayer.append(root);
-    }
+          title: '菜单',
+          subtitle: 'MENU',
+          closeAction: 'close-modal',
+        });
+        const actions = el('div', 'showcase-row');
+        actions.append(
+          popButton(uiCtx, {
+            label: '设置',
+            tier: 'm',
+            variant: 'default',
+            iconSrc: UI_ICONS.settingsGear,
+            action: 'unfinished',
+            dataset: { feature: '设置', theme: 'light' },
+          }),
+          popButton(uiCtx, {
+            label: '直接放弃',
+            tier: 'm',
+            variant: 'default',
+            shadow: 'cyan',
+            iconSrc: UI_ICONS.warning,
+            action: 'open-abort-confirm',
+          }),
+          popButton(uiCtx, {
+            label: '继续下潜',
+            tier: 'm',
+            variant: 'primary',
+            action: 'close-modal',
+          }),
+        );
+        body.append(actions);
+        modalLayer.append(root);
+      }
+    });
   }
-  renderLocalModalsRef.current = renderLocalModals;
+  renderLocalModals();
 
   function renderHub(s: State) {
     const { company } = s;
@@ -433,7 +515,11 @@ export async function createGuideUi(
       parent.append(popCashCapsule(uiCtx, money(company.money)));
     });
     const selected = company.contracts.find(c => c.id === s.selected);
-    rebuild('hub-contract', selected ? `${selected.id}|${selected.fee}` : 'none', parent => {
+    rebuild('hub-contract', JSON.stringify([selected?.id, selected?.fee, s.alert]), parent => {
+      if (s.alert) {
+        parent.textContent = ZH.alerts[s.alert];
+        return;
+      }
       if (!selected) {
         parent.textContent = ZH.contractNone;
         return;
@@ -679,6 +765,8 @@ export async function createGuideUi(
     const bgImg = slot('bg-image') as HTMLImageElement;
 
     if (s.gallery || s.roomLab) {
+      diving = false;
+      renderLocalModals();
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
       for (const name of ['hub', 'dive', 'result', 'inventory', 'welcome', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
         show(name, false);
@@ -736,6 +824,7 @@ export async function createGuideUi(
       win?.removeEventListener('resize', updateStageScale);
       doc.removeEventListener('keydown', onKeyDown, true);
       port?.removeEventListener('message', receive);
+      uiCtx.dispose();
       mounted.dispose();
     },
   };
