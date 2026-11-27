@@ -60,14 +60,14 @@ pnpm exec forgeax project preview --port 4178
 
 ## 一局游戏怎么流转
 
-`session.screen` 决定当前画面：`base`（作业平台大厅，第一人称步行）→ `dive`（潜水）→ `result`（结算）→ `base`。
+`session.screen` 决定当前画面：`base`（纯 2D 波普大厅，不锁鼠标不走动）→ `dive`（第一人称潜水）→ `result`（结算）→ `base`。
 
-1. 大厅里准星对准设施按 F：公告板 / 装备台打开面板（鼠标放开），月池控制台用已接的合同下水。
-2. 下水和回平台都是传送：大厅在 `HUB_ORIGIN`（相机远裁剪面之外），和沉船同在一个场景里但互不可见。
+1. 大厅不再开启 Pointer Lock 或步行交互；UI 直接通过 `salvage/ui` 发送合同选择、`start`（开始工作）、`launch`（直接下潜）与未完成模块提示等意图；`?room-lab`（含全部参数）与 `?gallery` 3D 试验场保留第一人称操控。
+2. 潜水局内可通过 ESC 菜单触发 `abort` 意图，在 `session.ts` 中调用 `abortDive` 清空背包并直接按紧急救援进入结算。
 3. 引擎侧每 `TUNING.hudInterval` 秒把公开状态发给界面（`salvage/state`），界面把按钮意图发回来（`salvage/ui`）。
 
 界面 → 引擎的意图（`assets/player/player.ts` 的 `receive`）：
-`accept {contract}`、`upgrade {id}`、`kit`、`close`、`skip`、`base`、`repay {amount}`、`drop {index}`、`gallery`、`load {save}`。
+`start`、`accept {contract}`、`launch {contract?}`、`abort`、`pause`、`resume`、`panel {panel}`、`upgrade {id}`、`kit`、`close`、`skip`、`base`、`repay {amount}`、`drop {index}`、`gallery`、`room-lab {search}`、`load {save}`。
 
 ## 数据（`src/data`，不 import 引擎）
 
@@ -148,25 +148,28 @@ pnpm exec forgeax project preview --port 4178
 
 | 文件 | 用途 |
 |---|---|
-| assets/salvage.ui.html、.css | 界面源资产。视觉语言写在 CSS 文件头。战斗反馈是 `hurt`（四周闪红）和 `hit`（准星外扩）两层。受引擎 UI 配置约束：无内联 style、无事件属性、CSS 属性白名单 |
+| assets/salvage.ui.html、.css、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
+| assets/ui/tokens.ts | 单点 Design Token（色板、4 套加载主题、XS/S/M/L/modal/strokeless 档位、`1920×1080` 等比自适应舞台 `computeStageScale` 与 `--fx-*` 注入） |
+| assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（14 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
+| assets/ui/components.ts | 双端公共组件工厂（1:1 映射 Pencil `pZJ7i` & `e9Ow3`）：`popPanel`、`popButton`、`popBackButton`、`popCloseButton`、`popCashCapsule`、`popProgressBar`、`popTopTimer`、`popSquareSlot`、`popConfirmModal`、`popUnfinishedModal` 等 |
 | assets/ui/slots.ts | HTML 里全部 `data-slot` 的名字；控制器只能按这里的名字取节点，`ui.test.ts` 核对它与 HTML 一致 |
-| assets/ui/guide-controller.ts | 界面控制器：`renderFocus`（准星下的动作）、`renderCoach`、`renderHub`、`renderBoard`、`renderGear`、`renderDive`、`renderChart`（探索地图）、`renderFeedback`（受击闪红、命中准星外扩）、`renderResult`、`syncSave` |
+| assets/ui/guide-controller.ts | 界面控制器：舞台等比缩放、资源 URL 解析、无走动 2D 大厅、公共组件样板预览（`?ui-preview=1`）、水下 HUD/暂停放弃、结算及 `?room-lab` / `?gallery` 兼容层 |
 | assets/ui/save-store.ts | 存档读写口，走造化 SDK `storage`（本地开发落到 localStorage） |
 | assets/ui/raw-mouse-lock.ts | Pointer Lock 请求改用原始鼠标输入，不支持时回退；实体鼠标视角突跳的绕行 |
-| assets/ui/ui.pack.ts | frontend 根与界面挂载入口 |
+| assets/ui/ui.pack.ts、fonts/ | frontend 根与界面挂载入口；含 `hydrateSvgResources`（将 `.svg.bin` 水合为 `data:image/svg+xml`）与 `loadBarlowCondensed`（加载随包打包的 `BarlowCondensed-ExtraBold/Black.woff2` 字体） |
 | assets/runtime/、vendor/ | 造化平台初始化与 SDK |
 
 ## 适配层测试
 
 | 文件 | 守的是什么 |
 |---|---|
-| assets/__tests__/starter.test.ts | 根 GUID、player 组件、**界面源文件能通过引擎 UI 导入器**（CSS 用了不支持的属性会在这里报出来） |
-| assets/__tests__/plugin-cleanup.test.ts | 只读投影与 Pointer Lock 门随插件释放；结算画面关门 |
+| assets/__tests__/starter.test.ts | 根 GUID、player 组件、**界面源文件与全部 71 份 SVG/PNG 伴随文件通过引擎 `createUiImporter()` 导入校验** |
+| assets/__tests__/plugin-cleanup.test.ts | 只读投影与 Pointer Lock 门随插件释放；**2D 大厅不锁鼠（`gate === false`）、潜水锁鼠、结算关门** |
 | assets/__tests__/plugin-dependencies.test.ts | 各插件缺依赖时挂起 |
-| assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；大厅可转视角、面板 / 背包 / 未锁定时不转 |
+| assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；**2D 大厅不转视角、潜水转视角、背包/未锁定时不转** |
 | assets/player/__tests__/player.test.ts | 输入映射 |
 | assets/player/__tests__/temporal-alignment.test.ts | 输入、固定步移动和物理读写的时序 |
-| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、HTML 里没有按键说明 |
+| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 14 藏品注册表与 `meta.json` 同步、`tokens.ts` 与 CSS 变量同步、`abortDive` 与无步行引导流转 |
 | assets/ui/__tests__/raw-mouse-lock.test.ts | 原始输入锁定与回退 |
 
 ## 脚本与文档

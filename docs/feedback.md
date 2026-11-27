@@ -42,6 +42,15 @@ shipped unchanged in the Web ZIP. Keep credentials and private URLs out of it.
 - Evidence: `.forgeax/dev.log` on 2026-11-11 around 14:30.
 - Status: workaround. The wreck is split into six Packs (`assets/wreck-*.pack.ts`), each 1.2–3.5 s.
 
+### 2026-11-27 — UI companion SVGs packed as `.svg.bin` are served with `application/octet-stream`
+
+- Scope: Engine UI importer / asset loader / preview, `@forgeax/engine 0.4.19`.
+- Reproduction: Declare `ui/icons/*.svg` companions in `salvage.ui.html.meta.json` `importSettings.resources`, build with `forgeax project build`, open in Chromium via `forgeax project preview`, and render `<img src>` using `mounted.resourceUrl('ui/icons/...')`.
+- Expected: `mounted.resourceUrl` resolves to a decodable `image/svg+xml` URL (or static server serves `.svg.bin` with `image/svg+xml` MIME type).
+- Actual: `createUiImporter()` sets `delivery: 'stream'` for all companions; `createUiLoader()` stores stream URLs pointing to `dist/assets/.../*.svg.bin`, which the preview HTTP server serves with `Content-Type: application/octet-stream`. Chromium sniffs PNG magic bytes for `.png.bin` but refuses to decode `<img>` SVG images when served as `application/octet-stream` (`naturalWidth === 0`).
+- Evidence: `UI-T1` browser verification on `http://localhost:4178/?ui-preview=1` (0/63 SVG icons decoded before workaround; 63/63 decoded after workaround).
+- Status: workaround. `assets/ui/ui.pack.ts` (`hydrateSvgResources`) fetches `image/svg+xml` stream URLs into `{ mediaType, bytes }` on `UiAsset` before `mountUi()`, so `createUiResourceResolver` projects them as `data:image/svg+xml;base64,...`.
+
 ```markdown
 ### YYYY-MM-DD — Short issue title
 
