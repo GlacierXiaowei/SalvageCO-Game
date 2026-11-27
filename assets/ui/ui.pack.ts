@@ -1,12 +1,37 @@
 import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import type { AssetRegistry } from '@forgeax/engine/assets-runtime';
-import { uiAssetContribution } from '@forgeax/engine/ui';
+import { uiAssetContribution, type UiAsset } from '@forgeax/engine/ui';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { ok } from '@forgeax/engine/types';
 
 import type {} from '@forgeax/engine/app';
 import { createGuideUi } from './guide-controller.ts';
 import { preferRawMouseLock } from './raw-mouse-lock.ts';
+
+/**
+ * 引擎 UI 导入器将所有伴随文件标记为 stream（打包为 *.svg.bin 并以 application/octet-stream 提供服务），
+ * 导致浏览器拒绝解码 <img> 中的 SVG。此处仅将 image/svg+xml 的流式地址水合为原始字节，
+ * 以便 mountUi / createUiResourceResolver 按官方 data:image/svg+xml;base64 通道解析。
+ */
+async function hydrateSvgResources(asset: UiAsset): Promise<UiAsset> {
+  if (!asset.resources) return asset;
+  const svgEntries = Object.entries(asset.resources).filter(
+    ([, res]) => res.mediaType === 'image/svg+xml' && 'url' in res,
+  );
+  if (!svgEntries.length) return asset;
+  const resources = { ...asset.resources };
+  await Promise.all(
+    svgEntries.map(async ([key, res]) => {
+      if (!('url' in res)) return;
+      const response = await fetch(res.url);
+      if (!response.ok) {
+        throw new Error(`Failed to load UI SVG companion ${key}: ${response.status} ${response.statusText}`);
+      }
+      resources[key] = { mediaType: res.mediaType, bytes: new Uint8Array(await response.arrayBuffer()) };
+    }),
+  );
+  return { ...asset, resources };
+}
 
 export const ui: Plugin.Object<{ readonly guide: string }> = {
   name: 'game-3d/ui',
@@ -19,7 +44,8 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
       const loaded = await assets.load(config.guide, uiAssetContribution.kind);
       if (!loaded.ok) throw loaded.error;
       yield () => assets.release(loaded.value).unwrap();
-      const ui = await createGuideUi(assets.read(loaded.value).unwrap(), ctx.gameHost!);
+      const hydrated = await hydrateSvgResources(assets.read(loaded.value).unwrap());
+      const ui = await createGuideUi(hydrated, ctx.gameHost!);
       yield () => ui.dispose();
       yield preferRawMouseLock(ui.host.ownerDocument);
     });

@@ -16,8 +16,8 @@ it('releases the read projection and pointer-lock gate when player fiber ends', 
     const fork = ctx.plugin(player);
     await fork.await();
     expect(reads).toBe(1);
-    // 大厅和潜水都是第一人称，允许点击画面锁定鼠标；背包和结算是鼠标界面。
-    expect(gate).toBe(true);
+    // 新版 2D 大厅不锁鼠；进入潜水才开启 Pointer Lock，结算关门。
+    expect(gate).toBe(false);
     const state = ctx.salvagePlayer;
     expect(state.begin('C')).toBe(true);
     expect(gate).toBe(true);

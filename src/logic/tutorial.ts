@@ -16,6 +16,8 @@ export interface TutorialSignals {
   screen: Screen; panel: Panel | null; contract: boolean;
   turned: number; moved: number;
   depth: number; sprinting: boolean; opened: boolean; carrying: boolean; bagOpen: boolean; toolUsed: boolean;
+  /** 新 2D 大厅禁用步行后，自动跳过 look / walk / board。 */
+  hubWalkDisabled?: boolean;
 }
 const at = (step: TutorialStep): number => TUTORIAL_STEPS.indexOf(step);
 
@@ -56,6 +58,7 @@ export function stepTutorial(t: Tutorial, s: TutorialSignals): boolean {
   if (current === 'look') t.turned += Math.abs(s.turned);
   if (current === 'walk') t.walked += Math.abs(s.moved);
   // 已经接了合同就直接去下水；已经下水就从游泳教起；一趟潜水结束（无论成败）引导就结束。
+  if (s.hubWalkDisabled && t.index > at('welcome') && t.index < at('accept')) t.index = at('accept');
   if (s.contract && t.index > at('welcome') && t.index < at('launch')) t.index = at('launch');
   if (s.screen === 'dive' && t.index < at('swim')) t.index = at('swim');
   if (s.screen === 'result' && t.index >= at('swim')) finishTutorial(t);

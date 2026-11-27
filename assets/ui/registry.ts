@@ -1,0 +1,257 @@
+import type { ItemId, Tool } from '../../src/data/config.ts';
+
+// 单点资产与占位注册表：集中管理 8 张背景底图、63 枚 SVG 图标与未实装功能占位数据。
+// 严禁在界面模板或业务组件中散落写死图片路径或占位结构。
+
+export type BgMode = 'image' | '3d';
+
+export interface BgPlate {
+  readonly id: BgPlateId;
+  readonly mode: BgMode;
+  readonly src: string;
+  readonly label: string;
+}
+
+export type BgPlateId =
+  | 'mothershipMenu'
+  | 'salvageHub'
+  | 'contractBoard'
+  | 'divePrep'
+  | 'cockpitTransition'
+  | 'equipmentBay'
+  | 'treasureSlot'
+  | 'corePotential';
+
+/** 各画面底图注册表：mode 为 'image' 时渲染底图，切 '3d' 后背景容器自动隐藏透出 3D 场景。 */
+export const BG_PLATES: Record<BgPlateId, BgPlate> = {
+  mothershipMenu: {
+    id: 'mothershipMenu',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-mothership-menu-v01.png',
+    label: '开始界面母船作业舱',
+  },
+  salvageHub: {
+    id: 'salvageHub',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-salvage-hub-v02.png',
+    label: '打捞大厅',
+  },
+  contractBoard: {
+    id: 'contractBoard',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-contract-board-bg-v02.png',
+    label: '合同公告板',
+  },
+  divePrep: {
+    id: 'divePrep',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-dive-prep-bg-v01.png',
+    label: '出击整备台',
+  },
+  cockpitTransition: {
+    id: 'cockpitTransition',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-cockpit-transition-bg-v01.png',
+    label: '驾驶舱过渡',
+  },
+  equipmentBay: {
+    id: 'equipmentBay',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-equipment-bay-bg-v01.png',
+    label: '整顿装备',
+  },
+  treasureSlot: {
+    id: 'treasureSlot',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-treasure-slot-bg-v01.png',
+    label: '深海秘宝',
+  },
+  corePotential: {
+    id: 'corePotential',
+    mode: 'image',
+    src: 'ui/bg/DeepCleaner-core-potential-bg-v01.png',
+    label: '核心潜能',
+  },
+};
+
+/**
+ * 14 种打捞藏品图标映射（1:1 覆盖 config.ts 中 ITEMS 全部键名）。
+ */
+export const ITEM_ICONS: Record<ItemId, string> = {
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  valve: 'ui/icons/loot-coil.svg',
+  watch: 'ui/icons/loot-pocket-watch.svg',
+  copperCoil: 'ui/icons/loot-coil.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  silver: 'ui/icons/loot-coin-bag.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  silverIngot: 'ui/icons/loot-coin-bag.svg',
+  vase: 'ui/icons/loot-antique-vase.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  candlestick: 'ui/icons/loot-antique-vase.svg',
+  compass: 'ui/icons/loot-compass.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  goldBar: 'ui/icons/loot-coin-bag.svg',
+  coins: 'ui/icons/loot-coin-bag.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  necklace: 'ui/icons/loot-gem-ruby.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  bell: 'ui/icons/loot-compass.svg',
+  ruby: 'ui/icons/loot-gem-ruby.svg',
+  crown: 'ui/icons/loot-crown.svg',
+};
+
+/** 武器、消耗品与潜水装备图标映射。 */
+export const TOOL_ICONS = {
+  // 核心三件局内工具（与 COMBAT.tools 一一对应）
+  crowbar: 'ui/icons/item-crowbar.svg',
+  harpoon: 'ui/icons/item-harpoon-gun.svg',
+  repair: 'ui/icons/item-repair-kit.svg',
+  // 扩展道具与装备槽位图标
+  divingKnife: 'ui/icons/item-diving-knife.svg',
+  flare: 'ui/icons/item-flare.svg',
+  shockMine: 'ui/icons/item-shock-mine.svg',
+  shockSpear: 'ui/icons/item-shock-spear.svg',
+  sonarBeacon: 'ui/icons/item-sonar-beacon.svg',
+  spareTool: 'ui/icons/item-spare-tool.svg',
+  divingSuit: 'ui/icons/equip-diving-suit.svg',
+  helmetLight: 'ui/icons/equip-helmet-light.svg',
+  oxygenTank: 'ui/icons/equip-oxygen-tank.svg',
+  salvageBag: 'ui/icons/equip-salvage-bag.svg',
+} as const satisfies Record<Tool | string, string>;
+
+/** 通用 UI、导航、小地图、怪物、潜能与勋章占位图标。 */
+export const UI_ICONS = {
+  arrowBack: 'ui/icons/arrow-back.svg',
+  chevronLeft: 'ui/icons/arrow-chevron-left.svg',
+  chevronRight: 'ui/icons/arrow-chevron-right.svg',
+  arrowExpand: 'ui/icons/arrow-expand.svg',
+  avatarDefault: 'ui/icons/avatar-diver-default.svg',
+  backpack: 'ui/icons/backpack.svg',
+  checkStroke: 'ui/icons/check-stroke.svg',
+  check: 'ui/icons/check.svg',
+  chestTreasure: 'ui/icons/chest-treasure.svg',
+  closeStroke: 'ui/icons/close-stroke.svg',
+  close: 'ui/icons/close.svg',
+  currencyYenBadge: 'ui/icons/currency-yen-badge.svg',
+  currencyYen: 'ui/icons/currency-yen.svg',
+  dnaPotential: 'ui/icons/dna-potential.svg',
+  filter: 'ui/icons/filter.svg',
+  helmContract: 'ui/icons/helm-contract.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  medalPlaceholder: 'ui/icons/medal-placeholder.svg',
+  menuCodex: 'ui/icons/menu-codex.svg',
+  menuHamburger: 'ui/icons/menu-hamburger.svg',
+  menuManual: 'ui/icons/menu-manual.svg',
+  minimapBoatGuide: 'ui/icons/minimap-boat-guide.svg',
+  minimapChestClosed: 'ui/icons/minimap-chest-closed.svg',
+  minimapChestOpened: 'ui/icons/minimap-chest-opened.svg',
+  minimapMonsterDot: 'ui/icons/minimap-monster-dot.svg',
+  minimapPlayerArrow: 'ui/icons/minimap-player-arrow.svg',
+  monsterAbyssEel: 'ui/icons/monster-abyss-eel.svg',
+  monsterAngler: 'ui/icons/monster-angler.svg',
+  o2Bubbles: 'ui/icons/o2-bubbles.svg',
+  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
+  potentialLocked: 'ui/icons/potential-locked.svg',
+  potentialSkillBolt: 'ui/icons/potential-skill-bolt.svg',
+  refreshTicketBadge: 'ui/icons/refresh-ticket-badge.svg',
+  refreshTicket: 'ui/icons/refresh-ticket.svg',
+  refresh: 'ui/icons/refresh.svg',
+  reset: 'ui/icons/reset.svg',
+  settingsGear: 'ui/icons/settings-gear.svg',
+  skinHelmetCyan: 'ui/icons/skin-helmet-cyan.svg',
+  warningBadge: 'ui/icons/warning-badge.svg',
+  warning: 'ui/icons/warning.svg',
+  wrenchEquipment: 'ui/icons/wrench-equipment.svg',
+} as const;
+
+/** 加载页 45° 交错平铺暗纹 SVG 组（IFbf8）。 */
+export const LOADING_PATTERNS = {
+  helm: 'ui/icons/loading-pattern-helm.svg',
+  chest: 'ui/icons/loading-pattern-chest.svg',
+  oxygen: 'ui/icons/loading-pattern-oxygen.svg',
+  wreck: 'ui/icons/loading-pattern-wreck.svg',
+} as const;
+
+/** 未实装系统与静态占位数据结构：统一在此维护，严禁散落写死在页面模板中。 */
+export const PLACEHOLDERS = {
+  // TODO(placeholder): 档案等级与头像系统尚未接入后端持久化，后续由档案模块替换
+  diverProfile: {
+    callsign: '7号打捞员',
+    title: '实习打捞员',
+    level: 1,
+    exp: 0,
+    nextExp: 10000,
+    signature: '潜入深海之前先查氧气表',
+    avatarSrc: UI_ICONS.avatarDefault,
+    frameSrc: UI_ICONS.skinHelmetCyan,
+  },
+  // TODO(placeholder): 结算第 2 页潜水等级成长规则尚在系统设计阶段，当前仅作结构占位
+  resultRank: {
+    fromLevel: 1,
+    toLevel: 1,
+    title: '实习打捞员',
+    gainedExp: 0,
+    currentExp: 0,
+    nextExp: 10000,
+    levelDelta: 0,
+  },
+  // TODO(placeholder): 荣誉勋章系统未实装，暂使用统一占位勋章条目
+  medals: [
+    { id: 'first-dive', name: '初次下潜', condition: '完成 1 次深海打捞', unlocked: false, icon: UI_ICONS.medalPlaceholder },
+    { id: 'deep-survivor', name: '深渊生还', condition: '低耐久状态下安全撤离', unlocked: false, icon: UI_ICONS.medalPlaceholder },
+  ],
+  // TODO(placeholder): 核心潜能系统未实装，暂使用占位条目与锁态图标
+  potentials: [
+    { id: 'turbo-dive', name: '突飞猛进', level: 0, unlocked: false, icon: UI_ICONS.potentialSkillBolt },
+    { id: 'iron-lung', name: '深肺扩容', level: 0, unlocked: false, icon: UI_ICONS.potentialLocked },
+  ],
+  // TODO(placeholder): 深海秘宝抽奖机未实装，暂使用占位条目
+  treasure: {
+    unlockThreshold: 300000,
+    singleCost: 50000,
+    tenCost: 500000,
+    icon: UI_ICONS.chestTreasure,
+    ticketIcon: UI_ICONS.refreshTicketBadge,
+  },
+  // TODO(placeholder): 通用「该功能尚未完成」提示弹窗默认文案
+  unfinishedNotice: {
+    title: '提示',
+    subtitle: 'NOTICE',
+    heading: '该功能尚未完成',
+    body: '当前功能模块正在开发中，请先体验已开放流程或查看公共组件样板。',
+  },
+} as const;
+
+/** 全部已注册且必须随 UI 包一同打包的资源路径（63 枚 SVG + 8 张 PNG）。 */
+export const ALL_REGISTERED_RESOURCES: readonly string[] = Array.from(
+  new Set([
+    ...Object.values(BG_PLATES).map((plate) => plate.src),
+    ...Object.values(ITEM_ICONS),
+    ...Object.values(TOOL_ICONS),
+    ...Object.values(UI_ICONS),
+    ...Object.values(LOADING_PATTERNS),
+  ]),
+).sort();
+
+export type ResourceResolver = (reference: string) => string;
+
+/** 按底图模式更新背景容器：mode === '3d' 时自动隐藏，透出底层 3D 场景。 */
+export function applyBgPlate(
+  layer: HTMLElement,
+  img: HTMLImageElement,
+  plate: BgPlate | null,
+  resolveUrl: ResourceResolver,
+): void {
+  if (!plate || plate.mode === '3d') {
+    layer.hidden = true;
+    img.removeAttribute('src');
+    return;
+  }
+  layer.hidden = false;
+  const resolved = resolveUrl(plate.src);
+  if (img.getAttribute('src') !== resolved) {
+    img.setAttribute('src', resolved);
+  }
+  img.alt = plate.label;
+}

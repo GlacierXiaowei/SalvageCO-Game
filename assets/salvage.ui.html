@@ -1,116 +1,63 @@
-<div class="hud">
+<div class="pop-root">
   <div class="nv-vignette" data-slot="nv-vignette" hidden></div>
   <div class="lab-location" data-slot="lab-location" hidden></div>
-  <div class="hub" data-slot="hub" hidden>
-    <div class="plate plate-left">
-      <span class="brand" data-slot="company"></span>
-      <span class="label" data-slot="money-label"></span>
-      <span class="value money" data-slot="hub-money"></span>
-    </div>
-    <div class="plate plate-right" data-slot="hub-contract"></div>
+
+  <div class="bg-layer" data-slot="bg-layer" hidden>
+    <img class="bg-image" data-slot="bg-image" alt="">
+    <div class="bg-pattern" data-slot="bg-pattern" hidden></div>
   </div>
 
-  <div class="dive" data-slot="dive" hidden>
-    <div class="card vitals" data-slot="vitals">
-      <div class="oxygen">
-        <span class="label" data-slot="oxygen-label"></span>
-        <span class="clock" data-slot="oxygen"></span>
+  <div class="pop-stage" data-slot="stage">
+    <section class="hub-screen" data-slot="hub" hidden>
+      <header class="hub-topbar" data-slot="hub-topbar">
+        <div class="hub-brand" data-slot="hub-brand"></div>
+        <div class="hub-cash" data-slot="hub-cash"></div>
+        <div class="hub-contract" data-slot="hub-contract"></div>
+      </header>
+      <div class="hub-actions" data-slot="hub-actions"></div>
+    </section>
+
+    <section class="dive-screen" data-slot="dive" hidden>
+      <div class="dive-top">
+        <div class="dive-timer" data-slot="dive-timer"></div>
+        <div class="dive-cash" data-slot="dive-cash"></div>
       </div>
-      <div class="track"><div class="fill oxygen-fill" data-slot="oxygen-fill"></div></div>
-      <div class="meter">
-        <span class="label" data-slot="durability-label"></span>
-        <div class="track"><div class="fill durability" data-slot="durability"></div></div>
-        <span class="num" data-slot="durability-num"></span>
+      <div class="dive-esc" data-slot="dive-esc"></div>
+      <div class="dive-bottom">
+        <div class="dive-health" data-slot="dive-health"></div>
+        <div class="dive-tools" data-slot="dive-tools"></div>
       </div>
-      <div class="meter">
-        <span class="label" data-slot="stamina-label"></span>
-        <div class="track"><div class="fill stamina" data-slot="stamina"></div></div>
-        <span class="num" data-slot="stamina-num"></span>
+      <div class="hurt" data-slot="hurt"></div>
+      <div class="hit" data-slot="hit"></div>
+      <div class="reticle" data-slot="reticle" hidden><i></i></div>
+      <div class="focus" data-slot="focus">
+        <div class="target" data-slot="target"></div>
+        <div class="open-bar" data-slot="open-bar" hidden><div class="open-fill" data-slot="open-fill"></div></div>
+        <div class="actions" data-slot="actions"></div>
+        <div class="message" data-slot="message"></div>
       </div>
-    </div>
-    <div class="card nav">
-      <div class="compass"><div class="needle" data-slot="needle"></div></div>
-      <div class="read"><span class="big" data-slot="boat-distance"></span><span class="label" data-slot="boat-label"></span></div>
-      <div class="read"><span class="big" data-slot="depth"></span><span class="label" data-slot="depth-label"></span></div>
-    </div>
-    <div class="card load" data-slot="load">
-      <div class="row"><span class="label" data-slot="bag-label"></span><span class="num" data-slot="bag"></span></div>
-      <div class="pips" data-slot="bag-pips"></div>
-      <div class="row"><span class="label" data-slot="weight-label"></span><span class="num" data-slot="weight"></span></div>
-      <div class="track"><div class="fill weight-fill" data-slot="weight-fill"></div></div>
-    </div>
-    <div class="card chart" data-slot="chart">
-      <div class="row"><span class="chart-zone" data-slot="chart-zone"></span><span class="label" data-slot="chart-deck"></span></div>
-      <div class="plans" data-slot="chart-plans"></div>
-    </div>
-    <div class="tools" data-slot="tools"></div>
-    <div class="notice" data-slot="notice"></div>
-    <div class="warning" data-slot="warning"></div>
-    <div class="hurt" data-slot="hurt"></div>
-    <div class="hit" data-slot="hit"></div>
+      <section class="dive-inventory" data-slot="inventory" hidden>
+        <div class="bag-slots" data-slot="bag-slots"></div>
+        <footer class="bag-total" data-slot="bag-total"></footer>
+      </section>
+    </section>
+
+    <section class="result-screen" data-slot="result" hidden>
+      <div class="result-card" data-slot="result-card"></div>
+    </section>
+
+    <aside class="coach" data-slot="coach" hidden>
+      <div class="coach-card" data-slot="coach-card"></div>
+    </aside>
+
+    <section class="welcome-layer" data-slot="welcome" hidden>
+      <div class="welcome-card" data-slot="welcome-card"></div>
+    </section>
+
+    <div class="scrim" data-slot="scrim" hidden></div>
+    <div class="modal-layer" data-slot="modal-layer" hidden></div>
+    <section class="showcase-layer" data-slot="showcase" hidden></section>
   </div>
 
-  <div class="scrim" data-slot="scrim" hidden></div>
-
-  <div class="reticle" data-slot="reticle" hidden><i></i></div>
-  <div class="focus" data-slot="focus">
-    <div class="target" data-slot="target"></div>
-    <div class="open-bar" data-slot="open-bar" hidden><div class="open-fill" data-slot="open-fill"></div></div>
-    <div class="actions" data-slot="actions"></div>
-    <div class="message" data-slot="message"></div>
-  </div>
   <div class="prompt" data-slot="prompt" hidden></div>
-
-  <section class="card inventory" data-slot="inventory" hidden>
-    <header class="inventory-head"><h2 data-slot="bag-title"></h2><span class="label" data-slot="bag-note"></span></header>
-    <div class="items" data-slot="items"></div>
-    <footer class="inventory-foot" data-slot="bag-total"></footer>
-  </section>
-
-  <section class="sheet" data-slot="board" hidden>
-    <div class="panel">
-      <header class="panel-head">
-        <div class="panel-title"><h1 data-slot="board-title"></h1><p class="sub" data-slot="board-sub"></p></div>
-        <button class="ghost" data-ui-action="close" data-slot="board-close"></button>
-      </header>
-      <div class="ledger" data-slot="ledger"></div>
-      <div class="repay" data-slot="repay"></div>
-      <div class="contracts" data-slot="contracts"></div>
-    </div>
-  </section>
-
-  <section class="sheet" data-slot="gear" hidden>
-    <div class="panel narrow">
-      <header class="panel-head">
-        <div class="panel-title"><h1 data-slot="gear-title"></h1><p class="sub" data-slot="gear-sub"></p></div>
-        <div class="purse"><span class="label" data-slot="gear-money-label"></span><span class="value money" data-slot="gear-money"></span></div>
-        <button class="ghost" data-ui-action="close" data-slot="gear-close"></button>
-      </header>
-      <div class="gear-list" data-slot="gear-list"></div>
-    </div>
-  </section>
-
-  <section class="sheet solid" data-slot="result" hidden>
-    <div class="panel narrow">
-      <h1 class="ending" data-slot="ending"></h1>
-      <p class="reason" data-slot="reason"></p>
-      <div class="sold" data-slot="sold"></div>
-      <div class="summary" data-slot="summary"></div>
-      <button class="primary wide" data-ui-action="base" data-slot="to-base"></button>
-    </div>
-  </section>
-
-  <section class="welcome" data-slot="welcome" hidden>
-    <div class="panel narrow welcome-card">
-      <p class="eyebrow" data-slot="welcome-eyebrow"></p>
-      <h1 data-slot="welcome-title"></h1>
-      <div class="welcome-body" data-slot="welcome-body"></div>
-      <div class="welcome-foot">
-        <span class="pulse" data-slot="welcome-start"></span>
-        <button class="ghost" data-ui-action="skip" data-slot="welcome-skip"></button>
-      </div>
-    </div>
-  </section>
-
-  <aside class="coach" data-slot="coach" hidden><div class="coach-card" data-slot="coach-card"></div></aside>
 </div>

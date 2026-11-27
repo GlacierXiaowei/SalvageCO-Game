@@ -1,10 +1,15 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTRACT_ORDER, ITEMS, UPGRADES } from '../../../src/data/config.ts';
 import { STATIONS } from '../../../src/data/hub.ts';
 import { money, short, ZH } from '../../../src/data/zh.ts';
-import { TUTORIAL_STEPS } from '../../../src/logic/tutorial.ts';
+import { abortDive, acceptContract, createSession, launch } from '../../../src/logic/session.ts';
+import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, stepTutorial, tutorialStep } from '../../../src/logic/tutorial.ts';
+import { addItem } from '../../../src/logic/inventory.ts';
+import { plain } from '../../../src/logic/loot.ts';
+import { ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, TOOL_ICONS } from '../registry.ts';
 import { SLOT_NAMES } from '../slots.ts';
+import { UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
 
 const source = (name: string) => readFile(new URL(`../../${name}`, import.meta.url), 'utf8');
 
@@ -13,6 +18,7 @@ it('formats salvage values as readable Chinese currency amounts', () => {
   expect(short(2400)).toBe('2,400');
   expect(short(36000)).toBe('3.6 万');
 });
+
 it('has copy for every item, contract, station, upgrade, tool and tutorial step', () => {
   // GDD §6.3 第一版物品表共 14 种，每种都要有中文名。
   expect(Object.keys(ZH.names).sort()).toEqual(Object.keys(ITEMS).sort());
@@ -27,6 +33,7 @@ it('has copy for every item, contract, station, upgrade, tool and tutorial step'
     expect(ZH.coach[step].body, step).not.toBe('');
   }
 });
+
 it('keeps the slot list and the authored HTML in step, with no duplicates on either side', async () => {
   const html = await source('salvage.ui.html');
   const authored = [...html.matchAll(/data-slot="([^"]+)"/g)].map(m => m[1]);
@@ -34,13 +41,69 @@ it('keeps the slot list and the authored HTML in step, with no duplicates on eit
   expect(new Set(SLOT_NAMES).size, 'duplicate name in SLOT_NAMES').toBe(SLOT_NAMES.length);
   expect([...authored].sort()).toEqual([...SLOT_NAMES].sort());
 });
-it('authors the HUD within the engine UI profile: no inline styles, no handlers, no unsupported CSS', async () => {
+
+it('authors the UI within the engine UI profile: no inline svg/styles/handlers and no unsupported CSS', async () => {
   const html = await source('salvage.ui.html');
+  expect(html).not.toMatch(/<svg[\s>]/i);
   expect(html).not.toMatch(/\sstyle=/);
   expect(html).not.toMatch(/\son[a-z]+=/);
+  expect(html).not.toMatch(/WASD|Shift|Space|Esc/);
   const css = await source('salvage.ui.css');
   expect(css).not.toMatch(/backdrop-filter\s*:/);
   expect(css).not.toMatch(/position\s*:\s*sticky/);
-  // 面板上不堆按键说明：按键只由控制器在准星下方和新手引导里生成。
-  expect(html).not.toMatch(/WASD|Shift|Space|Esc/);
+  expect(css).not.toMatch(/outline-offset\s*:/);
+  expect(css).not.toMatch(/clip-path\s*:[^;]*\b(evenodd|round|margin-box)\b/);
+});
+
+it('registers every SVG icon, PNG plate, item icon, tool icon and matches meta resources', async () => {
+  expect(Object.keys(ITEM_ICONS).sort()).toEqual(Object.keys(ITEMS).sort());
+  for (const tool of COMBAT.tools) {
+    expect(TOOL_ICONS[tool]).toMatch(/^ui\/icons\/.+\.svg$/);
+  }
+  const iconsDir = await readdir(new URL('../icons/', import.meta.url));
+  const bgDir = await readdir(new URL('../bg/', import.meta.url));
+  const diskAssets = [
+    ...iconsDir.filter(f => f.endsWith('.svg')).map(f => `ui/icons/${f}`),
+    ...bgDir.filter(f => f.endsWith('.png')).map(f => `ui/bg/${f}`),
+  ].sort();
+  expect(iconsDir.filter(f => f.endsWith('.svg'))).toHaveLength(63);
+  expect(bgDir.filter(f => f.endsWith('.png'))).toHaveLength(8);
+  expect([...ALL_REGISTERED_RESOURCES].sort()).toEqual(diskAssets);
+
+  const meta = JSON.parse(await source('salvage.ui.html.meta.json'));
+  expect([...(meta.importSettings?.resources ?? [])].sort()).toEqual(diskAssets);
+  for (const plate of Object.values(BG_PLATES)) {
+    expect(diskAssets).toContain(plate.src);
+  }
+});
+
+it('keeps tokens.ts CSS variables synchronized with salvage.ui.css and computes 1920x1080 stage scale', async () => {
+  const css = await source('salvage.ui.css');
+  for (const [varName, value] of Object.entries(UI_CSS_VARIABLES)) {
+    expect(css, varName).toContain(`${varName}: ${value};`);
+  }
+  expect(computeStageScale(1920, 1080)).toBe(1);
+  expect(computeStageScale(1280, 720)).toBeCloseTo(1280 / 1920, 6);
+});
+
+it('supports direct dive abort rescue and skips hub walking tutorial steps when hub walking is disabled', () => {
+  const session = createSession(1);
+  acceptContract(session, 'C');
+  expect(launch(session)).toBe(true);
+  addItem(session.dive.bag, plain('ruby'));
+  const settled = abortDive(session);
+  expect(settled).not.toBeNull();
+  expect(settled?.outcome).toBe('failure');
+  expect(settled?.failure).toBe('oxygen');
+  expect(settled?.items).toEqual([]);
+  expect(session.screen).toBe('result');
+
+  const t = createTutorial();
+  acknowledgeWelcome(t);
+  stepTutorial(t, {
+    screen: 'base', panel: null, contract: false, turned: 0, moved: 0,
+    depth: 0, sprinting: false, opened: false, carrying: false, bagOpen: false, toolUsed: false,
+    hubWalkDisabled: true,
+  });
+  expect(tutorialStep(t)).toBe('accept');
 });

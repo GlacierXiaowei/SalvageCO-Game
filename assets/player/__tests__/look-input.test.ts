@@ -31,19 +31,17 @@ it.each([1 / 120, 1 / 30, 0.1])('consumes each Engine look delta once at dt=%s',
       sample = { ...sample, movementX: x, movementY: y, pointerLocked: locked };
       world.update(dt).unwrap();
     };
-    // 没锁定鼠标时，大厅里移动鼠标不转视角。
+    // 大厅已改为纯 2D UI，不再吸收鼠标或转动视角。
     await step(500, 500, false);
     expect(state.yaw).toBe(0);
     expect(state.pitch).toBe(0);
-    // 大厅是第一人称：锁定后鼠标转视角，和潜水时同一套积分。
-    await step(40, -20);
-    expect(state.yaw).toBeCloseTo(0.1);
-    expect(state.pitch).toBeCloseTo(0.05);
-    // 公告板或装备台面板打开时是鼠标界面，视角不动。
+    await step(40, -20, true);
+    expect(state.yaw).toBe(0);
+    expect(state.pitch).toBe(0);
     expect(openPanel(state.session, 'board')).toBe(true);
     await step(500, 500);
-    expect(state.yaw).toBeCloseTo(0.1);
-    expect(state.pitch).toBeCloseTo(0.05);
+    expect(state.yaw).toBe(0);
+    expect(state.pitch).toBe(0);
     closePanel(state.session);
     expect(state.begin('C')).toBe(true);
     expect(state.yaw).toBe(0);

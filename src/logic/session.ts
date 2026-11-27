@@ -1,6 +1,7 @@
 import type { ContractId, UpgradeId } from '../data/config.ts';
 import { createDive, type Dive } from './dive.ts';
 import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgradeValue, type Company, type Settlement } from './economy.ts';
+import { loseAll } from './inventory.ts';
 
 /** 核心循环（GDD §三）：作业平台大厅 → 选合同下潜 → 回船结算 → 回大厅。 */
 export type Screen = 'base' | 'dive' | 'result';
@@ -70,6 +71,17 @@ export function finishDive(session: Session): Settlement | null {
   session.dive.combat.kits = 0;
   session.screen = 'result';
   return session.settlement;
+}
+
+/** 水下直接放弃：清空背包并按紧急救援结算（后续安全箱物品将在结算时单独直通结算清单）。 */
+export function abortDive(session: Session): Settlement | null {
+  if (session.screen !== 'dive' || session.dive.phase !== 'playing') return null;
+  loseAll(session.dive.bag);
+  session.dive.phase = 'failure';
+  session.dive.failure = 'oxygen';
+  session.dive.target = null;
+  session.dive.notice = null;
+  return finishDive(session);
 }
 
 export function returnToBase(session: Session): boolean {

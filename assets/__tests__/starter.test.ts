@@ -17,13 +17,26 @@ it('preserves native roots and builds real whitebox geometry', async () => {
   expect(scene.entities.player.components.CharacterController).toMatchObject({ snapToGroundDist: 0 });
   expect(scene.entities.player.components.RigidBody).toMatchObject({ type: 2, gravityScale: 0 });
 });
-it('imports the authored Chinese HUD through the engine UI importer', async () => {
+it('imports the authored Chinese HUD and all SVG/PNG companions through the engine UI importer', async () => {
   const meta = JSON.parse(await readFile(new URL('../salvage.ui.html.meta.json', import.meta.url), 'utf8'));
+  const assetsRoot = new URL('../', import.meta.url);
   const imported = await createUiImporter().import({
-    source: 'salvage.ui.html', subAssets: meta.subAssets, importSettings: {},
-    readSource: async () => ({ ok: true as const, value: new TextEncoder().encode(await readFile(new URL('../salvage.ui.html', import.meta.url), 'utf8')) }),
-    readSibling: async () => ({ ok: true as const, value: new TextEncoder().encode(await readFile(new URL('../salvage.ui.css', import.meta.url), 'utf8')) }),
-    decodeImage: async () => { throw new Error('HUD has no images'); },
+    source: 'salvage.ui.html',
+    subAssets: meta.subAssets,
+    importSettings: meta.importSettings ?? {},
+    readSource: async () => ({
+      ok: true as const,
+      value: new Uint8Array(await readFile(new URL('../salvage.ui.html', import.meta.url))),
+    }),
+    readSibling: async (relPath: string) => {
+      const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (normalized.split('/').includes('..')) {
+        throw new Error(`Invalid relative companion path: ${relPath}`);
+      }
+      const bytes = await readFile(new URL(normalized, assetsRoot));
+      return { ok: true as const, value: new Uint8Array(bytes) };
+    },
+    decodeImage: async () => { throw new Error('UI keeps raw companions'); },
   });
   expect(imported.ok, JSON.stringify(imported)).toBe(true);
 });
