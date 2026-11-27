@@ -77,7 +77,7 @@ export abstract class RoomCarving {
   }
 }
 
-function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,scarOffset=0,
+export function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,scarOffset=0,
   gap?:readonly [number,number],solid=false,omitSouth=false) {
   p.auditMark?.('beam',`roof beam x=${x}`);
   const segs:readonly (readonly [number,number])[]=omitSouth&&gap

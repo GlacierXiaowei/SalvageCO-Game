@@ -1,6 +1,6 @@
 import { ROOM_MODULES, SOCKET_SIZES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
-import { RoomCarving, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall } from './room-kit.ts';
+import { RoomCarving, beam, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall } from './room-kit.ts';
 import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
@@ -422,6 +422,7 @@ function corridorHydrant(p:RoomParts) {
 const galleryHeight=90*U;
 function corridorCeiling(p:RoomParts,hx:number,hz:number,ship:boolean){
   const h=galleryHeight, top=ship?4:h+4*U;
+  if(ship) galleryChannel(p,-hx+4*U,hx-4*U,-hz);
   // Split the ceiling around the recessed grille so its collision matches the pocket.
   for(let station=-hx;station<hx;station+=4){
     const end=Math.min(station+4,hx), x=(station+end)/2-.86;
@@ -438,29 +439,31 @@ function corridorCeiling(p:RoomParts,hx:number,hz:number,ship:boolean){
       lamp.model.shapes.push(...fixture.model.shapes);lamp.solids.push(...fixture.solids);
     });
   }
-  const z=-hz+.4375;
-  p.drum(0,[0,h-.25,z],2*U,hx-(ship?.25:.125),'copper-pipe',true);
+  if (!ship) p.drum(0,[0,h-.25,-hz+.4375],2*U,hx-.125,'copper-pipe',true);
 }
 
-// Each open boundary has one owner for the portal steel. The pipe is split flush at the voxel grid.
+// The channel bears directly against the 4U wall plate. Each bay owns its full run.
+export function galleryChannel(p:RoomParts, start:number, end:number, wallZ:number) {
+  const z=wallZ+4*U, y=galleryHeight-18*U;
+  p.block([start,y,z],[end,y+4*U,z+U],'copper-pipe');
+  for (const height of [y,y+3*U])
+    p.block([start,height,z+U],[end,height+U,z+3*U],'copper-pipe');
+}
+
 export function corridorEnd(p:RoomParts,side:'bow'|'stern',through:boolean,portal:boolean){
-  const dir=side==='bow'?-1:1, h=galleryHeight,hz=1.625,z=-hz+.4375;
-  const x=(d:number)=>dir*(2-d);
-  const plate=(a:number,b:number,lo:number,hi:number,front:number,back:number,paint:string)=>
-    p.block([Math.min(x(a),x(b)),lo,front],[Math.max(x(a),x(b)),hi,back],paint);
-  const inset=through?0:.1875;
-  p.drum(0,[(x(.25)+x(inset))/2,h-.25,z],2*U,(.25-inset)/2,'copper-pipe',true);
-  if(!through){
-    plate(.125,.1875,h-.34375,h-.15625,z-.09375,z+.09375,'worn-steel');
-  }else if(portal){
-    for(const sign of [-1,1]){
-      const edge=sign*(hz-.1875);
-      const inside=edge-sign*.09375;
-      plate(0,.0625,0,h-.15625,Math.min(edge,inside),Math.max(edge,inside),steel);
-      plate(0,.125,0,h-.15625,Math.min(inside,inside-sign*U),Math.max(inside,inside-sign*U),'wall-rib');
+  const hz=1.625,h=galleryHeight;
+  if(through)galleryChannel(p,side==='bow'?-2:2-4*U,side==='bow'?-2+4*U:2,-hz);
+  if (!portal) return;
+  const x=(side==='bow'?-1:1)*(2-3*U);
+  beam(p,x,h,hz,0,4*U,0,undefined,true);
+  for (const s of [-1,1]) {
+    const edge=s*(hz-4*U);
+    const top=s<0?h-18*U:h-14*U;
+    // Adjust the back of the post to the skirting and waist belt in each height band.
+    for(const [a,b,back] of [[0,7*U,2*U],[7*U,39*U,0],[39*U,42*U,2*U],[42*U,top,0]]) {
+      const z0=edge-s*back,z1=edge-s*4*U;
+      p.block([x-2*U,a,Math.min(z0,z1)],[x+2*U,b,Math.max(z0,z1)],'wall-rib');
     }
-    for(const [a,b,lo,hi] of [[0,.125,h-.15625,h-.125],[0,.0625,h-.125,h-U],[0,.125,h-U,h]])
-      plate(a,b,lo,hi,-hz+.125,hz-.125,'wall-rib');
   }
 }
 
@@ -1640,7 +1643,7 @@ function cutJunctionPocket(p:RoomParts,lo:V3,hi:V3){
   }
 }
 
-function junctionWall(p:RoomParts,side:Side,open:boolean){
+function junctionWall(p:RoomParts,side:Side,open:boolean,withHose:boolean){
   const end=side==='bow'||side==='stern',s=side==='bow'||side==='port'?-1:1;
   const f=fitting(p,end?2*s:0,end?0:2*s,end?-s:0,end?0:-s),axis=end?0:2;
   // Finish the skirting and the projecting belt at each chamfer. The unbroken
@@ -1684,7 +1687,9 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
   };
   // Leave an unbroken outer hull behind each pocket; only the inner skin, waist band and stiffeners are cut.
   p.auditMark?.('shell-cut',`blind-recess-${side}`);
-  for(const [a,b,y,h] of [[-.91,.12,.42,1.44],[-.58,.56,1.53,2.34]])
+  const pockets=[[-.58,.56,1.53,2.34]];
+  if(withHose)pockets.push([-.91,.12,.42,1.44]);
+  for(const [a,b,y,h] of pockets)
     cutJunctionPocket(p,...f.bounds(a,b,y,h,2*U,.25));
   p.auditMark?.('facility',`upper-niche-${side}`);
   if(end){
@@ -1702,19 +1707,21 @@ function junctionWall(p:RoomParts,side:Side,open:boolean){
       for(let i=0;i<5;i++)f.plate(a-.20,a+.20,1.69+i*.10,1.74+i*.10,.17,.23,'galvanized-pipe',true);
     }
   }
-  p.auditMark?.('facility',`hose-reel-${side}`);
-  housing(-.88,.09,.48,1.38,.07,.15,'paint-red');
-  f.plate(-.82,.03,.53,1.33,.15,.18,dark);
-  for(const a of [-.85,.05])f.plate(a-U,a+U,.51,1.35,.14,.28,'oxide-red-primer',true);
-  for(const y of [.51,1.32])f.plate(-.85,.05,y,y+.045,.14,.28,'oxide-red-primer',true);
-  for(const r of [.10,.17,.235])ring(-.39,.94,.205,r,.033,'med-white');
-  f.disc(-.39,.94,.19,.068,.07,'marine-brass',true);
-  f.line(-.55,.77,.22,-.61,.64,.24,.041,'med-white',true);
-  p.spike(f.at(-.61,.64,.24),f.at(-.46,.63,.24),.062,.031,'marine-brass',true);
-  f.disc(-.08,.76,.19,.075,.08,'paint-red',true);
-  f.line(-.08,.76,.28,-.08,.86,.28,.031,'paint-red',true);
-  // Half-open narrow red access leaf swinging away from the hose.
-  for(let i=0;i<7;i++)f.plate(-.86+i*.031,-.82+i*.031,.55,1.30,.25+i*.018,.30+i*.018,'paint-red',true);
+  if(withHose){
+    p.auditMark?.('facility',`hose-reel-${side}`);
+    housing(-.88,.09,.48,1.38,.07,.15,'paint-red');
+    f.plate(-.82,.03,.53,1.33,.15,.18,dark);
+    for(const a of [-.85,.05])f.plate(a-U,a+U,.51,1.35,.14,.28,'oxide-red-primer',true);
+    for(const y of [.51,1.32])f.plate(-.85,.05,y,y+.045,.14,.28,'oxide-red-primer',true);
+    for(const r of [.10,.17,.235])ring(-.39,.94,.205,r,.033,'med-white');
+    f.disc(-.39,.94,.19,.068,.07,'marine-brass',true);
+    f.line(-.55,.77,.22,-.61,.64,.24,.041,'med-white',true);
+    p.spike(f.at(-.61,.64,.24),f.at(-.46,.63,.24),.062,.031,'marine-brass',true);
+    f.disc(-.08,.76,.19,.075,.08,'paint-red',true);
+    f.line(-.08,.76,.28,-.08,.86,.28,.031,'paint-red',true);
+    // Half-open narrow red access leaf swinging away from the hose.
+    for(let i=0;i<7;i++)f.plate(-.86+i*.031,-.82+i*.031,.55,1.30,.25+i*.018,.30+i*.018,'paint-red',true);
+  }
   for(const [a,vy] of [[.40,.91],[.80,1.16]]){
     p.auditMark?.('facility',`riser-${side}-${a}`);
     const center=f.at(a,0,.32);
@@ -1755,7 +1762,14 @@ function shaftLadder(p:RoomParts,height:number,north:boolean) {
         for(const d of [-.075,.075])f.disc(a+d,y,wallPlate,U,U,rim);
       }
     }
-    if(north)f.plate(a-.09,a+.09,0,height,-.21875,-.125,'door-leaf',true);
+    if(north){
+      // Seat the carrier on the bulkhead between mounting pads.
+      for(const [i,y] of mounts.entries()){
+        const bottom=i===0?0:mounts[i-1]+.125;
+        f.plate(a-.09,a+.09,bottom,y-.125,-.75,-.6875,'door-leaf',true);
+      }
+      f.plate(a-.09,a+.09,mounts[mounts.length-1]+.125,height,-.75,-.6875,'door-leaf',true);
+    }
   }
   for(let y=.125;y<height;y+=.25){
     f.line(-.344,y,.28125,.344,y,.28125,.041,rim,true);
@@ -4064,7 +4078,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       finishedPrecisionWall(p,side,face,end?hz:hx,4,doors,false,wear,damage,
         ()=>shaft?shaftRise-.125:junctionBlind||end?height:height-14*U,
         hub?junctionRibStations(end,positive):finaleStations[id][side]);
-      if(hub)junctionWall(p,side,doors.some(d=>d.open));
+      if(hub)junctionWall(p,side,doors.some(d=>d.open),!shipVariant||hydrant);
       if(shaft)shaftWallLanding(p,side);
       const wetFoot:readonly [number,number]|undefined=
         hub&&side==='starboard'&&junctionBlind?[.38,1.59]:

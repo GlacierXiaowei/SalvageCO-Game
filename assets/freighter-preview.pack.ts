@@ -424,7 +424,8 @@ export function shipLayout(seed:number) {
         peer?.module==='RM-L02'||peer?.module==='RM-L03'?door.normal.map(n=>-n):
         room.module==='CON-04'?door.normal:peer?.module==='CON-04'?door.normal.map(n=>-n):door.normal;
       const engineDoor=[room.module,peer?.module].includes('RM-L03');
-      const leafTurns=engineDoor?0:swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
+      const intoForeCabin=room.deck==='B2' && (room.module==='RM-S02'||room.module==='RM-S05');
+      const leafTurns=intoForeCabin?2:engineDoor?0:swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
       const flipHinge=engineDoor || (room.deck==='B2'&&door.pos[0]===20);
       pieces.push({key:leaf.model.id,pos:door.pos,turns:leafTurns,flipHinge,parts:()=>leaf,outside:false,opened:false});
     }
@@ -451,10 +452,10 @@ export function shipLayout(seed:number) {
     // On V2 the shaft must line up with the cargo ladder. The V3 ladder follows
     // the sealed +Z wall on all decks, even where its two horizontal sockets turn.
     const interior=shaft&&spec.side==='interior',col=(anchor:{x:number;z:number})=>room.pos[0]===anchor.x&&room.pos[2]===anchor.z;
-    const turns=interior&&col(SHAFTS.V2)?3:interior&&col(SHAFTS.V3)?2:interior&&col(SHAFTS.V6)?0:room.turns;
+    const turns=interior&&col(SHAFTS.V2)?3:interior&&col(SHAFTS.V3)?2:interior&&col(SHAFTS.V6)?1:room.turns;
     pieces.push({...piece,pos:room.pos,turns,outside:false});
     if(room.junction){
-      const lamp=buildCeilingLamp(holdRandom(seed+index)()<.35);
+      const lamp=buildCeilingLamp(false);
       pieces.push({key:lamp.model.id,pos:add(room.pos,[0,2.8125,0]),turns:room.size[0]<room.size[2]?1:0,parts:()=>lamp,outside:false});
     }else if(spec.side==='interior'&&!spec.hatch&&(id==='CON-02'||id==='CON-04'))
       mountPassageLamp(pieces,id,room.pos,turns,holdRandom((seed+index)^0x462ae)()<.35);
@@ -473,7 +474,7 @@ export function shipLayout(seed:number) {
     const sites:V3[]=large?[-4,4].flatMap(x=>[-2.75,2.75].map(z=>[x,id==='RM-L03'?6.5:6,z] as V3)):
       [[id==='CON-03'?-3:id==='CON-01'?.625:.75,id==='CON-03'?3.25:id==='CON-01'?2.8125:ROOM_MODULES[id].size[1],0]];
     for(const site of sites){
-      const lamp=buildCeilingLamp(rng()<.35);
+      const lamp=buildCeilingLamp(id!=='CON-01'&&rng()<.35);
       pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,outside:false,parts:()=>lamp});
     }
   }
@@ -495,7 +496,10 @@ export function shipLayout(seed:number) {
   );
   const stations:Record<string,View>={
     corridor:{eye:[2.65,-34.55,-5.12],look:[14,-33.86,-5]},
-    secret:{eye:[-32,-34.5,-3.5],look:[-35,-34.55,-3.5]},
+    secret:{eye:[-32,-34.5,-3.5],look:[-36,-34.55,-3.5]},
+    v6:{eye:[-33.3,-34.4,.65],look:[-30.7,-33.8,0]},
+    foreDoors:{eye:[-33.1,-34.45,4.35],look:[-31.4,-34.6,2.2]},
+    deckGallery:{eye:[31.5,-26.45,-4.85],look:[23.5,-25.95,-5.1]},
     cargo:{eye:[-8.27,-31.43,-.60],look:[-14,-34.6,-1.3]},
     breach:{eye:[-4.1,-33.7,-2.85],look:[-6.8,-34.3,-7.7]},
     workshop:{eye:[3.0,-34.5,2.95],look:[7,-34.65,2.50]},

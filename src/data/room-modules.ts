@@ -185,7 +185,7 @@ export const BACKBONE: Record<Deck, readonly BackbonePiece[]> = {
   ],
   B1: [],
   B2: [
-    ['RM-S02',-40,0,2], ['RM-S05',-36,-3.5,2],
+    ['RM-S02',-36,2.5,2], ['RM-S05',-36,-3.5,2],
     ['RM-L01',-22,-1], ['RM-L03',36,0],
     ['CON-01',4,-5], ['CON-01',8,-5], ['CON-01',12,-5], ['CON-01',16,-5],
     ['RM-M03',6,3], ['RM-S04',14,4],
@@ -198,9 +198,8 @@ function junction(x:number,z:number,length:number,width:number,openings:readonly
   return {x,z,size,sockets:openings.map(([side,offset])=>socket(side,size,offset))};
 }
 export const B2_JUNCTIONS={
-  foreLobby:junction(-36,2,4,7,[['bow',-2],['stern',2]]),
-  forePort:junction(-32,-4,4,4,[['bow',.5],['stern',-1],['starboard',0]]),
-  foreStarboard:junction(-32,4,4,4,[['bow',0],['stern',-1],['port',0]]),
+  forePort:junction(-32,-4,4,4,[['bow',.5],['stern',-1],['starboard',-.75]]),
+  foreStarboard:junction(-32,4,4,4,[['bow',-1],['stern',-1],['port',-.75]]),
   workshopLobby:junction(6,-1.5,8,3,[['starboard',0],['stern',0]]),
   serviceTurn:junction(11,1.5,2,9,[['bow',-3],['stern',-1.5],['stern',2.5]]),
   mainApproach:junction(16,-1,8,4,[['bow',1],['stern',1]]),

@@ -88,7 +88,10 @@ function makeRoom(module: RoomModuleId, deck: Deck, pos: Point, turns: number, w
   const def = ROOM_MODULES[module];
   const [length, height, width] = def.size;
   const doors = def.sockets.map((socket): PlacedDoor => {
-    const local = socket.side === shift
+    // Set the V6 bottom doors west of the adjacent cargo leaves.
+    const v6Bottom = module === 'CON-04' && deck === 'B2' && pos[0] === SHAFTS.V6.x;
+    const rigging = module === 'RM-S02' && deck === 'B2';
+    const local = v6Bottom || rigging ? add(socket.pos, [0, 0, v6Bottom ? .75 : -.5]) : socket.side === shift
       ? add(socket.pos, socket.normal[0] === 0 ? [1, 0, 0] : [0, 0, 1])
       : socket.pos;
     return {
@@ -175,9 +178,10 @@ function layout() {
   fixed('RM-S01','B1',24,-5,3);
   fixed('RM-S04','L0',30,0);
   fixed('RM-M04','L0',44,1,1);
-  // One cabinet at the junction end of each installed straight run.
-  for(const room of rooms)if(room.module==='CON-01'&&
-    ((room.deck==='B2'&&room.pos[0]===16)||(room.deck==='L0'&&room.pos[0]===28)))room.hydrant=true;
+  // L0 carries its cabinet on the hub wall. B2 uses the last straight bay.
+  for (const room of rooms) {
+    if (room.deck === 'B2' && room.module === 'CON-01' && room.pos[0] === 16) room.hydrant = true;
+  }
   return { rooms, portals, landings, breachRoom, catwalk };
 }
 

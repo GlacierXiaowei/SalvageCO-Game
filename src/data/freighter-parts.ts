@@ -1,4 +1,4 @@
-import { RoomParts, buildRoom, corridorEnd } from './room-models.ts';
+import { RoomParts, buildRoom, corridorEnd, galleryChannel } from './room-models.ts';
 import { B2_JUNCTIONS, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { precisionDeck, precisionWall } from './room-kit.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
@@ -34,10 +34,10 @@ function builtJunction(id:JunctionId){
     precisionWall(p,side,face,end?hz:hx,h,holes,false,0,undefined,()=>h,[]);
   }
   if(id==='portGallery'){
-    const z=-1.1875;
-    p.drum(0,[0,h-.25,z],.0625,hx-.125,'copper-pipe',true);
-    p.drum(0,[-hx+.0625,h-.25,z],.0625,.0625,'copper-pipe',true);
-    p.block([hx-.1875,h-.34375,z-.094],[hx-.125,h-.15625,z+.094],'worn-steel');
+    galleryChannel(p,-hx+.125,hx-.125,-hz);
+    // Return the channel around the step where the 3.25 m gallery widens to 4 m.
+    galleryChannel(p,-hx,-hx+.125,-1.625);
+    p.block([-hx+.125,h-.5625,-hz+.21875],[-hx+.1875,h-.4375,-1.625+.21875],'copper-pipe');
   }
   return p;
 }
@@ -94,7 +94,6 @@ export function makePart(spec:Spec,shaftRise?:number) {
     return p;
   }
   const p=buildRoom(id,states,sockets,side,spec.shaftX,undefined,spec.wear,spec.doorStyles,shaftRise,spec.variant,spec.hydrant);
-  if(id==='CON-01'&&spec.variant&&(side==='bow'||side==='stern'))corridorEnd(p,side,false,false);
   // The full-width B/B leaves swing into the breach hold. Trim the low growth
   // in front of its two jambs without touching the wall skin or cargo fittings.
   if(id==='RM-L02'&&spec.variant&&side==='bow')
@@ -198,6 +197,10 @@ export function placedSpecs(room:PlacedRoom,rooms:readonly PlacedRoom[]=[room]):
     const variant:Spec['variant']=id!=='CON-03'?'ship':room.deck==='L0'?'top':room.deck==='B2'||room.pos[0]<0?'bottom':'middle';
     const cap=id==='CON-04'&&side==='interior'?(room.deck==='B2'?'floor' as const:room.deck==='B1'&&room.pos[0]===-32?'roof' as const:undefined):undefined;
     const spec:Spec=shipGeometry({id,side,sockets:chosen,mask,variant,cap,hatch,shaftX:id==='RM-L02'&&side==='interior'?-4-room.pos[0]:undefined});
+    if(id==='CON-02' && mask===0 && side!=='interior'){
+      const firstBlind=room.doors.findIndex(d=>d.state==='sealed');
+      if(firstBlind>=0 && sockets[firstBlind].side===side)spec.hydrant=true;
+    }
     if(id==='CON-01'){
       const [x,y,z]=room.pos;
       const cellX=Math.floor(x/4),cellZ=Math.floor(z/4);
