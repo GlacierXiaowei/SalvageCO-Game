@@ -666,6 +666,7 @@ h1, h2, h3, p {
   font-family: var(--fx-font-ui-condensed);
   font-size: 38px;
   font-weight: 900;
+  letter-spacing: 1.5px;
   line-height: 1;
 }
 
@@ -862,6 +863,10 @@ button.pop-slot {
 
 .pop-confirm-modal:not(.pop-panel--dark) .pop-panel-title {
   font-size: 36px;
+}
+
+.pop-confirm-modal:not(.pop-panel--dark) .pop-panel-subtitle {
+  font-size: 21px;
 }
 
 .pop-confirm-content {

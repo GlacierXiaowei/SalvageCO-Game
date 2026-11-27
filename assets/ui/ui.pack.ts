@@ -8,6 +8,19 @@ import type {} from '@forgeax/engine/app';
 import { createGuideUi } from './guide-controller.ts';
 import { preferRawMouseLock } from './raw-mouse-lock.ts';
 
+async function loadBarlowCondensed(fonts: FontFaceSet): Promise<() => void> {
+  const extraBold = new URL('./fonts/BarlowCondensed-ExtraBold.woff2', import.meta.url);
+  const black = new URL('./fonts/BarlowCondensed-Black.woff2', import.meta.url);
+  const faces = await Promise.all([
+    new FontFace('Barlow Condensed', `url("${extraBold.href}")`, { weight: '800' }).load(),
+    new FontFace('Barlow Condensed', `url("${black.href}")`, { weight: '900' }).load(),
+  ]);
+  for (const face of faces) fonts.add(face);
+  return () => {
+    for (const face of faces) fonts.delete(face);
+  };
+}
+
 /**
  * 引擎 UI 导入器将所有伴随文件标记为 stream（打包为 *.svg.bin 并以 application/octet-stream 提供服务），
  * 导致浏览器拒绝解码 <img> 中的 SVG。此处仅将 image/svg+xml 的流式地址水合为原始字节，
@@ -45,7 +58,9 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
       if (!loaded.ok) throw loaded.error;
       yield () => assets.release(loaded.value).unwrap();
       const hydrated = await hydrateSvgResources(assets.read(loaded.value).unwrap());
-      const ui = await createGuideUi(hydrated, ctx.gameHost!);
+      const host = ctx.gameHost!;
+      yield await loadBarlowCondensed(document.fonts);
+      const ui = await createGuideUi(hydrated, host);
       yield () => ui.dispose();
       yield preferRawMouseLock(ui.host.ownerDocument);
     });
