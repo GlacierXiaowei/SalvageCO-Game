@@ -172,12 +172,24 @@ export const LOADING_PATTERNS = {
   oxygen: 'ui/icons/loading-pattern-oxygen.svg',
   wreck: 'ui/icons/loading-pattern-wreck.svg',
 } as const;
+export const LOADING_STATUS = 'LOADING // 前往七号平台';
 
 /** 未实装系统与静态占位数据结构：统一在此维护，严禁散落写死在页面模板中。 */
 export const PLACEHOLDERS = {
+  // TODO(placeholder): 画板预设值，实际设置接入时由设置系统提供。
+  settings: {
+    tabs: ['画面', '音频', '操控', '按键'],
+    displayModes: ['窗口', '无边框', '全屏'],
+    displayMode: '无边框',
+    resolution: '1920 × 1080',
+    fieldOfView: '90°',
+    frameRates: ['60', '120', '不限'],
+    frameRate: '120',
+    verticalSync: '开',
+  },
   // TODO(placeholder): 档案等级与头像系统尚未接入后端持久化，后续由档案模块替换
   diverProfile: {
-    callsign: '7号打捞员',
+    callsign: '潜水员 XXXX',
     title: '实习打捞员',
     level: 1,
     exp: 0,

@@ -101,6 +101,7 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
+    let newGameSequence = 0;
     let toolUsed = false;
     const initialNv = new URLSearchParams(globalThis.location?.search).get('nv') === '1';
     const state: SalvagePlayer = Object.assign(session.dive, {
@@ -132,7 +133,7 @@ const player: Plugin = {
         roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
-        saveLoaded: loaded, save: { ...toSave(session, tutorialDone(tutorial)) },
+        saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
         sound: state.sound ? { ...state.sound, played: { ...state.sound.played } } : null,
       });
       const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
@@ -155,6 +156,16 @@ const player: Plugin = {
         else if (data.action === 'kit') purchaseKit(session);
         else if (data.action === 'close') closePanel(session);
         else if (data.action === 'start') acknowledgeWelcome(tutorial);
+        else if (data.action === 'new-game' && loaded && session.screen === 'base') {
+          const fresh = createSession(TUNING.seed);
+          Object.assign(session, fresh, { dive: state });
+          Object.assign(state, fresh.dive, { message: '', alert: null });
+          Object.assign(tutorial, createTutorial());
+          acknowledgeWelcome(tutorial);
+          alert = null;
+          newGameSequence++;
+          toHub();
+        }
         else if (data.action === 'skip') finishTutorial(tutorial);
         else if (data.action === 'base') { if (returnToBase(session)) toHub(); }
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);

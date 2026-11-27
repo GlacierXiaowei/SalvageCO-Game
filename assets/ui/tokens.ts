@@ -39,10 +39,10 @@ export const LOADING_THEMES: Record<LoadingThemeId, {
   readonly bg: string;
   readonly pattern: string;
 }> = {
-  orange: { name: '活力橘橙', bg: '#F26B2E', pattern: 'rgba(43, 18, 6, 0.14)' },
-  blue: { name: '沉稳深海蓝', bg: '#2071BD', pattern: 'rgba(9, 34, 59, 0.18)' },
-  gray: { name: '工业灰白', bg: '#DEDEDE', pattern: 'rgba(23, 27, 40, 0.12)' },
-  pink: { name: '低饱和浅灰粉', bg: '#FAA0AD', pattern: 'rgba(107, 29, 41, 0.14)' },
+  orange: { name: '活力橘橙', bg: '#F26B2E', pattern: '#2B120624' },
+  blue: { name: '沉稳深海蓝', bg: '#2071BD', pattern: '#09223B2E' },
+  gray: { name: '工业灰白', bg: '#DEDEDE', pattern: '#171B281F' },
+  pink: { name: '低饱和浅灰粉', bg: '#FAA0AD', pattern: '#6B1D2924' },
 } as const;
 
 export const STROKES = {
@@ -201,9 +201,10 @@ export function innerChamfer(chamfer: number, stroke: number): number {
 }
 
 /** 生成 45° 右上 + 左下切角 SVG 路径（与 tokens.md 一致）。 */
-export function chamferPolygonPath(w: number, h: number, chamfer: number): string {
-  const c = Math.min(chamfer, Math.floor(Math.min(w, h) / 2));
-  return `M0 0 L${w - c} 0 L${w} ${c} L${w} ${h} L${c} ${h} L0 ${h - c} Z`;
+export function chamferPolygonPath(w: number, h: number, topRight: number, bottomLeft = topRight): string {
+  const limit = Math.floor(Math.min(w, h) / 2);
+  const right = Math.min(topRight, limit), left = Math.min(bottomLeft, limit);
+  return `M0 0 L${w - right} 0 L${w} ${right} L${w} ${h} L${left} ${h} L0 ${h - left} Z`;
 }
 
 /** 生成与 1920×1080 画布等比适配的缩放系数。 */

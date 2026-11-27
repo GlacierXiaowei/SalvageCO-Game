@@ -58,8 +58,9 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
 
 const css = (style: CSSStyleDeclaration, name: string) => style.getPropertyValue(`--fx-${name}`).trim();
 const px = (style: CSSStyleDeclaration, name: string) => Number.parseFloat(css(style, name));
-const pathSvg = (d: string, fill: string, stroke = 'none', weight = 0) =>
+export const vectorPath = (d: string, fill: string, stroke = 'none', weight = 0) =>
   `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${weight}" stroke-linejoin="bevel"/>`;
+const pathSvg = vectorPath;
 
 function framedArtwork(
   w: number, h: number, style: CSSStyleDeclaration, prefix: 'btn' | 'close' | 'panel',

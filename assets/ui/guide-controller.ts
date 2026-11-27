@@ -5,7 +5,7 @@ import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
 import type { publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
-import type { SaveData } from '../../src/logic/save.ts';
+import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import {
   createUiFactoryContext, popBackButton, popButton, popCashCapsule, popCloseButton, popConfirmModal, popExpandButton,
@@ -17,8 +17,11 @@ import {
   TOOL_ICONS, UI_ICONS, applyBgPlate,
 } from './registry.ts';
 import { platformStore, type SaveStore } from './save-store.ts';
+import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
+import { renderLoadingPage } from './loading-page.ts';
+import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
-import { LOADING_THEMES, STAGE, applyDesignTokens, computeStageScale } from './tokens.ts';
+import { LOADING_THEMES, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
 
 type State = ReturnType<typeof publicSession> & {
   channel: string;
@@ -34,6 +37,7 @@ type State = ReturnType<typeof publicSession> & {
   coachIndex: number;
   coachTotal: number;
   saveLoaded: boolean;
+  newGameSequence: number;
   save: SaveData;
   gallery: string | null;
   roomLab: boolean;
@@ -41,8 +45,15 @@ type State = ReturnType<typeof publicSession> & {
   nightVision?: boolean;
 };
 
+type ReturnModal = 'esc-menu' | 'settings' | 'hub-menu';
+const MENU_MODALS = new Map<string, 'settings' | 'new' | 'exit' | 'hub-menu'>([
+  ['menu-settings', 'settings'], ['menu-new', 'new'], ['menu-exit', 'exit'], ['hub-menu', 'hub-menu'],
+]);
+const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
+const LOADING_DURATION_MS = 1500;
 type ActiveModal =
-  | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark'; readonly returnToPause: boolean }
+  | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark'; readonly returnTo: ReturnModal | null }
+  | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
   | { readonly kind: 'confirm-light' }
   | { readonly kind: 'confirm-dark' }
   | { readonly kind: 'abort-confirm' }
@@ -67,6 +78,10 @@ export async function createGuideUi(
   let showcaseOpen = false;
   let activeModal: ActiveModal = null;
   let latestState: State | null = null;
+  let basePage: 'start' | 'hub' = 'start';
+  let loading = false;
+  let loadingFrame = 0;
+  let loadingRun = 0;
   let showcasePage = 1;
   let showcaseClicks = 0;
   let showcaseFilter = false;
@@ -80,8 +95,16 @@ export async function createGuideUi(
 
   const closeModal = () => {
     const closing = activeModal;
-    activeModal = closing?.kind === 'unfinished' && closing.returnToPause ? { kind: 'esc-menu' } : null;
+    if (closing?.kind === 'unfinished' && closing.returnTo) activeModal = { kind: closing.returnTo };
+    else if (closing?.kind === 'settings' && basePage === 'hub') activeModal = { kind: 'hub-menu' };
+    else activeModal = null;
     if (closing?.kind === 'esc-menu' || closing?.kind === 'abort-confirm') post({ action: 'resume' });
+    renderLocalModals();
+  };
+  const openUnfinished = (feature?: string, theme: 'light' | 'dark' = 'light') => {
+    const kind = activeModal?.kind;
+    const returnTo = kind === 'settings' || kind === 'hub-menu' || kind === 'esc-menu' ? kind : null;
+    activeModal = { kind: 'unfinished', feature, theme, returnTo };
     renderLocalModals();
   };
 
@@ -91,6 +114,33 @@ export async function createGuideUi(
     onAction(action, event) {
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const data = target.dataset;
+      if (loading) return;
+      if (action === 'menu-enter' || action === 'menu-new-confirm') {
+        enterHub(action === 'menu-new-confirm');
+        return;
+      }
+      if (action === 'menu-start') {
+        basePage = 'start';
+        activeModal = null;
+        render();
+        return;
+      }
+      const menuModal = MENU_MODALS.get(action);
+      if (menuModal) {
+        activeModal = { kind: menuModal };
+        renderLocalModals();
+        return;
+      }
+      if (action === 'menu-exit-confirm') {
+        win.close();
+        activeModal = { kind: 'exit-browser' };
+        renderLocalModals();
+        return;
+      }
+      if (action === 'menu-settings-save' || action === 'menu-settings-reset') {
+        openUnfinished(action === 'menu-settings-save' ? '保存设置' : '重置设置');
+        return;
+      }
       if (action === 'toggle-showcase') {
         showcaseOpen = !showcaseOpen;
         renderLocalModals();
@@ -101,11 +151,7 @@ export async function createGuideUi(
         return;
       }
       if (action === 'unfinished') {
-        activeModal = {
-          kind: 'unfinished', feature: data.feature, theme: data.theme === 'dark' ? 'dark' : 'light',
-          returnToPause: activeModal?.kind === 'esc-menu',
-        };
-        renderLocalModals();
+        openUnfinished(data.feature, data.theme === 'dark' ? 'dark' : 'light');
         return;
       }
       if (action === 'preview-confirm-light') {
@@ -143,7 +189,11 @@ export async function createGuideUi(
       else if (action === 'repay') post({ action, amount: Number(data.amount) });
       else if (action === 'drop') post({ action, index: Number(data.index) });
       else if (action === 'panel') post({ action, panel: data.panel });
-      else if (action === 'kit' || action === 'close' || action === 'start' || action === 'skip' || action === 'base') {
+      else if (action === 'base') playLoadingTransition(() => {
+        basePage = 'hub';
+        post({ action });
+      }, () => latestState?.screen === 'base');
+      else if (action === 'kit' || action === 'close') {
         post({ action });
       }
     },
@@ -154,12 +204,13 @@ export async function createGuideUi(
 
   const shadow = mounted.host.shadowRoot!;
   const doc = mounted.host.ownerDocument;
-  const win = doc.defaultView;
-  const rawSearch = win?.location.search ?? '';
+  const win = doc.defaultView!;
+  const rawSearch = win.location.search;
   const searchParams = new URLSearchParams(rawSearch);
   const wantGallery = searchParams.has('gallery');
   const wantRoomLab = searchParams.has('room-lab');
   const kitTheme = searchParams.get('ui-kit');
+  const isPreview = wantGallery || wantRoomLab;
   if (searchParams.get('ui-preview') === '1') showcaseOpen = true;
 
   const resolveUrl = (reference: string): string => {
@@ -208,6 +259,18 @@ export async function createGuideUi(
 
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
+    if (loading) return;
+    if (latestState?.screen === 'base' && !isPreview && !activeModal && !showcaseOpen &&
+        !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const space = event.code === 'Space' && !(shadow.activeElement instanceof HTMLButtonElement);
+      if (basePage === 'start' && space && latestState.saveLoaded) {
+        event.preventDefault();
+        enterHub(false);
+      } else if (basePage === 'hub' && (space || event.code === 'KeyE')) {
+        event.preventDefault();
+        openUnfinished(event.code === 'Space' ? '签署合同' : '整顿装备');
+      }
+    }
     if (event.code === 'Tab' && diving && !activeModal) event.preventDefault();
     if (event.code !== 'Escape' || event.repeat) return;
     if (activeModal) {
@@ -409,16 +472,18 @@ export async function createGuideUi(
   };
 
   function renderLocalModals() {
-    const hiddenFor3dPreview = !!(latestState?.gallery || latestState?.roomLab);
+    const hiddenFor3dPreview = isPreview || !!(latestState?.gallery || latestState?.roomLab);
     const showShowcase = showcaseOpen && !hiddenFor3dPreview;
-    const modal = hiddenFor3dPreview ? null : activeModal;
-    show('showcase', showShowcase);
+    const modal = hiddenFor3dPreview || loading ? null : activeModal;
+    show('showcase', showShowcase && !loading);
     if (showShowcase) buildShowcase();
     show('modal-layer', modal !== null);
     show('scrim', modal !== null);
 
     const background = modal !== null || showShowcase;
-    for (const name of ['hub', 'dive', 'result', 'welcome'] as const) {
+    const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
+    show('start-screen', start && !background && !hiddenFor3dPreview && !loading);
+    for (const name of ['start-screen', 'hub', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }
@@ -427,7 +492,21 @@ export async function createGuideUi(
 
     rebuild('modal-layer', JSON.stringify(modal), modalLayer => {
       if (!modal) return;
-      if (modal.kind === 'unfinished') {
+      if (modal.kind === 'settings' || modal.kind === 'new' || modal.kind === 'exit') {
+        modalLayer.append(renderStartOverlay(uiCtx, modal.kind));
+      } else if (modal.kind === 'hub-menu') {
+        modalLayer.append(renderHubMenu(uiCtx));
+      } else if (modal.kind === 'exit-browser') {
+        modalLayer.append(popConfirmModal(uiCtx, {
+          title: '退出游戏',
+          subtitle: 'EXIT',
+          heading: '请关闭浏览器标签页退出游戏',
+          message: '',
+          showCancel: false,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        }));
+      } else if (modal.kind === 'unfinished') {
         modalLayer.append(popUnfinishedModal(uiCtx, { feature: modal.feature, theme: modal.theme }));
       } else if (modal.kind === 'confirm-light') {
         modalLayer.append(popConfirmModal(uiCtx, {
@@ -500,91 +579,12 @@ export async function createGuideUi(
         modalLayer.append(root);
       }
     });
-  }
-  renderLocalModals();
-
-  function renderHub(s: State) {
-    const { company } = s;
-    rebuild('hub-brand', 'brand', parent => {
-      const logo = el('img', 'pop-btn-icon');
-      logo.src = resolveUrl(UI_ICONS.helmContract);
-      logo.alt = ZH.company;
-      parent.append(logo, el('span', '', ZH.company));
-    });
-    rebuild('hub-cash', String(company.money), parent => {
-      parent.append(popCashCapsule(uiCtx, money(company.money)));
-    });
-    const selected = company.contracts.find(c => c.id === s.selected);
-    rebuild('hub-contract', JSON.stringify([selected?.id, selected?.fee, s.alert]), parent => {
-      if (s.alert) {
-        parent.textContent = ZH.alerts[s.alert];
-        return;
+    if (latestState && (modal?.kind === 'hub-menu' || basePage === 'hub')) {
+      const value = formatHubMoney(latestState.company.money);
+      for (const node of shadow.querySelectorAll('[data-company-money]')) {
+        if (node.textContent !== value) node.textContent = value;
       }
-      if (!selected) {
-        parent.textContent = ZH.contractNone;
-        return;
-      }
-      parent.textContent = `${ZH.contractTaken}  ${selected.id}  ${selected.fee ? short(selected.fee) : ZH.free}`;
-    });
-    rebuild('hub-actions', `${s.selected ?? 'none'}|${company.money}`, parent => {
-      const left = el('div', 'hub-actions-group');
-      for (const id of ['C', 'B', 'A'] as const) {
-        const contract = company.contracts.find(c => c.id === id);
-        if (!contract) continue;
-        left.append(popButton(uiCtx, {
-          label: `${id} 级合同`,
-          tier: 's',
-          variant: s.selected === id ? 'selected' : 'default',
-          action: 'accept',
-          dataset: { contract: id },
-          disabled: !contract.affordable && s.selected !== id,
-        }));
-      }
-      left.append(popButton(uiCtx, {
-        label: '直接下潜',
-        tier: 'm',
-        variant: 'primary',
-        iconSrc: UI_ICONS.helmContract,
-        action: 'launch',
-        dataset: { contract: s.selected ?? 'C' },
-      }));
-
-      const right = el('div', 'hub-actions-group');
-      right.append(
-        popButton(uiCtx, {
-          label: '潜水员档案',
-          tier: 's',
-          variant: 'default',
-          iconSrc: UI_ICONS.avatarDefault,
-          action: 'unfinished',
-          dataset: { feature: '潜水员档案', theme: 'light' },
-        }),
-        popButton(uiCtx, {
-          label: '深海秘宝',
-          tier: 's',
-          variant: 'default',
-          iconSrc: UI_ICONS.chestTreasure,
-          action: 'unfinished',
-          dataset: { feature: '深海秘宝', theme: 'light' },
-        }),
-        popButton(uiCtx, {
-          label: '核心潜能',
-          tier: 's',
-          variant: 'default',
-          iconSrc: UI_ICONS.dnaPotential,
-          action: 'unfinished',
-          dataset: { feature: '核心潜能', theme: 'light' },
-        }),
-        popButton(uiCtx, {
-          label: '公共组件样板',
-          tier: 's',
-          variant: 'selected',
-          iconSrc: UI_ICONS.settingsGear,
-          action: 'toggle-showcase',
-        }),
-      );
-      parent.append(left, right);
-    });
+    }
   }
 
   function renderDive(s: State, firstPerson: boolean) {
@@ -707,55 +707,81 @@ export async function createGuideUi(
     });
   }
 
-  function renderWelcome(s: State) {
-    const visible = s.screen === 'base' && s.coach === 'welcome' && s.saveLoaded;
-    show('welcome', visible);
-    if (!visible) return;
-    rebuild('welcome-card', 'welcome-v1', parent => {
-      const { root, body } = popPanel(uiCtx, {
-        theme: 'light',
-        shadow: 'cyan',
-        title: ZH.welcome.title,
-        subtitle: 'DEEP SALVAGE CO.',
-      });
-      const lines = el('div', 'welcome-body');
-      for (const line of ZH.welcome.body) lines.append(el('p', '', line));
-      const foot = el('div', 'welcome-foot');
-      foot.append(
-        popButton(uiCtx, { label: ZH.welcome.skip, tier: 's', variant: 'default', action: 'skip' }),
-        popButton(uiCtx, { label: '开始上工', tier: 's', variant: 'primary', action: 'start' }),
-      );
-      body.append(lines, foot);
-      parent.append(root);
-    });
-  }
-
   // 存档同步
-  let disposed = false, fetched = false, stored: unknown = null, written = '';
+  let disposed = false, fetched = false, hasSave = false, stored: unknown = null, written = '';
   void store.get().then(value => {
-    stored = value ?? null;
+    stored = parseSave(value);
+    hasSave = stored !== null;
     fetched = true;
-    if (!disposed) post({ action: 'load', save: stored });
+    if (!disposed) {
+      post({ action: 'load', save: stored });
+      render();
+    }
   });
-  function syncSave(s: State) {
-    if (!s.saveLoaded) { if (fetched) post({ action: 'load', save: stored }); return; }
-    const next = JSON.stringify(s.save);
+  function persist(save: SaveData) {
+    const next = JSON.stringify(save);
     if (next === written) return;
     written = next;
-    void store.set(s.save);
+    hasSave = true;
+    void store.set(save);
+  }
+
+  function syncSave(s: State) {
+    if (!s.saveLoaded) { if (fetched) post({ action: 'load', save: stored }); return; }
+    if (!loading && (basePage === 'hub' || s.screen !== 'base')) persist(s.save);
+  }
+
+  function enterHub(reset: boolean) {
+    if (!latestState?.saveLoaded) return;
+    const sequence = latestState.newGameSequence;
+    playLoadingTransition(() => {
+      post({ action: reset ? 'new-game' : 'start' });
+      basePage = 'hub';
+    }, reset ? () => latestState!.newGameSequence !== sequence : undefined);
+  }
+
+  // Hides the source screen, dispatches its intent, then reveals the next screen once its state has arrived.
+  function playLoadingTransition(next: () => void, ready?: () => boolean) {
+    loading = true;
+    activeModal = null;
+    const theme = LOADING_PALETTE[Math.floor(Math.random() * LOADING_PALETTE.length)];
+    const page = renderLoadingPage(uiCtx, theme);
+    rebuild('loading-screen', String(++loadingRun), parent => parent.append(page.element));
+    render();
+    next();
+    let begin: number | undefined;
+    const tick = (time: number) => {
+      begin ??= time;
+      const progress = Math.floor((time - begin) / LOADING_DURATION_MS * 100);
+      const complete = progress >= 100 && (!ready || ready());
+      page.setProgress(complete ? 100 : Math.min(progress, 99));
+      if (complete) {
+        loadingFrame = win.requestAnimationFrame(() => {
+          loading = false;
+          rebuild('loading-screen', '', () => {});
+          render();
+        });
+      } else loadingFrame = win.requestAnimationFrame(tick);
+    };
+    loadingFrame = win.requestAnimationFrame(tick);
   }
 
   const receive = (event: MessageEvent) => {
     const s = event.data as State | undefined;
     if (s?.channel !== 'salvage/state') return;
+    if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
     latestState = s;
 
     if (wantGallery && !s.gallery) post({ action: 'gallery' });
     if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
+    render();
+  };
 
-    show('nv-vignette', !!s.nightVision && (s.roomLab || !!s.gallery || s.screen === 'dive'));
-    show('lab-location', !!s.roomLab);
-    if (s.roomLab) {
+  function render() {
+    const s = latestState;
+    show('nv-vignette', !!s?.nightVision && (s.roomLab || !!s.gallery || s.screen === 'dive'));
+    show('lab-location', !!s?.roomLab);
+    if (s?.roomLab) {
       const [x, y, z] = s.position;
       const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
       text('lab-location', `种子 ${s.roomLabSeed}   X ${(x - FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);
@@ -764,39 +790,44 @@ export async function createGuideUi(
     const bgLayer = slot('bg-layer');
     const bgImg = slot('bg-image') as HTMLImageElement;
 
-    if (s.gallery || s.roomLab) {
+    if (isPreview || s?.gallery || s?.roomLab) {
       diving = false;
       renderLocalModals();
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
-      for (const name of ['hub', 'dive', 'result', 'inventory', 'welcome', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
+      for (const name of ['start-screen', 'loading-screen', 'hub', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
         show(name, false);
       }
-      show('prompt', !s.pointerLocked);
+      show('prompt', !!(s?.roomLab || s?.gallery) && !s.pointerLocked);
       text('prompt', ZH.resume);
       return;
     }
 
-    syncSave(s);
-    const base = s.screen === 'base';
-    const dive = s.screen === 'dive';
-    const resultScreen = s.screen === 'result';
+    if (s) syncSave(s);
+    const base = !s || s.screen === 'base';
+    const start = base && basePage === 'start' && !loading;
+    const hub = base && basePage === 'hub' && !loading;
+    const dive = s?.screen === 'dive' && !loading;
+    const resultScreen = s?.screen === 'result' && !loading;
     diving = dive;
 
-    applyBgPlate(bgLayer, bgImg, base ? BG_PLATES.salvageHub : null, resolveUrl);
-    show('hub', base);
+    applyBgPlate(bgLayer, bgImg, start ? BG_PLATES.mothershipMenu : hub ? BG_PLATES.salvageHub : null, resolveUrl);
+    show('loading-screen', loading);
+    show('hub', hub);
     show('dive', dive);
     show('result', resultScreen);
-    show('inventory', dive && s.bagOpen);
+    show('inventory', !!(dive && s?.bagOpen));
+    if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
+    if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 
-    const overlay = activeModal !== null || showcaseOpen || (dive && s.bagOpen) || (base && s.coach === 'welcome');
-    const firstPerson = dive && s.pointerLocked && !overlay && !s.pauseOpen;
+    const overlay = activeModal !== null || showcaseOpen || (dive && s?.bagOpen);
+    const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
-    show('prompt', dive && !s.pointerLocked && !overlay && !s.pauseOpen);
-    text('prompt', dive && s.enteredWater ? `${ZH.resume}  ${ZH.bagRunning}` : ZH.resume);
+    show('prompt', !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen));
+    text('prompt', dive && s?.enteredWater ? `${ZH.resume}  ${ZH.bagRunning}` : ZH.resume);
 
-    const showCoach = !!s.coach && s.coach !== 'welcome' && !resultScreen && !overlay;
+    const showCoach = dive && !!s?.coach && s.coach !== 'welcome' && !overlay;
     show('coach', showCoach);
-    if (showCoach && s.coach) {
+    if (showCoach && s?.coach) {
       rebuild('coach-card', s.coach, parent => {
         const copy = ZH.coach[s.coach!];
         parent.append(
@@ -807,13 +838,15 @@ export async function createGuideUi(
       });
     }
 
-    renderWelcome(s);
-    if (base) renderHub(s);
-    else if (dive) renderDive(s, firstPerson);
-    else renderResult(s);
+    if (dive && s) renderDive(s, firstPerson);
+    else if (resultScreen && s) renderResult(s);
     renderLocalModals();
-  };
+    for (const button of shadow.querySelectorAll<HTMLButtonElement>('[data-ui-action="menu-enter"], [data-ui-action="menu-new-confirm"]')) {
+      button.disabled = !s?.saveLoaded;
+    }
+  }
 
+  render();
   port?.addEventListener('message', receive);
   port?.start();
 
@@ -821,6 +854,7 @@ export async function createGuideUi(
     ...mounted,
     dispose() {
       disposed = true;
+      win.cancelAnimationFrame(loadingFrame);
       win?.removeEventListener('resize', updateStageScale);
       doc.removeEventListener('keydown', onKeyDown, true);
       port?.removeEventListener('message', receive);

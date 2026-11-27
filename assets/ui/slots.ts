@@ -6,16 +6,12 @@ export const SLOT_NAMES = [
   'lab-location',
   'bg-layer',
   'bg-image',
-  'bg-pattern',
   // 1920x1080 等比缩放舞台
   'stage',
-  // 无走动 2D 大厅入口
+  // 开始、过渡与打捞大厅
+  'start-screen',
+  'loading-screen',
   'hub',
-  'hub-topbar',
-  'hub-brand',
-  'hub-cash',
-  'hub-contract',
-  'hub-actions',
   // 水下 HUD 底座
   'dive',
   'dive-timer',
@@ -38,11 +34,9 @@ export const SLOT_NAMES = [
   // 潜后结算底座
   'result',
   'result-card',
-  // 引导与欢迎
+  // 水下引导
   'coach',
   'coach-card',
-  'welcome',
-  'welcome-card',
   // 全局暗幕、弹窗容器与组件样板预览台
   'scrim',
   'modal-layer',

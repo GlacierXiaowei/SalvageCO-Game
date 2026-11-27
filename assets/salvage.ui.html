@@ -4,18 +4,12 @@
 
   <div class="bg-layer" data-slot="bg-layer" hidden>
     <img class="bg-image" data-slot="bg-image" alt="">
-    <div class="bg-pattern" data-slot="bg-pattern" hidden></div>
   </div>
 
   <div class="pop-stage" data-slot="stage">
-    <section class="hub-screen" data-slot="hub" hidden>
-      <header class="hub-topbar" data-slot="hub-topbar">
-        <div class="hub-brand" data-slot="hub-brand"></div>
-        <div class="hub-cash" data-slot="hub-cash"></div>
-        <div class="hub-contract" data-slot="hub-contract"></div>
-      </header>
-      <div class="hub-actions" data-slot="hub-actions"></div>
-    </section>
+    <section class="route-screen" data-slot="start-screen" hidden></section>
+    <section class="route-screen" data-slot="loading-screen" hidden></section>
+    <section class="route-screen" data-slot="hub" hidden></section>
 
     <section class="dive-screen" data-slot="dive" hidden>
       <div class="dive-top">
@@ -49,10 +43,6 @@
     <aside class="coach" data-slot="coach" hidden>
       <div class="coach-card" data-slot="coach-card"></div>
     </aside>
-
-    <section class="welcome-layer" data-slot="welcome" hidden>
-      <div class="welcome-card" data-slot="welcome-card"></div>
-    </section>
 
     <div class="scrim" data-slot="scrim" hidden></div>
     <div class="modal-layer" data-slot="modal-layer" hidden></div>
