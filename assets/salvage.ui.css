@@ -248,12 +248,18 @@ h1, h2, h3, p {
   transform: translate(var(--fx-offset), var(--fx-offset));
 }
 
+button[data-pop-layered="true"] > .pop-shadow {
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 button[data-pop-layered="true"] > .pop-face {
   pointer-events: none;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), filter 70ms ease-out;
 }
 
 button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow {
   transform: translate(calc(var(--fx-offset) + var(--fx-hover-travel)), calc(var(--fx-offset) + var(--fx-hover-travel)));
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face {
@@ -261,12 +267,14 @@ button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face {
 }
 
 button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
-  transform: none;
+  transform: translate(var(--fx-offset), var(--fx-offset));
+  transition: transform 70ms ease-out;
 }
 
 button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
   transform: translate(var(--fx-offset), var(--fx-offset));
   filter: brightness(0.92);
+  transition: transform 70ms ease-out, filter 70ms ease-out;
 }
 
 .pop-btn:active:not(:disabled) > .pop-vector {
@@ -970,6 +978,12 @@ button.pop-slot {
   background: var(--fx-color-scrim-dark);
   pointer-events: auto;
   z-index: 47;
+  animation: pop-scrim-enter 180ms ease-out;
+}
+
+@keyframes pop-scrim-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .modal-layer {
@@ -983,30 +997,56 @@ button.pop-slot {
 }
 
 .modal-layer[data-modal-phase="enter"] > * {
-  animation: pop-modal-enter 220ms ease-out;
+  animation: pop-modal-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .modal-layer[data-modal-phase="leave"] > * {
-  animation: pop-modal-leave 180ms ease-in both;
+  animation: pop-modal-leave 260ms linear both;
   pointer-events: none;
 }
 
-.modal-layer [data-pop-layered="true"] > .pop-shadow {
-  transition: transform 160ms ease-out;
+.modal-layer[data-modal-phase="open"] [data-pop-layered="true"] > .pop-shadow {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .modal-layer[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
-.modal-layer[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow {
+.modal-layer[data-modal-phase="enter"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
+.modal-layer[data-modal-phase="enter"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+  transform: translate(0, 0);
+  transition: none;
+}
+
+.modal-layer[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow,
+.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
+.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+  transform: translate(0, 0);
+  transition: transform 95ms ease-out;
+}
+
+.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
+.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
   transform: none;
+  filter: none;
+  transition: transform 95ms ease-out, filter 95ms ease-out;
+}
+
+.modal-layer[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
+  transform-origin: center;
+  animation: pop-pin-stab 220ms cubic-bezier(0.45, 0, 0.2, 1);
 }
 
 .modal-layer > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
-  transition: opacity 160ms ease-out;
+  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.modal-layer[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close),
+.modal-layer[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+  opacity: 0;
+  transition: none;
+}
+
 .modal-layer[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
   opacity: 0;
+  transition: opacity 95ms ease-out;
 }
 
 @keyframes pop-modal-enter {
@@ -1015,16 +1055,35 @@ button.pop-slot {
 }
 
 @keyframes pop-modal-leave {
-  from { transform: translateY(0); }
-  to { transform: translateY(var(--fx-stage-height)); }
+  0%, 38% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  100% {
+    transform: translateY(var(--fx-stage-height));
+  }
+}
+
+@keyframes pop-pin-stab {
+  from { transform: translateY(-28px) scale(1.22); }
+  to { transform: translateY(0) scale(1); }
+}
+
+@keyframes pop-shadow-reveal {
+  from { transform: translate(0, 0); }
+  to { transform: translate(var(--fx-offset), var(--fx-offset)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .scrim,
   .modal-layer[data-modal-phase="enter"] > *,
-  .modal-layer[data-modal-phase="leave"] > * {
+  .modal-layer[data-modal-phase="leave"] > *,
+  .modal-layer[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
     animation: none;
   }
 
+  button[data-pop-layered="true"] > .pop-shadow,
+  button[data-pop-layered="true"] > .pop-face,
   .modal-layer [data-pop-layered="true"] > .pop-shadow,
   .modal-layer > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
     transition: none;
@@ -1446,6 +1505,26 @@ button.pop-slot {
   inset: 0;
 }
 
+.start-page [data-pop-layered="true"] > .pop-shadow {
+  animation: pop-shadow-reveal 160ms cubic-bezier(0.22, 1, 0.36, 1) 70ms backwards;
+}
+
+.start-page .start-enter > .pop-shadow {
+  animation-delay: 100ms;
+}
+
+.start-page .start-new > .pop-shadow {
+  animation-delay: 125ms;
+}
+
+.start-page .start-exit > .pop-shadow {
+  animation-delay: 145ms;
+}
+
+.start-page .start-settings > .pop-shadow {
+  animation-delay: 165ms;
+}
+
 .start-control {
   display: block;
   padding: 0;
@@ -1505,6 +1584,8 @@ button.pop-slot {
   top: 18px;
   width: 112px;
   height: 46px;
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .start-enter-arrows {
@@ -1512,6 +1593,7 @@ button.pop-slot {
   top: 26px;
   width: 40px;
   height: 36px;
+  overflow: hidden;
 }
 
 .start-new-plus {
@@ -1519,6 +1601,8 @@ button.pop-slot {
   top: 23px;
   width: 28px;
   height: 28px;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .start-new-arrow {
@@ -1526,6 +1610,7 @@ button.pop-slot {
   top: 25px;
   width: 14px;
   height: 24px;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .start-exit-frame {
@@ -1540,6 +1625,7 @@ button.pop-slot {
   top: 23px;
   width: 32px;
   height: 26px;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .start-dialog-warning-mark {
@@ -1614,6 +1700,33 @@ button.pop-slot {
   left: -12px;
   width: 96px;
   height: 96px;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.start-enter:hover:not(:disabled) .start-enter-emblem {
+  transform: rotate(12deg) scale(1.06);
+}
+
+.start-enter:active:not(:disabled) .start-enter-emblem {
+  transform: rotate(12deg) scale(1);
+}
+
+.start-enter:hover:not(:disabled) .start-enter-dots {
+  transform: translate(2px, -2px) scale(1.06);
+}
+
+.start-enter:active:not(:disabled) .start-enter-arrows > .pop-vector {
+  animation: start-enter-arrows-sweep 240ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes start-enter-arrows-sweep {
+  0% { transform: translateX(0); opacity: 1; }
+  45% { transform: translateX(42px); opacity: 1; }
+  46% { transform: translateX(42px); opacity: 0; }
+  50% { transform: translateX(-42px); opacity: 0; }
+  51% { transform: translateX(-42px); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
 }
 
 .start-enter-label {
@@ -1646,6 +1759,14 @@ button.pop-slot {
   height: 74px;
 }
 
+.start-new:hover:not(:disabled) .start-new-plus {
+  transform: rotate(90deg);
+}
+
+.start-new:hover:not(:disabled) .start-new-arrow {
+  transform: translateX(4px);
+}
+
 .start-new-label {
   top: 6px;
   left: 80px;
@@ -1672,6 +1793,10 @@ button.pop-slot {
   left: 0;
 }
 
+.start-exit:hover:not(:disabled) .start-exit-arrow {
+  transform: translateX(4px);
+}
+
 .start-settings {
   left: 98px;
 }
@@ -1681,6 +1806,12 @@ button.pop-slot {
   left: 16px;
   width: 40px;
   height: 40px;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.start-settings:hover:not(:disabled) .start-settings-icon {
+  transform: rotate(36deg);
 }
 
 .start-dialog {
@@ -1941,6 +2072,10 @@ button.pop-slot {
 }
 
 .start-setting-sync-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
@@ -1953,6 +2088,7 @@ button.pop-slot {
   display: grid;
   place-items: center;
   background: var(--fx-color-ink);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .start-setting-sync-thumb::after {
@@ -2016,6 +2152,33 @@ button.pop-slot {
   left: 38px;
   font-size: var(--fx-font-size-section);
   line-height: 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-page [data-pop-layered="true"] > .pop-shadow,
+  .start-enter:active:not(:disabled) .start-enter-arrows > .pop-vector {
+    animation: none;
+  }
+
+  .start-enter-emblem,
+  .start-enter-dots,
+  .start-new-plus,
+  .start-new-arrow,
+  .start-exit-arrow,
+  .start-settings-icon,
+  .start-setting-sync-thumb {
+    transition: none;
+  }
+
+  .start-enter:hover:not(:disabled) .start-enter-emblem,
+  .start-enter:active:not(:disabled) .start-enter-emblem,
+  .start-enter:hover:not(:disabled) .start-enter-dots,
+  .start-new:hover:not(:disabled) .start-new-plus,
+  .start-new:hover:not(:disabled) .start-new-arrow,
+  .start-exit:hover:not(:disabled) .start-exit-arrow,
+  .start-settings:hover:not(:disabled) .start-settings-icon {
+    transform: none;
+  }
 }
 
 .loading-page {

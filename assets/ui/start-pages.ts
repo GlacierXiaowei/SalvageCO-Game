@@ -307,10 +307,15 @@ function settingsPanel(ctx: UiFactoryContext): HTMLElement {
     syncValue.textContent = checked ? config.verticalSync : '关';
   };
   setSync(config.verticalSync === '开');
-  const syncFace = element(ctx, 'span', 'pop-face start-setting-sync-face');
+  const syncFace = element(ctx, 'span', 'start-setting-sync-face');
   syncFace.append(syncThumb, syncValue);
-  ctx.drawPlate(sync, 's', { fill: yellow }).append(syncFace);
-  sync.addEventListener('click', () => setSync(sync.dataset.checked !== 'true'));
+  ctx.drawPlate(sync, 's', {
+    fill: () => sync.dataset.checked === 'true' ? yellow : white,
+  }).append(syncFace);
+  sync.addEventListener('click', () => {
+    setSync(sync.dataset.checked !== 'true');
+    ctx.refresh(sync);
+  });
 
   rows.append(
     settingRow(ctx, '显示模式', segments(ctx, config.displayModes, config.displayMode, '显示模式')),
