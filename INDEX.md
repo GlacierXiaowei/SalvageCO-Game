@@ -60,7 +60,7 @@ pnpm exec forgeax project preview --port 4178
 
 ## 一局游戏怎么流转
 
-`session.screen` 决定当前画面：`base`（纯 2D 波普大厅，不锁鼠标不走动）→ `dive`（第一人称潜水）→ `result`（结算）→ `base`。
+`session.screen` 依次流转为 `base`（基地）→ `dive`（第一人称潜水）→ `result`（结算）→ `base`。前端在基地状态下管理开始页、加载过渡和 2D 大厅。
 
 1. 大厅不再开启 Pointer Lock 或步行交互；UI 直接通过 `salvage/ui` 发送合同选择、`start`（开始工作）、`launch`（直接下潜）与未完成模块提示等意图；`?room-lab`（含全部参数）与 `?gallery` 3D 试验场保留第一人称操控。
 2. 潜水局内可通过 ESC 菜单触发 `abort` 意图，在 `session.ts` 中调用 `abortDive` 清空背包并直接按紧急救援进入结算。
@@ -146,7 +146,9 @@ pnpm exec forgeax project preview --port 4178
 
 ## 界面（frontend 根）
 
-`UI-T1-fix` 已合入 `main`（`97e06c5`、`e9d23de`）。在本地网页地址加 `?ui-preview=1` 打开双端组件样板，再加 `&ui-kit=light` 或 `&ui-kit=dark` 可单独查看一套。弹窗与样板台只有签名变化时才重建。正式大厅等业务界面的进度见 [系统清单](../docs/systems.md#3-系统清单)。
+`UI-T2` 已实现开始页、三个弹窗、四色加载过渡、打捞大厅和侧边菜单（`0303536`、`e1765ae`）。游戏画布与 UI 共用居中的 16:9 区域，窗口剩余空间留黑。弹窗保留压暗的底层界面并暂停底层控件的交互。[系统清单](../docs/systems.md#3-系统清单) · [页面规范](../docs/art/design/rules-screens.md)
+
+在本地网页地址加 `?ui-preview=1` 打开双端组件样板，再加 `&ui-kit=light` 或 `&ui-kit=dark` 可单独查看一套。弹窗与样板台只有签名变化时才重建。
 
 | 文件 | 用途 |
 |---|---|
@@ -155,10 +157,11 @@ pnpm exec forgeax project preview --port 4178
 | assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（14 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
 | assets/ui/components.ts | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，用 SVG 等宽描边绘制切角轮廓、错位阴影和弹窗顶栏 |
 | assets/ui/slots.ts | HTML 里全部 `data-slot` 的名字；控制器只能按这里的名字取节点，`ui.test.ts` 核对它与 HTML 一致 |
-| assets/ui/guide-controller.ts | 界面控制器：舞台等比缩放、资源 URL 解析、无走动 2D 大厅、公共组件样板预览（`?ui-preview=1`）、水下 HUD/暂停放弃、结算及 `?room-lab` / `?gallery` 兼容层 |
+| [guide-controller.ts](assets/ui/guide-controller.ts) | 按 UI 容器尺寸缩放舞台，管理开始页、加载与大厅的切换以及弹窗叠层。`playLoadingTransition(next, ready?)` 供进大厅、出航和结算返回流程复用。也负责水下 HUD、结算和调试界面。 |
+| [start-pages.ts](assets/ui/start-pages.ts)、[loading-page.ts](assets/ui/loading-page.ts)、[hub-pages.ts](assets/ui/hub-pages.ts) | 分别渲染开始页与三个弹窗、四色通用加载页、打捞大厅与侧边菜单。 |
 | assets/ui/save-store.ts | 存档读写口，走造化 SDK `storage`（本地开发落到 localStorage） |
 | assets/ui/raw-mouse-lock.ts | Pointer Lock 请求改用原始鼠标输入，不支持时回退；实体鼠标视角突跳的绕行 |
-| assets/ui/ui.pack.ts、assets/ui/fonts/ | frontend 根与界面挂载入口。`hydrateSvgResources` 使浏览器能解码流式 SVG 资源。`loadBarlowCondensed` 注册随包分发的 WOFF2。 |
+| [ui.pack.ts](assets/ui/ui.pack.ts)、assets/ui/fonts/ | frontend 根与界面挂载入口。`fitGameViewport` 为浏览器宿主中共用的 3D 画布与 UI 设置 16:9 区域。`hydrateSvgResources` 使浏览器能解码流式 SVG 资源。`loadBarlowCondensed` 注册随包分发的 WOFF2。 |
 | assets/runtime/、vendor/ | 造化平台初始化与 SDK |
 
 构建已随包发布 Barlow Condensed 800／900，许可文本嵌入字体文件。Noto Sans SC 目前由系统提供。[字体打包规范](../docs/art/design/design.md#3-字体层级与凝缩数字规范)
