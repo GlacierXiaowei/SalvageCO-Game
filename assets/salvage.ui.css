@@ -3,6 +3,8 @@
    严格遵守 ForgeaX UI 导入器白名单（profile.ts）：禁用背景模糊、粘性定位、外轮廓偏移与非多边形裁切关键字。 */
 
 :host {
+  --fx-stage-height: 1080px;
+  --fx-hover-travel: 2px;
   --fx-color-ink: #171B28;
   --fx-color-white: #FFFFFF;
   --fx-color-hazard-yellow: #FFD348;
@@ -59,6 +61,13 @@
   --fx-chamfer-s: 10px;
   --fx-chamfer-m: 14px;
   --fx-chamfer-l: 20px;
+  --fx-chamfer-strokeless: 12px;
+  --fx-chamfer-close: 6px;
+  --fx-chamfer-confirm-panel: 24px;
+  --fx-size-btn-close-dark: 40px;
+  --fx-size-badge-light: 64px;
+  --fx-size-slot-hud: 72px;
+  --fx-size-plate-logo: 50px;
 
   --fx-font-size-title-xl: 34px;
   --fx-font-size-title-lg: 30px;
@@ -148,7 +157,7 @@ h1, h2, h3, p {
   left: 50%;
   top: 50%;
   width: 1920px;
-  height: 1080px;
+  height: var(--fx-stage-height);
   transform: translate(-50%, -50%) scale(1);
   transform-origin: center center;
   pointer-events: none;
@@ -195,7 +204,6 @@ h1, h2, h3, p {
 
 /* 四档切角按钮（XS / S / M / L / flat / strokeless） */
 .pop-btn {
-  --fx-btn-offset: var(--fx-offset-s);
   --fx-btn-stroke: var(--fx-stroke-control);
   --fx-btn-shadow-stroke: var(--fx-stroke-shadow-s);
   --fx-btn-chamfer: var(--fx-chamfer-s);
@@ -221,20 +229,47 @@ h1, h2, h3, p {
   vertical-align: middle;
 }
 
-.pop-vector {
+.pop-vector,
+.pop-shadow,
+.pop-face-vector {
   position: absolute;
   display: block;
   max-width: none;
   pointer-events: none;
 }
 
-.pop-btn:hover:not(:disabled) > .pop-vector,
-.pop-close-btn:hover > .pop-vector {
-  filter: brightness(1.09);
+.pop-face {
+  position: relative;
+  display: block;
+  width: 100%;
 }
 
-.pop-btn:active:not(:disabled) > .pop-vector,
-.pop-close-btn:active > .pop-vector {
+.pop-shadow {
+  transform: translate(var(--fx-offset), var(--fx-offset));
+}
+
+button[data-pop-layered="true"] > .pop-face {
+  pointer-events: none;
+}
+
+button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow {
+  transform: translate(calc(var(--fx-offset) + var(--fx-hover-travel)), calc(var(--fx-offset) + var(--fx-hover-travel)));
+}
+
+button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face {
+  transform: translate(calc(0px - var(--fx-hover-travel)), calc(0px - var(--fx-hover-travel)));
+}
+
+button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+  transform: none;
+}
+
+button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
+  transform: translate(var(--fx-offset), var(--fx-offset));
+  filter: brightness(0.92);
+}
+
+.pop-btn:active:not(:disabled) > .pop-vector {
   filter: brightness(0.92);
 }
 
@@ -248,7 +283,6 @@ h1, h2, h3, p {
 }
 
 .pop-tier--xs {
-  --fx-btn-offset: var(--fx-offset-xs);
   --fx-btn-stroke: var(--fx-stroke-control-sm);
   --fx-btn-shadow-stroke: var(--fx-stroke-shadow-xs);
   --fx-btn-chamfer: var(--fx-chamfer-xs);
@@ -257,7 +291,6 @@ h1, h2, h3, p {
 }
 
 .pop-tier--s {
-  --fx-btn-offset: var(--fx-offset-s);
   --fx-btn-stroke: var(--fx-stroke-control);
   --fx-btn-shadow-stroke: var(--fx-stroke-shadow-s);
   --fx-btn-chamfer: var(--fx-chamfer-s);
@@ -266,7 +299,6 @@ h1, h2, h3, p {
 }
 
 .pop-tier--m {
-  --fx-btn-offset: var(--fx-offset-m);
   --fx-btn-stroke: var(--fx-stroke-card);
   --fx-btn-shadow-stroke: var(--fx-stroke-shadow-m);
   --fx-btn-chamfer: var(--fx-chamfer-m);
@@ -275,7 +307,6 @@ h1, h2, h3, p {
 }
 
 .pop-tier--l {
-  --fx-btn-offset: var(--fx-offset-l);
   --fx-btn-stroke: var(--fx-stroke-panel);
   --fx-btn-shadow-stroke: var(--fx-stroke-shadow-l);
   --fx-btn-chamfer: var(--fx-chamfer-l);
@@ -284,7 +315,6 @@ h1, h2, h3, p {
 }
 
 .pop-tier--flat {
-  --fx-btn-offset: 0px;
   --fx-btn-stroke: var(--fx-stroke-control);
   --fx-btn-shadow-stroke: 0px;
   --fx-btn-chamfer: var(--fx-chamfer-s);
@@ -293,10 +323,9 @@ h1, h2, h3, p {
 }
 
 .pop-tier--strokeless {
-  --fx-btn-offset: var(--fx-offset-strokeless);
   --fx-btn-stroke: var(--fx-stroke-control);
   --fx-btn-shadow-stroke: 0px;
-  --fx-btn-chamfer: 12px;
+  --fx-btn-chamfer: var(--fx-chamfer-strokeless);
   --fx-btn-height: var(--fx-size-btn-modal-h);
   --fx-btn-font: var(--fx-font-size-sub-en);
 }
@@ -392,8 +421,6 @@ h1, h2, h3, p {
 
 .pop-sidebar-tab {
   min-width: 136px;
-  --fx-btn-chamfer: 12px;
-  --fx-btn-stroke: var(--fx-stroke-control);
 }
 
 .pop-modal-cancel-btn {
@@ -404,12 +431,11 @@ h1, h2, h3, p {
 
 .pop-modal-confirm-btn {
   min-width: 216px;
-  --fx-btn-chamfer: 14px;
   --fx-btn-height: var(--fx-size-btn-modal-h);
+  --fx-btn-font: var(--fx-font-size-section);
 }
 
-.pop-btn--dark-default.pop-modal-cancel-btn,
-.pop-btn--dark-primary.pop-modal-confirm-btn {
+.pop-btn--dark-default.pop-modal-cancel-btn {
   --fx-btn-chamfer: var(--fx-chamfer-s);
 }
 
@@ -452,7 +478,6 @@ h1, h2, h3, p {
 .pop-filter-btn {
   width: 72px;
   --fx-btn-height: 72px;
-  --fx-btn-offset: var(--fx-offset-close-dark);
 }
 
 .pop-filter-btn .pop-btn-icon {
@@ -509,13 +534,12 @@ h1, h2, h3, p {
 /* 弹窗关闭钮（h4ex9 浅色 / JNxnS 深色明黄） */
 .pop-close-btn {
   --fx-close-size: var(--fx-size-btn-close);
-  --fx-close-offset: var(--fx-offset-close-dark);
   --fx-close-stroke: var(--fx-stroke-control);
   --fx-close-shadow-stroke: var(--fx-stroke-shadow-s);
   --fx-close-border: var(--fx-color-ink);
   --fx-close-bg: var(--fx-color-white);
   --fx-close-shadow-bg: var(--fx-color-accent-cyan);
-  --fx-close-chamfer: 6px;
+  --fx-close-chamfer: var(--fx-chamfer-close);
 
   position: relative;
   width: var(--fx-close-size);
@@ -529,8 +553,7 @@ h1, h2, h3, p {
 }
 
 .pop-close-btn--dark {
-  --fx-close-size: 40px;
-  --fx-close-offset: var(--fx-offset-s);
+  --fx-close-size: var(--fx-size-btn-close-dark);
   --fx-close-stroke: var(--fx-stroke-control-sm);
   --fx-close-bg: var(--fx-color-hazard-yellow);
   --fx-close-shadow-bg: var(--fx-color-hazard-yellow);
@@ -549,6 +572,10 @@ h1, h2, h3, p {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.pop-close-btn > .pop-face {
+  height: 100%;
 }
 
 .pop-close-icon {
@@ -767,10 +794,9 @@ button.pop-slot {
 
 /* 切角大面板 + 顶栏压顶描边（G5hkjv / pd50u / fWUra） */
 .pop-panel {
-  --fx-panel-offset: var(--fx-offset-modal);
   --fx-panel-stroke: var(--fx-stroke-panel);
   --fx-panel-shadow-stroke: var(--fx-stroke-shadow-l);
-  --fx-panel-chamfer: 24px;
+  --fx-panel-chamfer: var(--fx-chamfer-confirm-panel);
   --fx-panel-header-height: 80px;
   --fx-panel-bg: var(--fx-color-white);
   --fx-panel-fg: var(--fx-color-ink);
@@ -781,10 +807,6 @@ button.pop-slot {
   position: relative;
   pointer-events: auto;
   color: var(--fx-panel-fg);
-}
-
-.pop-panel--l {
-  --fx-panel-offset: var(--fx-offset-l);
 }
 
 .pop-panel--dark {
@@ -873,15 +895,22 @@ button.pop-slot {
   position: relative;
   display: grid;
   place-items: center;
-  width: 72px;
-  height: 72px;
+  width: var(--fx-size-slot-hud);
+  height: var(--fx-size-slot-hud);
   margin-top: 20px;
   flex-shrink: 0;
 }
 
 .pop-warn-badge--light {
-  grid-template-columns: 64px;
-  grid-template-rows: 64px;
+  width: var(--fx-size-badge-light);
+  height: var(--fx-size-badge-light);
+  margin-right: calc(var(--fx-size-slot-hud) - var(--fx-size-badge-light));
+}
+
+.pop-warn-badge > .pop-face {
+  display: grid;
+  place-items: center;
+  height: 100%;
 }
 
 .pop-warn-mark {
@@ -951,6 +980,65 @@ button.pop-slot {
   justify-content: center;
   z-index: 50;
   pointer-events: none;
+}
+
+.modal-layer[data-modal-phase="enter"] > * {
+  animation: pop-modal-enter 220ms ease-out;
+}
+
+.modal-layer[data-modal-phase="leave"] > * {
+  animation: pop-modal-leave 180ms ease-in both;
+  pointer-events: none;
+}
+
+.modal-layer [data-pop-layered="true"] > .pop-shadow {
+  transition: transform 160ms ease-out;
+}
+
+.modal-layer[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
+.modal-layer[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow {
+  transform: none;
+}
+
+.modal-layer > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+  transition: opacity 160ms ease-out;
+}
+
+.modal-layer[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close),
+.modal-layer[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+  opacity: 0;
+}
+
+@keyframes pop-modal-enter {
+  from { transform: translateY(var(--fx-stage-height)); }
+  to { transform: translateY(0); }
+}
+
+@keyframes pop-modal-leave {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--fx-stage-height)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-layer[data-modal-phase="enter"] > *,
+  .modal-layer[data-modal-phase="leave"] > * {
+    animation: none;
+  }
+
+  .modal-layer [data-pop-layered="true"] > .pop-shadow,
+  .modal-layer > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+    transition: none;
+  }
+
+  button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
+  button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+    transform: translate(var(--fx-offset), var(--fx-offset));
+  }
+
+  button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
+  button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
+    transform: none;
+  }
 }
 
 .route-screen { position: absolute; inset: 0; }
@@ -1370,10 +1458,6 @@ button.pop-slot {
   pointer-events: auto;
 }
 
-.start-control:hover > .pop-vector {
-  filter: brightness(1.09);
-}
-
 .start-control:active > .pop-vector {
   filter: brightness(0.92);
 }
@@ -1394,6 +1478,82 @@ button.pop-slot {
   height: 196px;
 }
 
+.start-title > .pop-face,
+.start-dialog > .pop-face,
+.start-dialog-warning > .pop-face,
+.start-control > .pop-face,
+.hub-profile > .pop-face,
+.hub-control > .pop-face,
+.hub-menu-panel > .pop-face {
+  height: 100%;
+}
+
+.start-enter-dots,
+.start-enter-arrows,
+.start-new-plus,
+.start-new-arrow,
+.start-exit-frame,
+.start-exit-arrow,
+.start-accept-exit,
+.start-accept-check,
+.start-dialog-warning-mark {
+  position: absolute;
+}
+
+.start-enter-dots {
+  left: 232px;
+  top: 18px;
+  width: 112px;
+  height: 46px;
+}
+
+.start-enter-arrows {
+  left: 404px;
+  top: 26px;
+  width: 40px;
+  height: 36px;
+}
+
+.start-new-plus {
+  left: 27px;
+  top: 23px;
+  width: 28px;
+  height: 28px;
+}
+
+.start-new-arrow {
+  left: 342px;
+  top: 25px;
+  width: 14px;
+  height: 24px;
+}
+
+.start-exit-frame {
+  left: 16px;
+  top: 18px;
+  width: 22px;
+  height: 36px;
+}
+
+.start-exit-arrow {
+  left: 24px;
+  top: 23px;
+  width: 32px;
+  height: 26px;
+}
+
+.start-dialog-warning-mark {
+  inset: 0;
+}
+
+.start-accept-exit,
+.start-accept-check {
+  left: 170px;
+  top: 18px;
+  width: 30px;
+  height: 24px;
+}
+
 .start-title-label,
 .start-title-english,
 .start-enter-label,
@@ -1408,7 +1568,6 @@ button.pop-slot {
 .start-dialog-detail,
 .start-cancel-label,
 .start-accept-label,
-.start-settings-close-icon,
 .start-settings-tab-label,
 .start-setting-name,
 .start-setting-field-value,
@@ -1431,7 +1590,7 @@ button.pop-slot {
   top: 146px;
   left: 48px;
   color: var(--fx-color-accent-cyan);
-  font-size: 22px;
+  font-size: var(--fx-font-size-section);
   letter-spacing: 2px;
 }
 
@@ -1468,7 +1627,7 @@ button.pop-slot {
   top: 77px;
   left: 104px;
   color: var(--fx-color-hazard-yellow);
-  font-size: 22px;
+  font-size: var(--fx-font-size-section);
   letter-spacing: 2px;
 }
 
@@ -1498,15 +1657,15 @@ button.pop-slot {
   top: 45px;
   left: 82px;
   color: var(--fx-color-text-muted);
-  font-size: 17px;
+  font-size: var(--fx-font-size-body);
   font-weight: 800;
   letter-spacing: 1.5px;
 }
 
 .start-small {
   top: 258px;
-  width: 72px;
-  height: 72px;
+  width: var(--fx-size-slot-hud);
+  height: var(--fx-size-slot-hud);
 }
 
 .start-exit {
@@ -1573,23 +1732,23 @@ button.pop-slot {
 }
 
 .start-dialog--settings .start-dialog-title {
-  top: 15px;
+  top: 19px;
   left: 136px;
-  font-size: 42px;
-  line-height: 61px;
+  font-size: var(--fx-font-size-title-xl);
+  line-height: 49px;
 }
 
 .start-dialog--settings .start-dialog-english {
-  top: 32px;
-  left: 240px;
-  font-size: 22px;
+  top: 31px;
+  left: 222px;
+  font-size: var(--fx-font-size-section);
 }
 
 .start-dialog-warning {
   top: 132px;
   left: 40px;
-  width: 64px;
-  height: 64px;
+  width: var(--fx-size-badge-light);
+  height: var(--fx-size-badge-light);
 }
 
 .start-dialog--exit .start-dialog-warning {
@@ -1659,17 +1818,9 @@ button.pop-slot {
 }
 
 .start-settings-close {
+  position: absolute;
   top: 15px;
   left: 1183px;
-  width: var(--fx-size-btn-close);
-  height: var(--fx-size-btn-close);
-}
-
-.start-settings-close-icon {
-  top: 14px;
-  left: 14px;
-  width: 20px;
-  height: 20px;
 }
 
 .start-settings-tabs,
@@ -1681,25 +1832,21 @@ button.pop-slot {
 
 .start-settings-tabs {
   left: 40px;
-  gap: 22px;
+  gap: 26px;
 }
 
 .start-settings-tab {
   position: relative;
   display: block;
   width: 244px;
-  height: 72px;
-}
-
-.start-settings-tab--active {
-  color: var(--fx-color-white);
+  height: var(--fx-size-btn-m-h);
 }
 
 .start-settings-tab-label {
-  top: 17px;
+  top: 18px;
   left: 76px;
-  font-size: 28px;
-  line-height: 41px;
+  font-size: var(--fx-font-size-section);
+  line-height: 32px;
 }
 
 .start-settings-rows {
@@ -1714,10 +1861,10 @@ button.pop-slot {
 }
 
 .start-setting-name {
-  top: 26px;
+  top: 28px;
   left: 32px;
-  font-size: 26px;
-  line-height: 38px;
+  font-size: var(--fx-font-size-section);
+  line-height: 32px;
 }
 
 .start-setting-control {
@@ -1742,19 +1889,19 @@ button.pop-slot {
 
 .start-setting-segment {
   flex: 1;
-  font-size: 20px;
+  font-size: var(--fx-font-size-sub-en);
   font-weight: 700;
 }
 
 .start-setting-segment[aria-pressed="true"] {
-  color: var(--fx-color-hazard-yellow);
-  background: var(--fx-color-ink);
+  color: var(--fx-color-ink);
+  background: var(--fx-color-hazard-yellow);
+  box-shadow: inset 0 0 0 var(--fx-stroke-control) var(--fx-color-ink);
   font-weight: 900;
 }
 
 .start-setting-segment:hover,
 .start-setting-stepper:hover {
-  filter: brightness(1.1);
   text-decoration: underline;
 }
 
@@ -1793,11 +1940,46 @@ button.pop-slot {
   width: 152px;
 }
 
+.start-setting-sync-face {
+  pointer-events: none;
+}
+
+.start-setting-sync-thumb {
+  position: absolute;
+  left: 80px;
+  top: 8px;
+  width: 62px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: var(--fx-color-ink);
+}
+
+.start-setting-sync-thumb::after {
+  content: "";
+  width: var(--fx-stroke-control);
+  height: 18px;
+  background: var(--fx-color-white);
+  box-shadow: 10px 0 var(--fx-color-white);
+  transform: translateX(-5px);
+}
+
 .start-setting-sync-value {
-  top: 11px;
-  left: 28px;
+  inset: 0 auto 0 var(--fx-stroke-control);
+  display: grid;
+  place-items: center;
+  width: 50%;
   font-size: var(--fx-font-size-section);
   line-height: 32px;
+}
+
+.start-setting-sync[data-checked="false"] .start-setting-sync-thumb {
+  transform: translateX(-70px);
+}
+
+.start-setting-sync[data-checked="false"] .start-setting-sync-value {
+  left: auto;
+  right: var(--fx-stroke-control);
 }
 
 .start-settings-reset {
@@ -1815,10 +1997,10 @@ button.pop-slot {
 }
 
 .start-settings-reset-label {
-  top: 14px;
+  top: 15px;
   left: 66px;
-  font-size: 24px;
-  line-height: 35px;
+  font-size: var(--fx-font-size-section);
+  line-height: 32px;
 }
 
 .start-settings-apply {
@@ -1830,10 +2012,10 @@ button.pop-slot {
 }
 
 .start-settings-apply-label {
-  top: 14px;
+  top: 16px;
   left: 38px;
-  font-size: 26px;
-  line-height: 38px;
+  font-size: var(--fx-font-size-section);
+  line-height: 32px;
 }
 
 .loading-page {
@@ -1941,14 +2123,7 @@ button.pop-slot {
   pointer-events: none;
 }
 
-.hub-control:hover > .pop-vector,
-.hub-control:hover > .hub-menu-entry-face > .pop-vector,
-.hub-control:hover > .hub-profile-toggle-icon {
-  filter: brightness(1.09);
-}
-
 .hub-control:active > .pop-vector,
-.hub-control:active > .hub-menu-entry-face > .pop-vector,
 .hub-control:active > .hub-profile-toggle-icon {
   filter: brightness(0.92);
 }
@@ -2170,14 +2345,14 @@ button.pop-slot {
   position: absolute;
   left: 16px;
   top: 12px;
-  width: 50px;
-  height: 50px;
-  background: var(--fx-color-ink);
+  width: var(--fx-size-plate-logo);
+  height: var(--fx-size-plate-logo);
 }
 
 .hub-equipment-icon {
-  width: 26px;
-  height: 26px;
+  position: relative;
+  width: 30px;
+  height: 30px;
 }
 
 .hub-entrance--equipment .hub-entrance-title {
@@ -2361,18 +2536,9 @@ button.pop-slot {
   height: 125px;
 }
 
-.hub-menu-entry-face,
 .hub-menu-entry-label,
 .hub-menu-entry-icon {
   position: absolute;
-}
-
-.hub-menu-entry-face {
-  display: block;
-  left: -2.5px;
-  top: 0;
-  width: 84px;
-  height: 84px;
 }
 
 .hub-menu-entry-icon {

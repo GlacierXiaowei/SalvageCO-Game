@@ -78,6 +78,8 @@ export async function createGuideUi(
 
   let showcaseOpen = false;
   let activeModal: ActiveModal = null;
+  let cancelModalMotion: (() => void) | undefined;
+  let afterModalLeave: (() => void) | undefined;
   let latestState: State | null = null;
   let basePage: 'start' | 'hub' = 'start';
   let loading = false;
@@ -99,7 +101,9 @@ export async function createGuideUi(
     if (closing?.kind === 'unfinished' && closing.returnTo) activeModal = { kind: closing.returnTo };
     else if (closing?.kind === 'settings' && basePage === 'hub') activeModal = { kind: 'hub-menu' };
     else activeModal = null;
-    if (closing?.kind === 'esc-menu' || closing?.kind === 'abort-confirm') post({ action: 'resume' });
+    if (closing?.kind === 'esc-menu' || closing?.kind === 'abort-confirm') {
+      afterModalLeave = () => post({ action: 'resume' });
+    }
     renderLocalModals();
   };
   const openUnfinished = (feature?: string, theme: 'light' | 'dark' = 'light') => {
@@ -113,17 +117,21 @@ export async function createGuideUi(
     root: uiRoot,
     layer: 50,
     onAction(action, event) {
+      if (loading || slot('modal-layer').dataset.modalPhase === 'leave') return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const data = target.dataset;
-      if (loading) return;
-      if (action === 'menu-enter' || action === 'menu-new-confirm') {
-        enterHub(action === 'menu-new-confirm');
+      if (action === 'menu-enter') {
+        enterHub(false);
         return;
       }
-      if (action === 'menu-start') {
-        basePage = 'start';
+      if (action === 'menu-new-confirm' || action === 'menu-start' || action === 'confirm-abort') {
+        afterModalLeave = () => {
+          if (action === 'menu-new-confirm') enterHub(true);
+          else if (action === 'menu-start') basePage = 'start';
+          else post({ action: 'abort' });
+        };
         activeModal = null;
-        render();
+        renderLocalModals();
         return;
       }
       const menuModal = MENU_MODALS.get(action);
@@ -171,12 +179,6 @@ export async function createGuideUi(
       }
       if (action === 'open-abort-confirm') {
         activeModal = { kind: 'abort-confirm' };
-        renderLocalModals();
-        return;
-      }
-      if (action === 'confirm-abort') {
-        activeModal = null;
-        post({ action: 'abort' });
         renderLocalModals();
         return;
       }
@@ -260,7 +262,7 @@ export async function createGuideUi(
 
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
-    if (loading) return;
+    if (loading || slot('modal-layer').dataset.modalPhase === 'leave') return;
     if (latestState?.screen === 'base' && !isPreview && !activeModal && !showcaseOpen &&
         !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       const space = event.code === 'Space' && !(shadow.activeElement instanceof HTMLButtonElement);
@@ -472,10 +474,63 @@ export async function createGuideUi(
     });
   };
 
+  function waitForModalMotion(panel: HTMLElement, name: string, finish: () => void) {
+    if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish();
+      return;
+    }
+    const animation = panel.getAnimations().find(animation =>
+      animation instanceof CSSAnimation && animation.animationName === name);
+    const duration = animation?.effect?.getComputedTiming().endTime;
+    if (typeof duration !== 'number' || duration <= 0) {
+      finish();
+      return;
+    }
+    const settle = () => {
+      cancelModalMotion!();
+      finish();
+    };
+    const onEnd = (event: AnimationEvent) => {
+      if (event.target === panel && event.animationName === name) settle();
+    };
+    const timeout = win.setTimeout(settle, duration + 34);
+    panel.addEventListener('animationend', onEnd);
+    panel.addEventListener('animationcancel', onEnd);
+    cancelModalMotion = () => {
+      win.clearTimeout(timeout);
+      panel.removeEventListener('animationend', onEnd);
+      panel.removeEventListener('animationcancel', onEnd);
+      cancelModalMotion = undefined;
+    };
+  }
+
   function renderLocalModals() {
     const hiddenFor3dPreview = isPreview || !!(latestState?.gallery || latestState?.roomLab);
     const showShowcase = showcaseOpen && !hiddenFor3dPreview;
-    const modal = hiddenFor3dPreview || loading ? null : activeModal;
+    const suppressed = hiddenFor3dPreview || loading;
+    const modal = suppressed ? null : activeModal;
+    const key = modal ? JSON.stringify(modal) : '';
+    const layer = slot('modal-layer');
+    const current = layer.firstElementChild as HTMLElement | null;
+    const clearPhase = () => {
+      delete layer.dataset.modalPhase;
+      delete layer.dataset.modalKind;
+      delete layer.dataset.hasPinClose;
+    };
+    if (!suppressed && current && layer.getAttribute('data-key') !== key) {
+      if (layer.dataset.modalPhase === 'leave') return;
+      cancelModalMotion?.();
+      layer.dataset.modalPhase = 'leave';
+      current.inert = true;
+      waitForModalMotion(current, 'pop-modal-leave', () => {
+        rebuild('modal-layer', '', clearPhase);
+        const after = afterModalLeave;
+        afterModalLeave = undefined;
+        after?.();
+        render();
+      });
+      return;
+    }
     show('showcase', showShowcase && !loading);
     if (showShowcase) buildShowcase();
     show('modal-layer', modal !== null);
@@ -491,8 +546,13 @@ export async function createGuideUi(
     const showcase = slot('showcase');
     if (showcase.inert !== (modal !== null)) showcase.inert = modal !== null;
 
-    rebuild('modal-layer', JSON.stringify(modal), modalLayer => {
-      if (!modal) return;
+    rebuild('modal-layer', key, modalLayer => {
+      cancelModalMotion?.();
+      if (!modal) {
+        clearPhase();
+        afterModalLeave = undefined;
+        return;
+      }
       if (modal.kind === 'settings' || modal.kind === 'new' || modal.kind === 'exit') {
         modalLayer.append(renderStartOverlay(uiCtx, modal.kind));
       } else if (modal.kind === 'hub-menu') {
@@ -516,7 +576,6 @@ export async function createGuideUi(
           subtitle: 'CONFIRM',
           heading: '确定要执行此操作吗？',
           message: '二次确认补充说明槽位',
-          showClose: true,
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
         }));
@@ -527,7 +586,6 @@ export async function createGuideUi(
           subtitle: 'CONFIRM',
           heading: '确定要执行此操作吗？',
           message: '二次确认补充说明槽位',
-          showClose: true,
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
         }));
@@ -538,7 +596,6 @@ export async function createGuideUi(
           subtitle: 'EMERGENCY RESCUE',
           heading: '确认呼叫紧急救援？',
           message: '背包内未存入安全箱的打捞品将会全部遗失，入场费不退还。',
-          showClose: true,
           confirmLabel: '确认放弃',
           confirmAction: 'confirm-abort',
           cancelAction: 'close-modal',
@@ -579,6 +636,11 @@ export async function createGuideUi(
         body.append(actions);
         modalLayer.append(root);
       }
+      const panel = modalLayer.firstElementChild as HTMLElement;
+      if (panel.dataset.modalKind === 'confirm') modalLayer.dataset.modalKind = 'confirm';
+      if (panel.querySelector('.pop-modal-pin-close')) modalLayer.dataset.hasPinClose = 'true';
+      modalLayer.dataset.modalPhase = 'enter';
+      waitForModalMotion(panel, 'pop-modal-enter', () => { modalLayer.dataset.modalPhase = 'open'; });
     });
     if (latestState && (modal?.kind === 'hub-menu' || basePage === 'hub')) {
       const value = formatHubMoney(latestState.company.money);
@@ -820,7 +882,7 @@ export async function createGuideUi(
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 
-    const overlay = activeModal !== null || showcaseOpen || (dive && s?.bagOpen);
+    const overlay = activeModal !== null || slot('modal-layer').firstElementChild !== null || showcaseOpen || (dive && s?.bagOpen);
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
     show('prompt', !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen));
@@ -856,6 +918,7 @@ export async function createGuideUi(
     dispose() {
       disposed = true;
       win.cancelAnimationFrame(loadingFrame);
+      cancelModalMotion?.();
       stageObserver.disconnect();
       doc.removeEventListener('keydown', onKeyDown, true);
       port?.removeEventListener('message', receive);

@@ -7,6 +7,7 @@ import { abortDive, acceptContract, createSession, launch } from '../../../src/l
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, stepTutorial, tutorialStep } from '../../../src/logic/tutorial.ts';
 import { addItem } from '../../../src/logic/inventory.ts';
 import { plain } from '../../../src/logic/loot.ts';
+import { popConfirmModal, popUnfinishedModal, type UiFactoryContext } from '../components.ts';
 import { ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, TOOL_ICONS } from '../registry.ts';
 import { SLOT_NAMES } from '../slots.ts';
 import { UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
@@ -84,6 +85,40 @@ it('keeps tokens.ts CSS variables synchronized with salvage.ui.css and computes 
   }
   expect(computeStageScale(1920, 1080)).toBe(1);
   expect(computeStageScale(1280, 720)).toBeCloseTo(1280 / 1920, 6);
+});
+
+it('keeps page shadows in the shared token factory and renders M-tier confirmations without a close X', async () => {
+  for (const page of ['start-pages.ts', 'hub-pages.ts']) {
+    const code = await source('ui/' + page);
+    expect(code, page).not.toMatch(/\boffset\s*:\s*[+-]?\d|\bshadow\s*:\s*\[[^,]+,\s*[+-]?\d|['"]--fx-offset['"]|\b(?:paintPlate|drawFrame|drawLayered)\s*\(/);
+  }
+
+  type TestNode = { readonly className: string; readonly children: TestNode[] };
+  const makeNode = () => {
+    const children: TestNode[] = [];
+    return {
+      className: '', dataset: {}, children,
+      append: (...nodes: TestNode[]) => children.push(...nodes),
+      setAttribute() {},
+    };
+  };
+  const ctx: UiFactoryContext = {
+    doc: { createElement: makeNode } as unknown as Document,
+    resolveUrl: src => src,
+    draw() {}, refresh() {},
+    drawLayered: node => node,
+    drawPlate: node => node,
+  };
+  const find = (node: TestNode, name: string): TestNode | undefined =>
+    node.className.split(' ').includes(name) ? node : node.children.map(child => find(child, name)).find(Boolean);
+  for (const theme of ['light', 'dark'] as const) {
+    const options = { theme, title: '确认', heading: '确认', message: '', confirmAction: 'confirm', cancelAction: 'cancel' };
+    for (const modal of [popConfirmModal(ctx, options), popUnfinishedModal(ctx, { theme })]) {
+      const tree = modal as unknown as TestNode;
+      expect(find(tree, 'pop-close-btn')).toBeUndefined();
+      expect(find(tree, 'pop-modal-confirm-btn')?.className.split(' ')).toContain('pop-tier--m');
+    }
+  }
 });
 
 it('supports direct dive abort rescue and skips hub walking tutorial steps when hub walking is disabled', () => {

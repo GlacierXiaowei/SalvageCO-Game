@@ -1,50 +1,101 @@
 import { PLACEHOLDERS, UI_ICONS, type ResourceResolver } from './registry.ts';
-import { COLORS, OFFSETS, STROKES, chamferPolygonPath, type UiTier } from './tokens.ts';
+import { CHAMFERS, COLORS, OFFSETS, STROKES, UI_TIERS, chamferPolygonPath, type UiTier } from './tokens.ts';
 
 // 双端公共组件工厂（1:1 映射 Pencil pZJ7i 浅色波普组件库 & e9Ow3 深色水下组件库）。
 // 严格遵守 ForgeaX UI 白名单：禁止内联 <svg>、禁止内联 style=、禁止 on* 事件属性。
 
+type VectorArtwork = { readonly markup: string; readonly stroke?: number };
+type Painter<T> = (width: number, height: number, style: CSSStyleDeclaration) => T;
+type LayeredArtwork = { readonly face: VectorArtwork; readonly shadow: VectorArtwork };
+
+interface PlateOptions {
+  readonly shadow?: string | ((style: CSSStyleDeclaration) => string);
+  readonly fill?: string | ((style: CSSStyleDeclaration) => string);
+  readonly border?: string;
+  readonly outline?: (width: number, height: number, cut: number) => string;
+  readonly decorate?: Painter<string>;
+}
+
 export interface UiFactoryContext {
   readonly doc: Document;
   readonly resolveUrl: ResourceResolver;
-  readonly draw: (
-    node: HTMLElement, painter: (width: number, height: number, style: CSSStyleDeclaration) => VectorArtwork,
-  ) => void;
+  readonly refresh: (node: HTMLElement) => void;
+  readonly draw: (node: HTMLElement, painter: Painter<VectorArtwork>) => void;
+  readonly drawLayered: (node: HTMLElement, offset: number, painter: Painter<LayeredArtwork>) => HTMLSpanElement;
+  readonly drawPlate: (node: HTMLElement, tier: UiTier, opts?: PlateOptions) => HTMLElement;
 }
-
-type VectorArtwork = { readonly markup: string; readonly stroke?: number; readonly offset?: number };
 
 export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolver) {
   const redraw = new Map<HTMLElement, () => void>();
   const observer = new ResizeObserver(entries => {
     for (const { target } of entries) redraw.get(target as HTMLElement)?.();
   });
+  function vector(className: string) {
+    const image = doc.createElement('img');
+    image.alt = '';
+    image.className = className;
+    image.draggable = false;
+    image.setAttribute('aria-hidden', 'true');
+    return image;
+  }
+  function paint(image: HTMLImageElement, w: number, h: number, { markup, stroke = 0 }: VectorArtwork) {
+    const bleed = stroke / 2;
+    const width = w + stroke, height = h + stroke;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${-bleed} ${-bleed} ${width} ${height}">${markup}</svg>`;
+    image.style.left = image.style.top = `${-bleed}px`;
+    image.src = 'data:' + 'image/svg+xml,' + encodeURIComponent(svg);
+  }
+  function observe(node: HTMLElement, repaint: Painter<void>) {
+    redraw.set(node, () => {
+      const w = node.offsetWidth, h = node.offsetHeight;
+      if (w && h) repaint(w, h, getComputedStyle(node));
+    });
+    observer.observe(node);
+  }
+  function draw(node: HTMLElement, painter: Painter<VectorArtwork>) {
+    const image = vector('pop-vector');
+    node.prepend(image);
+    observe(node, (w, h, style) => paint(image, w, h, painter(w, h, style)));
+  }
+  function drawLayered(node: HTMLElement, offset: number, painter: Painter<LayeredArtwork>) {
+    const shadow = vector('pop-shadow'), image = vector('pop-face-vector');
+    const face = doc.createElement('span');
+    face.className = 'pop-face';
+    face.append(image);
+    node.prepend(shadow, face);
+    node.dataset.popLayered = 'true';
+    node.style.setProperty('--fx-offset', `${offset}px`);
+    observe(node, (w, h, style) => {
+      const artwork = painter(w, h, style);
+      paint(shadow, w, h, artwork.shadow);
+      paint(image, w, h, artwork.face);
+    });
+    return face;
+  }
+  function drawPlate(node: HTMLElement, tier: UiTier, opts: PlateOptions = {}) {
+    const art = UI_TIERS[tier];
+    const { outline = chamferPolygonPath, decorate, fill = COLORS.white, border = COLORS.ink, shadow } = opts;
+    const value = (color: string | ((style: CSSStyleDeclaration) => string), style: CSSStyleDeclaration) =>
+      typeof color === 'string' ? color : color(style);
+    node.classList.add(`pop-tier--${tier}`);
+    const shape = (w: number, h: number) => outline(w, h, art.chamfer);
+    const face: Painter<VectorArtwork> = (w, h, style) =>
+      plateFace(shape(w, h), value(fill, style), border, art.baseStroke, decorate?.(w, h, style));
+    if (shadow !== undefined) {
+      return drawLayered(node, art.offset, (w, h, style) => ({
+        face: face(w, h, style),
+        shadow: plateShadow(shape(w, h), value(shadow, style), art.shadowStroke),
+      }));
+    }
+    draw(node, face);
+    return node;
+  }
   return {
-    doc,
-    resolveUrl,
-    draw(node: HTMLElement, painter: Parameters<UiFactoryContext['draw']>[1]) {
-      const image = doc.createElement('img');
-      image.alt = '';
-      image.className = 'pop-vector';
-      image.draggable = false;
-      image.setAttribute('aria-hidden', 'true');
-      node.prepend(image);
-      redraw.set(node, () => {
-        const w = node.offsetWidth, h = node.offsetHeight;
-        if (!w || !h) return; // ResizeObserver redraws controls as soon as the hidden layer is shown.
-        const { markup, stroke = 0, offset = 0 } = painter(w, h, getComputedStyle(node));
-        const bleed = stroke / 2;
-        const width = w + stroke + offset, height = h + stroke + offset;
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${-bleed} ${-bleed} ${width} ${height}">${markup}</svg>`;
-        image.style.left = image.style.top = `${-bleed}px`;
-        image.src = "data:" + "image/svg+xml," + encodeURIComponent(svg);
-      });
-      observer.observe(node);
-    },
+    doc, resolveUrl, draw, drawLayered, drawPlate,
     refresh(node: HTMLElement) { redraw.get(node)!(); },
     release(parent: HTMLElement) {
-      for (const image of parent.querySelectorAll('.pop-vector')) {
-        const node = image.parentElement!;
+      for (const node of redraw.keys()) {
+        if (!parent.contains(node)) continue;
         observer.unobserve(node);
         redraw.delete(node);
       }
@@ -62,28 +113,34 @@ export const vectorPath = (d: string, fill: string, stroke = 'none', weight = 0)
   `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${weight}" stroke-linejoin="bevel"/>`;
 const pathSvg = vectorPath;
 
-function framedArtwork(
-  w: number, h: number, style: CSSStyleDeclaration, prefix: 'btn' | 'close' | 'panel',
-  hasShadow: boolean, overlay = '',
-): VectorArtwork {
-  const stroke = px(style, `${prefix}-stroke`);
-  const outline = chamferPolygonPath(w, h, px(style, `${prefix}-chamfer`));
-  const fill = css(style, `${prefix}-bg`);
-  const border = css(style, `${prefix}-border`);
-  const offset = hasShadow ? px(style, `${prefix}-offset`) : 0;
-  // Both outlines are centred on the path, like Pencil. Straight-edge colour exposed:
-  // offset − faceStroke / 2 − shadowStroke / 2. The diagonal uses the same SVG stroke.
-  const shadow = hasShadow
-    ? `<g transform="translate(${offset} ${offset})">${pathSvg(outline, css(style, `${prefix}-shadow-bg`), COLORS.ink, px(style, `${prefix}-shadow-stroke`))}</g>`
-    : '';
+function plateFace(outline: string, fill: string, border: string, stroke: number, overlay = ''): VectorArtwork {
   const decoration = overlay
     ? `<clipPath id="face"><path d="${outline}"/></clipPath><g clip-path="url(#face)">${overlay}</g>`
     : '';
-  return {
-    stroke,
-    offset,
-    markup: shadow + pathSvg(outline, fill) + decoration + pathSvg(outline, 'none', border, stroke),
-  };
+  return { stroke, markup: pathSvg(outline, fill) + decoration + pathSvg(outline, 'none', border, stroke) };
+}
+
+function plateShadow(outline: string, fill: string, stroke: number): VectorArtwork {
+  return { stroke, markup: pathSvg(outline, fill, COLORS.ink, stroke) };
+}
+
+function drawThemedPlate(
+  ctx: UiFactoryContext, node: HTMLElement, prefix: 'btn' | 'close' | 'panel',
+  offset: number | null, decorate?: Painter<string>,
+): HTMLElement {
+  const outline = (w: number, h: number, style: CSSStyleDeclaration) =>
+    chamferPolygonPath(w, h, px(style, `${prefix}-chamfer`));
+  const face: Painter<VectorArtwork> = (w, h, style) =>
+    plateFace(outline(w, h, style), css(style, `${prefix}-bg`), css(style, `${prefix}-border`),
+      px(style, `${prefix}-stroke`), decorate?.(w, h, style));
+  if (offset !== null) {
+    return ctx.drawLayered(node, offset, (w, h, style) => ({
+      face: face(w, h, style),
+      shadow: plateShadow(outline(w, h, style), css(style, `${prefix}-shadow-bg`), px(style, `${prefix}-shadow-stroke`)),
+    }));
+  }
+  ctx.draw(node, face);
+  return node;
 }
 
 export type PopTheme = 'light' | 'dark';
@@ -137,6 +194,7 @@ export interface PopButtonOptions {
   readonly disabled?: boolean;
   readonly className?: string;
   readonly wedgeIconSrc?: string;
+  readonly offset?: (typeof OFFSETS)[keyof typeof OFFSETS];
 }
 
 /**
@@ -170,13 +228,12 @@ export function popButton(ctx: UiFactoryContext, opts: PopButtonOptions): HTMLBu
   if (name) btn.setAttribute('aria-label', name);
   const face = el(ctx, 'span', 'pop-btn-face');
   const hasWedge = variant === 'primary' || variant === 'dark-primary' || variant === 'danger';
-  ctx.draw(btn, (w, h, style) => {
-    const wedge = hasWedge ? pathSvg(
+  const plate = drawThemedPlate(ctx, btn, 'btn', tier === 'flat' || shadow === 'none' ? null : opts.offset ?? UI_TIERS[tier].offset,
+    (w, h) => hasWedge ? pathSvg(
       `M${w - 52} 0 H${w} V${h} H${w - 66} Z`,
       variant === 'danger' ? COLORS.accentMagenta : COLORS.hazardYellow,
-    ) : '';
-    return framedArtwork(w, h, style, 'btn', shadow !== 'none', wedge);
-  });
+    ) : '',
+  );
 
   const content = el(ctx, 'span', 'pop-btn-content');
   if (opts.iconSrc) content.append(iconImg(ctx, opts.iconSrc, 'pop-btn-icon'));
@@ -190,7 +247,7 @@ export function popButton(ctx: UiFactoryContext, opts: PopButtonOptions): HTMLBu
     face.append(wedge);
   }
 
-  btn.append(face);
+  plate.append(face);
   return btn;
 }
 
@@ -215,7 +272,7 @@ export function popBackButton(
 /** 弹窗关闭按钮（h4ex9 浅色白底亮青错位 / JNxnS 深色水下明黄关闭钮）。 */
 export function popCloseButton(
   ctx: UiFactoryContext,
-  opts: { readonly theme?: PopTheme; readonly action?: string; readonly dataset?: Record<string, string> } = {},
+  opts: { readonly theme?: PopTheme; readonly action?: string; readonly dataset?: Record<string, string>; readonly pin?: boolean } = {},
 ): HTMLButtonElement {
   const theme = opts.theme ?? 'light';
   const btn = el(ctx, 'button', `pop-close-btn pop-close-btn--${theme}`);
@@ -223,10 +280,11 @@ export function popCloseButton(
   btn.setAttribute('aria-label', '关闭');
   attachDataset(btn, opts.action ?? 'close', opts.dataset);
 
-  ctx.draw(btn, (w, h, style) => framedArtwork(w, h, style, 'close', true));
+  if (opts.pin) btn.classList.add('pop-modal-pin-close');
+  const plate = drawThemedPlate(ctx, btn, 'close', theme === 'dark' ? OFFSETS.s : OFFSETS.closeDark);
   const face = el(ctx, 'span', 'pop-close-face');
   face.append(iconImg(ctx, UI_ICONS.close, 'pop-close-icon'));
-  btn.append(face);
+  plate.append(face);
   return btn;
 }
 
@@ -267,10 +325,9 @@ export function popProgressBar(ctx: UiFactoryContext, opts: PopProgressBarOption
 
   const loading = opts.variant === 'loading';
   const colors = { yellow: COLORS.hazardYellow, cyan: COLORS.accentCyan, white: COLORS.white, magenta: COLORS.accentMagenta };
-  ctx.draw(root, (w, h) => {
-    const outline = chamferPolygonPath(w, h, loading ? 16 : 7);
+  const outline = (w: number, h: number) => chamferPolygonPath(w, h, loading ? CHAMFERS.l : CHAMFERS.xs);
+  const face: Painter<VectorArtwork> = (w, h) => {
     const stroke = loading ? STROKES.panel : STROKES.detail;
-    const offset = loading ? OFFSETS.l : 0;
     const pad = loading ? 12 : 5;
     const badgeX = w - (loading ? 156 : 73);
     const badgeY = loading ? 12 : 4;
@@ -283,14 +340,21 @@ export function popProgressBar(ctx: UiFactoryContext, opts: PopProgressBarOption
       `M${pad} ${pad} h${fillWidth} l${-tip} ${fillH} H${pad + cut} l${-cut} ${-cut} Z`,
       colors[tone],
     ) : '';
-    return {
-      stroke, offset,
-      markup: (loading ? `<g transform="translate(${offset} ${offset})">${pathSvg(outline, COLORS.accentCyan, COLORS.ink, STROKES.shadowL)}</g>` : '') +
-        pathSvg(outline, loading ? COLORS.white : COLORS.darkTrack, loading ? COLORS.ink : COLORS.darkCooldownStroke, stroke) +
-        fill + `<g transform="translate(${badgeX} ${badgeY})">${pathSvg(chamferPolygonPath(loading ? 138 : 68, badgeH, loading ? 10 : 5), COLORS.ink)}</g>`,
-    };
-  });
-  root.append(el(ctx, 'div', 'pop-progress-badge', opts.badgeText));
+    return plateFace(outline(w, h), loading ? COLORS.white : COLORS.darkTrack,
+      loading ? COLORS.ink : COLORS.darkCooldownStroke, stroke,
+      fill + `<g transform="translate(${badgeX} ${badgeY})">${pathSvg(chamferPolygonPath(loading ? 138 : 68, badgeH, loading ? 10 : 5), COLORS.ink)}</g>`,
+    );
+  };
+  const badge = el(ctx, 'div', 'pop-progress-badge', opts.badgeText);
+  if (loading) {
+    ctx.drawLayered(root, OFFSETS.l, (w, h, style) => ({
+      face: face(w, h, style),
+      shadow: plateShadow(outline(w, h), COLORS.accentCyan, STROKES.shadowL),
+    })).append(badge);
+  } else {
+    ctx.draw(root, face);
+    root.append(badge);
+  }
   return root;
 }
 
@@ -431,6 +495,7 @@ export function popFilterButton(
     variant: 'default',
     shadow: 'cyan',
     iconSrc: UI_ICONS.filter,
+    offset: OFFSETS.closeDark,
     action,
     className: 'pop-icon-only-btn pop-filter-btn',
   });
@@ -495,7 +560,7 @@ export function popPanel(ctx: UiFactoryContext, opts: PopPanelOptions): {
     'section',
     `pop-panel pop-panel--${theme} pop-panel--${tier} pop-shadow--${shadow}${opts.className ? ` ${opts.className}` : ''}`,
   );
-  ctx.draw(root, (w, h, style) => {
+  const plate = drawThemedPlate(ctx, root, 'panel', shadow === 'none' ? null : OFFSETS[tier], (w, _h, style) => {
     const barHeight = px(style, 'panel-header-height');
     const wedgeEnd = theme === 'light' ? 82 : 84;
     let halftone = '';
@@ -506,10 +571,9 @@ export function popPanel(ctx: UiFactoryContext, opts: PopPanelOptions): {
         }
       }
     }
-    return framedArtwork(w, h, style, 'panel', shadow !== 'none', halftone +
+    return halftone +
       pathSvg(`M0 0 H${w} V${barHeight} H0 Z`, css(style, 'panel-header-bg')) +
-      pathSvg(`M0 0 H108 L${wedgeEnd} ${barHeight} H0 Z`, COLORS.hazardYellow),
-    );
+      pathSvg(`M0 0 H108 L${wedgeEnd} ${barHeight} H0 Z`, COLORS.hazardYellow);
   });
 
   const header = el(ctx, 'header', 'pop-panel-header');
@@ -521,11 +585,11 @@ export function popPanel(ctx: UiFactoryContext, opts: PopPanelOptions): {
   const right = el(ctx, 'div', 'pop-panel-header-actions');
   if (opts.headerAction) right.append(opts.headerAction);
   if (opts.backAction) right.append(popBackButton(ctx, { action: opts.backAction }));
-  if (opts.closeAction) right.append(popCloseButton(ctx, { theme, action: opts.closeAction }));
+  if (opts.closeAction) right.append(popCloseButton(ctx, { theme, action: opts.closeAction, pin: true }));
   header.append(right);
 
   const body = el(ctx, 'div', 'pop-panel-body');
-  root.append(header, body);
+  plate.append(header, body);
   return { root, body, header };
 }
 
@@ -558,22 +622,18 @@ export function popConfirmModal(ctx: UiFactoryContext, opts: PopConfirmModalOpti
     className: `pop-confirm-modal${opts.className ? ` ${opts.className}` : ''}`,
   });
 
+  root.dataset.modalKind = 'confirm';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', opts.title);
   const content = el(ctx, 'div', 'pop-confirm-content');
   const badgeWrap = el(ctx, 'div', `pop-warn-badge pop-warn-badge--${theme}`);
   const dark = theme === 'dark';
-  const size = dark ? 72 : 64;
-  const outline = chamferPolygonPath(size, size, dark ? 10 : 12);
-  const stroke = STROKES.control;
-  const offset = dark ? OFFSETS.strokeless : OFFSETS.s;
-  ctx.draw(badgeWrap, () => ({
-    stroke, offset,
-    markup: `<g transform="translate(${offset} ${offset})">${pathSvg(outline, dark ? COLORS.hazardYellow : COLORS.accentCyan)}</g>` +
-      pathSvg(outline, dark ? COLORS.darkControl : COLORS.hazardYellow, dark ? COLORS.darkStroke : COLORS.ink, stroke),
-  }));
-  badgeWrap.append(el(ctx, 'span', 'pop-warn-mark', '!'));
+  ctx.drawPlate(badgeWrap, 'strokeless', {
+    fill: dark ? COLORS.darkControl : COLORS.hazardYellow,
+    border: dark ? COLORS.darkStroke : COLORS.ink,
+    shadow: dark ? COLORS.hazardYellow : COLORS.accentCyan,
+  }).append(el(ctx, 'span', 'pop-warn-mark', '!'));
 
   const copy = el(ctx, 'div', 'pop-confirm-copy');
   copy.append(
@@ -596,7 +656,7 @@ export function popConfirmModal(ctx: UiFactoryContext, opts: PopConfirmModalOpti
   }
   footer.append(popButton(ctx, {
     label: opts.confirmLabel ?? '确认',
-    tier: 's',
+    tier: 'm',
     variant: theme === 'light' ? 'primary' : 'dark-primary',
     shadow: 'yellow',
     action: opts.confirmAction,
@@ -624,7 +684,6 @@ export function popUnfinishedModal(
     confirmAction: opts.closeAction ?? 'close-modal',
     cancelAction: opts.closeAction ?? 'close-modal',
     showCancel: false,
-    showClose: true,
     className: 'pop-unfinished-modal',
   });
 }

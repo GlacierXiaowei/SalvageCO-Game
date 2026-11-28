@@ -1,6 +1,6 @@
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
-import { CHAMFERS, COLORS, OFFSETS, STROKES, chamferPolygonPath } from './tokens.ts';
+import { CHAMFERS, COLORS, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
 
 const NEWS = [
   '打捞合同报价再探新低，潜水员质疑风险补贴去向',
@@ -37,32 +37,6 @@ function icon(ctx: UiFactoryContext, src: string, className: string) {
   image.alt = '';
   image.draggable = false;
   return image;
-}
-
-interface HubFrameArt {
-  readonly stroke: number;
-  readonly shadowStroke: number;
-  readonly offset: number;
-  readonly fill?: string;
-  readonly outline?: string;
-  readonly shadow?: string;
-  readonly decorate?: (w: number, h: number) => string;
-}
-
-function drawFrame(
-  ctx: UiFactoryContext, node: HTMLElement, outline: (w: number, h: number) => string, art: HubFrameArt,
-) {
-  ctx.draw(node, (w, h) => {
-    const path = outline(w, h);
-    const shadow = vectorPath(path, art.shadow ?? COLORS.accentCyan, COLORS.ink, art.shadowStroke);
-    return {
-      stroke: art.stroke,
-      offset: art.offset,
-      markup: `<g transform="translate(${art.offset} ${art.offset})">${shadow}</g>` +
-        vectorPath(path, art.fill ?? COLORS.white) + (art.decorate?.(w, h) ?? '') +
-        vectorPath(path, 'none', art.outline ?? COLORS.ink, art.stroke),
-    };
-  });
 }
 
 function halftoneDots(
@@ -126,31 +100,36 @@ function appendDiverProfile(ctx: UiFactoryContext, plate: HTMLElement, money?: n
 function diverBadge(ctx: UiFactoryContext, money: number) {
   const badge = element(ctx, 'section', 'hub-profile hub-profile--badge');
   badge.setAttribute('aria-label', '潜水员工牌');
-  drawFrame(ctx, badge, (w, h) => `M18 0 H${w} V${h - 18} L${w - 18} ${h} H0 V18 Z`, {
-    stroke: STROKES.panel, shadowStroke: STROKES.shadowL, offset: 10,
+  const face = ctx.drawPlate(badge, 'm', {
+    shadow: COLORS.accentCyan,
+    outline: (w, h) => {
+      const cut = CHAMFERS.diverBadge;
+      return `M${cut} 0 H${w} V${h - cut} L${w - cut} ${h} H0 V${cut} Z`;
+    },
   });
-  appendDiverProfile(ctx, badge, money);
+  appendDiverProfile(ctx, face, money);
   const menu = control(ctx, 'hub-profile-toggle', 'hub-menu', '打开菜单');
   menu.setAttribute('aria-haspopup', 'dialog');
   menu.append(icon(ctx, UI_ICONS.menuHamburger, 'hub-profile-toggle-icon'));
-  badge.append(menu);
+  face.append(menu);
   return badge;
 }
 
 function contractButton(ctx: UiFactoryContext) {
   const button = control(ctx, 'hub-entrance hub-entrance--contract', 'unfinished', '签署合同');
-  drawFrame(ctx, button, (w, h) => `M0 0 H${w - 24} L${w} 24 V${h} H18 L0 ${h - 18} Z`, {
-    stroke: STROKES.card, shadowStroke: STROKES.shadowL, offset: 10,
+  const face = ctx.drawPlate(button, 'l', {
+    outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.contractTopRight, CHAMFERS.contractBottomLeft),
     fill: COLORS.ink, shadow: COLORS.hazardYellow,
     decorate(w, h) {
-      return halftoneDots(260, 18, 5, 8, 16, 13.6, 4.4, 8, '#FFFFFF1A') +
-        vectorPath(`M${w - 96} 2 H${w - 24} L${w - 2} 24 V${h - 2} H${w - 116} Z`,
+      const cut = CHAMFERS.contractTopRight;
+      return halftoneDots(260, 18, 5, 8, 16, 13.6, 4.4, 8, COLORS.halftoneWhite) +
+        vectorPath(`M${w - 96} 2 H${w - cut} L${w - 2} ${cut} V${h - 2} H${w - 116} Z`,
         COLORS.hazardYellow, COLORS.ink, STROKES.control) +
         [w - 80, w - 60].map(x => vectorPath(`M${x} 26 h8 l12 18 -12 18 h-8 l12 -18 Z`, COLORS.ink)).join('');
     },
   });
   button.setAttribute('aria-keyshortcuts', 'Space');
-  button.append(
+  face.append(
     icon(ctx, UI_ICONS.helmContract, 'hub-contract-icon'),
     element(ctx, 'span', 'hub-entrance-title', '签署合同'),
     element(ctx, 'span', 'hub-entrance-subtitle', '准备打捞'),
@@ -161,13 +140,15 @@ function contractButton(ctx: UiFactoryContext) {
 
 function equipmentButton(ctx: UiFactoryContext) {
   const button = control(ctx, 'hub-entrance hub-entrance--equipment', 'unfinished', '整顿装备');
-  drawFrame(ctx, button, (w, h) => `M0 0 H${w - 18} L${w} 18 V${h} H14 L0 ${h - 14} Z`, {
-    stroke: STROKES.card, shadowStroke: STROKES.shadowL, offset: 8,
+  const face = ctx.drawPlate(button, 'm', {
+    outline: (w, h, cut) => chamferPolygonPath(w, h, CHAMFERS.equipmentTopRight, cut),
+    shadow: COLORS.accentCyan,
   });
   const emblem = element(ctx, 'span', 'hub-equipment-emblem');
+  ctx.draw(emblem, (w, h) => ({ markup: vectorPath(chamferPolygonPath(w, h, 0, CHAMFERS.s), COLORS.ink) }));
   emblem.append(icon(ctx, UI_ICONS.wrenchEquipment, 'hub-equipment-icon'));
   button.setAttribute('aria-keyshortcuts', 'E');
-  button.append(
+  face.append(
     emblem,
     element(ctx, 'span', 'hub-entrance-title', '整顿装备'),
     element(ctx, 'span', 'hub-entrance-subtitle', '升级和修复'),
@@ -178,26 +159,24 @@ function equipmentButton(ctx: UiFactoryContext) {
 
 const DOCK_CARDS = {
   treasure: { label: '深海秘宝', subtitle: '寻宝与抽奖', code: 'TREASURE // 01', icon: UI_ICONS.chestTreasure,
-    fill: COLORS.white, header: COLORS.hazardYellow, strokeColor: COLORS.ink, weight: STROKES.card,
-    shadowWeight: STROKES.shadowL, halftone: '#171B281E' },
+    fill: COLORS.white, header: COLORS.hazardYellow, strokeColor: COLORS.ink, halftone: COLORS.halftoneDark },
   potential: { label: '核心潜能', subtitle: '技能与天赋', code: 'POTENTIAL // 02', icon: UI_ICONS.dnaPotential,
-    fill: COLORS.ink, header: COLORS.accentCyan, strokeColor: COLORS.white, weight: STROKES.control,
-    shadowWeight: STROKES.shadowS, halftone: '#FFFFFF1E' },
+    fill: COLORS.ink, header: COLORS.accentCyan, strokeColor: COLORS.white, halftone: COLORS.halftoneWhiteCard },
 } as const;
 
 function dockCard(ctx: UiFactoryContext, key: keyof typeof DOCK_CARDS) {
   const card = DOCK_CARDS[key];
   const button = control(ctx, `hub-entrance hub-dock-card hub-dock-card--${key}`, 'unfinished', card.label);
-  drawFrame(ctx, button, (w, h) => `M0 0 H${w - CHAMFERS.l} L${w} ${CHAMFERS.l} V${h} H0 Z`, {
-    stroke: card.weight, shadowStroke: card.shadowWeight, offset: 8,
-    fill: card.fill, outline: card.strokeColor,
+  const face = ctx.drawPlate(button, 'm', {
+    outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.l, 0),
+    fill: card.fill, border: card.strokeColor, shadow: COLORS.accentCyan,
     decorate(w) {
       return vectorPath(`M0 0 H${w - CHAMFERS.l} L${w} ${CHAMFERS.l} V30 H0 Z`, card.header) +
         vectorPath(`M0 30 H${w}`, 'none', COLORS.ink, STROKES.detail) +
         halftoneDots(122, 92, 3, 4, 14, 11.9, 4.4, 7, card.halftone);
     },
   });
-  button.append(
+  face.append(
     element(ctx, 'span', 'hub-dock-code', card.code),
     icon(ctx, card.icon, 'hub-dock-icon'),
     element(ctx, 'span', 'hub-entrance-title', card.label),
@@ -223,34 +202,32 @@ const MENU_ENTRIES = [
 
 function menuEntry(ctx: UiFactoryContext, entry: typeof MENU_ENTRIES[number]) {
   const button = control(ctx, 'hub-menu-entry', entry.action, entry.label);
-  const frame = element(ctx, 'span', 'hub-menu-entry-face');
-  drawFrame(ctx, frame, (w, h) => chamferPolygonPath(w, h, 12), {
-    stroke: STROKES.control, shadowStroke: STROKES.shadowM, offset: OFFSETS.m,
+  const face = ctx.drawPlate(button, 'm', {
+    outline: () => chamferPolygonPath(SIZES.menuEntryPlate, SIZES.menuEntryPlate, CHAMFERS.menuControl),
+    shadow: COLORS.accentCyan,
   });
-  frame.append(icon(ctx, entry.icon,
-    entry.action === 'menu-settings' ? 'hub-menu-entry-icon hub-menu-entry-icon--gear' : 'hub-menu-entry-icon'));
-  button.append(frame, element(ctx, 'span', 'hub-menu-entry-label', entry.label));
+  face.append(icon(ctx, entry.icon,
+    entry.action === 'menu-settings' ? 'hub-menu-entry-icon hub-menu-entry-icon--gear' : 'hub-menu-entry-icon'),
+    element(ctx, 'span', 'hub-menu-entry-label', entry.label));
   return button;
 }
 
 function menuProfile(ctx: UiFactoryContext) {
   const button = control(ctx, 'hub-profile hub-profile--menu', 'unfinished', '潜水员档案');
-  drawFrame(ctx, button, (w, h) => chamferPolygonPath(w, h, CHAMFERS.m), {
-    stroke: STROKES.card, shadowStroke: STROKES.shadowM, offset: OFFSETS.m,
-  });
-  appendDiverProfile(ctx, button);
-  button.append(icon(ctx, UI_ICONS.chevronRight, 'hub-menu-profile-chevron'));
+  const face = ctx.drawPlate(button, 'm', { shadow: COLORS.accentCyan });
+  appendDiverProfile(ctx, face);
+  face.append(icon(ctx, UI_ICONS.chevronRight, 'hub-menu-profile-chevron'));
   return button;
 }
 
 function returnButton(ctx: UiFactoryContext) {
   const button = control(ctx, 'hub-menu-return', 'menu-start', '返回标题');
-  drawFrame(ctx, button, (w, h) => chamferPolygonPath(w, h, 12), {
-    stroke: STROKES.control, shadowStroke: STROKES.shadowM, offset: OFFSETS.m,
+  ctx.drawPlate(button, 'm', {
+    outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.menuControl),
+    shadow: COLORS.accentCyan,
     decorate: () => vectorPath('M30 14 H16 V38 H30 V32.7 H20.7 V19.3 H30 Z', COLORS.ink) +
       vectorPath('M22 23.2 H32.6 V17 L42 26 L32.6 35 V28.8 H22 Z', COLORS.ink),
-  });
-  button.append(element(ctx, 'span', 'hub-menu-return-label', '返回标题'));
+  }).append(element(ctx, 'span', 'hub-menu-return-label', '返回标题'));
   return button;
 }
 
@@ -260,20 +237,21 @@ export function renderHubMenu(ctx: UiFactoryContext): HTMLElement {
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', '菜单');
-  drawFrame(ctx, panel, (w, h) => chamferPolygonPath(w, h, 26), {
-    stroke: STROKES.panel, shadowStroke: STROKES.shadowL, offset: OFFSETS.l,
+  const face = ctx.drawPlate(panel, 'l', {
+    outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.menuPanel),
+    shadow: COLORS.accentCyan,
     decorate(w, h) {
-      return vectorPath(`M0 0 H${w - 26} L${w} 26 V76 H0 Z`, COLORS.ink) +
+      return vectorPath(`M0 0 H${w - CHAMFERS.menuPanel} L${w} ${CHAMFERS.menuPanel} V76 H0 Z`, COLORS.ink) +
         vectorPath('M0 0 H158 L134 76 H0 Z', COLORS.hazardYellow) +
-        halftoneDots(w - 126, h - 64, 3, 6, 16, 14, 5, 0, '#171B281E');
+        halftoneDots(w - 126, h - 64, 3, 6, 16, 14, 5, 0, COLORS.halftoneDark);
     },
   });
-  const close = popCloseButton(ctx, { action: 'close-modal' });
+  const close = popCloseButton(ctx, { action: 'close-modal', pin: true });
   const heading = element(ctx, 'header', 'hub-menu-heading');
   heading.append(element(ctx, 'h2', 'hub-menu-title', '菜单'), element(ctx, 'span', 'hub-menu-code', 'MENU'), close);
   const group = element(ctx, 'nav', 'hub-menu-entries');
   group.setAttribute('aria-label', '功能菜单');
   for (const entry of MENU_ENTRIES) group.append(menuEntry(ctx, entry));
-  panel.append(heading, menuProfile(ctx), group, returnButton(ctx));
+  face.append(heading, menuProfile(ctx), group, returnButton(ctx));
   return panel;
 }

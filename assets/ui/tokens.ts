@@ -6,6 +6,8 @@ export const STAGE = {
   height: 1080,
 } as const;
 
+export const MOTION = { hoverTravel: 2 } as const;
+
 export const COLORS = {
   // 浅色波普五色 + 辅助色
   ink: '#171B28',
@@ -19,7 +21,10 @@ export const COLORS = {
   capsuleDark: '#23293B',
   scrimDark: 'rgba(11, 22, 34, 0.55)', // #0B16228C
   textMuted: 'rgba(23, 27, 40, 0.72)', // #171B28B8
-  halftoneDark: 'rgba(23, 27, 40, 0.12)', // #171B281E
+  halftoneDark: 'rgba(23, 27, 40, 0.12)',
+  halftoneDialog: '#171B2816',
+  halftoneWhite: '#FFFFFF1A',
+  halftoneWhiteCard: '#FFFFFF1E', // #171B281E
 
   // 深色水下 HUD 与浮窗基底（SKILL.md & e9Ow3）
   darkPanel: '#1E2638',
@@ -72,6 +77,9 @@ export const SIZES = {
   btnSH: 52,
   btnClose: 48,
   btnCloseDark: 40,
+  plateLogo: 50,
+  menuEntryPlate: 84,
+  badgeLight: 64,
   btnPager: 52,
   btnModalH: 60,
   btnMH: 68,
@@ -87,6 +95,20 @@ export const CHAMFERS = {
   s: 10,
   m: 14,
   l: 20,
+  strokeless: 12,
+  // Asymmetric and screen-specific cuts from UI_design_cover.pen.
+  titleTopRight: 28,
+  titleBottomLeft: 22,
+  settingsPanel: 28,
+  confirmPanel: 24,
+  fieldValue: 8,
+  diverBadge: 18,
+  contractTopRight: 24,
+  contractBottomLeft: 18,
+  equipmentTopRight: 18,
+  menuPanel: 26,
+  menuControl: 12,
+  close: 6,
 } as const;
 
 export const FONT_SIZES = {
@@ -119,10 +141,12 @@ export const UI_TIERS = {
   m: { offset: OFFSETS.m, shadowStroke: STROKES.shadowM, baseStroke: STROKES.card, chamfer: CHAMFERS.m, height: SIZES.btnMH, fontSize: 24 },
   l: { offset: OFFSETS.l, shadowStroke: STROKES.shadowL, baseStroke: STROKES.panel, chamfer: CHAMFERS.l, height: SIZES.btnLH, fontSize: 32 },
   modal: { offset: OFFSETS.modal, shadowStroke: STROKES.shadowL, baseStroke: STROKES.panel, chamfer: CHAMFERS.l, height: 376, fontSize: FONT_SIZES.titleXl },
-  strokeless: { offset: OFFSETS.strokeless, shadowStroke: 0, baseStroke: STROKES.control, chamfer: 12, height: SIZES.btnModalH, fontSize: FONT_SIZES.subEn },
+  strokeless: { offset: OFFSETS.strokeless, shadowStroke: 0, baseStroke: STROKES.control, chamfer: CHAMFERS.strokeless, height: SIZES.btnModalH, fontSize: FONT_SIZES.subEn },
 } as const;
 
 export const UI_CSS_VARIABLES: Readonly<Record<string, string>> = {
+  '--fx-stage-height': `${STAGE.height}px`,
+  '--fx-hover-travel': `${MOTION.hoverTravel}px`,
   '--fx-color-ink': COLORS.ink,
   '--fx-color-white': COLORS.white,
   '--fx-color-hazard-yellow': COLORS.hazardYellow,
@@ -173,6 +197,13 @@ export const UI_CSS_VARIABLES: Readonly<Record<string, string>> = {
   '--fx-chamfer-s': `${CHAMFERS.s}px`,
   '--fx-chamfer-m': `${CHAMFERS.m}px`,
   '--fx-chamfer-l': `${CHAMFERS.l}px`,
+  '--fx-chamfer-strokeless': `${CHAMFERS.strokeless}px`,
+  '--fx-chamfer-close': `${CHAMFERS.close}px`,
+  '--fx-chamfer-confirm-panel': `${CHAMFERS.confirmPanel}px`,
+  '--fx-size-btn-close-dark': `${SIZES.btnCloseDark}px`,
+  '--fx-size-badge-light': `${SIZES.badgeLight}px`,
+  '--fx-size-slot-hud': `${SIZES.slotHud}px`,
+  '--fx-size-plate-logo': `${SIZES.plateLogo}px`,
   '--fx-font-size-title-xl': `${FONT_SIZES.titleXl}px`,
   '--fx-font-size-title-lg': `${FONT_SIZES.titleLg}px`,
   '--fx-font-size-section': `${FONT_SIZES.section}px`,
