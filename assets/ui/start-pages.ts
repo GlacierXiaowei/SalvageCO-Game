@@ -326,7 +326,7 @@ function settingsPanel(ctx: UiFactoryContext): HTMLElement {
   );
 
   const reset = button(ctx, 'start-settings-reset', 'menu-settings-reset');
-  ctx.drawPlate(reset, 's', { shadow: cyan }).append(
+  ctx.drawPlate(reset, 'm', { shadow: cyan }).append(
     icon(ctx, UI_ICONS.reset, 'start-settings-reset-icon'),
     element(ctx, 'span', 'start-settings-reset-label', '恢复默认'),
   );

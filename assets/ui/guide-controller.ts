@@ -254,7 +254,7 @@ export async function createGuideUi(
   const updateStageScale = () => {
     const { width, height } = uiRoot.getBoundingClientRect();
     const scale = computeStageScale(width, height);
-    stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    stage.style.zoom = String(scale);
   };
   updateStageScale();
   const stageObserver = new ResizeObserver(updateStageScale);
