@@ -937,7 +937,7 @@ button.pop-slot {
 
 .scrim {
   position: absolute;
-  inset: -1920px;
+  inset: 0;
   background: var(--fx-color-scrim-dark);
   pointer-events: auto;
   z-index: 47;
@@ -1842,7 +1842,6 @@ button.pop-slot {
   overflow: hidden;
   color: var(--fx-color-white);
   background: var(--fx-loading-page-bg);
-  box-shadow: 0 0 0 1920px var(--fx-loading-page-bg);
 }
 
 .loading-page-pattern {

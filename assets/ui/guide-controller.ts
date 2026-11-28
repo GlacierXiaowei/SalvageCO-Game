@@ -21,7 +21,7 @@ import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
-import { LOADING_THEMES, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { LOADING_THEMES, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
 
 type State = ReturnType<typeof publicSession> & {
   channel: string;
@@ -71,7 +71,8 @@ export async function createGuideUi(
   host: Pick<GameHost, 'uiRoot' | 'controlMode' | 'port' | 'presentationPort'>,
   store: SaveStore = platformStore,
 ): Promise<UiInstance> {
-  if (!host.uiRoot) throw new Error('Salvage UI requires frontend root');
+  const uiRoot = host.uiRoot;
+  if (!uiRoot) throw new Error('Salvage UI requires frontend root');
   const port = host.presentationPort ?? host.port;
   const post = (message: Record<string, unknown>) => port?.postMessage({ channel: 'salvage/ui', ...message });
 
@@ -109,7 +110,7 @@ export async function createGuideUi(
   };
 
   const result = mountUi(asset, {
-    root: host.uiRoot,
+    root: uiRoot,
     layer: 50,
     onAction(action, event) {
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
@@ -247,15 +248,15 @@ export async function createGuideUi(
     build(parent);
   };
 
-  // 1920×1080 等比缩放适配
+  const stage = slot('stage');
   const updateStageScale = () => {
-    const w = win?.innerWidth || STAGE.width;
-    const h = win?.innerHeight || STAGE.height;
-    const scale = computeStageScale(w, h);
-    slot('stage').style.transform = `translate(-50%, -50%) scale(${scale.toFixed(6)})`;
+    const { width, height } = uiRoot.getBoundingClientRect();
+    const scale = computeStageScale(width, height);
+    stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
   };
   updateStageScale();
-  win?.addEventListener('resize', updateStageScale);
+  const stageObserver = new ResizeObserver(updateStageScale);
+  stageObserver.observe(uiRoot);
 
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
@@ -482,7 +483,7 @@ export async function createGuideUi(
 
     const background = modal !== null || showShowcase;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
-    show('start-screen', start && !background && !hiddenFor3dPreview && !loading);
+    show('start-screen', start && !showShowcase && !hiddenFor3dPreview && !loading);
     for (const name of ['start-screen', 'hub', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
@@ -855,7 +856,7 @@ export async function createGuideUi(
     dispose() {
       disposed = true;
       win.cancelAnimationFrame(loadingFrame);
-      win?.removeEventListener('resize', updateStageScale);
+      stageObserver.disconnect();
       doc.removeEventListener('keydown', onKeyDown, true);
       port?.removeEventListener('message', receive);
       uiCtx.dispose();

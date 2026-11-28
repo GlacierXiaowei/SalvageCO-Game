@@ -7,6 +7,35 @@ import { ok } from '@forgeax/engine/types';
 import type {} from '@forgeax/engine/app';
 import { createGuideUi } from './guide-controller.ts';
 import { preferRawMouseLock } from './raw-mouse-lock.ts';
+import { STAGE } from './tokens.ts';
+
+function fitGameViewport(uiRoot: HTMLElement | undefined): () => void {
+  const shell = uiRoot?.parentElement;
+  if (uiRoot?.id !== 'game-ui' || shell?.id !== 'app-shell' || !shell.querySelector(':scope > canvas#app')) {
+    return () => {};
+  }
+
+  // The generated shell contains both the engine canvas and the UI overlay.
+  const doc = uiRoot.ownerDocument;
+  const style = doc.createElement('style');
+  style.textContent = `
+    body:has(> #app-shell[data-salvage-viewport]) { background: #000; }
+    #app-shell[data-salvage-viewport] {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(100dvw, calc(100dvh * ${STAGE.width} / ${STAGE.height}));
+      height: min(100dvh, calc(100dvw * ${STAGE.height} / ${STAGE.width}));
+    }
+  `;
+  shell.dataset.salvageViewport = '';
+  doc.head.append(style);
+  return () => {
+    style.remove();
+    delete shell.dataset.salvageViewport;
+  };
+}
 
 async function loadBarlowCondensed(fonts: FontFaceSet): Promise<() => void> {
   const extraBold = new URL('./fonts/BarlowCondensed-ExtraBold.woff2', import.meta.url);
@@ -52,13 +81,14 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
   async apply(ctx, config) {
     const assets = ctx.get('assets') as unknown as AssetRegistry;
     await ctx.effect(async function* () {
+      const host = ctx.gameHost!;
+      yield fitGameViewport(host.uiRoot);
       const lease = assets.installDecoder(uiAssetContribution.kind, uiAssetContribution.decoder);
       yield () => lease.dispose();
       const loaded = await assets.load(config.guide, uiAssetContribution.kind);
       if (!loaded.ok) throw loaded.error;
       yield () => assets.release(loaded.value).unwrap();
       const hydrated = await hydrateSvgResources(assets.read(loaded.value).unwrap());
-      const host = ctx.gameHost!;
       yield await loadBarlowCondensed(document.fonts);
       const ui = await createGuideUi(hydrated, host);
       yield () => ui.dispose();
