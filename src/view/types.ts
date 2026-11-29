@@ -6,12 +6,20 @@ import type { V3 } from '../logic/movement.ts';
 import type { Dive } from '../logic/dive.ts';
 import type { Session } from '../logic/session.ts';
 import type { SoundReport } from '../logic/sound-cues.ts';
+export type SceneMode = 'none' | 'dive' | 'gallery' | 'room-lab';
+
 /** 潜水状态平铺在本对象上（它同时就是 session.dive），显示层直接读取。 */
 export interface SalvagePlayer extends Dive {
-  entity: EntityHandle;
+  entity: EntityHandle | null;
+  desiredStage(): SceneMode;
+  sceneMode: SceneMode;
+  sceneReady: boolean;
+  sceneFailed: boolean;
+  onStageChange?: () => void;
+  bindSceneEntity(mode: SceneMode, entity: EntityHandle | null, failed?: boolean): void;
   yaw: number;
   pitch: number;
-  /** 碰撞球的球心。潜水时就是眼睛的位置；大厅里眼睛在它上方 HUB.eye。 */
+  /** 碰撞球的球心，也是第一人称视点。 */
   position: V3;
   bagOpen: boolean;
   pointerLocked: boolean;

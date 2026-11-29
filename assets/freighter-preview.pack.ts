@@ -538,7 +538,7 @@ export const preview:Plugin.Object<Config>={
     type Mesh=ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>;
     type Material=ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>;
     await ctx.effect(async function*(){
-      let arrangement:{pieces:Piece[]; views:View[];viewIds?:RoomModuleId[];stationIds?:string[]}|undefined, view=0, active=false,disposed=false,busy=false,failure:unknown,ready=false;
+      let arrangement:{pieces:Piece[]; views:View[];viewIds?:RoomModuleId[];stationIds?:string[]}|undefined, view=0, active=false,disposed=false,busy:Promise<void>|undefined,failure:unknown,ready=false;
       const materials:Material[]=[];
       let deckMaterial:Material|undefined;
       const decalAssets=new Map<string,{mesh:Mesh;mat:Material}>();
@@ -567,6 +567,7 @@ export const preview:Plugin.Object<Config>={
           }
         }
         if(p.plates&&deckMaterial===undefined)deckMaterial=(await assetsApi.load(assetsApi.parseGuid(config.deckMaterial),'material')).unwrap();
+        if(disposed)return;
         const mesh=(await assetsApi.load(assetsApi.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
         if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
         const half=p.key.endsWith('-b')?1:.8125;
@@ -616,7 +617,7 @@ export const preview:Plugin.Object<Config>={
         after:preset?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
         before:preset?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
-        if(!player.roomLab){
+        if(!player.roomLab || !player.sceneReady){
           if(active){active=false;for(const p of mounted.keys())release(p);}
           return;
         }
@@ -661,10 +662,11 @@ export const preview:Plugin.Object<Config>={
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
         ready=!next;
-        if(next){busy=true;void load(next).catch(e=>{failure=e;}).finally(()=>{busy=false;});}
+        if(next)busy=load(next).catch(e=>{failure=e;}).finally(()=>{busy=undefined;});
       }}).unwrap();
-      yield ()=>{
+      yield async ()=>{
         disposed=true;world.removeSystem(Update,'salvage-freighter-lab').unwrap();
+        await busy;
         for(const p of mounted.keys())release(p);
         for(const m of materials)assetsApi.release(m).unwrap();
         if(deckMaterial!==undefined)assetsApi.release(deckMaterial).unwrap();

@@ -6,7 +6,7 @@ import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
-import { HEADLAMP, HUB, RENDER } from '../../src/data/config.ts';
+import { HEADLAMP, RENDER } from '../../src/data/config.ts';
 import { SHIP } from '../../src/data/ship.ts';
 import { airAt, forwardOf, headlampScale, stepSmooth } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
@@ -21,7 +21,7 @@ export const camera: Plugin = {
     const sun = findGameEntity(world, ctx.gameScene, 'sun');
     const ambient = findGameEntity(world, ctx.gameScene, 'ambient');
     const lamp = findGameEntity(world, ctx.gameScene, 'headlamp');
-    const hasLens = world.get(camera, Camera).ok;
+    let hasLens: boolean | undefined;
     let applied = '';
     let lampBase = 0;
     let lampScale = 1;
@@ -76,11 +76,11 @@ export const camera: Plugin = {
       world.addSystem(Update, {
         name: 'salvage-camera', after: [FixedUpdate, 'salvage-input'], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
+          if (player.entity === null) return;
+          hasLens ??= world.hasComponent(camera, Camera);
           applyEffects(true);
           const matrix = readPresentationWorldMatrix(world, player.entity);
           const p = matrix ? [matrix[12], matrix[13], matrix[14]] : [...player.position];
-          // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
-          if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
           const { yaw, pitch } = player;
           const forward = forwardOf(yaw, pitch);
