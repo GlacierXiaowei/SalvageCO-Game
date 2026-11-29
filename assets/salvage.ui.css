@@ -1034,6 +1034,12 @@ button.pop-slot {
   transition: none;
 }
 
+.modal-stack-entry[data-modal-phase="enter"] .pop-modal-pin-close > .pop-shadow,
+.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="hidden"] .pop-modal-pin-close > .pop-shadow,
+.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="content"] .pop-modal-pin-close > .pop-shadow {
+  visibility: hidden;
+}
+
 .modal-stack-entry[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow {
   margin-left: 0;
   margin-top: 0;
@@ -1050,7 +1056,7 @@ button.pop-slot {
   filter: none;
 }
 
-.modal-stack-entry[data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
+.modal-stack-entry[data-has-pin-close="true"] .pop-modal-pin-close {
   transform-origin: center;
 }
 

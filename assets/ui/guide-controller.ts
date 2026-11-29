@@ -23,7 +23,7 @@ import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
 import { LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
-import { buildModalPinKeyframes, createPopMotion } from './pop-motion.ts';
+import { buildModalPinKeyframes, createPopMotion, readPinOrigin } from './pop-motion.ts';
 import { cancelTweens, tweenTo } from './tween.ts';
 
 type State = ReturnType<typeof publicSession> & {
@@ -548,8 +548,10 @@ export async function createGuideUi(
     if (!animation) return;
     entry.pinAnimation = undefined;
     animation.cancel();
-    const pinFace = entry.panel.querySelector<HTMLElement>('.pop-modal-pin-close > .pop-face');
-    pinFace?.style.removeProperty('transform');
+    const pinButton = entry.panel.querySelector<HTMLElement>('.pop-modal-pin-close');
+    pinButton?.style.removeProperty('left');
+    pinButton?.style.removeProperty('top');
+    pinButton?.style.removeProperty('transform');
   }
 
   function pushModal(spec: ModalSpec): boolean {
@@ -560,12 +562,12 @@ export async function createGuideUi(
     const scrim = el('div', 'modal-stack-scrim');
     const panel = buildModalPanel(spec);
     const entry: ModalEntry = { id: ++modalSequence, spec, element, panel, scrim };
-    const pinFace = panel.querySelector<HTMLElement>('.pop-modal-pin-close > .pop-face');
+    const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
     element.dataset.modalId = String(entry.id);
     element.dataset.modalPhase = 'enter';
     element.dataset.modalReveal = 'hidden';
     if (panel.dataset.modalKind === 'confirm') element.dataset.modalKind = 'confirm';
-    if (pinFace) element.dataset.hasPinClose = 'true';
+    if (pinButton) element.dataset.hasPinClose = 'true';
     scrim.setAttribute('aria-hidden', 'true');
     panel.inert = true;
     element.append(scrim, panel);
@@ -590,18 +592,23 @@ export async function createGuideUi(
 
     const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
     tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
-    if (pinFace && !reducedMotion() && typeof pinFace.animate === 'function') {
-      const pinAnimation = pinFace.animate(buildModalPinKeyframes(), {
-        duration: MOTION.modalEnter.duration,
-        easing: 'linear',
-        fill: 'both',
-      });
+    if (pinButton && !reducedMotion() && typeof pinButton.animate === 'function') {
+      const pinAnimation = pinButton.animate(
+        buildModalPinKeyframes(MOTION.modalPin.samples, STAGE.height, readPinOrigin(pinButton)),
+        {
+          duration: MOTION.modalEnter.duration,
+          easing: 'linear',
+          fill: 'both',
+        },
+      );
       entry.pinAnimation = pinAnimation;
       void pinAnimation.finished.then(() => {
         if (entry.pinAnimation !== pinAnimation) return;
         entry.pinAnimation = undefined;
         pinAnimation.cancel();
-        pinFace.style.removeProperty('transform');
+        pinButton.style.removeProperty('left');
+        pinButton.style.removeProperty('top');
+        pinButton.style.removeProperty('transform');
       }, () => {});
     }
     void slide.finished.then(completed => {

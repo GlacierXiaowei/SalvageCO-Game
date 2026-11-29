@@ -90,14 +90,29 @@ export function sampleCubicBezier(easing: string, u: number): number {
   return bezierAxis(y1, y2, t);
 }
 
+export interface PinOrigin {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Reads the resting CSS left/top origin (in unzoomed logical px) for a pin-close button. */
+export function readPinOrigin(button: HTMLElement): PinOrigin {
+  const style = button.ownerDocument.defaultView?.getComputedStyle(button);
+  if (!style) return { x: 0, y: 0 };
+  const parse = (raw: string) => (raw && raw !== 'auto' ? Number.parseFloat(raw) || 0 : 0);
+  return { x: parse(style.getPropertyValue('left')), y: parse(style.getPropertyValue('top')) };
+}
+
 /**
- * Samples local transform keyframes for Plan A pin-close collision:
+ * Samples local keyframes for Plan A pin-close collision:
  * compensates panelY(t) so the close button swoops diagonally in screen coordinates
  * from (dx, dy, scale) and lands flush at (0, 0, 1) on the exact frame the panel settles.
+ * Passing `origin` drives `left`/`top` + `scale` in one main-thread effect locked to `panel`'s margin slide.
  */
 export function buildModalPinKeyframes(
   samples = MOTION.modalPin.samples,
   panelTravel = STAGE.height,
+  origin?: PinOrigin,
 ): Keyframe[] {
   const { dx, dy, scale, easing } = MOTION.modalPin;
   const panelEasing = MOTION.modalEnter.easing;
@@ -111,7 +126,12 @@ export function buildModalPinKeyframes(
     const screenY = dy * (1 - pinProgress);
     const localY = screenY - panelY;
     const currentScale = 1 + (scale - 1) * (1 - pinProgress);
-    frames.push({
+    frames.push(origin ? {
+      offset: u,
+      left: `${(origin.x + screenX).toFixed(2)}px`,
+      top: `${(origin.y + localY).toFixed(2)}px`,
+      transform: `scale(${currentScale.toFixed(4)})`,
+    } : {
       offset: u,
       transform: `translate(${screenX.toFixed(2)}px, ${localY.toFixed(2)}px) scale(${currentScale.toFixed(4)})`,
     });

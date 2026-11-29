@@ -211,6 +211,20 @@ it('builds Plan A pin-close keyframes that descend diagonally in screen space an
     offset: 1,
     transform: 'translate(0.00px, 0.00px) scale(1.0000)',
   });
+
+  const lockstepFrames = buildModalPinKeyframes(MOTION.modalPin.samples, STAGE.height, { x: 1183, y: 15 });
+  expect(lockstepFrames[0]).toEqual({
+    offset: 0,
+    left: `${(1183 + MOTION.modalPin.dx).toFixed(2)}px`,
+    top: `${(15 + MOTION.modalPin.dy - STAGE.height).toFixed(2)}px`,
+    transform: `scale(${MOTION.modalPin.scale.toFixed(4)})`,
+  });
+  expect(lockstepFrames.at(-1)).toEqual({
+    offset: 1,
+    left: '1183.00px',
+    top: '15.00px',
+    transform: 'scale(1.0000)',
+  });
 });
 
 it('drives the three-beat modal reveal and Plan A pin-close, and cleanly cancels on mid-flight Escape', async () => {
@@ -249,19 +263,22 @@ it('drives the three-beat modal reveal and Plan A pin-close, and cleanly cancels
   shadow.querySelector<HTMLElement>('[data-ui-action="menu-settings"]')!.click();
   await settle();
   const entry = shadow.querySelector<HTMLElement>('.modal-stack-entry')!;
-  const pinFace = entry.querySelector<HTMLElement>('.pop-modal-pin-close > .pop-face')!;
+  const pinButton = entry.querySelector<HTMLElement>('.pop-modal-pin-close')!;
   expect(entry.dataset.modalPhase).toBe('enter');
   expect(entry.dataset.modalReveal).toBe('hidden');
   expect(entry.dataset.hasPinClose).toBe('true');
-  expect(animations.get(pinFace)?.frames[0]).toMatchObject({
-    transform: expect.stringContaining(`translate(${MOTION.modalPin.dx.toFixed(2)}px,`),
+  expect(animations.get(pinButton)?.frames[0]).toMatchObject({
+    left: `${MOTION.modalPin.dx.toFixed(2)}px`,
+    top: `${(MOTION.modalPin.dy - STAGE.height).toFixed(2)}px`,
+    transform: `scale(${MOTION.modalPin.scale.toFixed(4)})`,
   });
+  expect(css).toMatch(/\.pop-modal-pin-close\s*>\s*\.pop-shadow[\s\S]*?visibility:\s*hidden;/);
 
   // Beat 1 finishes -> Beat 2 content fade-in (shadows remain collapsed).
   await finishAll();
   expect(entry.dataset.modalPhase).toBe('open');
   expect(entry.dataset.modalReveal).toBe('content');
-  expect(animations.has(pinFace)).toBe(false);
+  expect(animations.has(pinButton)).toBe(false);
 
   // Beat 2 completes -> Beat 3 synchronized shadow pop-out.
   await vi.advanceTimersByTimeAsync(MOTION.modalRevealMs);
