@@ -21,7 +21,8 @@ import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
-import { LOADING_THEMES, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { cancelTweens, tweenTo } from './tween.ts';
 
 type State = ReturnType<typeof publicSession> & {
   channel: string;
@@ -45,20 +46,27 @@ type State = ReturnType<typeof publicSession> & {
   nightVision?: boolean;
 };
 
-type ReturnModal = 'esc-menu' | 'settings' | 'hub-menu';
 const MENU_MODALS = new Map<string, 'settings' | 'new' | 'exit' | 'hub-menu'>([
   ['menu-settings', 'settings'], ['menu-new', 'new'], ['menu-exit', 'exit'], ['hub-menu', 'hub-menu'],
 ]);
 const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
 const LOADING_DURATION_MS = 1500;
-type ActiveModal =
-  | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark'; readonly returnTo: ReturnModal | null }
+type ModalSpec =
+  | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
-  | { readonly kind: 'confirm-light' }
-  | { readonly kind: 'confirm-dark' }
+  | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'abort-confirm' }
-  | { readonly kind: 'esc-menu' }
-  | null;
+  | { readonly kind: 'esc-menu' };
+
+interface ModalEntry {
+  readonly id: number;
+  readonly spec: ModalSpec;
+  readonly element: HTMLElement;
+  readonly panel: HTMLElement;
+  readonly scrim: HTMLElement;
+}
+
+const modalSlide = { mode: 'margin', balanceMargin: true } as const;
 
 /**
  * 波普工业风 2D UI 控制器：
@@ -77,9 +85,10 @@ export async function createGuideUi(
   const post = (message: Record<string, unknown>) => port?.postMessage({ channel: 'salvage/ui', ...message });
 
   let showcaseOpen = false;
-  let activeModal: ActiveModal = null;
-  let cancelModalMotion: (() => void) | undefined;
-  let afterModalLeave: (() => void) | undefined;
+  const modalStack: ModalEntry[] = [];
+  const topModal = () => modalStack.at(-1);
+  let modalSequence = 0;
+  let pendingEscapePops = 0;
   let latestState: State | null = null;
   let basePage: 'start' | 'hub' = 'start';
   let loading = false;
@@ -91,59 +100,43 @@ export async function createGuideUi(
   let showcaseExpanded = false;
 
   const openPause = () => {
-    activeModal = { kind: 'esc-menu' };
-    post({ action: 'pause' });
-    renderLocalModals();
+    if (pushModal({ kind: 'esc-menu' })) post({ action: 'pause' });
   };
 
-  const closeModal = () => {
-    const closing = activeModal;
-    if (closing?.kind === 'unfinished' && closing.returnTo) activeModal = { kind: closing.returnTo };
-    else if (closing?.kind === 'settings' && basePage === 'hub') activeModal = { kind: 'hub-menu' };
-    else activeModal = null;
-    if (closing?.kind === 'esc-menu' || closing?.kind === 'abort-confirm') {
-      afterModalLeave = () => post({ action: 'resume' });
-    }
-    renderLocalModals();
-  };
-  const openUnfinished = (feature?: string, theme: 'light' | 'dark' = 'light') => {
-    const kind = activeModal?.kind;
-    const returnTo = kind === 'settings' || kind === 'hub-menu' || kind === 'esc-menu' ? kind : null;
-    activeModal = { kind: 'unfinished', feature, theme, returnTo };
-    renderLocalModals();
-  };
+  const openUnfinished = (feature?: string, theme: 'light' | 'dark' = 'light') =>
+    pushModal({ kind: 'unfinished', feature, theme });
 
   const result = mountUi(asset, {
     root: uiRoot,
     layer: 50,
     onAction(action, event) {
-      if (loading || slot('modal-layer').dataset.modalPhase === 'leave') return;
+      if (loading) return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
+      const top = topModal();
+      if (top && (top.element.dataset.modalPhase !== 'open' || !top.panel.contains(target))) return;
       const data = target.dataset;
       if (action === 'menu-enter') {
         enterHub(false);
         return;
       }
-      if (action === 'menu-new-confirm' || action === 'menu-start' || action === 'confirm-abort') {
-        afterModalLeave = () => {
+      if (top && (action === 'menu-new-confirm' || action === 'menu-start' || action === 'confirm-abort')) {
+        leaveModal(top, () => {
+          clearModalStack();
           if (action === 'menu-new-confirm') enterHub(true);
           else if (action === 'menu-start') basePage = 'start';
           else post({ action: 'abort' });
-        };
-        activeModal = null;
-        renderLocalModals();
+          render();
+        });
         return;
       }
       const menuModal = MENU_MODALS.get(action);
       if (menuModal) {
-        activeModal = { kind: menuModal };
-        renderLocalModals();
+        pushModal({ kind: menuModal });
         return;
       }
       if (action === 'menu-exit-confirm') {
         win.close();
-        activeModal = { kind: 'exit-browser' };
-        renderLocalModals();
+        pushModal({ kind: 'exit-browser' });
         return;
       }
       if (action === 'menu-settings-save' || action === 'menu-settings-reset') {
@@ -164,13 +157,11 @@ export async function createGuideUi(
         return;
       }
       if (action === 'preview-confirm-light') {
-        activeModal = { kind: 'confirm-light' };
-        renderLocalModals();
+        pushModal({ kind: 'confirm-light' });
         return;
       }
       if (action === 'preview-confirm-dark') {
-        activeModal = { kind: 'confirm-dark' };
-        renderLocalModals();
+        pushModal({ kind: 'confirm-dark' });
         return;
       }
       if (action === 'open-esc') {
@@ -178,12 +169,11 @@ export async function createGuideUi(
         return;
       }
       if (action === 'open-abort-confirm') {
-        activeModal = { kind: 'abort-confirm' };
-        renderLocalModals();
+        pushModal({ kind: 'abort-confirm' });
         return;
       }
       if (action === 'close-modal') {
-        closeModal();
+        if (top) popModal(top);
         return;
       }
       if (action === 'accept') post({ action, contract: data.contract });
@@ -262,8 +252,9 @@ export async function createGuideUi(
 
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
-    if (loading || slot('modal-layer').dataset.modalPhase === 'leave') return;
-    if (latestState?.screen === 'base' && !isPreview && !activeModal && !showcaseOpen &&
+    if (loading) return;
+    const top = topModal();
+    if (latestState?.screen === 'base' && !isPreview && !top && !showcaseOpen &&
         !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       const space = event.code === 'Space' && !(shadow.activeElement instanceof HTMLButtonElement);
       if (basePage === 'start' && space && latestState.saveLoaded) {
@@ -274,10 +265,12 @@ export async function createGuideUi(
         openUnfinished(event.code === 'Space' ? '签署合同' : '整顿装备');
       }
     }
-    if (event.code === 'Tab' && diving && !activeModal) event.preventDefault();
+    if (event.code === 'Tab' && diving && !top) event.preventDefault();
     if (event.code !== 'Escape' || event.repeat) return;
-    if (activeModal) {
-      closeModal();
+    if (top) {
+      if (top.element.dataset.modalPhase === 'leave') {
+        pendingEscapePops = Math.min(pendingEscapePops + 1, modalStack.length - 1);
+      } else popModal(top);
     } else if (showcaseOpen) {
       showcaseOpen = false;
       renderLocalModals();
@@ -474,91 +467,110 @@ export async function createGuideUi(
     });
   };
 
-  function waitForModalMotion(panel: HTMLElement, name: string, finish: () => void) {
-    if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finish();
-      return;
-    }
-    const animation = panel.getAnimations().find(animation =>
-      animation instanceof CSSAnimation && animation.animationName === name);
-    const duration = animation?.effect?.getComputedTiming().endTime;
-    if (typeof duration !== 'number' || duration <= 0) {
-      finish();
-      return;
-    }
-    const settle = () => {
-      cancelModalMotion!();
-      finish();
-    };
-    const onEnd = (event: AnimationEvent) => {
-      if (event.target === panel && event.animationName === name) settle();
-    };
-    const timeout = win.setTimeout(settle, duration + 34);
-    panel.addEventListener('animationend', onEnd);
-    panel.addEventListener('animationcancel', onEnd);
-    cancelModalMotion = () => {
-      win.clearTimeout(timeout);
-      panel.removeEventListener('animationend', onEnd);
-      panel.removeEventListener('animationcancel', onEnd);
-      cancelModalMotion = undefined;
-    };
+  function pushModal(spec: ModalSpec): boolean {
+    const previous = topModal();
+    if (previous && JSON.stringify(previous.spec) === JSON.stringify(spec)) return false;
+
+    const element = el('div', 'modal-stack-entry');
+    const scrim = el('div', 'modal-stack-scrim');
+    const panel = buildModalPanel(spec);
+    const entry: ModalEntry = { id: ++modalSequence, spec, element, panel, scrim };
+    element.dataset.modalId = String(entry.id);
+    element.dataset.modalPhase = 'enter';
+    if (panel.dataset.modalKind === 'confirm') element.dataset.modalKind = 'confirm';
+    if (panel.querySelector('.pop-modal-pin-close')) element.dataset.hasPinClose = 'true';
+    scrim.setAttribute('aria-hidden', 'true');
+    panel.inert = true;
+    element.append(scrim, panel);
+    tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
+    tweenTo(scrim, { opacity: 0 }, { duration: 0 });
+    modalStack.push(entry);
+    slot('modal-layer').append(element);
+    render();
+
+    const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
+    tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
+    void slide.finished.then(completed => {
+      if (!completed || element.dataset.modalPhase !== 'enter') return;
+      element.dataset.modalPhase = 'open';
+      panel.inert = false;
+    });
+    return true;
+  }
+
+  function leaveModal({ element, panel, scrim }: ModalEntry, finish: () => void) {
+    const delay = element.dataset.modalPhase === 'enter' ? 0 : MOTION.modalFoldMs;
+    element.dataset.modalPhase = 'leave';
+    panel.inert = true;
+    const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...MOTION.modalLeave, delay });
+    const fade = tweenTo(scrim, { opacity: 0 }, { ...MOTION.modalLeave, delay });
+    void Promise.all([slide.finished, fade.finished]).then(([slid, faded]) => {
+      if (slid && faded) finish();
+    });
+  }
+
+  function releaseModal({ element, panel, scrim }: ModalEntry) {
+    cancelTweens(panel);
+    cancelTweens(scrim);
+    uiCtx.release(element);
+    element.remove();
+  }
+
+  function popModal(entry: ModalEntry) {
+    leaveModal(entry, () => {
+      modalStack.pop();
+      releaseModal(entry);
+      const revealed = topModal();
+      if (revealed && pendingEscapePops > 0) {
+        pendingEscapePops--;
+        popModal(revealed);
+      } else if (!revealed && entry.spec.kind === 'esc-menu' && diving) post({ action: 'resume' });
+      render();
+    });
+  }
+
+  function clearModalStack() {
+    for (const entry of modalStack) releaseModal(entry);
+    modalStack.length = 0;
+    pendingEscapePops = 0;
   }
 
   function renderLocalModals() {
     const hiddenFor3dPreview = isPreview || !!(latestState?.gallery || latestState?.roomLab);
     const showShowcase = showcaseOpen && !hiddenFor3dPreview;
-    const suppressed = hiddenFor3dPreview || loading;
-    const modal = suppressed ? null : activeModal;
-    const key = modal ? JSON.stringify(modal) : '';
-    const layer = slot('modal-layer');
-    const current = layer.firstElementChild as HTMLElement | null;
-    const clearPhase = () => {
-      delete layer.dataset.modalPhase;
-      delete layer.dataset.modalKind;
-      delete layer.dataset.hasPinClose;
-    };
-    if (!suppressed && current && layer.getAttribute('data-key') !== key) {
-      if (layer.dataset.modalPhase === 'leave') return;
-      cancelModalMotion?.();
-      layer.dataset.modalPhase = 'leave';
-      current.inert = true;
-      waitForModalMotion(current, 'pop-modal-leave', () => {
-        rebuild('modal-layer', '', clearPhase);
-        const after = afterModalLeave;
-        afterModalLeave = undefined;
-        after?.();
-        render();
-      });
-      return;
-    }
+    const top = topModal();
+    for (const entry of modalStack) entry.element.inert = entry !== top;
     show('showcase', showShowcase && !loading);
     if (showShowcase) buildShowcase();
-    show('modal-layer', modal !== null);
-    show('scrim', modal !== null);
+    show('modal-layer', !!top);
 
-    const background = modal !== null || showShowcase;
+    const background = !!top || showShowcase;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
     show('start-screen', start && !showShowcase && !hiddenFor3dPreview && !loading);
     for (const name of ['start-screen', 'hub', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }
-    const showcase = slot('showcase');
-    if (showcase.inert !== (modal !== null)) showcase.inert = modal !== null;
+    slot('showcase').inert = !!top;
 
-    rebuild('modal-layer', key, modalLayer => {
-      cancelModalMotion?.();
-      if (!modal) {
-        clearPhase();
-        afterModalLeave = undefined;
-        return;
+    if (latestState && basePage === 'hub') {
+      const value = formatHubMoney(latestState.company.money);
+      for (const node of shadow.querySelectorAll('[data-company-money]')) {
+        if (node.textContent !== value) node.textContent = value;
       }
-      if (modal.kind === 'settings' || modal.kind === 'new' || modal.kind === 'exit') {
-        modalLayer.append(renderStartOverlay(uiCtx, modal.kind));
-      } else if (modal.kind === 'hub-menu') {
-        modalLayer.append(renderHubMenu(uiCtx));
-      } else if (modal.kind === 'exit-browser') {
-        modalLayer.append(popConfirmModal(uiCtx, {
+    }
+  }
+
+  function buildModalPanel(modal: ModalSpec): HTMLElement {
+    switch (modal.kind) {
+      case 'settings':
+      case 'new':
+      case 'exit':
+        return renderStartOverlay(uiCtx, modal.kind);
+      case 'hub-menu':
+        return renderHubMenu(uiCtx);
+      case 'exit-browser':
+        return popConfirmModal(uiCtx, {
           title: '退出游戏',
           subtitle: 'EXIT',
           heading: '请关闭浏览器标签页退出游戏',
@@ -566,31 +578,22 @@ export async function createGuideUi(
           showCancel: false,
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
-        }));
-      } else if (modal.kind === 'unfinished') {
-        modalLayer.append(popUnfinishedModal(uiCtx, { feature: modal.feature, theme: modal.theme }));
-      } else if (modal.kind === 'confirm-light') {
-        modalLayer.append(popConfirmModal(uiCtx, {
-          theme: 'light',
+        });
+      case 'unfinished':
+        return popUnfinishedModal(uiCtx, { feature: modal.feature, theme: modal.theme });
+      case 'confirm-light':
+      case 'confirm-dark':
+        return popConfirmModal(uiCtx, {
+          theme: modal.kind === 'confirm-light' ? 'light' : 'dark',
           title: '确认操作',
           subtitle: 'CONFIRM',
           heading: '确定要执行此操作吗？',
           message: '二次确认补充说明槽位',
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
-        }));
-      } else if (modal.kind === 'confirm-dark') {
-        modalLayer.append(popConfirmModal(uiCtx, {
-          theme: 'dark',
-          title: '确认操作',
-          subtitle: 'CONFIRM',
-          heading: '确定要执行此操作吗？',
-          message: '二次确认补充说明槽位',
-          confirmAction: 'close-modal',
-          cancelAction: 'close-modal',
-        }));
-      } else if (modal.kind === 'abort-confirm') {
-        modalLayer.append(popConfirmModal(uiCtx, {
+        });
+      case 'abort-confirm':
+        return popConfirmModal(uiCtx, {
           theme: 'dark',
           title: '直接放弃',
           subtitle: 'EMERGENCY RESCUE',
@@ -599,8 +602,8 @@ export async function createGuideUi(
           confirmLabel: '确认放弃',
           confirmAction: 'confirm-abort',
           cancelAction: 'close-modal',
-        }));
-      } else if (modal.kind === 'esc-menu') {
+        });
+      case 'esc-menu': {
         const { root, body } = popPanel(uiCtx, {
           theme: 'light',
           shadow: 'cyan',
@@ -634,18 +637,7 @@ export async function createGuideUi(
           }),
         );
         body.append(actions);
-        modalLayer.append(root);
-      }
-      const panel = modalLayer.firstElementChild as HTMLElement;
-      if (panel.dataset.modalKind === 'confirm') modalLayer.dataset.modalKind = 'confirm';
-      if (panel.querySelector('.pop-modal-pin-close')) modalLayer.dataset.hasPinClose = 'true';
-      modalLayer.dataset.modalPhase = 'enter';
-      waitForModalMotion(panel, 'pop-modal-enter', () => { modalLayer.dataset.modalPhase = 'open'; });
-    });
-    if (latestState && (modal?.kind === 'hub-menu' || basePage === 'hub')) {
-      const value = formatHubMoney(latestState.company.money);
-      for (const node of shadow.querySelectorAll('[data-company-money]')) {
-        if (node.textContent !== value) node.textContent = value;
+        return root;
       }
     }
   }
@@ -806,7 +798,7 @@ export async function createGuideUi(
   // Hides the source screen, dispatches its intent, then reveals the next screen once its state has arrived.
   function playLoadingTransition(next: () => void, ready?: () => boolean) {
     loading = true;
-    activeModal = null;
+    clearModalStack();
     const theme = LOADING_PALETTE[Math.floor(Math.random() * LOADING_PALETTE.length)];
     const page = renderLoadingPage(uiCtx, theme);
     rebuild('loading-screen', String(++loadingRun), parent => parent.append(page.element));
@@ -833,6 +825,7 @@ export async function createGuideUi(
     const s = event.data as State | undefined;
     if (s?.channel !== 'salvage/state') return;
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
+    if (latestState && s.screen !== latestState.screen) clearModalStack();
     latestState = s;
 
     if (wantGallery && !s.gallery) post({ action: 'gallery' });
@@ -855,6 +848,7 @@ export async function createGuideUi(
 
     if (isPreview || s?.gallery || s?.roomLab) {
       diving = false;
+      clearModalStack();
       renderLocalModals();
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
       for (const name of ['start-screen', 'loading-screen', 'hub', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
@@ -882,7 +876,7 @@ export async function createGuideUi(
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 
-    const overlay = activeModal !== null || slot('modal-layer').firstElementChild !== null || showcaseOpen || (dive && s?.bagOpen);
+    const overlay = modalStack.length > 0 || showcaseOpen || (dive && s?.bagOpen);
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
     show('prompt', !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen));
@@ -918,7 +912,7 @@ export async function createGuideUi(
     dispose() {
       disposed = true;
       win.cancelAnimationFrame(loadingFrame);
-      cancelModalMotion?.();
+      clearModalStack();
       stageObserver.disconnect();
       doc.removeEventListener('keydown', onKeyDown, true);
       port?.removeEventListener('message', receive);

@@ -1,0 +1,224 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { afterEach, expect, it, vi } from 'vitest';
+import { publicSession } from '../../../src/logic/projection.ts';
+import { createSession } from '../../../src/logic/session.ts';
+import { createGuideUi } from '../guide-controller.ts';
+import { STAGE } from '../tokens.ts';
+
+// ForgeaX UI already ships LinkeDOM for its importer. Use the same DOM in Node
+// and supply only the browser clock and animation APIs the runtime needs.
+const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
+  parseHTML(html: string): Window & typeof globalThis;
+};
+const html = readFileSync(new URL('../../salvage.ui.html', import.meta.url), 'utf8');
+let ui: Awaited<ReturnType<typeof createGuideUi>> | undefined;
+
+afterEach(() => {
+  ui?.dispose();
+  ui = undefined;
+  vi.unstubAllGlobals();
+});
+
+async function mount(reducedMotion = true) {
+  const view = parseHTML('<html><body></body></html>');
+  const doc = view.document;
+  const root = doc.body;
+  Object.defineProperty(root, 'getBoundingClientRect', { value: () => STAGE });
+  Object.defineProperty(doc, 'defaultView', { value: {
+    location: { search: '' },
+    close() {},
+    matchMedia: () => ({ matches: reducedMotion }),
+    getComputedStyle(node: HTMLElement) {
+      return { getPropertyValue: (name: string) =>
+        animations.get(node)?.frame[name] ?? (node.style.getPropertyValue(name) || '0') };
+    },
+    requestAnimationFrame(tick: FrameRequestCallback) {
+      nextFrame = tick;
+      return 1;
+    },
+    cancelAnimationFrame() { nextFrame = undefined; },
+  } });
+  let nextFrame: FrameRequestCallback | undefined;
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.stubGlobal('CSS', { escape: (value: string) => value });
+  const animations = new Map<HTMLElement, {
+    frames: Keyframe[];
+    frame: Record<string, string>;
+    finish(): void;
+  }>();
+  Object.defineProperty(root.constructor.prototype, 'animate', {
+    configurable: true,
+    value(this: HTMLElement, frames: Keyframe[]) {
+      let finish!: () => void;
+      let reject!: (error: Error) => void;
+      const finished = new Promise<void>((resolve, fail) => { finish = resolve; reject = fail; });
+      animations.set(this, { frames, frame: {}, finish });
+      return {
+        finished,
+        cancel: () => {
+          animations.delete(this);
+          reject(new Error('cancelled'));
+        },
+      };
+    },
+  });
+
+  const actions: string[] = [];
+  class UiPort extends EventTarget {
+    start() {}
+    postMessage(message: { action: string }) { actions.push(message.action); }
+  }
+  const port = new UiPort();
+  const store = { get: async () => null, set: async () => {} };
+  ui = await createGuideUi({ guid: 'modal-stack-fixture', html, css: '' }, {
+    uiRoot: root,
+    controlMode: { read: () => 'pointer', subscribe: () => () => {} },
+    port: port as unknown as MessagePort,
+  }, store);
+  const shadow = ui.host.shadowRoot!;
+  const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;
+  const query = (selector: string, scope: ParentNode = shadow) => scope.querySelector<HTMLElement>(selector)!;
+  const click = (selector: string, scope?: ParentNode) => query(selector, scope).click();
+  const action = (name: string, scope?: ParentNode) => click('[data-ui-action="' + name + '"]', scope);
+  const escape = () => doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
+  const entries = () => [...shadow.querySelectorAll<HTMLElement>('.modal-stack-entry')];
+  const scrims = () => [...shadow.querySelectorAll('.modal-stack-scrim')];
+  const settle = async () => {
+    // Flush controller callbacks after the Tween and Promise.all callbacks.
+    for (let turn = 0; turn < 4; turn++) await Promise.resolve();
+  };
+  const finishMotion = async () => {
+    for (const animation of animations.values()) animation.finish();
+    await settle();
+  };
+  const session = createSession(1);
+  const state = (screen: typeof session.screen) => {
+    session.screen = screen;
+    port.dispatchEvent(new MessageEvent('message', { data: {
+      ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
+    } }));
+  };
+  const enterHub = () => {
+    state('base');
+    action('menu-enter');
+    for (const time of [0, 2000, 2016]) nextFrame!(time);
+    action('hub-menu');
+  };
+  return { actions, slot, query, click, action, escape, entries, scrims, animations, settle, finishMotion, state, enterHub };
+}
+
+it('preserves settings tab and switch state beneath a prompt and restores its interaction', async () => {
+  const view = await mount();
+  view.action('menu-settings');
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  const [settings] = view.entries();
+  const tab = view.query('.start-settings-tab:nth-child(2)', settings);
+  const sync = view.query('[role="switch"]', settings);
+  tab.click();
+  const oldSync = sync.getAttribute('aria-checked');
+  sync.click();
+  expect(sync.getAttribute('aria-checked')).not.toBe(oldSync);
+
+  view.action('unfinished', settings);
+  view.action('unfinished', settings); // A click from an already covered layer.
+  await view.settle();
+  const [under, prompt] = view.entries();
+  expect(view.entries()).toHaveLength(2);
+  expect(under).toBe(settings);
+  expect(tab.getAttribute('aria-pressed')).toBe('true');
+  expect(sync.getAttribute('aria-checked')).not.toBe(oldSync);
+  expect(settings.inert).toBe(true);
+  expect(view.slot('start-screen').inert).toBe(true);
+  expect(view.scrims()).toHaveLength(2);
+
+  view.action('close-modal', prompt);
+  await view.settle();
+  expect(view.entries()).toEqual([settings]);
+  expect(settings.inert).toBe(false);
+  sync.click();
+  expect(sync.getAttribute('aria-checked')).toBe(oldSync);
+});
+
+it('reverses from the live enter frame and handles rapid Escape presses one layer at a time', async () => {
+  const view = await mount(false);
+  view.enterHub();
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(1);
+  const [menu] = view.entries();
+  view.action('menu-settings', menu);
+  await view.finishMotion();
+  const [, settings] = view.entries();
+  view.action('menu-settings-save', settings);
+  const [, , prompt] = view.entries();
+  expect(view.entries().map(entry => entry.dataset.modalPhase)).toEqual(['open', 'open', 'enter']);
+  view.action('close-modal', prompt);
+  expect(prompt.dataset.modalPhase).toBe('enter');
+  const panel = view.query('.pop-confirm-modal', prompt);
+  const scrim = view.query('.modal-stack-scrim', prompt);
+  view.animations.get(panel)!.frame = { 'margin-top': '412px', 'margin-bottom': '-412px' };
+  view.animations.get(scrim)!.frame = { opacity: '0.35' };
+  view.escape();
+  expect(prompt.dataset.modalPhase).toBe('leave');
+  expect(view.animations.get(panel)!.frames).toEqual([
+    { marginTop: '412px', marginBottom: '-412px' },
+    { marginTop: '1080px', marginBottom: '-1080px' },
+  ]);
+  expect(view.animations.get(scrim)!.frames[0]).toEqual({ opacity: '0.35' });
+
+  view.escape();
+  view.escape();
+  await view.finishMotion();
+  expect(view.entries()).toEqual([menu, settings]);
+  expect(settings.dataset.modalPhase).toBe('leave');
+  await view.finishMotion();
+  expect(view.entries()).toEqual([menu]);
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.scrims()).toHaveLength(0);
+  expect(view.animations.size).toBe(0);
+  expect(view.slot('hub').inert).toBe(false);
+});
+
+it('keeps underwater pause active when a child closes and resumes once after the last pop', async () => {
+  const view = await mount();
+  view.state('dive');
+  view.escape();
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  const [pause] = view.entries();
+  view.action('open-abort-confirm', pause);
+  view.escape();
+  await view.settle();
+  expect(view.entries()).toEqual([pause]);
+  expect(view.actions.filter(action => action === 'resume')).toHaveLength(0);
+  view.escape();
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.actions.filter(action => action === 'pause' || action === 'resume')).toEqual(['pause', 'resume']);
+});
+
+it('clears every panel and scrim before completing a cross-screen confirmation', async () => {
+  const view = await mount(false);
+  view.state('dive');
+  view.escape();
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(1);
+  const [pause] = view.entries();
+  view.action('open-abort-confirm', pause);
+  await view.finishMotion();
+  const [, confirm] = view.entries();
+  view.action('confirm-abort', confirm);
+  expect(view.actions).not.toContain('abort');
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.scrims()).toHaveLength(0);
+  expect(view.animations.size).toBe(0);
+  expect(view.slot('modal-layer').hidden).toBe(true);
+  expect(view.actions.filter(action => action === 'resume' || action === 'abort')).toEqual(['abort']);
+});

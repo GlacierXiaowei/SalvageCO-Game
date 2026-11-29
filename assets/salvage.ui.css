@@ -5,6 +5,13 @@
 :host {
   --fx-stage-height: 1080px;
   --fx-hover-travel: 2px;
+  --fx-modal-enter-time: 220ms;
+  --fx-modal-reveal-time: 160ms;
+  --fx-modal-fold-time: 95ms;
+  --fx-modal-settle-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fx-modal-pin-travel: -28px;
+  --fx-modal-pin-scale: 1.22;
+  --fx-modal-pin-ease: cubic-bezier(0.45, 0, 0.2, 1);
   --fx-color-ink: #171B28;
   --fx-color-white: #FFFFFF;
   --fx-color-hazard-yellow: #FFD348;
@@ -981,111 +988,82 @@ button.pop-slot {
    页面布局：无走动大厅 / 水下 / 结算 / 遮罩 / 组件预览台
    ========================================================= */
 
-.scrim {
+.modal-layer {
   position: absolute;
   inset: 0;
-  background: var(--fx-color-scrim-dark);
-  pointer-events: auto;
-  z-index: 47;
-  animation: pop-scrim-enter 180ms ease-out;
+  z-index: 50;
+  pointer-events: none;
 }
 
-@keyframes pop-scrim-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.modal-layer {
+.modal-stack-entry {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 50;
+  z-index: 0;
   pointer-events: none;
 }
 
-.modal-layer[data-modal-phase="enter"] > * {
-  animation: pop-modal-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+.modal-stack-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--fx-color-scrim-dark);
+  pointer-events: auto;
 }
 
-.modal-layer[data-modal-phase="leave"] > * {
-  animation: pop-modal-leave 260ms linear both;
-  pointer-events: none;
+.modal-stack-entry[data-modal-phase="open"] [data-pop-layered="true"] > .pop-shadow {
+  transition: margin-left var(--fx-modal-reveal-time) var(--fx-modal-settle-ease), margin-top var(--fx-modal-reveal-time) var(--fx-modal-settle-ease);
 }
 
-.modal-layer[data-modal-phase="open"] [data-pop-layered="true"] > .pop-shadow {
-  transition: margin-left 160ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.modal-layer[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
-.modal-layer[data-modal-phase="enter"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
-.modal-layer[data-modal-phase="enter"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+.modal-stack-entry[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
+.modal-stack-entry[data-modal-phase="enter"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
+.modal-stack-entry[data-modal-phase="enter"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
   margin-left: 0;
   margin-top: 0;
   transition: none;
 }
 
-.modal-layer[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow,
-.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
-.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+.modal-stack-entry[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow,
+.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
+.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
   margin-left: 0;
   margin-top: 0;
-  transition: margin-left 95ms ease-out, margin-top 95ms ease-out;
+  transition: margin-left var(--fx-modal-fold-time) ease-out, margin-top var(--fx-modal-fold-time) ease-out;
 }
 
-.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
-.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
+.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
+.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
   left: 0;
   top: 0;
-  transition: left 95ms ease-out, top 95ms ease-out;
+  transition: left var(--fx-modal-fold-time) ease-out, top var(--fx-modal-fold-time) ease-out;
 }
 
-.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
+.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
   filter: none;
 }
 
-.modal-layer[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
+.modal-stack-entry[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
   transform-origin: center;
-  animation: pop-pin-stab 220ms cubic-bezier(0.45, 0, 0.2, 1);
+  animation: pop-pin-stab var(--fx-modal-enter-time) var(--fx-modal-pin-ease);
 }
 
-.modal-layer > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
-  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+.modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+  transition: opacity var(--fx-modal-reveal-time) var(--fx-modal-settle-ease);
 }
 
-.modal-layer[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+.modal-stack-entry[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
   opacity: 0;
   transition: none;
 }
 
-.modal-layer[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+.modal-stack-entry[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
   opacity: 0;
-  transition: opacity 95ms ease-out;
-}
-
-@keyframes pop-modal-enter {
-  from {
-    margin-top: var(--fx-stage-height);
-    margin-bottom: calc(0px - var(--fx-stage-height));
-  }
-  to { margin-top: 0; margin-bottom: 0; }
-}
-
-@keyframes pop-modal-leave {
-  0%, 38% {
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
-  }
-  100% {
-    margin-top: var(--fx-stage-height);
-    margin-bottom: calc(0px - var(--fx-stage-height));
-  }
+  transition: opacity var(--fx-modal-fold-time) ease-out;
 }
 
 @keyframes pop-pin-stab {
-  from { transform: translateY(-28px) scale(1.22); }
+  from { transform: translateY(var(--fx-modal-pin-travel)) scale(var(--fx-modal-pin-scale)); }
   to { transform: translateY(0) scale(1); }
 }
 
@@ -1095,17 +1073,14 @@ button.pop-slot {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scrim,
-  .modal-layer[data-modal-phase="enter"] > *,
-  .modal-layer[data-modal-phase="leave"] > *,
-  .modal-layer[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
+  .modal-stack-entry[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
     animation: none;
   }
 
   button[data-pop-layered="true"] > .pop-shadow,
   button[data-pop-layered="true"] > .pop-face,
-  .modal-layer [data-pop-layered="true"] > .pop-shadow,
-  .modal-layer > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+  .modal-stack-entry [data-pop-layered="true"] > .pop-shadow,
+  .modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
     /* Override the phase-specific transition rules above. */
     transition: none !important;
   }

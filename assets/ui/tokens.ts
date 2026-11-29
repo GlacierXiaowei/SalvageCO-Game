@@ -6,7 +6,17 @@ export const STAGE = {
   height: 1080,
 } as const;
 
-export const MOTION = { hoverTravel: 2 } as const;
+const settleEasing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+export const MOTION = {
+  hoverTravel: 2,
+  modalEnter: { duration: 220, easing: settleEasing },
+  scrimEnter: { duration: 180, easing: 'ease-out' },
+  modalRevealMs: 160,
+  modalFoldMs: 95,
+  modalLeave: { duration: 165, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
+  modalPin: { travel: -28, scale: 1.22, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' },
+} as const;
 
 export const COLORS = {
   // 浅色波普五色 + 辅助色
@@ -147,6 +157,13 @@ export const UI_TIERS = {
 export const UI_CSS_VARIABLES: Readonly<Record<string, string>> = {
   '--fx-stage-height': `${STAGE.height}px`,
   '--fx-hover-travel': `${MOTION.hoverTravel}px`,
+  '--fx-modal-enter-time': `${MOTION.modalEnter.duration}ms`,
+  '--fx-modal-reveal-time': `${MOTION.modalRevealMs}ms`,
+  '--fx-modal-fold-time': `${MOTION.modalFoldMs}ms`,
+  '--fx-modal-settle-ease': MOTION.modalEnter.easing,
+  '--fx-modal-pin-travel': `${MOTION.modalPin.travel}px`,
+  '--fx-modal-pin-scale': String(MOTION.modalPin.scale),
+  '--fx-modal-pin-ease': MOTION.modalPin.easing,
   '--fx-color-ink': COLORS.ink,
   '--fx-color-white': COLORS.white,
   '--fx-color-hazard-yellow': COLORS.hazardYellow,
