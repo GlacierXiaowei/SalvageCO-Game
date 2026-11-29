@@ -6,6 +6,7 @@ import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
 import type { publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
+import type { SceneMode } from '../../src/view/types.ts';
 import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import {
   createUiFactoryContext, popBackButton, popButton, popCashCapsule, popCloseButton, popConfirmModal, popExpandButton,
@@ -45,6 +46,9 @@ type State = ReturnType<typeof publicSession> & {
   gallery: string | null;
   roomLab: boolean;
   roomLabSeed: number;
+  sceneMode: SceneMode;
+  sceneReady: boolean;
+  sceneFailed: boolean;
   nightVision?: boolean;
 };
 
@@ -221,7 +225,13 @@ export async function createGuideUi(
         return;
       }
       if (action === 'accept') post({ action, contract: data.contract });
-      else if (action === 'launch') post({ action, contract: data.contract });
+      else if (action === 'launch') transitionQueue.enqueue(() => playLoadingTransition(
+        () => post({ action, contract: data.contract }),
+        { status: LOADING_STATUSES.toDive, ready: () => !!latestState &&
+          ((latestState.screen === 'dive' && (latestState.sceneReady || latestState.sceneFailed)) ||
+           (latestState.screen === 'base' && !!latestState.alert) ||
+           latestState.screen === 'result') },
+      ));
       else if (action === 'upgrade') post({ action, id: data.id });
       else if (action === 'repay') post({ action, amount: Number(data.amount) });
       else if (action === 'drop') post({ action, index: Number(data.index) });
@@ -229,7 +239,7 @@ export async function createGuideUi(
       else if (action === 'base') transitionQueue.enqueue(() => playLoadingTransition(() => {
         basePage = 'hub';
         post({ action });
-      }, { status: LOADING_STATUSES.returnHub, ready: () => latestState?.screen === 'base' }));
+      }, { status: LOADING_STATUSES.returnHub, ready: () => latestState?.screen === 'base' && latestState.sceneMode === 'none' }));
       else if (action === 'kit' || action === 'close') {
         post({ action });
       }
@@ -248,6 +258,7 @@ export async function createGuideUi(
   const wantRoomLab = searchParams.has('room-lab');
   const kitTheme = searchParams.get('ui-kit');
   const isPreview = wantGallery || wantRoomLab;
+  let previewRequestPending = isPreview;
   const wantShowcase = searchParams.get('ui-preview') === '1';
   showcaseOpen = wantShowcase;
   const reducedMotion = () => win.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -688,7 +699,7 @@ export async function createGuideUi(
   }
 
   function renderLocalModals() {
-    const hiddenFor3dPreview = isPreview || !!(latestState?.gallery || latestState?.roomLab);
+    const hiddenFor3dPreview = previewRequestPending || !!(latestState?.gallery || latestState?.roomLab);
     const showShowcase = showcaseOpen && !hiddenFor3dPreview;
     const top = topModal();
     const modalVisible = !!top || !!leavingHubMenu;
@@ -1090,8 +1101,11 @@ export async function createGuideUi(
     latestState = s;
     checkLoadingReady?.();
 
-    if (wantGallery && !s.gallery) post({ action: 'gallery' });
-    if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
+    if (previewRequestPending) {
+      previewRequestPending = false;
+      if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
+      else if (wantGallery && !s.gallery) post({ action: 'gallery' });
+    }
     render();
   };
 
@@ -1112,7 +1126,7 @@ export async function createGuideUi(
     const bgLayer = slot('bg-layer');
     const bgImg = slot('bg-image') as HTMLImageElement;
 
-    if (isPreview || s?.gallery || s?.roomLab) {
+    if (previewRequestPending || s?.gallery || s?.roomLab) {
       diving = false;
       clearModalStack();
       renderLocalModals();
@@ -1130,7 +1144,7 @@ export async function createGuideUi(
     const start = base && basePage === 'start';
     const hub = base && basePage === 'hub';
     const dive = s?.screen === 'dive';
-    const resultScreen = s?.screen === 'result';
+    const resultScreen = s?.screen === 'result' && s.sceneMode === 'none';
     diving = dive;
 
     applyRouteBackground();
@@ -1145,7 +1159,8 @@ export async function createGuideUi(
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
     show('prompt', !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen));
-    text('prompt', dive && s?.enteredWater ? `${ZH.resume}  ${ZH.bagRunning}` : ZH.resume);
+    text('prompt', s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单'
+      : dive && s?.enteredWater ? `${ZH.resume}  ${ZH.bagRunning}` : ZH.resume);
 
     const showCoach = dive && !!s?.coach && s.coach !== 'welcome' && !overlay;
     show('coach', showCoach);

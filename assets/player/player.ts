@@ -21,19 +21,20 @@ import { abortDive, acceptContract, closePanel, createSession, finishDive, launc
   repayLoan, returnToBase, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
-import type { SalvagePlayer } from '../../src/view/types.ts';
-import { resolveGameEntity } from '../shared/scene-refs.ts';
+import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
+import { resolveGameEntity, type GameScene } from '../shared/scene-refs.ts';
 import { sampleInput } from './player-input.ts';
 
 /** 下潜请求被拒绝的原因，界面据此显示提示。 */
 type HubAlert = 'noContract' | 'cannotAfford';
 
 const player: Plugin = {
-  name: 'salvage/player', provide: 'salvagePlayer', inject: ['world', 'physics', 'gameHost', 'gameScene'],
+  name: 'salvage/player', provide: 'salvagePlayer', inject: ['world', 'physics', 'gameHost'],
   apply(ctx) {
     const { world, gameHost: host } = ctx;
     if (!host) throw new Error('Salvage requires GameHost');
-    const entity = resolveGameEntity(world, ctx.gameScene, 'player');
+    const initialScene = ctx.get('gameScene') as GameScene | undefined;
+    const fixedEntity = initialScene ? resolveGameEntity(world, initialScene, 'player') : null;
     const session = createSession(TUNING.seed);
     const tutorial = createTutorial();
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch();
@@ -42,27 +43,51 @@ const player: Plugin = {
     let pauseOpen = false;
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
-    const freePreview = () => state.gallery !== null || state.roomLab;
+    const freePreview = () => session.screen === 'base' && (state.gallery !== null || state.roomLab);
+    const desiredStage = (): SceneMode => {
+      if (session.screen === 'dive') return 'dive';
+      if (session.screen === 'result') return 'none';
+      return state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : 'none';
+    };
+    const stageAvailable = () => state.sceneReady && (fixedEntity !== null
+      ? desiredStage() !== 'none'
+      : state.sceneMode === desiredStage());
     // 新版 2D 大厅不再开启第一人称视角与步行；仅潜水局内及 ?room-lab / ?gallery 试验场允许锁鼠与转视角。
-    const active = () => state.pointerLocked && (freePreview() || (diving() && !state.bagOpen && !pauseOpen));
+    const active = () => state.pointerLocked && stageAvailable() && (freePreview() || (diving() && !state.bagOpen && !pauseOpen));
     let gate: boolean | undefined;
     const syncGate = () => {
-      const allowed = (diving() && !state.bagOpen && !pauseOpen) || freePreview();
+      const allowed = stageAvailable() && ((diving() && !state.bagOpen && !pauseOpen) || freePreview());
+      if (!allowed) state.pointerLocked = false;
       if (allowed !== gate) { gate = allowed; host.setPointerLockAllowed?.(allowed); }
     };
+    let pendingTeleport = false;
     const teleport = (to: readonly [number, number, number]) => {
       state.position = to;
+      const entity = state.entity;
+      if (entity === null || !stageAvailable()) return;
+      world.set(entity, Transform, { pos: [...to] }).unwrap();
       const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
-      if (pw?.hasBody(entity)) pw.teleport(entity, vec3.create(...to));
+      pendingTeleport = !pw.hasBody(entity);
+      if (!pendingTeleport) pw.teleport(entity, vec3.create(...to));
+    };
+    let requested: SceneMode = 'none';
+    const syncStage = () => {
+      syncGate();
+      const next = desiredStage();
+      if (next === requested) return;
+      requested = next;
+      if (fixedEntity !== null) state.sceneMode = next;
+      state.onStageChange?.();
     };
     /** 新的一局已经生成：把它平铺到 state 上（显示层和其他插件一直持有同一个对象），并把潜水员放到小船边。 */
     function enterDive(): void {
       pauseOpen = false;
-      Object.assign(state, session.dive, { yaw: 0, pitch: TUNING.initialPitch, bagOpen: false, message: '', station: null });
+      Object.assign(state, session.dive, { yaw: 0, pitch: TUNING.initialPitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false });
+      alert = null;
       session.dive = state;
       teleport(TUNING.spawn);
       drain();
-      syncGate();
+      syncStage();
     }
     /** 直接选合同出发（测试与调试入口）。 */
     function begin(contract: ContractId): boolean {
@@ -73,10 +98,10 @@ const player: Plugin = {
     /** 体素样张预览（美术定稿用）：保留完整操控，不计氧气、不推进引导、不动存档。 */
     function enterGallery(stop: GalleryStop): boolean {
       if (session.screen !== 'base' || session.panel) return false;
-      Object.assign(state, { gallery: stop, roomLab: false, yaw: 0, pitch: stop === 'deep' ? -0.15 : -0.15, bagOpen: false, station: null });
+      Object.assign(state, { gallery: stop, roomLab: false, yaw: 0, pitch: -0.15, bagOpen: false, station: null });
       teleport(galleryLayout(stop).spawn);
       drain();
-      syncGate();
+      syncStage();
       return true;
     }
     function enterRoomLab(stop = 0) {
@@ -89,27 +114,53 @@ const player: Plugin = {
       });
       teleport([LAB_ORIGIN[0] + eye[0], LAB_ORIGIN[1] + eye[1], LAB_ORIGIN[2] + eye[2]]);
       drain();
-      syncGate();
+      syncStage();
     }
     function toHub(): void {
       pauseOpen = false;
-      Object.assign(state, { yaw: 0, pitch: 0, bagOpen: false, station: null });
+      Object.assign(state, { yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false });
       teleport(HUB_SPAWN);
       drain();
-      syncGate();
+      syncStage();
     }
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
     let newGameSequence = 0;
     let toolUsed = false;
-    const initialNv = new URLSearchParams(globalThis.location?.search).get('nv') === '1';
+    const search = globalThis.location?.search;
+    const params = new URLSearchParams(search);
     const state: SalvagePlayer = Object.assign(session.dive, {
-      entity, yaw: 0, pitch: 0,
+      entity: fixedEntity, yaw: 0, pitch: 0,
       position: HUB_SPAWN as readonly [number, number, number], bagOpen: false, pointerLocked: false, message: '',
       station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null,
-      roomLab: false, roomLabSeed: 0, nightVision: initialNv, session, begin,
+      roomLab: false, roomLabSeed: 0, roomLabSearch: search, nightVision: params.get('nv') === '1', session, begin,
+      desiredStage, sceneMode: 'none' as SceneMode, sceneReady: fixedEntity !== null, sceneFailed: false,
+      bindSceneEntity(mode: SceneMode, entity: SalvagePlayer['entity'], failed = false) {
+        state.sceneMode = mode;
+        state.sceneReady = entity !== null;
+        state.sceneFailed = failed;
+        state.entity = entity;
+        pendingTeleport = false;
+        if (entity !== null) teleport(state.position);
+        else drain();
+        syncGate();
+        send();
+      },
     });
+
+    const projection = () => ({
+      ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
+      bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
+      station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
+      roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
+      sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
+      chart: publicChart(session.explored, state.position),
+      coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
+      saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
+      sound: state.sound ? { ...state.sound, played: { ...state.sound.played } } : null,
+    });
+    const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
 
     ctx.effect(function* () {
       yield ctx.provide('salvagePlayer', state);
@@ -118,25 +169,15 @@ const player: Plugin = {
       // 调试与取景入口（`forgeax dev eval` 里用 world.getResource('salvage/debug')）
       world.insertResource('salvage/debug', {
         gallery: enterGallery, begin,
+        leavePreview: () => { if (freePreview()) { toHub(); send(); } },
         place: (pos: readonly [number, number, number], yaw: number, pitch: number) => { teleport(pos); Object.assign(state, { yaw, pitch }); },
       });
       yield () => world.removeResource('salvage/debug');
 
       let frame = sampleInput(world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY), false);
-      let labRequested = new URLSearchParams(globalThis.location?.search).has('room-lab');
+      if (params.has('room-lab')) enterRoomLab();
+      else if (params.has('gallery')) enterGallery('deep');
       let hudAge = 0;
-
-      const projection = () => ({
-        ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
-        bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
-        station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
-        roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
-        chart: publicChart(session.explored, state.position),
-        coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
-        saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
-        sound: state.sound ? { ...state.sound, played: { ...state.sound.played } } : null,
-      });
-      const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
 
       const receive = (e: MessageEvent) => {
         const data = e.data;
@@ -167,7 +208,7 @@ const player: Plugin = {
           toHub();
         }
         else if (data.action === 'skip') finishTutorial(tutorial);
-        else if (data.action === 'base') { if (returnToBase(session)) toHub(); }
+        else if (data.action === 'base') { if (returnToBase(session) || freePreview()) toHub(); }
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
         else if (data.action === 'drop' && typeof data.index === 'number' && diving()) dropItem(state, data.index, state.position);
         else if (data.action === 'gallery' && !state.gallery) enterGallery('deep');
@@ -175,12 +216,12 @@ const player: Plugin = {
           const search = typeof data.search === 'string' ? data.search : '';
           state.roomLabSearch = search;
           if (new URLSearchParams(search).get('nv') === '1') state.nightVision = true;
-          labRequested = true;
+          enterRoomLab();
         } else if (data.action === 'load' && !loaded) {
           loaded = true;
           if (applySave(session, data.save)?.tutorialDone) finishTutorial(tutorial);
         }
-        syncGate();
+        syncStage();
         send();
       };
       host.port?.addEventListener('message', receive);
@@ -192,7 +233,7 @@ const player: Plugin = {
         fn() {
           const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
           state.pointerLocked = input.mouse.pointerLocked;
-          if (input.keyboard.justPressedCode('Tab') && diving() && !pauseOpen) state.bagOpen = !state.bagOpen;
+          if (stageAvailable() && input.keyboard.justPressedCode('Tab') && diving() && !pauseOpen) state.bagOpen = !state.bagOpen;
           if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) state.nightVision = !state.nightVision;
           if (state.roomLab) {
             for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
@@ -214,7 +255,7 @@ const player: Plugin = {
             const next = turnLook(state.yaw, state.pitch, x, y);
             Object.assign(state, next);
           }
-          syncGate();
+          syncStage();
         },
       }).unwrap();
       yield () => world.removeSystem(Update, 'salvage-input').unwrap();
@@ -222,40 +263,44 @@ const player: Plugin = {
       world.addSystem(FixedUpdate, {
         name: 'salvage-swim', after: ['physicsSyncBackend'], before: ['physicsStepSimulation'], queries: [],
         fn() {
-          const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
-          if (!pw.hasBody(entity)) return;
-          if (labRequested) { enterRoomLab(); labRequested = false; }
           const dt = world.getResource(FixedTime).delta;
-          const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
+          const entity = stageAvailable() ? state.entity : null;
           let sprinting = false;
-          if (freePreview()) {
-            const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt, state.capacityKg);
-            pw.moveAndSlide(entity, vec3.create(...delta));
-            state.position = readPosition();
-            drain();
-            if ((hudAge += dt) >= TUNING.hudInterval) { send(); hudAge = 0; }
-            return;
-          }
-          if (diving() && !pauseOpen) {
-            const sprint = frame.sprint && canSprint(state);
-            const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
-            const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag), dt, state.capacityKg);
-            pw.moveAndSlide(entity, vec3.create(...delta));
-            state.position = readPosition();
-            const pressed = fLatch.consume(), takeAll = gLatch.consume();
-            const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
-            const tool = pendingTool; pendingTool = undefined;
-            const attack = attackLatch.consume();
-            if (attack || tool) toolUsed = true;
-            sprinting = sprint && moving;
-            stepDive(state, dt, state.position, target, frame.interact, pressed, {
-              takeAll, sprinting, attack, reload: reloadLatch.consume(), tool, yaw: state.yaw, pitch: state.pitch,
-            });
-            if (reveal(session.explored, state.position)) hudAge = TUNING.hudInterval;
-            if (finishDive(session)) { state.bagOpen = false; pauseOpen = false; syncGate(); hudAge = TUNING.hudInterval; }
-          } else {
-            state.station = null;
-            drain();
+          if (entity !== null) {
+            const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
+            if (pw.hasBody(entity)) {
+              if (pendingTeleport) {
+                pw.teleport(entity, vec3.create(...state.position));
+                pendingTeleport = false;
+              }
+              const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
+              if (freePreview()) {
+                const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt, state.capacityKg);
+                pw.moveAndSlide(entity, vec3.create(...delta));
+                state.position = readPosition();
+                drain();
+                if ((hudAge += dt) >= TUNING.hudInterval) { send(); hudAge = 0; }
+                return;
+              }
+              if (diving() && !pauseOpen) {
+                const sprint = frame.sprint && canSprint(state);
+                const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
+                const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag), dt, state.capacityKg);
+                pw.moveAndSlide(entity, vec3.create(...delta));
+                state.position = readPosition();
+                const pressed = fLatch.consume(), takeAll = gLatch.consume();
+                const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
+                const tool = pendingTool; pendingTool = undefined;
+                const attack = attackLatch.consume();
+                if (attack || tool) toolUsed = true;
+                sprinting = sprint && moving;
+                stepDive(state, dt, state.position, target, frame.interact, pressed, {
+                  takeAll, sprinting, attack, reload: reloadLatch.consume(), tool, yaw: state.yaw, pitch: state.pitch,
+                });
+                if (reveal(session.explored, state.position)) hudAge = TUNING.hudInterval;
+                if (finishDive(session)) { state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
+              }
+            }
           }
           if (alert && (alert.left -= dt) <= 0) alert = null;
           state.alert = alert?.code ?? null;

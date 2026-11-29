@@ -1,9 +1,11 @@
 import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import { ok } from '@forgeax/engine/types';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
-import { joinPluginFiber, mountPluginAsset, type Plugin } from '@forgeax/engine/plugin';
+import { Context, joinPluginFiber, mountPluginAsset, type Plugin } from '@forgeax/engine/plugin';
+import { Camera } from '@forgeax/engine/render';
 import { worldDespawnScene } from '@forgeax/engine/scene';
-import type {} from '../shared/scene-refs.ts';
+import { resolveGameEntity } from '../shared/scene-refs.ts';
+import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
 export { objects } from '../../src/view/objects.ts';
 export { combatView } from '../../src/view/combat-view.ts';
 export { soundView } from '../../src/view/sound-view.ts';
@@ -18,32 +20,125 @@ const VOXEL_MATERIAL_REFS = VOXEL_SURFACE_ORDER.map(surface =>
 const meshRefs = (...prefixes: string[]) => Object.fromEntries(Object.keys(GAME_MESHES)
   .filter(key => prefixes.some(prefix => key.startsWith(prefix)))
   .map(key => [key, { $asset: guidText(assetGuid(PACKAGE_IDS.models, key)) }]));
-export const scene: Plugin.Object<{ readonly scene: string; readonly children: readonly string[] }> =
-  {
-    name: 'game-3d/scene',
-    inject: ['world', 'assets', 'physics', 'pluginPrograms'],
-    async apply(ctx, config) {
-      const assets = ctx.assets;
-      if (!assets) throw new Error('scene owner requires assets');
-      const loaded = await assets.load(assets.parseGuid(config.scene), 'scene');
-      if (!loaded.ok) throw loaded.error;
-      // Register each inverse immediately; generator disposal joins children before scene data.
-      await ctx.effect(async function* () {
-        const handle = loaded.value;
-        yield () => {
-          assets.release(handle).unwrap();
-        };
-        const root = assets.instantiate(handle, ctx.world).unwrap();
-        yield () => worldDespawnScene(ctx.world, root).unwrap();
-        yield ctx.provide('gameScene', { root });
-        for (const guid of config.children) {
-          const child = await mountPluginAsset(ctx, guid);
-          if (!child.ok) throw child.error;
-          yield joinPluginFiber(child.value);
+type Stage = Exclude<SceneMode, 'none'>;
+interface SceneConfig {
+  player: string;
+  sound: string;
+  scenes: Record<Stage, string>;
+  views: Record<'camera' | 'objects' | 'combatView' | 'roomLab', string>;
+}
+
+export const scene: Plugin.Object<SceneConfig> = {
+  name: 'game-3d/scene',
+  inject: ['world', 'assets', 'physics', 'pluginPrograms', 'gameHost'],
+  async apply(ctx, config) {
+    const { assets, world } = ctx;
+    if (!assets) throw new Error('scene owner requires assets');
+
+    await ctx.effect(async function* () {
+      const playerFiber = (await mountPluginAsset(ctx, config.player)).unwrap();
+      yield joinPluginFiber(playerFiber);
+      await playerFiber.await();
+      const player = ctx.get('salvagePlayer') as SalvagePlayer;
+      const views: Record<Stage, string[]> = {
+        dive: [config.views.camera, config.views.objects, config.views.combatView],
+        gallery: [config.views.camera],
+        'room-lab': [config.views.camera, config.views.roomLab],
+      };
+      let stopped = false;
+      let disposeStage: (() => Promise<void>) | undefined;
+      let work: Promise<void> | undefined;
+      const wanted = () => stopped ? 'none' : player.desiredStage();
+      const reconcile = async () => {
+        while (player.sceneMode !== wanted()) {
+          if (disposeStage) {
+            player.bindSceneEntity(player.sceneMode, null);
+            await disposeStage();
+            disposeStage = undefined;
+            player.bindSceneEntity('none', null);
+          }
+          const mode = wanted();
+          if (mode === 'none') break;
+
+          player.bindSceneEntity(mode, null);
+          const sourceKey = `scene/${mode}`;
+          // This scope is disposed only by the stage manager, after the player unbinds.
+          const scope = new Context();
+          const closeScope = joinPluginFiber(scope.fiber);
+          scope.provide('world', world);
+          scope.provide('assets', assets);
+          scope.provide('pluginPrograms', ctx.pluginPrograms);
+          scope.provide('salvagePlayer', player);
+          if (ctx.gameHost) scope.provide('gameHost', ctx.gameHost);
+          try {
+            const dispose = await scope.effect(async function* () {
+              const handle = (await assets.load(assets.parseGuid(config.scenes[mode]), 'scene')).unwrap();
+              yield () => assets.release(handle).unwrap();
+              if (wanted() !== mode) return;
+              const root = assets.instantiate(handle, world).unwrap();
+              yield () => worldDespawnScene(world, root).unwrap();
+              const gameScene = { root, sourceKey };
+              const camera = resolveGameEntity(world, gameScene, 'camera');
+              const lens = world.get(camera, Camera).unwrap();
+              world.removeComponent(camera, Camera).unwrap();
+              yield scope.provide('gameScene', gameScene);
+              for (const guid of views[mode]) {
+                if (wanted() !== mode) return;
+                const child = (await mountPluginAsset(scope, guid)).unwrap();
+                yield joinPluginFiber(child);
+                await child.await();
+              }
+              if (wanted() !== mode) return;
+              world.addComponent(camera, { component: Camera, data: lens }).unwrap();
+              yield () => world.removeComponent(camera, Camera).unwrap();
+              player.bindSceneEntity(mode, resolveGameEntity(world, gameScene, 'player'));
+            }, `salvage/stage/${mode}`);
+            if (player.sceneReady) {
+              disposeStage = async () => { await dispose(); await closeScope(); };
+              continue;
+            }
+            await dispose();
+          } catch (error) {
+            ctx.logger.error(`Salvage stage ${mode} could not load`, error);
+            await closeScope();
+            const current = wanted() === mode;
+            player.bindSceneEntity('none', null, current);
+            if (current) break;
+            continue;
+          }
+          await closeScope();
+          player.bindSceneEntity('none', null);
         }
-      });
-    },
-  };
+      };
+      const schedule = () => {
+        if (work || stopped) return;
+        // Player route changes can originate inside an ECS system.
+        work = Promise.resolve().then(reconcile).catch(error => {
+          ctx.logger.error('Salvage stage cleanup failed', error);
+        }).finally(() => { work = undefined; });
+      };
+      player.onStageChange = schedule;
+      // Audio definitions and clips load alongside the first 2D frame.
+      const sound = (async () => {
+        const mounted = await mountPluginAsset(ctx, config.sound);
+        if (!mounted.ok) {
+          if (!stopped) ctx.logger.error('Salvage audio could not load', mounted.error);
+          return;
+        }
+        return joinPluginFiber(mounted.value);
+      })();
+      yield async () => {
+        stopped = true;
+        delete player.onStageChange;
+        await work;
+        await reconcile();
+        const disposeSound = await sound;
+        await disposeSound?.();
+      };
+      schedule();
+    });
+  },
+};
 
 export default definePack({
   schemaVersion: '2.0.0', plugins: true,
@@ -53,15 +148,16 @@ export default definePack({
       kind: 'plugin',
       module: { specifier: './world.pack.ts', export: 'scene' },
       config: {
-        scene: { $asset: guidText(assetGuid(PACKAGE_IDS.scene, 'scene/showcase')) },
-        children: [
-          { $asset: 'c034cc6c-b31f-5b16-89d6-4db4d05939d8' },
-          { $asset: '2056f194-6791-5504-8ae1-d67c2bdfa28a' },
-          { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/objects')) },
-          { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/combat-view')) },
-          { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/sound-view')) },
-          { $asset: guidText(assetGuid(PACKAGE_IDS.preview, 'plugin/room-lab')) },
-        ],
+        player: { $asset: 'c034cc6c-b31f-5b16-89d6-4db4d05939d8' },
+        sound: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/sound-view')) },
+        scenes: Object.fromEntries(['dive', 'gallery', 'room-lab'].map(mode =>
+          [mode, { $asset: guidText(assetGuid(PACKAGE_IDS.scene, `scene/${mode}`)) }])),
+        views: {
+          camera: { $asset: '2056f194-6791-5504-8ae1-d67c2bdfa28a' },
+          objects: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/objects')) },
+          combatView: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/combat-view')) },
+          roomLab: { $asset: guidText(assetGuid(PACKAGE_IDS.preview, 'plugin/room-lab')) },
+        },
       },
     },
     // 音效：片段的 GUID 在 src/data/sounds.ts（来自 assets/audio/*.wav.meta.json）。

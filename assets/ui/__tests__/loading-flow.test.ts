@@ -102,7 +102,8 @@ async function mount(search = '', reduced = false, withEngineCover = false) {
     await settle();
   };
   const state = (saveLoaded = true, screen: 'base' | 'result' = 'base', newGameSequence = 0,
-    coach: 'welcome' | 'look' = actions.includes('start') ? 'look' : 'welcome') => {
+    coach: 'welcome' | 'look' = actions.includes('start') ? 'look' : 'welcome',
+    sceneMode: 'none' | 'dive' = 'none') => {
     const session = createSession(1);
     if (screen === 'result') {
       session.screen = 'dive';
@@ -110,6 +111,7 @@ async function mount(search = '', reduced = false, withEngineCover = false) {
     }
     port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(session), channel: 'salvage/state', saveLoaded, newGameSequence, coach, save: {},
+      sceneMode, sceneReady: false,
     } }));
   };
   const curtain = () => slot('loading-screen');
@@ -313,6 +315,9 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.slot('result-card').childElementCount).toBe(0);
   await view.frame(1000);
   expect(view.slot('hub').childElementCount).toBe(0);
+  view.state(true, 'base', 0, 'look', 'dive');
+  await view.frame(1000);
+  expect(view.progress()).toBe('25');
   view.state();
   await settle();
   await view.reachFadeOut();
