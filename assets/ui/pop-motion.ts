@@ -103,6 +103,103 @@ export function readPinOrigin(button: HTMLElement): PinOrigin {
   return { x: parse(style.getPropertyValue('left')), y: parse(style.getPropertyValue('top')) };
 }
 
+/** Reads the live numeric 2D scale on a pin-close button from computed or inline transform. */
+export function readPinScale(button: HTMLElement): number {
+  const view = button.ownerDocument.defaultView;
+  const raw = (view?.getComputedStyle(button).getPropertyValue('transform') || button.style.getPropertyValue('transform')).trim();
+  if (!raw || raw === 'none') return 1;
+  const matrix = /^matrix\(\s*([^,]+),/i.exec(raw);
+  if (matrix) return Number.parseFloat(matrix[1]) || 1;
+  const scale = /^scale\(\s*([^,)]+)/i.exec(raw);
+  return scale ? (Number.parseFloat(scale[1]) || 1) : 1;
+}
+
+/**
+ * Computes the screen-space exit vector (dx, dy) from resting pin coordinates so the scaled
+ * `×` icon ends with `1 - visibleRatio` (3/4) past the top edge of the 1920x1080 stage.
+ */
+export function computePinLeaveTarget(
+  pinButton: HTMLElement,
+  stageElement: HTMLElement | null,
+  startScreenX: number,
+  startScreenY: number,
+  startScale: number,
+  endScale: number,
+): { readonly dx: number; readonly dy: number } {
+  const stageRect = stageElement?.getBoundingClientRect();
+  const pinRect = pinButton.getBoundingClientRect();
+  if (!stageRect || stageRect.height <= 0 || pinRect.height <= 0) {
+    return {
+      dx: Math.max(startScreenX + 40, MOTION.modalPinLeave.dx),
+      dy: Math.min(startScreenY - 80, MOTION.modalPinLeave.dy),
+    };
+  }
+  const zoom = stageRect.height / STAGE.height;
+  const currentCenterY = (pinRect.top + pinRect.height / 2 - stageRect.top) / zoom;
+  const restingCenterY = currentCenterY - startScreenY;
+  const iconHeight = (pinRect.height / zoom) / (startScale || 1);
+  const scaledHeight = iconHeight * endScale;
+  const targetCenterY = scaledHeight * (MOTION.modalPinLeave.visibleRatio - 0.5);
+  const dy = Math.min(startScreenY - 60, Math.round(targetCenterY - restingCenterY));
+  const dx = Math.max(startScreenX + 48, MOTION.modalPinLeave.dx, Math.round(Math.abs(dy) * 0.65));
+  return { dx, dy };
+}
+
+export interface PinLeaveParams {
+  readonly origin: PinOrigin;
+  readonly startLeft: number;
+  readonly startTop: number;
+  readonly startScale: number;
+  readonly panelStartY: number;
+  readonly endScreenX: number;
+  readonly endScreenY: number;
+  readonly endScale?: number;
+  readonly panelTravel?: number;
+  readonly samples?: number;
+}
+
+/**
+ * Samples local left/top + scale keyframes for pin-close exit:
+ * peels off upward & rightward from its live pose (reverse of entrance slam) without riding
+ * the dropping panel down, and continues seamlessly if Escape interrupts enter mid-flight.
+ */
+export function buildModalPinLeaveKeyframes(params: PinLeaveParams): Keyframe[] {
+  const {
+    origin,
+    startLeft,
+    startTop,
+    startScale,
+    panelStartY,
+    endScreenX,
+    endScreenY,
+    endScale = Math.max(startScale, MOTION.modalPinLeave.scale),
+    panelTravel = STAGE.height,
+    samples = MOTION.modalPinLeave.samples,
+  } = params;
+  const panelEasing = MOTION.modalLeave.easing;
+  const pinEasing = MOTION.modalPinLeave.easing;
+  const startScreenX = startLeft - origin.x;
+  const startScreenY = (startTop - origin.y) + panelStartY;
+  const frames: Keyframe[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const u = i / samples;
+    const panelProgress = sampleCubicBezier(panelEasing, u);
+    const pinProgress = sampleCubicBezier(pinEasing, u);
+    const panelY = panelStartY + (panelTravel - panelStartY) * panelProgress;
+    const screenX = startScreenX + (endScreenX - startScreenX) * pinProgress;
+    const screenY = startScreenY + (endScreenY - startScreenY) * pinProgress;
+    const localY = screenY - panelY;
+    const currentScale = startScale + (endScale - startScale) * pinProgress;
+    frames.push({
+      offset: u,
+      left: `${(origin.x + screenX).toFixed(2)}px`,
+      top: `${(origin.y + localY).toFixed(2)}px`,
+      transform: `scale(${currentScale.toFixed(4)})`,
+    });
+  }
+  return frames;
+}
+
 /**
  * Samples local keyframes for Plan A pin-close collision:
  * compensates panelY(t) so the close button swoops diagonally in screen coordinates

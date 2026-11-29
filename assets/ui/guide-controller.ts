@@ -24,8 +24,11 @@ import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
 import { LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
-import { buildModalPinKeyframes, createPopMotion, readPinOrigin } from './pop-motion.ts';
-import { cancelTweens, tweenTo } from './tween.ts';
+import {
+  buildModalPinKeyframes, buildModalPinLeaveKeyframes, computePinLeaveTarget, createPopMotion,
+  readPinOrigin, readPinScale, type PinOrigin,
+} from './pop-motion.ts';
+import { cancelTweens, tweenFrames, tweenTo } from './tween.ts';
 
 type State = ReturnType<typeof publicSession> & {
   channel: string;
@@ -95,7 +98,7 @@ interface ModalEntry {
   readonly element: HTMLElement;
   readonly panel: HTMLElement;
   readonly scrim: HTMLElement;
-  pinAnimation?: Animation;
+  pinOrigin?: PinOrigin;
   revealTimer?: ReturnType<typeof setTimeout>;
 }
 
@@ -554,15 +557,10 @@ export async function createGuideUi(
     entry.revealTimer = undefined;
   }
 
-  function cancelPinAnimation(entry: ModalEntry) {
-    const animation = entry.pinAnimation;
-    if (!animation) return;
-    entry.pinAnimation = undefined;
-    animation.cancel();
-    const pinButton = entry.panel.querySelector<HTMLElement>('.pop-modal-pin-close');
-    pinButton?.style.removeProperty('left');
-    pinButton?.style.removeProperty('top');
-    pinButton?.style.removeProperty('transform');
+  function clearPinInline(pinButton: HTMLElement) {
+    pinButton.style.removeProperty('left');
+    pinButton.style.removeProperty('top');
+    pinButton.style.removeProperty('transform');
   }
 
   function pushModal(spec: ModalSpec): boolean {
@@ -603,28 +601,29 @@ export async function createGuideUi(
 
     const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
     tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
-    if (pinButton && !reducedMotion() && typeof pinButton.animate === 'function') {
-      const pinAnimation = pinButton.animate(
-        buildModalPinKeyframes(MOTION.modalPin.samples, STAGE.height, readPinOrigin(pinButton)),
+    if (pinButton) {
+      const origin = readPinOrigin(pinButton);
+      entry.pinOrigin = origin;
+      const pinTween = tweenFrames(
+        pinButton,
+        ['left', 'top', 'transform'],
+        buildModalPinKeyframes(MOTION.modalPin.samples, STAGE.height, origin),
         {
+          channel: 'pin',
           duration: MOTION.modalEnter.duration,
           easing: 'linear',
-          fill: 'both',
         },
       );
-      entry.pinAnimation = pinAnimation;
-      void pinAnimation.finished.then(() => {
-        if (entry.pinAnimation !== pinAnimation) return;
-        entry.pinAnimation = undefined;
-        pinAnimation.cancel();
-        pinButton.style.removeProperty('left');
-        pinButton.style.removeProperty('top');
-        pinButton.style.removeProperty('transform');
-      }, () => {});
+      void pinTween.finished.then(completed => {
+        if (completed && element.dataset.modalPhase === 'enter') clearPinInline(pinButton);
+      });
     }
     void slide.finished.then(completed => {
       if (!completed || element.dataset.modalPhase !== 'enter') return;
-      cancelPinAnimation(entry);
+      if (pinButton) {
+        cancelTweens(pinButton, 'pin');
+        clearPinInline(pinButton);
+      }
       element.dataset.modalPhase = 'open';
       panel.inert = false;
       if (reducedMotion()) {
@@ -649,15 +648,61 @@ export async function createGuideUi(
 
   function leaveModal(entry: ModalEntry, finish?: () => void): Promise<boolean> {
     const { element, panel, scrim } = entry;
-    const delay = element.dataset.modalPhase === 'enter' ? 0 : MOTION.modalFoldMs;
+    const wasEntering = element.dataset.modalPhase === 'enter';
+    const delay = wasEntering ? 0 : MOTION.modalFoldMs;
     cancelRevealTimer(entry);
-    cancelPinAnimation(entry);
     popMotion.resetScope(panel);
+    if (wasEntering) element.dataset.pinShadow = 'hidden';
     element.dataset.modalPhase = 'leave';
     element.dataset.modalReveal = 'hidden';
     panel.inert = true;
+
+    cancelTweens(panel);
+    const rawPanelY = panel.style.getPropertyValue('margin-top')
+      || panel.ownerDocument.defaultView?.getComputedStyle(panel).getPropertyValue('margin-top')
+      || '0';
+    const panelStartY = Number.parseFloat(rawPanelY) || 0;
     const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...MOTION.modalLeave, delay });
     const fade = tweenTo(scrim, { opacity: 0 }, { ...MOTION.modalLeave, delay });
+
+    const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
+    if (pinButton && !reducedMotion()) {
+      cancelTweens(pinButton, 'pin');
+      const origin = entry.pinOrigin ?? readPinOrigin(pinButton);
+      const parsePx = (raw: string, fallback: number) => (raw && raw !== 'auto' ? Number.parseFloat(raw) || 0 : fallback);
+      const style = pinButton.ownerDocument.defaultView?.getComputedStyle(pinButton);
+      const startLeft = parsePx(pinButton.style.getPropertyValue('left') || style?.getPropertyValue('left') || '', origin.x);
+      const startTop = parsePx(pinButton.style.getPropertyValue('top') || style?.getPropertyValue('top') || '', origin.y);
+      const startScale = readPinScale(pinButton);
+      const endScale = Math.max(startScale, MOTION.modalPinLeave.scale);
+      const startScreenX = startLeft - origin.x;
+      const startScreenY = (startTop - origin.y) + panelStartY;
+      const target = computePinLeaveTarget(
+        pinButton,
+        slot('stage'),
+        startScreenX,
+        startScreenY,
+        startScale,
+        endScale,
+      );
+      const leaveFrames = buildModalPinLeaveKeyframes({
+        origin,
+        startLeft,
+        startTop,
+        startScale,
+        panelStartY,
+        endScreenX: target.dx,
+        endScreenY: target.dy,
+        endScale,
+      });
+      tweenFrames(pinButton, ['left', 'top', 'transform'], leaveFrames, {
+        channel: 'pin',
+        duration: MOTION.modalLeave.duration,
+        easing: 'linear',
+        delay,
+      });
+    }
+
     return Promise.all([slide.finished, fade.finished]).then(([slid, faded]) => {
       if (slid && faded) finish?.();
       return slid && faded;
@@ -667,8 +712,12 @@ export async function createGuideUi(
   function releaseModal(entry: ModalEntry) {
     const { element, panel, scrim } = entry;
     cancelRevealTimer(entry);
-    cancelPinAnimation(entry);
     popMotion.resetScope(panel);
+    const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
+    if (pinButton) {
+      cancelTweens(pinButton);
+      clearPinInline(pinButton);
+    }
     cancelTweens(panel);
     cancelTweens(scrim);
     uiCtx.release(element);

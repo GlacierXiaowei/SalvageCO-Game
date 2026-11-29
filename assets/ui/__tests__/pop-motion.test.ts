@@ -4,7 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createUiFactoryContext, popButton } from '../components.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { HUB_NEWS, HUB_TIPS, renderHubPage } from '../hub-pages.ts';
-import { buildModalPinKeyframes, createPopMotion } from '../pop-motion.ts';
+import {
+  buildModalPinKeyframes, buildModalPinLeaveKeyframes, createPopMotion,
+} from '../pop-motion.ts';
 import { MOTION, OFFSETS, STAGE } from '../tokens.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
@@ -225,6 +227,29 @@ it('builds Plan A pin-close keyframes that descend diagonally in screen space an
     top: '15.00px',
     transform: 'scale(1.0000)',
   });
+
+  const leaveFrames = buildModalPinLeaveKeyframes({
+    origin: { x: 472, y: 11 },
+    startLeft: 472,
+    startTop: 11,
+    startScale: 1,
+    panelStartY: 0,
+    endScreenX: 112,
+    endScreenY: -111,
+    endScale: MOTION.modalPinLeave.scale,
+  });
+  expect(leaveFrames[0]).toEqual({
+    offset: 0,
+    left: '472.00px',
+    top: '11.00px',
+    transform: 'scale(1.0000)',
+  });
+  expect(leaveFrames.at(-1)).toEqual({
+    offset: 1,
+    left: '584.00px',
+    top: `${(11 - 111 - STAGE.height).toFixed(2)}px`,
+    transform: `scale(${MOTION.modalPinLeave.scale.toFixed(4)})`,
+  });
 });
 
 it('drives the three-beat modal reveal and Plan A pin-close, and cleanly cancels on mid-flight Escape', async () => {
@@ -297,6 +322,36 @@ it('drives the three-beat modal reveal and Plan A pin-close, and cleanly cancels
   expect(confirmEntry.dataset.modalPhase).toBe('leave');
   await vi.advanceTimersByTimeAsync(MOTION.modalRevealMs + MOTION.modalShadowMs);
   expect(confirmEntry.dataset.modalReveal).toBe('hidden');
+  await finishAll();
+
+  // Normal Escape from settled Settings launches pin-close up-right via Tween (with 95ms fold delay).
+  doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
+  expect(entry.dataset.modalPhase).toBe('leave');
+  const settledPinLeave = animations.get(pinButton);
+  expect(settledPinLeave?.timing).toMatchObject({ duration: MOTION.modalLeave.duration, delay: MOTION.modalFoldMs });
+  expect(Number.parseFloat(String(settledPinLeave?.frames.at(-1)?.top))).toBeLessThan(-STAGE.height);
+  await finishAll();
+  expect(animations.size).toBe(0);
+
+  // Fast Escape interrupting Settings during enter keeps shadow hidden and launches pin-close from live pose without dropping with panel.
+  shadow.querySelector<HTMLElement>('[data-ui-action="menu-settings"]')!.click();
+  await settle();
+  const fastEntry = shadow.querySelector<HTMLElement>('.modal-stack-entry')!;
+  const fastPin = fastEntry.querySelector<HTMLElement>('.pop-modal-pin-close')!;
+  doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
+  expect(fastEntry.dataset.modalPhase).toBe('leave');
+  expect(fastEntry.dataset.pinShadow).toBe('hidden');
+  const interruptedPinLeave = animations.get(fastPin);
+  expect(interruptedPinLeave?.timing).toMatchObject({ duration: MOTION.modalLeave.duration, delay: 0 });
+  expect(interruptedPinLeave?.frames[0]).toEqual({
+    offset: 0,
+    left: `${MOTION.modalPin.dx.toFixed(2)}px`,
+    top: `${(MOTION.modalPin.dy - STAGE.height).toFixed(2)}px`,
+    transform: `scale(${MOTION.modalPin.scale.toFixed(4)})`,
+  });
+  expect(Number.parseFloat(String(interruptedPinLeave?.frames.at(-1)?.top))).toBeLessThan(-STAGE.height);
+  await finishAll();
+  expect(animations.size).toBe(0);
 });
 
 it('renders verbatim hub marquee copy in seamless dual-group rails and splits contract arrows into their own layer', () => {

@@ -22,6 +22,11 @@ export interface TweenOptions extends TweenTiming {
   channel?: string;
 }
 
+export interface TweenFramesOptions extends TweenTiming {
+  readonly channel?: string;
+  readonly end?: Record<string, string>;
+}
+
 export interface TweenHandle {
   finished: Promise<boolean>;
   cancel(): void;
@@ -144,6 +149,25 @@ export function tweenTo(el: HTMLElement, target: TweenTarget, options: TweenOpti
     return settled;
   }
   return play(el, channel, properties, [readFrame(el, properties), end], { duration, easing, delay }, end);
+}
+
+/**
+ * Plays a pre-sampled multi-keyframe sequence through the shared tween registry
+ * so mid-flight calls on the same `channel` or `cancelTweens` interrupt cleanly.
+ */
+export function tweenFrames(
+  el: HTMLElement,
+  properties: readonly string[],
+  frames: Keyframe[],
+  options: TweenFramesOptions,
+): TweenHandle {
+  const { channel = defaultChannel, duration, easing, delay, end } = options;
+  cancelTweens(el, channel);
+  if (!animationAvailable(el, [...properties]) || (duration === 0 && !delay)) {
+    if (end) writeFrame(el, end);
+    return settled;
+  }
+  return play(el, channel, [...properties], frames, { duration, easing, delay }, end);
 }
 
 /** Loops from the current pose through the two extrema and back. Duration is one full cycle. */
