@@ -286,7 +286,6 @@ export const CONTRACT_LAYOUT = {
   'card-client-top-current': 126,
   'card-briefing-top': 150,
   'card-briefing-top-current': 158,
-  'card-details-top': 226,
   'card-output-top': 304,
   'card-output-top-current': 320,
   'card-icon-row-top': 28,
@@ -382,7 +381,7 @@ export const CONTRACT_ART = {
   summaryDots: { right: 66, bottom: 46, counts: [4, 3, 2], diameter: 5, gapX: 11, gapY: 10, stagger: 5 },
   departDots: { left: 260, top: 18, counts: [8, 8, 8, 8, 8], diameter: 4.4, gapX: 16, gapY: 13.6, stagger: 8 },
   departPulse: 'M0 0 H482 L504 22 V140 H22 L0 118 Z',
-  departPulseColor: '#FFD348B8',
+  departPulseColor: '#FFE066',
   departSheen: 'M216 3 H264 L214 117 H168 Z',
   doubleArrow: ['M0 0 H8 L20 18 L8 36 H0 L12 18 Z', 'M20 0 H28 L40 18 L28 36 H20 L32 18 Z'],
 } as const;

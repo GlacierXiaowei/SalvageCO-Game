@@ -114,6 +114,7 @@ it('refreshes and reuses the same board on back, launches the selected offer and
 
   const cards = v.queryAll<HTMLButtonElement>('.contract-card');
   expect(cards.every(card => !card.hasAttribute('data-ui-action'))).toBe(true);
+  expect(v.queryAll('.contract-details')).toHaveLength(0);
   cards[1].click();
   await Promise.resolve();
   expect(cards[0].hasAttribute('aria-current')).toBe(false);
@@ -279,6 +280,44 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(shadow.querySelector('.hub-menu-panel')).toBeTruthy(), { interval: 5 });
   doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
   await vi.waitFor(() => expect(shadow.querySelector('.hub-menu-panel')).toBeNull(), { interval: 5 });
+
+  // Interrupting contracts enter mid-flight leaves from the frozen pose rather than snapping to 0px/1.
+  let pendingAnimReject: (() => void) | undefined;
+  let freezePose = false;
+  view.HTMLElement.prototype.animate = function (frames: Keyframe[]) {
+    calls.push({ el: this, frames });
+    if (freezePose && this.classList.contains('contracts-header')) {
+      this.style.setProperty('margin-top', '-60px');
+      this.style.setProperty('opacity', '0.4');
+      return {
+        finished: new Promise<void>((_res, rej) => { pendingAnimReject = rej; }),
+        cancel() { pendingAnimReject?.(); },
+      } as unknown as Animation;
+    }
+    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+  };
+  freezePose = true;
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-contracts"]')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('contracts-header'))).toBe(true), { interval: 5 });
+  freezePose = false;
+  calls.length = 0;
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('contracts-header'))).toBe(true), { interval: 5 });
+  const interruptLeave = calls.find(c => c.el.classList.contains('contracts-header'))!;
+  expect(interruptLeave.frames[0]).toMatchObject({ marginTop: '-60px', opacity: '0.4' });
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+
+  // Reopening contracts after a money change (rebuild) still preserves the remembered card 2.
+  session.company.money += 100;
+  port.dispatchEvent(new MessageEvent('message', { data: {
+    ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+  } }));
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-contracts"]')!.click();
+  await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
+  const reopenedCards = [...shadow.querySelectorAll<HTMLButtonElement>('.contract-card')];
+  expect(reopenedCards[2].getAttribute('aria-current')).toBe('true');
 
   view.HTMLElement.prototype.animate = origAnimate;
 });

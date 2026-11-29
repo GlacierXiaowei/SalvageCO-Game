@@ -134,6 +134,8 @@ export async function createGuideUi(
   let latestState: State | null = null;
   let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' = 'start';
   let pendingOfferId: string | null = null;
+  let rememberedBoardOfferId: string | null = null;
+  let rememberedBoardSignature = '';
   let spinRefreshPending = false;
   let launching3d = false;
   let loading = false;
@@ -1158,7 +1160,30 @@ export async function createGuideUi(
     ];
   }
 
-  async function animateRouteElements(route: SpatialRoute, phase: 'enter' | 'leave', direction: RouteDirection, runId: number): Promise<boolean> {
+  function clearRouteInlineStyles(route: SpatialRoute): void {
+    const container = slot(route);
+    for (const spec of routeSlideSpecs(route, 'enter', 'forward')) {
+      const el = container.querySelector<HTMLElement>(spec.selector);
+      if (!el) continue;
+      el.style.removeProperty(spec.prop);
+      el.style.removeProperty('opacity');
+    }
+  }
+
+  function readCurrentRouteValue(el: HTMLElement, prop: string, fallback: string): string {
+    const inline = el.style.getPropertyValue(prop).trim();
+    if (inline) return inline;
+    const computed = win.getComputedStyle(el).getPropertyValue(prop).trim();
+    return computed && computed !== 'auto' ? computed : fallback;
+  }
+
+  async function animateRouteElements(
+    route: SpatialRoute,
+    phase: 'enter' | 'leave',
+    direction: RouteDirection,
+    runId: number,
+    fromCurrent = phase === 'leave',
+  ): Promise<boolean> {
     if (reducedMotion()) return true;
     const container = slot(route);
     const specs = routeSlideSpecs(route, phase, direction);
@@ -1167,10 +1192,17 @@ export async function createGuideUi(
     for (const spec of specs) {
       const el = container.querySelector<HTMLElement>(spec.selector);
       if (!el) continue;
+      if (!fromCurrent) {
+        el.style.removeProperty(spec.prop);
+        el.style.removeProperty('opacity');
+      }
       const duration = spec.duration ?? timing.duration;
       const easing = spec.easing ?? timing.easing;
       const restingOpacity = (el as HTMLButtonElement).disabled ? '0.45' : '1';
-      const fromOpacity = phase === 'enter' ? '0' : restingOpacity;
+      const defaultFromOpacity = phase === 'enter' ? '0' : restingOpacity;
+      const fromOpacity = fromCurrent
+        ? readCurrentRouteValue(el, 'opacity', defaultFromOpacity)
+        : defaultFromOpacity;
       const toOpacity = phase === 'enter' ? restingOpacity : '0';
       if (spec.prop === 'opacity') {
         const handle = tweenFrames(el, ['opacity'], [
@@ -1181,7 +1213,10 @@ export async function createGuideUi(
         handles.push(entry);
         activeSpatialHandles.add(entry);
       } else {
-        const fromVal = phase === 'enter' ? `${spec.delta ?? 0}px` : '0px';
+        const defaultFromVal = phase === 'enter' ? `${spec.delta ?? 0}px` : '0px';
+        const fromVal = fromCurrent
+          ? readCurrentRouteValue(el, spec.prop, defaultFromVal)
+          : defaultFromVal;
         const toVal = phase === 'enter' ? '0px' : `${spec.delta ?? 0}px`;
         const handle = tweenFrames(el, [spec.prop, 'opacity'], [
           { [spec.prop]: fromVal, opacity: fromOpacity, easing },
@@ -1192,13 +1227,12 @@ export async function createGuideUi(
         activeSpatialHandles.add(entry);
       }
     }
+    if (phase === 'enter') container.style.removeProperty('visibility');
     const results = await Promise.all(handles.map(h => h.handle.finished));
-    for (const entry of handles) {
-      activeSpatialHandles.delete(entry);
-      entry.el.style.removeProperty(entry.prop);
-      entry.el.style.removeProperty('opacity');
-    }
-    return !disposed && runId === spatialRouteRunId && results.every(Boolean);
+    for (const entry of handles) activeSpatialHandles.delete(entry);
+    if (disposed || runId !== spatialRouteRunId) return false;
+    if (phase === 'enter') clearRouteInlineStyles(route);
+    return results.every(Boolean);
   }
 
   function cancelSpatialTransition(): void {
@@ -1211,8 +1245,6 @@ export async function createGuideUi(
     for (const entry of [...activeSpatialHandles]) {
       entry.handle.cancel();
       activeSpatialHandles.delete(entry);
-      entry.el.style.removeProperty(entry.prop);
-      entry.el.style.removeProperty('opacity');
     }
   }
 
@@ -1229,9 +1261,10 @@ export async function createGuideUi(
     return (async () => {
       try {
         if (from !== to) {
-          const left = await animateRouteElements(from, 'leave', direction, runId);
+          const left = await animateRouteElements(from, 'leave', direction, runId, true);
           if (!left) return;
           slot(from).hidden = true;
+          clearRouteInlineStyles(from);
         }
         basePage = to;
         deferRouteRender = true;
@@ -1239,10 +1272,12 @@ export async function createGuideUi(
         await waitForBackground(bgImg);
         if (disposed || runId !== spatialRouteRunId || basePage !== to) return;
         deferRouteRender = false;
+        slot(to).style.visibility = 'hidden';
         render();
-        await animateRouteElements(to, 'enter', direction, runId);
+        await animateRouteElements(to, 'enter', direction, runId, from === to);
       } finally {
         if (runId === spatialRouteRunId) {
+          slot(to).style.removeProperty('visibility');
           spatialBusy = false;
           spatialTarget = null;
           deferRouteRender = false;
@@ -1267,19 +1302,21 @@ export async function createGuideUi(
       if (latestState?.selectedOfferId === offerId) {
         pendingOfferId = null;
         if (!reducedMotion()) {
-          const left = await animateRouteElements('contracts', 'leave', 'forward', runId);
+          const left = await animateRouteElements('contracts', 'leave', 'forward', runId, true);
           if (!left) return;
           slot('contracts').hidden = true;
+          clearRouteInlineStyles('contracts');
         }
         basePage = 'prep';
         if (!reducedMotion()) {
           const bgImg = applyRouteBackground();
           await waitForBackground(bgImg);
           if (disposed || runId !== spatialRouteRunId) return;
+          slot('prep').style.visibility = 'hidden';
         }
         deferRouteRender = false;
         render();
-        if (!reducedMotion()) await animateRouteElements('prep', 'enter', 'forward', runId);
+        if (!reducedMotion()) await animateRouteElements('prep', 'enter', 'forward', runId, false);
         return;
       }
       pendingOfferId = null;
@@ -1290,6 +1327,7 @@ export async function createGuideUi(
       render();
     } finally {
       if (runId === spatialRouteRunId) {
+        slot('prep').style.removeProperty('visibility');
         pendingOfferId = null;
         deferRouteRender = false;
         spatialBusy = false;
@@ -1611,7 +1649,7 @@ export async function createGuideUi(
     if (!loading && latestState && s.screen !== latestState.screen) clearModalStack();
     latestState = s;
     checkLoadingReady?.();
-    if (pendingOfferId !== null && basePage === 'contracts') {
+    if (!spatialBusy && pendingOfferId !== null && basePage === 'contracts') {
       if (s.selectedOfferId === pendingOfferId) {
         pendingOfferId = null;
         basePage = 'prep';
@@ -1680,8 +1718,16 @@ export async function createGuideUi(
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 
     if (base && basePage === 'contracts' && s) {
+      const boardSignature = s.board.map(offer => offer.id).join('|');
+      if (boardSignature !== rememberedBoardSignature) {
+        rememberedBoardSignature = boardSignature;
+        rememberedBoardOfferId = s.selectedOfferId ?? null;
+      }
       rebuild('contracts', JSON.stringify([s.board.map(offer => offer.id), s.refreshTickets, s.company.money]),
-        parent => parent.append(renderContractBoard(uiCtx, s.board, s.company.money, s.refreshTickets)));
+        parent => parent.append(renderContractBoard(
+          uiCtx, s.board, s.company.money, s.refreshTickets,
+          rememberedBoardOfferId, offerId => { rememberedBoardOfferId = offerId; },
+        )));
       if (spinRefreshPending) {
         spinRefreshPending = false;
         const refreshIcon = slot('contracts').querySelector<HTMLElement>('.contracts-refresh .pop-btn-icon');

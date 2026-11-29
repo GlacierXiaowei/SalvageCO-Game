@@ -51,7 +51,6 @@
   --fx-card-client-top-current: 126px;
   --fx-card-briefing-top: 150px;
   --fx-card-briefing-top-current: 158px;
-  --fx-card-details-top: 226px;
   --fx-card-output-top: 304px;
   --fx-card-output-top-current: 320px;
   --fx-card-icon-row-top: 28px;
@@ -3309,7 +3308,6 @@ button.pop-slot {
 .contract-location,
 .contract-client,
 .contract-briefing,
-.contract-details,
 .contract-output,
 .contract-earnings,
 .contract-fee {
@@ -3372,14 +3370,6 @@ button.pop-slot {
   color: var(--fx-color-contract-slate);
   font-size: var(--fx-font-size-tab-xs);
   font-weight: 600;
-}
-
-.contract-details {
-  top: var(--fx-card-details-top);
-  display: grid;
-  color: var(--fx-color-text-muted);
-  font-size: var(--fx-font-size-tab-xs);
-  font-weight: 700;
 }
 
 .contract-output {
@@ -3762,8 +3752,8 @@ button.pop-slot {
 }
 
 @keyframes prep-depart-pulse {
-  0% { transform: scale(1, 1); opacity: 0.88; }
-  75% { opacity: 0.25; }
+  0% { transform: scale(1, 1); opacity: 1; }
+  75% { opacity: 0.48; }
   100% { transform: scale(1.075, 1.24); opacity: 0; }
 }
 

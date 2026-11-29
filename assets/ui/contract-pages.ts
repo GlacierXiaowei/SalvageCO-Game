@@ -105,8 +105,6 @@ function renderCard(ctx: UiFactoryContext, offer: ContractOffer, cash: number): 
     shadow: COLORS.accentCyan,
     outline: (width, height) => chamferPolygonPath(width, height, CHAMFERS.contractTopRight, CHAMFERS.contractBottomLeft),
   });
-  const details = node(ctx, 'span', 'contract-details');
-  details.append(node(ctx, 'span', '', offer.layers.join(' / ')), node(ctx, 'span', '', offer.risk));
   const fee = node(ctx, 'span', 'contract-fee');
   fee.append(
     node(ctx, 'span', 'contract-fee-value', offer.fee === 0 ? 'FREE' : money(offer.fee)),
@@ -116,7 +114,6 @@ function renderCard(ctx: UiFactoryContext, offer: ContractOffer, cash: number): 
     ...offerHeading(ctx, offer),
     node(ctx, 'span', 'contract-client', `签约公司：${offer.client}`),
     node(ctx, 'span', 'contract-briefing', offer.briefing),
-    details,
     outputLine(ctx, offer.outputs, '预计产出物品'),
     earnings(ctx, offer),
     fee,
@@ -188,8 +185,8 @@ function primaryAction(ctx: UiFactoryContext, kind: 'sign' | 'depart'): HTMLButt
       const pulse = node(ctx, 'span', `prep-depart-pulse prep-depart-pulse--${ring}`);
       pulse.setAttribute('aria-hidden', 'true');
       ctx.draw(pulse, () => ({
-        stroke: STROKES.detail,
-        markup: vectorPath(CONTRACT_ART.departPulse, 'none', CONTRACT_ART.departPulseColor, STROKES.detail),
+        stroke: STROKES.controlSm,
+        markup: vectorPath(CONTRACT_ART.departPulse, 'none', CONTRACT_ART.departPulseColor, STROKES.controlSm),
       }));
       button.append(pulse);
     }
@@ -218,6 +215,7 @@ function refreshButton(ctx: UiFactoryContext): HTMLButtonElement {
 function attachCarousel(
   viewport: HTMLElement, track: HTMLElement, cards: readonly HTMLButtonElement[], offers: readonly ContractOffer[],
   cash: number, sign: HTMLButtonElement, previous: HTMLButtonElement, next: HTMLButtonElement,
+  initialOfferId?: string | null, onSelectOffer?: (offerId: string) => void,
 ): void {
   const step = CONTRACT_LAYOUT['board-card-step'];
   const last = cards.length - 1;
@@ -235,6 +233,7 @@ function attachCarousel(
     sign.dataset.affordable = String(cash >= offers[index].fee);
     previous.disabled = index === 0;
     next.disabled = index === last;
+    onSelectOffer?.(offers[index].id);
   }
   const nearest = () => Math.round(position / step);
   function move(left: number): void {
@@ -300,12 +299,14 @@ function attachCarousel(
     event.preventDefault();
     suppressClick = false;
   }, { capture: true });
-  go(0);
+  const initialIndex = initialOfferId ? Math.max(0, offers.findIndex(offer => offer.id === initialOfferId)) : 0;
+  go(initialIndex);
 }
 
 /** Pencil C1DDa. The controller retains this DOM when returning from prep. */
 export function renderContractBoard(
   ctx: UiFactoryContext, board: readonly ContractOffer[], cash: number, refreshTickets: number,
+  initialOfferId?: string | null, onSelectOffer?: (offerId: string) => void,
 ): HTMLElement {
   const page = node(ctx, 'main', 'contracts-page');
   page.setAttribute('aria-label', '合同公告板');
@@ -327,7 +328,7 @@ export function renderContractBoard(
   const actions = node(ctx, 'footer', 'contracts-actions');
   const sign = primaryAction(ctx, 'sign');
   actions.append(sign, refreshButton(ctx));
-  attachCarousel(viewport, track, cards, board, cash, sign, previous, next);
+  attachCarousel(viewport, track, cards, board, cash, sign, previous, next, initialOfferId, onSelectOffer);
   page.append(boardHeader(ctx, cash, refreshTickets), viewport, previous, next, actions);
   return page;
 }
