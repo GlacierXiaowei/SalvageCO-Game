@@ -48,16 +48,17 @@ async function mount(reducedMotion = true) {
   vi.stubGlobal('CSS', { escape: (value: string) => value });
   const animations = new Map<HTMLElement, {
     frames: Keyframe[];
+    timing: KeyframeAnimationOptions;
     frame: Record<string, string>;
     finish(): void;
   }>();
   Object.defineProperty(root.constructor.prototype, 'animate', {
     configurable: true,
-    value(this: HTMLElement, frames: Keyframe[]) {
+    value(this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
       let finish!: () => void;
       let reject!: (error: Error) => void;
       const finished = new Promise<void>((resolve, fail) => { finish = resolve; reject = fail; });
-      animations.set(this, { frames, frame: {}, finish });
+      animations.set(this, { frames, timing, frame: {}, finish });
       return {
         finished,
         cancel: () => {
@@ -156,6 +157,7 @@ it.each([
   await view.settle();
   const [menu] = view.entries();
   view.click(`[aria-label="${label}"]`, menu);
+  await view.settle();
   expect(menu.isConnected).toBe(false);
   expect(view.entries()).toHaveLength(1);
   expect(view.entries()[0].querySelector(selector)).not.toBeNull();
@@ -165,6 +167,37 @@ it.each([
   view.action('close-modal', view.entries()[0]);
   await view.settle();
   expect(view.entries()).toHaveLength(0);
+  expect(view.slot('hub').inert).toBe(false);
+});
+
+it('finishes the hub menu leave motion even if the replacement is dismissed first', async () => {
+  const view = await mount(false);
+  view.enterHub();
+  await view.finishMotion();
+  const [menu] = view.entries();
+  const panel = view.query('.hub-menu-panel', menu);
+  const scrim = view.query('.modal-stack-scrim', menu);
+  view.action('menu-settings', menu);
+  const [, settings] = view.entries();
+  expect(view.entries().map(entry => entry.dataset.modalPhase)).toEqual(['leave', 'enter']);
+  expect(panel.inert).toBe(true);
+  expect(view.animations.get(panel)?.timing.delay).toBe(95);
+  expect(view.animations.get(panel)?.frames.at(-1)).toEqual({ marginTop: '1080px', marginBottom: '-1080px' });
+  expect(view.animations.get(scrim)?.frames.at(-1)).toEqual({ opacity: '0' });
+
+  view.escape();
+  view.animations.get(view.query('.start-dialog--settings', settings))!.finish();
+  view.animations.get(view.query('.modal-stack-scrim', settings))!.finish();
+  await view.settle();
+  expect(view.entries()).toEqual([menu]);
+  expect(menu.dataset.modalPhase).toBe('leave');
+  expect(view.slot('hub').inert).toBe(true);
+  view.action('hub-menu');
+  expect(view.entries()).toEqual([menu]);
+
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.animations.size).toBe(0);
   expect(view.slot('hub').inert).toBe(false);
 });
 

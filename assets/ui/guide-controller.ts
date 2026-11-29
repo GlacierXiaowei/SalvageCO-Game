@@ -87,6 +87,7 @@ export async function createGuideUi(
   let showcaseOpen = false;
   const modalStack: ModalEntry[] = [];
   const topModal = () => modalStack.at(-1);
+  let leavingHubMenu: ModalEntry | undefined;
   let modalSequence = 0;
   let pendingEscapePops = 0;
   let latestState: State | null = null;
@@ -113,6 +114,7 @@ export async function createGuideUi(
       if (loading) return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const top = topModal();
+      if (!top && leavingHubMenu) return;
       if (top && (top.element.dataset.modalPhase !== 'open' || !top.panel.contains(target))) return;
       const data = target.dataset;
       if (action === 'menu-enter') {
@@ -254,6 +256,7 @@ export async function createGuideUi(
   const onKeyDown = (event: KeyboardEvent) => {
     if (loading) return;
     const top = topModal();
+    if (!top && leavingHubMenu) return;
     if (latestState?.screen === 'base' && !isPreview && !top && !showcaseOpen &&
         !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       const space = event.code === 'Space' && !(shadow.activeElement instanceof HTMLButtonElement);
@@ -486,7 +489,12 @@ export async function createGuideUi(
     tweenTo(scrim, { opacity: 0 }, { duration: 0 });
     if (previous?.spec.kind === 'hub-menu') {
       modalStack.pop();
-      releaseModal(previous);
+      leavingHubMenu = previous;
+      leaveModal(previous, () => {
+        releaseModal(previous);
+        leavingHubMenu = undefined;
+        renderLocalModals();
+      });
     }
     modalStack.push(entry);
     slot('modal-layer').append(element);
@@ -535,6 +543,10 @@ export async function createGuideUi(
 
   function clearModalStack() {
     for (const entry of modalStack) releaseModal(entry);
+    if (leavingHubMenu) {
+      releaseModal(leavingHubMenu);
+      leavingHubMenu = undefined;
+    }
     modalStack.length = 0;
     pendingEscapePops = 0;
   }
@@ -543,19 +555,21 @@ export async function createGuideUi(
     const hiddenFor3dPreview = isPreview || !!(latestState?.gallery || latestState?.roomLab);
     const showShowcase = showcaseOpen && !hiddenFor3dPreview;
     const top = topModal();
+    const modalVisible = !!top || !!leavingHubMenu;
     for (const entry of modalStack) entry.element.inert = entry !== top;
+    if (leavingHubMenu) leavingHubMenu.element.inert = !!top;
     show('showcase', showShowcase && !loading);
     if (showShowcase) buildShowcase();
-    show('modal-layer', !!top);
+    show('modal-layer', modalVisible);
 
-    const background = !!top || showShowcase;
+    const background = modalVisible || showShowcase;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
     show('start-screen', start && !showShowcase && !hiddenFor3dPreview && !loading);
     for (const name of ['start-screen', 'hub', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }
-    slot('showcase').inert = !!top;
+    slot('showcase').inert = modalVisible;
 
     if (latestState && basePage === 'hub') {
       const value = formatHubMoney(latestState.company.money);
