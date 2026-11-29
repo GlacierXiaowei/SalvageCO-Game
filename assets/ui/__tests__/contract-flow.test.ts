@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { afterEach, expect, it, vi } from 'vitest';
+import { publicSession } from '../../../src/logic/projection.ts';
+import {
+  abortDive, cancelFailedLaunch, createSession, launch, refreshBoard, returnToBase, selectOffer,
+} from '../../../src/logic/session.ts';
+import { toSave } from '../../../src/logic/save.ts';
+import { createGuideUi } from '../guide-controller.ts';
+import { LOADING_STATUSES } from '../registry.ts';
+import { STAGE } from '../tokens.ts';
+
+const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
+  parseHTML(html: string): Window & typeof globalThis;
+};
+const html = readFileSync(new URL('../../salvage.ui.html', import.meta.url), 'utf8');
+let ui: Awaited<ReturnType<typeof createGuideUi>> | undefined;
+afterEach(() => {
+  ui?.dispose();
+  ui = undefined;
+  vi.unstubAllGlobals();
+});
+
+async function mount() {
+  const view = parseHTML('<html><body></body></html>');
+  const doc = view.document;
+  Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
+    location: { search: '' }, performance, matchMedia: () => ({ matches: true }),
+    getComputedStyle: (node: HTMLElement) => node.style,
+    requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
+    cancelAnimationFrame: clearTimeout,
+  }) });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
+  vi.stubGlobal('CSS', { escape: (s: string) => s });
+  Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
+
+  const session = createSession(11);
+  session.company.sold = 25000;
+  const actions: Array<{ action: string; offerId?: string }> = [];
+  let sceneReady = false;
+  let sceneFailed = false;
+  let alert: string | null = null;
+  let coach = 'welcome';
+  const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
+    ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+    newGameSequence: 0, coach, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
+    sceneReady, sceneFailed, position: [0, 0, 0],
+  } }));
+  class UiPort extends EventTarget {
+    start() {}
+    postMessage(message: { action: string; offerId?: string }) {
+      actions.push(message);
+      queueMicrotask(() => {
+        switch (message.action) {
+          case 'start': coach = 'look'; break;
+          case 'refresh-board': refreshBoard(session); break;
+          case 'select-offer': alert = selectOffer(session, message.offerId!) ? null : 'cannotAfford'; break;
+          case 'launch': alert = launch(session, message.offerId) ? null : 'cannotAfford'; break;
+          case 'cancel-launch': cancelFailedLaunch(session); sceneFailed = false; break;
+          case 'abort': abortDive(session); break;
+          case 'base': returnToBase(session); break;
+        }
+        send();
+      });
+    }
+  }
+  const port = new UiPort();
+  ui = await createGuideUi({ guid: 'contract-flow', html, css: '' }, {
+    uiRoot: doc.body,
+    controlMode: { read: () => 'pointer', subscribe: () => () => {} },
+    port: port as unknown as MessagePort,
+  }, { get: async () => null, set: async () => {} });
+
+  const shadow = ui.host.shadowRoot!;
+  const query = <T extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<T>(selector)!;
+  const slot = (name: string) => query(`[data-slot="${name}"]`);
+  const click = (action: string) => query(`[data-ui-action="${action}"]`).click();
+  const key = (code: string) => {
+    for (const type of ['keydown', 'keyup']) {
+      doc.dispatchEvent(Object.assign(new view.Event(type, { cancelable: true }), { code }));
+    }
+  };
+  const visible = (name: string) => vi.waitFor(() => expect(slot(name).hidden, name).toBe(false), { interval: 5 });
+  const settled = () => vi.waitFor(() => expect(slot('loading-screen').hidden).toBe(true), { interval: 5 });
+  await settled();
+  click('menu-enter');
+  await visible('hub');
+  await settled();
+  return {
+    session, actions, slot, query, click, key, visible, settled,
+    update: send,
+    resolveScene: (success: boolean) => { sceneReady = success; sceneFailed = !success; send(); },
+  };
+}
+
+it('refreshes and reuses the same board on back, launches the selected offer and replaces the board after rescue', async () => {
+  const v = await mount();
+  v.key('Space');
+  await v.visible('contracts');
+  const old = v.session.board;
+  v.click('contract-refresh');
+  await vi.waitFor(() => expect(v.session.company.refreshTickets).toBe(2), { interval: 5 });
+  expect(v.session.board).not.toEqual(old);
+  const board = v.session.board;
+  expect(board).toHaveLength(5);
+
+  v.click('contract-select');
+  await v.visible('prep');
+  v.key('Escape');
+  await v.visible('contracts');
+  expect(v.session.board).toBe(board);
+  v.key('Escape');
+  await v.visible('hub');
+  v.click('open-contracts');
+  v.click('contract-select');
+  await v.visible('prep');
+
+  const offerId = v.session.selectedOfferId;
+  v.click('contract-depart');
+  await v.visible('cockpit');
+  await vi.waitFor(() => expect(v.session.screen).toBe('dive'), { interval: 5 });
+  expect(v.slot('loading-screen').hidden).toBe(false);
+  expect(v.slot('loading-screen').textContent).toContain(LOADING_STATUSES.toDive);
+  expect(v.slot('dive').hidden).toBe(true);
+  expect(v.actions.filter(x => x.action === 'launch')).toEqual([expect.objectContaining({ offerId })]);
+  v.resolveScene(true);
+  await v.settled();
+  await v.visible('dive');
+
+  abortDive(v.session);
+  v.update();
+  await v.visible('result');
+  v.click('base');
+  await v.settled();
+  await v.visible('hub');
+  expect(v.session.board).not.toEqual(board);
+  expect(v.session.selectedOfferId).toBeNull();
+  expect(v.session.company.refreshTickets).toBe(2);
+});
+
+it.each(['funds', 'scene'] as const)('recovers the board with feedback on a %s failure', async reason => {
+  const v = await mount();
+  v.click('open-contracts');
+  v.click('contract-refresh');
+  await vi.waitFor(() => expect(v.session.board[0].tier).toBe('B'), { interval: 5 });
+  v.click('contract-select');
+  await v.visible('prep');
+  if (reason === 'funds') v.session.company.money = 0;
+  const balance = v.session.company.money;
+  v.click('contract-depart');
+  if (reason === 'scene') {
+    await vi.waitFor(() => expect(v.session.screen).toBe('dive'), { interval: 5 });
+    v.resolveScene(false);
+  }
+  await v.settled();
+  await v.visible('contracts');
+  await vi.waitFor(() => expect(v.query('.pop-confirm-heading').textContent)
+    .toContain(reason === 'funds' ? '资金不足' : '作业海域加载失败'), { interval: 5 });
+  expect(v.session.company.money).toBe(balance);
+  expect(v.session.company.dives).toBe(0);
+});

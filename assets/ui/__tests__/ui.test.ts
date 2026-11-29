@@ -88,7 +88,7 @@ it('keeps tokens.ts CSS variables synchronized with salvage.ui.css and computes 
 });
 
 it('keeps page shadows in the shared token factory and renders M-tier confirmations without a close X', async () => {
-  for (const page of ['start-pages.ts', 'hub-pages.ts']) {
+  for (const page of ['start-pages.ts', 'hub-pages.ts', 'contract-pages.ts']) {
     const code = await source('ui/' + page);
     expect(code, page).not.toMatch(/\boffset\s*:\s*[+-]?\d|\bshadow\s*:\s*\[[^,]+,\s*[+-]?\d|['"]--fx-offset['"]|\b(?:paintPlate|drawFrame|drawLayered)\s*\(/);
   }

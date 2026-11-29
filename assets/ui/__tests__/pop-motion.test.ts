@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createUiFactoryContext, popButton } from '../components.ts';
+import { publicSession } from '../../../src/logic/projection.ts';
+import { createSession } from '../../../src/logic/session.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { HUB_NEWS, HUB_TIPS, renderHubPage } from '../hub-pages.ts';
 import {
@@ -427,7 +429,7 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   await finishAll();
   await finishAll();
   port.dispatchEvent(new MessageEvent('message', {
-    data: { channel: 'salvage/state', screen: 'base', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {}, company: { money: 100000 } },
+    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {} },
   }));
   await settle();
   for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {
@@ -447,10 +449,10 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'Space' }));
   await finishAll();
   expect(contract.classList.contains('is-key-pressed')).toBe(false);
-  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(1);
-  expect(shadow.querySelector('.pop-confirm-heading')?.textContent).toContain('签署合同');
+  expect(shadow.querySelector<HTMLElement>('[data-slot="contracts"]')!.hidden).toBe(false);
+  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 
-  // Escape closes the modal; KeyE depresses and activates Equipment button.
+  // Escape returns to the hub; KeyE depresses and activates Equipment button.
   doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
   await finishAll();
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);

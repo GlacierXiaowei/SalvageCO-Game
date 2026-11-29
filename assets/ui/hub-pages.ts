@@ -147,7 +147,7 @@ function diverBadge(ctx: UiFactoryContext, money: number) {
 }
 
 function contractButton(ctx: UiFactoryContext) {
-  const button = control(ctx, 'hub-entrance hub-entrance--contract', 'unfinished', '签署合同');
+  const button = control(ctx, 'hub-entrance hub-entrance--contract', 'open-contracts', '签署合同');
   const face = ctx.drawPlate(button, 'l', {
     outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.contractTopRight, CHAMFERS.contractBottomLeft),
     fill: COLORS.ink, shadow: COLORS.hazardYellow,

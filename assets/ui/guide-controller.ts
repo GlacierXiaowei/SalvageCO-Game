@@ -19,6 +19,7 @@ import {
 } from './registry.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
 import { platformStore, type SaveStore } from './save-store.ts';
+import { renderContractBoard, renderDivePrep } from './contract-pages.ts';
 import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
@@ -64,6 +65,7 @@ interface LoadingTransitionOptions {
   immediateCover?: boolean;
   ready?: () => boolean;
   tasks?: ReadonlyArray<() => Promise<void>>;
+  afterReady?: () => Promise<void>;
 }
 
 async function waitForBackground(img: HTMLImageElement): Promise<void> {
@@ -89,6 +91,7 @@ type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
+  | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'abort-confirm' }
   | { readonly kind: 'esc-menu' };
 
@@ -127,7 +130,8 @@ export async function createGuideUi(
   let modalSequence = 0;
   let pendingEscapePops = 0;
   let latestState: State | null = null;
-  let basePage: 'start' | 'hub' = 'start';
+  let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' = 'start';
+  let pendingOfferId: string | null = null;
   let loading = false;
   let deferRouteRender = false;
   let checkLoadingReady: (() => void) | undefined;
@@ -225,6 +229,36 @@ export async function createGuideUi(
       }
       if (action === 'close-modal') {
         if (top) popModal(top);
+        return;
+      }
+      if (action === 'open-contracts') {
+        basePage = 'contracts';
+        render();
+        return;
+      }
+      if (action === 'contract-back') {
+        backFromContractPage();
+        return;
+      }
+      if (action === 'contract-refresh') {
+        if (pendingOfferId !== null) return;
+        if (latestState!.refreshTickets === 0) pushModal({ kind: 'contract-feedback', reason: 'tickets' });
+        else post({ action: 'refresh-board' });
+        return;
+      }
+      if (action === 'contract-select' && data.offerId && pendingOfferId === null) {
+        const offer = latestState!.board.find(candidate => candidate.id === data.offerId);
+        if (offer && latestState!.company.money >= offer.fee) {
+          pendingOfferId = offer.id;
+          post({ action: 'select-offer', offerId: offer.id });
+        } else {
+          pushModal({ kind: 'contract-feedback', reason: 'funds' });
+        }
+        return;
+      }
+      if (action === 'contract-depart') {
+        const offerId = latestState!.selectedOfferId;
+        if (offerId && basePage === 'prep') transitionQueue.enqueue(() => departFromPrep(offerId));
         return;
       }
       if (action === 'accept') post({ action, contract: data.contract });
@@ -347,6 +381,11 @@ export async function createGuideUi(
         } else {
           openUnfinished(feature);
         }
+      } else if (space && (basePage === 'contracts' || basePage === 'prep')) {
+        event.preventDefault();
+        const selector = basePage === 'contracts' ? '.contracts-sign' : '.prep-depart';
+        const button = slot(basePage).querySelector<HTMLButtonElement>(selector)!;
+        popMotion.pressKey(button, event.code, () => button.click());
       }
     }
     if (event.code === 'Tab' && diving && !top) event.preventDefault();
@@ -358,6 +397,8 @@ export async function createGuideUi(
     } else if (showcaseOpen) {
       showcaseOpen = false;
       renderLocalModals();
+    } else if (basePage === 'contracts' || basePage === 'prep') {
+      backFromContractPage();
     } else if (diving) {
       openPause();
     }
@@ -582,7 +623,7 @@ export async function createGuideUi(
     element.append(scrim, panel);
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
     tweenTo(scrim, { opacity: 0 }, { duration: 0 });
-    for (const name of ['start-screen', 'hub', 'dive', 'result', 'showcase'] as const) {
+    for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'dive', 'result', 'showcase'] as const) {
       popMotion.resetScope(slot(name), false);
     }
     if (previous) popMotion.resetScope(previous.panel);
@@ -761,7 +802,7 @@ export async function createGuideUi(
     const background = modalVisible || showShowcase || loading;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
     if (!deferRouteRender) show('start-screen', start && !showShowcase && !hiddenFor3dPreview);
-    for (const name of ['start-screen', 'hub', 'dive', 'result'] as const) {
+    for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }
@@ -807,6 +848,19 @@ export async function createGuideUi(
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
         });
+      case 'contract-feedback': {
+        const { reason } = modal;
+        const title = reason === 'tickets' ? '刷新合同' : reason === 'scene' ? '下潜失败' : '签署合同';
+        const heading = reason === 'tickets' ? '刷新券不足' : reason === 'scene' ? '作业海域加载失败' : ZH.cannotAfford;
+        return popConfirmModal(uiCtx, {
+          title,
+          heading,
+          message: '',
+          showCancel: false,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        });
+      }
       case 'abort-confirm':
         return popConfirmModal(uiCtx, {
           theme: 'dark',
@@ -999,7 +1053,7 @@ export async function createGuideUi(
 
   function syncSave(s: State) {
     if (!s.saveLoaded) { if (fetched) post({ action: 'load', save: stored }); return; }
-    if (!loading && (basePage === 'hub' || s.screen !== 'base')) persist(s.save);
+    if (!loading && (basePage !== 'start' || s.screen !== 'base')) persist(s.save);
   }
 
   function enterHub(reset: boolean, modal?: ModalEntry) {
@@ -1017,6 +1071,50 @@ export async function createGuideUi(
           && (reset ? latestState.newGameSequence !== sequence : latestState.coach !== 'welcome'),
       });
     });
+  }
+
+  function backFromContractPage() {
+    pendingOfferId = null;
+    basePage = basePage === 'prep' ? 'contracts' : 'hub';
+    render();
+  }
+
+  async function departFromPrep(offerId: string) {
+    basePage = 'cockpit';
+    render();
+    const cockpit = slot('cockpit');
+    cockpit.dataset.phase = 'hold';
+    await waitForBackground(slot('bg-image') as HTMLImageElement);
+    if (disposed) return;
+    const revealAt = win.performance.now() + (reducedMotion() ? 0 : MOTION.cockpitHoldMs);
+    while (!disposed && win.performance.now() < revealAt) await nextLoadingFrame();
+    if (disposed) return;
+    cockpit.dataset.phase = 'loading';
+
+    const failure: { reason?: 'funds' | 'scene' } = {};
+    await playLoadingTransition(() => post({ action: 'launch', offerId }), {
+      status: LOADING_STATUSES.toDive,
+      ready: () => {
+        const s = latestState!;
+        return (s.screen === 'dive' && (s.sceneReady || s.sceneFailed)) ||
+          (s.screen === 'base' && s.alert === 'cannotAfford');
+      },
+      afterReady: async () => {
+        const s = latestState!;
+        if (s.screen === 'dive' && s.sceneReady) {
+          basePage = 'hub';
+          persist(s.save);
+          return;
+        }
+        basePage = 'contracts';
+        failure.reason = s.sceneFailed ? 'scene' : 'funds';
+        if (s.sceneFailed) {
+          post({ action: 'cancel-launch' });
+          await waitForLoadingState(() => latestState?.screen === 'base');
+        }
+      },
+    });
+    if (!disposed && failure.reason) pushModal({ kind: 'contract-feedback', reason: failure.reason });
   }
 
   async function playEnterArrows(): Promise<boolean> {
@@ -1067,7 +1165,7 @@ export async function createGuideUi(
 
   async function playLoadingTransition(
     next: () => void,
-    { status, immediateCover = false, ready, tasks }: LoadingTransitionOptions,
+    { status, immediateCover = false, ready, tasks, afterReady }: LoadingTransitionOptions,
   ): Promise<void> {
     if (disposed) return;
     const curtain = slot('loading-screen');
@@ -1087,11 +1185,13 @@ export async function createGuideUi(
       if (disposed) return;
 
       clearModalStack();
-      for (const name of ['start-screen', 'hub', 'result-card'] as const) rebuild(name, '', () => {});
-      for (const name of ['start-screen', 'hub', 'result', 'dive'] as const) show(name, false);
+      for (const name of ['start-screen', 'hub', 'prep', 'result-card'] as const) rebuild(name, '', () => {});
+      for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'result', 'dive'] as const) show(name, false);
       page.setProgress(25);
       next();
       if (ready) await waitForLoadingState(ready);
+      if (disposed) return;
+      if (afterReady) await afterReady();
       if (disposed) return;
       page.setProgress(50);
 
@@ -1137,7 +1237,13 @@ export async function createGuideUi(
   function applyRouteBackground(): HTMLImageElement {
     const image = slot('bg-image') as HTMLImageElement;
     const plate = latestState && latestState.screen !== 'base' ? null
-      : basePage === 'start' ? BG_PLATES.mothershipMenu : BG_PLATES.salvageHub;
+      : {
+        start: BG_PLATES.mothershipMenu,
+        hub: BG_PLATES.salvageHub,
+        contracts: BG_PLATES.contractBoard,
+        prep: BG_PLATES.divePrep,
+        cockpit: BG_PLATES.cockpitTransition,
+      }[basePage];
     applyBgPlate(slot('bg-layer'), image, plate, resolveUrl);
     return image;
   }
@@ -1149,6 +1255,15 @@ export async function createGuideUi(
     if (!loading && latestState && s.screen !== latestState.screen) clearModalStack();
     latestState = s;
     checkLoadingReady?.();
+    if (pendingOfferId !== null && basePage === 'contracts') {
+      if (s.selectedOfferId === pendingOfferId) {
+        pendingOfferId = null;
+        basePage = 'prep';
+      } else if (s.alert === 'cannotAfford') {
+        pendingOfferId = null;
+        pushModal({ kind: 'contract-feedback', reason: 'funds' });
+      }
+    }
 
     if (previewRequestPending) {
       previewRequestPending = false;
@@ -1180,7 +1295,7 @@ export async function createGuideUi(
       clearModalStack();
       renderLocalModals();
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
-      for (const name of ['start-screen', 'loading-screen', 'hub', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
+      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
         show(name, false);
       }
       show('prompt', !!(s?.roomLab || s?.gallery) && !s.pointerLocked);
@@ -1198,11 +1313,24 @@ export async function createGuideUi(
 
     applyRouteBackground();
     show('hub', hub);
+    show('contracts', base && basePage === 'contracts');
+    show('prep', base && basePage === 'prep');
+    show('cockpit', base && basePage === 'cockpit');
     show('dive', dive);
     show('result', resultScreen);
     show('inventory', !!(dive && s?.bagOpen));
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
+
+    if (base && basePage === 'contracts' && s) {
+      rebuild('contracts', JSON.stringify([s.board.map(offer => offer.id), s.refreshTickets, s.company.money]),
+        parent => parent.append(renderContractBoard(uiCtx, s.board, s.company.money, s.refreshTickets)));
+    }
+    if (base && basePage === 'prep' && s) {
+      const offer = s.board.find(candidate => candidate.id === s.selectedOfferId)!;
+      rebuild('prep', JSON.stringify([offer.id, s.company.upgrades, s.company.kits]),
+        parent => parent.append(renderDivePrep(uiCtx, offer, s.company)));
+    }
 
     const overlay = modalStack.length > 0 || showcaseOpen || (dive && s?.bagOpen);
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);

@@ -3,6 +3,147 @@
    严格遵守 ForgeaX UI 导入器白名单（profile.ts）：禁用背景模糊、粘性定位、外轮廓偏移与非多边形裁切关键字。 */
 
 :host {
+  --fx-board-bar-height: 84px;
+  --fx-board-margin: 44px;
+  --fx-board-back-top: 11px;
+  --fx-board-title-x: 298px;
+  --fx-board-title-top: 14px;
+  --fx-board-title-font: 36px;
+  --fx-board-code-x: 458px;
+  --fx-board-code-top: 26px;
+  --fx-board-code-font: 24px;
+  --fx-board-code-tracking: 2.5px;
+  --fx-board-balance-top: 15px;
+  --fx-board-ticket-width: 244px;
+  --fx-board-capsule-height: 50px;
+  --fx-board-capsule-gap: 20px;
+  --fx-board-ticket-badge: 36px;
+  --fx-board-ticket-inset: 6px;
+  --fx-board-ticket-label-x: 56px;
+  --fx-board-ticket-count-x: 146px;
+  --fx-board-ticket-font: 19px;
+  --fx-board-scroll-top: 120px;
+  --fx-board-scroll-height: 740px;
+  --fx-board-card-left: 730px;
+  --fx-board-card-step: 526px;
+  --fx-board-card-width: 440px;
+  --fx-board-card-height: 620px;
+  --fx-board-card-width-current: 460px;
+  --fx-board-card-height-current: 650px;
+  --fx-board-card-top: 47px;
+  --fx-board-card-top-current: 32px;
+  --fx-board-card-inset: 10px;
+  --fx-board-pager-top: 468px;
+  --fx-board-pager-side: 44px;
+  --fx-card-inset: 28px;
+  --fx-card-inset-current: 30px;
+  --fx-card-title-top: 34px;
+  --fx-card-title-top-current: 36px;
+  --fx-card-title-font: 28px;
+  --fx-card-title-font-current: 29px;
+  --fx-card-title-right: 104px;
+  --fx-card-location-top: 80px;
+  --fx-card-location-top-current: 84px;
+  --fx-card-location-font: 18px;
+  --fx-card-stamp: 64px;
+  --fx-card-stamp-current: 67px;
+  --fx-card-client-top: 120px;
+  --fx-card-client-top-current: 126px;
+  --fx-card-briefing-top: 150px;
+  --fx-card-briefing-top-current: 158px;
+  --fx-card-details-top: 226px;
+  --fx-card-output-top: 304px;
+  --fx-card-output-top-current: 320px;
+  --fx-card-icon-row-top: 28px;
+  --fx-card-icon-row-top-current: 30px;
+  --fx-card-output-slot: 46px;
+  --fx-card-output-slot-current: 48px;
+  --fx-card-output-icon: 27px;
+  --fx-card-output-gap: 16px;
+  --fx-card-output-stroke: 2.2px;
+  --fx-card-earnings-top: 402px;
+  --fx-card-earnings-top-current: 422px;
+  --fx-card-earnings-gap: 26px;
+  --fx-card-earnings-font: 35px;
+  --fx-card-earnings-font-current: 37px;
+  --fx-card-fee-top: 530px;
+  --fx-card-fee-top-current: 556px;
+  --fx-card-fee-font: 42px;
+  --fx-card-fee-font-current: 44px;
+  --fx-card-fee-gap: 8px;
+  --fx-board-operations-x: 736px;
+  --fx-board-operations-top: 922px;
+  --fx-board-sign-width: 448px;
+  --fx-board-sign-height: 106px;
+  --fx-board-sign-title-x: 44px;
+  --fx-board-sign-title-top: 24px;
+  --fx-board-sign-title-font: 42px;
+  --fx-board-sign-arrow-x: 368px;
+  --fx-board-sign-arrow-top: 20px;
+  --fx-board-sign-key-x: 350px;
+  --fx-board-sign-key-top: 64px;
+  --fx-board-refresh-x: 486px;
+  --fx-board-refresh-top: 22px;
+  --fx-board-refresh-width: 194px;
+  --fx-board-refresh-height: 70px;
+  --fx-board-refresh-icon-x: 16px;
+  --fx-board-refresh-icon-box: 44px;
+  --fx-board-refresh-label-x: 76px;
+  --fx-prep-margin: 64px;
+  --fx-prep-back-top: 36px;
+  --fx-prep-panel-width: 432px;
+  --fx-prep-gear-top: 200px;
+  --fx-prep-gear-height: 150px;
+  --fx-prep-tools-top: 382px;
+  --fx-prep-tools-height: 220px;
+  --fx-prep-potential-top: 634px;
+  --fx-prep-summary-top: 250px;
+  --fx-prep-summary-height: 430px;
+  --fx-prep-title-top: 22px;
+  --fx-prep-title-font: 24px;
+  --fx-prep-chevron-right: 26px;
+  --fx-prep-chevron-top: 26px;
+  --fx-prep-chevron-width: 20px;
+  --fx-prep-chevron-height: 24px;
+  --fx-prep-slot-top: 74px;
+  --fx-prep-slot-gap-y: 14px;
+  --fx-prep-summary-title-top: 28px;
+  --fx-prep-summary-location-top: 74px;
+  --fx-prep-summary-stamp-top: 26px;
+  --fx-prep-summary-output-top: 142px;
+  --fx-prep-summary-icon-row: 34px;
+  --fx-prep-summary-earnings-top: 278px;
+  --fx-prep-summary-earnings-gap: 32px;
+  --fx-prep-summary-earnings-font: 40px;
+  --fx-prep-action-x: 710px;
+  --fx-prep-action-top: 904px;
+  --fx-prep-action-width: 484px;
+  --fx-prep-action-title-x: 100px;
+  --fx-prep-action-title-top: 14px;
+  --fx-prep-action-title-font: 48px;
+  --fx-prep-action-sub-x: 102px;
+  --fx-prep-action-sub-top: 76px;
+  --fx-prep-action-sub-font: 21px;
+  --fx-prep-action-helm-x: -15px;
+  --fx-prep-action-helm-top: 9px;
+  --fx-prep-action-helm-size: 102px;
+  --fx-prep-action-arrow-x: 404px;
+  --fx-prep-action-arrow-top: 26px;
+  --fx-prep-action-key-x: 386px;
+  --fx-prep-action-key-top: 74px;
+  --fx-action-arrow-width: 40px;
+  --fx-action-arrow-height: 36px;
+  --fx-action-key-width: 78px;
+  --fx-action-key-height: 30px;
+  --fx-contract-stamp-tilt: -6deg;
+  --fx-color-contract-slate: #64748B;
+  --fx-color-contract-blue: #0284C7;
+  --fx-color-contract-purple: #9333EA;
+  --fx-color-contract-grade-b: #7C3AED;
+  --fx-color-contract-gold: #D97706;
+  --fx-color-prep-slot: #F4F7FA;
+  --fx-color-prep-slot-empty: #171B284D;
+  --fx-color-prep-sheen: #FFFFFF33;
   --fx-stage-height: 1080px;
   --fx-start-enter-sweep-time: 240ms;
   --fx-start-enter-sweep-travel: 42px;
@@ -2929,4 +3070,583 @@ button.pop-slot {
   .hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon--gear {
     transform: none;
   }
+}
+
+/* C1DDa 合同公告板与 XsrzJ 出击整备台 */
+.contracts-page,
+.prep-page {
+  position: absolute;
+  inset: 0;
+}
+
+.contract-control {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.contract-control:focus-visible {
+  outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan);
+}
+
+.contract-control > .pop-face,
+.prep-summary > .pop-face {
+  height: 100%;
+}
+
+.contracts-header {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--fx-board-bar-height);
+  border-bottom: var(--fx-stroke-control) solid var(--fx-color-accent-cyan);
+  background: var(--fx-color-ink);
+  color: var(--fx-color-white);
+}
+
+.contract-back {
+  position: absolute;
+  left: var(--fx-board-margin);
+  top: var(--fx-board-back-top);
+}
+
+.contracts-heading,
+.contracts-code,
+.contracts-cash,
+.contracts-tickets {
+  position: absolute;
+}
+
+.contracts-heading {
+  left: var(--fx-board-title-x);
+  top: var(--fx-board-title-top);
+  font-size: var(--fx-board-title-font);
+  font-weight: 900;
+}
+
+.contracts-code,
+.contracts-ticket-count,
+.contract-stamp,
+.contract-earnings-value,
+.contract-fee-value {
+  font-family: var(--fx-font-ui-condensed);
+  font-weight: 900;
+}
+
+.contracts-code {
+  left: var(--fx-board-code-x);
+  top: var(--fx-board-code-top);
+  color: var(--fx-color-accent-cyan);
+  font-size: var(--fx-board-code-font);
+  letter-spacing: var(--fx-board-code-tracking);
+}
+
+.contracts-cash,
+.contracts-tickets {
+  top: var(--fx-board-balance-top);
+}
+
+.contracts-cash {
+  right: calc(var(--fx-board-margin) + var(--fx-board-ticket-width) + var(--fx-board-capsule-gap));
+}
+
+.contracts-tickets {
+  right: var(--fx-board-margin);
+  display: flex;
+  align-items: center;
+  width: var(--fx-board-ticket-width);
+  height: var(--fx-board-capsule-height);
+}
+
+.contracts-ticket-icon,
+.contracts-ticket-label,
+.contracts-ticket-count {
+  position: absolute;
+}
+
+.contracts-ticket-icon {
+  left: var(--fx-board-ticket-inset);
+  width: var(--fx-board-ticket-badge);
+  height: var(--fx-board-ticket-badge);
+}
+
+.contracts-ticket-label {
+  left: var(--fx-board-ticket-label-x);
+  font-size: var(--fx-board-ticket-font);
+  font-weight: 800;
+}
+
+.contracts-ticket-count {
+  left: var(--fx-board-ticket-count-x);
+  font-size: var(--fx-font-size-title-lg);
+  color: var(--fx-color-hazard-yellow);
+}
+
+.contracts-carousel {
+  position: absolute;
+  inset: var(--fx-board-scroll-top) 0 auto;
+  height: var(--fx-board-scroll-height);
+  overflow: clip;
+  pointer-events: auto;
+  user-select: none;
+  cursor: grab;
+}
+
+.contracts-carousel.is-dragging,
+.contracts-carousel.is-dragging .contract-card {
+  cursor: grabbing;
+}
+
+.contracts-track {
+  position: relative;
+  left: var(--fx-contract-rail-shift);
+  display: flex;
+  width: max-content;
+  height: 100%;
+  padding-left: var(--fx-board-card-left);
+}
+
+.contracts-cell {
+  position: relative;
+  flex: 0 0 var(--fx-board-card-step);
+}
+
+.contracts-pager {
+  position: absolute;
+  top: var(--fx-board-pager-top);
+}
+
+.contracts-pager--prev { left: var(--fx-board-pager-side); }
+.contracts-pager--next { right: var(--fx-board-pager-side); }
+
+.contract-card {
+  position: absolute;
+  top: var(--fx-board-card-top);
+  left: var(--fx-board-card-inset);
+  width: var(--fx-board-card-width);
+  height: var(--fx-board-card-height);
+  --fx-contract-text-inset: var(--fx-card-inset);
+  --fx-contract-title-y: var(--fx-card-title-top);
+  --fx-contract-title-size: var(--fx-card-title-font);
+  --fx-contract-location-y: var(--fx-card-location-top);
+  --fx-contract-stamp-y: var(--fx-board-card-top-current);
+  --fx-contract-stamp-size: var(--fx-card-stamp);
+  --fx-contract-client-y: var(--fx-card-client-top);
+  --fx-contract-briefing-y: var(--fx-card-briefing-top);
+  --fx-contract-output-y: var(--fx-card-output-top);
+  --fx-contract-output-row-y: var(--fx-card-icon-row-top);
+  --fx-contract-output-slot-size: var(--fx-card-output-slot);
+  --fx-contract-earnings-y: var(--fx-card-earnings-top);
+  --fx-contract-earnings-gap: var(--fx-card-earnings-gap);
+  --fx-contract-earnings-size: var(--fx-card-earnings-font);
+  --fx-contract-fee-y: var(--fx-card-fee-top);
+  --fx-contract-fee-size: var(--fx-card-fee-font);
+}
+
+.contract-card[aria-current="true"] {
+  top: var(--fx-board-card-top-current);
+  left: 0;
+  width: var(--fx-board-card-width-current);
+  height: var(--fx-board-card-height-current);
+  --fx-contract-text-inset: var(--fx-card-inset-current);
+  --fx-contract-title-y: var(--fx-card-title-top-current);
+  --fx-contract-title-size: var(--fx-card-title-font-current);
+  --fx-contract-location-y: var(--fx-card-location-top-current);
+  --fx-contract-stamp-y: var(--fx-card-title-top);
+  --fx-contract-stamp-size: var(--fx-card-stamp-current);
+  --fx-contract-client-y: var(--fx-card-client-top-current);
+  --fx-contract-briefing-y: var(--fx-card-briefing-top-current);
+  --fx-contract-output-y: var(--fx-card-output-top-current);
+  --fx-contract-output-row-y: var(--fx-card-icon-row-top-current);
+  --fx-contract-output-slot-size: var(--fx-card-output-slot-current);
+  --fx-contract-earnings-y: var(--fx-card-earnings-top-current);
+  --fx-contract-earnings-size: var(--fx-card-earnings-font-current);
+  --fx-contract-fee-y: var(--fx-card-fee-top-current);
+  --fx-contract-fee-size: var(--fx-card-fee-font-current);
+}
+
+.contract-card:not([aria-current="true"]) > .pop-shadow {
+  visibility: hidden;
+}
+
+.contract-title,
+.contract-location,
+.contract-client,
+.contract-briefing,
+.contract-details,
+.contract-output,
+.contract-earnings,
+.contract-fee {
+  position: absolute;
+  left: var(--fx-contract-text-inset);
+  right: var(--fx-contract-text-inset);
+}
+
+.contract-title {
+  top: var(--fx-contract-title-y);
+  right: var(--fx-card-title-right);
+  font-size: var(--fx-contract-title-size);
+  font-weight: 900;
+}
+
+.contract-location {
+  top: var(--fx-contract-location-y);
+  right: var(--fx-card-title-right);
+  color: var(--fx-color-text-muted);
+  font-size: var(--fx-card-location-font);
+  font-weight: 700;
+}
+
+.contract-stamp {
+  position: absolute;
+  right: var(--fx-contract-text-inset);
+  top: var(--fx-contract-stamp-y);
+  display: grid;
+  place-items: center;
+  width: var(--fx-contract-stamp-size);
+  height: var(--fx-contract-stamp-size);
+  border: var(--fx-stroke-control) solid currentColor;
+  color: var(--fx-color-ink);
+  background: var(--fx-color-white);
+  font-size: var(--fx-card-fee-font);
+  line-height: 1;
+  transform: rotate(var(--fx-contract-stamp-tilt));
+}
+
+.contract-stamp[data-tier="B"] { color: var(--fx-color-contract-grade-b); }
+.contract-stamp[data-tier="A"] { color: var(--fx-color-accent-cyan); }
+.contract-stamp[data-tier="S"] { color: var(--fx-color-accent-magenta); }
+.contract-stamp[data-tier="SS"] { color: var(--fx-color-contract-gold); }
+.contract-stamp[data-tier="SSS"] { color: var(--fx-color-contract-purple); }
+
+.contract-stamp[data-tier="SS"],
+.contract-stamp[data-tier="SSS"] {
+  font-size: var(--fx-font-size-title-lg);
+  letter-spacing: -0.04em;
+}
+
+.contract-client {
+  top: var(--fx-contract-client-y);
+  font-size: var(--fx-font-size-body);
+  font-weight: 800;
+}
+
+.contract-briefing {
+  top: var(--fx-contract-briefing-y);
+  color: var(--fx-color-contract-slate);
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 600;
+}
+
+.contract-details {
+  top: var(--fx-card-details-top);
+  display: grid;
+  color: var(--fx-color-text-muted);
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 700;
+}
+
+.contract-output {
+  top: var(--fx-contract-output-y);
+}
+
+.contract-output-label,
+.contract-earnings-label,
+.contract-fee-label {
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 800;
+}
+
+.contract-output-row {
+  position: absolute;
+  top: var(--fx-contract-output-row-y);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fx-card-output-gap);
+}
+
+.contract-output-slot {
+  display: grid;
+  place-items: center;
+  width: var(--fx-contract-output-slot-size);
+  height: var(--fx-contract-output-slot-size);
+  border: var(--fx-card-output-stroke) solid currentColor;
+  color: var(--fx-color-contract-slate);
+}
+
+.contract-output-slot[data-quality="blue"] { color: var(--fx-color-contract-blue); }
+.contract-output-slot[data-quality="purple"] { color: var(--fx-color-contract-purple); }
+.contract-output-slot[data-quality="gold"] { color: var(--fx-color-contract-gold); }
+.contract-output-slot[data-quality="red"] { color: var(--fx-color-accent-magenta); }
+
+.contract-output-icon {
+  width: var(--fx-card-output-icon);
+  height: var(--fx-card-output-icon);
+  background: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+
+.contract-earnings {
+  top: var(--fx-contract-earnings-y);
+}
+
+.contract-earnings-label,
+.contract-fee-label {
+  color: var(--fx-color-text-muted);
+}
+
+.contract-earnings-value {
+  position: absolute;
+  top: var(--fx-contract-earnings-gap);
+  left: 0;
+  font-size: var(--fx-contract-earnings-size);
+  white-space: nowrap;
+}
+
+.contract-fee {
+  top: var(--fx-contract-fee-y);
+  display: flex;
+  align-items: baseline;
+  gap: var(--fx-card-fee-gap);
+}
+
+.contract-fee-value {
+  font-size: var(--fx-contract-fee-size);
+  line-height: 1;
+}
+
+.contract-card[data-affordable="false"] .contract-fee-value {
+  color: var(--fx-color-accent-magenta);
+}
+
+.contracts-actions {
+  position: absolute;
+  left: var(--fx-board-operations-x);
+  top: var(--fx-board-operations-top);
+}
+
+.contracts-sign,
+.prep-depart {
+  color: var(--fx-color-white);
+}
+
+.contracts-sign {
+  width: var(--fx-board-sign-width);
+  height: var(--fx-board-sign-height);
+  --fx-contract-action-title-x: var(--fx-board-sign-title-x);
+  --fx-contract-action-title-y: var(--fx-board-sign-title-top);
+  --fx-contract-action-title-size: var(--fx-board-sign-title-font);
+  --fx-contract-action-arrow-x: var(--fx-board-sign-arrow-x);
+  --fx-contract-action-arrow-y: var(--fx-board-sign-arrow-top);
+  --fx-contract-action-key-x: var(--fx-board-sign-key-x);
+  --fx-contract-action-key-y: var(--fx-board-sign-key-top);
+}
+
+.contract-action-label,
+.contract-action-arrows,
+.contracts-sign .pop-keycap,
+.prep-depart .pop-keycap {
+  position: absolute;
+}
+
+.contract-action-label {
+  left: var(--fx-contract-action-title-x);
+  top: var(--fx-contract-action-title-y);
+  font-size: var(--fx-contract-action-title-size);
+  font-weight: 900;
+}
+
+.contract-action-arrows {
+  left: var(--fx-contract-action-arrow-x);
+  top: var(--fx-contract-action-arrow-y);
+  width: var(--fx-action-arrow-width);
+  height: var(--fx-action-arrow-height);
+}
+
+.contracts-sign .pop-keycap,
+.prep-depart .pop-keycap {
+  left: var(--fx-contract-action-key-x);
+  top: var(--fx-contract-action-key-y);
+  width: var(--fx-action-key-width);
+  height: var(--fx-action-key-height);
+}
+
+.contracts-refresh {
+  position: absolute;
+  left: var(--fx-board-refresh-x);
+  top: var(--fx-board-refresh-top);
+  width: var(--fx-board-refresh-width);
+  --fx-btn-height: var(--fx-board-refresh-height);
+  --fx-btn-font: var(--fx-card-title-font);
+}
+
+.contracts-refresh .pop-btn-content {
+  justify-content: flex-start;
+  padding: 0 0 0 var(--fx-board-refresh-label-x);
+}
+
+.contracts-refresh .pop-btn-face::before {
+  content: "";
+  position: absolute;
+  left: var(--fx-board-refresh-icon-x);
+  top: calc((var(--fx-board-refresh-height) - var(--fx-board-refresh-icon-box)) / 2);
+  width: var(--fx-board-refresh-icon-box);
+  height: var(--fx-board-refresh-icon-box);
+  background: var(--fx-color-ink);
+}
+
+.contracts-refresh .pop-btn-icon {
+  position: absolute;
+  left: calc(var(--fx-board-refresh-icon-x) + (var(--fx-board-refresh-icon-box) - var(--fx-card-title-font)) / 2);
+  width: var(--fx-card-title-font);
+  height: var(--fx-card-title-font);
+}
+
+.prep-page .contract-back {
+  top: var(--fx-prep-back-top);
+}
+
+.prep-panel,
+.prep-page > .pop-potential-entry,
+.prep-summary {
+  position: absolute;
+  width: var(--fx-prep-panel-width);
+}
+
+.prep-panel,
+.prep-page > .pop-potential-entry {
+  left: var(--fx-prep-margin);
+}
+
+.prep-panel--gear {
+  top: var(--fx-prep-gear-top);
+  height: var(--fx-prep-gear-height);
+}
+
+.prep-panel--tools {
+  top: var(--fx-prep-tools-top);
+  height: var(--fx-prep-tools-height);
+}
+
+.prep-page > .pop-potential-entry {
+  top: var(--fx-prep-potential-top);
+}
+
+.prep-panel-title {
+  position: absolute;
+  top: var(--fx-prep-title-top);
+  left: var(--fx-card-inset);
+  font-size: var(--fx-prep-title-font);
+  font-weight: 900;
+}
+
+.prep-panel-chevron {
+  position: absolute;
+  right: var(--fx-prep-chevron-right);
+  top: var(--fx-prep-chevron-top);
+  width: var(--fx-prep-chevron-width);
+  height: var(--fx-prep-chevron-height);
+}
+
+.prep-slots {
+  position: absolute;
+  top: var(--fx-prep-slot-top);
+  left: var(--fx-card-inset);
+  display: grid;
+  grid-template-columns: repeat(4, var(--fx-card-output-slot-current));
+  gap: var(--fx-prep-slot-gap-y) var(--fx-card-output-gap);
+  pointer-events: auto;
+}
+
+.prep-slot {
+  width: var(--fx-card-output-slot-current);
+  height: var(--fx-card-output-slot-current);
+  border-width: var(--fx-card-output-stroke);
+}
+
+.prep-slot--gear {
+  background: var(--fx-color-prep-slot);
+}
+
+.prep-slot--carried {
+  background: var(--fx-color-ink);
+}
+
+.prep-slot--carried .pop-slot-icon {
+  filter: invert(1);
+}
+
+.prep-slot--carried .pop-slot-count {
+  color: var(--fx-color-hazard-yellow);
+}
+
+.prep-slot--reserve {
+  border-color: var(--fx-color-prep-slot-empty);
+}
+
+.prep-summary {
+  right: calc(var(--fx-prep-margin) + var(--fx-offset-l));
+  top: var(--fx-prep-summary-top);
+  height: var(--fx-prep-summary-height);
+  --fx-contract-text-inset: var(--fx-card-inset);
+  --fx-contract-title-y: var(--fx-prep-summary-title-top);
+  --fx-contract-title-size: var(--fx-card-title-font);
+  --fx-contract-location-y: var(--fx-prep-summary-location-top);
+  --fx-contract-stamp-y: var(--fx-prep-summary-stamp-top);
+  --fx-contract-stamp-size: var(--fx-card-stamp-current);
+  --fx-contract-output-y: var(--fx-prep-summary-output-top);
+  --fx-contract-output-row-y: var(--fx-prep-summary-icon-row);
+  --fx-contract-output-slot-size: var(--fx-card-output-slot-current);
+  --fx-contract-earnings-y: var(--fx-prep-summary-earnings-top);
+  --fx-contract-earnings-gap: var(--fx-prep-summary-earnings-gap);
+  --fx-contract-earnings-size: var(--fx-prep-summary-earnings-font);
+}
+
+.prep-summary .contract-output-label {
+  color: var(--fx-color-text-muted);
+}
+
+.prep-depart {
+  position: absolute;
+  left: var(--fx-prep-action-x);
+  top: var(--fx-prep-action-top);
+  width: var(--fx-prep-action-width);
+  height: var(--fx-size-btn-l-h);
+  --fx-contract-action-title-x: var(--fx-prep-action-title-x);
+  --fx-contract-action-title-y: var(--fx-prep-action-title-top);
+  --fx-contract-action-title-size: var(--fx-prep-action-title-font);
+  --fx-contract-action-arrow-x: var(--fx-prep-action-arrow-x);
+  --fx-contract-action-arrow-y: var(--fx-prep-action-arrow-top);
+  --fx-contract-action-key-x: var(--fx-prep-action-key-x);
+  --fx-contract-action-key-y: var(--fx-prep-action-key-top);
+}
+
+.prep-depart-helm {
+  position: absolute;
+  left: var(--fx-prep-action-helm-x);
+  top: var(--fx-prep-action-helm-top);
+  width: var(--fx-prep-action-helm-size);
+  height: var(--fx-prep-action-helm-size);
+}
+
+.prep-depart-sheen {
+  position: absolute;
+  inset: 0;
+}
+
+.prep-depart-subtitle {
+  position: absolute;
+  left: var(--fx-prep-action-sub-x);
+  top: var(--fx-prep-action-sub-top);
+  color: var(--fx-color-hazard-yellow);
+  font-size: var(--fx-prep-action-sub-font);
+  font-weight: 800;
 }

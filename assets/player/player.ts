@@ -17,8 +17,8 @@ import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
-import { abortDive, acceptContract, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
-  repayLoan, returnToBase, startDive } from '../../src/logic/session.ts';
+import { abortDive, acceptContract, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
+  refreshBoard, repayLoan, returnToBase, selectOffer, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
@@ -183,11 +183,22 @@ const player: Plugin = {
         const data = e.data;
         if (data?.channel !== 'salvage/ui') return;
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract);
-        else if (data.action === 'launch') {
-          if (CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract);
-          const had = session.contract !== null;
-          if (launch(session)) enterDive();
-          else alert = { code: had ? 'cannotAfford' : 'noContract', left: TUNING.noticeSeconds };
+        else if (data.action === 'refresh-board') refreshBoard(session);
+        else if (data.action === 'select-offer' && typeof data.offerId === 'string') {
+          alert = selectOffer(session, data.offerId) ? null : { code: 'cannotAfford', left: TUNING.noticeSeconds };
+        } else if (data.action === 'launch') {
+          if (typeof data.offerId === 'string') {
+            if (launch(session, data.offerId)) enterDive();
+            else alert = { code: 'cannotAfford', left: TUNING.noticeSeconds };
+          } else {
+            if (CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract);
+            const had = session.contract !== null;
+            if (launch(session)) enterDive();
+            else alert = { code: had ? 'cannotAfford' : 'noContract', left: TUNING.noticeSeconds };
+          }
+        } else if (data.action === 'cancel-launch' && state.sceneFailed && cancelFailedLaunch(session)) {
+          state.sceneFailed = false;
+          toHub();
         } else if (data.action === 'abort' && diving()) {
           if (abortDive(session)) { state.bagOpen = false; pauseOpen = false; drain(); }
         } else if (data.action === 'pause' && diving()) pauseOpen = true;

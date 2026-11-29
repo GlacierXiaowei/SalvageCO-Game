@@ -12,6 +12,9 @@ export const SLOT_NAMES = [
   'start-screen',
   'loading-screen',
   'hub',
+  'contracts',
+  'prep',
+  'cockpit',
   // 水下 HUD 底座
   'dive',
   'dive-timer',

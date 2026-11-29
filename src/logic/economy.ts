@@ -9,9 +9,12 @@ export interface Company {
   upgrades: Record<UpgradeId, number>;
   /** 库存的便携修复器；出发时带上，没用完的带回来。 */
   kits: number;
+  refreshTickets: number;
 }
+export const INITIAL_REFRESH_TICKETS = 3;
+
 export const createCompany = (): Company => ({ money: ECONOMY.startMoney, loan: ECONOMY.loan, sold: 0, dives: 0,
-  upgrades: { capacity: 0, suit: 0 }, kits: 0 });
+  upgrades: { capacity: 0, suit: 0 }, kits: 0, refreshTickets: INITIAL_REFRESH_TICKETS });
 
 export const upgradeValue = (company: Company, id: UpgradeId): number => UPGRADES[id].levels[company.upgrades[id]];
 /** 下一档的价格；已满级返回 null。 */
@@ -37,13 +40,14 @@ export function buyKit(company: Company): boolean {
 export const isUnlocked = (company: Company, id: ContractId): boolean => company.sold >= ECONOMY.unlockAt[id];
 export const unlockedContracts = (company: Company): ContractId[] => CONTRACT_ORDER.filter(id => isUnlocked(company, id));
 /** 免费合同永远可接，所以玩家亏光也不会卡死（GDD §4.8）。 */
-export const canTake = (company: Company, id: ContractId): boolean =>
-  isUnlocked(company, id) && company.money >= CONTRACTS[id].fee;
+export const canTake = (company: Company, id: ContractId, fee = CONTRACTS[id].fee): boolean =>
+  isUnlocked(company, id) && company.money >= fee;
 
 /** 出发时付入场费：必付、不退（GDD §4.2）。付不起则不出发，账本不变。 */
-export function payFee(company: Company, id: ContractId): boolean {
-  if (!canTake(company, id)) return false;
-  company.money -= CONTRACTS[id].fee;
+export function payFee(company: Company, id: ContractId, feeOverride?: number): boolean {
+  const fee = feeOverride ?? CONTRACTS[id].fee;
+  if (!canTake(company, id, fee)) return false;
+  company.money -= fee;
   company.dives += 1;
   return true;
 }
@@ -72,7 +76,7 @@ export interface Settlement {
  * 回船结算：鉴定并出售带回的东西，再出维护账单。入场费已在出发时付过，这里只用于显示净赚。
  * 紧急救援时背包已清空，所以没有收入；除入场费不退和照常的维护账单外，不叠加任何罚款（铁律 3）。
  */
-export function settle(company: Company, dive: Dive): Settlement {
+export function settle(company: Company, dive: Dive, fee = CONTRACTS[dive.contract].fee): Settlement {
   const items: SoldItem[] = dive.bag.items.map(loot => ({ id: loot.id, antique: loot.antique,
     face: faceValue(loot), value: trueValue(loot) }));
   const sales = items.reduce((sum, item) => sum + item.value, 0);
@@ -82,7 +86,6 @@ export function settle(company: Company, dive: Dive): Settlement {
   const paid = Math.min(company.money, bill.total), deferred = bill.total - paid;
   company.money -= paid;
   company.loan += deferred;
-  const fee = CONTRACTS[dive.contract].fee;
   return { outcome: dive.phase === 'success' ? 'success' : 'failure', failure: dive.failure, contract: dive.contract,
     items, sales, fee, bill, deferred, net: sales - fee - bill.total };
 }

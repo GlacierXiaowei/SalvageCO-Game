@@ -54,6 +54,8 @@ export function publicSession(session: Session) {
   const s = session.settlement;
   return {
     screen: session.screen, panel: session.panel, selected: session.contract, company: publicCompany(session),
+    board: session.board.map(offer => ({ ...offer, layers: [...offer.layers], outputs: [...offer.outputs] })),
+    selectedOfferId: session.selectedOfferId, refreshTickets: session.company.refreshTickets,
     // 结算时才揭晓古董的真实价值。
     settlement: s ? { outcome: s.outcome, failure: s.failure, contract: s.contract, sales: s.sales, fee: s.fee,
       bill: { ...s.bill }, deferred: s.deferred, net: s.net, items: s.items.map(i => ({ ...i })) } : null,
