@@ -145,6 +145,29 @@ it('preserves settings tab and switch state beneath a prompt and restores its in
   expect(sync.getAttribute('aria-checked')).toBe(oldSync);
 });
 
+it.each([
+  ['设置', '.start-dialog--settings'],
+  ['图鉴', '.pop-unfinished-modal'],
+  ['使用说明', '.pop-unfinished-modal'],
+  ['潜水员档案', '.pop-unfinished-modal'],
+])('replaces the hub menu when opening %s and returns directly to the hub when closed', async (label, selector) => {
+  const view = await mount();
+  view.enterHub();
+  await view.settle();
+  const [menu] = view.entries();
+  view.click(`[aria-label="${label}"]`, menu);
+  expect(menu.isConnected).toBe(false);
+  expect(view.entries()).toHaveLength(1);
+  expect(view.entries()[0].querySelector(selector)).not.toBeNull();
+  expect(view.scrims()).toHaveLength(1);
+
+  await view.settle();
+  view.action('close-modal', view.entries()[0]);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.slot('hub').inert).toBe(false);
+});
+
 it('reverses from the live enter frame and handles rapid Escape presses one layer at a time', async () => {
   const view = await mount(false);
   view.enterHub();
@@ -153,10 +176,11 @@ it('reverses from the live enter frame and handles rapid Escape presses one laye
   const [menu] = view.entries();
   view.action('menu-settings', menu);
   await view.finishMotion();
-  const [, settings] = view.entries();
+  expect(view.entries()).toHaveLength(1);
+  const [settings] = view.entries();
   view.action('menu-settings-save', settings);
-  const [, , prompt] = view.entries();
-  expect(view.entries().map(entry => entry.dataset.modalPhase)).toEqual(['open', 'open', 'enter']);
+  const [, prompt] = view.entries();
+  expect(view.entries().map(entry => entry.dataset.modalPhase)).toEqual(['open', 'enter']);
   view.action('close-modal', prompt);
   expect(prompt.dataset.modalPhase).toBe('enter');
   const panel = view.query('.pop-confirm-modal', prompt);
@@ -172,12 +196,9 @@ it('reverses from the live enter frame and handles rapid Escape presses one laye
   expect(view.animations.get(scrim)!.frames[0]).toEqual({ opacity: '0.35' });
 
   view.escape();
-  view.escape();
   await view.finishMotion();
-  expect(view.entries()).toEqual([menu, settings]);
+  expect(view.entries()).toEqual([settings]);
   expect(settings.dataset.modalPhase).toBe('leave');
-  await view.finishMotion();
-  expect(view.entries()).toEqual([menu]);
   await view.finishMotion();
   expect(view.entries()).toHaveLength(0);
   expect(view.scrims()).toHaveLength(0);

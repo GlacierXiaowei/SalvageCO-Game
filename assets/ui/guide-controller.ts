@@ -484,6 +484,10 @@ export async function createGuideUi(
     element.append(scrim, panel);
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
     tweenTo(scrim, { opacity: 0 }, { duration: 0 });
+    if (previous?.spec.kind === 'hub-menu') {
+      modalStack.pop();
+      releaseModal(previous);
+    }
     modalStack.push(entry);
     slot('modal-layer').append(element);
     render();
