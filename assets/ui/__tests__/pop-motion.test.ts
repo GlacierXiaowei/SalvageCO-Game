@@ -447,14 +447,14 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 
   doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'Space' }));
-  await finishAll();
+  for (let i = 0; i < 4; i++) await finishAll();
   expect(contract.classList.contains('is-key-pressed')).toBe(false);
   expect(shadow.querySelector<HTMLElement>('[data-slot="contracts"]')!.hidden).toBe(false);
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 
   // Escape returns to the hub; KeyE depresses and activates Equipment button.
   doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
-  await finishAll();
+  for (let i = 0; i < 4; i++) await finishAll();
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 
   const equipment = shadow.querySelector<HTMLButtonElement>('.hub-entrance--equipment')!;

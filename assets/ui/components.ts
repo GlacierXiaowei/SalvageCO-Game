@@ -504,24 +504,28 @@ export function popFilterButton(
   return btn;
 }
 
-/** 潜能技能入口条（mmqHK：432×72 白底黑框 + +12 亮青错位 + 左侧黄底闪电框）。 */
+/** 潜能技能入口条（mmqHK：432×72 白底黑框 + +12 亮青错位 + 左侧切角框）。 */
 export function popPotentialEntry(
   ctx: UiFactoryContext,
   label: string,
   action?: string,
+  opts: { readonly equipped?: boolean } = {},
 ): HTMLButtonElement {
+  const equipped = opts.equipped ?? true;
   const btn = popButton(ctx, {
     label,
     tier: 'l',
     variant: 'default',
     shadow: 'cyan',
     action,
-    className: 'pop-potential-entry',
+    className: `pop-potential-entry${equipped ? '' : ' is-unequipped'}`,
   });
   const content = btn.querySelector('.pop-btn-content');
   if (content) {
     const iconBox = el(ctx, 'span', 'pop-potential-icon-box');
-    iconBox.append(iconImg(ctx, UI_ICONS.potentialSkillBolt, 'pop-potential-bolt'));
+    const boxFill = equipped ? COLORS.hazardYellow : COLORS.darkTextMuted;
+    ctx.draw(iconBox, (w, h) => plateFace(chamferPolygonPath(w, h, 0, CHAMFERS.s), boxFill, COLORS.ink, STROKES.detail));
+    if (equipped) iconBox.append(iconImg(ctx, UI_ICONS.potentialSkillBolt, 'pop-potential-bolt'));
     content.prepend(iconBox);
     content.append(iconImg(ctx, UI_ICONS.chevronRight, 'pop-potential-arrow'));
   }

@@ -8,7 +8,7 @@ import {
 import { toSave } from '../../../src/logic/save.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { LOADING_STATUSES } from '../registry.ts';
-import { STAGE } from '../tokens.ts';
+import { CONTRACT_LAYOUT, STAGE } from '../tokens.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -126,6 +126,14 @@ it('refreshes and reuses the same board on back, launches the selected offer and
   v.click('contract-select');
   await v.visible('prep');
   expect(v.session.selectedOfferId).toBe(board[1].id);
+  const potential = v.query('.pop-potential-entry');
+  expect(potential.textContent).toContain('未装备潜能');
+  expect(potential.classList.contains('is-unequipped')).toBe(true);
+  expect(potential.querySelector('.pop-potential-bolt')).toBeNull();
+  expect(v.query('.prep-depart-pulse')).toBeTruthy();
+  expect(CONTRACT_LAYOUT['prep-action-top'] + 120).toBe(
+    CONTRACT_LAYOUT['board-operations-top'] + CONTRACT_LAYOUT['board-sign-height'],
+  );
   v.key('Escape');
   await v.visible('contracts');
   expect(v.session.board).toBe(board);
@@ -188,4 +196,79 @@ it.each(['funds', 'scene'] as const)('recovers the board with feedback on a %s f
     .toContain(reason === 'funds' ? '资金不足' : '作业海域加载失败'), { interval: 5 });
   expect(v.session.company.money).toBe(balance);
   expect(v.session.company.dives).toBe(0);
+});
+
+it('plays integer margin spatial transitions without transform on text and preserves rail index on back', async () => {
+  const view = parseHTML('<html><body></body></html>');
+  const doc = view.document;
+  const calls: Array<{ el: HTMLElement; frames: Keyframe[] }> = [];
+  const origAnimate = view.HTMLElement.prototype.animate;
+  view.HTMLElement.prototype.animate = function (frames: Keyframe[]) {
+    calls.push({ el: this, frames });
+    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+  };
+  Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
+    location: { search: '' }, performance, matchMedia: () => ({ matches: false }),
+    getComputedStyle: (node: HTMLElement) => node.style,
+    requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
+    cancelAnimationFrame: clearTimeout,
+  }) });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
+  vi.stubGlobal('CSS', { escape: (s: string) => s });
+  Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
+
+  const session = createSession(11);
+  session.company.sold = 25000;
+  const port = new (class extends EventTarget {
+    start() {}
+    postMessage(message: { action: string; offerId?: string }) {
+      queueMicrotask(() => {
+        if (message.action === 'start') { /* noop */ }
+        else if (message.action === 'select-offer') selectOffer(session, message.offerId!);
+        port.dispatchEvent(new MessageEvent('message', { data: {
+          ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+          newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+        } }));
+      });
+    }
+  })();
+
+  ui = await createGuideUi({ guid: 'spatial-route', html, css: '' }, {
+    uiRoot: doc.body,
+    controlMode: { read: () => 'pointer', subscribe: () => () => {} },
+    port: port as unknown as MessagePort,
+  }, { get: async () => null, set: async () => {} });
+
+  const shadow = ui.host.shadowRoot!;
+  const slot = (name: string) => shadow.querySelector<HTMLElement>(`[data-slot="${name}"]`)!;
+  const settled = () => vi.waitFor(() => expect(slot('loading-screen').hidden).toBe(true), { interval: 5 });
+  await settled();
+  shadow.querySelector<HTMLElement>('[data-ui-action="menu-enter"]')!.click();
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+  await settled();
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-contracts"]')!.click();
+  await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('contracts-track'))).toBe(true), { interval: 5 });
+  expect(calls.every(c => c.frames.every(f => f.transform === undefined))).toBe(true);
+
+  const cards = [...shadow.querySelectorAll<HTMLButtonElement>('.contract-card')];
+  cards[2].click();
+  const track = shadow.querySelector<HTMLElement>('.contracts-track')!;
+  const expectedShift = track.style.getPropertyValue('--fx-contract-rail-shift');
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="contract-select"]')!.click();
+  await vi.waitFor(() => expect(slot('prep').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('prep-summary'))).toBe(true), { interval: 5 });
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="contract-back"]')!.click();
+  await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
+  expect(track.style.getPropertyValue('--fx-contract-rail-shift')).toBe(expectedShift);
+  expect(cards[2].getAttribute('aria-current')).toBe('true');
+
+  view.HTMLElement.prototype.animate = origAnimate;
 });

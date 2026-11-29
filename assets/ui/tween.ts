@@ -42,6 +42,7 @@ const positionProperties = {
 } as const;
 const keyframeNames: Record<string, string> = {
   'margin-left': 'marginLeft',
+  'margin-right': 'marginRight',
   'margin-top': 'marginTop',
   'margin-bottom': 'marginBottom',
 };

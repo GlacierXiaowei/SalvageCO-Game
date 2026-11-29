@@ -235,8 +235,7 @@ export async function createGuideUi(
         return;
       }
       if (action === 'open-contracts') {
-        basePage = 'contracts';
-        render();
+        transitionQueue.enqueue(() => switchSpatialRoute('hub', 'contracts', 'forward'));
         return;
       }
       if (action === 'contract-back') {
@@ -264,8 +263,41 @@ export async function createGuideUi(
                 return;
               }
             }
+            deferRouteRender = true;
             post({ action: 'select-offer', offerId: offer.id });
             await waitForLoadingState(() => disposed || latestState?.selectedOfferId === offer.id || latestState?.alert === 'cannotAfford');
+            if (disposed) {
+              deferRouteRender = false;
+              pendingOfferId = null;
+              return;
+            }
+            if (latestState?.selectedOfferId === offer.id) {
+              pendingOfferId = null;
+              if (!reducedMotion()) {
+                await animateRouteElements('contracts', 'leave', 'forward');
+                if (disposed) {
+                  deferRouteRender = false;
+                  return;
+                }
+                slot('contracts').hidden = true;
+              }
+              basePage = 'prep';
+              deferRouteRender = false;
+              if (!reducedMotion()) {
+                const bgImg = applyRouteBackground();
+                await waitForBackground(bgImg);
+                if (disposed) return;
+              }
+              render();
+              if (!reducedMotion()) await animateRouteElements('prep', 'enter', 'forward');
+              return;
+            }
+            pendingOfferId = null;
+            deferRouteRender = false;
+            if (latestState?.alert === 'cannotAfford') {
+              pushModal({ kind: 'contract-feedback', reason: 'funds' });
+            }
+            render();
           });
         } else {
           pushModal({ kind: 'contract-feedback', reason: 'funds' });
@@ -1111,11 +1143,121 @@ export async function createGuideUi(
     });
   }
 
+  type SpatialRoute = 'hub' | 'contracts' | 'prep';
+  type RouteDirection = 'forward' | 'backward';
+  interface RouteSlideSpec {
+    readonly selector: string;
+    readonly prop: 'margin-top' | 'margin-bottom' | 'margin-left' | 'margin-right' | 'opacity';
+    readonly delta?: number;
+    readonly duration?: number;
+    readonly easing?: string;
+    readonly delay?: number;
+  }
+
+  function routeSlideSpecs(route: SpatialRoute, phase: 'enter' | 'leave', direction: RouteDirection): RouteSlideSpec[] {
+    if (route === 'hub') {
+      return [
+        { selector: '.hub-ticker--news', prop: 'margin-top', delta: -80 },
+        { selector: '.hub-profile--badge', prop: 'margin-top', delta: -230 },
+        { selector: '.hub-entrance--contract', prop: 'margin-top', delta: 380 },
+        { selector: '.hub-entrance--equipment', prop: 'margin-top', delta: 240 },
+        { selector: '.hub-dock-card--treasure', prop: 'margin-top', delta: 310 },
+        { selector: '.hub-dock-card--potential', prop: 'margin-top', delta: 310 },
+        { selector: '.hub-ticker--tips', prop: 'margin-bottom', delta: -90 },
+      ];
+    }
+    if (route === 'contracts') {
+      const railDelta = phase === 'enter'
+        ? (direction === 'forward' ? MOTION.routeRailOffset : -MOTION.routeRailOffset)
+        : (direction === 'forward' ? -MOTION.routeRailOffset : MOTION.routeRailOffset);
+      return [
+        { selector: '.contracts-header', prop: 'margin-top', delta: -100 },
+        { selector: '.contracts-actions', prop: 'margin-top', delta: 180 },
+        {
+          selector: '.contracts-track',
+          prop: 'margin-left',
+          delta: railDelta,
+          duration: phase === 'enter' ? MOTION.routeRailEnter.duration : MOTION.routeLeave.duration,
+          easing: phase === 'enter' ? MOTION.routeRailEnter.easing : MOTION.routeLeave.easing,
+        },
+        { selector: '.contracts-pager--prev', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },
+        { selector: '.contracts-pager--next', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },
+      ];
+    }
+    return [
+      { selector: '.contract-back', prop: 'margin-top', delta: -80 },
+      { selector: '.prep-depart', prop: 'margin-top', delta: 190 },
+      { selector: '.prep-panel--gear', prop: 'margin-left', delta: -MOTION.routeSideOffset },
+      { selector: '.prep-panel--tools', prop: 'margin-left', delta: -MOTION.routeSideOffset },
+      { selector: '.pop-potential-entry', prop: 'margin-left', delta: -MOTION.routeSideOffset },
+      { selector: '.prep-summary', prop: 'margin-right', delta: -MOTION.routeSideOffset },
+    ];
+  }
+
+  async function animateRouteElements(route: SpatialRoute, phase: 'enter' | 'leave', direction: RouteDirection): Promise<void> {
+    if (reducedMotion()) return;
+    const container = slot(route);
+    const specs = routeSlideSpecs(route, phase, direction);
+    const timing = phase === 'enter' ? MOTION.routeEnter : MOTION.routeLeave;
+    const handles: Array<{ el: HTMLElement; prop: RouteSlideSpec['prop']; promise: Promise<boolean> }> = [];
+    for (const spec of specs) {
+      const el = container.querySelector<HTMLElement>(spec.selector);
+      if (!el) continue;
+      const duration = spec.duration ?? timing.duration;
+      const easing = spec.easing ?? timing.easing;
+      const fromOpacity = phase === 'enter' ? '0' : '1';
+      const toOpacity = phase === 'enter' ? '1' : '0';
+      if (spec.prop === 'opacity') {
+        const handle = tweenFrames(el, ['opacity'], [
+          { opacity: fromOpacity, easing },
+          { opacity: toOpacity },
+        ], { channel: 'route-slide', duration, delay: spec.delay });
+        handles.push({ el, prop: spec.prop, promise: handle.finished });
+      } else {
+        const fromVal = phase === 'enter' ? `${spec.delta ?? 0}px` : '0px';
+        const toVal = phase === 'enter' ? '0px' : `${spec.delta ?? 0}px`;
+        const handle = tweenFrames(el, [spec.prop, 'opacity'], [
+          { [spec.prop]: fromVal, opacity: fromOpacity, easing },
+          { [spec.prop]: toVal, opacity: toOpacity },
+        ], { channel: 'route-slide', duration, delay: spec.delay });
+        handles.push({ el, prop: spec.prop, promise: handle.finished });
+      }
+    }
+    await Promise.all(handles.map(h => h.promise));
+    for (const { el, prop } of handles) {
+      el.style.removeProperty(prop);
+      el.style.removeProperty('opacity');
+    }
+  }
+
+  function switchSpatialRoute(from: SpatialRoute, to: SpatialRoute, direction: RouteDirection): Promise<void> | void {
+    if (disposed || basePage !== from) return;
+    if (reducedMotion()) {
+      basePage = to;
+      render();
+      return;
+    }
+    return (async () => {
+      await animateRouteElements(from, 'leave', direction);
+      if (disposed || basePage !== from) return;
+      slot(from).hidden = true;
+      basePage = to;
+      const bgImg = applyRouteBackground();
+      await waitForBackground(bgImg);
+      if (disposed || basePage !== to) return;
+      render();
+      await animateRouteElements(to, 'enter', direction);
+    })();
+  }
+
   function backFromContractPage() {
     pendingOfferId = null;
     spinRefreshPending = false;
-    basePage = basePage === 'prep' ? 'contracts' : 'hub';
-    render();
+    if (basePage === 'prep') {
+      transitionQueue.enqueue(() => switchSpatialRoute('prep', 'contracts', 'backward'));
+    } else if (basePage === 'contracts') {
+      transitionQueue.enqueue(() => switchSpatialRoute('contracts', 'hub', 'backward'));
+    }
   }
 
   async function departFromPrep(offerId: string) {

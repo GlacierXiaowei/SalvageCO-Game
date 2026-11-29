@@ -116,7 +116,7 @@
   --fx-prep-summary-earnings-gap: 32px;
   --fx-prep-summary-earnings-font: 40px;
   --fx-prep-action-x: 710px;
-  --fx-prep-action-top: 904px;
+  --fx-prep-action-top: 908px;
   --fx-prep-action-width: 484px;
   --fx-prep-action-title-x: 100px;
   --fx-prep-action-title-top: 14px;
@@ -150,6 +150,10 @@
   --fx-contract-rail-time: 280ms;
   --fx-contract-card-time: 220ms;
   --fx-contract-refresh-spin-time: 280ms;
+  --fx-prep-depart-pulse-time: 2400ms;
+  --fx-prep-depart-sheen-idle-time: 3200ms;
+  --fx-prep-depart-helm-idle-time: 3200ms;
+  --fx-prep-depart-arrow-idle-time: 1800ms;
   --fx-cockpit-enter-time: 180ms;
   --fx-cockpit-sweep-time: 420ms;
   --fx-loading-layer: 60;
@@ -697,19 +701,18 @@ button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop
 }
 
 .pop-potential-icon-box {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 52px;
   height: 52px;
-  padding: 3px;
-  background: var(--fx-color-hazard-yellow);
-  border: var(--fx-stroke-detail) solid var(--fx-color-ink);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   flex-shrink: 0;
 }
 
 .pop-potential-bolt {
+  position: relative;
+  z-index: 1;
   width: 28px;
   height: 28px;
 }
@@ -3727,6 +3730,21 @@ button.pop-slot {
   --fx-contract-action-key-y: var(--fx-prep-action-key-top);
 }
 
+.prep-depart-pulse {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  width: 504px;
+  height: 140px;
+  pointer-events: none;
+  transform-origin: center;
+  animation: prep-depart-pulse var(--fx-prep-depart-pulse-time) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.prep-depart:hover:not(:disabled) .prep-depart-pulse {
+  animation-duration: 1300ms;
+}
+
 .prep-depart-helm {
   position: absolute;
   left: var(--fx-prep-action-helm-x);
@@ -3734,16 +3752,28 @@ button.pop-slot {
   width: var(--fx-prep-action-helm-size);
   height: var(--fx-prep-action-helm-size);
   transform-origin: center;
+  animation: prep-depart-helm-idle var(--fx-prep-depart-helm-idle-time) ease-in-out infinite;
   transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .prep-depart:hover:not(:disabled) .prep-depart-helm {
+  animation: none;
   transform: rotate(15deg) scale(1.06);
 }
 
 .prep-depart:active:not(:disabled) .prep-depart-helm,
 .prep-depart.is-key-pressed:not(:disabled) .prep-depart-helm {
+  animation: none;
   transform: rotate(15deg) scale(1);
+}
+
+.prep-depart .contract-action-arrows {
+  animation: prep-depart-arrows-idle var(--fx-prep-depart-arrow-idle-time) ease-in-out infinite;
+}
+
+.prep-depart:hover:not(:disabled) .contract-action-arrows,
+.prep-depart.is-key-pressed:not(:disabled) .contract-action-arrows {
+  animation: none;
 }
 
 .prep-depart-sheen {
@@ -3756,6 +3786,29 @@ button.pop-slot {
 
 .prep-depart-sheen > .pop-vector {
   opacity: 0;
+  animation: prep-depart-idle-sheen var(--fx-prep-depart-sheen-idle-time) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes prep-depart-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.72; }
+  50% { transform: scale(1.018); opacity: 0.2; }
+}
+
+@keyframes prep-depart-idle-sheen {
+  0% { transform: translateX(-220px); opacity: 0; }
+  12% { opacity: 0.6; }
+  28% { opacity: 0.6; }
+  40%, 100% { transform: translateX(260px); opacity: 0; }
+}
+
+@keyframes prep-depart-helm-idle {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes prep-depart-arrows-idle {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(3px); }
 }
 
 .prep-depart-subtitle {
@@ -3815,8 +3868,16 @@ button.pop-slot {
 @media (prefers-reduced-motion: reduce) {
   .contracts-page [data-pop-layered="true"] > .pop-shadow,
   .prep-page [data-pop-layered="true"] > .pop-shadow,
+  .prep-depart-pulse,
+  .prep-depart-sheen > .pop-vector,
+  .prep-depart-helm,
+  .prep-depart .contract-action-arrows,
   .cockpit-vignette {
     animation: none;
+  }
+
+  .prep-depart-sheen > .pop-vector {
+    opacity: 0;
   }
 
   .cockpit-veil,
