@@ -90,7 +90,7 @@
   --fx-board-refresh-icon-box: 44px;
   --fx-board-refresh-label-x: 76px;
   --fx-prep-margin: 64px;
-  --fx-prep-back-top: 36px;
+  --fx-prep-back-top: 11px;
   --fx-prep-panel-width: 432px;
   --fx-prep-gear-top: 200px;
   --fx-prep-gear-height: 150px;
@@ -147,6 +147,11 @@
   --fx-stage-height: 1080px;
   --fx-start-enter-sweep-time: 240ms;
   --fx-start-enter-sweep-travel: 42px;
+  --fx-contract-rail-time: 280ms;
+  --fx-contract-card-time: 220ms;
+  --fx-contract-refresh-spin-time: 280ms;
+  --fx-cockpit-enter-time: 180ms;
+  --fx-cockpit-sweep-time: 420ms;
   --fx-loading-layer: 60;
   --fx-loading-fade-in-time: 400ms;
   --fx-loading-fade-out-time: 300ms;
@@ -537,6 +542,11 @@ button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop
   --fx-btn-bg: var(--fx-color-dark-control);
   --fx-btn-fg: var(--fx-color-white);
   --fx-btn-border: var(--fx-color-dark-stroke);
+}
+
+.pop-btn--dark-default .pop-btn-icon,
+.pop-btn--dark-primary .pop-btn-icon {
+  filter: invert(1);
 }
 
 .pop-btn--danger {
@@ -3079,6 +3089,45 @@ button.pop-slot {
   inset: 0;
 }
 
+.contracts-page [data-pop-layered="true"] > .pop-shadow,
+.prep-page [data-pop-layered="true"] > .pop-shadow {
+  animation: pop-shadow-reveal 160ms cubic-bezier(0.22, 1, 0.36, 1) 70ms backwards;
+}
+
+.contracts-page .contract-back > .pop-shadow,
+.prep-page .contract-back > .pop-shadow {
+  animation-delay: 70ms;
+}
+
+.contracts-page .contract-card > .pop-shadow {
+  animation-delay: 100ms;
+}
+
+.contracts-page .contracts-sign > .pop-shadow {
+  animation-delay: 125ms;
+}
+
+.contracts-page .contracts-refresh > .pop-shadow {
+  animation-delay: 150ms;
+}
+
+.prep-page .prep-panel--gear > .pop-shadow {
+  animation-delay: 95ms;
+}
+
+.prep-page .prep-panel--tools > .pop-shadow,
+.prep-page .prep-summary > .pop-shadow {
+  animation-delay: 120ms;
+}
+
+.prep-page > .pop-potential-entry > .pop-shadow {
+  animation-delay: 145ms;
+}
+
+.prep-page .prep-depart > .pop-shadow {
+  animation-delay: 170ms;
+}
+
 .contract-control {
   display: block;
   padding: 0;
@@ -3209,6 +3258,11 @@ button.pop-slot {
   width: max-content;
   height: 100%;
   padding-left: var(--fx-board-card-left);
+  transition: left var(--fx-contract-rail-time) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.contracts-carousel.is-dragging .contracts-track {
+  transition: none;
 }
 
 .contracts-cell {
@@ -3230,6 +3284,10 @@ button.pop-slot {
   left: var(--fx-board-card-inset);
   width: var(--fx-board-card-width);
   height: var(--fx-board-card-height);
+  opacity: 0.85;
+  transition: top var(--fx-contract-card-time) cubic-bezier(0.22, 1, 0.36, 1),
+    left var(--fx-contract-card-time) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-out;
   --fx-contract-text-inset: var(--fx-card-inset);
   --fx-contract-title-y: var(--fx-card-title-top);
   --fx-contract-title-size: var(--fx-card-title-font);
@@ -3248,7 +3306,13 @@ button.pop-slot {
   --fx-contract-fee-size: var(--fx-card-fee-font);
 }
 
+.contract-card:not([aria-current="true"]):hover:not(:disabled) {
+  opacity: 0.96;
+}
+
 .contract-card[aria-current="true"] {
+  z-index: 2;
+  opacity: 1;
   top: var(--fx-board-card-top-current);
   left: 0;
   width: var(--fx-board-card-width-current);
@@ -3469,6 +3533,15 @@ button.pop-slot {
   top: var(--fx-contract-action-arrow-y);
   width: var(--fx-action-arrow-width);
   height: var(--fx-action-arrow-height);
+  overflow: hidden;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.contracts-sign:hover:not(:disabled) .contract-action-arrows,
+.contracts-sign.is-key-pressed:not(:disabled) .contract-action-arrows,
+.prep-depart:hover:not(:disabled) .contract-action-arrows,
+.prep-depart.is-key-pressed:not(:disabled) .contract-action-arrows {
+  transform: translateX(4px);
 }
 
 .contracts-sign .pop-keycap,
@@ -3508,6 +3581,12 @@ button.pop-slot {
   left: calc(var(--fx-board-refresh-icon-x) + (var(--fx-board-refresh-icon-box) - var(--fx-card-title-font)) / 2);
   width: var(--fx-card-title-font);
   height: var(--fx-card-title-font);
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.contracts-refresh:hover:not(:disabled) .pop-btn-icon {
+  transform: rotate(30deg);
 }
 
 .prep-page .contract-back {
@@ -3554,6 +3633,25 @@ button.pop-slot {
   top: var(--fx-prep-chevron-top);
   width: var(--fx-prep-chevron-width);
   height: var(--fx-prep-chevron-height);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pop-potential-arrow {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pop-potential-bolt {
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.prep-panel:hover:not(:disabled) .prep-panel-chevron,
+.pop-potential-entry:hover:not(:disabled) .pop-potential-arrow {
+  transform: translateX(4px);
+}
+
+.pop-potential-entry:hover:not(:disabled) .pop-potential-bolt {
+  transform: scale(1.1);
 }
 
 .prep-slots {
@@ -3635,11 +3733,29 @@ button.pop-slot {
   top: var(--fx-prep-action-helm-top);
   width: var(--fx-prep-action-helm-size);
   height: var(--fx-prep-action-helm-size);
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.prep-depart:hover:not(:disabled) .prep-depart-helm {
+  transform: rotate(15deg) scale(1.06);
+}
+
+.prep-depart:active:not(:disabled) .prep-depart-helm,
+.prep-depart.is-key-pressed:not(:disabled) .prep-depart-helm {
+  transform: rotate(15deg) scale(1);
 }
 
 .prep-depart-sheen {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+  pointer-events: none;
+}
+
+.prep-depart-sheen > .pop-vector {
+  opacity: 0;
 }
 
 .prep-depart-subtitle {
@@ -3649,4 +3765,88 @@ button.pop-slot {
   color: var(--fx-color-hazard-yellow);
   font-size: var(--fx-prep-action-sub-font);
   font-weight: 800;
+}
+
+/* 驾驶舱过渡页 */
+.cockpit-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cockpit-vignette {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 180px 48px rgba(11, 22, 34, 0.78);
+  animation: cockpit-vignette-in var(--fx-cockpit-enter-time) ease-out backwards;
+}
+
+.cockpit-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--fx-color-dark-canvas-bg);
+  opacity: 0;
+  animation: cockpit-veil-clear var(--fx-cockpit-enter-time) ease-out forwards;
+}
+
+.cockpit-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 28%, rgba(40, 216, 222, 0.14) 50%, transparent 72%);
+  animation: cockpit-sweep-pass var(--fx-cockpit-sweep-time) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes cockpit-vignette-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cockpit-veil-clear {
+  from { opacity: 0.88; }
+  to { opacity: 0; }
+}
+
+@keyframes cockpit-sweep-pass {
+  from { transform: translateX(-100%); opacity: 0.9; }
+  to { transform: translateX(100%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contracts-page [data-pop-layered="true"] > .pop-shadow,
+  .prep-page [data-pop-layered="true"] > .pop-shadow,
+  .cockpit-vignette {
+    animation: none;
+  }
+
+  .cockpit-veil,
+  .cockpit-sweep {
+    animation: none;
+    display: none;
+  }
+
+  .contracts-track,
+  .contract-card,
+  .contract-action-arrows,
+  .contracts-refresh .pop-btn-icon,
+  .prep-panel-chevron,
+  .pop-potential-arrow,
+  .pop-potential-bolt,
+  .prep-depart-helm {
+    transition: none;
+  }
+
+  .contracts-sign:hover:not(:disabled) .contract-action-arrows,
+  .contracts-sign.is-key-pressed:not(:disabled) .contract-action-arrows,
+  .contracts-refresh:hover:not(:disabled) .pop-btn-icon,
+  .prep-panel:hover:not(:disabled) .prep-panel-chevron,
+  .pop-potential-entry:hover:not(:disabled) .pop-potential-arrow,
+  .pop-potential-entry:hover:not(:disabled) .pop-potential-bolt,
+  .prep-depart:hover:not(:disabled) .prep-depart-helm,
+  .prep-depart:active:not(:disabled) .prep-depart-helm,
+  .prep-depart.is-key-pressed:not(:disabled) .prep-depart-helm,
+  .prep-depart:hover:not(:disabled) .contract-action-arrows,
+  .prep-depart.is-key-pressed:not(:disabled) .contract-action-arrows {
+    transform: none;
+  }
 }

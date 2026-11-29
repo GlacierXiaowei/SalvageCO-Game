@@ -75,6 +75,7 @@ async function mount() {
   const shadow = ui.host.shadowRoot!;
   const query = <T extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<T>(selector)!;
   const slot = (name: string) => query(`[data-slot="${name}"]`);
+  const queryAll = <T extends HTMLElement = HTMLElement>(selector: string) => [...shadow.querySelectorAll<T>(selector)];
   const click = (action: string) => query(`[data-ui-action="${action}"]`).click();
   const key = (code: string) => {
     for (const type of ['keydown', 'keyup']) {
@@ -87,10 +88,16 @@ async function mount() {
   click('menu-enter');
   await visible('hub');
   await settled();
+  const emitFrame = () => doc.defaultView!.dispatchEvent(new Event('forgeax:frame-completed'));
   return {
-    session, actions, slot, query, click, key, visible, settled,
+    session, actions, slot, query, queryAll, click, key, visible, settled,
     update: send,
-    resolveScene: (success: boolean) => { sceneReady = success; sceneFailed = !success; send(); },
+    resolveScene: (success: boolean) => {
+      sceneReady = success;
+      sceneFailed = !success;
+      send();
+      if (success) setTimeout(() => { emitFrame(); emitFrame(); }, 10);
+    },
   };
 }
 
@@ -105,16 +112,32 @@ it('refreshes and reuses the same board on back, launches the selected offer and
   const board = v.session.board;
   expect(board).toHaveLength(5);
 
+  const cards = v.queryAll<HTMLButtonElement>('.contract-card');
+  expect(cards.every(card => !card.hasAttribute('data-ui-action'))).toBe(true);
+  cards[1].click();
+  await Promise.resolve();
+  expect(cards[0].hasAttribute('aria-current')).toBe(false);
+  expect(cards[1].getAttribute('aria-current')).toBe('true');
+  expect(v.query('.contracts-sign').dataset.offerId).toBe(board[1].id);
+  expect(v.slot('contracts').hidden).toBe(false);
+  expect(v.slot('prep').hidden).toBe(true);
+  expect(v.actions.some(x => x.action === 'select-offer')).toBe(false);
+
   v.click('contract-select');
   await v.visible('prep');
+  expect(v.session.selectedOfferId).toBe(board[1].id);
   v.key('Escape');
   await v.visible('contracts');
   expect(v.session.board).toBe(board);
   v.key('Escape');
   await v.visible('hub');
   v.click('open-contracts');
-  v.click('contract-select');
+  const secondRoundCards = v.queryAll<HTMLButtonElement>('.contract-card');
+  secondRoundCards[2].focus();
+  secondRoundCards[2].click();
+  v.key('Space');
   await v.visible('prep');
+  expect(v.session.selectedOfferId).toBe(board[2].id);
 
   const offerId = v.session.selectedOfferId;
   v.click('contract-depart');
@@ -127,6 +150,12 @@ it('refreshes and reuses the same board on back, launches the selected offer and
   v.resolveScene(true);
   await v.settled();
   await v.visible('dive');
+
+  v.key('Escape');
+  await vi.waitFor(() => expect(v.query('.pop-panel').classList.contains('pop-panel--dark')).toBe(true), { interval: 5 });
+  expect(v.query('.pop-panel').classList.contains('pop-shadow--yellow')).toBe(true);
+  v.click('close-modal');
+  await vi.waitFor(() => expect(v.slot('modal-layer').hidden).toBe(true), { interval: 5 });
 
   abortDive(v.session);
   v.update();

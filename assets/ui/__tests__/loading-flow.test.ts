@@ -23,6 +23,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(
 let ui: Awaited<ReturnType<typeof createGuideUi>> | undefined;
 
 afterEach(() => {
+  vi.useRealTimers();
   ui?.dispose();
   ui = undefined;
   vi.restoreAllMocks();
@@ -72,8 +73,17 @@ function createView(search = '', reduced = false) {
   return { view, doc, animations, frame, unobserved };
 }
 
-async function mount(search = '', reduced = false, withEngineCover = false) {
+async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false) {
   const dom = createView(search, reduced);
+  let canvas: HTMLElement | undefined;
+  if (withAppShell) {
+    const shell = dom.doc.createElement('div');
+    shell.id = 'app-shell';
+    canvas = dom.doc.createElement('canvas');
+    canvas.id = 'app';
+    shell.append(canvas);
+    dom.doc.body.append(shell);
+  }
   if (withEngineCover) {
     const engineCover = dom.doc.createElement('div');
     engineCover.id = 'forgeax-loading';
@@ -101,19 +111,29 @@ async function mount(search = '', reduced = false, withEngineCover = false) {
     dom.animations.get(element)!.finish();
     await settle();
   };
-  const state = (saveLoaded = true, screen: 'base' | 'result' = 'base', newGameSequence = 0,
+  const session = createSession(1);
+  session.company.sold = 25000;
+  const state = (saveLoaded = true, screen: 'base' | 'result' | 'dive' = 'base', newGameSequence = 0,
     coach: 'welcome' | 'look' = actions.includes('start') ? 'look' : 'welcome',
-    sceneMode: 'none' | 'dive' = 'none') => {
-    const session = createSession(1);
+    sceneMode: 'none' | 'dive' = 'none',
+    overrides: Partial<{ selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null }> = {}) => {
+    const s = createSession(1);
+    s.company.sold = session.company.sold;
+    s.board = session.board;
     if (screen === 'result') {
-      session.screen = 'dive';
-      abortDive(session);
+      s.screen = 'dive';
+      abortDive(s);
+    } else if (screen === 'dive') {
+      s.screen = 'dive';
     }
+    if (overrides.selectedOfferId !== undefined) s.selectedOfferId = overrides.selectedOfferId;
     port.dispatchEvent(new MessageEvent('message', { data: {
-      ...publicSession(session), channel: 'salvage/state', saveLoaded, newGameSequence, coach, save: {},
-      sceneMode, sceneReady: false,
+      ...publicSession(s), channel: 'salvage/state', saveLoaded, newGameSequence, coach, save: {},
+      sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
+      gallery: overrides.gallery ?? null,
     } }));
   };
+  const emitFrame = () => dom.doc.defaultView!.dispatchEvent(new Event('forgeax:frame-completed'));
   const curtain = () => slot('loading-screen');
   const status = () => query('.loading-page-label-text')?.textContent;
   const progress = () => query('[role="progressbar"]')!.getAttribute('aria-valuenow');
@@ -132,7 +152,7 @@ async function mount(search = '', reduced = false, withEngineCover = false) {
     if (!reduced) await finish(curtain());
     expect(curtain().hidden).toBe(true);
   };
-  return { ...dom, storageReady, actions, slot, query, click, key, finish, state, curtain, status, progress, reachFadeOut, boot };
+  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot };
 }
 
 it('repaints the layered status plate and updates the accessible label when copy changes', () => {
@@ -323,4 +343,92 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
+});
+
+it('hides canvas#app on 2D routes and waits for two frame-completed receipts after dive sceneReady', async () => {
+  const view = await mount('', true, false, true);
+  await view.boot();
+  expect(view.canvas!.style.visibility).toBe('hidden');
+
+  view.click('menu-enter');
+  await settle();
+  view.state(true, 'base', 0, 'look');
+  await settle();
+  await view.reachFadeOut();
+  expect(view.canvas!.style.visibility).toBe('hidden');
+
+  view.click('open-contracts');
+  await settle();
+  expect(view.canvas!.style.visibility).toBe('hidden');
+  view.click('contract-select');
+  await settle();
+  const offerId = view.session.board[0].id;
+  view.state(true, 'base', 0, 'look', 'none', { selectedOfferId: offerId });
+  await settle();
+  expect(view.slot('prep').hidden).toBe(false);
+  expect(view.canvas!.style.visibility).toBe('hidden');
+
+  view.click('contract-depart');
+  expect(view.slot('cockpit').hidden).toBe(false);
+  expect(view.canvas!.style.visibility).toBe('hidden');
+  await settle();
+  await view.frame();
+  await settle();
+  expect(view.status()).toBe(LOADING_STATUSES.toDive);
+  expect(view.canvas!.style.visibility).toBe('visible');
+
+  view.state(true, 'dive', 0, 'look', 'dive', { selectedOfferId: offerId, sceneReady: true });
+  await settle();
+  expect(view.progress()).toBe('75');
+  expect(view.curtain().hidden).toBe(false);
+
+  view.emitFrame();
+  await settle();
+  await view.frame();
+  expect(view.progress()).toBe('75');
+  expect(view.curtain().hidden).toBe(false);
+
+  view.emitFrame();
+  await settle();
+  await view.reachFadeOut();
+  expect(view.curtain().hidden).toBe(true);
+  expect(view.slot('dive').hidden).toBe(false);
+  expect(view.canvas!.style.visibility).toBe('visible');
+});
+
+it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive', async () => {
+  vi.useFakeTimers();
+  const view = await mount('', true, false, true);
+  await view.boot();
+  view.click('menu-enter');
+  await settle();
+  view.state(true, 'base', 0, 'look');
+  await settle();
+  await view.reachFadeOut();
+  view.click('open-contracts');
+  await settle();
+  view.click('contract-select');
+  await settle();
+  const offerId = view.session.board[0].id;
+  view.state(true, 'base', 0, 'look', 'none', { selectedOfferId: offerId });
+  await settle();
+  view.click('contract-depart');
+  await settle();
+  await view.frame();
+  await settle();
+
+  view.state(true, 'dive', 0, 'look', 'dive', { selectedOfferId: offerId, sceneReady: true });
+  await settle();
+  expect(view.progress()).toBe('75');
+  expect(view.curtain().hidden).toBe(false);
+
+  await vi.advanceTimersByTimeAsync(MOTION.diveFrameTimeoutMs - 10);
+  await settle();
+  expect(view.progress()).toBe('75');
+
+  await vi.advanceTimersByTimeAsync(20);
+  await settle();
+  await view.reachFadeOut();
+  expect(view.curtain().hidden).toBe(true);
+  expect(view.slot('dive').hidden).toBe(false);
 });

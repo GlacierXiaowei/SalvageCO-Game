@@ -95,9 +95,11 @@ function offerHeading(ctx: UiFactoryContext, offer: ContractOffer): HTMLElement[
 }
 
 function renderCard(ctx: UiFactoryContext, offer: ContractOffer, cash: number): HTMLButtonElement {
-  const button = control(ctx, 'contract-card', 'contract-select', offer.title);
+  const button = node(ctx, 'button', 'contract-control contract-card');
+  button.type = 'button';
+  button.setAttribute('aria-label', offer.title);
   button.dataset.offerId = offer.id;
-  // An unaffordable contract stays clickable so the controller can give a reason.
+  // An unaffordable contract stays selectable so the sign button can explain why.
   button.dataset.affordable = String(cash >= offer.fee);
   const face = ctx.drawPlate(button, 'l', {
     shadow: COLORS.accentCyan,
@@ -206,7 +208,7 @@ function refreshButton(ctx: UiFactoryContext): HTMLButtonElement {
 
 function attachCarousel(
   viewport: HTMLElement, track: HTMLElement, cards: readonly HTMLButtonElement[], offers: readonly ContractOffer[],
-  sign: HTMLButtonElement, previous: HTMLButtonElement, next: HTMLButtonElement,
+  cash: number, sign: HTMLButtonElement, previous: HTMLButtonElement, next: HTMLButtonElement,
 ): void {
   const step = CONTRACT_LAYOUT['board-card-step'];
   const last = cards.length - 1;
@@ -221,6 +223,7 @@ function attachCarousel(
     current = index;
     cards[index].setAttribute('aria-current', 'true');
     sign.dataset.offerId = offers[index].id;
+    sign.dataset.affordable = String(cash >= offers[index].fee);
     previous.disabled = index === 0;
     next.disabled = index === last;
   }
@@ -237,7 +240,11 @@ function attachCarousel(
   for (const [index, card] of cards.entries()) {
     card.addEventListener('click', () => go(index));
     card.addEventListener('focus', () => {
-      if (card.matches(':focus-visible')) go(index);
+      try {
+        if (card.matches(':focus-visible')) go(index);
+      } catch {
+        // LinkeDOM's css-select does not implement :focus-visible.
+      }
     });
   }
   viewport.addEventListener('wheel', event => {
@@ -311,7 +318,7 @@ export function renderContractBoard(
   const actions = node(ctx, 'footer', 'contracts-actions');
   const sign = primaryAction(ctx, 'sign');
   actions.append(sign, refreshButton(ctx));
-  attachCarousel(viewport, track, cards, board, sign, previous, next);
+  attachCarousel(viewport, track, cards, board, cash, sign, previous, next);
   page.append(boardHeader(ctx, cash, refreshTickets), viewport, previous, next, actions);
   return page;
 }
@@ -391,5 +398,17 @@ export function renderDivePrep(ctx: UiFactoryContext, offer: ContractOffer, comp
   const skill = popPotentialEntry(ctx, '潜能技能', 'unfinished');
   skill.dataset.feature = '潜能技能';
   page.append(back, prepEquipment(ctx, company), prepTools(ctx, company), skill, prepSummary(ctx, offer), primaryAction(ctx, 'depart'));
+  return page;
+}
+
+/** Cockpit transition layers paired with BG_PLATES.cockpitTransition. */
+export function renderCockpitPage(ctx: UiFactoryContext): HTMLElement {
+  const page = node(ctx, 'div', 'cockpit-page');
+  page.setAttribute('aria-hidden', 'true');
+  page.append(
+    node(ctx, 'div', 'cockpit-vignette'),
+    node(ctx, 'div', 'cockpit-veil'),
+    node(ctx, 'div', 'cockpit-sweep'),
+  );
   return page;
 }
