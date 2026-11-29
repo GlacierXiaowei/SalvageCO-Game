@@ -136,6 +136,15 @@ const player: Plugin = {
       station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null,
       roomLab: false, roomLabSeed: 0, roomLabSearch: search, nightVision: params.get('nv') === '1', session, begin,
       desiredStage, sceneMode: 'none' as SceneMode, sceneReady: fixedEntity !== null, sceneFailed: false,
+      sceneLoadProgress: 0, sceneLoadStage: '',
+      reportLoadProgress(progress: number, stage = state.sceneLoadStage) {
+        if (state.sceneMode === 'none' || state.sceneMode !== desiredStage()) return;
+        const next = Math.min(100, Math.max(0, Math.round(progress)));
+        if (next < state.sceneLoadProgress || (next === state.sceneLoadProgress && stage === state.sceneLoadStage)) return;
+        state.sceneLoadProgress = next;
+        state.sceneLoadStage = stage;
+        send();
+      },
       bindSceneEntity(mode: SceneMode, entity: SalvagePlayer['entity'], failed = false) {
         state.sceneMode = mode;
         state.sceneReady = entity !== null;
@@ -143,9 +152,15 @@ const player: Plugin = {
         state.entity = entity;
         pendingTeleport = false;
         if (entity !== null) teleport(state.position);
-        else drain();
+        else {
+          state.sceneLoadProgress = 0;
+          state.sceneLoadStage = '';
+          drain();
+        }
         syncGate();
-        send();
+        if (entity !== null && state.sceneLoadProgress < 85) {
+          state.reportLoadProgress(85, 'LOADING // 正在预热海底光影');
+        } else send();
       },
     });
 
@@ -155,6 +170,7 @@ const player: Plugin = {
       station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
       roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
       sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
+      sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
       chart: publicChart(session.explored, state.position),
       coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
       saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },

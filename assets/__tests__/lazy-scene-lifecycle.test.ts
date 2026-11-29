@@ -10,7 +10,7 @@ import { camera } from '../camera/camera.pack.ts';
 import player from '../player/player.ts';
 import scenePack, { makeScene } from '../scene.pack.ts';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
-import worldPack, { scene } from '../world/world.pack.ts';
+import worldPack, { combatView, objects, scene } from '../world/world.pack.ts';
 
 it('authors separate dive, gallery and lab assets with no old hub entities', async () => {
   expect(Object.keys(makeScene().entities).find(key => /^(hub-|lab-|gallery-)/.test(key))).toBeUndefined();
@@ -18,7 +18,7 @@ it('authors separate dive, gallery and lab assets with no old hub entities', asy
   expect(Object.keys(baked).sort()).toEqual(['scene/dive', 'scene/gallery', 'scene/room-lab']);
 });
 
-async function fixture() {
+async function fixture(withResourceViews = false) {
   const registry = new AssetRegistry();
   const world = new World({ assets: registry });
   const ctx = await createWorldContext(world, [scenePlugin()]);
@@ -29,6 +29,8 @@ async function fixture() {
     world.components.register(component).unwrap();
 
   const pair = new MessageChannel();
+  const states: { sceneLoadProgress?: number; sceneLoadStage?: string; sceneReady: boolean; sceneMode: string }[] = [];
+  pair.port2.onmessage = event => { if (event.data.channel === 'salvage/state') states.push(event.data); };
   const post = (action: string, fields = {}) => pair.port2.postMessage({ channel: 'salvage/ui', action, ...fields });
   const hasBody = vi.fn(() => false);
   const gate = vi.fn();
@@ -78,7 +80,8 @@ async function fixture() {
   const plugins = new Map<string, Plugin>([
     ['c034cc6c-b31f-5b16-89d6-4db4d05939d8', player],
     ['2056f194-6791-5504-8ae1-d67c2bdfa28a', camera],
-    [programFor('objects'), view('objects')], [programFor('combat-view'), view('combat')],
+    [programFor('objects'), withResourceViews ? objects : view('objects')],
+    [programFor('combat-view'), withResourceViews ? combatView : view('combat')],
     [programFor('sound-view'), { apply() {} }],
     [guidText(assetGuid(PACKAGE_IDS.preview, 'plugin/room-lab')), view('preview')],
   ]);
@@ -89,9 +92,23 @@ async function fixture() {
     tools: new Map([...plugins.keys()].map(guid => [guid, {}])),
     programs: new Map([...plugins].map(([guid, plugin]) => [guid, { load: async () => plugin }])),
   } as never);
+  const authored = (await worldPack.build(undefined as never)).unwrap();
+  const unpack = (value: unknown) => JSON.parse(JSON.stringify(value), (_key, entry) => entry?.$asset ?? entry);
+  const definitions = new Map(['objects', 'combat-view'].map(name => {
+    const entry = authored[`plugin/${name}`];
+    if (entry.kind !== 'plugin' || !('config' in entry)) throw new Error(`Expected ${name} config`);
+    return [programFor(name), withResourceViews ? unpack(entry.config) : {}];
+  }));
+  const resourceLeases = new Set<number>();
+  let nextResource = 1000;
   ctx.provide('assets', {
     parseGuid: (guid: string) => guid,
     async load(guid: GuidString, kind: string) {
+      if (kind === 'mesh' || kind === 'material') {
+        expect(withResourceViews).toBe(true);
+        resourceLeases.add(++nextResource);
+        return ok(nextResource);
+      }
       expect(kind).toBe('scene');
       const source = sourceByGuid.get(guid)!;
       requests.push(source);
@@ -105,12 +122,14 @@ async function fixture() {
     instantiate(handle: Handle) {
       return worldInstantiateSceneAsset(world, handle, data, undefined, new Set(), undefined, sources.get(handle));
     },
-    release,
-    readPluginDefinition: async (guid: GuidString) => ok({ guid, evidence, asset: { program: guid, config: {} } }),
+    release: (handle: Handle) => resourceLeases.delete(handle) ? ok(undefined) : release(handle),
+    readPluginDefinition: async (guid: GuidString) => ok({
+      guid, evidence, asset: { program: guid, config: definitions.get(guid) ?? {} },
+    }),
   } as never);
-  const authored = (await worldPack.build(undefined as never)).unwrap()['plugin/scene'];
-  if (authored.kind !== 'plugin' || !('config' in authored)) throw new Error('Expected a configured scene owner plugin');
-  const config = JSON.parse(JSON.stringify(authored.config), (_key, value) => value?.$asset ?? value);
+  const owner = authored['plugin/scene'];
+  if (owner.kind !== 'plugin' || !('config' in owner)) throw new Error('Expected a configured scene owner plugin');
+  const config = unpack(owner.config);
   const fork = ctx.plugin(scene, config);
   await fork.await();
   const counts = () => ({
@@ -123,7 +142,7 @@ async function fixture() {
     pair.port1.close();
     pair.port2.close();
   };
-  return { ctx, world, fork, post, hasBody, gate, counts, requests, leases, mounted, release, pauseLoad, dispose,
+  return { ctx, world, fork, post, hasBody, gate, counts, requests, leases, mounted, release, pauseLoad, dispose, states, resourceLeases,
     rejectLoad: () => { failLoad = true; },
     pauseUnload: () => {
       let resume!: () => void;
@@ -169,6 +188,35 @@ it('loads a dive on request, then releases it and its views at settlement', asyn
   } finally { await f.dispose(); }
 });
 
+it('projects completed dive scene and view asset milestones before binding, then clears progress on unload', async () => {
+  const f = await fixture(true);
+  const resume = f.pauseLoad();
+  try {
+    f.post('launch', { contract: 'C' });
+    await vi.waitFor(() => expect(f.requests).toEqual(['scene/dive']));
+    // A following round trip confirms all earlier reports have reached the front end.
+    f.post('load');
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'dive', sceneLoadProgress: 15 }));
+    expect(f.resourceLeases.size).toBe(0);
+    resume();
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneReady: true, sceneLoadProgress: 85 }));
+    const reports = f.states.filter(s => s.sceneMode === 'dive' && s.sceneLoadProgress);
+    const nodes = [...new Set(reports.map(s => s.sceneLoadProgress!))];
+    expect(nodes).toEqual([...nodes].sort((a, b) => a - b));
+    expect(reports.map(s => s.sceneLoadProgress)).toEqual(reports.map(s => s.sceneLoadProgress).sort((a, b) => a! - b!));
+    expect(nodes).toEqual(expect.arrayContaining([15, 35, 45, 65, 80, 85]));
+    expect(nodes.some(p => p > 45 && p < 65)).toBe(true);
+    expect(nodes.some(p => p > 65 && p < 80)).toBe(true);
+    expect(reports.find(s => s.sceneLoadProgress === 35)?.sceneLoadStage).toBe('LOADING // 正在构建海底沉船');
+    expect(reports.find(s => s.sceneLoadProgress === 65)?.sceneLoadStage).toBe('LOADING // 正在部署打捞物资');
+    expect(reports.find(s => s.sceneLoadProgress === 80)?.sceneLoadStage).toBe('LOADING // 正在载入深海装备');
+    expect(reports.at(-1)?.sceneLoadStage).toBe('LOADING // 正在预热海底光影');
+    f.post('abort');
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'none', sceneLoadProgress: 0, sceneLoadStage: '' }));
+    expect(f.resourceLeases.size).toBe(0);
+  } finally { resume(); await f.dispose(); }
+});
+
 it.each(['gallery', 'room-lab'] as const)('loads only %s and unloads it when leaving preview', async mode => {
   const f = await fixture();
   try {
@@ -177,6 +225,8 @@ it.each(['gallery', 'room-lab'] as const)('loads only %s and unloads it when lea
     expect(f.requests).toEqual([`scene/${mode}`]);
     expect(f.counts()).toEqual({ camera: 1, mesh: 1 });
     expect(f.mounted).toEqual(mode === 'room-lab' ? ['preview'] : []);
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneReady: true, sceneLoadProgress: 85 }));
+    expect([...new Set(f.states.filter(s => s.sceneMode === mode && s.sceneLoadProgress).map(s => s.sceneLoadProgress))]).toEqual([15, 35, 45, 85]);
     f.post('base');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.sceneMode).toBe('none'));
     expect(f.counts()).toEqual({ camera: 0, mesh: 0 });

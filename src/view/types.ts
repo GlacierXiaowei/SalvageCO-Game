@@ -15,6 +15,9 @@ export interface SalvagePlayer extends Dive {
   sceneMode: SceneMode;
   sceneReady: boolean;
   sceneFailed: boolean;
+  sceneLoadProgress: number;
+  sceneLoadStage: string;
+  reportLoadProgress(progress: number, stage?: string): void;
   onStageChange?: () => void;
   bindSceneEntity(mode: SceneMode, entity: EntityHandle | null, failed?: boolean): void;
   yaw: number;
@@ -42,6 +45,21 @@ export interface SalvagePlayer extends Dive {
   /** 直接选合同出发（测试与调试入口）；付不起或未解锁时返回 false 且不改变任何状态。 */
   begin(contract: ContractId): boolean;
 }
+
+export function reportViewAssetProgress(
+  player: SalvagePlayer, total: number, start: number, end: number, stage: string,
+): () => void {
+  let completed = 0;
+  let last = start;
+  player.reportLoadProgress?.(total === 0 ? end : start, stage);
+  return () => {
+    const progress = start + Math.floor((++completed / total) * (end - start));
+    if (progress - last < 3 && completed !== total) return;
+    last = progress;
+    player.reportLoadProgress?.(progress, stage);
+  };
+}
+
 declare module '@forgeax/engine/plugin' {
   interface EngineContextServices {
     salvagePlayer: SalvagePlayer;

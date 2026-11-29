@@ -41,9 +41,9 @@ export const scene: Plugin.Object<SceneConfig> = {
       await playerFiber.await();
       const player = ctx.get('salvagePlayer') as SalvagePlayer;
       const views: Record<Stage, string[]> = {
-        dive: [config.views.camera, config.views.objects, config.views.combatView],
-        gallery: [config.views.camera],
-        'room-lab': [config.views.camera, config.views.roomLab],
+        dive: [config.views.objects, config.views.combatView],
+        gallery: [],
+        'room-lab': [config.views.roomLab],
       };
       let stopped = false;
       let disposeStage: (() => Promise<void>) | undefined;
@@ -61,6 +61,7 @@ export const scene: Plugin.Object<SceneConfig> = {
           if (mode === 'none') break;
 
           player.bindSceneEntity(mode, null);
+          player.reportLoadProgress(15, 'LOADING // 正在定位作业海域');
           const sourceKey = `scene/${mode}`;
           // This scope is disposed only by the stage manager, after the player unbinds.
           const scope = new Context();
@@ -75,6 +76,7 @@ export const scene: Plugin.Object<SceneConfig> = {
               const handle = (await assets.load(assets.parseGuid(config.scenes[mode]), 'scene')).unwrap();
               yield () => assets.release(handle).unwrap();
               if (wanted() !== mode) return;
+              player.reportLoadProgress(35, 'LOADING // 正在构建海底沉船');
               const root = assets.instantiate(handle, world).unwrap();
               yield () => worldDespawnScene(world, root).unwrap();
               const gameScene = { root, sourceKey };
@@ -82,6 +84,11 @@ export const scene: Plugin.Object<SceneConfig> = {
               const lens = world.get(camera, Camera).unwrap();
               world.removeComponent(camera, Camera).unwrap();
               yield scope.provide('gameScene', gameScene);
+              const cameraView = (await mountPluginAsset(scope, config.views.camera)).unwrap();
+              yield joinPluginFiber(cameraView);
+              await cameraView.await();
+              if (wanted() !== mode) return;
+              player.reportLoadProgress(45, 'LOADING // 正在校准水下视角');
               for (const guid of views[mode]) {
                 if (wanted() !== mode) return;
                 const child = (await mountPluginAsset(scope, guid)).unwrap();

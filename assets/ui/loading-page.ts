@@ -85,16 +85,39 @@ export function renderLoadingPage(
   meterFace.append(fill, percentage);
   element.append(createPattern(ctx), label, meter);
 
+  const win = ctx.doc.defaultView!;
+  let target = 0;
+  let displayed = 0;
+  let followingFill = false;
+  percentage.textContent = '0%';
+  meter.setAttribute('aria-valuenow', '0');
+  fill.style.setProperty('--fx-loading-progress', '0');
+
+  function showPercentage(value: number): void {
+    if (value === displayed) return;
+    displayed = value;
+    percentage.textContent = `${value}%`;
+  }
+  function followFill(): void {
+    if (!fill.isConnected) { followingFill = false; return; }
+    const width = Number.parseFloat(win.getComputedStyle(fill).width);
+    const visible = Math.round(width * 100 / LOADING_LAYOUT.meterFillWidth);
+    showPercentage(Math.max(displayed, Math.min(target, visible)));
+    if (displayed < target) win.requestAnimationFrame(followFill);
+    else followingFill = false;
+  }
   function setProgress(value: number): void {
-    const rounded = Math.round(value);
-    fill.style.setProperty('--fx-loading-progress', String(value / 100));
-    const next = String(rounded);
-    if (meter.getAttribute('aria-valuenow') !== next) {
-      meter.setAttribute('aria-valuenow', next);
-      percentage.textContent = `${next}%`;
+    target = Math.max(target, Math.round(value));
+    if (meter.getAttribute('aria-valuenow') === String(target)) return;
+    meter.setAttribute('aria-valuenow', String(target));
+    fill.style.setProperty('--fx-loading-progress', String(target / 100));
+    if (!fill.isConnected || !Number.parseFloat(win.getComputedStyle(fill).transitionDuration)) {
+      showPercentage(target);
+    } else if (!followingFill) {
+      followingFill = true;
+      win.requestAnimationFrame(followFill);
     }
   }
-  setProgress(0);
   function setStatus(text: string): void {
     statusText.textContent = text;
     meter.setAttribute('aria-label', text);

@@ -116,7 +116,10 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
   const state = (saveLoaded = true, screen: 'base' | 'result' | 'dive' = 'base', newGameSequence = 0,
     coach: 'welcome' | 'look' = actions.includes('start') ? 'look' : 'welcome',
     sceneMode: 'none' | 'dive' = 'none',
-    overrides: Partial<{ selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null }> = {}) => {
+    overrides: Partial<{
+      selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null;
+      sceneLoadProgress: number; sceneLoadStage: string;
+    }> = {}) => {
     const s = createSession(1);
     s.company.sold = session.company.sold;
     s.board = session.board;
@@ -131,9 +134,12 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       ...publicSession(s), channel: 'salvage/state', saveLoaded, newGameSequence, coach, save: {},
       sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
       gallery: overrides.gallery ?? null,
+      sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
     } }));
   };
-  const emitFrame = () => dom.doc.defaultView!.dispatchEvent(new Event('forgeax:frame-completed'));
+  const emitFrame = (frameId: number, presentation = 'ready') => dom.doc.defaultView!.dispatchEvent(
+    new CustomEvent('forgeax:frame-completed', { detail: { frameId, presentation } }),
+  );
   const curtain = () => slot('loading-screen');
   const status = () => query('.loading-page-label-text')?.textContent;
   const progress = () => query('[role="progressbar"]')!.getAttribute('aria-valuenow');
@@ -345,7 +351,7 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.curtain().hidden).toBe(true);
 });
 
-it('hides canvas#app on 2D routes and waits for two frame-completed receipts after dive sceneReady', async () => {
+it('shows each real dive milestone and advances to 95% and 100% on successive render receipts', async () => {
   const view = await mount('', true, false, true);
   await view.boot();
   expect(view.canvas!.style.visibility).toBe('hidden');
@@ -377,19 +383,44 @@ it('hides canvas#app on 2D routes and waits for two frame-completed receipts aft
   expect(view.status()).toBe(LOADING_STATUSES.toDive);
   expect(view.canvas!.style.visibility).toBe('visible');
 
-  view.state(true, 'dive', 0, 'look', 'dive', { selectedOfferId: offerId, sceneReady: true });
+  expect(view.progress()).toBe('0');
+  const report = (sceneLoadProgress: number, sceneLoadStage: string, sceneReady = false) =>
+    view.state(true, 'dive', 0, 'look', 'dive', { selectedOfferId: offerId, sceneReady, sceneLoadProgress, sceneLoadStage });
+  for (const [progress, copy] of [
+    [15, '正在定位作业海域'], [35, '正在构建海底沉船'], [45, '正在校准水下视角'],
+    [45, '正在部署打捞物资'], [51, '正在部署打捞物资'], [65, '正在部署打捞物资'],
+    [65, '正在载入深海装备'], [74, '正在载入深海装备'], [80, '正在载入深海装备'],
+  ] as const) {
+    report(progress, `LOADING // ${copy}`);
+    expect(view.progress()).toBe(String(progress));
+    expect(view.query('.loading-page-meter-value').textContent).toBe(`${progress}%`);
+    expect(view.status()).toBe(`LOADING // ${copy}`);
+  }
+  report(65, 'LOADING // 正在部署打捞物资');
+  expect(view.progress()).toBe('80');
+  expect(view.status()).toBe('LOADING // 正在载入深海装备');
+  view.emitFrame(1);
+  expect(view.progress()).toBe('80');
+  report(85, 'LOADING // 正在预热海底光影', true);
   await settle();
-  expect(view.progress()).toBe('75');
+  expect(view.progress()).toBe('85');
+  expect(view.status()).toBe('LOADING // 正在预热海底光影');
   expect(view.curtain().hidden).toBe(false);
 
-  view.emitFrame();
+  view.emitFrame(2);
   await settle();
   await view.frame();
-  expect(view.progress()).toBe('75');
+  expect(view.progress()).toBe('95');
+  expect(view.status()).toBe('LOADING // 正在渲染海底画面');
   expect(view.curtain().hidden).toBe(false);
 
-  view.emitFrame();
+  view.emitFrame(2);
+  view.emitFrame(3, 'pending');
+  expect(view.progress()).toBe('95');
+  view.emitFrame(4);
   await settle();
+  expect(view.progress()).toBe('100');
+  expect(view.status()).toBe('LOADING // 作业海域就绪');
   await view.reachFadeOut();
   expect(view.curtain().hidden).toBe(true);
   expect(view.slot('dive').hidden).toBe(false);
@@ -419,16 +450,22 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
 
   view.state(true, 'dive', 0, 'look', 'dive', { selectedOfferId: offerId, sceneReady: true });
   await settle();
-  expect(view.progress()).toBe('75');
+  expect(view.progress()).toBe('85');
   expect(view.curtain().hidden).toBe(false);
 
   await vi.advanceTimersByTimeAsync(MOTION.diveFrameTimeoutMs - 10);
   await settle();
-  expect(view.progress()).toBe('75');
+  expect(view.progress()).toBe('85');
 
   await vi.advanceTimersByTimeAsync(20);
   await settle();
-  await view.reachFadeOut();
+  await view.frame();
+  await view.frame();
+  expect(view.progress()).toBe('85');
+  expect(view.status()).not.toBe('LOADING // 作业海域就绪');
+  await view.frame(MOTION.loadingMinMs);
+  await view.frame();
+  await view.frame();
   expect(view.curtain().hidden).toBe(true);
   expect(view.slot('dive').hidden).toBe(false);
 });

@@ -8,7 +8,7 @@ import { lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
 import type { Monster } from '../logic/combat.ts';
-import type {} from './types.ts';
+import { reportViewAssetProgress } from './types.ts';
 
 interface MonsterView { root: EntityHandle; light: EntityHandle | null; pos: [number, number, number]; yaw: number; pitch: number; dead: number }
 const turn = (from: number, to: number, k: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
@@ -25,17 +25,22 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
     if (!assets) throw new Error('Salvage combat view requires assets');
     const camera = resolveGameEntity(world, ctx.gameScene, 'camera');
     await ctx.effect(async function* () {
+      const entries = Object.entries(config.meshes);
+      const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length,
+        65, 80, 'LOADING // 正在载入深海装备');
       const meshes = new Map<string, ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>>();
-      for (const [key, guid] of Object.entries(config.meshes)) {
+      for (const [key, guid] of entries) {
         const mesh = (await assets.load(assets.parseGuid(guid), 'mesh')).unwrap();
         meshes.set(key, mesh);
         yield () => assets.release(mesh).unwrap();
+        completeAsset();
       }
       const materials: ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>[] = [];
       for (const guid of config.materials) {
         const material = (await assets.load(assets.parseGuid(guid), 'material')).unwrap();
         materials.push(material);
         yield () => assets.release(material).unwrap();
+        completeAsset();
       }
       const meshOf = (key: string) => {
         const mesh = meshes.get(key);
