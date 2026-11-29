@@ -1,17 +1,23 @@
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
-import { CHAMFERS, COLORS, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
+import { CHAMFERS, COLORS, MOTION, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
 
-const NEWS = [
+export const HUB_NEWS = [
   '打捞合同报价再探新低，潜水员质疑风险补贴去向',
   '行业快讯：打捞公司盈利模式曝光，入场费成关注焦点',
   '新型打捞设备亮相，首批海试即将启动',
-  '勘测队发现新打捞点，首轮潜航调查即将展开',
-];
-const TIPS = [
-  '新型保险箱？你的宝物值得它！带回来的好东西，先放哪儿？',
-  '听说过救援小队吗？希望你永远不要呼唤它！氧气见底前，你该往哪游？',
-];
+  '海底神殿已经被多家勘察队找到，最终打捞权究竟花落谁家？',
+  '紧急救援协会就救援事项作出回应，声称背包物品遗失属不可抗力，并拒绝赔偿',
+  '大量海底古董被打捞，古玩市场即将迎来大洗牌！',
+] as const;
+
+export const HUB_TIPS = [
+  '备用背包就是你的安全箱！紧急救援组织也无法夺取的财产！',
+  '全民夜视镜时代——头顶灯终将走向没落',
+  '三分钟速成水下潜能！临时抱佛脚的来！',
+  '远程武器终究是版本答案！与怪物保持距离才是自保之计',
+  '除了上锁的房间，保险箱也需要撬棍才能开启',
+] as const;
 
 function element<K extends keyof HTMLElementTagNameMap>(
   ctx: UiFactoryContext, tag: K, className: string, content?: string,
@@ -53,9 +59,23 @@ function halftoneDots(
   return dots;
 }
 
+function tickerGroup(ctx: UiFactoryContext, items: readonly string[], dividerText: string, hidden: boolean) {
+  const group = element(ctx, 'span', 'hub-ticker-group');
+  if (hidden) group.setAttribute('aria-hidden', 'true');
+  for (const text of items) {
+    group.append(element(ctx, 'span', 'hub-ticker-copy', text));
+    const divider = element(ctx, 'span', 'hub-ticker-divider', dividerText);
+    divider.setAttribute('aria-hidden', 'true');
+    group.append(divider);
+  }
+  return group;
+}
+
 function ticker(ctx: UiFactoryContext, kind: 'news' | 'tips') {
   const news = kind === 'news';
   const title = news ? '打捞快讯' : 'TIPS';
+  const items = news ? HUB_NEWS : HUB_TIPS;
+  const dividerText = news ? '//' : '///';
   const banner = element(ctx, news ? 'header' : 'footer', `hub-ticker hub-ticker--${kind}`);
   banner.setAttribute('aria-label', title);
   ctx.draw(banner, (w, h) => ({
@@ -69,14 +89,25 @@ function ticker(ctx: UiFactoryContext, kind: 'news' | 'tips') {
         vectorPath(`M0 4 H184 L164 ${h} H0 Z`, COLORS.white),
   }));
   const track = element(ctx, 'p', 'hub-ticker-track');
-  (news ? NEWS : TIPS).forEach((text, index) => {
-    if (index) {
-      const divider = element(ctx, 'span', 'hub-ticker-divider', news ? '//' : '///');
-      divider.setAttribute('aria-hidden', 'true');
-      track.append(divider);
-    }
-    track.append(element(ctx, 'span', 'hub-ticker-copy', text));
-  });
+  const rail = element(ctx, 'span', 'hub-ticker-rail');
+  const primary = tickerGroup(ctx, items, dividerText, false);
+  const duplicate = tickerGroup(ctx, items, dividerText, true);
+  rail.append(primary, duplicate);
+  if (typeof ResizeObserver === 'function') {
+    const syncDuration = () => {
+      if (!rail.isConnected) {
+        observer.disconnect();
+        return;
+      }
+      const width = primary.offsetWidth;
+      if (width > 0) {
+        rail.style.setProperty('--fx-ticker-duration', `${(width / MOTION.hubTickerSpeedPx).toFixed(2)}s`);
+      }
+    };
+    const observer = new ResizeObserver(syncDuration);
+    observer.observe(primary);
+  }
+  track.append(rail);
   banner.append(element(ctx, 'span', 'hub-ticker-title', title), track);
   return banner;
 }
@@ -124,13 +155,18 @@ function contractButton(ctx: UiFactoryContext) {
       const cut = CHAMFERS.contractTopRight;
       return halftoneDots(260, 18, 5, 8, 16, 13.6, 4.4, 8, COLORS.halftoneWhite) +
         vectorPath(`M${w - 96} 2 H${w - cut} L${w - 2} ${cut} V${h - 2} H${w - 116} Z`,
-        COLORS.hazardYellow, COLORS.ink, STROKES.control) +
-        [w - 80, w - 60].map(x => vectorPath(`M${x} 26 h8 l12 18 -12 18 h-8 l12 -18 Z`, COLORS.ink)).join('');
+        COLORS.hazardYellow, COLORS.ink, STROKES.control);
     },
   });
+  const arrows = element(ctx, 'span', 'hub-contract-arrows');
+  arrows.setAttribute('aria-hidden', 'true');
+  ctx.draw(arrows, () => ({
+    markup: [0, 20].map(x => vectorPath(`M${x} 0 h8 l12 18 -12 18 h-8 l12 -18 Z`, COLORS.ink)).join(''),
+  }));
   button.setAttribute('aria-keyshortcuts', 'Space');
   face.append(
     icon(ctx, UI_ICONS.helmContract, 'hub-contract-icon'),
+    arrows,
     element(ctx, 'span', 'hub-entrance-title', '签署合同'),
     element(ctx, 'span', 'hub-entrance-subtitle', '准备打捞'),
     popKeycap(ctx, 'SPACE'),

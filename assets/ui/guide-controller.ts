@@ -23,6 +23,7 @@ import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
 import { LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { buildModalPinKeyframes, createPopMotion } from './pop-motion.ts';
 import { cancelTweens, tweenTo } from './tween.ts';
 
 type State = ReturnType<typeof publicSession> & {
@@ -90,6 +91,8 @@ interface ModalEntry {
   readonly element: HTMLElement;
   readonly panel: HTMLElement;
   readonly scrim: HTMLElement;
+  pinAnimation?: Animation;
+  revealTimer?: ReturnType<typeof setTimeout>;
 }
 
 const modalSlide = { mode: 'margin', balanceMargin: true } as const;
@@ -248,6 +251,10 @@ export async function createGuideUi(
   const wantShowcase = searchParams.get('ui-preview') === '1';
   showcaseOpen = wantShowcase;
   const reducedMotion = () => win.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const popMotion = createPopMotion(shadow, {
+    isLocked: () => loading,
+    reducedMotion,
+  });
 
   const resolveUrl = (reference: string): string => {
     const resolved = mounted.resourceUrl(reference);
@@ -278,6 +285,7 @@ export async function createGuideUi(
     const parent = slot(name);
     if (parent.getAttribute('data-key') === key) return;
     parent.setAttribute('data-key', key);
+    popMotion.resetScope(parent);
     uiCtx.release(parent);
     parent.replaceChildren();
     build(parent);
@@ -520,6 +528,21 @@ export async function createGuideUi(
     });
   };
 
+  function cancelRevealTimer(entry: ModalEntry) {
+    if (entry.revealTimer === undefined) return;
+    clearTimeout(entry.revealTimer);
+    entry.revealTimer = undefined;
+  }
+
+  function cancelPinAnimation(entry: ModalEntry) {
+    const animation = entry.pinAnimation;
+    if (!animation) return;
+    entry.pinAnimation = undefined;
+    animation.cancel();
+    const pinFace = entry.panel.querySelector<HTMLElement>('.pop-modal-pin-close > .pop-face');
+    pinFace?.style.removeProperty('transform');
+  }
+
   function pushModal(spec: ModalSpec): boolean {
     const previous = topModal();
     if (previous && JSON.stringify(previous.spec) === JSON.stringify(spec)) return false;
@@ -528,15 +551,21 @@ export async function createGuideUi(
     const scrim = el('div', 'modal-stack-scrim');
     const panel = buildModalPanel(spec);
     const entry: ModalEntry = { id: ++modalSequence, spec, element, panel, scrim };
+    const pinFace = panel.querySelector<HTMLElement>('.pop-modal-pin-close > .pop-face');
     element.dataset.modalId = String(entry.id);
     element.dataset.modalPhase = 'enter';
+    element.dataset.modalReveal = 'hidden';
     if (panel.dataset.modalKind === 'confirm') element.dataset.modalKind = 'confirm';
-    if (panel.querySelector('.pop-modal-pin-close')) element.dataset.hasPinClose = 'true';
+    if (pinFace) element.dataset.hasPinClose = 'true';
     scrim.setAttribute('aria-hidden', 'true');
     panel.inert = true;
     element.append(scrim, panel);
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
     tweenTo(scrim, { opacity: 0 }, { duration: 0 });
+    for (const name of ['start-screen', 'hub', 'dive', 'result', 'showcase'] as const) {
+      popMotion.resetScope(slot(name));
+    }
+    if (previous) popMotion.resetScope(previous.panel);
     if (previous?.spec.kind === 'hub-menu') {
       modalStack.pop();
       leavingHubMenu = previous;
@@ -552,17 +581,53 @@ export async function createGuideUi(
 
     const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
     tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
+    if (pinFace && !reducedMotion() && typeof pinFace.animate === 'function') {
+      const pinAnimation = pinFace.animate(buildModalPinKeyframes(), {
+        duration: MOTION.modalEnter.duration,
+        easing: 'linear',
+        fill: 'both',
+      });
+      entry.pinAnimation = pinAnimation;
+      void pinAnimation.finished.then(() => {
+        if (entry.pinAnimation !== pinAnimation) return;
+        entry.pinAnimation = undefined;
+        pinAnimation.cancel();
+        pinFace.style.removeProperty('transform');
+      }, () => {});
+    }
     void slide.finished.then(completed => {
       if (!completed || element.dataset.modalPhase !== 'enter') return;
+      cancelPinAnimation(entry);
       element.dataset.modalPhase = 'open';
       panel.inert = false;
+      if (reducedMotion()) {
+        element.dataset.modalReveal = 'settled';
+        popMotion.syncHover(panel);
+        return;
+      }
+      element.dataset.modalReveal = 'content';
+      entry.revealTimer = setTimeout(() => {
+        if (disposed || element.dataset.modalPhase !== 'open') return;
+        element.dataset.modalReveal = 'shadow';
+        entry.revealTimer = setTimeout(() => {
+          entry.revealTimer = undefined;
+          if (disposed || element.dataset.modalPhase !== 'open') return;
+          element.dataset.modalReveal = 'settled';
+          popMotion.syncHover(panel);
+        }, MOTION.modalShadowMs);
+      }, MOTION.modalRevealMs);
     });
     return true;
   }
 
-  function leaveModal({ element, panel, scrim }: ModalEntry, finish?: () => void): Promise<boolean> {
+  function leaveModal(entry: ModalEntry, finish?: () => void): Promise<boolean> {
+    const { element, panel, scrim } = entry;
     const delay = element.dataset.modalPhase === 'enter' ? 0 : MOTION.modalFoldMs;
+    cancelRevealTimer(entry);
+    cancelPinAnimation(entry);
+    popMotion.resetScope(panel);
     element.dataset.modalPhase = 'leave';
+    element.dataset.modalReveal = 'hidden';
     panel.inert = true;
     const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...MOTION.modalLeave, delay });
     const fade = tweenTo(scrim, { opacity: 0 }, { ...MOTION.modalLeave, delay });
@@ -572,7 +637,11 @@ export async function createGuideUi(
     });
   }
 
-  function releaseModal({ element, panel, scrim }: ModalEntry) {
+  function releaseModal(entry: ModalEntry) {
+    const { element, panel, scrim } = entry;
+    cancelRevealTimer(entry);
+    cancelPinAnimation(entry);
+    popMotion.resetScope(panel);
     cancelTweens(panel);
     cancelTweens(scrim);
     uiCtx.release(element);
@@ -931,6 +1000,7 @@ export async function createGuideUi(
     const theme = LOADING_PALETTE[Math.floor(Math.random() * LOADING_PALETTE.length)];
     const page = renderLoadingPage(uiCtx, theme, status);
     loading = deferRouteRender = true;
+    popMotion.resetScope(stage);
     curtain.style.opacity = immediateCover ? '1' : '0';
     curtain.append(page.element);
     show('loading-screen', true);
@@ -1097,6 +1167,7 @@ export async function createGuideUi(
       disposed = true;
       win.removeEventListener('keydown', blockTransitionKey, true);
       arrowSweep?.cancel();
+      popMotion.dispose();
       cancelTweens(slot('loading-screen'));
       cancelLoadingFrame?.();
       checkLoadingReady?.();

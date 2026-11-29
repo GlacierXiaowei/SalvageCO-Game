@@ -9,7 +9,11 @@ export const STAGE = {
 const settleEasing = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export const MOTION = {
-  hoverTravel: 2,
+  hoverTravel: 4,
+  hoverIn: { duration: 120, easing: settleEasing },
+  hoverOut: { duration: 135, easing: settleEasing },
+  hoverFloat: { minRatio: 0.9, maxRatio: 1.1, duration: 1800, easing: 'ease-in-out' },
+  pressIn: { duration: 70, easing: 'ease-out' },
   startEnterSweep: {
     duration: 240,
     travel: 42,
@@ -23,9 +27,13 @@ export const MOTION = {
   modalEnter: { duration: 220, easing: settleEasing },
   scrimEnter: { duration: 180, easing: 'ease-out' },
   modalRevealMs: 160,
+  modalShadowMs: 270,
   modalFoldMs: 95,
   modalLeave: { duration: 165, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
-  modalPin: { travel: -28, scale: 1.22, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' },
+  modalPin: { dx: 64, dy: -150, scale: 1.75, easing: 'cubic-bezier(0.45, 0, 0.2, 1)', samples: 24 },
+  hubTickerSpeedPx: 72,
+  hubTickerNewsMs: 58000,
+  hubTickerTipsMs: 44000,
 } as const;
 
 export const LOADING_LAYOUT = {
@@ -240,11 +248,15 @@ export const UI_CSS_VARIABLES: Readonly<Record<string, string>> = {
   '--fx-hover-travel': `${MOTION.hoverTravel}px`,
   '--fx-modal-enter-time': `${MOTION.modalEnter.duration}ms`,
   '--fx-modal-reveal-time': `${MOTION.modalRevealMs}ms`,
+  '--fx-modal-shadow-time': `${MOTION.modalShadowMs}ms`,
   '--fx-modal-fold-time': `${MOTION.modalFoldMs}ms`,
   '--fx-modal-settle-ease': MOTION.modalEnter.easing,
-  '--fx-modal-pin-travel': `${MOTION.modalPin.travel}px`,
+  '--fx-modal-pin-dx': `${MOTION.modalPin.dx}px`,
+  '--fx-modal-pin-dy': `${MOTION.modalPin.dy}px`,
   '--fx-modal-pin-scale': String(MOTION.modalPin.scale),
   '--fx-modal-pin-ease': MOTION.modalPin.easing,
+  '--fx-hub-ticker-news-time': `${MOTION.hubTickerNewsMs}ms`,
+  '--fx-hub-ticker-tips-time': `${MOTION.hubTickerTipsMs}ms`,
   '--fx-color-ink': COLORS.ink,
   '--fx-color-white': COLORS.white,
   '--fx-color-hazard-yellow': COLORS.hazardYellow,

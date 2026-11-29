@@ -36,14 +36,18 @@
   --fx-loading-meter-font: 34px;
   --fx-loading-meter-line: 41px;
   --fx-loading-meter-tracking: 1px;
-  --fx-hover-travel: 2px;
+  --fx-hover-travel: 4px;
   --fx-modal-enter-time: 220ms;
   --fx-modal-reveal-time: 160ms;
+  --fx-modal-shadow-time: 270ms;
   --fx-modal-fold-time: 95ms;
   --fx-modal-settle-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --fx-modal-pin-travel: -28px;
-  --fx-modal-pin-scale: 1.22;
+  --fx-modal-pin-dx: 64px;
+  --fx-modal-pin-dy: -150px;
+  --fx-modal-pin-scale: 1.75;
   --fx-modal-pin-ease: cubic-bezier(0.45, 0, 0.2, 1);
+  --fx-hub-ticker-news-time: 58000ms;
+  --fx-hub-ticker-tips-time: 44000ms;
   --fx-color-ink: #171B28;
   --fx-color-white: #FFFFFF;
   --fx-color-hazard-yellow: #FFD348;
@@ -289,35 +293,8 @@ h1, h2, h3, p {
   margin-top: var(--fx-offset);
 }
 
-button[data-pop-layered="true"] > .pop-shadow {
-  transition: margin-left 120ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 120ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 button[data-pop-layered="true"] > .pop-face {
   pointer-events: none;
-  transition: left 120ms cubic-bezier(0.22, 1, 0.36, 1), top 120ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow {
-  margin-left: calc(var(--fx-offset) + var(--fx-hover-travel));
-  margin-top: calc(var(--fx-offset) + var(--fx-hover-travel));
-}
-
-button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face {
-  left: calc(0px - var(--fx-hover-travel));
-  top: calc(0px - var(--fx-hover-travel));
-}
-
-button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
-  margin-left: var(--fx-offset);
-  margin-top: var(--fx-offset);
-  transition: margin-left 70ms ease-out, margin-top 70ms ease-out;
-}
-
-button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
-  left: var(--fx-offset);
-  top: var(--fx-offset);
-  transition: left 70ms ease-out, top 70ms ease-out;
 }
 
 /* Interpolating the filter re-rasterizes the SVG into a soft layer at fractional DPR. */
@@ -1044,28 +1021,25 @@ button.pop-slot {
   pointer-events: auto;
 }
 
-.modal-stack-entry[data-modal-phase="open"] [data-pop-layered="true"] > .pop-shadow {
-  transition: margin-left var(--fx-modal-reveal-time) var(--fx-modal-settle-ease), margin-top var(--fx-modal-reveal-time) var(--fx-modal-settle-ease);
+.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="shadow"] [data-pop-layered="true"] > .pop-shadow {
+  transition: margin-left var(--fx-modal-shadow-time) var(--fx-modal-settle-ease), margin-top var(--fx-modal-shadow-time) var(--fx-modal-settle-ease);
 }
 
 .modal-stack-entry[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
-.modal-stack-entry[data-modal-phase="enter"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
-.modal-stack-entry[data-modal-phase="enter"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="hidden"] [data-pop-layered="true"] > .pop-shadow,
+.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="content"] [data-pop-layered="true"] > .pop-shadow {
   margin-left: 0;
   margin-top: 0;
   transition: none;
 }
 
-.modal-stack-entry[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow,
-.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
-.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+.modal-stack-entry[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow {
   margin-left: 0;
   margin-top: 0;
   transition: margin-left var(--fx-modal-fold-time) ease-out, margin-top var(--fx-modal-fold-time) ease-out;
 }
 
-.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
-.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
+.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"] > .pop-face {
   left: 0;
   top: 0;
   transition: left var(--fx-modal-fold-time) ease-out, top var(--fx-modal-fold-time) ease-out;
@@ -1075,28 +1049,31 @@ button.pop-slot {
   filter: none;
 }
 
-.modal-stack-entry[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
+.modal-stack-entry[data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
   transform-origin: center;
-  animation: pop-pin-stab var(--fx-modal-enter-time) var(--fx-modal-pin-ease);
 }
 
-.modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+.modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+.modal-stack-entry .hub-menu-heading > :not(.pop-modal-pin-close),
+.modal-stack-entry .pop-panel-header > :not(.pop-panel-header-actions),
+.modal-stack-entry .pop-panel-header-actions > :not(.pop-modal-pin-close) {
   transition: opacity var(--fx-modal-reveal-time) var(--fx-modal-settle-ease);
 }
 
-.modal-stack-entry[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+.modal-stack-entry[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+.modal-stack-entry[data-modal-phase="enter"] .hub-menu-heading > :not(.pop-modal-pin-close),
+.modal-stack-entry[data-modal-phase="enter"] .pop-panel-header > :not(.pop-panel-header-actions),
+.modal-stack-entry[data-modal-phase="enter"] .pop-panel-header-actions > :not(.pop-modal-pin-close) {
   opacity: 0;
   transition: none;
 }
 
-.modal-stack-entry[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+.modal-stack-entry[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+.modal-stack-entry[data-modal-phase="leave"] .hub-menu-heading > :not(.pop-modal-pin-close),
+.modal-stack-entry[data-modal-phase="leave"] .pop-panel-header > :not(.pop-panel-header-actions),
+.modal-stack-entry[data-modal-phase="leave"] .pop-panel-header-actions > :not(.pop-modal-pin-close) {
   opacity: 0;
   transition: opacity var(--fx-modal-fold-time) ease-out;
-}
-
-@keyframes pop-pin-stab {
-  from { transform: translateY(var(--fx-modal-pin-travel)) scale(var(--fx-modal-pin-scale)); }
-  to { transform: translateY(0) scale(1); }
 }
 
 @keyframes pop-shadow-reveal {
@@ -1105,14 +1082,13 @@ button.pop-slot {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal-stack-entry[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
-    animation: none;
-  }
-
   button[data-pop-layered="true"] > .pop-shadow,
   button[data-pop-layered="true"] > .pop-face,
   .modal-stack-entry [data-pop-layered="true"] > .pop-shadow,
-  .modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
+  .modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+  .modal-stack-entry .hub-menu-heading > :not(.pop-modal-pin-close),
+  .modal-stack-entry .pop-panel-header > :not(.pop-panel-header-actions),
+  .modal-stack-entry .pop-panel-header-actions > :not(.pop-modal-pin-close) {
     /* Override the phase-specific transition rules above. */
     transition: none !important;
   }
@@ -2308,6 +2284,30 @@ button.pop-slot {
   pointer-events: none;
 }
 
+.hub-page [data-pop-layered="true"] > .pop-shadow {
+  animation: pop-shadow-reveal 160ms cubic-bezier(0.22, 1, 0.36, 1) 70ms backwards;
+}
+
+.hub-page .hub-profile--badge > .pop-shadow {
+  animation-delay: 70ms;
+}
+
+.hub-page .hub-entrance--contract > .pop-shadow {
+  animation-delay: 100ms;
+}
+
+.hub-page .hub-entrance--equipment > .pop-shadow {
+  animation-delay: 125ms;
+}
+
+.hub-page .hub-dock-card--treasure > .pop-shadow {
+  animation-delay: 145ms;
+}
+
+.hub-page .hub-dock-card--potential > .pop-shadow {
+  animation-delay: 165ms;
+}
+
 .hub-control {
   display: block;
   padding: 0;
@@ -2379,7 +2379,6 @@ button.pop-slot {
   left: 318px;
   right: 22px;
   height: 60px;
-  gap: 22px;
   overflow: hidden;
   font-size: 23px;
   font-weight: 700;
@@ -2391,8 +2390,37 @@ button.pop-slot {
   left: 210px;
   right: 20px;
   height: 65px;
-  gap: 20px;
   font-size: 25px;
+}
+
+.hub-ticker-rail {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  animation: hub-ticker-scroll var(--fx-ticker-duration, var(--fx-hub-ticker-news-time)) linear infinite;
+}
+
+.hub-ticker--tips .hub-ticker-rail {
+  animation-duration: var(--fx-ticker-duration, var(--fx-hub-ticker-tips-time));
+}
+
+.hub-ticker-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 22px;
+  padding-right: 22px;
+}
+
+.hub-ticker--tips .hub-ticker-group {
+  gap: 20px;
+  padding-right: 20px;
+}
+
+@keyframes hub-ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
 
 .hub-ticker-divider {
@@ -2474,6 +2502,18 @@ button.pop-slot {
   display: block;
   width: 100%;
   height: 100%;
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hub-profile-toggle:hover:not(:disabled) > .hub-profile-toggle-icon {
+  transform: scale(1.08);
+}
+
+.hub-profile-toggle:active:not(:disabled) > .hub-profile-toggle-icon {
+  transform: scale(0.92);
+  transition-duration: 70ms;
+  transition-timing-function: ease-out;
 }
 
 .hub-entrance {
@@ -2509,6 +2549,29 @@ button.pop-slot {
   top: 9px;
   width: 102px;
   height: 102px;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hub-contract-arrows {
+  position: absolute;
+  left: 404px;
+  top: 26px;
+  width: 40px;
+  height: 36px;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hub-entrance--contract:hover:not(:disabled) .hub-contract-icon {
+  transform: rotate(15deg) scale(1.06);
+}
+
+.hub-entrance--contract:active:not(:disabled) .hub-contract-icon {
+  transform: rotate(15deg) scale(1);
+}
+
+.hub-entrance--contract:hover:not(:disabled) .hub-contract-arrows {
+  transform: translateX(4px);
 }
 
 .hub-entrance--contract .hub-entrance-title {
@@ -2554,6 +2617,12 @@ button.pop-slot {
   position: relative;
   width: 30px;
   height: 30px;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hub-entrance--equipment:hover:not(:disabled) .hub-equipment-icon {
+  transform: rotate(-14deg) scale(1.06);
 }
 
 .hub-entrance--equipment .hub-entrance-title {
@@ -2612,6 +2681,12 @@ button.pop-slot {
   left: 18px;
   width: 64px;
   height: 48px;
+  transform-origin: center;
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hub-dock-card:hover:not(:disabled) .hub-dock-icon {
+  transform: translateY(-3px) scale(1.07);
 }
 
 .hub-dock-card .hub-entrance-title {
@@ -2721,6 +2796,11 @@ button.pop-slot {
   top: 40px;
   width: 24px;
   height: 24px;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hub-profile--menu:hover:not(:disabled) .hub-menu-profile-chevron {
+  transform: translateX(4px);
 }
 
 .hub-menu-entries {
@@ -2747,6 +2827,8 @@ button.pop-slot {
   top: 18px;
   width: 48px;
   height: 48px;
+  transform-origin: center;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .hub-menu-entry-icon--gear {
@@ -2754,6 +2836,15 @@ button.pop-slot {
   top: 22px;
   width: 40px;
   height: 40px;
+  transition-duration: 220ms;
+}
+
+.hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon {
+  transform: translateY(-3px) scale(1.05);
+}
+
+.hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon--gear {
+  transform: rotate(36deg);
 }
 
 .hub-menu-entry-label {
@@ -2783,4 +2874,37 @@ button.pop-slot {
   line-height: 29px;
   font-weight: 900;
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-page [data-pop-layered="true"] > .pop-shadow {
+    animation: none;
+  }
+
+  .hub-ticker-rail {
+    animation: none;
+  }
+
+  .hub-profile-toggle-icon,
+  .hub-contract-icon,
+  .hub-contract-arrows,
+  .hub-equipment-icon,
+  .hub-dock-icon,
+  .hub-menu-profile-chevron,
+  .hub-menu-entry-icon {
+    transition: none;
+  }
+
+  .hub-profile-toggle:hover:not(:disabled) > .hub-profile-toggle-icon,
+  .hub-profile-toggle:active:not(:disabled) > .hub-profile-toggle-icon,
+  .hub-entrance--contract:hover:not(:disabled) .hub-contract-icon,
+  .hub-entrance--contract:active:not(:disabled) .hub-contract-icon,
+  .hub-entrance--contract:hover:not(:disabled) .hub-contract-arrows,
+  .hub-entrance--equipment:hover:not(:disabled) .hub-equipment-icon,
+  .hub-dock-card:hover:not(:disabled) .hub-dock-icon,
+  .hub-profile--menu:hover:not(:disabled) .hub-menu-profile-chevron,
+  .hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon,
+  .hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon--gear {
+    transform: none;
+  }
 }
