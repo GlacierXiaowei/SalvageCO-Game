@@ -29,7 +29,7 @@ export const MOTION = {
   modalShadowMs: 270,
   modalFoldMs: 95,
   modalLeave: { duration: 165, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
-  modalPin: { dx: 54, dy: -42, scale: 1.65, easing: 'cubic-bezier(0.72, 0.00, 0.78, 1)', samples: 48 },
+  modalPin: { dx: 60, dy: -24, scale: 2.3, easing: 'cubic-bezier(0.44, 0.00, 0.74, 0.04)', samples: 48 },
   hubTickerSpeedPx: 72,
   hubTickerNewsMs: 58000,
   hubTickerTipsMs: 44000,
