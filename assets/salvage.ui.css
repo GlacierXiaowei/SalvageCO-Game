@@ -7,8 +7,8 @@
   --fx-start-enter-sweep-time: 240ms;
   --fx-start-enter-sweep-travel: 42px;
   --fx-loading-layer: 60;
-  --fx-loading-fade-in-time: 450ms;
-  --fx-loading-fade-out-time: 450ms;
+  --fx-loading-fade-in-time: 400ms;
+  --fx-loading-fade-out-time: 300ms;
   --fx-loading-min-time: 320ms;
   --fx-loading-pattern-time: 5000ms;
   --fx-loading-pattern-travel: 226px;
