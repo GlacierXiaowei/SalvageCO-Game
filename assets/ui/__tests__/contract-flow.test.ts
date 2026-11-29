@@ -258,7 +258,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   shadow.querySelector<HTMLElement>('[data-ui-action="open-contracts"]')!.click();
   await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
   await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('contracts-track'))).toBe(true), { interval: 5 });
-  expect(calls.every(c => c.frames.every(f => f.transform === undefined))).toBe(true);
+  expect(calls.some(c => c.el.parentElement?.classList.contains('hub-contract-arrows'))).toBe(true);
+  expect(calls.filter(c => !c.el.classList.contains('pop-vector')).every(c => c.frames.every(f => f.transform === undefined))).toBe(true);
   const prevAnim = calls.find(c => c.el.classList.contains('contracts-pager--prev'));
   expect(prevAnim?.frames.at(-1)?.opacity).toBe('0.45');
 

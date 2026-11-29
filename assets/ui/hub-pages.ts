@@ -147,7 +147,7 @@ function diverBadge(ctx: UiFactoryContext, money: number) {
 }
 
 function contractButton(ctx: UiFactoryContext) {
-  const button = control(ctx, 'hub-entrance hub-entrance--contract', 'open-contracts', '签署合同');
+  const button = control(ctx, 'hub-entrance hub-entrance--contract', 'open-contracts', '选择合同');
   const face = ctx.drawPlate(button, 'l', {
     outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.contractTopRight, CHAMFERS.contractBottomLeft),
     fill: COLORS.ink, shadow: COLORS.hazardYellow,
@@ -167,7 +167,7 @@ function contractButton(ctx: UiFactoryContext) {
   face.append(
     icon(ctx, UI_ICONS.helmContract, 'hub-contract-icon'),
     arrows,
-    element(ctx, 'span', 'hub-entrance-title', '签署合同'),
+    element(ctx, 'span', 'hub-entrance-title', '选择合同'),
     element(ctx, 'span', 'hub-entrance-subtitle', '准备打捞'),
     popKeycap(ctx, 'SPACE'),
   );

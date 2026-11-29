@@ -244,6 +244,9 @@ export async function createGuideUi(
         return;
       }
       if (action === 'open-contracts') {
+        if (!reducedMotion()) {
+          void playArrowSweep(slot('hub').querySelector<HTMLElement>('.hub-contract-arrows > .pop-vector'));
+        }
         void switchSpatialRoute('hub', 'contracts', 'forward');
         return;
       }
@@ -409,7 +412,7 @@ export async function createGuideUi(
         event.preventDefault();
         const selector = event.code === 'Space' ? '.hub-entrance--contract' : '.hub-entrance--equipment';
         const targetBtn = slot('hub').querySelector<HTMLButtonElement>(selector);
-        const feature = event.code === 'Space' ? '签署合同' : '整顿装备';
+        const feature = event.code === 'Space' ? '选择合同' : '整顿装备';
         if (targetBtn) {
           popMotion.pressKey(targetBtn, event.code, () => targetBtn.click());
         } else {
@@ -1205,10 +1208,11 @@ export async function createGuideUi(
         : defaultFromOpacity;
       const toOpacity = phase === 'enter' ? restingOpacity : '0';
       if (spec.prop === 'opacity') {
+        const end = { opacity: toOpacity };
         const handle = tweenFrames(el, ['opacity'], [
           { opacity: fromOpacity, easing },
-          { opacity: toOpacity },
-        ], { channel: 'route-slide', duration, delay: spec.delay });
+          end,
+        ], { channel: 'route-slide', duration, delay: spec.delay, end });
         const entry = { el, prop: spec.prop, handle };
         handles.push(entry);
         activeSpatialHandles.add(entry);
@@ -1218,10 +1222,11 @@ export async function createGuideUi(
           ? readCurrentRouteValue(el, spec.prop, defaultFromVal)
           : defaultFromVal;
         const toVal = phase === 'enter' ? '0px' : `${spec.delta ?? 0}px`;
+        const end = { [spec.prop]: toVal, opacity: toOpacity };
         const handle = tweenFrames(el, [spec.prop, 'opacity'], [
           { [spec.prop]: fromVal, opacity: fromOpacity, easing },
-          { [spec.prop]: toVal, opacity: toOpacity },
-        ], { channel: 'route-slide', duration, delay: spec.delay });
+          end,
+        ], { channel: 'route-slide', duration, delay: spec.delay, end });
         const entry = { el, prop: spec.prop, handle };
         handles.push(entry);
         activeSpatialHandles.add(entry);
@@ -1293,7 +1298,7 @@ export async function createGuideUi(
     try {
       if (!reducedMotion()) {
         const arrows = slot('contracts').querySelector<HTMLElement>('.contracts-sign .contract-action-arrows > .pop-vector');
-        if (!await playArrowSweep(arrows) || disposed || runId !== spatialRouteRunId) return;
+        void playArrowSweep(arrows);
       }
       deferRouteRender = true;
       post({ action: 'select-offer', offerId });
@@ -1373,8 +1378,8 @@ export async function createGuideUi(
       const prep = slot('prep');
       const arrows = prep.querySelector<HTMLElement>('.prep-depart .contract-action-arrows > .pop-vector');
       const sheen = prep.querySelector<HTMLElement>('.prep-depart-sheen > .pop-vector');
-      const swept = await Promise.all([playArrowSweep(arrows), playDepartSheen(sheen)]);
-      if (!swept.every(Boolean) || disposed) return;
+      void playArrowSweep(arrows);
+      void playDepartSheen(sheen);
     }
 
     basePage = 'cockpit';
