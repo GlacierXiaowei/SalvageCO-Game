@@ -253,6 +253,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
   await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('contracts-track'))).toBe(true), { interval: 5 });
   expect(calls.every(c => c.frames.every(f => f.transform === undefined))).toBe(true);
+  const prevAnim = calls.find(c => c.el.classList.contains('contracts-pager--prev'));
+  expect(prevAnim?.frames.at(-1)?.opacity).toBe('0.45');
 
   const cards = [...shadow.querySelectorAll<HTMLButtonElement>('.contract-card')];
   cards[2].click();
@@ -269,6 +271,14 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
   expect(track.style.getPropertyValue('--fx-contract-rail-shift')).toBe(expectedShift);
   expect(cards[2].getAttribute('aria-current')).toBe('true');
+
+  // Escape in hub opens hub-menu and Escape again closes it.
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(shadow.querySelector('.hub-menu-panel')).toBeTruthy(), { interval: 5 });
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(shadow.querySelector('.hub-menu-panel')).toBeNull(), { interval: 5 });
 
   view.HTMLElement.prototype.animate = origAnimate;
 });

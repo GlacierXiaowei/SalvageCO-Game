@@ -1,4 +1,4 @@
-import type { GameHost } from '@forgeax/engine/app';
+import type { BrowserFrameCompleted, GameHost } from '@forgeax/engine/app';
 import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
 import { COMBAT, ITEMS, QUALITY_COLORS, RULES, type ContainerKind, type ItemId } from '../../src/data/config.ts';
 import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
@@ -29,7 +29,7 @@ import {
   buildModalPinKeyframes, buildModalPinLeaveKeyframes, computePinLeaveTarget, createPopMotion,
   readPinOrigin, readPinScale, type PinOrigin,
 } from './pop-motion.ts';
-import { cancelTweens, tweenFrames, tweenTo } from './tween.ts';
+import { cancelTweens, tweenFrames, tweenTo, type TweenHandle } from './tween.ts';
 
 type State = ReturnType<typeof publicSession> & {
   channel: string;
@@ -53,6 +53,8 @@ type State = ReturnType<typeof publicSession> & {
   sceneMode: SceneMode;
   sceneReady: boolean;
   sceneFailed: boolean;
+  sceneLoadProgress?: number;
+  sceneLoadStage?: string;
   nightVision?: boolean;
 };
 
@@ -64,7 +66,7 @@ interface LoadingTransitionOptions {
   status: string;
   immediateCover?: boolean;
   ready?: () => boolean;
-  tasks?: ReadonlyArray<() => Promise<void>>;
+  dive?: boolean;
   afterReady?: () => Promise<void>;
 }
 
@@ -140,6 +142,10 @@ export async function createGuideUi(
   let cancelLoadingFrame: (() => void) | undefined;
   let cancelFrameWait: (() => void) | undefined;
   const activeSweeps = new Set<Animation>();
+  const activeSpatialHandles = new Set<{ el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle }>();
+  let spatialRouteRunId = 0;
+  let spatialBusy = false;
+  let spatialTarget: SpatialRoute | null = null;
   const transitionQueue = createSingleFlightQueue();
   let showcasePage = 1;
   let showcaseClicks = 0;
@@ -158,6 +164,7 @@ export async function createGuideUi(
     layer: 50,
     onAction(action, event) {
       if (transitionQueue.isBusy()) return;
+      if (spatialBusy && action !== 'contract-back') return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const top = topModal();
       if (!top && leavingHubMenu) return;
@@ -235,7 +242,7 @@ export async function createGuideUi(
         return;
       }
       if (action === 'open-contracts') {
-        transitionQueue.enqueue(() => switchSpatialRoute('hub', 'contracts', 'forward'));
+        void switchSpatialRoute('hub', 'contracts', 'forward');
         return;
       }
       if (action === 'contract-back') {
@@ -255,50 +262,7 @@ export async function createGuideUi(
         const offer = latestState!.board.find(candidate => candidate.id === data.offerId);
         if (offer && latestState!.company.money >= offer.fee) {
           pendingOfferId = offer.id;
-          transitionQueue.enqueue(async () => {
-            if (!reducedMotion()) {
-              const arrows = slot('contracts').querySelector<HTMLElement>('.contracts-sign .contract-action-arrows > .pop-vector');
-              if (!await playArrowSweep(arrows)) {
-                pendingOfferId = null;
-                return;
-              }
-            }
-            deferRouteRender = true;
-            post({ action: 'select-offer', offerId: offer.id });
-            await waitForLoadingState(() => disposed || latestState?.selectedOfferId === offer.id || latestState?.alert === 'cannotAfford');
-            if (disposed) {
-              deferRouteRender = false;
-              pendingOfferId = null;
-              return;
-            }
-            if (latestState?.selectedOfferId === offer.id) {
-              pendingOfferId = null;
-              if (!reducedMotion()) {
-                await animateRouteElements('contracts', 'leave', 'forward');
-                if (disposed) {
-                  deferRouteRender = false;
-                  return;
-                }
-                slot('contracts').hidden = true;
-              }
-              basePage = 'prep';
-              deferRouteRender = false;
-              if (!reducedMotion()) {
-                const bgImg = applyRouteBackground();
-                await waitForBackground(bgImg);
-                if (disposed) return;
-              }
-              render();
-              if (!reducedMotion()) await animateRouteElements('prep', 'enter', 'forward');
-              return;
-            }
-            pendingOfferId = null;
-            deferRouteRender = false;
-            if (latestState?.alert === 'cannotAfford') {
-              pushModal({ kind: 'contract-feedback', reason: 'funds' });
-            }
-            render();
-          });
+          void selectAndEnterPrep(offer.id);
         } else {
           pushModal({ kind: 'contract-feedback', reason: 'funds' });
         }
@@ -318,17 +282,11 @@ export async function createGuideUi(
             post({ action, contract: data.contract });
           }, {
             status: LOADING_STATUSES.toDive,
+            dive: true,
             ready: () => !!latestState &&
               ((latestState.screen === 'dive' && (latestState.sceneReady || latestState.sceneFailed)) ||
                (latestState.screen === 'base' && !!latestState.alert) ||
                latestState.screen === 'result'),
-            tasks: [
-              async () => {
-                if (latestState?.screen === 'dive' && latestState.sceneReady) {
-                  await waitForRenderFrames(MOTION.diveFrameCount, MOTION.diveFrameTimeoutMs);
-                }
-              },
-            ],
           });
         } finally {
           launching3d = false;
@@ -415,7 +373,7 @@ export async function createGuideUi(
   stageObserver.observe(uiRoot);
 
   const blockTransitionKey = (event: KeyboardEvent) => {
-    if (!transitionQueue.isBusy()) return;
+    if (!transitionQueue.isBusy() && !(spatialBusy && event.code !== 'Escape')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -425,6 +383,10 @@ export async function createGuideUi(
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
     if (transitionQueue.isBusy()) return;
+    if (spatialBusy) {
+      if (event.code === 'Escape' && !event.repeat) backFromContractPage();
+      return;
+    }
     const top = topModal();
     if (!top && leavingHubMenu) return;
     if (latestState?.screen === 'base' && !isPreview && !top && !showcaseOpen &&
@@ -467,10 +429,12 @@ export async function createGuideUi(
     } else if (showcaseOpen) {
       showcaseOpen = false;
       renderLocalModals();
-    } else if (basePage === 'contracts' || basePage === 'prep') {
-      backFromContractPage();
     } else if (diving) {
       openPause();
+    } else if (basePage === 'contracts' || basePage === 'prep') {
+      backFromContractPage();
+    } else if (basePage === 'hub') {
+      pushModal({ kind: 'hub-menu' });
     }
   };
   doc.addEventListener('keydown', onKeyDown, true);
@@ -1194,25 +1158,28 @@ export async function createGuideUi(
     ];
   }
 
-  async function animateRouteElements(route: SpatialRoute, phase: 'enter' | 'leave', direction: RouteDirection): Promise<void> {
-    if (reducedMotion()) return;
+  async function animateRouteElements(route: SpatialRoute, phase: 'enter' | 'leave', direction: RouteDirection, runId: number): Promise<boolean> {
+    if (reducedMotion()) return true;
     const container = slot(route);
     const specs = routeSlideSpecs(route, phase, direction);
     const timing = phase === 'enter' ? MOTION.routeEnter : MOTION.routeLeave;
-    const handles: Array<{ el: HTMLElement; prop: RouteSlideSpec['prop']; promise: Promise<boolean> }> = [];
+    const handles: Array<{ el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle }> = [];
     for (const spec of specs) {
       const el = container.querySelector<HTMLElement>(spec.selector);
       if (!el) continue;
       const duration = spec.duration ?? timing.duration;
       const easing = spec.easing ?? timing.easing;
-      const fromOpacity = phase === 'enter' ? '0' : '1';
-      const toOpacity = phase === 'enter' ? '1' : '0';
+      const restingOpacity = (el as HTMLButtonElement).disabled ? '0.45' : '1';
+      const fromOpacity = phase === 'enter' ? '0' : restingOpacity;
+      const toOpacity = phase === 'enter' ? restingOpacity : '0';
       if (spec.prop === 'opacity') {
         const handle = tweenFrames(el, ['opacity'], [
           { opacity: fromOpacity, easing },
           { opacity: toOpacity },
         ], { channel: 'route-slide', duration, delay: spec.delay });
-        handles.push({ el, prop: spec.prop, promise: handle.finished });
+        const entry = { el, prop: spec.prop, handle };
+        handles.push(entry);
+        activeSpatialHandles.add(entry);
       } else {
         const fromVal = phase === 'enter' ? `${spec.delta ?? 0}px` : '0px';
         const toVal = phase === 'enter' ? '0px' : `${spec.delta ?? 0}px`;
@@ -1220,13 +1187,32 @@ export async function createGuideUi(
           { [spec.prop]: fromVal, opacity: fromOpacity, easing },
           { [spec.prop]: toVal, opacity: toOpacity },
         ], { channel: 'route-slide', duration, delay: spec.delay });
-        handles.push({ el, prop: spec.prop, promise: handle.finished });
+        const entry = { el, prop: spec.prop, handle };
+        handles.push(entry);
+        activeSpatialHandles.add(entry);
       }
     }
-    await Promise.all(handles.map(h => h.promise));
-    for (const { el, prop } of handles) {
-      el.style.removeProperty(prop);
-      el.style.removeProperty('opacity');
+    const results = await Promise.all(handles.map(h => h.handle.finished));
+    for (const entry of handles) {
+      activeSpatialHandles.delete(entry);
+      entry.el.style.removeProperty(entry.prop);
+      entry.el.style.removeProperty('opacity');
+    }
+    return !disposed && runId === spatialRouteRunId && results.every(Boolean);
+  }
+
+  function cancelSpatialTransition(): void {
+    spatialRouteRunId++;
+    spatialBusy = false;
+    spatialTarget = null;
+    deferRouteRender = false;
+    pendingOfferId = null;
+    for (const sweep of [...activeSweeps]) sweep.cancel();
+    for (const entry of [...activeSpatialHandles]) {
+      entry.handle.cancel();
+      activeSpatialHandles.delete(entry);
+      entry.el.style.removeProperty(entry.prop);
+      entry.el.style.removeProperty('opacity');
     }
   }
 
@@ -1237,26 +1223,110 @@ export async function createGuideUi(
       render();
       return;
     }
+    const runId = ++spatialRouteRunId;
+    spatialBusy = true;
+    spatialTarget = to;
     return (async () => {
-      await animateRouteElements(from, 'leave', direction);
-      if (disposed || basePage !== from) return;
-      slot(from).hidden = true;
-      basePage = to;
-      const bgImg = applyRouteBackground();
-      await waitForBackground(bgImg);
-      if (disposed || basePage !== to) return;
-      render();
-      await animateRouteElements(to, 'enter', direction);
+      try {
+        if (from !== to) {
+          const left = await animateRouteElements(from, 'leave', direction, runId);
+          if (!left) return;
+          slot(from).hidden = true;
+        }
+        basePage = to;
+        deferRouteRender = true;
+        const bgImg = applyRouteBackground();
+        await waitForBackground(bgImg);
+        if (disposed || runId !== spatialRouteRunId || basePage !== to) return;
+        deferRouteRender = false;
+        render();
+        await animateRouteElements(to, 'enter', direction, runId);
+      } finally {
+        if (runId === spatialRouteRunId) {
+          spatialBusy = false;
+          spatialTarget = null;
+          deferRouteRender = false;
+        }
+      }
     })();
   }
 
+  async function selectAndEnterPrep(offerId: string): Promise<void> {
+    const runId = ++spatialRouteRunId;
+    spatialBusy = true;
+    spatialTarget = 'prep';
+    try {
+      if (!reducedMotion()) {
+        const arrows = slot('contracts').querySelector<HTMLElement>('.contracts-sign .contract-action-arrows > .pop-vector');
+        if (!await playArrowSweep(arrows) || disposed || runId !== spatialRouteRunId) return;
+      }
+      deferRouteRender = true;
+      post({ action: 'select-offer', offerId });
+      await waitForLoadingState(() => disposed || runId !== spatialRouteRunId || latestState?.selectedOfferId === offerId || latestState?.alert === 'cannotAfford');
+      if (disposed || runId !== spatialRouteRunId) return;
+      if (latestState?.selectedOfferId === offerId) {
+        pendingOfferId = null;
+        if (!reducedMotion()) {
+          const left = await animateRouteElements('contracts', 'leave', 'forward', runId);
+          if (!left) return;
+          slot('contracts').hidden = true;
+        }
+        basePage = 'prep';
+        if (!reducedMotion()) {
+          const bgImg = applyRouteBackground();
+          await waitForBackground(bgImg);
+          if (disposed || runId !== spatialRouteRunId) return;
+        }
+        deferRouteRender = false;
+        render();
+        if (!reducedMotion()) await animateRouteElements('prep', 'enter', 'forward', runId);
+        return;
+      }
+      pendingOfferId = null;
+      deferRouteRender = false;
+      if (latestState?.alert === 'cannotAfford') {
+        pushModal({ kind: 'contract-feedback', reason: 'funds' });
+      }
+      render();
+    } finally {
+      if (runId === spatialRouteRunId) {
+        pendingOfferId = null;
+        deferRouteRender = false;
+        spatialBusy = false;
+        spatialTarget = null;
+      }
+    }
+  }
+
   function backFromContractPage() {
-    pendingOfferId = null;
     spinRefreshPending = false;
+    if (spatialBusy) {
+      const interruptedTarget = spatialTarget;
+      const currentBase = basePage;
+      cancelSpatialTransition();
+      if (interruptedTarget === 'prep') {
+        if (currentBase === 'prep') {
+          void switchSpatialRoute('prep', 'contracts', 'backward');
+        } else {
+          void switchSpatialRoute('contracts', 'contracts', 'backward');
+        }
+        return;
+      }
+      if (interruptedTarget === 'contracts') {
+        if (currentBase === 'contracts') {
+          void switchSpatialRoute('contracts', 'hub', 'backward');
+        } else {
+          void switchSpatialRoute('hub', 'hub', 'backward');
+        }
+        return;
+      }
+      return;
+    }
+    pendingOfferId = null;
     if (basePage === 'prep') {
-      transitionQueue.enqueue(() => switchSpatialRoute('prep', 'contracts', 'backward'));
+      void switchSpatialRoute('prep', 'contracts', 'backward');
     } else if (basePage === 'contracts') {
-      transitionQueue.enqueue(() => switchSpatialRoute('contracts', 'hub', 'backward'));
+      void switchSpatialRoute('contracts', 'hub', 'backward');
     }
   }
 
@@ -1288,6 +1358,7 @@ export async function createGuideUi(
         post({ action: 'launch', offerId });
       }, {
         status: LOADING_STATUSES.toDive,
+        dive: true,
         ready: () => {
           const s = latestState!;
           return (s.screen === 'dive' && (s.sceneReady || s.sceneFailed)) ||
@@ -1308,13 +1379,6 @@ export async function createGuideUi(
             await waitForLoadingState(() => latestState?.screen === 'base');
           }
         },
-        tasks: [
-          async () => {
-            if (latestState?.screen === 'dive' && latestState.sceneReady) {
-              await waitForRenderFrames(MOTION.diveFrameCount, MOTION.diveFrameTimeoutMs);
-            }
-          },
-        ],
       });
     } finally {
       launching3d = false;
@@ -1361,8 +1425,10 @@ export async function createGuideUi(
     ], { duration });
   }
 
-  function waitForRenderFrames(count: number, timeoutMs: number): Promise<void> {
-    if (disposed || count <= 0) return Promise.resolve();
+  function waitForRenderFrames(count: number, timeoutMs: number, onProgress: (seen: number) => void): Promise<void> {
+    if (disposed) return Promise.resolve();
+    const canvas = doc.querySelector<HTMLCanvasElement>('#app-shell > canvas#app');
+    let lastFrameId = canvas?.forgeaxFrameProgress?.submitted?.frameId ?? -1;
     return new Promise(resolve => {
       let seen = 0;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1372,9 +1438,18 @@ export async function createGuideUi(
         if (cancelFrameWait === finish) cancelFrameWait = undefined;
         resolve();
       };
-      const onFrame = () => {
+      const onFrame = (event: Event) => {
+        const frame = (event as CustomEvent<BrowserFrameCompleted | undefined>).detail;
+        if (frame) {
+          if (frame.frameId <= lastFrameId) return;
+          lastFrameId = frame.frameId;
+        }
         seen += 1;
-        if (seen >= count || disposed) finish();
+        if (seen === 1) onProgress(1);
+        if (seen >= count && (!frame || frame.presentation === 'ready')) {
+          onProgress(count);
+          finish();
+        }
       };
       cancelFrameWait = finish;
       win.addEventListener('forgeax:frame-completed', onFrame, true);
@@ -1396,10 +1471,13 @@ export async function createGuideUi(
     });
   }
 
-  function waitForLoadingState(ready: () => boolean): Promise<void> {
+  function waitForLoadingState(ready: () => boolean, onState?: () => void): Promise<void> {
     return new Promise(resolve => {
       checkLoadingReady = () => {
-        if (!disposed && !ready()) return;
+        if (!disposed) {
+          onState?.();
+          if (!ready()) return;
+        }
         checkLoadingReady = undefined;
         resolve();
       };
@@ -1409,7 +1487,7 @@ export async function createGuideUi(
 
   async function playLoadingTransition(
     next: () => void,
-    { status, immediateCover = false, ready, tasks, afterReady }: LoadingTransitionOptions,
+    { status, immediateCover = false, ready, dive = false, afterReady }: LoadingTransitionOptions,
   ): Promise<void> {
     if (disposed) return;
     const curtain = slot('loading-screen');
@@ -1417,6 +1495,23 @@ export async function createGuideUi(
     let revealAt = win.performance.now() + minVisibleMs;
     const theme = LOADING_PALETTE[Math.floor(Math.random() * LOADING_PALETTE.length)];
     const page = renderLoadingPage(uiCtx, theme, status);
+    let progress = 0;
+    let shownStatus = status;
+    const report = (value: number, stage: string) => {
+      if (value < progress) return;
+      if (value > progress) page.setProgress(progress = value);
+      if (stage !== shownStatus) page.setStatus(shownStatus = stage);
+    };
+    const syncDiveProgress = () => {
+      const s = latestState;
+      if (s?.screen !== 'dive' || s.sceneMode !== 'dive') return;
+      const { sceneLoadProgress, sceneReady, sceneLoadStage } = s;
+      if (sceneLoadProgress === undefined) {
+        if (sceneReady) report(85, status);
+      } else if (Number.isFinite(sceneLoadProgress)) {
+        report(Math.max(0, Math.min(85, sceneLoadProgress)), sceneLoadStage || status);
+      }
+    };
     loading = deferRouteRender = true;
     popMotion.resetScope(stage);
     curtain.style.opacity = immediateCover ? '1' : '0';
@@ -1431,19 +1526,24 @@ export async function createGuideUi(
       clearModalStack();
       for (const name of ['start-screen', 'hub', 'prep', 'cockpit', 'result-card'] as const) rebuild(name, '', () => {});
       for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'result', 'dive'] as const) show(name, false);
-      page.setProgress(25);
+      if (!dive) page.setProgress(25);
       next();
-      if (ready) await waitForLoadingState(ready);
+      if (ready) await waitForLoadingState(ready, dive ? syncDiveProgress : undefined);
       if (disposed) return;
+      const frames = dive && latestState?.screen === 'dive' && latestState.sceneReady
+        ? waitForRenderFrames(MOTION.diveFrameCount, MOTION.diveFrameTimeoutMs, seen => {
+          if (seen === MOTION.diveFrameCount) report(100, 'LOADING // 作业海域就绪');
+          else report(95, 'LOADING // 正在渲染海底画面');
+        }) : undefined;
       if (afterReady) await afterReady();
       if (disposed) return;
-      page.setProgress(50);
+      if (!dive) page.setProgress(50);
 
       const bgImg = applyRouteBackground();
       await waitForBackground(bgImg);
       if (disposed) return;
-      page.setProgress(75);
-      if (tasks) await Promise.all(tasks.map(task => task()));
+      if (!dive) page.setProgress(75);
+      if (frames) await frames;
       if (disposed) return;
 
       deferRouteRender = false;
@@ -1453,7 +1553,7 @@ export async function createGuideUi(
       await nextLoadingFrame();
       if (disposed) return;
 
-      page.setProgress(100);
+      if (!dive) page.setProgress(100);
       // The generated ForgeaX shell stays above the UI until its first frame fades in.
       const engineCover = immediateCover && doc.getElementById('forgeax-loading');
       if (engineCover && win.getComputedStyle(engineCover).display !== 'none') {

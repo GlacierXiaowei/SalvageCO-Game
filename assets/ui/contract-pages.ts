@@ -184,13 +184,15 @@ function primaryAction(ctx: UiFactoryContext, kind: 'sign' | 'depart'): HTMLButt
   const arrows = node(ctx, 'span', 'contract-action-arrows');
   ctx.draw(arrows, () => ({ markup: CONTRACT_ART.doubleArrow.map(path => vectorPath(path, COLORS.ink)).join('') }));
   if (departing) {
-    const pulse = node(ctx, 'span', 'prep-depart-pulse');
-    pulse.setAttribute('aria-hidden', 'true');
-    ctx.draw(pulse, () => ({
-      stroke: STROKES.detail,
-      markup: vectorPath(CONTRACT_ART.departPulse, 'none', CONTRACT_ART.departPulseColor, STROKES.detail),
-    }));
-    button.append(pulse);
+    for (const ring of ['a', 'b'] as const) {
+      const pulse = node(ctx, 'span', `prep-depart-pulse prep-depart-pulse--${ring}`);
+      pulse.setAttribute('aria-hidden', 'true');
+      ctx.draw(pulse, () => ({
+        stroke: STROKES.detail,
+        markup: vectorPath(CONTRACT_ART.departPulse, 'none', CONTRACT_ART.departPulseColor, STROKES.detail),
+      }));
+      button.append(pulse);
+    }
     const sheen = node(ctx, 'span', 'prep-depart-sheen');
     ctx.draw(sheen, (_w, _h, style) => ({
       markup: vectorPath(CONTRACT_ART.departSheen, style.getPropertyValue('--fx-color-prep-sheen').trim()),
