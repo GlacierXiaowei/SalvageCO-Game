@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { publicSession } from '../../../src/logic/projection.ts';
 import { createSession } from '../../../src/logic/session.ts';
 import { createGuideUi } from '../guide-controller.ts';
-import { STAGE } from '../tokens.ts';
+import { MOTION, STAGE } from '../tokens.ts';
 
 // ForgeaX UI already ships LinkeDOM for its importer. Use the same DOM in Node
 // and supply only the browser clock and animation APIs the runtime needs.
@@ -25,7 +25,8 @@ async function mount(reducedMotion = true) {
   const doc = view.document;
   const root = doc.body;
   Object.defineProperty(root, 'getBoundingClientRect', { value: () => STAGE });
-  Object.defineProperty(doc, 'defaultView', { value: {
+  Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
+    performance: { now: () => clock },
     location: { search: '' },
     close() {},
     matchMedia: () => ({ matches: reducedMotion }),
@@ -38,7 +39,8 @@ async function mount(reducedMotion = true) {
       return 1;
     },
     cancelAnimationFrame() { nextFrame = undefined; },
-  } });
+  }) });
+  let clock = 0;
   let nextFrame: FrameRequestCallback | undefined;
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
@@ -104,10 +106,27 @@ async function mount(reducedMotion = true) {
       ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
     } }));
   };
-  const enterHub = () => {
-    state('base');
+  const finishTransition = async () => {
+    for (let frame = 0; frame < 12; frame++) {
+      if (slot('loading-screen').hidden) return;
+      await finishMotion();
+      const callback = nextFrame;
+      nextFrame = undefined;
+      callback?.(clock += MOTION.loadingMinMs);
+      await settle();
+    }
+    throw new Error('Loading did not finish');
+  };
+  state('base');
+  await settle();
+  await finishTransition();
+  const enterHub = async () => {
     action('menu-enter');
-    for (const time of [0, 2000, 2016]) nextFrame!(time);
+    await finishMotion();
+    await finishMotion();
+    state('base');
+    await settle();
+    await finishTransition();
     action('hub-menu');
   };
   return { actions, slot, query, click, action, escape, entries, scrims, animations, settle, finishMotion, state, enterHub };
@@ -153,7 +172,7 @@ it.each([
   ['潜水员档案', '.pop-unfinished-modal'],
 ])('replaces the hub menu when opening %s and returns directly to the hub when closed', async (label, selector) => {
   const view = await mount();
-  view.enterHub();
+  await view.enterHub();
   await view.settle();
   const [menu] = view.entries();
   view.click(`[aria-label="${label}"]`, menu);
@@ -172,7 +191,7 @@ it.each([
 
 it('finishes the hub menu leave motion even if the replacement is dismissed first', async () => {
   const view = await mount(false);
-  view.enterHub();
+  await view.enterHub();
   await view.finishMotion();
   const [menu] = view.entries();
   const panel = view.query('.hub-menu-panel', menu);
@@ -203,7 +222,7 @@ it('finishes the hub menu leave motion even if the replacement is dismissed firs
 
 it('reverses from the live enter frame and handles rapid Escape presses one layer at a time', async () => {
   const view = await mount(false);
-  view.enterHub();
+  await view.enterHub();
   await view.finishMotion();
   expect(view.entries()).toHaveLength(1);
   const [menu] = view.entries();

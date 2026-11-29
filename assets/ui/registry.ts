@@ -172,6 +172,14 @@ export const LOADING_PATTERNS = {
   oxygen: 'ui/icons/loading-pattern-oxygen.svg',
   wreck: 'ui/icons/loading-pattern-wreck.svg',
 } as const;
+export const LOADING_STATUSES = {
+  boot: 'LOADING // 正在加载标题界面',
+  toHub: 'LOADING // 正在进入作业平台',
+  newGame: 'LOADING // 正在初始化新存档',
+  toStart: 'LOADING // 正在返回标题界面',
+  returnHub: 'LOADING // 正在返回作业平台',
+  toDive: 'LOADING // 正在潜入作业海域',
+} as const;
 export const LOADING_STATUS = 'LOADING // 前往七号平台';
 
 /** 未实装系统与静态占位数据结构：统一在此维护，严禁散落写死在页面模板中。 */

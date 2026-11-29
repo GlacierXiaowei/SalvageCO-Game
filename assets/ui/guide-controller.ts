@@ -14,8 +14,9 @@ import {
 } from './components.ts';
 import {
   ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, LOADING_PATTERNS, PLACEHOLDERS,
-  TOOL_ICONS, UI_ICONS, applyBgPlate,
+  LOADING_STATUSES, TOOL_ICONS, UI_ICONS, applyBgPlate,
 } from './registry.ts';
+import { createSingleFlightQueue } from './action-queue.ts';
 import { platformStore, type SaveStore } from './save-store.ts';
 import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
@@ -50,7 +51,32 @@ const MENU_MODALS = new Map<string, 'settings' | 'new' | 'exit' | 'hub-menu'>([
   ['menu-settings', 'settings'], ['menu-new', 'new'], ['menu-exit', 'exit'], ['hub-menu', 'hub-menu'],
 ]);
 const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
-const LOADING_DURATION_MS = 1500;
+interface LoadingTransitionOptions {
+  status: string;
+  immediateCover?: boolean;
+  ready?: () => boolean;
+  tasks?: ReadonlyArray<() => Promise<void>>;
+}
+
+async function waitForBackground(img: HTMLImageElement): Promise<void> {
+  if (!img.hasAttribute('src')) return;
+  if (typeof img.decode === 'function') {
+    try { await img.decode(); }
+    catch (error) { console.warn('[salvage] 背景解码失败', img.alt, error); }
+    return;
+  }
+  // LinkeDOM has neither a decoder nor a native image load lifecycle.
+  if (img.complete !== false) return;
+  await new Promise<void>(resolve => {
+    const finish = () => {
+      img.removeEventListener('load', finish);
+      img.removeEventListener('error', finish);
+      resolve();
+    };
+    img.addEventListener('load', finish);
+    img.addEventListener('error', finish);
+  });
+}
 type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
@@ -93,8 +119,11 @@ export async function createGuideUi(
   let latestState: State | null = null;
   let basePage: 'start' | 'hub' = 'start';
   let loading = false;
-  let loadingFrame = 0;
-  let loadingRun = 0;
+  let deferRouteRender = false;
+  let checkLoadingReady: (() => void) | undefined;
+  let cancelLoadingFrame: (() => void) | undefined;
+  let arrowSweep: Animation | undefined;
+  const transitionQueue = createSingleFlightQueue();
   let showcasePage = 1;
   let showcaseClicks = 0;
   let showcaseFilter = false;
@@ -111,7 +140,7 @@ export async function createGuideUi(
     root: uiRoot,
     layer: 50,
     onAction(action, event) {
-      if (loading) return;
+      if (transitionQueue.isBusy()) return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const top = topModal();
       if (!top && leavingHubMenu) return;
@@ -121,12 +150,22 @@ export async function createGuideUi(
         enterHub(false);
         return;
       }
-      if (top && (action === 'menu-new-confirm' || action === 'menu-start' || action === 'confirm-abort')) {
+      if (top && action === 'menu-new-confirm') {
+        enterHub(true, top);
+        return;
+      }
+      if (top && action === 'menu-start') {
+        transitionQueue.enqueue(async () => {
+          if (await leaveModal(top)) {
+            await playLoadingTransition(() => { basePage = 'start'; }, { status: LOADING_STATUSES.toStart });
+          }
+        });
+        return;
+      }
+      if (top && action === 'confirm-abort') {
         leaveModal(top, () => {
           clearModalStack();
-          if (action === 'menu-new-confirm') enterHub(true);
-          else if (action === 'menu-start') basePage = 'start';
-          else post({ action: 'abort' });
+          post({ action: 'abort' });
           render();
         });
         return;
@@ -184,10 +223,10 @@ export async function createGuideUi(
       else if (action === 'repay') post({ action, amount: Number(data.amount) });
       else if (action === 'drop') post({ action, index: Number(data.index) });
       else if (action === 'panel') post({ action, panel: data.panel });
-      else if (action === 'base') playLoadingTransition(() => {
+      else if (action === 'base') transitionQueue.enqueue(() => playLoadingTransition(() => {
         basePage = 'hub';
         post({ action });
-      }, () => latestState?.screen === 'base');
+      }, { status: LOADING_STATUSES.returnHub, ready: () => latestState?.screen === 'base' }));
       else if (action === 'kit' || action === 'close') {
         post({ action });
       }
@@ -206,7 +245,9 @@ export async function createGuideUi(
   const wantRoomLab = searchParams.has('room-lab');
   const kitTheme = searchParams.get('ui-kit');
   const isPreview = wantGallery || wantRoomLab;
-  if (searchParams.get('ui-preview') === '1') showcaseOpen = true;
+  const wantShowcase = searchParams.get('ui-preview') === '1';
+  showcaseOpen = wantShowcase;
+  const reducedMotion = () => win.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
   const resolveUrl = (reference: string): string => {
     const resolved = mounted.resourceUrl(reference);
@@ -252,9 +293,17 @@ export async function createGuideUi(
   const stageObserver = new ResizeObserver(updateStageScale);
   stageObserver.observe(uiRoot);
 
+  const blockTransitionKey = (event: KeyboardEvent) => {
+    if (!transitionQueue.isBusy()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  // Keyup still reaches the engine so keys held before the transition can be released.
+  win.addEventListener('keydown', blockTransitionKey, true);
+
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
-    if (loading) return;
+    if (transitionQueue.isBusy()) return;
     const top = topModal();
     if (!top && leavingHubMenu) return;
     if (latestState?.screen === 'base' && !isPreview && !top && !showcaseOpen &&
@@ -262,6 +311,7 @@ export async function createGuideUi(
       const space = event.code === 'Space' && !(shadow.activeElement instanceof HTMLButtonElement);
       if (basePage === 'start' && space && latestState.saveLoaded) {
         event.preventDefault();
+        event.stopPropagation();
         enterHub(false);
       } else if (basePage === 'hub' && (space || event.code === 'KeyE')) {
         event.preventDefault();
@@ -510,14 +560,15 @@ export async function createGuideUi(
     return true;
   }
 
-  function leaveModal({ element, panel, scrim }: ModalEntry, finish: () => void) {
+  function leaveModal({ element, panel, scrim }: ModalEntry, finish?: () => void): Promise<boolean> {
     const delay = element.dataset.modalPhase === 'enter' ? 0 : MOTION.modalFoldMs;
     element.dataset.modalPhase = 'leave';
     panel.inert = true;
     const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...MOTION.modalLeave, delay });
     const fade = tweenTo(scrim, { opacity: 0 }, { ...MOTION.modalLeave, delay });
-    void Promise.all([slide.finished, fade.finished]).then(([slid, faded]) => {
-      if (slid && faded) finish();
+    return Promise.all([slide.finished, fade.finished]).then(([slid, faded]) => {
+      if (slid && faded) finish?.();
+      return slid && faded;
     });
   }
 
@@ -558,18 +609,19 @@ export async function createGuideUi(
     const modalVisible = !!top || !!leavingHubMenu;
     for (const entry of modalStack) entry.element.inert = entry !== top;
     if (leavingHubMenu) leavingHubMenu.element.inert = !!top;
-    show('showcase', showShowcase && !loading);
+    show('showcase', showShowcase);
     if (showShowcase) buildShowcase();
     show('modal-layer', modalVisible);
 
-    const background = modalVisible || showShowcase;
+    const background = modalVisible || showShowcase || loading;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
-    show('start-screen', start && !showShowcase && !hiddenFor3dPreview && !loading);
+    if (!deferRouteRender) show('start-screen', start && !showShowcase && !hiddenFor3dPreview);
     for (const name of ['start-screen', 'hub', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }
-    slot('showcase').inert = modalVisible;
+    slot('showcase').inert = modalVisible || loading;
+    slot('modal-layer').inert = loading;
 
     if (latestState && basePage === 'hub') {
       const value = formatHubMoney(latestState.company.money);
@@ -788,6 +840,7 @@ export async function createGuideUi(
     fetched = true;
     if (!disposed) {
       post({ action: 'load', save: stored });
+      checkLoadingReady?.();
       render();
     }
   });
@@ -804,47 +857,152 @@ export async function createGuideUi(
     if (!loading && (basePage === 'hub' || s.screen !== 'base')) persist(s.save);
   }
 
-  function enterHub(reset: boolean) {
-    if (!latestState?.saveLoaded) return;
+  function enterHub(reset: boolean, modal?: ModalEntry) {
+    if (basePage !== 'start' || !latestState?.saveLoaded) return;
     const sequence = latestState.newGameSequence;
-    playLoadingTransition(() => {
-      post({ action: reset ? 'new-game' : 'start' });
-      basePage = 'hub';
-    }, reset ? () => latestState!.newGameSequence !== sequence : undefined);
+    transitionQueue.enqueue(async () => {
+      const finished = modal ? await leaveModal(modal) : await playEnterArrows();
+      if (!finished) return;
+      await playLoadingTransition(() => {
+        basePage = 'hub';
+        post({ action: reset ? 'new-game' : 'start' });
+      }, {
+        status: reset ? LOADING_STATUSES.newGame : LOADING_STATUSES.toHub,
+        ready: () => !!latestState?.saveLoaded && latestState.screen === 'base'
+          && (reset ? latestState.newGameSequence !== sequence : latestState.coach !== 'welcome'),
+      });
+    });
   }
 
-  // Hides the source screen, dispatches its intent, then reveals the next screen once its state has arrived.
-  function playLoadingTransition(next: () => void, ready?: () => boolean) {
-    loading = true;
-    clearModalStack();
+  async function playEnterArrows(): Promise<boolean> {
+    const arrows = slot('start-screen').querySelector<HTMLElement>('.start-enter-arrows > .pop-vector')!;
+    if (reducedMotion() || typeof arrows.animate !== 'function') return true;
+    const { duration, easing, travel, wrap } = MOTION.startEnterSweep;
+    arrowSweep = arrows.animate([
+      { offset: 0, transform: 'translateX(0)', opacity: 1, easing },
+      { offset: wrap.exit, transform: `translateX(${travel}px)`, opacity: 1, easing },
+      { offset: wrap.hide, transform: `translateX(${travel}px)`, opacity: 0, easing },
+      { offset: wrap.jump, transform: `translateX(${-travel}px)`, opacity: 0, easing },
+      { offset: wrap.show, transform: `translateX(${-travel}px)`, opacity: 1, easing },
+      { offset: 1, transform: 'translateX(0)', opacity: 1 },
+    ], { duration });
+    try { await arrowSweep.finished; }
+    catch (error) { if (!disposed) throw error; }
+    finally {
+      arrowSweep.cancel();
+      arrowSweep = undefined;
+    }
+    return !disposed;
+  }
+
+  function nextLoadingFrame(): Promise<number> {
+    return new Promise(resolve => {
+      const id = win.requestAnimationFrame(time => {
+        cancelLoadingFrame = undefined;
+        resolve(time);
+      });
+      cancelLoadingFrame = () => {
+        win.cancelAnimationFrame(id);
+        cancelLoadingFrame = undefined;
+        resolve(0);
+      };
+    });
+  }
+
+  function waitForLoadingState(ready: () => boolean): Promise<void> {
+    return new Promise(resolve => {
+      checkLoadingReady = () => {
+        if (!disposed && !ready()) return;
+        checkLoadingReady = undefined;
+        resolve();
+      };
+      checkLoadingReady();
+    });
+  }
+
+  async function playLoadingTransition(
+    next: () => void,
+    { status, immediateCover = false, ready, tasks }: LoadingTransitionOptions,
+  ): Promise<void> {
+    if (disposed) return;
+    const curtain = slot('loading-screen');
+    const minVisibleMs = reducedMotion() ? 0 : MOTION.loadingMinMs;
+    let revealAt = win.performance.now() + minVisibleMs;
     const theme = LOADING_PALETTE[Math.floor(Math.random() * LOADING_PALETTE.length)];
-    const page = renderLoadingPage(uiCtx, theme);
-    rebuild('loading-screen', String(++loadingRun), parent => parent.append(page.element));
-    render();
-    next();
-    let begin: number | undefined;
-    const tick = (time: number) => {
-      begin ??= time;
-      const progress = Math.floor((time - begin) / LOADING_DURATION_MS * 100);
-      const complete = progress >= 100 && (!ready || ready());
-      page.setProgress(complete ? 100 : Math.min(progress, 99));
-      if (complete) {
-        loadingFrame = win.requestAnimationFrame(() => {
-          loading = false;
-          rebuild('loading-screen', '', () => {});
-          render();
-        });
-      } else loadingFrame = win.requestAnimationFrame(tick);
-    };
-    loadingFrame = win.requestAnimationFrame(tick);
+    const page = renderLoadingPage(uiCtx, theme, status);
+    loading = deferRouteRender = true;
+    curtain.style.opacity = immediateCover ? '1' : '0';
+    curtain.append(page.element);
+    show('loading-screen', true);
+    renderLocalModals();
+
+    try {
+      if (!immediateCover && !await tweenTo(curtain, { opacity: 1 }, MOTION.loadingFadeIn).finished) return;
+      if (disposed) return;
+
+      clearModalStack();
+      for (const name of ['start-screen', 'hub', 'result-card'] as const) rebuild(name, '', () => {});
+      for (const name of ['start-screen', 'hub', 'result', 'dive'] as const) show(name, false);
+      page.setProgress(25);
+      next();
+      if (ready) await waitForLoadingState(ready);
+      if (disposed) return;
+      page.setProgress(50);
+
+      const bgImg = applyRouteBackground();
+      await waitForBackground(bgImg);
+      if (disposed) return;
+      page.setProgress(75);
+      if (tasks) await Promise.all(tasks.map(task => task()));
+      if (disposed) return;
+
+      deferRouteRender = false;
+      render();
+      await nextLoadingFrame();
+      if (disposed) return;
+      await nextLoadingFrame();
+      if (disposed) return;
+
+      page.setProgress(100);
+      // The generated ForgeaX shell stays above the UI until its first frame fades in.
+      const engineCover = immediateCover && doc.getElementById('forgeax-loading');
+      if (engineCover && win.getComputedStyle(engineCover).display !== 'none') {
+        while (!disposed && win.getComputedStyle(engineCover).display !== 'none') await nextLoadingFrame();
+        if (disposed) return;
+        revealAt = win.performance.now() + minVisibleMs;
+      }
+      let time = await nextLoadingFrame();
+      while (!disposed && time < revealAt) time = await nextLoadingFrame();
+      if (disposed) return;
+      await nextLoadingFrame();
+      if (disposed) return;
+      await tweenTo(curtain, { opacity: 0 }, MOTION.loadingFadeOut).finished;
+    } finally {
+      if (!disposed) {
+        uiCtx.release(curtain);
+        curtain.replaceChildren();
+        show('loading-screen', false);
+        loading = deferRouteRender = false;
+        render();
+      }
+    }
+  }
+
+  function applyRouteBackground(): HTMLImageElement {
+    const image = slot('bg-image') as HTMLImageElement;
+    const plate = latestState && latestState.screen !== 'base' ? null
+      : basePage === 'start' ? BG_PLATES.mothershipMenu : BG_PLATES.salvageHub;
+    applyBgPlate(slot('bg-layer'), image, plate, resolveUrl);
+    return image;
   }
 
   const receive = (event: MessageEvent) => {
     const s = event.data as State | undefined;
     if (s?.channel !== 'salvage/state') return;
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
-    if (latestState && s.screen !== latestState.screen) clearModalStack();
+    if (!loading && latestState && s.screen !== latestState.screen) clearModalStack();
     latestState = s;
+    checkLoadingReady?.();
 
     if (wantGallery && !s.gallery) post({ action: 'gallery' });
     if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
@@ -852,6 +1010,10 @@ export async function createGuideUi(
   };
 
   function render() {
+    if (deferRouteRender) {
+      if (latestState) syncSave(latestState);
+      return;
+    }
     const s = latestState;
     show('nv-vignette', !!s?.nightVision && (s.roomLab || !!s.gallery || s.screen === 'dive'));
     show('lab-location', !!s?.roomLab);
@@ -879,14 +1041,13 @@ export async function createGuideUi(
 
     if (s) syncSave(s);
     const base = !s || s.screen === 'base';
-    const start = base && basePage === 'start' && !loading;
-    const hub = base && basePage === 'hub' && !loading;
-    const dive = s?.screen === 'dive' && !loading;
-    const resultScreen = s?.screen === 'result' && !loading;
+    const start = base && basePage === 'start';
+    const hub = base && basePage === 'hub';
+    const dive = s?.screen === 'dive';
+    const resultScreen = s?.screen === 'result';
     diving = dive;
 
-    applyBgPlate(bgLayer, bgImg, start ? BG_PLATES.mothershipMenu : hub ? BG_PLATES.salvageHub : null, resolveUrl);
-    show('loading-screen', loading);
+    applyRouteBackground();
     show('hub', hub);
     show('dive', dive);
     show('result', resultScreen);
@@ -921,15 +1082,24 @@ export async function createGuideUi(
     }
   }
 
-  render();
   port?.addEventListener('message', receive);
+  if (isPreview || wantShowcase) render();
+  else transitionQueue.enqueue(() => playLoadingTransition(() => {}, {
+    status: LOADING_STATUSES.boot,
+    immediateCover: true,
+    ready: () => fetched && latestState?.saveLoaded === true,
+  }));
   port?.start();
 
   return {
     ...mounted,
     dispose() {
       disposed = true;
-      win.cancelAnimationFrame(loadingFrame);
+      win.removeEventListener('keydown', blockTransitionKey, true);
+      arrowSweep?.cancel();
+      cancelTweens(slot('loading-screen'));
+      cancelLoadingFrame?.();
+      checkLoadingReady?.();
       clearModalStack();
       stageObserver.disconnect();
       doc.removeEventListener('keydown', onKeyDown, true);
