@@ -42,13 +42,13 @@
   --fx-modal-shadow-time: 270ms;
   --fx-modal-fold-time: 95ms;
   --fx-modal-settle-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --fx-modal-pin-dx: 60px;
-  --fx-modal-pin-dy: -24px;
-  --fx-modal-pin-scale: 2.3;
+  --fx-modal-pin-dx: 54px;
+  --fx-modal-pin-dy: -32px;
+  --fx-modal-pin-scale: 1.85;
   --fx-modal-pin-ease: cubic-bezier(0.44, 0.00, 0.74, 0.04);
   --fx-modal-pin-leave-dx: 112px;
   --fx-modal-pin-leave-dy: -120px;
-  --fx-modal-pin-leave-scale: 2.3;
+  --fx-modal-pin-leave-scale: 1.85;
   --fx-modal-pin-leave-ease: cubic-bezier(0.38, 0.05, 0.78, 0.45);
   --fx-hub-ticker-news-time: 58000ms;
   --fx-hub-ticker-tips-time: 44000ms;
