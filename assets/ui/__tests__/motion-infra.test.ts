@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createSingleFlightQueue } from '../action-queue.ts';
-import { cancelTweens, tweenFloat, tweenTo } from '../tween.ts';
+import { cancelTweens, tweenFloat, tweenTo, type TweenMode } from '../tween.ts';
 
 function deferred() {
   let resolve!: () => void;
@@ -23,7 +23,9 @@ function element(reducedMotion = false) {
   const animate = vi.fn((frames: Keyframe[], _timing: KeyframeAnimationOptions) => {
     const completion = deferred();
     const animation = {
-      frame: { ...frames[0] } as Record<string, string>,
+      frame: Object.fromEntries(Object.entries(frames[0]).map(([property, value]) => [
+        property.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), String(value),
+      ])),
       finish: completion.resolve,
       cancel() {
         running.splice(running.indexOf(animation), 1);
@@ -59,7 +61,7 @@ it('derives its starting values from style and commits only the requested target
   running[0].finish();
   await expect(handle.finished).resolves.toBe(true);
   expect(Object.fromEntries(inline)).toMatchObject({
-    '--fx-tween-x': '20px', '--fx-tween-y': '-5px', rotate: '30deg',
+    left: '20px', top: '-5px', rotate: '30deg',
     scale: '1.1', opacity: '0.8', filter: 'brightness(0.9)',
   });
   expect(running).toHaveLength(0);
@@ -81,15 +83,15 @@ it('keeps simultaneous axes and cancellation isolated across channels', async ()
   const { el, running, inline, computed } = element();
   const x = tweenTo(el, { x: 20 }, { channel: 'x', duration: 100 });
   const y = tweenTo(el, { y: 40 }, { channel: 'y', duration: 100 });
-  running[0].frame = { '--fx-tween-x': '10px' };
-  running[1].frame = { '--fx-tween-y': '25px' };
+  running[0].frame = { left: '10px' };
+  running[1].frame = { top: '25px' };
   cancelTweens(el, 'x');
   await expect(x.finished).resolves.toBe(false);
-  expect(computed.getPropertyValue('--fx-tween-y')).toBe('25px');
-  expect(inline.get('--fx-tween-x')).toBe('10px');
+  expect(computed.getPropertyValue('top')).toBe('25px');
+  expect(inline.get('left')).toBe('10px');
   running[0].finish();
   await expect(y.finished).resolves.toBe(true);
-  expect(inline.get('--fx-tween-y')).toBe('40px');
+  expect(inline.get('top')).toBe('40px');
 
   const anotherX = tweenTo(el, { x: 0 }, { channel: 'x', duration: 100 });
   const anotherY = tweenTo(el, { y: 0 }, { channel: 'y', duration: 100 });
@@ -114,7 +116,7 @@ it('snaps to a target and skips floating under reduced motion', async () => {
   const { el, animate, inline } = element(true);
   await expect(tweenTo(el, { y: 15 }, { duration: 100, delay: 20 }).finished).resolves.toBe(true);
   await expect(tweenFloat(el, 'hover', [{ y: 10 }, { y: 20 }], { duration: 100 }).finished).resolves.toBe(true);
-  expect(inline.get('--fx-tween-y')).toBe('15px');
+  expect(inline.get('top')).toBe('15px');
   expect(animate).not.toHaveBeenCalled();
 });
 
@@ -123,8 +125,56 @@ it('snaps to a target and skips floating without Element.animate', async () => {
   Object.defineProperty(el, 'animate', { value: undefined });
   await expect(tweenTo(el, { x: 5, opacity: 0.4 }, { duration: 100 }).finished).resolves.toBe(true);
   await expect(tweenFloat(el, 'hover', [{ x: 4 }, { x: 6 }], { duration: 100 }).finished).resolves.toBe(true);
-  expect(inline.get('--fx-tween-x')).toBe('5px');
+  expect(inline.get('left')).toBe('5px');
   expect(inline.get('opacity')).toBe('0.4');
+});
+
+const modes = [
+  { mode: 'offset', x: 'left', y: 'top' },
+  { mode: 'margin', x: 'margin-left', y: 'margin-top' },
+  { mode: 'transform', x: '--fx-tween-x', y: '--fx-tween-y' },
+] satisfies readonly { mode: TweenMode; x: string; y: string }[];
+
+it.each(modes)('starts $mode replacements at the current frame, including in a float cycle', async ({ mode, x, y }) => {
+  const { el, animate, running, inline } = element();
+  inline.set('left', '-3px');
+  inline.set('top', '-3px');
+  const loop = tweenFloat(el, 'hover', [{ y: 3 }, { y: 9 }], { mode, duration: 200 });
+  running[0].frame = { [y]: '6.25px' };
+  const settle = tweenTo(el, { x: 4, y: 5 }, { mode, channel: 'hover', duration: 100 });
+  await expect(loop.finished).resolves.toBe(false);
+  expect(animate.mock.calls[1][0]).toEqual([
+    { [mode === 'margin' ? 'marginLeft' : x]: mode === 'offset' ? '-3px' : '0px', [mode === 'margin' ? 'marginTop' : y]: '6.25px' },
+    { [mode === 'margin' ? 'marginLeft' : x]: '4px', [mode === 'margin' ? 'marginTop' : y]: '5px' },
+  ]);
+  running[0].finish();
+  await expect(settle.finished).resolves.toBe(true);
+  expect(inline.get(y)).toBe('5px');
+  expect(inline.get('left')).toBe(mode === 'offset' ? '4px' : '-3px');
+  expect(inline.get('translate')).toBe(mode === 'transform' ? 'var(--fx-tween-x, 0px) var(--fx-tween-y, 0px)' : undefined);
+});
+
+it.each(modes)('snaps to the $mode endpoint with reduced motion', async ({ mode, x }) => {
+  const { el, animate, inline } = element(true);
+  const handle = tweenTo(el, { x: 8 }, { mode, duration: 100 });
+  await expect(handle.finished).resolves.toBe(true);
+  const float = tweenFloat(el, 'hover', [{ x: 4 }, { x: 6 }], { mode, duration: 100 });
+  await expect(float.finished).resolves.toBe(true);
+  expect(inline.get(x)).toBe('8px');
+  expect(animate).not.toHaveBeenCalled();
+});
+
+it('can compensate the opposite margin during a flex-centered slide', async () => {
+  const { el, animate, running, inline } = element();
+  inline.set('margin-top', '12px');
+  inline.set('margin-bottom', '-12px');
+  const handle = tweenTo(el, { y: 1080 }, { mode: 'margin', balanceMargin: true, duration: 100 });
+  expect(animate.mock.calls[0][0]).toEqual([
+    { marginTop: '12px', marginBottom: '-12px' },
+    { marginTop: '1080px', marginBottom: '-1080px' },
+  ]);
+  running[0].finish();
+  await expect(handle.finished).resolves.toBe(true);
 });
 
 it('runs the first queued action immediately, drops later calls and accepts a new flight after completion', async () => {

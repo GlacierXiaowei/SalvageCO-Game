@@ -39,8 +39,8 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
     return image;
   }
   function paint(image: HTMLImageElement, w: number, h: number, { markup, stroke = 0 }: VectorArtwork) {
-    const bleed = stroke / 2;
-    const width = w + stroke, height = h + stroke;
+    const bleed = Math.ceil(stroke / 2);
+    const width = w + bleed * 2, height = h + bleed * 2;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${-bleed} ${-bleed} ${width} ${height}">${markup}</svg>`;
     image.style.left = image.style.top = `${-bleed}px`;
     image.src = 'data:' + 'image/svg+xml,' + encodeURIComponent(svg);

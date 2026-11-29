@@ -7,10 +7,15 @@ export interface TweenTarget {
   filter?: string;
 }
 
+export type TweenMode = 'offset' | 'margin' | 'transform';
+
 export interface TweenTiming {
   duration: number;
   easing?: string;
   delay?: number;
+  mode?: TweenMode;
+  /** Keeps a flex-centered margin box the same height as y moves in margin mode. */
+  balanceMargin?: boolean;
 }
 
 export interface TweenOptions extends TweenTiming {
@@ -25,14 +30,26 @@ export interface TweenHandle {
 type Frame = Record<string, string>;
 const xProperty = '--fx-tween-x';
 const yProperty = '--fx-tween-y';
+const positionProperties = {
+  offset: ['left', 'top'],
+  margin: ['margin-left', 'margin-top'],
+  transform: [xProperty, yProperty],
+} as const;
+const keyframeNames: Record<string, string> = {
+  'margin-left': 'marginLeft',
+  'margin-top': 'marginTop',
+  'margin-bottom': 'marginBottom',
+};
 const defaultChannel = 'default';
 const active = new WeakMap<HTMLElement, Map<string, TweenHandle>>();
 const registered = new WeakSet<Window>();
 
-function cssFrame({ x, y, scale, rotate, opacity, filter }: TweenTarget): Frame {
+function cssFrame({ x, y, scale, rotate, opacity, filter }: TweenTarget, mode: TweenMode, balanceMargin?: boolean): Frame {
+  const [horizontal, vertical] = positionProperties[mode];
   const frame: Frame = {};
-  if (x !== undefined) frame[xProperty] = `${x}px`;
-  if (y !== undefined) frame[yProperty] = `${y}px`;
+  if (x !== undefined) frame[horizontal] = `${x}px`;
+  if (y !== undefined) frame[vertical] = `${y}px`;
+  if (mode === 'margin' && balanceMargin && y !== undefined) frame['margin-bottom'] = `${-y}px`;
   if (scale !== undefined) frame.scale = String(scale);
   if (rotate !== undefined) frame.rotate = `${rotate}deg`;
   if (opacity !== undefined) frame.opacity = String(opacity);
@@ -65,7 +82,11 @@ function animationAvailable(el: HTMLElement, properties: string[]): boolean {
 
 function readFrame(el: HTMLElement, properties: string[]): Frame {
   const style = el.ownerDocument.defaultView!.getComputedStyle(el);
-  return Object.fromEntries(properties.map(property => [property, style.getPropertyValue(property)]));
+  return Object.fromEntries(properties.map(property => {
+    const value = style.getPropertyValue(property);
+    // Relative offsets default to auto, which cannot interpolate to a length.
+    return [property, (property === 'left' || property === 'top') && value === 'auto' ? '0px' : value];
+  }));
 }
 
 const settled: TweenHandle = { finished: Promise.resolve(true), cancel() {} };
@@ -78,7 +99,10 @@ function play(
   timing: KeyframeAnimationOptions,
   end?: Frame,
 ): TweenHandle {
-  const animation = el.animate(frames, { ...timing, fill: 'both' });
+  const keyframes = frames.map(frame => Object.fromEntries(
+    Object.entries(frame).map(([property, value]) => [keyframeNames[property] ?? property, value]),
+  ));
+  const animation = el.animate(keyframes, { ...timing, fill: 'both' });
   const channels = active.get(el) ?? new Map<string, TweenHandle>();
   let resolve!: (completed: boolean) => void;
   const finished = new Promise<boolean>(done => { resolve = done; });
@@ -105,14 +129,15 @@ function play(
 }
 
 /**
- * Drives translate (x/y in logical px), rotate, scale, opacity and filter.
- * These pose properties compose with transform. Give each property one channel;
+ * Drives x/y in logical px. Offset mode requires a positioned element.
+ * Reserve transform mode, rotation, scale and filter for graphics without text.
+ * Give each property one channel;
  * separate channels on the same element can drive separate properties.
  */
 export function tweenTo(el: HTMLElement, target: TweenTarget, options: TweenOptions): TweenHandle {
-  const { channel = defaultChannel, duration, easing, delay } = options;
+  const { channel = defaultChannel, duration, easing, delay, mode = 'offset', balanceMargin } = options;
   cancelTweens(el, channel);
-  const end = cssFrame(target);
+  const end = cssFrame(target, mode, balanceMargin);
   const properties = Object.keys(end);
   if (!animationAvailable(el, properties) || (duration === 0 && !delay)) {
     writeFrame(el, end);
@@ -129,10 +154,10 @@ export function tweenFloat(
   options: TweenTiming,
 ): TweenHandle {
   cancelTweens(el, channel);
-  const first = cssFrame(range[0]);
-  const second = cssFrame(range[1]);
+  const { duration, easing = 'ease-in-out', delay, mode = 'offset', balanceMargin } = options;
+  const first = cssFrame(range[0], mode, balanceMargin);
+  const second = cssFrame(range[1], mode, balanceMargin);
   const properties = Object.keys({ ...first, ...second });
-  const { duration, easing = 'ease-in-out', delay } = options;
   if (duration === 0 || !animationAvailable(el, properties)) return settled;
   const from = readFrame(el, properties);
   return play(el, channel, properties, [

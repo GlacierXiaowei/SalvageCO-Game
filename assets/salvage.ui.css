@@ -239,41 +239,51 @@ h1, h2, h3, p {
 
 .pop-face {
   position: relative;
+  left: 0;
+  top: 0;
   display: block;
   width: 100%;
 }
 
 .pop-shadow {
-  transform: translate(var(--fx-offset), var(--fx-offset));
+  margin-left: var(--fx-offset);
+  margin-top: var(--fx-offset);
 }
 
 button[data-pop-layered="true"] > .pop-shadow {
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: margin-left 120ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button[data-pop-layered="true"] > .pop-face {
   pointer-events: none;
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), filter 70ms ease-out;
+  transition: left 120ms cubic-bezier(0.22, 1, 0.36, 1), top 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow {
-  transform: translate(calc(var(--fx-offset) + var(--fx-hover-travel)), calc(var(--fx-offset) + var(--fx-hover-travel)));
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  margin-left: calc(var(--fx-offset) + var(--fx-hover-travel));
+  margin-top: calc(var(--fx-offset) + var(--fx-hover-travel));
 }
 
 button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face {
-  transform: translate(calc(0px - var(--fx-hover-travel)), calc(0px - var(--fx-hover-travel)));
+  left: calc(0px - var(--fx-hover-travel));
+  top: calc(0px - var(--fx-hover-travel));
 }
 
 button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
-  transform: translate(var(--fx-offset), var(--fx-offset));
-  transition: transform 70ms ease-out;
+  margin-left: var(--fx-offset);
+  margin-top: var(--fx-offset);
+  transition: margin-left 70ms ease-out, margin-top 70ms ease-out;
 }
 
 button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
-  transform: translate(var(--fx-offset), var(--fx-offset));
+  left: var(--fx-offset);
+  top: var(--fx-offset);
+  transition: left 70ms ease-out, top 70ms ease-out;
+}
+
+/* Interpolating the filter re-rasterizes the SVG into a soft layer at fractional DPR. */
+button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
   filter: brightness(0.92);
-  transition: transform 70ms ease-out, filter 70ms ease-out;
 }
 
 .pop-btn:active:not(:disabled) > .pop-vector {
@@ -1005,28 +1015,34 @@ button.pop-slot {
 }
 
 .modal-layer[data-modal-phase="open"] [data-pop-layered="true"] > .pop-shadow {
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: margin-left 160ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .modal-layer[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
 .modal-layer[data-modal-phase="enter"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
 .modal-layer[data-modal-phase="enter"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
-  transform: translate(0, 0);
+  margin-left: 0;
+  margin-top: 0;
   transition: none;
 }
 
 .modal-layer[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow,
 .modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
 .modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
-  transform: translate(0, 0);
-  transition: transform 95ms ease-out;
+  margin-left: 0;
+  margin-top: 0;
+  transition: margin-left 95ms ease-out, margin-top 95ms ease-out;
 }
 
 .modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
 .modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
-  transform: none;
+  left: 0;
+  top: 0;
+  transition: left 95ms ease-out, top 95ms ease-out;
+}
+
+.modal-layer[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
   filter: none;
-  transition: transform 95ms ease-out, filter 95ms ease-out;
 }
 
 .modal-layer[data-modal-phase="enter"][data-has-pin-close="true"] .pop-modal-pin-close > .pop-face {
@@ -1049,17 +1065,22 @@ button.pop-slot {
 }
 
 @keyframes pop-modal-enter {
-  from { transform: translateY(var(--fx-stage-height)); }
-  to { transform: translateY(0); }
+  from {
+    margin-top: var(--fx-stage-height);
+    margin-bottom: calc(0px - var(--fx-stage-height));
+  }
+  to { margin-top: 0; margin-bottom: 0; }
 }
 
 @keyframes pop-modal-leave {
   0%, 38% {
-    transform: translateY(0);
+    margin-top: 0;
+    margin-bottom: 0;
     animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
   }
   100% {
-    transform: translateY(var(--fx-stage-height));
+    margin-top: var(--fx-stage-height);
+    margin-bottom: calc(0px - var(--fx-stage-height));
   }
 }
 
@@ -1069,8 +1090,8 @@ button.pop-slot {
 }
 
 @keyframes pop-shadow-reveal {
-  from { transform: translate(0, 0); }
-  to { transform: translate(var(--fx-offset), var(--fx-offset)); }
+  from { margin-left: 0; margin-top: 0; }
+  to { margin-left: var(--fx-offset); margin-top: var(--fx-offset); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1085,17 +1106,20 @@ button.pop-slot {
   button[data-pop-layered="true"] > .pop-face,
   .modal-layer [data-pop-layered="true"] > .pop-shadow,
   .modal-layer > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close) {
-    transition: none;
+    /* Override the phase-specific transition rules above. */
+    transition: none !important;
   }
 
   button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
   button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
-    transform: translate(var(--fx-offset), var(--fx-offset));
+    margin-left: var(--fx-offset);
+    margin-top: var(--fx-offset);
   }
 
   button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
   button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
-    transform: none;
+    left: 0;
+    top: 0;
   }
 }
 
