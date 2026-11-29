@@ -1,10 +1,11 @@
 import { MOTION, STAGE } from './tokens.ts';
-import { cancelTweens, tweenFloat, tweenTo } from './tween.ts';
+import { cancelTweens, tweenTo } from './tween.ts';
 
 interface ButtonState {
   hovered: boolean;
   pressed: boolean;
   active: boolean;
+  returning: boolean;
   token: number;
 }
 
@@ -15,12 +16,15 @@ export interface PopMotionOptions {
 
 export interface PopMotionController {
   syncHover(scope: ParentNode): void;
-  resetScope(scope: ParentNode): void;
+  resetScope(scope: ParentNode, force?: boolean): void;
+  tapKey(button: HTMLButtonElement): void;
+  pressKey(button: HTMLButtonElement, code: string, onActivate: () => void): void;
   dispose(): void;
 }
 
 const CHANNEL = 'pop-button';
 const LAYERED_SELECTOR = 'button[data-pop-layered="true"]';
+const KEY_PRESSED_CLASS = 'is-key-pressed';
 
 function directChild(button: HTMLElement, className: string): HTMLElement | undefined {
   for (const child of button.children) {
@@ -116,8 +120,8 @@ export function buildModalPinKeyframes(
 }
 
 /**
- * Manages hover lift, 90%-110% diagonal float, 70ms press-in, and real-time interruption
- * for all `button[data-pop-layered="true"]` controls via shadow-root event delegation.
+ * Manages steady 4px hover lift, 70ms press-in, keyboard shortcut tap/press simulation,
+ * and real-time interruption for all `button[data-pop-layered="true"]` controls.
  */
 export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMotionOptions = {}): PopMotionController {
   const doc = root.ownerDocument;
@@ -128,12 +132,14 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
 
   const states = new WeakMap<HTMLButtonElement, ButtonState>();
   const tracked = new Set<HTMLButtonElement>();
+  const cancelKeys = new Set<() => void>();
+  let activeKeyCode: string | null = null;
   let disposed = false;
 
   function stateOf(button: HTMLButtonElement): ButtonState {
     let state = states.get(button);
     if (!state) {
-      state = { hovered: false, pressed: false, active: false, token: 0 };
+      state = { hovered: false, pressed: false, active: false, returning: false, token: 0 };
       states.set(button, state);
       tracked.add(button);
     }
@@ -151,10 +157,12 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
   }
 
   function stopButton(button: HTMLButtonElement, clearFlags = true): void {
+    button.classList?.remove(KEY_PRESSED_CLASS);
     const state = states.get(button);
     if (state) {
       state.token++;
       state.active = false;
+      state.returning = false;
       if (clearFlags) {
         state.hovered = false;
         state.pressed = false;
@@ -170,7 +178,8 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
   function animateHover(button: HTMLButtonElement, state: ButtonState): void {
     const parts = layeredParts(button);
     if (!parts) return;
-    const token = ++state.token;
+    state.token++;
+    state.returning = false;
     if (reducedMotion() || !isButtonInteractive(button)) {
       state.active = false;
       cancelTweens(parts.face, CHANNEL);
@@ -181,27 +190,11 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
     state.active = true;
     const offset = readOffset(button);
     const travel = MOTION.hoverTravel;
-    const faceTween = tweenTo(parts.face, { x: -travel, y: -travel }, {
+    tweenTo(parts.face, { x: -travel, y: -travel }, {
       channel: CHANNEL, mode: 'offset', ...MOTION.hoverIn,
     });
-    const shadowTween = tweenTo(parts.shadow, { x: offset + travel, y: offset + travel }, {
+    tweenTo(parts.shadow, { x: offset + travel, y: offset + travel }, {
       channel: CHANNEL, mode: 'margin', ...MOTION.hoverIn,
-    });
-    void Promise.all([faceTween.finished, shadowTween.finished]).then(([faceDone, shadowDone]) => {
-      if (!faceDone || !shadowDone || state.token !== token) return;
-      if (!state.hovered || state.pressed || !isButtonInteractive(button) || reducedMotion()) return;
-      const min = travel * MOTION.hoverFloat.minRatio;
-      const max = travel * MOTION.hoverFloat.maxRatio;
-      tweenFloat(parts.face, CHANNEL, [{ x: -max, y: -max }, { x: -min, y: -min }], {
-        mode: 'offset',
-        duration: MOTION.hoverFloat.duration,
-        easing: MOTION.hoverFloat.easing,
-      });
-      tweenFloat(parts.shadow, CHANNEL, [{ x: offset + max, y: offset + max }, { x: offset + min, y: offset + min }], {
-        mode: 'margin',
-        duration: MOTION.hoverFloat.duration,
-        easing: MOTION.hoverFloat.easing,
-      });
     });
   }
 
@@ -211,11 +204,13 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
     const token = ++state.token;
     if (!state.active || reducedMotion() || !button.isConnected) {
       state.active = false;
+      state.returning = false;
       cancelTweens(parts.face, CHANNEL);
       cancelTweens(parts.shadow, CHANNEL);
       clearLayeredInline(parts.face, parts.shadow);
       return;
     }
+    state.returning = true;
     const offset = readOffset(button);
     const faceTween = tweenTo(parts.face, { x: 0, y: 0 }, {
       channel: CHANNEL, mode: 'offset', ...MOTION.hoverOut,
@@ -226,29 +221,32 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
     void Promise.all([faceTween.finished, shadowTween.finished]).then(([faceDone, shadowDone]) => {
       if (!faceDone || !shadowDone || state.token !== token) return;
       state.active = false;
+      state.returning = false;
       if (!state.hovered && !state.pressed) clearLayeredInline(parts.face, parts.shadow);
     });
   }
 
-  function animatePress(button: HTMLButtonElement, state: ButtonState): void {
+  function animatePress(button: HTMLButtonElement, state: ButtonState): Promise<boolean> {
     const parts = layeredParts(button);
-    if (!parts) return;
+    if (!parts) return Promise.resolve(false);
     state.token++;
+    state.returning = false;
     if (reducedMotion() || !isButtonInteractive(button)) {
       state.active = false;
       cancelTweens(parts.face, CHANNEL);
       cancelTweens(parts.shadow, CHANNEL);
       clearLayeredInline(parts.face, parts.shadow);
-      return;
+      return Promise.resolve(true);
     }
     state.active = true;
     const offset = readOffset(button);
-    tweenTo(parts.face, { x: offset, y: offset }, {
+    const faceTween = tweenTo(parts.face, { x: offset, y: offset }, {
       channel: CHANNEL, mode: 'offset', ...MOTION.pressIn,
     });
-    tweenTo(parts.shadow, { x: offset, y: offset }, {
+    const shadowTween = tweenTo(parts.shadow, { x: offset, y: offset }, {
       channel: CHANNEL, mode: 'margin', ...MOTION.pressIn,
     });
+    return Promise.all([faceTween.finished, shadowTween.finished]).then(([f, s]) => f && s);
   }
 
   function layeredButton(target: EventTarget | null): HTMLButtonElement | null {
@@ -286,7 +284,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
     const state = stateOf(button);
     state.hovered = true;
     state.pressed = true;
-    animatePress(button, state);
+    void animatePress(button, state);
   };
 
   const releasePressed = () => {
@@ -321,13 +319,77 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
         }
       }
     },
-    resetScope(scope) {
+    resetScope(scope, force = true) {
       for (const button of scope.querySelectorAll<HTMLButtonElement>(LAYERED_SELECTOR)) {
+        const state = states.get(button);
+        if (!force && state?.returning && !state.hovered && !state.pressed) continue;
         stopButton(button, true);
       }
     },
+    tapKey(button) {
+      if (reducedMotion() || !isButtonInteractive(button)) return;
+      const state = stateOf(button);
+      button.classList?.add(KEY_PRESSED_CLASS);
+      const pressDone = animatePress(button, state);
+      const pressToken = state.token;
+      void pressDone.then(completed => {
+        button.classList?.remove(KEY_PRESSED_CLASS);
+        if (!completed || disposed || !button.isConnected || state.token !== pressToken) return;
+        if (state.hovered && isButtonInteractive(button)) animateHover(button, state);
+        else animateRest(button, state);
+      });
+    },
+    pressKey(button, code, onActivate) {
+      if (activeKeyCode === code) return;
+      if (reducedMotion() || !isButtonInteractive(button)) {
+        onActivate();
+        return;
+      }
+      const state = stateOf(button);
+      activeKeyCode = code;
+      button.classList?.add(KEY_PRESSED_CLASS);
+      const pressDone = animatePress(button, state);
+      const pressToken = state.token;
+      let settled = false;
+
+      const cleanupListeners = () => {
+        doc.removeEventListener('keyup', onKeyUp, true);
+        win?.removeEventListener('blur', onCancel);
+        cancelKeys.delete(onCancel);
+      };
+
+      const onCancel = () => {
+        if (settled) return;
+        settled = true;
+        cleanupListeners();
+        if (activeKeyCode === code) activeKeyCode = null;
+        button.classList?.remove(KEY_PRESSED_CLASS);
+        if (button.isConnected && state.token === pressToken) animateRest(button, state);
+      };
+
+      const onKeyUp = (event: KeyboardEvent) => {
+        if (event.code !== code || settled) return;
+        settled = true;
+        cleanupListeners();
+        if (activeKeyCode === code) activeKeyCode = null;
+        void pressDone.then(completed => {
+          button.classList?.remove(KEY_PRESSED_CLASS);
+          if (!completed || disposed || !button.isConnected || state.token !== pressToken || !isButtonInteractive(button)) return;
+          if (state.hovered) animateHover(button, state);
+          else animateRest(button, state);
+          onActivate();
+        });
+      };
+
+      cancelKeys.add(onCancel);
+      doc.addEventListener('keyup', onKeyUp, true);
+      win?.addEventListener('blur', onCancel);
+    },
     dispose() {
       disposed = true;
+      for (const cancel of [...cancelKeys]) cancel();
+      cancelKeys.clear();
+      activeKeyCode = null;
       root.removeEventListener('pointerover', onPointerOver);
       root.removeEventListener('pointerout', onPointerOut);
       root.removeEventListener('pointerdown', onPointerDown);

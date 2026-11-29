@@ -12,7 +12,6 @@ export const MOTION = {
   hoverTravel: 4,
   hoverIn: { duration: 120, easing: settleEasing },
   hoverOut: { duration: 135, easing: settleEasing },
-  hoverFloat: { minRatio: 0.9, maxRatio: 1.1, duration: 1800, easing: 'ease-in-out' },
   pressIn: { duration: 70, easing: 'ease-out' },
   startEnterSweep: {
     duration: 240,

@@ -320,10 +320,19 @@ export async function createGuideUi(
       if (basePage === 'start' && space && latestState.saveLoaded) {
         event.preventDefault();
         event.stopPropagation();
+        const enterBtn = slot('start-screen').querySelector<HTMLButtonElement>('.start-enter');
+        if (enterBtn) popMotion.tapKey(enterBtn);
         enterHub(false);
       } else if (basePage === 'hub' && (space || event.code === 'KeyE')) {
         event.preventDefault();
-        openUnfinished(event.code === 'Space' ? '签署合同' : '整顿装备');
+        const selector = event.code === 'Space' ? '.hub-entrance--contract' : '.hub-entrance--equipment';
+        const targetBtn = slot('hub').querySelector<HTMLButtonElement>(selector);
+        const feature = event.code === 'Space' ? '签署合同' : '整顿装备';
+        if (targetBtn) {
+          popMotion.pressKey(targetBtn, event.code, () => targetBtn.click());
+        } else {
+          openUnfinished(feature);
+        }
       }
     }
     if (event.code === 'Tab' && diving && !top) event.preventDefault();
@@ -563,7 +572,7 @@ export async function createGuideUi(
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
     tweenTo(scrim, { opacity: 0 }, { duration: 0 });
     for (const name of ['start-screen', 'hub', 'dive', 'result', 'showcase'] as const) {
-      popMotion.resetScope(slot(name));
+      popMotion.resetScope(slot(name), false);
     }
     if (previous) popMotion.resetScope(previous.panel);
     if (previous?.spec.kind === 'hub-menu') {

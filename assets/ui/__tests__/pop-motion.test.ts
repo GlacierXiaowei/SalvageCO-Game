@@ -63,6 +63,7 @@ function createMotionDom(reducedMotion = false) {
     unobserve() {}
     disconnect() {}
   });
+  vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
   vi.stubGlobal('CSS', { escape: (value: string) => value });
 
   Object.defineProperty(root.constructor.prototype, 'animate', {
@@ -111,7 +112,7 @@ function dispatchPointer(view: Window & typeof globalThis, target: EventTarget, 
   target.dispatchEvent(event);
 }
 
-it('enters hover at 4px lift, floats 90%-110%, interrupts cleanly on press/out, and clears inline styles on rest', async () => {
+it('enters steady 4px hover lift without floating, interrupts cleanly on press/out, and clears inline styles on rest', async () => {
   const { view, doc, root, animations, finishAll } = createMotionDom(false);
   let locked = false;
   const ctx = createUiFactoryContext(doc, src => src);
@@ -134,41 +135,34 @@ it('enters hover at 4px lift, floats 90%-110%, interrupts cleanly on press/out, 
     marginTop: `${offset + MOTION.hoverTravel}px`,
   });
 
-  // Completing hover-in automatically starts the 90%-110% infinite diagonal float.
+  // Completing hover-in holds steady at 4px lift with no infinite float loop.
   await finishAll();
-  const floatFace = animations.get(face);
-  const floatShadow = animations.get(shadow);
-  expect(floatFace?.timing.iterations).toBe(Infinity);
-  expect(floatFace?.timing.duration).toBe(MOTION.hoverFloat.duration);
-  expect(floatShadow?.timing.iterations).toBe(Infinity);
-  expect(floatFace?.frames[1]).toMatchObject({ left: '-4.4px', top: '-4.4px' });
-  expect(floatFace?.frames[2]).toMatchObject({ left: '-3.6px', top: '-3.6px' });
-  expect(floatShadow?.frames[1]).toMatchObject({ marginLeft: `${offset + 4.4}px`, marginTop: `${offset + 4.4}px` });
-  expect(floatShadow?.frames[2]).toMatchObject({ marginLeft: `${offset + 3.6}px`, marginTop: `${offset + 3.6}px` });
+  expect(animations.size).toBe(0);
+  expect(face.style.getPropertyValue('left')).toBe(`-${MOTION.hoverTravel}px`);
+  expect(shadow.style.getPropertyValue('margin-left')).toBe(`${offset + MOTION.hoverTravel}px`);
 
-  // Pressing mid-float interrupts from the live float frame into 70ms ease-out without collapsing shadow to 0.
-  floatFace!.frame = { left: '-4.2px', top: '-4.2px' };
-  floatShadow!.frame = { 'margin-left': `${offset + 4.2}px`, 'margin-top': `${offset + 4.2}px` };
+  // Pressing interrupts into 70ms ease-out without collapsing shadow to 0.
   dispatchPointer(view, btn, 'pointerdown', { button: 0 });
   await Promise.resolve();
   expect(animations.get(face)?.timing).toMatchObject({ duration: 70, easing: 'ease-out' });
   expect(animations.get(face)?.frames).toEqual([
-    { left: '-4.2px', top: '-4.2px' },
+    { left: `-${MOTION.hoverTravel}px`, top: `-${MOTION.hoverTravel}px` },
     { left: `${offset}px`, top: `${offset}px` },
   ]);
   expect(animations.get(shadow)?.frames).toEqual([
-    { marginLeft: `${offset + 4.2}px`, marginTop: `${offset + 4.2}px` },
+    { marginLeft: `${offset + MOTION.hoverTravel}px`, marginTop: `${offset + MOTION.hoverTravel}px` },
     { marginLeft: `${offset}px`, marginTop: `${offset}px` },
   ]);
 
-  // Releasing while pointer remains on the button rebounds to hover and re-attaches float.
+  // Releasing while pointer remains on the button rebounds to steady 4px hover lift.
+  await finishAll();
   dispatchPointer(view, doc, 'pointerup');
   await finishAll();
-  expect(animations.get(face)?.timing.iterations).toBe(Infinity);
+  expect(animations.size).toBe(0);
+  expect(face.style.getPropertyValue('left')).toBe(`-${MOTION.hoverTravel}px`);
+  expect(shadow.style.getPropertyValue('margin-left')).toBe(`${offset + MOTION.hoverTravel}px`);
 
-  // Moving pointer out interrupts float and strips inline left/top/margin-left/margin-top once settled.
-  animations.get(face)!.frame = { left: '-3.8px', top: '-3.8px' };
-  animations.get(shadow)!.frame = { 'margin-left': `${offset + 3.8}px`, 'margin-top': `${offset + 3.8}px` };
+  // Moving pointer out returns to rest and strips inline left/top/margin-left/margin-top once settled.
   dispatchPointer(view, btn, 'pointerout');
   await finishAll();
   expect(animations.size).toBe(0);
@@ -177,7 +171,7 @@ it('enters hover at 4px lift, floats 90%-110%, interrupts cleanly on press/out, 
   expect(shadow.style.getPropertyValue('margin-left')).toBe('');
   expect(shadow.style.getPropertyValue('margin-top')).toBe('');
 
-  // Disabled or locked buttons do not start hover/float animations.
+  // Disabled or locked buttons do not start hover animations.
   btn.disabled = true;
   dispatchPointer(view, btn, 'pointerover');
   expect(animations.size).toBe(0);
@@ -323,4 +317,79 @@ it('renders verbatim hub marquee copy in seamless dual-group rails and splits co
   expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.hub-ticker-rail\s*\{\s*animation:\s*none;/);
   // Verify contract arrows are rendered as a dedicated animated child layer.
   expect(page.querySelector('.hub-entrance--contract .hub-contract-arrows > .pop-vector')).not.toBeNull();
+});
+
+it('simulates button press-in and rebound on hub Space and KeyE shortcuts without moving the pointer', async () => {
+  vi.useFakeTimers();
+  const { view, doc, root, animations, finishAll, stepFrame } = createMotionDom(false);
+  Object.defineProperty(root, 'getBoundingClientRect', { value: () => STAGE });
+  class UiPort extends EventTarget {
+    start() {}
+    postMessage() {}
+  }
+  const port = new UiPort();
+  const ui = await createGuideUi(
+    { guid: 'pop-motion-shortcuts', html, css: '' },
+    { uiRoot: root, controlMode: { read: () => 'pointer', subscribe: () => () => {} }, port: port as unknown as MessagePort },
+    { get: async () => null, set: async () => {} },
+  );
+  cleanup = () => ui.dispose();
+
+  const shadow = ui.host.shadowRoot!;
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+  };
+  await settle();
+  port.dispatchEvent(new MessageEvent('message', {
+    data: { channel: 'salvage/state', screen: 'base', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {}, company: { money: 0 } },
+  }));
+  await settle();
+  for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {
+    await finishAll();
+    await stepFrame();
+  }
+
+  // Enter hub via Start Page Space key.
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Space' }));
+  await settle();
+  await finishAll();
+  await finishAll();
+  port.dispatchEvent(new MessageEvent('message', {
+    data: { channel: 'salvage/state', screen: 'base', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {}, company: { money: 100000 } },
+  }));
+  await settle();
+  for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {
+    await finishAll();
+    await stepFrame();
+  }
+  expect(shadow.querySelector<HTMLElement>('[data-slot="hub"]')!.hidden).toBe(false);
+
+  // Pressing Space in hub depresses the Contract button first, then activates on keyup.
+  const contract = shadow.querySelector<HTMLButtonElement>('.hub-entrance--contract')!;
+  const contractFace = contract.querySelector<HTMLElement>('.pop-face')!;
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Space' }));
+  expect(contract.classList.contains('is-key-pressed')).toBe(true);
+  expect(animations.get(contractFace)?.frames.at(-1)).toEqual({ left: `${OFFSETS.l}px`, top: `${OFFSETS.l}px` });
+  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
+
+  doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'Space' }));
+  await finishAll();
+  expect(contract.classList.contains('is-key-pressed')).toBe(false);
+  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(1);
+  expect(shadow.querySelector('.pop-confirm-heading')?.textContent).toContain('签署合同');
+
+  // Escape closes the modal; KeyE depresses and activates Equipment button.
+  doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
+  await finishAll();
+  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
+
+  const equipment = shadow.querySelector<HTMLButtonElement>('.hub-entrance--equipment')!;
+  const equipFace = equipment.querySelector<HTMLElement>('.pop-face')!;
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'KeyE' }));
+  expect(equipment.classList.contains('is-key-pressed')).toBe(true);
+  expect(animations.get(equipFace)?.frames.at(-1)).toEqual({ left: `${OFFSETS.m}px`, top: `${OFFSETS.m}px` });
+  doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'KeyE' }));
+  await finishAll();
+  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(1);
+  expect(shadow.querySelector('.pop-confirm-heading')?.textContent).toContain('整顿装备');
 });

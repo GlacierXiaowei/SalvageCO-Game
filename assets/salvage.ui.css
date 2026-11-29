@@ -298,7 +298,8 @@ button[data-pop-layered="true"] > .pop-face {
 }
 
 /* Interpolating the filter re-rasterizes the SVG into a soft layer at fractional DPR. */
-button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
+button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector,
+button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop-face-vector {
   filter: brightness(0.92);
 }
 
@@ -1042,7 +1043,7 @@ button.pop-slot {
 .modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"] > .pop-face {
   left: 0;
   top: 0;
-  transition: left var(--fx-modal-fold-time) ease-out, top var(--fx-modal-fold-time) ease-out;
+  transition: none;
 }
 
 .modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
@@ -1714,11 +1715,13 @@ button.pop-slot {
   transform: rotate(12deg) scale(1.06);
 }
 
-.start-enter:active:not(:disabled) .start-enter-emblem {
+.start-enter:active:not(:disabled) .start-enter-emblem,
+.start-enter.is-key-pressed:not(:disabled) .start-enter-emblem {
   transform: rotate(12deg) scale(1);
 }
 
-.start-enter:hover:not(:disabled) .start-enter-dots {
+.start-enter:hover:not(:disabled) .start-enter-dots,
+.start-enter.is-key-pressed:not(:disabled) .start-enter-dots {
   transform: translate(2px, -2px) scale(1.06);
 }
 
@@ -2164,7 +2167,9 @@ button.pop-slot {
 
   .start-enter:hover:not(:disabled) .start-enter-emblem,
   .start-enter:active:not(:disabled) .start-enter-emblem,
+  .start-enter.is-key-pressed:not(:disabled) .start-enter-emblem,
   .start-enter:hover:not(:disabled) .start-enter-dots,
+  .start-enter.is-key-pressed:not(:disabled) .start-enter-dots,
   .start-new:hover:not(:disabled) .start-new-plus,
   .start-new:hover:not(:disabled) .start-new-arrow,
   .start-exit:hover:not(:disabled) .start-exit-arrow,
@@ -2566,11 +2571,13 @@ button.pop-slot {
   transform: rotate(15deg) scale(1.06);
 }
 
-.hub-entrance--contract:active:not(:disabled) .hub-contract-icon {
+.hub-entrance--contract:active:not(:disabled) .hub-contract-icon,
+.hub-entrance--contract.is-key-pressed:not(:disabled) .hub-contract-icon {
   transform: rotate(15deg) scale(1);
 }
 
-.hub-entrance--contract:hover:not(:disabled) .hub-contract-arrows {
+.hub-entrance--contract:hover:not(:disabled) .hub-contract-arrows,
+.hub-entrance--contract.is-key-pressed:not(:disabled) .hub-contract-arrows {
   transform: translateX(4px);
 }
 
@@ -2621,7 +2628,8 @@ button.pop-slot {
   transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.hub-entrance--equipment:hover:not(:disabled) .hub-equipment-icon {
+.hub-entrance--equipment:hover:not(:disabled) .hub-equipment-icon,
+.hub-entrance--equipment.is-key-pressed:not(:disabled) .hub-equipment-icon {
   transform: rotate(-14deg) scale(1.06);
 }
 
@@ -2899,8 +2907,11 @@ button.pop-slot {
   .hub-profile-toggle:active:not(:disabled) > .hub-profile-toggle-icon,
   .hub-entrance--contract:hover:not(:disabled) .hub-contract-icon,
   .hub-entrance--contract:active:not(:disabled) .hub-contract-icon,
+  .hub-entrance--contract.is-key-pressed:not(:disabled) .hub-contract-icon,
   .hub-entrance--contract:hover:not(:disabled) .hub-contract-arrows,
+  .hub-entrance--contract.is-key-pressed:not(:disabled) .hub-contract-arrows,
   .hub-entrance--equipment:hover:not(:disabled) .hub-equipment-icon,
+  .hub-entrance--equipment.is-key-pressed:not(:disabled) .hub-equipment-icon,
   .hub-dock-card:hover:not(:disabled) .hub-dock-icon,
   .hub-profile--menu:hover:not(:disabled) .hub-menu-profile-chevron,
   .hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon,
