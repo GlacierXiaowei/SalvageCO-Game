@@ -38,7 +38,7 @@ export const MOTION = {
   cockpitEnterMs: 180,
   cockpitHoldMs: 240,
   cockpitSweepMs: 420,
-  diveFrameCount: 2,
+  diveFrameCount: 17,
   diveFrameTimeoutMs: 4000,
   loadingPatternMs: 5000,
   modalEnter: { duration: 220, easing: settleEasing },

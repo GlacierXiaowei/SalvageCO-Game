@@ -137,8 +137,10 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
     } }));
   };
-  const emitFrame = (frameId: number, presentation = 'ready') => dom.doc.defaultView!.dispatchEvent(
-    new CustomEvent('forgeax:frame-completed', { detail: { frameId, presentation } }),
+  const emitFrame = (frameId: number, presentation = 'ready', withCamera = true) => dom.doc.defaultView!.dispatchEvent(
+    new CustomEvent('forgeax:frame-completed', { detail: {
+      frameId, presentation, barrelDistortion: withCamera ? { camera: { projection: 'perspective' } } : undefined,
+    } }),
   );
   const curtain = () => slot('loading-screen');
   const status = () => query('.loading-page-label-text')?.textContent;
@@ -351,7 +353,7 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.curtain().hidden).toBe(true);
 });
 
-it('shows each real dive milestone and advances to 95% and 100% on successive render receipts', async () => {
+it('shows dive milestones and holds the curtain for 17 consecutive presentable camera frames', async () => {
   const view = await mount('', true, false, true);
   await view.boot();
   expect(view.canvas!.style.visibility).toBe('hidden');
@@ -407,17 +409,23 @@ it('shows each real dive milestone and advances to 95% and 100% on successive re
   expect(view.status()).toBe('LOADING // 正在预热海底光影');
   expect(view.curtain().hidden).toBe(false);
 
-  view.emitFrame(2);
+  view.emitFrame(2, 'ready', false);
+  view.emitFrame(3, 'pending');
+  expect(view.progress()).toBe('85');
+  view.emitFrame(4);
   await settle();
   await view.frame();
   expect(view.progress()).toBe('95');
   expect(view.status()).toBe('LOADING // 正在渲染海底画面');
   expect(view.curtain().hidden).toBe(false);
 
-  view.emitFrame(2);
-  view.emitFrame(3, 'pending');
-  expect(view.progress()).toBe('95');
   view.emitFrame(4);
+  view.emitFrame(5, 'pending');
+  for (let id = 6; id <= 21; id++) view.emitFrame(id);
+  expect(view.progress()).toBe('95');
+  expect(view.curtain().hidden).toBe(false);
+  expect(view.slot('dive').hidden).toBe(true);
+  view.emitFrame(22);
   await settle();
   expect(view.progress()).toBe('100');
   expect(view.status()).toBe('LOADING // 作业海域就绪');

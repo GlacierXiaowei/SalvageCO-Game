@@ -1478,13 +1478,16 @@ export async function createGuideUi(
       };
       const onFrame = (event: Event) => {
         const frame = (event as CustomEvent<BrowserFrameCompleted | undefined>).detail;
-        if (frame) {
-          if (frame.frameId <= lastFrameId) return;
-          lastFrameId = frame.frameId;
+        if (!frame || frame.frameId <= lastFrameId) return;
+        lastFrameId = frame.frameId;
+        // ForgeaX also reports clear-only frames as ready. Require the camera attached to the receipt.
+        if (frame.presentation !== 'ready' || !frame.barrelDistortion?.camera) {
+          seen = 0;
+          return;
         }
         seen += 1;
         if (seen === 1) onProgress(1);
-        if (seen >= count && (!frame || frame.presentation === 'ready')) {
+        if (seen === count) {
           onProgress(count);
           finish();
         }
@@ -1606,6 +1609,7 @@ export async function createGuideUi(
       if (disposed) return;
       await tweenTo(curtain, { opacity: 0 }, MOTION.loadingFadeOut).finished;
     } finally {
+      cancelFrameWait?.();
       if (!disposed) {
         uiCtx.release(curtain);
         curtain.replaceChildren();

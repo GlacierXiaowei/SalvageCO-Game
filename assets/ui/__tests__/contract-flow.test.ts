@@ -8,7 +8,7 @@ import {
 import { toSave } from '../../../src/logic/save.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { LOADING_STATUSES } from '../registry.ts';
-import { CONTRACT_LAYOUT, STAGE } from '../tokens.ts';
+import { CONTRACT_LAYOUT, MOTION, STAGE } from '../tokens.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -88,7 +88,10 @@ async function mount() {
   click('menu-enter');
   await visible('hub');
   await settled();
-  const emitFrame = () => doc.defaultView!.dispatchEvent(new Event('forgeax:frame-completed'));
+  let frameId = 0;
+  const emitFrame = () => doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+    frameId: ++frameId, presentation: 'ready', barrelDistortion: { camera: { projection: 'perspective' } },
+  } }));
   return {
     session, actions, slot, query, queryAll, click, key, visible, settled,
     update: send,
@@ -96,7 +99,9 @@ async function mount() {
       sceneReady = success;
       sceneFailed = !success;
       send();
-      if (success) setTimeout(() => { emitFrame(); emitFrame(); }, 10);
+      if (success) setTimeout(() => {
+        for (let i = 0; i < MOTION.diveFrameCount; i++) emitFrame();
+      }, 10);
     },
   };
 }
