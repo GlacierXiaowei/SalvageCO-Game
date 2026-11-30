@@ -237,45 +237,275 @@ export function angler(lure = 'glow-gold', id = 'angler'): VoxelModel {
 
 // ---- 武器 ----
 
-/** 手持鱼叉枪（danger §12.2），已上膛。第一人称贴脸看，用细的一档。 */
-export function harpoonGun(loaded = true, id = 'harpoon'): VoxelModel {
-  const shapes: Shape[] = [
-    // 枪管与铜箍
-    cyl(2, [0, 0.1, -0.25], 0.022, 0.32, 'steel-bright'),
-    ...[-0.5, -0.32, -0.12].map(z => cyl(2, [0, 0.1, z], 0.027, 0.012, 'brass')),
-    // 枪口：两侧挂皮筋的耳子
-    cbox([-0.05, 0.075, -0.6], [0.05, 0.125, -0.555], 0.01, 'iron'),
-    // 木枪托：从握把往后变高。
-    custom([-0.03, 0.02, -0.08], [0.03, 0.15, 0.34], ([x, y, z]) => {
-      const t = (z + 0.08) / 0.42, bottom = 0.08 - 0.06 * t, w = 0.026 - 0.004 * Math.abs(t - 0.5);
-      return Math.abs(x) <= w && y >= bottom && y <= 0.13 && !(z > 0.3 && y < 0.05);
-    }, 'wood-mid'),
-    box([-0.031, 0.02, 0.32], [0.031, 0.13, 0.34], 'iron'),
-    // 斜握把：在斜切的坐标里画一个圆角方块。
-    custom([-0.03, -0.12, 0.0], [0.03, 0.06, 0.14], ([x, y, z]) => {
-      const a = 0.35, zz = (z - 0.06) * Math.cos(a) - (y + 0.03) * Math.sin(a), yy = (z - 0.06) * Math.sin(a) + (y + 0.03) * Math.cos(a);
-      return Math.abs(x) <= 0.024 && Math.abs(zz) <= 0.028 && Math.abs(yy) <= 0.085 && Math.hypot(Math.max(0, Math.abs(zz) - 0.018), Math.max(0, Math.abs(x) - 0.014)) <= 0.01;
-    }, 'wood-dark'),
-    // 扳机护圈与扳机
-    torus(0, [0, 0.0, -0.035], 0.04, 0.006, 'iron', a => Math.sin(a) < 0.1),
-    rod([0, 0.04, -0.03], [0, 0.0, -0.02], 0.006, 'iron'),
-    // 导轨与准星
-    box([-0.008, 0.122, -0.56], [0.008, 0.13, -0.02], 'iron'),
-    box([-0.004, 0.13, -0.53], [0.004, 0.155, -0.52], 'gold-bright'),
-    // 皮筋：从枪口两侧斜拉到叉子尾部的挂钩。
-    ...mirrorX(rod([0.045, 0.1, -0.575], [0.012, 0.15, -0.14], 0.007, 'glove')),
-  ];
-  // 枪里有叉子时才看得见叉子：细杆、带倒刺的尖头、尾部发光标记。
-  if (loaded) shapes.push(
-    cyl(2, [0, 0.145, -0.45], 0.006, 0.4, 'steel-bright'),
-    spike([0, 0.145, -0.85], [0, 0.145, -0.96], 0.014, 0.001, 'steel-bright'),
-    ...mirrorX(rod([0, 0.145, -0.86], [0.022, 0.145, -0.82], 0.004, 'steel-bright')),
-    rod([0, 0.145, -0.86], [0, 0.167, -0.82], 0.004, 'steel-bright'),
-    cyl(2, [0, 0.145, -0.07], 0.009, 0.025, 'marker'),
-  );
-  return { id, unit: VOXEL_UNIT.detail, pedestal: true, role: 'interactive', shapes,
-    lights: loaded ? [{ at: [0, 0.2, -0.07], color: 'marker', intensity: 0.08, range: 0.8 }] : [] };
+// Grid coordinates below are voxel centres. All diving equipment, including its moving parts,
+// is sampled at detail precision; an index stripe always survives the voxel pass.
+const u = VOXEL_UNIT.detail;
+type Paint = string | null;
+const metres = (x: number, y: number, z: number): V3 => [x*u, y*u, z*u];
+const pt = (p: V3) => metres(...p);
+const plate = (a: V3, b: V3, bevel: number, color: Paint) => cbox(pt(a), pt(b), bevel*u, color);
+const pad = (a: V3, b: V3, radius: number, color: Paint) => rbox(pt(a), pt(b), radius*u, color);
+const barrel = (axis: 0|1|2, at: V3, radius: number, half: number, color: Paint) => cyl(axis, pt(at), radius*u, half*u, color);
+const link = (a: V3, b: V3, radius: number, color: Paint) => rod(pt(a), pt(b), radius*u, color);
+const taper = (a: V3, b: V3, wide: number, narrow: number, color: Paint) => spike(pt(a), pt(b), wide*u, narrow*u, color);
+const loop = (axis: 0|1|2, at: V3, major: number, tube: number, color: Paint) => torus(axis, pt(at), major*u, tube*u, color);
+function gridModel(id: string, shapes: Shape[], pivot?: V3): VoxelModel {
+  return {id, shapes, unit:u, pedestal:true, role:'interactive', pivot};
 }
+const rubber='rubber-carbon', alloy='steel-bright', pearl='med-white', violet='purple';
+
+// Positive Y faces the player on a gauge set into the top of a housing.
+function dial(x: number, y: number, z: number, radius: number): Shape[] {
+  const shapes = [barrel(1,[x,y,z],radius,1.4,'brass'), barrel(1,[x,y+1.5,z],radius-1,.6,pearl)];
+  for (const a of [-2.25,-1.45,-.65,.15,.95,1.75,2.3]) {
+    const dx=Math.sin(a), dz=-Math.cos(a);
+    shapes.push(link([x+dx*(radius-1.7),y+2,z+dz*(radius-1.7)],
+      [x+dx*(radius-1),y+2,z+dz*(radius-1)],.56,'paint-navy'));
+  }
+  shapes.push(link([x,y+2.1,z],[x+radius*.47,y+2.1,z-radius*.37],.64,'paint-red'));
+  return shapes;
+}
+
+export function diverGauntlet(): VoxelModel {
+  const shapes: Shape[] = [
+    taper([1,-1,6],[0,2,-21],5.8,4.25,'suit'),
+    pad([-3.2,1,-17],[4.5,6,4],2,'paint-navy'),
+    plate([-3,4,-15],[3.8,7,2],1.2,'med-cobalt'),
+    plate([-2,6,-13],[3,7.6,-11],.35,'enamel-cream'),
+    plate([-2,6,-8],[3,7.6,-6],.35,'enamel-cream'),
+    barrel(2,[0,2,-18],4.8,1.6,rubber), barrel(2,[0,2,-21],5.1,1.35,'brass'),
+    barrel(2,[0,2,-22.8],4.6,.8,'worn-steel'),
+    pad([.2,1,-30],[4.5,7.1,-22],1.7,rubber),
+    plate([2,5,-29],[4.5,7.6,-23],1.15,'paint-navy'),
+    link([-2.7,5.8,-27],[-3.3,7,-23.6],1.35,rubber),
+    link([-3.3,7,-23.6],[-.4,7.3,-23.1],1.4,'worn-steel'),
+    ...dial(0,6,-16.7,3.5)
+  ];
+  // Four separate curled fingers wrap the handle and keep an open socket through the fist.
+  for(let i=0;i<4;i++){
+    const y=1+i*1.8, z=-28.7-i*.35;
+    shapes.push(link([2.9,y,z],[.2,y,z-1.7],1.15,rubber),
+      link([.2,y,z-1.7],[-2.6,y,z-.2],1.1,'glove'),
+      link([-2.6,y,z-.2],[-2.8,y,z+1.5],1.05,'glove'),
+      pad([2,y-.6,z-1],[3.8,y+.6,z+.5],.4,'worn-steel'));
+  }
+  for(const side of [-1,1]) shapes.push(link([side*3.5,2,4],[side*4,2,-15],.85,'canvas'));
+  return gridModel('hand',shapes);
+}
+
+export function supportGauntlet(): VoxelModel {
+  const shapes = [
+    taper([-17,-11,20],[-5,-4,5],5.5,4.1,'suit'),
+    link([-17,-9,20],[-7,-2,7],2.3,'med-cobalt'),
+    taper([-7,-4,7],[-4.8,-2.9,4.5],4.8,4.6,'brass'),
+    pad([-6,-4,-3],[-.5,2,5],1.8,rubber), link([-3,1,2],[2,2.5,3],1.25,'glove'),
+  ];
+  for(let i=0;i<4;i++) shapes.push(link([-3,-2,-3+i*1.6],[2.8,-1.6,-3+i*1.6],1,rubber),
+    link([2.8,-1.6,-3+i*1.6],[3.8,.9,-3+i*1.6],1,'worn-steel'));
+  return gridModel('support-hand',shapes);
+}
+
+export function salvageCrowbar(): VoxelModel {
+  const shapes = [
+    custom(metres(-2.1,-12,-1.8),metres(2.1,32,1.8),([x,,z])=>Math.abs(x)+.6*Math.abs(z)<=2.14*u,'med-cobalt'),
+    plate([-.55,8,-1.9],[.55,31,-1.3],.12,alloy),
+    link([0,31,0],[0,35,-3],2.05,'med-cobalt'), link([0,35,-3],[0,34,-6],2.05,alloy),
+    plate([-2.6,29,-10],[2.6,34.5,-5.5],.8,alloy),
+    custom(metres(-3,27,-11),metres(3,33,-6),([,y,z])=>y/u < 34+(z/u+6)*.8,alloy),
+    plate([-.55,26,-12],[.55,33,-8],.25,null),
+    taper([0,-10,0],[0,-14,1],1.9,1.3,alloy),
+    plate([-2.3,-17,.4],[2.3,-13,1.7],.45,alloy),
+    barrel(1,[0,0,0],2.4,6.2,rubber),
+    barrel(1,[0,-6.5,0],2.45,.67,'brass'), barrel(1,[0,6.5,0],2.45,.67,'brass'),
+  ];
+  for(const y of [-4,-1,2,5]) shapes.push(loop(1,[0,y,0],2.05,.68,'machine-graphite'));
+  return gridModel('crowbar',shapes);
+}
+
+function shaftGrip(z: number, length: number, radius: number): Shape[] {
+  const shapes=[barrel(2,[0,0,z],radius,length/2,rubber)];
+  for(let i=0;i<length;i+=3){
+    const p=z-length/2+i;
+    shapes.push(link([-radius*.8,-radius*.6,p],[radius*.85,-radius*.5,p+1.8],.7,'canvas'),
+      link([-radius*.8,radius*.6,p],[radius*.85,radius*.5,p+1.8],.7,'canvas'));
+  }
+  return shapes;
+}
+export function lanceBody(): VoxelModel {
+  return gridModel('whaler',[
+    barrel(2,[0,0,-13],1.85,45,'worn-steel'), barrel(2,[0,0,-36],2.05,14,violet),
+    ...shaftGrip(0,16,2.4), ...shaftGrip(-25,9,2.5),
+    ...[-53,-34,13,22].map(z=>barrel(2,[0,0,z],2.15,1.2,'brass')),
+    taper([0,0,23],[0,0,30],2.5,3.4,'platinum-deep'),
+    loop(0,[0,0,33],3.2,.95,'brass'),
+    taper([0,0,-50],[0,0,-57],2.6,1.75,'brass'),
+  ]);
+}
+export const LANCE_TIP_AT: V3=metres(0,0,-56);
+export function lanceTip(): VoxelModel {
+  const shapes=[taper([0,0,1],[0,0,-12],2.6,.66,alloy),
+    plate([-1.2,-1.3,-3],[1.2,1.3,1],.5,'enamel-purple')];
+  for(const s of [-1,1]) shapes.push(taper([0,0,-7],[s*4.4,0,-2],1.6,.55,alloy),
+    taper([0,0,-3],[s*3,0,1],1.4,.55,'platinum'));
+  return gridModel('whaler-tip',shapes);
+}
+
+// Shared drawing for the gun's visible dart and the recoverable flying dart.
+function dartShapes(y: number, z: number): Shape[] {
+  const shapes=[barrel(2,[0,y,z],.92,23,alloy),
+    taper([0,y,z-22],[0,y,z-29],1.6,.56,'platinum'),
+    barrel(2,[0,y,z+18],1.2,3,'marker'), barrel(2,[0,y,z+22],1.35,.8,'hazard')];
+  for(const s of [-1,1]) shapes.push(taper([0,y,z-24],[s*2.8,y,z-20],1,.5,alloy),
+    link([0,y,z+14],[s*2,y,z+21],.7,'safety-yellow'));
+  return shapes;
+}
+export function salvageDart(): VoxelModel {
+  return {...gridModel('spear',dartShapes(0,0)), lights:[{at:metres(0,2,19),color:'marker',intensity:.08,range:.8}]};
+}
+
+export function harpoonGun(loaded=true, id='harpoon'): VoxelModel {
+  const shapes: Shape[] = [
+    pad([-2,-5,-1.8],[2,4,2],.9,rubber), plate([-3,3,-8],[3,8,8],1.3,'enamel-purple'),
+    link([0,5,6],[0,8,18],2.7,'wood-walnut'), link([0,2,6],[0,3,18],1.2,'wood-walnut'),
+    plate([-2,1,17],[2,10,20],1.1,rubber),
+    barrel(2,[0,5,-20],2.8,14.5,alloy), barrel(2,[0,2,-18],3,10,violet),
+    ...[-28,-14,-9].map(z=>barrel(2,[0,2,z],3.25,1,'brass')),
+    plate([-3,5,-36],[3,8,-32],1,'iron'),
+    link([-2,8,-34],[-2,8,-6],.8,'platinum-deep'),link([2,8,-34],[2,8,-6],.8,'platinum-deep'),
+    plate([-1.3,6,-35],[1.3,8.7,-3],.3,null),
+    link([0,3,-2],[0,-1,-3],.75,'brass'),link([0,-2,-1],[0,-2,-6.5],.72,alloy),
+    link([0,-2,-6.5],[0,4,-8],.72,alloy),
+    plate([-3.5,5,1],[3.5,7,3],.5,'brass'),
+  ];
+  for(const side of [-1,1]) for(const z of [-7,-2,6]) shapes.push(barrel(0,[side*3,6,z],.85,.6,'platinum'));
+  if(loaded) shapes.push(...dartShapes(8,-24));
+  return {...gridModel(id,shapes),lights:loaded?[{at:metres(0,9,-5),color:'marker',intensity:.08,range:.8}]:[]};
+}
+
+export const PUMP_AT: V3=metres(0,2,-20);
+export function twinPump(): VoxelModel {
+  return gridModel('twin-pump',[
+    pad([-4.5,-2,-5],[4.5,2,5],1.3,rubber),
+    ...[-4,-1,2,4].map(z=>plate([-4.8,-2.6,z-.45],[4.8,1.8,z+.45],.45,'safety-yellow')),
+    plate([-2,-2.8,-4],[2,-2.3,4],.3,'platinum-deep'),
+  ]);
+}
+export function twinBody(): VoxelModel {
+  const shapes: Shape[]=[
+    pad([-2,-5,-1],[2,5,2.5],1,rubber),
+    plate([-5,4,-11],[5,11,6],1.6,'safety-yellow'),
+    plate([-4.8,4,4],[4.8,10,8],1.1,'platinum-deep'),
+    link([0,5,7],[0,3,14],2.7,'wood-walnut'),plate([-3,1,13],[3,8,16],1,'machine-graphite'),
+    barrel(2,[0,1,-8],3.4,8,'gold-deep'),barrel(2,[0,1,-14],3.6,1,'brass'),
+    ...dial(0,12,-4,3.6), link([0,-2,-1],[0,-2,-5],.8,alloy),link([0,-2,-5],[0,4,-6],.8,alloy)
+  ];
+  for(const x of [-2.9,2.9]) {
+    shapes.push(barrel(2,[x,7,-22],2.8,13,'worn-steel'),barrel(2,[x,7,-35],3.2,2,'brass'),
+      barrel(2,[x,7,-37],2.1,1.85,null),barrel(2,[x,7,-35.2],1.8,.4,rubber),
+      link([x,3,-12],[x,3,-29],.9,alloy));
+  }
+  for(const side of [-1,1]) {
+    for(const z of [-10,-7,-4]) shapes.push(plate([side*5-.45,6,z-.5],[side*5+.45,8,z+.5],.2,rubber));
+    shapes.push(barrel(0,[side*5,7,2],1,.7,'brass'));
+  }
+  return gridModel('twin',shapes);
+}
+
+export const BLADE_AT: V3=metres(0,6,-26);
+export function cutterBlade(): VoxelModel {
+  const shapes: Shape[]=[barrel(0,[0,0,0],10,1.05,'worn-steel'),loop(0,[0,0,0],9,1,'platinum'),
+    barrel(0,[0,0,0],4,1.6,'iron'),barrel(0,[0,0,0],2,2,'brass')];
+  for(let i=0;i<16;i++){
+    const a=Math.PI*i/8, lead=a+.15;
+    shapes.push(taper([0,9.3*Math.cos(a),9.3*Math.sin(a)],
+      [0,12*Math.cos(lead),12*Math.sin(lead)],1.5,.8,alloy));
+    if(i%2===0) shapes.push(barrel(0,[0,6.5*Math.cos(a),6.5*Math.sin(a)],1.25,2.3,null));
+  }
+  return gridModel('cutter-blade',shapes);
+}
+export function cutterBody(): VoxelModel {
+  const shapes: Shape[]=[
+    pad([-2,-4,-1.4],[2,5,2.5],.9,rubber),
+    plate([-5.5,2,-18],[5.5,12,0],2,'enamel-red'),pad([-4,3,-2],[4,10,5],1.2,'machine-graphite'),
+    plate([-4.5,0,-16],[4.5,3.5,-2],1,'brass'),
+    barrel(2,[4,5,-11],2.4,7,'paint-red'),barrel(2,[-4,5,-11],2.4,7,'paint-red'),
+    plate([-2.5,4,-27],[2.5,9,-16],1.3,'platinum-deep'),
+    barrel(0,[0,6,-26],2.5,3.4,'brass'),
+    custom(metres(-2.2,8,-37),metres(2.2,20,-15),([,y,z])=>{
+      const r=Math.hypot(y/u-6,z/u+26); return r>=12.2 && r<=14;
+    },'paint-red'),
+    ...dial(0,12,-6,3.5),
+  ];
+  for(const side of [-1,1]){
+    const x=side*6;
+    shapes.push(link([x,5,-17],[x,11,-18],1.1,alloy),link([x,11,-18],[x,14,-14],1.1,alloy),
+      link([x,14,-14],[x,14,-10],1.2,rubber),
+      link([x,4,-4],[side*7,0,3],1.2,rubber),link([side*7,0,3],[x,1,7],1.1,rubber),
+      link([x,1,7],[side*3,6,5],1.1,rubber),barrel(0,[x,4,-4],1.5,1,'brass'));
+    for(const z of [-15,-12,-9]) shapes.push(plate([x-.45,7,z-.5],[x+.45,9,z+.5],.2,rubber));
+  }
+  shapes.push(link([-6,14,-12],[6,14,-12],1.7,rubber));
+  return gridModel('cutter',shapes);
+}
+
+export function pulseMine(): VoxelModel {
+  const profile=curve([[-7*u,3*u],[-5*u,6*u],[-2*u,7*u],[3*u,7*u],[6*u,5*u],[7*u,3*u]]);
+  const shapes: Shape[]=[
+    lathe(-7*u,7*u,7*u,profile,'platinum-deep'),
+    lathe(-2*u,3*u,7.4*u,y=>profile(y)+.4*u,'enamel-purple'),
+    lathe(1*u,2*u,7.6*u,y=>profile(y)+.6*u,'safety-yellow'),
+    barrel(1,[0,7,0],3.6,1,'brass'),loop(0,[1,10,0],2.6,.9,alloy)
+  ];
+  for(let i=0;i<6;i++){
+    const a=Math.PI*i/3, x=Math.cos(a), z=Math.sin(a);
+    shapes.push(link([x*5,3,z*5],[x*8.8,4.7,z*8.8],1.1,'worn-steel'),
+      taper([x*8.4,4.5,z*8.4],[x*9.4,5.3,z*9.4],1.6,.9,'safety-yellow'),
+      link([x*5,-4.5,z*5],[x*6.4,-6.4,z*6.4],1.1,violet));
+  }
+  return gridModel('pulse-mine',shapes,metres(0,-5,0));
+}
+
+export const NEEDLE_AT: V3=metres(0,5,-18), SERUM_AT: V3=metres(0,5,-9);
+export function injectorNeedle(y=0,z=0): VoxelModel {
+  return gridModel('injector-needle',[barrel(2,[0,y,z],1.15,2,'brass'),taper([0,y,z-1],[0,y,z-6],.95,.5,'platinum')]);
+}
+export function injectorSerum(y=0,z=0): VoxelModel {
+  return gridModel('injector-serum',[barrel(2,[0,y,z],1.95,4.8,'med-mint'),
+    barrel(2,[0,y,z-4],1.98,.65,'med-white')]);
+}
+export function injectorBody(): VoxelModel {
+  const shapes: Shape[]=[
+    pad([-2,-3,-1],[2,4,2],1,'med-cobalt'),
+    barrel(2,[0,5,-1],3.5,3.2,'med-cobalt'),barrel(2,[0,5,-15],3,1.3,'med-cobalt'),
+    barrel(2,[0,5,-17],2.05,1.2,'brass'),barrel(2,[0,5,4],1.2,3.2,alloy),
+    plate([-2.7,3,7],[2.7,7,8.5],.8,'med-white'),
+    // Open two sight windows in the glass sleeve to expose the separate liquid surface.
+    barrel(2,[0,5,-9],2.9,5,'med-glass'),barrel(2,[0,5,-9],2.1,5.2,null),
+    plate([-3.5,3.8,-14],[3.5,6.1,-4],.2,null),
+    plate([-2,7,-4],[2,8.7,-2],.45,pearl),plate([-.6,7.7,-5],[.6,8.8,-1.4],.2,'med-coral')
+  ];
+  for(const z of [-13,-11,-9,-7,-5]) shapes.push(link([-.4,7.7,z],[z%4===-1?1.4:.7,7.7,z],.5,pearl));
+  return gridModel('injector',shapes);
+}
+
+export function panoramaOptics(): VoxelModel {
+  const shapes: Shape[]=[
+    plate([-6,-1,-4],[6,4,0],1,'gold-deep'),plate([-3,2,-4],[3,5,-1],.8,'brass'),
+    pad([-6,-2,2],[6,4,5],1.3,rubber),
+    plate([-2,-2,1],[2,1,6],.7,null),
+  ];
+  for(const x of [-4.5,4.5]){
+    shapes.push(barrel(2,[x,1,-2],3.4,4.5,'safety-yellow'),barrel(2,[x,1,-6],3.8,1.3,'brass'),
+      barrel(2,[x,1,-7.3],3.1,.65,'glass'),barrel(2,[x,1,-8.1],2.4,.5,'med-glass'),
+      link([x-.7,2.4,-8.4],[x+.5,2.4,-8.4],.65,'frost-ice'),barrel(2,[x,1,3],3,1.25,rubber),
+      link([x*1.48,2,0],[x*1.85,1,9],1.1,'wood-walnut'),
+      link([x*1.85,1,9],[x*1.25,-.5,13],1.1,'wood-walnut'));
+  }
+  shapes.push(link([-5.7,-.5,13],[5.7,-.5,13],1.25,'canvas'),plate([4,-2,9],[7,2,11],.55,'brass'),
+    plate([5,-.5,9],[6,.4,11.5],.2,null));
+  return gridModel('panorama',shapes);
+}
+
 
 // ---- 打捞物 ----
 

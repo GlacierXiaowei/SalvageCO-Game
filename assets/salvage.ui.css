@@ -1048,6 +1048,10 @@ button.pop-slot {
   background: var(--fx-color-hazard-yellow);
 }
 
+.combat-lab-overlay { pointer-events: none; }
+.combat-lab-overlay .open-bar { width: 8rem; height: .5rem; border-width: 1px; }
+.lab-location.combat { white-space: pre-line; }
+
 .focus {
   position: absolute;
   left: 50%;

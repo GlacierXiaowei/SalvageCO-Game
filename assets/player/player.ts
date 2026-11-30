@@ -1,7 +1,7 @@
-import { FixedTime, FixedUpdate, Update } from '@forgeax/engine/ecs';
+import { type EntityHandle, FixedTime, FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { FRAME_START_SCAN_SYSTEM_NAME, INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
 import { vec3 } from '@forgeax/engine/math';
-import { type PhysicsWorld } from '@forgeax/engine/physics';
+import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue, type PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { Transform } from '@forgeax/engine/scene';
 import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId, type Tool } from '../../src/data/config.ts';
@@ -24,6 +24,8 @@ import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, ste
 import type { SalvagePlayer } from '../../src/view/types.ts';
 import { resolveGameEntity } from '../shared/scene-refs.ts';
 import { sampleInput } from './player-input.ts';
+import { COMBAT_LAYOUT } from '../../src/data/combat-gallery.ts';
+import { combatHud, createCombatSandbox, stepCombatSandbox } from '../../src/logic/combat-sandbox.ts';
 
 /** 下潜请求被拒绝的原因，界面据此显示提示。 */
 type HubAlert = 'noContract' | 'cannotAfford';
@@ -36,6 +38,10 @@ const player: Plugin = {
     const entity = resolveGameEntity(world, ctx.gameScene, 'player');
     const session = createSession(TUNING.seed);
     const tutorial = createTutorial();
+    let lab: ReturnType<typeof createCombatSandbox> | undefined;
+    const targetBodies = new Map<string,EntityHandle>();
+    const labEdges = { release:createEdgeLatch(), dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
+    let labSlot: number | undefined, labHeld = false;
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch();
     // 渲染帧里选中的道具，固定步消费一次。
     let pendingTool: Tool | undefined;
@@ -81,6 +87,17 @@ const player: Plugin = {
     }
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
+      if (new URLSearchParams(state.roomLabSearch).get('room-lab') === 'combat') {
+        if (!lab) {
+          lab = createCombatSandbox(COMBAT_LAYOUT);
+          world.insertResource('salvage/combat-lab', lab);
+        }
+        Object.assign(state, { roomLab:true, gallery:'deep', yaw:0, pitch:0, bagOpen:false, station:null });
+        teleport(lab.position);
+        drain();
+        syncGate();
+        return;
+      }
       const { eye, look } = LAB_VIEWS[stop], dx = look[0] - eye[0], dz = look[2] - eye[2];
       Object.assign(state, {
         roomLab: true, gallery: 'deep', yaw: Math.atan2(dx, -dz),
@@ -108,7 +125,7 @@ const player: Plugin = {
       entity, yaw: 0, pitch: 0,
       position: HUB_SPAWN as readonly [number, number, number], bagOpen: false, pointerLocked: false, message: '',
       station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null,
-      roomLab: false, roomLabSeed: 0, nightVision: initialNv, session, begin,
+      roomLab: false, roomLabSeed: 0, roomLabSearch:globalThis.location?.search, nightVision: initialNv, session, begin,
     });
 
     ctx.effect(function* () {
@@ -121,6 +138,10 @@ const player: Plugin = {
         place: (pos: readonly [number, number, number], yaw: number, pitch: number) => { teleport(pos); Object.assign(state, { yaw, pitch }); },
       });
       yield () => world.removeResource('salvage/debug');
+      yield () => {
+        if (lab) world.removeResource('salvage/combat-lab');
+        for (const body of targetBodies.values()) world.despawn(body).unwrap();
+      };
 
       let frame = sampleInput(world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY), false);
       let labRequested = new URLSearchParams(globalThis.location?.search).has('room-lab');
@@ -131,6 +152,7 @@ const player: Plugin = {
         bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
         station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
         roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
+        combatLab: lab ? combatHud(lab) : null,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
         saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
@@ -194,7 +216,15 @@ const player: Plugin = {
           state.pointerLocked = input.mouse.pointerLocked;
           if (input.keyboard.justPressedCode('Tab') && diving() && !pauseOpen) state.bagOpen = !state.bagOpen;
           if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) state.nightVision = !state.nightVision;
-          if (state.roomLab) {
+          if (lab) {
+            for (let i=1;i<=7;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
+            const enabled=active();
+            labHeld=enabled && input.mouse.button(0);
+            labEdges.release.push(enabled && input.mouse.justReleased(0));
+            labEdges.dash.push(enabled && input.keyboard.justPressedCode('KeyE'));
+            labEdges.hurt.push(enabled && input.keyboard.justPressedCode('KeyH'));
+            labEdges.reset.push(input.keyboard.justPressedCode('KeyT'));
+          } else if (state.roomLab) {
             for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
           } else if (state.gallery) {
             if (input.keyboard.justPressedCode('Digit1')) enterGallery('shallow');
@@ -228,6 +258,26 @@ const player: Plugin = {
           const dt = world.getResource(FixedTime).delta;
           const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
           let sprinting = false;
+          if (lab) {
+            stepCombatSandbox(lab,{...frame, yaw:state.yaw, pitch:state.pitch, held:labHeld, pressed:attackLatch.consume(),
+              released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
+              reset:labEdges.reset.consume(), recover:fLatch.consume(), reload:reloadLatch.consume(), slot:labSlot},dt);
+            labSlot=undefined;
+            teleport(lab.position);
+            for (const t of lab.targets) {
+              const body=targetBodies.get(t.id);
+              if(t.hp<=0) {
+                if(body!==undefined){world.despawn(body).unwrap();targetBodies.delete(t.id);}
+              } else if(body===undefined) {
+                targetBodies.set(t.id,world.spawn({component:Transform,data:{pos:[...t.pos]}},
+                  {component:RigidBody,data:{type:RigidBodyTypeValue.kinematic}},
+                  {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:t.size.map(v=>v/2)}}).unwrap());
+              } else world.set(body,Transform,{pos:[...t.pos]}).unwrap();
+            }
+            drain();
+            if((hudAge+=dt)>=TUNING.hudInterval){send();hudAge=0;}
+            return;
+          }
           if (freePreview()) {
             const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt, state.capacityKg);
             pw.moveAndSlide(entity, vec3.create(...delta));

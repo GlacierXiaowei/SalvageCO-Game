@@ -4,7 +4,10 @@
 import type { ContainerKind, ItemId, Quality, Tool } from './config.ts';
 import { CONTAINER_SIZE } from './ship.ts';
 import { ITEM_MODELS } from './item-models.ts';
-import { GOLD_CHEST, angler, boat, harpoonGun, ornateChest } from './voxel-samples.ts';
+import { GOLD_CHEST, angler, boat, harpoonGun, ornateChest, diverGauntlet, supportGauntlet, salvageCrowbar,
+  lanceBody, lanceTip, LANCE_TIP_AT, salvageDart, twinBody, twinPump, PUMP_AT, cutterBody,
+  cutterBlade, BLADE_AT, pulseMine, injectorBody, injectorNeedle, injectorSerum, NEEDLE_AT,
+  SERUM_AT, panoramaOptics } from './voxel-samples.ts';
 import { VOXEL_UNIT, box, cbox, custom, cyl, ell, lathe, near, rbox, relief, rod, spike, torus,
   type ModelLight, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
@@ -413,68 +416,26 @@ export const ANGLER_LIGHT: ModelLight = (() => {
  * 右手：挂在相机下，根节点在手肘附近（挥击绕它转）。坐标是相机空间：+X 右，+Y 上，-Z 前。
  * grip 是握着的工具的根节点（拳心），相对手的根节点。
  */
-export const HAND_VIEW = { pivot: [0.3, -0.42, -0.28] as V3, yaw: 0.2, pitch: 0.16, grip: [0, 0.07, -0.43] as V3 } as const;
+export const HAND_VIEW = { pivot: [.285,-.31,-.28125] as V3, yaw:.13, pitch:.12, grip:[0,.065,-.421875] as V3 } as const;
+export const handModel = diverGauntlet;
+export const spearModel = salvageDart;
 
-/** 潜水服的前臂：橙色袖子、黄色警示环、钢袖口、黑手套握成拳，手背上一块黄铜表盘。 */
-export function handModel(): VoxelModel {
-  return { id: 'hand', unit: fine, pedestal: true, role: 'interactive', shapes: [
-    rbox([-0.045, 0.015, -0.37], [0.045, 0.105, -0.02], 0.02, 'suit'),
-    cyl(2, [0, 0.06, -0.15], 0.052, 0.012, 'hazard'),
-    cyl(2, [0, 0.06, -0.365], 0.058, 0.016, 'steel-bright'),
-    rbox([-0.054, 0.01, -0.495], [0.054, 0.128, -0.38], 0.025, 'glove'),
-    rod([-0.052, 0.1, -0.47], [-0.03, 0.128, -0.41], 0.016, 'glove'),
-    cyl(1, [0, 0.108, -0.26], 0.03, 0.006, 'brass'),
-    cyl(1, [0, 0.114, -0.26], 0.02, 0.004, 'paper'),
-  ] };
-}
-
-/** 手里的工具：tilt 是绕 X 轴的倾角（负值为顶端前倾），scale 是整体缩放。网格原点在握持处。 */
 export interface ToolModel { model: VoxelModel; tilt: number; scale: number }
 
-/** 撬棍：红漆六角钢棍，上端弯成羊角，下端磨成扁口；握把缠一段黑胶带。 */
-function crowbar(): VoxelModel {
-  return { id: 'crowbar', unit: fine, pedestal: true, role: 'interactive', shapes: [
-    rod([0, -0.13, 0], [0, 0.42, 0], 0.012, 'red'),
-    rod([0, 0.42, 0], [0, 0.485, -0.035], 0.012, 'red'),
-    rod([0, 0.485, -0.035], [0, 0.49, -0.085], 0.011, 'red'),
-    ...[-1, 1].map(s => rod([s * 0.008, 0.49, -0.085], [s * 0.014, 0.468, -0.12], 0.006, 'steel-bright')),
-    spike([0, -0.13, 0], [0, -0.185, 0.02], 0.012, 0.004, 'steel-bright'),
-    cyl(1, [0, 0.01, 0], 0.016, 0.075, 'glove'),
-  ] };
-}
-/** 便携修复器：黄色的手持机，朝玩家的一面是屏幕，前端一个钢喷嘴，下面黑色握把。 */
-function repairKit(): VoxelModel {
-  return { id: 'repair-kit', unit: fine, pedestal: true, role: 'interactive', shapes: [
-    rbox([-0.08, 0.02, -0.11], [0.08, 0.14, 0.02], 0.016, 'hazard'),
-    box([-0.082, 0.07, -0.085], [0.082, 0.09, -0.065], 'glove'),
-    box([-0.05, 0.05, 0.012], [0.05, 0.115, 0.028], 'screen'),
-    cyl(2, [0, 0.08, -0.135], 0.018, 0.03, 'steel-bright'),
-    cyl(2, [0, 0.08, -0.17], 0.01, 0.012, 'brass'),
-    rbox([-0.02, -0.07, -0.06], [0.02, 0.03, -0.015], 0.008, 'glove'),
-  ], lights: [{ at: [0, 0.09, 0.14], color: 'screen', intensity: 0.05, range: 0.6 }] };
-}
-/** 鱼叉枪用样张的造型：握把在模型的 (0, -0.03, 0.06)。枪里有叉子时才看得见叉子。 */
-const harpoon = (loaded: boolean): VoxelModel =>
-  ({ ...harpoonGun(loaded, loaded ? 'harpoon-loaded' : 'harpoon-empty'), pivot: [0, -0.03, 0.06] });
-
+const crowbar=salvageCrowbar(), harpoonLoaded=harpoonGun(true,'harpoon-loaded'),
+  harpoonEmpty=harpoonGun(false,'harpoon-empty'), injector=injectorBody();
+const needle=injectorNeedle(), serum=injectorSerum();
+const completeInjector={...injector,id:'repair-kit',shapes:[
+  ...injector.shapes,...injectorNeedle(NEEDLE_AT[1]/fine,NEEDLE_AT[2]/fine).shapes,
+  ...injectorSerum(SERUM_AT[1]/fine,SERUM_AT[2]/fine).shapes,
+]};
 export function toolModel(tool: Tool, loaded: boolean): ToolModel {
-  if (tool === 'crowbar') return { model: crowbar(), tilt: -0.5, scale: 1 };
-  if (tool === 'harpoon') return { model: harpoon(loaded), tilt: 0, scale: 0.62 };
-  return { model: repairKit(), tilt: 0, scale: 1 };
+  if (tool==='crowbar') return {model:crowbar,tilt:-.68,scale:.83};
+  if (tool==='harpoon') return {model:loaded?harpoonLoaded:harpoonEmpty,tilt:.05,scale:.78};
+  return {model:completeInjector,tilt:.07,scale:1};
 }
-/** 网格的名字：鱼叉枪分上膛和空膛两个，其余每种工具一个。 */
-export const toolMeshId = (tool: Tool, loaded: boolean): string => toolModel(tool, loaded).model.id;
+export const toolMeshId=(tool:Tool,loaded:boolean):string=>toolModel(tool,loaded).model.id;
 
-/** 射出去的叉子：细钢杆、带倒刺的尖头，尾部一段发光标记（带一盏很弱的同色点光），黑暗里找得到（GDD §12.2）。 */
-export function spearModel(): VoxelModel {
-  return { id: 'spear', unit: fine, pedestal: true, role: 'interactive', shapes: [
-    cyl(2, [0, 0, 0], 0.007, 0.45, 'steel-bright'),
-    spike([0, 0, -0.45], [0, 0, -0.56], 0.015, 0.001, 'steel-bright'),
-    ...[-1, 1].map(s => rod([0, 0, -0.47], [s * 0.024, 0, -0.43], 0.005, 'steel-bright')),
-    rod([0, 0, -0.47], [0, 0.024, -0.43], 0.005, 'steel-bright'),
-    cyl(2, [0, 0, 0.4], 0.011, 0.05, 'marker'),
-  ], lights: [{ at: [0, 0.06, 0.4], color: 'marker', intensity: 0.08, range: 0.8 }] };
-}
 
 // ---- 小船 ----
 
@@ -498,6 +459,43 @@ export const anglerMeshKey = (lure: Quality | 'dead'): string => `mesh/angler/${
 export const toolMeshKey = (tool: Tool, loaded: boolean): string => `mesh/tool/${toolMeshId(tool, loaded)}`;
 export const HAND_MESH = 'mesh/hand', SPEAR_MESH = 'mesh/spear', BOAT_MESH = 'mesh/boat';
 
+
+export interface LabToolPart {
+  key: string;
+  role: 'pump'|'blade'|'tip'|'needle'|'serum';
+  at: V3;
+}
+export interface LabToolModel {
+  key: string;
+  emptyKey?: string;
+  support?: V3;
+  tilt: number;
+  scale: number;
+  parts: readonly LabToolPart[];
+}
+
+const labAssets: Record<string,VoxelModel>={};
+const register = (model:VoxelModel) => {
+  const key='mesh/lab/'+model.id;
+  labAssets[key]=model;
+  return key;
+};
+const part = (role:LabToolPart['role'],model:VoxelModel,at:V3):LabToolPart => ({role,key:register(model),at});
+export const LAB_SUPPORT_HAND=register(supportGauntlet());
+export const LAB_MODELS: readonly LabToolModel[]=[
+  {key:toolMeshKey('crowbar',true),tilt:-.68,scale:.83,parts:[]},
+  {key:register(lanceBody()),tilt:.085,scale:.66,parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
+  {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),tilt:.05,scale:.78,parts:[]},
+  {key:register(twinBody()),tilt:.065,scale:.93,support:[0,0,-.3125],parts:[part('pump',twinPump(),PUMP_AT)]},
+  {key:register(cutterBody()),tilt:.025,scale:.9,support:[-.04,.21875,-.1875],parts:[part('blade',cutterBlade(),BLADE_AT)]},
+  {key:register(pulseMine()),tilt:-.15,scale:1,parts:[]},
+  {key:register(injector),tilt:.07,scale:1,parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
+  {key:register(panoramaOptics()),tilt:0,scale:1,parts:[]},
+];
+export const LAB_MESH_KEYS: readonly string[]=[
+  HAND_MESH,SPEAR_MESH,toolMeshKey('crowbar',true),toolMeshKey('harpoon',true),toolMeshKey('harpoon',false),...Object.keys(labAssets)
+];
+
 /** 游戏里全部小模型的网格：键是 Pack 里的名字（assets/models.pack.ts），显示插件按同一个键取。 */
 export const GAME_MESHES: Record<string, VoxelModel> = (() => {
   const out: Record<string, VoxelModel> = {};
@@ -509,6 +507,7 @@ export const GAME_MESHES: Record<string, VoxelModel> = (() => {
   out[anglerMeshKey('dead')] = deadAnglerModel();
   for (const tool of ['crowbar', 'harpoon', 'repair'] as const) for (const loaded of [true, false])
     out[toolMeshKey(tool, loaded)] = toolModel(tool, loaded).model;
+  Object.assign(out,labAssets);
   out[HAND_MESH] = handModel(); out[SPEAR_MESH] = spearModel(); out[BOAT_MESH] = DIVE_BOAT.model;
   return out;
 })();

@@ -1,6 +1,6 @@
 import { definePack } from '@forgeax/engine/pack/source';
 import { Materials } from '@forgeax/engine/render';
-import { ok } from '@forgeax/engine/types';
+import { ok, RenderQueue } from '@forgeax/engine/types';
 import { LIT, UNLIT, VOXEL_SURFACES, WATER } from '../src/data/palette.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 
@@ -8,6 +8,13 @@ import { PACKAGE_IDS } from './shared/asset-refs.ts';
 export { MATERIAL_NAMES } from '../src/data/palette.ts';
 
 const { matte, metal, gloss, glow } = VOXEL_SURFACES;
+const waterBlend = {
+  depthWriteEnabled: false, cullMode: 'none',
+  blend: {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+  },
+} as const;
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.materials, name: 'Salvage / Plain surfaces',
   build: () => ok({
@@ -20,5 +27,13 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
+    'material/lab-hardware': Materials.standard({
+      surfaceModule: 'salvage_lab::active_hardware',
+      parameters: [{ name: 'effectKind', type: 'f32' }, { name: 'activity', type: 'f32' }],
+      values: { effectKind: 0, activity: 0 } }),
+    'material/lab-shell': Materials.standard({
+      surfaceModule: 'salvage_lab::pressure_shell', queue: RenderQueue.Transparent, renderState: waterBlend,
+      parameters: [{ name: 'effectKind', type: 'f32' }], values: { effectKind: 0 } }),
+    'material/lab-droplets': Materials.unlit([1, 1, 1, 1], { queue: RenderQueue.Transparent, renderState: waterBlend }),
   }),
 });

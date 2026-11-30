@@ -5,6 +5,7 @@ import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
 import type { publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
+import type { combatHud } from '../../src/logic/combat-sandbox.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import {
@@ -43,6 +44,7 @@ type State = ReturnType<typeof publicSession> & {
   roomLab: boolean;
   roomLabSeed: number;
   nightVision?: boolean;
+  combatLab?: ReturnType<typeof combatHud> | null;
 };
 
 type ReturnModal = 'esc-menu' | 'settings' | 'hub-menu';
@@ -204,6 +206,11 @@ export async function createGuideUi(
   applyDesignTokens(mounted.host);
 
   const shadow = mounted.host.shadowRoot!;
+  const combatOverlay=shadow.querySelector<HTMLElement>('.combat-lab-overlay')!;
+  const combatLabel=combatOverlay.querySelector<HTMLElement>('[data-combat-label]')!;
+  const combatHit=combatOverlay.querySelector<HTMLElement>('[data-combat-hit]')!;
+  const combatBar=combatOverlay.querySelector<HTMLElement>('.open-bar')!;
+  const combatFill=combatBar.querySelector<HTMLElement>('.open-fill')!;
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
   const rawSearch = win.location.search;
@@ -782,7 +789,16 @@ export async function createGuideUi(
     const s = latestState;
     show('nv-vignette', !!s?.nightVision && (s.roomLab || !!s.gallery || s.screen === 'dive'));
     show('lab-location', !!s?.roomLab);
-    if (s?.roomLab) {
+    const combat=s?.combatLab;
+    combatOverlay.hidden=!combat;
+    slot('lab-location').classList.toggle('combat',!!combat);
+    if(combat) {
+      combatLabel.textContent=combat.label;
+      combatBar.hidden=!combat.label;
+      combatFill.style.width=(combat.progress*100)+'%';
+      combatHit.textContent=combat.hit;
+      text('lab-location',combat.status+'\n1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位　N '+(s!.nightVision?'夜视':'头灯'));
+    } else if (s?.roomLab) {
       const [x, y, z] = s.position;
       const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
       text('lab-location', `种子 ${s.roomLabSeed}   X ${(x - FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);
