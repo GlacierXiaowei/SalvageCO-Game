@@ -1380,7 +1380,7 @@ function collapsedCatwalk(p:RoomParts){
 
 // The port impact continues through the bottom of the hull opening, into the deck.
 // Adjacent strips share cut lines for the mesh and colliders. Eleven cells remove the plate entirely.
-const CARGO_DECK_BREAKS: readonly (readonly [left:number,right:number,front:number,back:number,drop:number])[] = [
+export const CARGO_DECK_BREAKS: readonly (readonly [left:number,right:number,front:number,back:number,drop:number])[] = [
   [-3.4375,-2.375,-6,-5.75,5], [-2.375,2.125,-6,-5.75,11], [2.125,3.375,-6,-5.75,7],
   [-3.25,-2.125,-5.75,-5.375,6], [-2.125,1.8125,-5.75,-5.375,11], [1.8125,3.125,-5.75,-5.375,4],
   [-2.8125,-1.8125,-5.375,-5,4], [-1.8125,1.1875,-5.375,-5,11], [1.1875,2.9375,-5.375,-5,6],

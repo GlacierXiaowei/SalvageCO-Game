@@ -1,4 +1,4 @@
-import { RoomParts } from './room-models.ts';
+import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES, type Deck } from './room-modules.ts';
 import type { PlacedRoom } from '../logic/ship-assembler.ts';
 import { type V3 } from './voxel-shapes.ts';
@@ -8,6 +8,7 @@ export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 }
 const dark='wall-skirt', steel='door-frame', blue='wall-mid';
 const unit=1/32;
 const quantize=(v:number)=>Math.round(v/unit)*unit;
+const impactEdge=CARGO_DECK_BREAKS.filter(([,,front])=>front===-6);
 export function breadth(x:number,length:number,beam:number) {
   const run=x<0?Math.min(20,length*.34):8;
   const t=Math.max(0,(Math.abs(x)-length+run)/run);
@@ -37,7 +38,17 @@ function hullStrip(deck:Deck,x:number,breachX:number):RoomParts {
         const edgeRib=bay<0||bay>7;
         const head=edgeRib?1.875:[2.25,2.75,3,3.1875,3,3.125,2.875,2.375][bay]+(bay===1?.5:.28125);
         const sill=edgeRib?.50:bay===0||bay===7?.125:0;
-        p.block([x0,-thickness,a],[x1,sill,b],'oxidized-steel');
+        // Carry the torn cargo deck through the joint and the outer shell.
+        // A full-depth break leaves seawater all the way to the room's jagged edge.
+        let cursor=x0;
+        for(const [start,end,,,drop] of impactEdge){
+          const from=Math.max(x0,breachX+start-x),to=Math.min(x1,breachX+end-x);
+          if(from>=to)continue;
+          if(cursor<from)p.block([cursor,-thickness,a],[from,sill,-width],'oxidized-steel');
+          if(drop<11)p.block([from,-thickness,a],[to,-drop*unit,-width],'oxidized-steel');
+          cursor=to;
+        }
+        if(cursor<x1)p.block([cursor,-thickness,a],[x1,sill,-width],'oxidized-steel');
         p.block([x0,head,a],[x1,top-floor,b],blue);
         continue;
       }
@@ -76,6 +87,7 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
       const y=floor+(deck==='L0'&&x< -45?2:0);
       const cuts=occupied.filter(r=>Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
         .map(r=>[r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2,roof(r)===y?.125:0]);
+      if(deck==='B2'&&Math.abs(x+.125-BREACH_HOLD_X[0])<4.5)cuts.push([-width,-halfZ,0]);
       const vent=SHAFTS.V5;
       if(floor>=SHIP_SHELLS.L0.floor&&Math.abs(x+.125-vent.x)<vent.footprint[0]/2)
         cuts.push([vent.z-vent.footprint[1]/2,vent.z+vent.footprint[1]/2,0]);

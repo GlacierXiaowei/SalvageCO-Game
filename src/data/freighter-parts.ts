@@ -1,6 +1,6 @@
 import { RoomParts, buildRoom, corridorEnd } from './room-models.ts';
 import { B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
-import { precisionDeck, fittedFrame, type DeckGrid } from './room-kit.ts';
+import { beam, precisionCeiling, precisionDeck, precisionWall, fittedFrame, type DeckGrid } from './room-kit.ts';
 import { onWall } from './decals.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 
@@ -26,12 +26,59 @@ function builtJunction(id:JunctionId){
   const grid={x:site.x,z:site.z,turns:0};
   const placeholder=id==='n1'||id==='n2'||id==='n3';
   precisionDeck(p,hx,hz,true,[],undefined,grid);
-  p.block([-hx,ceiling,-hz],[hx,3.875,hz],'door-frame');
-  if(!placeholder){
-    // Only the white lower flange is exposed. The beam web lies within the roof plate.
-    for(let x=Math.ceil((site.x-hx+1)/4)*4;x<site.x+hx;x+=4)
-      p.block([x-site.x-.09375,ceiling-.0625,-hz],[x-site.x+.09375,ceiling,hz],'paint-white');
+  if (!placeholder) {
+    // Frame stations land on solid web between the door jambs. The aft station in the
+    // west corridor spans the full open turn, from the north wall to the south wall.
+    const stations = {
+      foreCorridor: [-36.5, -33.5], westCorridor: [3.25, 8.5, 13.5],
+      southTurn: [], portGallery: [21.75, 25.75], starboardGallery: [21.75, 25.75],
+    }[id].map(x => x - site.x);
+    precisionCeiling(p, hx, hz, ceiling, () => {}, 0, {
+      topY: 3.875, noLamp: true, flushBeams: true, beamStations: stations,
+    });
+    const acrossTurn = 18.75 - site.x;
+    if (id === 'westCorridor') {
+      const north = site.z - hz;
+      const south = B2_JUNCTIONS.southTurn.z + B2_JUNCTIONS.southTurn.size[2] / 2;
+      p.translated([0, 0, (north + south)/2 - site.z], span => {
+        beam(span, acrossTurn, ceiling + 4/32, (south - north)/2, 0, 4/32, 0, undefined, true, false, true);
+      });
+    }
+
+    for (const side of sides) {
+      const end = side === 'bow' || side === 'stern';
+      let half = end ? hz : hx;
+      const face = (side === 'bow' || side === 'port' ? -1 : 1) * (end ? hx : hz);
+      let centerShift = 0;
+      if (side === 'stern' && id === 'southTurn') continue;
+      if (side === 'stern' && id === 'westCorridor') {
+        // One X=20 wall owns both sides of Z=1. Its south end is the open passage at Z=3.
+        const north = site.z - hz;
+        const south = B2_JUNCTIONS.starboardGallery.z - B2_JUNCTIONS.starboardGallery.size[2]/2;
+        half = (south - north)/2;
+        centerShift = (south + north)/2 - site.z;
+      }
+      const openings = site.sockets.filter(s => s.side === side).map(socket => {
+        const [width,height] = SOCKET_SIZES[socket.type];
+        const clear = socket.passage === 'clear';
+        const span = socket.width ?? (2*Math.round(width*16) + 10)/32;
+        const head = (Math.round((socket.pos[1] + height)*32) + 5)/32;
+        return { mid: offset(socket) - centerShift, width: span, sill: 0,
+          top: clear && span >= 3 ? ceiling : head, open: true, raw: true };
+      });
+      if (openings.some(d => d.top === ceiling && d.width >= 2*half)) continue;
+      const ribs = end ? [] : [...stations];
+      if ((side === 'port' && id === 'westCorridor') || (side === 'starboard' && id === 'southTurn')) {
+        ribs.push(acrossTurn);
+      }
+      p.translated([0,0,centerShift], wall => {
+        precisionWall(wall, side, face, half, ceiling, openings, false, 0, undefined, () => ceiling - 10/32, ribs);
+        wall.precisionPatina(side, face, half, openings);
+      });
+    }
+    return p;
   }
+  p.block([-hx,ceiling,-hz],[hx,3.875,hz],'door-frame');
   for(const side of sides){
     const end=side==='bow'||side==='stern';
     const half=end?hz:hx,face=(side==='bow'||side==='port'?-1:1)*(end?hx:hz);

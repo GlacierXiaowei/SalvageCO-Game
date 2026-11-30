@@ -7,7 +7,7 @@ import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, Sk
 import { Name, Transform } from '@forgeax/engine/scene';
 import { ok } from '@forgeax/engine/types';
 import { assembleShip } from '../src/logic/ship-assembler.ts';
-import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
+import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
@@ -416,13 +416,15 @@ export function shipLayout(seed:number) {
         };
       }
       pieces.push(frame);
+      if((room.module==='CON-03'&&peer?.junction==='westCorridor')||
+         (room.junction==='westCorridor'&&peer?.module==='CON-03'))continue;
       if(wide!==peerWide){
         const sign=wide?door.normal:door.normal.map(n=>-n);
         pieces.push({key:'ship-reducer',pos:sill,turns:sign[0]>0?0:sign[0]<0?2:sign[2]>0?1:3,
           outside:false,parts:()=>labReducer(true)});
       }
       const leaf=inspectionDoor(Math.floor(holdRandom((seed+ordinal)^0x9bd3)()*INSPECTION_DOOR_KEYS.length),fullWidth);
-      // Each B2 leaf opens into the cabin or hold. The two stair doors open into the adjoining passages.
+      // Each B2 leaf opens into the cabin or hold. The remaining stair door opens into the north passage.
       const inward=room.deck==='B2'
         ? [room,peer].find(r=>r?.module==='RM-L02') ?? [room,peer].find(r=>r?.module.startsWith('RM'))
         : undefined;
@@ -430,7 +432,7 @@ export function shipLayout(seed:number) {
         (!inward && peer?.module==='CON-03');
       const swing=reverse?door.normal.map(n=>-n):door.normal;
       const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
-      const flipHinge=[room,peer].some(r=>r?.module==='RM-L03') || (room.deck==='B2'&&door.pos[0]===20);
+      const flipHinge=[room,peer].some(r=>r?.module==='RM-L03');
       pieces.push({key:leaf.model.id,pos:door.pos,turns:leafTurns,flipHinge,parts:()=>leaf,outside:false,opened:false});
     }
   }
@@ -471,6 +473,18 @@ export function shipLayout(seed:number) {
       pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,outside:false,parts:()=>lamp});
     }
   }
+  // Keep the lamp brackets in the bays between transverse frames. Each run
+  // uses the same disconnected fixtures as the finished cabins.
+  const lampWear=holdRandom(seed^0x462ae);
+  for(const [z,stations] of [
+    [0,[-35,-31.5]],[-1,[5.75,10.75,15.25,17.5]],[3.5,[16.75]],
+    [-4.5,[23.25,27.25]],[4.5,[23.25,27.25]],
+  ] as const){
+    for(const x of stations){
+      const lamp=buildCeilingLamp(lampWear()<.35);
+      pieces.push({key:lamp.model.id,pos:[x,SHIP_SHELLS.B2.floor+3.75,z],turns:0,parts:()=>lamp,outside:false});
+    }
+  }
   const breachRoom=ship.rooms[ship.catwalk.room];
   views.push(
     {eye:[23.1,-26.35,-1.9],look:[24,-31.6,.65]},
@@ -483,6 +497,10 @@ export function shipLayout(seed:number) {
     {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
   );
   const stations:Record<string,View>={
+    engineCrown:{eye:[33,-29.79,-4.96],look:[36.4,-28.9,.7]},
+    tornSill:{eye:[-8.57,-32.59,-9.48],look:[-5.5,-35.7,-5.9]},
+    corridorRibs:{eye:[7.58,-34.45,-.95],look:[14,-33.1,-1.55]},
+    stairFrame:{eye:[17.28,-33.38,1.73],look:[20.5,-34.3,-.1]},
     corridor:{eye:[3.5,-34.4,-1.25],look:[16,-34.3,-2]},
     secret:{eye:[-33.7,-34.45,.55],look:[-32,-34.6,-2.1]},
     v6:{eye:[-36.1,-34.45,.35],look:[-40.1,-33.9,-.85]},

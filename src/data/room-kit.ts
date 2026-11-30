@@ -78,7 +78,7 @@ export abstract class RoomCarving {
 }
 
 export function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,scarOffset=0,
-  gap?:readonly [number,number],solid=false,omitSouth=false) {
+  gap?:readonly [number,number],solid=false,omitSouth=false,flush=false) {
   p.auditMark?.('beam',`roof beam x=${x}`);
   const segs:readonly (readonly [number,number])[]=omitSouth&&gap
     ? [[-hz+wallDepth,Math.min(hz-wallDepth,gap[0])]]
@@ -87,9 +87,10 @@ export function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDep
     : [[-hz+wallDepth,hz-wallDepth]];
   for(const [z0,z1] of segs){
     if(snap(z1)<=snap(z0))continue;
-    p.block([x-U,h-5*U,z0],[x+U,h,z1],'door-frame',false);
-    p.block([x-3*U,h-6*U,z0],[x+3*U,h-4*U,z1],'wall-rib',false);
-    if(solid)p.solids.push({min:lower([x-3*U,h-6*U,z0]),max:lower([x+3*U,h,z1])});
+    const engineGirder=p.model.id==='RM-L03';
+    if(!flush)p.block([x-U,h-4*U,z0],[x+U,h,z1],'door-frame',solid&&engineGirder);
+    p.block([x-3*U,h-6*U,z0],[x+3*U,h-4*U,z1],flush?'paint-white':'wall-rib',solid&&(engineGirder||flush));
+    if(solid&&!engineGirder&&!flush)p.solids.push({min:lower([x-3*U,h-6*U,z0]),max:lower([x+3*U,h,z1])});
   }
   for(const sign of (omitSouth?[-1]:[-1,1]) as readonly (-1|1)[]) {
     p.auditMark?.('gusset',`roof knee x=${x} z=${sign*hz}`);
@@ -171,7 +172,7 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly
 
 export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   drawLamp:(p:RoomParts,x:number,h:number,z:number)=>void,wear=0,
-  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[]}) {
+  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[];flushBeams?:boolean}) {
   const topY=opts?.topY??h+4*U, hole=opts?.hole, pad=opts?.inset??0;
   p.auditMark?.('base','ceiling plate');
   const minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
@@ -217,7 +218,8 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
     const omitSouth=!!(opts?.bevelEast&&x>0&&beamGap);
     const firstSolid=p.solids.length;
-    beam(p,x,h,hz,wear*3+i,wallDepth,0,beamGap,true,omitSouth);
+    const flush=opts?.flushBeams===true;
+    beam(p,x,flush?h+4*U:h,hz,flush?0:wear*3+i,wallDepth,0,beamGap,true,omitSouth,flush);
     occupied.push(...p.solids.slice(firstSolid));
   }
   // A fixture and its fasteners share one envelope. Separate assemblies require
@@ -233,7 +235,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     }
     throw new Error(`No clear ceiling bay for ${name} in ${p.model.id}`);
   };
-  ceilingServices(p,hx,hz,h,beams);
+  if(!opts?.flushBeams)ceilingServices(p,hx,hz,h,beams);
   if(!opts?.noLamp){
     p.auditMark?.('service','ceiling lamp');
     const lampSites:V3[]=[.8,-.8,1.5,-1.5,0].map(x=>[x,h,0]);
@@ -390,7 +392,7 @@ export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:bool
   for(const [x,z,a,b] of bays)if(snap(a)>snap(x)&&snap(b)>snap(z))p.block([x,h,z],[a,8,b],'door-frame');
   for(const [i,x] of heavyBeams.entries()){
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
-    beam(p,x,h,hz,i+1,4*U,(i-1.5)*.375,beamGap,breachHold);
+    beam(p,x,h,hz,shaft?0:i+1,4*U,(i-1.5)*.375,beamGap,breachHold||shaft);
   }
   ceilingServices(p,hx,hz,h,heavyBeams);
   const y=h-8*U,z=-hz+15*U;
@@ -409,12 +411,18 @@ export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:bool
       [x0,z0-2*U,x1,z0],[x0,z1,x1,z1+2*U]])
       p.block([x,h-2*U,z],[a,h,b],'wall-rib',true);
   }
-  for(const s of [-1,1]){
-    if(shaft)for(const axis of [0,2]){
-      const pt=(n:number,y:number,d:number):V3=>axis===0?[s*d,y,n]:[n,y,s*d];
-      for(const y of [h+.09,7.25,7.875]){
-        p.bar(pt(-2,y,2),pt(2,y,2),.09,'worn-steel');
-        for(let n=-1.75;n<2;n+=.5)p.drum(axis as 0|2,pt(n,y,1.92),.047,U,'marine-steel');
+  if(shaft){
+    // The folded steel collar hangs from the roof skin. Its foot flange meets the
+    // inner face of each adjacent transverse girder, outside the 4 m clear opening.
+    const edge=2, flange=heavyBeams[2]-3*U;
+    for(const side of [-1,1]){
+      const strip=(alongX:boolean,half:number,inner:number,outer:number,low:number,high:number,paint:string)=>{
+        const a=side<0?-outer:inner, b=side<0?-inner:outer;
+        p.block(alongX?[-half,low,a]:[a,low,-half],alongX?[half,high,b]:[b,high,half],paint,true);
+      };
+      for(const alongX of [true,false]){
+        strip(alongX,alongX?edge:edge+2*U,edge,edge+2*U,h-4*U,h,'door-frame');
+        strip(alongX,alongX?edge:flange,edge,flange,h-6*U,h-4*U,'worn-steel');
       }
     }
   }
@@ -433,7 +441,7 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
     if(p.model.id==='RM-L01'&&side==='port'&&Math.abs(r+2.28)<=.65)return 0;
     if(p.model.id==='RM-L02'&&side==='starboard'&&Math.abs(r+6.705)<=.65)return 0;
     return !end&&heavyBeams.some(x=>Math.abs(r-x)<5*U)?h-heavyKneeDepth:h;
-  }); // Large hulls apply their patina after sculpting the breach.
+  },p.model.id==='RM-L03'&&!end?heavyBeams:undefined); // Large hulls apply their patina after sculpting the breach.
   if(p.model.id==='RM-L02'&&side==='port'){
     // Torn curled steel plates, exposed oxidized cross-sections, and severed hull rib stubs along the 8 m breach.
     for(let i=0;i<BREACH_PROFILE.length;i++){
