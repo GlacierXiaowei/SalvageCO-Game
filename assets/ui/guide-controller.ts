@@ -19,13 +19,17 @@ import {
 } from './registry.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
 import { platformStore, type SaveStore } from './save-store.ts';
-import { clearEquipmentDraft, createEquipmentPageState, renderEquipmentPage, syncEquipmentTransactions, type EquipmentPageActions } from './equipment-pages.ts';
+import type { EquipmentId, RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
+import {
+  clearEquipmentDraft, createEquipmentPageState, renderEquipmentPage, syncEquipmentTransactions,
+  type EquipmentPageActions, type EquipmentPageState,
+} from './equipment-pages.ts';
 import { renderCockpitPage, renderContractBoard, renderDivePrep } from './contract-pages.ts';
 import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
-import { LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { COLORS, LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
 import {
   buildModalPinKeyframes, buildModalPinLeaveKeyframes, computePinLeaveTarget, createPopMotion,
   readPinOrigin, readPinScale, type PinOrigin,
@@ -147,6 +151,15 @@ export async function createGuideUi(
   let cancelFrameWait: (() => void) | undefined;
   const activeSweeps = new Set<Animation>();
   const activeSpatialHandles = new Set<{ el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle }>();
+  const activeEquipmentTweens = new Set<TweenHandle>();
+  let lastEquipmentTab: EquipmentPageState['tab'] | null = null;
+  let lastEquipmentGear: {
+    gearId: EquipmentId;
+    ratios: Partial<Record<RepairableEquipmentId, number>>;
+    autoRepair: boolean;
+  } | null = null;
+  let lastEquipmentCarried: { tab: EquipmentPageState['tab']; slots: (string | null)[] } | null = null;
+  let lastEquipmentLoot: { tab: EquipmentPageState['tab']; keys: Set<string> } | null = null;
   let spatialRouteRunId = 0;
   let spatialBusy = false;
   let spatialTarget: SpatialRoute | null = null;
@@ -168,7 +181,9 @@ export async function createGuideUi(
     layer: 50,
     onAction(action, event) {
       if (transitionQueue.isBusy()) return;
-      if (spatialBusy && action !== 'contract-back') return;
+      const reversingHubEnter = spatialBusy && spatialTarget === 'hub' && basePage === 'hub'
+        && (action === 'open-equipment' || action === 'open-contracts');
+      if (spatialBusy && action !== 'contract-back' && !reversingHubEnter) return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const top = topModal();
       if (!top && leavingHubMenu) return;
@@ -246,10 +261,12 @@ export async function createGuideUi(
         return;
       }
       if (action === 'open-equipment') {
+        if (reversingHubEnter) cancelSpatialTransition();
         void switchSpatialRoute('hub', 'equipment', 'forward');
         return;
       }
       if (action === 'open-contracts') {
+        if (reversingHubEnter) cancelSpatialTransition();
         if (!reducedMotion()) {
           void playArrowSweep(slot('hub').querySelector<HTMLElement>('.hub-contract-arrows > .pop-vector'));
         }
@@ -1167,11 +1184,19 @@ export async function createGuideUi(
       ];
     }
     if (route === 'equipment') {
+      const stagger = phase === 'enter' ? MOTION.routeEquipmentStagger : { left: 0, right: 0, actions: 0 };
       return [
-        { selector: '.equipment-nav', prop: 'margin-left', delta: -MOTION.routeSideOffset },
-        { selector: '.equipment-left', prop: 'margin-left', delta: -MOTION.routeSideOffset },
-        { selector: '.equipment-right', prop: 'margin-right', delta: -MOTION.routeSideOffset },
-        { selector: '.equipment-actions', prop: 'margin-top', delta: MOTION.routeSideOffset },
+        { selector: '.equipment-header', prop: 'margin-top', delta: MOTION.routeHeaderOffset },
+        {
+          selector: '.equipment-nav',
+          prop: 'margin-left',
+          delta: -MOTION.routeSideOffset,
+          duration: phase === 'enter' ? MOTION.routeRailEnter.duration : MOTION.routeLeave.duration,
+          easing: phase === 'enter' ? MOTION.routeRailEnter.easing : MOTION.routeLeave.easing,
+        },
+        { selector: '.equipment-left', prop: 'margin-left', delta: -MOTION.routeSideOffset, delay: stagger.left },
+        { selector: '.equipment-right', prop: 'margin-left', delta: MOTION.routeSideOffset, delay: stagger.right },
+        { selector: '.equipment-actions', prop: 'margin-top', delta: MOTION.routeSideOffset, delay: stagger.actions },
       ];
     }
     if (route === 'contracts') {
@@ -1292,6 +1317,27 @@ export async function createGuideUi(
     }
   }
 
+  function trackEquipmentTween(handle: TweenHandle): TweenHandle {
+    activeEquipmentTweens.add(handle);
+    void handle.finished.finally(() => activeEquipmentTweens.delete(handle));
+    return handle;
+  }
+
+  function cancelEquipmentTweens(): void {
+    for (const handle of [...activeEquipmentTweens]) {
+      handle.cancel();
+      activeEquipmentTweens.delete(handle);
+    }
+  }
+
+  function resetEquipmentMotion(): void {
+    cancelEquipmentTweens();
+    lastEquipmentTab = null;
+    lastEquipmentGear = null;
+    lastEquipmentCarried = null;
+    lastEquipmentLoot = null;
+  }
+
   function switchSpatialRoute(from: SpatialRoute, to: SpatialRoute, direction: RouteDirection): Promise<void> | void {
     if (disposed || basePage !== from) return;
     if (reducedMotion()) {
@@ -1302,28 +1348,25 @@ export async function createGuideUi(
     const runId = ++spatialRouteRunId;
     spatialBusy = true;
     spatialTarget = to;
+    if (from === 'equipment') cancelEquipmentTweens();
     return (async () => {
       try {
-        if (from === 'equipment' || to === 'equipment') {
-          basePage = to;
-          render();
-          await animateRouteElements(to, 'enter', direction, runId, false);
-          return;
-        }
         if (from !== to) {
           const left = await animateRouteElements(from, 'leave', direction, runId, true);
           if (!left) return;
           slot(from).hidden = true;
           clearRouteInlineStyles(from);
+          popMotion.resetScope(slot(from));
+          basePage = to;
+          if (from === 'equipment') resetEquipmentMotion();
+          deferRouteRender = true;
+          const bgImg = applyRouteBackground();
+          await waitForBackground(bgImg);
+          if (disposed || runId !== spatialRouteRunId || basePage !== to) return;
+          deferRouteRender = false;
+          slot(to).style.visibility = 'hidden';
+          render();
         }
-        basePage = to;
-        deferRouteRender = true;
-        const bgImg = applyRouteBackground();
-        await waitForBackground(bgImg);
-        if (disposed || runId !== spatialRouteRunId || basePage !== to) return;
-        deferRouteRender = false;
-        slot(to).style.visibility = 'hidden';
-        render();
         await animateRouteElements(to, 'enter', direction, runId, from === to);
       } finally {
         if (runId === spatialRouteRunId) {
@@ -1388,15 +1431,19 @@ export async function createGuideUi(
 
   function backFromContractPage() {
     spinRefreshPending = false;
-    if (basePage === 'equipment') {
-      if (spatialBusy) cancelSpatialTransition();
-      void switchSpatialRoute('equipment', 'hub', 'backward');
-      return;
-    }
     if (spatialBusy) {
+      if (spatialTarget === 'hub') return;
       const interruptedTarget = spatialTarget;
       const currentBase = basePage;
       cancelSpatialTransition();
+      if (interruptedTarget === 'equipment') {
+        if (currentBase === 'equipment') {
+          void switchSpatialRoute('equipment', 'hub', 'backward');
+        } else {
+          void switchSpatialRoute('hub', 'hub', 'backward');
+        }
+        return;
+      }
       if (interruptedTarget === 'prep') {
         if (currentBase === 'prep') {
           void switchSpatialRoute('prep', 'contracts', 'backward');
@@ -1416,7 +1463,9 @@ export async function createGuideUi(
       return;
     }
     pendingOfferId = null;
-    if (basePage === 'prep') {
+    if (basePage === 'equipment') {
+      void switchSpatialRoute('equipment', 'hub', 'backward');
+    } else if (basePage === 'prep') {
       void switchSpatialRoute('prep', 'contracts', 'backward');
     } else if (basePage === 'contracts') {
       void switchSpatialRoute('contracts', 'hub', 'backward');
@@ -1801,8 +1850,11 @@ export async function createGuideUi(
         }
       }
     }
-    if (!base || basePage !== 'equipment') clearEquipmentDraft(equipmentPage);
-    if (base && basePage === 'equipment' && s) {
+    if (!base || basePage !== 'equipment') {
+      clearEquipmentDraft(equipmentPage);
+      resetEquipmentMotion();
+    }
+    if (base && basePage === 'equipment' && s && !(spatialBusy && spatialTarget !== 'equipment')) {
       const bay = s.company.equipment;
       const actions: EquipmentPageActions = {
         back: backFromContractPage,
@@ -1818,9 +1870,221 @@ export async function createGuideUi(
         sort: () => post({ action: 'equipment-sort' }),
       };
       const { bagScroll: _, moving: __, purchase: ___, ...selection } = equipmentPage;
-      rebuild('equipment', JSON.stringify([selection, bay]), parent => {
-        parent.append(renderEquipmentPage(uiCtx, bay, equipmentPage, actions));
+      const nextKey = JSON.stringify([selection, bay]);
+      const equipRoot = slot('equipment');
+      const nextRatios: Partial<Record<RepairableEquipmentId, number>> = {};
+      for (const gear of bay.gear) {
+        if (gear.durabilityMax !== null && gear.durability !== null) {
+          nextRatios[gear.id as RepairableEquipmentId] = Math.min(1, gear.durability / gear.durabilityMax);
+        }
+      }
+      const nextGear = { gearId: equipmentPage.gearId, ratios: nextRatios, autoRepair: bay.autoRepair };
+      const nextCarriedSlots = bay.carried.map((item, idx) => {
+        const pending = equipmentPage.pending[idx];
+        return pending !== null ? `pending:${pending}` : (item?.key ?? null);
       });
+      const nextCarried = { tab: equipmentPage.tab, slots: nextCarriedSlots };
+      const nextLoot = { tab: equipmentPage.tab, keys: new Set(equipmentPage.selectedLoot) };
+
+      if (equipRoot.getAttribute('data-key') !== nextKey) {
+        const wasVisible = !equipRoot.hidden && lastEquipmentTab !== null;
+        if (wasVisible && spatialBusy && spatialTarget === 'equipment') {
+          cancelSpatialTransition();
+          clearRouteInlineStyles('equipment');
+          equipRoot.style.removeProperty('visibility');
+        }
+        const prevTab = lastEquipmentTab;
+        const prevGear = lastEquipmentGear;
+        const prevCarried = lastEquipmentCarried;
+        const prevLoot = lastEquipmentLoot;
+
+        cancelEquipmentTweens();
+        rebuild('equipment', nextKey, parent => {
+          parent.append(renderEquipmentPage(uiCtx, bay, equipmentPage, actions));
+        });
+
+        lastEquipmentTab = equipmentPage.tab;
+        lastEquipmentGear = nextGear;
+        lastEquipmentCarried = nextCarried;
+        lastEquipmentLoot = nextLoot;
+
+        if (wasVisible && !reducedMotion()) {
+          if (prevTab !== equipmentPage.tab) {
+            const { duration, easing, rightDelay, actionsDelay, actionsOffset } = MOTION.equipmentTabEnter;
+            const slideTabSection = (selector: string, prop: 'margin-left' | 'margin-top', fromPx: number, delay: number) => {
+              const target = equipRoot.querySelector<HTMLElement>(selector);
+              if (!target) return;
+              const end = { [prop]: '0px', opacity: '1' };
+              const handle = trackEquipmentTween(tweenFrames(target, [prop, 'opacity'], [
+                { [prop]: `${fromPx}px`, opacity: '0', easing },
+                end,
+              ], { channel: 'equipment-tab', duration, delay, end }));
+              void handle.finished.then(completed => {
+                if (!completed || !target.isConnected) return;
+                target.style.removeProperty(prop);
+                target.style.removeProperty('opacity');
+              });
+            };
+            slideTabSection('.equipment-left', 'margin-left', -MOTION.equipmentTabOffset, 0);
+            slideTabSection('.equipment-right', 'margin-left', MOTION.equipmentTabOffset, rightDelay);
+            slideTabSection('.equipment-actions', 'margin-top', actionsOffset, actionsDelay);
+          } else if (equipmentPage.tab === 'gear') {
+            if (prevGear) {
+              const { duration, easing } = MOTION.equipmentDurability;
+              const animateMeter = (fill: HTMLElement | null, oldRatio: number, newRatio: number) => {
+                if (!fill) return;
+                const endWidth = `${newRatio * 100}%`;
+                if (newRatio >= 1) fill.dataset.full = 'false';
+                const handle = trackEquipmentTween(tweenFrames(fill, ['width'], [
+                  { width: `${oldRatio * 100}%`, easing },
+                  { width: endWidth },
+                ], { channel: 'equipment-durability', duration, easing, end: { width: endWidth } }));
+                void handle.finished.then(completed => {
+                  if (completed && fill.isConnected) fill.dataset.full = String(newRatio >= 1);
+                });
+              };
+              for (const gear of bay.gear) {
+                if (gear.durabilityMax === null) continue;
+                const id = gear.id as RepairableEquipmentId;
+                const oldRatio = prevGear.ratios[id];
+                const newRatio = nextRatios[id];
+                if (oldRatio === undefined || newRatio === undefined || newRatio === oldRatio || newRatio <= 0) continue;
+                animateMeter(
+                  equipRoot.querySelector<HTMLElement>(`.equipment-gear-row[data-gear-id="${id}"] .equipment-durability-fill`),
+                  oldRatio,
+                  newRatio,
+                );
+                if (prevGear.gearId === equipmentPage.gearId && gear.id === equipmentPage.gearId) {
+                  animateMeter(
+                    equipRoot.querySelector<HTMLElement>('.equipment-details .equipment-durability-fill'),
+                    oldRatio,
+                    newRatio,
+                  );
+                }
+              }
+            }
+            if (prevGear && prevGear.autoRepair !== bay.autoRepair) {
+              const checkbox = equipRoot.querySelector<HTMLElement>('.equipment-auto-repair .equipment-checkbox');
+              const mark = equipRoot.querySelector<HTMLElement>('.equipment-auto-repair .equipment-checkbox-mark');
+              const timing = bay.autoRepair ? MOTION.equipmentCheckIn : MOTION.equipmentCheckOut;
+              if (checkbox) {
+                const endBg = bay.autoRepair ? COLORS.hazardYellow : COLORS.white;
+                const fromBg = bay.autoRepair ? COLORS.white : COLORS.hazardYellow;
+                const bgHandle = trackEquipmentTween(tweenFrames(checkbox, ['background-color'], [
+                  { backgroundColor: fromBg, easing: timing.easing },
+                  { backgroundColor: endBg },
+                ], { channel: 'equipment-check', duration: timing.duration, easing: timing.easing, end: { 'background-color': endBg } }));
+                void bgHandle.finished.then(completed => {
+                  if (completed && checkbox.isConnected) checkbox.style.removeProperty('background-color');
+                });
+              }
+              if (mark) {
+                if (bay.autoRepair) {
+                  const markHandle = trackEquipmentTween(tweenFrames(mark, ['transform', 'opacity'], [
+                    { transform: 'scale(0.35)', opacity: '0', easing: timing.easing },
+                    { offset: 0.65, transform: 'scale(1.16)', opacity: '1', easing: timing.easing },
+                    { transform: 'scale(1)', opacity: '1' },
+                  ], { channel: 'equipment-check', duration: timing.duration, end: { transform: 'scale(1)', opacity: '1' } }));
+                  void markHandle.finished.then(completed => {
+                    if (!completed || !mark.isConnected) return;
+                    mark.style.removeProperty('transform');
+                    mark.style.removeProperty('opacity');
+                  });
+                } else {
+                  mark.style.setProperty('visibility', 'visible');
+                  const markHandle = trackEquipmentTween(tweenFrames(mark, ['transform', 'opacity'], [
+                    { transform: 'scale(1)', opacity: '1', easing: timing.easing },
+                    { transform: 'scale(0.35)', opacity: '0' },
+                  ], { channel: 'equipment-check', duration: timing.duration, end: { transform: 'scale(0.35)', opacity: '0' } }));
+                  void markHandle.finished.then(() => {
+                    if (!mark.isConnected) return;
+                    mark.style.removeProperty('visibility');
+                    mark.style.removeProperty('transform');
+                    mark.style.removeProperty('opacity');
+                  });
+                }
+              }
+            }
+          } else {
+            if (prevCarried && prevCarried.tab === equipmentPage.tab) {
+              const { duration, offset, easing } = MOTION.equipmentSlotPop;
+              for (let i = 0; i < nextCarriedSlots.length; i++) {
+                const prevSlotKey = prevCarried.slots[i];
+                const nextSlotKey = nextCarriedSlots[i];
+                if (!nextSlotKey || prevSlotKey === nextSlotKey) continue;
+                if (prevSlotKey?.startsWith('pending:') && nextSlotKey === `product:${prevSlotKey.slice(8)}`) continue;
+                const carrySlot = equipRoot.querySelector<HTMLElement>(`[data-carry-index="${i}"]`);
+                if (!carrySlot) continue;
+                const slotHandle = trackEquipmentTween(tweenFrames(carrySlot, ['margin-top', 'margin-bottom', 'opacity'], [
+                  { marginTop: `${-offset}px`, marginBottom: `${offset}px`, opacity: '0.65', easing },
+                  { marginTop: '0px', marginBottom: '0px', opacity: '1' },
+                ], { channel: 'equipment-slot', duration, end: { 'margin-top': '0px', 'margin-bottom': '0px', opacity: '1' } }));
+                void slotHandle.finished.then(completed => {
+                  if (!completed || !carrySlot.isConnected) return;
+                  carrySlot.style.removeProperty('margin-top');
+                  carrySlot.style.removeProperty('margin-bottom');
+                  carrySlot.style.removeProperty('opacity');
+                });
+                const slotIcon = carrySlot.querySelector<HTMLElement>('.pop-slot-icon');
+                if (slotIcon) {
+                  const iconHandle = trackEquipmentTween(tweenFrames(slotIcon, ['transform', 'opacity'], [
+                    { transform: 'scale(0.72)', opacity: '0.4', easing },
+                    { offset: 0.65, transform: 'scale(1.1)', opacity: '1', easing },
+                    { transform: 'scale(1)', opacity: '1' },
+                  ], { channel: 'equipment-slot-icon', duration, end: { transform: 'scale(1)', opacity: '1' } }));
+                  void iconHandle.finished.then(completed => {
+                    if (!completed || !slotIcon.isConnected) return;
+                    slotIcon.style.removeProperty('transform');
+                    slotIcon.style.removeProperty('opacity');
+                  });
+                }
+              }
+            }
+            if (equipmentPage.tab === 'bag' && prevLoot && prevLoot.tab === 'bag') {
+              const { duration, easing } = MOTION.equipmentLootToggle;
+              for (const stockEl of equipRoot.querySelectorAll<HTMLElement>('.equipment-bag-grid [data-stock-key]')) {
+                const key = stockEl.dataset.stockKey;
+                if (!key) continue;
+                const wasSelected = prevLoot.keys.has(key);
+                const isSelected = nextLoot.keys.has(key);
+                if (wasSelected === isSelected) continue;
+                const glyph = stockEl.querySelector<HTMLElement>('.equipment-loot-glyph');
+                if (glyph) {
+                  const frames: Keyframe[] = isSelected
+                    ? [{ transform: 'scale(1)', easing }, { offset: 0.55, transform: 'scale(1.12)', easing }, { transform: 'scale(1)' }]
+                    : [{ transform: 'scale(0.9)', easing }, { transform: 'scale(1)' }];
+                  const glyphHandle = trackEquipmentTween(tweenFrames(glyph, ['transform'], frames, {
+                    channel: 'equipment-loot-glyph', duration, end: { transform: 'scale(1)' },
+                  }));
+                  void glyphHandle.finished.then(completed => {
+                    if (completed && glyph.isConnected) glyph.style.removeProperty('transform');
+                  });
+                }
+                if (isSelected) {
+                  const check = stockEl.querySelector<HTMLElement>('.equipment-sale-check');
+                  if (check) {
+                    const checkHandle = trackEquipmentTween(tweenFrames(check, ['transform', 'opacity'], [
+                      { transform: 'scale(0.35)', opacity: '0', easing },
+                      { offset: 0.65, transform: 'scale(1.16)', opacity: '1', easing },
+                      { transform: 'scale(1)', opacity: '1' },
+                    ], { channel: 'equipment-loot-check', duration, end: { transform: 'scale(1)', opacity: '1' } }));
+                    void checkHandle.finished.then(completed => {
+                      if (!completed || !check.isConnected) return;
+                      check.style.removeProperty('transform');
+                      check.style.removeProperty('opacity');
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+      } else if (lastEquipmentTab === null) {
+        lastEquipmentTab = equipmentPage.tab;
+        lastEquipmentGear = nextGear;
+        lastEquipmentCarried = nextCarried;
+        lastEquipmentLoot = nextLoot;
+      }
     }
     if (base && basePage === 'prep' && s) {
       const offer = s.board.find(candidate => candidate.id === s.selectedOfferId)!;
@@ -1876,6 +2140,8 @@ export async function createGuideUi(
     dispose() {
       disposed = true;
       win.removeEventListener('keydown', blockTransitionKey, true);
+      cancelSpatialTransition();
+      cancelEquipmentTweens();
       for (const sweep of [...activeSweeps]) sweep.cancel();
       activeSweeps.clear();
       popMotion.dispose();

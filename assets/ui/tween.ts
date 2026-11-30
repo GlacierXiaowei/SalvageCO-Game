@@ -45,6 +45,7 @@ const keyframeNames: Record<string, string> = {
   'margin-right': 'marginRight',
   'margin-top': 'marginTop',
   'margin-bottom': 'marginBottom',
+  'background-color': 'backgroundColor',
 };
 const defaultChannel = 'default';
 const active = new WeakMap<HTMLElement, Map<string, TweenHandle>>();

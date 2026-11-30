@@ -15,6 +15,12 @@ import { UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
 it('keeps the equipment checkbox and full durability treatment on shared layout tokens', async () => {
   const css = await source('salvage.ui.css');
   expect(UI_CSS_VARIABLES['--fx-eq-checkbox-size']).toBe('26px');
+  expect(UI_CSS_VARIABLES['--fx-eq-meter-inset']).toBe('2px');
+  expect(UI_CSS_VARIABLES['--fx-eq-detail-meter-inset']).toBe('2px');
+  expect(UI_CSS_VARIABLES['--fx-eq-meter-gap']).toBe('2px');
+  expect(UI_CSS_VARIABLES['--fx-eq-detail-meter-gap']).toBe('3px');
+  expect(css).toMatch(/\.equipment-durability-track\s*\{[^}]*padding:\s*var\(--equipment-meter-gap\)/);
+  expect(css).toMatch(/\.equipment-durability-fill\[data-full="true"\]\s*\{\s*clip-path: polygon/);
   expect(css).toMatch(/\.equipment-durability-fill\[data-full="false"\]\s*\{\s*clip-path: polygon/);
   expect(css).not.toMatch(/\.equipment-(?:filter(?:-modal|-group|-options)?|toggle-track|toggle-thumb)\b/);
 });

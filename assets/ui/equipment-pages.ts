@@ -310,19 +310,39 @@ function carryPanel(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
       suppressClick = false;
       const { pointerId, clientX, clientY } = start;
       let dragging = false;
-      slot.setPointerCapture(pointerId);
+      const clearDragState = () => {
+        slot.removeEventListener('pointermove', track);
+        slot.removeEventListener('pointerup', end);
+        slot.removeEventListener('pointercancel', end);
+        slot.removeEventListener('lostpointercapture', end);
+        ctx.doc.defaultView?.removeEventListener('blur', cancelCapture);
+        delete slot.dataset.dragging;
+        for (const candidate of slots) delete candidate.dataset.dropTarget;
+        if (slot.hasPointerCapture?.(pointerId)) {
+          try { slot.releasePointerCapture(pointerId); } catch {}
+        }
+      };
+      const cancelCapture = () => {
+        clearDragState();
+      };
+      try { slot.setPointerCapture?.(pointerId); } catch {}
       const track = (event: PointerEvent) => {
         if (event.pointerId !== pointerId) return;
-        if (Math.hypot(event.clientX - clientX, event.clientY - clientY) < EQUIPMENT_DRAG_THRESHOLD) return;
+        if (!dragging && Math.hypot(event.clientX - clientX, event.clientY - clientY) < EQUIPMENT_DRAG_THRESHOLD) return;
         dragging = true;
         slot.dataset.dragging = 'true';
+        const hovered = slots.findIndex(candidate => {
+          const { left, top, right, bottom } = candidate.getBoundingClientRect();
+          return event.clientX >= left && event.clientX < right && event.clientY >= top && event.clientY < bottom;
+        });
+        for (let i = 0; i < slots.length; i++) {
+          if (i !== index && i === hovered) slots[i].dataset.dropTarget = 'true';
+          else delete slots[i].dataset.dropTarget;
+        }
       };
       const end = (event: PointerEvent) => {
         if (event.pointerId !== pointerId) return;
-        slot.removeEventListener('pointermove', track);
-        slot.removeEventListener('pointerup', end);
-        slot.removeEventListener('lostpointercapture', end);
-        delete slot.dataset.dragging;
+        clearDragState();
         if (event.type !== 'pointerup' || !dragging) return;
         suppressClick = true;
         const target = slots.findIndex(candidate => {
@@ -333,7 +353,9 @@ function carryPanel(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
       };
       slot.addEventListener('pointermove', track);
       slot.addEventListener('pointerup', end);
+      slot.addEventListener('pointercancel', end);
       slot.addEventListener('lostpointercapture', end);
+      ctx.doc.defaultView?.addEventListener('blur', cancelCapture);
     });
     return slot;
   });

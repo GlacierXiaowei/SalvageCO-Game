@@ -235,6 +235,7 @@ it('plays integer margin spatial transitions without transform on text and prese
       queueMicrotask(() => {
         if (message.action === 'start') { /* noop */ }
         else if (message.action === 'select-offer') selectOffer(session, message.offerId!);
+        else if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
         port.dispatchEvent(new MessageEvent('message', { data: {
           ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
           newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
@@ -327,6 +328,131 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
   const reopenedCards = [...shadow.querySelectorAll<HTMLButtonElement>('.contract-card')];
   expect(reopenedCards[2].getAttribute('aria-current')).toBe('true');
+
+  // Return to hub and verify bidirectional hub <-> equipment spatial transitions and mid-flight Escape interruption.
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-equipment"]')!.click();
+  await vi.waitFor(() => expect(slot('equipment').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-actions'))).toBe(true), { interval: 5 });
+  expect(calls.some(c => c.el.classList.contains('hub-entrance--equipment') && c.frames.at(-1)?.opacity === '0')).toBe(true);
+  const eqRight = calls.find(c => c.el.classList.contains('equipment-right'))!;
+  expect(eqRight.frames[0]).toMatchObject({ marginLeft: `${MOTION.routeSideOffset}px`, opacity: '0' });
+  expect(eqRight.frames.at(-1)).toMatchObject({ marginLeft: '0px', opacity: '1' });
+  expect(calls.filter(c => !c.el.classList.contains('pop-vector')).every(c => c.frames.every(f => f.transform === undefined))).toBe(true);
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="contract-back"]')!.click();
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('hub-entrance--equipment') && c.frames.at(-1)?.opacity === '1')).toBe(true), { interval: 5 });
+  expect(calls.some(c => c.el.classList.contains('equipment-left') && c.frames.at(-1)?.opacity === '0')).toBe(true);
+
+  // Interrupt hub -> equipment mid-flight during hub leave -> seamlessly reverses hub back from frozen pose.
+  let eqFreezeReject: (() => void) | undefined;
+  let freezeMode: 'hub-leave' | 'eq-enter' | 'none' = 'hub-leave';
+  view.HTMLElement.prototype.animate = function (frames: Keyframe[]) {
+    calls.push({ el: this, frames });
+    if (freezeMode === 'hub-leave' && this.classList.contains('hub-entrance--equipment')) {
+      this.style.setProperty('margin-top', '96px');
+      this.style.setProperty('opacity', '0.55');
+      return {
+        finished: new Promise<void>((_res, rej) => { eqFreezeReject = rej; }),
+        cancel() { eqFreezeReject?.(); },
+      } as unknown as Animation;
+    }
+    if (freezeMode === 'eq-enter' && this.classList.contains('equipment-left')) {
+      this.style.setProperty('margin-left', '-210px');
+      this.style.setProperty('opacity', '0.5');
+      return {
+        finished: new Promise<void>((_res, rej) => { eqFreezeReject = rej; }),
+        cancel() { eqFreezeReject?.(); },
+      } as unknown as Animation;
+    }
+    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+  };
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-equipment"]')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('hub-entrance--equipment'))).toBe(true), { interval: 5 });
+  freezeMode = 'none';
+  calls.length = 0;
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('hub-entrance--equipment'))).toBe(true), { interval: 5 });
+  const hubResume = calls.find(c => c.el.classList.contains('hub-entrance--equipment'))!;
+  expect(hubResume.frames[0]).toMatchObject({ marginTop: '96px', opacity: '0.55' });
+  expect(hubResume.frames.at(-1)).toMatchObject({ marginTop: '0px', opacity: '1' });
+  expect(slot('equipment').hidden).toBe(true);
+
+  // Interrupt hub -> equipment mid-flight during equipment enter -> equipment leaves from frozen pose before hub returns.
+  freezeMode = 'eq-enter';
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-equipment"]')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-left'))).toBe(true), { interval: 5 });
+  freezeMode = 'none';
+  calls.length = 0;
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-left'))).toBe(true), { interval: 5 });
+  const eqResumeLeave = calls.find(c => c.el.classList.contains('equipment-left'))!;
+  expect(eqResumeLeave.frames[0]).toMatchObject({ marginLeft: '-210px', opacity: '0.5' });
+  expect(eqResumeLeave.frames.at(-1)).toMatchObject({ marginLeft: `-${MOTION.routeSideOffset}px`, opacity: '0' });
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(slot('hub').style.getPropertyValue('visibility')).toBe(''), { interval: 5 });
+
+  // Inside equipment bay: tab switch micro-motion, durability repair tween, and auto-repair checkbox pop.
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-equipment"]')!.click();
+  await vi.waitFor(() => expect(slot('equipment').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(shadow.querySelector<HTMLElement>('.equipment-left')?.style.getPropertyValue('margin-left')).toBe(''), { interval: 5 });
+
+  session.company.equipment.durability.suit = 15;
+  port.dispatchEvent(new MessageEvent('message', { data: {
+    ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+  } }));
+  await vi.waitFor(() => expect(shadow.querySelector<HTMLElement>('.equipment-details .equipment-durability-fill')?.style.width).toBe('60%'), { interval: 5 });
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('.equipment-repair-one')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-durability-fill'))).toBe(true), { interval: 5 });
+  const fillTweens = calls.filter(c => c.el.classList.contains('equipment-durability-fill'));
+  expect(fillTweens.length).toBeGreaterThanOrEqual(2);
+  expect(fillTweens[0].frames[0]).toMatchObject({ width: '60%' });
+  expect(fillTweens[0].frames.at(-1)).toMatchObject({ width: '100%' });
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('.equipment-auto-repair')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-checkbox-mark'))).toBe(true), { interval: 5 });
+  expect(calls.some(c => c.el.classList.contains('equipment-checkbox'))).toBe(true);
+
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-equipment-tab="shop"]')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-left'))).toBe(true), { interval: 5 });
+  const tabLeft = calls.find(c => c.el.classList.contains('equipment-left'))!;
+  const tabRight = calls.find(c => c.el.classList.contains('equipment-right'))!;
+  expect(tabLeft.frames[0]).toMatchObject({ marginLeft: `-${MOTION.equipmentTabOffset}px`, opacity: '0' });
+  expect(tabRight.frames[0]).toMatchObject({ marginLeft: `${MOTION.equipmentTabOffset}px`, opacity: '0' });
+
+  // Shop prefill slot pops cleanly without transform on the slot container.
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-product-id="repair"]')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.dataset.carryIndex === '2')).toBe(true), { interval: 5 });
+  const prefillSlotAnim = calls.find(c => c.el.dataset.carryIndex === '2')!;
+  expect(prefillSlotAnim.frames[0]).toMatchObject({ marginTop: `-${MOTION.equipmentSlotPop.offset}px` });
+  expect(prefillSlotAnim.frames.every(f => f.transform === undefined)).toBe(true);
+  expect(calls.some(c => c.el.classList.contains('pop-slot-icon'))).toBe(true);
+
+  // Bag loot toggle animates checkmark and loot glyph.
+  warehouseEquipmentLoot(session.company, 99, [{ id: 'ruby', antique: false, face: 9000, value: 9000 }]);
+  port.dispatchEvent(new MessageEvent('message', { data: {
+    ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+  } }));
+  shadow.querySelector<HTMLElement>('[data-equipment-tab="bag"]')!.click();
+  await vi.waitFor(() => expect(shadow.querySelector('[data-stock-key="loot:99:0"]')).toBeTruthy(), { interval: 5 });
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-stock-key="loot:99:0"]')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-sale-check'))).toBe(true), { interval: 5 });
+  expect(calls.some(c => c.el.classList.contains('equipment-loot-glyph'))).toBe(true);
 
   view.HTMLElement.prototype.animate = origAnimate;
 });
