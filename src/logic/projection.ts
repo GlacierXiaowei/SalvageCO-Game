@@ -1,6 +1,7 @@
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
 import type { Dive } from './dive.ts';
 import { canTake, isUnlocked, upgradePrice, upgradeValue } from './economy.ts';
+import { equipmentView } from './equipment-bay.ts';
 import { bagKg, bagValue } from './inventory.ts';
 import { faceValue, type Loot } from './loot.ts';
 import type { Session } from './session.ts';
@@ -27,6 +28,7 @@ export function publicDive(dive: Dive) {
     tool: dive.combat.tool, loaded: dive.combat.loaded, reloading: dive.combat.reload > 0, spears: dive.combat.spears,
     kits: dive.combat.kits, hits: dive.combat.hits,
     bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),
+    safetyBox: dive.safetyBox ? { item: dive.safetyBox.item ? publicItem(dive.safetyBox.item) : null } : null,
     containers: dive.containers.map(c => ({ id: c.id, kind: c.kind, pos: [...c.pos], level: c.level, zone: c.zone,
       test: c.test, opening: { ...c.opening }, lid: c.lid })),
     ground: dive.ground.filter(i => !i.taken).map(i => ({ uid: i.uid, pos: [...i.pos], ...publicItem(i) })),
@@ -38,6 +40,7 @@ export function publicCompany(session: Session) {
   return {
     money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     repaySteps: [...ECONOMY.repaySteps],
+    equipment: equipmentView(company),
     upgrades: (Object.keys(UPGRADES) as UpgradeId[]).map(id => {
       const price = upgradePrice(company, id), level = company.upgrades[id];
       return { id, level, maxLevel: UPGRADES[id].levels.length - 1, value: upgradeValue(company, id),

@@ -1,6 +1,7 @@
 import type { Quality } from '../../src/data/config.ts';
 import { ZH } from '../../src/data/zh.ts';
 import type { ContractOffer } from '../../src/logic/contract-board.ts';
+import type { EquipmentId } from '../../src/logic/equipment-bay.ts';
 import type { publicCompany } from '../../src/logic/projection.ts';
 import {
   popBackButton, popButton, popCashCapsule, popKeycap, popPagerButton, popPotentialEntry,
@@ -19,12 +20,12 @@ const OUTPUTS = {
   red: { label: '极品', icon: ITEM_ICONS.ruby },
 } as const satisfies Record<Quality, { label: string; icon: string }>;
 
-const EQUIPMENT = [
-  { label: '潜水服', icon: TOOL_ICONS.divingSuit, upgrade: 'suit' },
-  { label: '头灯', icon: TOOL_ICONS.helmetLight },
-  { label: '氧气瓶', icon: TOOL_ICONS.oxygenTank },
-  { label: '打捞背包', icon: TOOL_ICONS.salvageBag, upgrade: 'capacity' },
-] as const;
+const EQUIPMENT = {
+  suit: { label: '潜水服', icon: TOOL_ICONS.divingSuit },
+  helmet: { label: '头盔照明', icon: TOOL_ICONS.helmetLight },
+  oxygen: { label: '氧气罐', icon: TOOL_ICONS.oxygenTank },
+  backpack: { label: '打捞背包', icon: TOOL_ICONS.salvageBag },
+} as const satisfies Record<EquipmentId, { label: string; icon: string }>;
 
 function node<K extends keyof HTMLElementTagNameMap>(
   ctx: UiFactoryContext, tag: K, className: string, text?: string,
@@ -358,29 +359,24 @@ function prepPanel(ctx: UiFactoryContext, slots: HTMLElement, kind: 'gear' | 'to
 }
 
 function prepEquipment(ctx: UiFactoryContext, company: CompanyProjection): HTMLElement {
-  const upgrades = new Map(company.upgrades.map(upgrade => [upgrade.id, upgrade]));
   const slots = node(ctx, 'span', 'prep-slots');
-  for (const gear of EQUIPMENT) {
-    if ('upgrade' in gear) {
-      const upgrade = upgrades.get(gear.upgrade)!;
-      const unit = ZH.upgrades[upgrade.id].unit;
-      slots.append(prepSlot(ctx, 'gear', gear.icon, `${gear.label} Lv. ${upgrade.level + 1} / ${upgrade.value}${unit}`));
-    } else {
-      slots.append(prepSlot(ctx, 'gear', gear.icon, gear.label));
-    }
+  for (const gear of company.equipment.gear) {
+    const { label, icon } = EQUIPMENT[gear.id];
+    const status = gear.durability === null ? gear.current.value + ' kg' : gear.durability + ' / ' + gear.durabilityMax;
+    slots.append(prepSlot(ctx, 'gear', icon, label + ' Lv.' + gear.level + ' / ' + status));
   }
   return prepPanel(ctx, slots, 'gear', '装备');
 }
 
 function prepTools(ctx: UiFactoryContext, company: CompanyProjection): HTMLElement {
   const slots = node(ctx, 'span', 'prep-slots');
-  slots.append(
-    prepSlot(ctx, 'carried', TOOL_ICONS.crowbar, ZH.tools.crowbar),
-    prepSlot(ctx, 'carried', TOOL_ICONS.harpoon, ZH.tools.harpoon),
-    prepSlot(ctx, 'carried', TOOL_ICONS.repair, ZH.kit.name, String(company.kits.count)),
-    prepSlot(ctx, 'carried'),
-    prepSlot(ctx, 'reserve'), prepSlot(ctx, 'reserve'), prepSlot(ctx, 'reserve'), prepSlot(ctx, 'reserve'),
-  );
+  const { carried, carryMax } = company.equipment;
+  for (let i = 0; i < carryMax; i++) {
+    const item = carried[i];
+    const tone = i < carryMax / 2 ? 'carried' : 'reserve';
+    slots.append(item ? prepSlot(ctx, tone, TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS], item.name,
+      item.count > 1 ? String(item.count) : undefined) : prepSlot(ctx, tone));
+  }
   return prepPanel(ctx, slots, 'tools', '武器和道具');
 }
 

@@ -1,6 +1,7 @@
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, UPGRADES, type ContractId, type ItemId, type UpgradeId } from '../data/config.ts';
 import type { Dive } from './dive.ts';
 import { faceValue, trueValue } from './loot.ts';
+import { createEquipmentBay, warehouseEquipmentLoot, wearEquipment, type EquipmentBay } from './equipment-bay.ts';
 
 /** 公司账本：跨局保留。没有结局，也没有失败结局（GDD §4.7）。 */
 export interface Company {
@@ -10,11 +11,12 @@ export interface Company {
   /** 库存的便携修复器；出发时带上，没用完的带回来。 */
   kits: number;
   refreshTickets: number;
+  equipment: EquipmentBay;
 }
 export const INITIAL_REFRESH_TICKETS = 3;
 
 export const createCompany = (): Company => ({ money: ECONOMY.startMoney, loan: ECONOMY.loan, sold: 0, dives: 0,
-  upgrades: { capacity: 0, suit: 0 }, kits: 0, refreshTickets: INITIAL_REFRESH_TICKETS });
+  upgrades: { capacity: 0, suit: 0 }, kits: 0, refreshTickets: INITIAL_REFRESH_TICKETS, equipment: createEquipmentBay() });
 
 export const upgradeValue = (company: Company, id: UpgradeId): number => UPGRADES[id].levels[company.upgrades[id]];
 /** 下一档的价格；已满级返回 null。 */
@@ -25,6 +27,7 @@ export function buyUpgrade(company: Company, id: UpgradeId): boolean {
   if (price === null || company.money < price) return false;
   company.money -= price;
   company.upgrades[id] += 1;
+  company.equipment.levels[id === 'capacity' ? 'backpack' : 'suit'] = company.upgrades[id] + 1;
   return true;
 }
 /** 出发前购买便携修复器（GDD §7.3）；库存不超过一次能带的数量。 */
@@ -76,10 +79,17 @@ export interface Settlement {
  * 回船结算：鉴定并出售带回的东西，再出维护账单。入场费已在出发时付过，这里只用于显示净赚。
  * 紧急救援时背包已清空，所以没有收入；除入场费不退和照常的维护账单外，不叠加任何罚款（铁律 3）。
  */
-export function settle(company: Company, dive: Dive, fee = CONTRACTS[dive.contract].fee): Settlement {
-  const items: SoldItem[] = dive.bag.items.map(loot => ({ id: loot.id, antique: loot.antique,
+export function settle(company: Company, dive: Dive, fee = CONTRACTS[dive.contract].fee, warehouse = false): Settlement {
+  const recovered = dive.safetyBox?.item ? [...dive.bag.items, dive.safetyBox.item] : dive.bag.items;
+  const items: SoldItem[] = recovered.map(loot => ({ id: loot.id, antique: loot.antique,
     face: faceValue(loot), value: trueValue(loot) }));
   const sales = items.reduce((sum, item) => sum + item.value, 0);
+  wearEquipment(company, dive.damageTaken, dive.explorationSeconds, dive.maxOxygen - dive.oxygen);
+  if (warehouse) {
+    warehouseEquipmentLoot(company, dive.seed, items);
+    return { outcome: dive.phase === 'success' ? 'success' : 'failure', failure: dive.failure, contract: dive.contract,
+      items, sales, fee, bill: { wear: 0, breach: 0, total: 0 }, deferred: 0, net: -fee };
+  }
   const bill = maintenanceBill(dive.maxDurability - dive.durability, dive.maxDurability, dive.failure === 'breach');
   company.money += sales;
   company.sold += sales;

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
+import { warehouseEquipmentLoot } from '../../../src/logic/equipment-bay.ts';
 import { publicSession } from '../../../src/logic/projection.ts';
 import {
-  abortDive, cancelFailedLaunch, createSession, launch, refreshBoard, returnToBase, selectOffer,
+  abortDive, applyEquipmentCommand, cancelFailedLaunch, createSession, launch, refreshBoard, returnToBase, selectOffer,
 } from '../../../src/logic/session.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { createGuideUi } from '../guide-controller.ts';
@@ -22,7 +23,7 @@ afterEach(() => {
 });
 
 async function mount() {
-  const view = parseHTML('<html><body></body></html>');
+  const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = view.document;
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
     location: { search: '' }, performance, matchMedia: () => ({ matches: true }),
@@ -60,6 +61,7 @@ async function mount() {
           case 'cancel-launch': cancelFailedLaunch(session); sceneFailed = false; break;
           case 'abort': abortDive(session); break;
           case 'base': returnToBase(session); break;
+          default: if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
         }
         send();
       });
@@ -94,6 +96,7 @@ async function mount() {
   } }));
   return {
     session, actions, slot, query, queryAll, click, key, visible, settled,
+    canvas: doc.querySelector<HTMLElement>('canvas#app')!,
     update: send,
     resolveScene: (success: boolean) => {
       sceneReady = success;
@@ -205,7 +208,7 @@ it.each(['funds', 'scene'] as const)('recovers the board with feedback on a %s f
 });
 
 it('plays integer margin spatial transitions without transform on text and preserves rail index on back', async () => {
-  const view = parseHTML('<html><body></body></html>');
+  const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = view.document;
   const calls: Array<{ el: HTMLElement; frames: Keyframe[] }> = [];
   const origAnimate = view.HTMLElement.prototype.animate;
@@ -326,4 +329,81 @@ it('plays integer margin spatial transitions without transform on text and prese
   expect(reopenedCards[2].getAttribute('aria-current')).toBe('true');
 
   view.HTMLElement.prototype.animate = origAnimate;
+});
+
+it('runs equipment actions and filtered warehouse sales, then shows the carried item in dive prep', async () => {
+  const v = await mount();
+  const company = v.session.company;
+  company.equipment.durability = { suit: 20, helmet: 24, oxygen: 20 };
+  warehouseEquipmentLoot(company, 12, [
+    { id: 'silver', antique: false, face: 5000, value: 5000 },
+    { id: 'valve', antique: false, face: 2500, value: 2500 },
+    { id: 'watch', antique: false, face: 1500, value: 1500 },
+  ]);
+  v.update();
+  v.click('open-equipment');
+  await v.visible('equipment');
+  expect(v.canvas.style.visibility).toBe('hidden');
+  expect(v.queryAll('.equipment-gear-row')).toHaveLength(4);
+  expect(v.queryAll('.equipment-gear-row [role="meter"]')).toHaveLength(3);
+  expect(v.query('.equipment-gear-row').dataset.popLayered).toBe('true');
+  const cash = company.money;
+  v.query('.equipment-upgrade').click();
+  await vi.waitFor(() => expect(company.money).toBe(cash - 5000));
+  expect(v.query('.equipment-detail-level').textContent).toContain('Lv.2');
+  v.query('.equipment-repair-all').click();
+  await vi.waitFor(() => expect(company.equipment.durability.suit).toBe(25));
+  v.query('.equipment-auto-repair').click();
+  await vi.waitFor(() => expect(v.query('.equipment-auto-repair').getAttribute('aria-checked')).toBe('true'));
+
+  v.query('[data-equipment-tab="shop"]').click();
+  expect(v.queryAll('.equipment-product')).toHaveLength(20);
+  v.query('[data-product-id="repair"]').click();
+  v.query('[data-product-id="shockMine"]').click();
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
+  v.query('.equipment-buy').click();
+  await vi.waitFor(() => expect(company.kits).toBe(1));
+  expect(company.equipment.owned.shockMine).toBe(1);
+
+  v.query('[data-equipment-tab="bag"]').click();
+  v.query('[data-stock-key="fixed:crowbar"]').click();
+  expect(v.query<HTMLButtonElement>('.equipment-sell').disabled).toBe(true);
+  v.query('[data-bag-category="tools"]').click();
+  expect(v.queryAll('[data-stock-key^="loot:"]')).toHaveLength(0);
+  v.query('[data-stock-key="product:repair"]').click();
+  v.query('.equipment-carry').click();
+  await vi.waitFor(() => expect(company.equipment.carried).toContain('product:repair'));
+  v.query('[data-bag-category="loot"]').click();
+  expect(v.query('[data-stock-key="product:repair"]')).toBeNull();
+
+  v.query('.equipment-filter').click();
+  await vi.waitFor(() => expect(v.query('.modal-stack-entry').dataset.modalPhase).toBe('open'));
+  v.query('[data-filter-kind="quality"][data-filter-value="blue"]').click();
+  v.key('Escape');
+  await vi.waitFor(() => expect(v.query('.modal-stack-entry')).toBeNull());
+  expect(v.slot('equipment').hidden).toBe(false);
+  v.query('.equipment-sale').click();
+  await vi.waitFor(() => expect(v.query('.modal-stack-entry').dataset.modalPhase).toBe('open'));
+  expect(v.query('.pop-confirm-message').textContent).toContain('1 件');
+  expect(v.query('.pop-confirm-message').textContent).toContain('¥ 5,000');
+  expect(v.query('.pop-modal-cancel-btn').textContent).toContain('取消');
+  expect(v.query('.pop-modal-pin-close')).toBeNull();
+  const beforeSale = company.money;
+  v.click('equipment-sale-confirm');
+  await vi.waitFor(() => expect(company.money).toBe(beforeSale + 5000));
+  await vi.waitFor(() => expect(v.query('.modal-stack-entry')).toBeNull());
+  expect(company.equipment.loot.map(item => item.id)).toEqual(['valve', 'watch']);
+  v.query('[data-stock-key="loot:12:1"]').click();
+  v.query('.equipment-sell').click();
+  await vi.waitFor(() => expect(company.money).toBe(beforeSale + 7500));
+
+  v.key('Escape');
+  await v.visible('hub');
+  v.click('open-contracts');
+  await v.visible('contracts');
+  v.query('.contract-card').click();
+  v.click('contract-select');
+  await v.visible('prep');
+  expect(v.query('.prep-panel--tools [title="便携修复器"]')).toBeTruthy();
+  expect(v.query('.prep-panel--gear [title*="潜水服 Lv.2"]')).toBeTruthy();
 });

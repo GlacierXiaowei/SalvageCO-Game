@@ -11,13 +11,13 @@ import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { canSprint, dropItem, stepDive, targetAt } from '../../src/logic/dive.ts';
+import { canSprint, dropItem, removeFromSafetyBox, stepDive, storeInSafetyBox, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
-import { abortDive, acceptContract, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
+import { abortDive, acceptContract, applyEquipmentCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
   refreshBoard, repayLoan, returnToBase, selectOffer, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
@@ -222,6 +222,9 @@ const player: Plugin = {
         else if (data.action === 'panel' && (data.panel === 'board' || data.panel === 'gear')) openPanel(session, data.panel);
         else if (data.action === 'upgrade' && Object.hasOwn(UPGRADES, data.id)) purchaseUpgrade(session, data.id);
         else if (data.action === 'kit') purchaseKit(session);
+        else if (typeof data.action === 'string' && data.action.startsWith('equipment-')) applyEquipmentCommand(session, data);
+        else if (data.action === 'safety-store' && state.bagOpen && diving() && typeof data.index === 'number') storeInSafetyBox(state, data.index);
+        else if (data.action === 'safety-remove' && state.bagOpen && diving()) removeFromSafetyBox(state);
         else if (data.action === 'close') closePanel(session);
         else if (data.action === 'start') acknowledgeWelcome(tutorial);
         else if (data.action === 'new-game' && loaded && session.screen === 'base') {

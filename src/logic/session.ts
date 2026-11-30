@@ -2,6 +2,9 @@ import { CONTRACTS, type ContractId, type UpgradeId } from '../data/config.ts';
 import { createDive, type Dive } from './dive.ts';
 import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgradeValue, type Company, type Settlement } from './economy.ts';
 import { loseAll } from './inventory.ts';
+import { buyEquipmentProducts, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipmentLimits, repairAllEquipment,
+  repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems, setEquipmentCarried, sortEquipmentStock, upgradeEquipment,
+  type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { generateContractBoard, highestBoardTier, type ContractOffer } from './contract-board.ts';
 
 /** 核心循环（GDD §三）：作业平台大厅 → 选合同下潜 → 回船结算 → 回大厅。 */
@@ -19,6 +22,8 @@ export interface Session {
   boardSeed: number;
   selectedOfferId: string | null;
   diveFee: number;
+  warehouseLoot: boolean;
+  launchRepair: { spent: number; durability: EquipmentBay['durability'] } | null;
   /** 进过的舱室（src/logic/minimap.ts 的房间 id）。跨潜水保留：熟悉这艘船是玩家攒下来的东西。 */
   explored: string[];
 }
@@ -27,7 +32,7 @@ export function createSession(seed: number): Session {
   // 大厅阶段也保留一局占位潜水，显示层始终有可读的场景状态；它不会被结算。
   return { company: createCompany(), screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, seed,
     panel: null, contract: null, board: generateContractBoard(seed, 'C'), boardSeed: seed, selectedOfferId: null,
-    diveFee: 0, explored: [] };
+    diveFee: 0, warehouseLoot: false, launchRepair: null, explored: [] };
 }
 
 export function replaceBoard(session: Session, seed = session.boardSeed + 1): void {
@@ -68,13 +73,26 @@ export function acceptContract(session: Session, contract: ContractId): boolean 
 }
 
 /** 出发：付入场费（不退），按当前装备生成本局。付不起或未解锁则原地不动。 */
-export function startDive(session: Session, contract: ContractId, feeOverride?: number): boolean {
+export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false): boolean {
   if (session.screen !== 'base' || !payFee(session.company, contract, feeOverride)) return false;
   session.diveFee = feeOverride ?? CONTRACTS[contract].fee;
   const { company } = session;
+  session.warehouseLoot = warehouseLoot;
+  session.launchRepair = null;
+  if (company.equipment.autoRepair) {
+    const durability = { ...company.equipment.durability };
+    const spent = repairAllEquipment(company);
+    if (spent) session.launchRepair = { spent, durability };
+  }
   session.seed += 1;
-  session.dive = createDive(session.seed, { contract, kits: company.kits,
-    capacityKg: upgradeValue(company, 'capacity'), maxDurability: upgradeValue(company, 'suit') });
+  const kits = !warehouseLoot || company.equipment.carried.includes(REPAIR_KIT_KEY) ? company.kits : 0;
+  const limits = equipmentLimits(company);
+  // The legacy contract entry keeps the original upgrade stats for existing callers.
+  if (!warehouseLoot) {
+    limits.capacityKg = upgradeValue(company, 'capacity');
+    limits.maxDurability = upgradeValue(company, 'suit');
+  }
+  session.dive = createDive(session.seed, { contract, kits, ...limits });
   // 带上的修复器先出库，回来时把没用完的还回去。
   company.kits -= session.dive.combat.kits;
   session.settlement = null;
@@ -88,7 +106,7 @@ export function launch(session: Session, offerId?: string): boolean {
   if (offerId !== undefined) {
     const offer = session.board.find(candidate => candidate.id === offerId);
     if (!offer || session.selectedOfferId !== offer.id) return false;
-    return startDive(session, offer.tier, offer.fee);
+    return startDive(session, offer.tier, offer.fee, true);
   }
   if (!session.contract) return false;
   if (startDive(session, session.contract)) return true;
@@ -100,15 +118,17 @@ export function launch(session: Session, offerId?: string): boolean {
 /** 每个固定步调用：潜水一结束（撤离或紧急救援）就结算一次，且只结算一次。 */
 export function finishDive(session: Session): Settlement | null {
   if (session.screen !== 'dive' || session.dive.phase === 'playing') return null;
-  session.settlement = settle(session.company, session.dive, session.diveFee);
+  session.settlement = settle(session.company, session.dive, session.diveFee, session.warehouseLoot);
+  session.launchRepair = null;
   // 道具栏不属于战利品背包，紧急救援也不丢（GDD §7.3）。
   session.company.kits += session.dive.combat.kits;
+  if (!session.company.kits) session.company.equipment.carried = session.company.equipment.carried.filter(key => key !== REPAIR_KIT_KEY);
   session.dive.combat.kits = 0;
   session.screen = 'result';
   return session.settlement;
 }
 
-/** 水下直接放弃：清空背包并按紧急救援结算（后续安全箱物品将在结算时单独直通结算清单）。 */
+/** 水下直接放弃：清空普通背包，安全箱随紧急救援结算。 */
 export function abortDive(session: Session): Settlement | null {
   if (session.screen !== 'dive' || session.dive.phase !== 'playing') return null;
   loseAll(session.dive.bag);
@@ -123,6 +143,11 @@ export function abortDive(session: Session): Settlement | null {
 export function cancelFailedLaunch(session: Session): boolean {
   if (session.screen !== 'dive') return false;
   session.company.money += session.diveFee;
+  if (session.launchRepair) {
+    session.company.money += session.launchRepair.spent;
+    session.company.equipment.durability = session.launchRepair.durability;
+    session.launchRepair = null;
+  }
   session.company.dives -= 1;
   session.company.kits += session.dive.combat.kits;
   session.dive.combat.kits = 0;
@@ -147,5 +172,38 @@ export function purchaseUpgrade(session: Session, id: UpgradeId): boolean {
   return session.screen === 'base' && buyUpgrade(session.company, id);
 }
 export function purchaseKit(session: Session): boolean {
-  return session.screen === 'base' && buyKit(session.company);
+  if (session.screen !== 'base' || !buyKit(session.company)) return false;
+  setEquipmentCarried(session.company, REPAIR_KIT_KEY, true);
+  return true;
+}
+
+/** 整顿装备只接受基地阶段的 UI 命令。 */
+export function applyEquipmentCommand(session: Session, message: Record<string, unknown>): void {
+  if (session.screen !== 'base') return;
+  const c = session.company;
+  const { action, id, ids, key, keys, carried, enabled } = message;
+  switch (action) {
+    case 'equipment-upgrade':
+      if (typeof id === 'string' && Object.hasOwn(EQUIPMENT_LEVELS, id)) upgradeEquipment(c, id as EquipmentId);
+      break;
+    case 'equipment-repair':
+      if (id === undefined) repairAllEquipment(c);
+      else if (typeof id === 'string' && Object.hasOwn(EQUIPMENT_DURABILITY, id)) repairEquipment(c, id as RepairableEquipmentId);
+      break;
+    case 'equipment-auto-repair':
+      if (typeof enabled === 'boolean') c.equipment.autoRepair = enabled;
+      break;
+    case 'equipment-buy':
+      if (Array.isArray(ids) && ids.every(id => typeof id === 'string')) buyEquipmentProducts(c, ids);
+      break;
+    case 'equipment-carry':
+      if (typeof key === 'string' && typeof carried === 'boolean') setEquipmentCarried(c, key, carried);
+      break;
+    case 'equipment-sell':
+      if (Array.isArray(keys) && keys.every(key => typeof key === 'string')) sellEquipmentItems(c, keys);
+      break;
+    case 'equipment-sort':
+      sortEquipmentStock(c);
+      break;
+  }
 }

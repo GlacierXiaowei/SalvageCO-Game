@@ -15,16 +15,19 @@ export type Target = { type: 'container' | 'item'; id: string } | { type: 'boat'
 export interface SwapNotice { dropped: { id: ItemId; antique: boolean }; taken: { id: ItemId; antique: boolean } }
 export type Failure = 'oxygen' | 'breach';
 export interface Dive {
-  seed: number; contract: ContractId; oxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
+  seed: number; contract: ContractId; oxygen: number; maxOxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
   failure: Failure | null;
   bag: Bag; containers: Container[]; ground: GroundItem[]; target: Target | null; full: boolean;
   stamina: number; staminaIdle: number; exhausted: boolean;
   durability: number; maxDurability: number; capacityKg: number;
+  damageTaken: number; explorationSeconds: number; lightSeconds: number;
+  safetyBox: { item: Loot | null } | null;
   notice: SwapNotice | null; noticeLeft: number; dropCount: number;
   /** 武器、道具与怪物（GDD §十二）。 */
   combat: Combat;
 }
 export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
+  oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean;
   /** 出发前买好的便携修复器数量。 */
   kits?: number }
 /** 每个固定步的附加输入；F 的按住与边沿仍走 stepDive 的位置参数。 */
@@ -84,12 +87,15 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   // 怪物在容器之后生成，不影响同一种子的容器布局。
   const combat = createCombat(contract, rng, opts.kits ?? 0);
   const maxDurability = opts.maxDurability ?? DURABILITY.max;
-  return { seed, contract, oxygen: RULES.oxygenSeconds, enteredWater: false, phase: 'playing', failure: null,
+  const maxOxygen = opts.oxygenSeconds ?? RULES.oxygenSeconds;
+  return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
     bag: createBag(), containers,
     ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
     target: null, full: false,
     stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
+    damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
+    safetyBox: opts.safetyBox ? { item: null } : null,
     notice: null, noticeLeft: 0, dropCount: 0, combat };
 }
 
@@ -152,6 +158,26 @@ export function dropItem(dive: Dive, index: number, position: Point): GroundItem
     position[2] + Math.sin(angle) * TUNING.dropSpread]);
 }
 
+export function storeInSafetyBox(dive: Dive, index: number): boolean {
+  if (dive.phase !== 'playing' || !dive.safetyBox) return false;
+  const loot = dropAt(dive.bag, index);
+  if (!loot) return false;
+  if (dive.safetyBox.item) dive.bag.items.splice(index, 0, dive.safetyBox.item);
+  dive.safetyBox.item = loot;
+  dive.full = false;
+  return true;
+}
+
+export function removeFromSafetyBox(dive: Dive): boolean {
+  if (dive.phase !== 'playing' || !dive.safetyBox?.item) return false;
+  if (addItem(dive.bag, dive.safetyBox.item) !== 'ok') {
+    dive.full = true;
+    return false;
+  }
+  dive.safetyBox.item = null;
+  return true;
+}
+
 /** 只有主动加速消耗体力；超重、氧气都与体力无关（铁律 6，GDD §5.1）。 */
 export const canSprint = (dive: Dive): boolean => !dive.exhausted && dive.stamina > 0;
 function stepStamina(dive: Dive, dt: number, sprinting: boolean): void {
@@ -174,7 +200,9 @@ function rescue(dive: Dive, failure: Failure): void {
 /** 怪物攻击只扣装备耐久，不扣氧气（GDD §12.3）。 */
 export function damage(dive: Dive, amount: number): void {
   if (dive.phase !== 'playing' || amount <= 0) return;
-  dive.durability = Math.max(0, dive.durability - amount);
+  const lost = Math.min(amount, dive.durability);
+  dive.damageTaken += lost;
+  dive.durability -= lost;
 }
 /** 便携修复器恢复耐久；返回实际回复量。 */
 export function repair(dive: Dive, amount: number): number {
@@ -189,7 +217,11 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   input: DiveInput = {}): void {
   if (dive.phase !== 'playing') return;
   if (position[1] < TUNING.surfaceY) dive.enteredWater = true;
-  if (dive.enteredWater) dive.oxygen = Math.max(0, dive.oxygen - dt);
+  if (dive.enteredWater) {
+    dive.oxygen = Math.max(0, dive.oxygen - dt);
+    dive.explorationSeconds += dt;
+    dive.lightSeconds = Math.max(0, dive.lightSeconds - dt);
+  }
   stepStamina(dive, dt, !!input.sprinting);
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;

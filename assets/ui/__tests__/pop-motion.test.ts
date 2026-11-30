@@ -463,7 +463,7 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   expect(equipment.classList.contains('is-key-pressed')).toBe(true);
   expect(animations.get(equipFace)?.frames.at(-1)).toEqual({ left: `${OFFSETS.m}px`, top: `${OFFSETS.m}px` });
   doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'KeyE' }));
-  await finishAll();
-  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(1);
-  expect(shadow.querySelector('.pop-confirm-heading')?.textContent).toContain('整顿装备');
+  for (let i = 0; i < 3; i++) await finishAll();
+  expect(shadow.querySelector<HTMLElement>('[data-slot="equipment"]')!.hidden).toBe(false);
+  expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 });

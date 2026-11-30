@@ -1,6 +1,7 @@
 import { COMBAT, UPGRADES, type UpgradeId } from '../data/config.ts';
 import { ROOM_IDS } from './minimap.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
+import { equipmentLevel, parseEquipmentBay, REPAIR_KIT_KEY, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 
 // 存档：只存跨局保留的东西——公司账本、地图上去过的舱室、引导是否做完。
@@ -12,6 +13,7 @@ export interface SaveData {
   version: number;
   money: number; loan: number; sold: number; dives: number;
   upgrades: Record<UpgradeId, number>; kits: number;
+  equipment: EquipmentBay;
   seed: number; boardSeed: number; refreshTickets: number; tutorialDone: boolean;
   /** 去过的舱室 id。早期存档没有这一项，读回来按空处理。 */
   explored: string[];
@@ -21,8 +23,13 @@ export function toSave(session: Session, tutorialDone: boolean): SaveData {
   const { company } = session;
   // 带下水的修复器还没用完的也算库存：中途退出不该丢道具（GDD §7.3）。
   const carried = session.screen === 'dive' ? session.dive.combat.kits : 0;
+  const kits = company.kits + carried;
+  const bay = company.equipment;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
-    upgrades: { ...company.upgrades }, kits: company.kits + carried, seed: session.seed, boardSeed: session.boardSeed,
+    upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
+    equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
+      durability: { ...bay.durability }, owned: { ...bay.owned },
+      carried: bay.carried.filter(key => key !== REPAIR_KIT_KEY || kits > 0), loot: bay.loot.map(item => ({ ...item })) },
     refreshTickets: company.refreshTickets, tutorialDone,
     explored: [...session.explored] };
 }
@@ -44,11 +51,14 @@ export function parseSave(raw: unknown): SaveData | null {
   if (typeof upgrades !== 'object' || upgrades === null) return null;
   const ids = Object.keys(UPGRADES) as UpgradeId[];
   if (!ids.every(id => whole(upgrades[id], UPGRADES[id].levels.length - 1))) return null;
+  const legacy = Object.fromEntries(ids.map(id => [id, upgrades[id]])) as Record<UpgradeId, number>;
+  const equipment = parseEquipmentBay(data.equipment, data.kits, legacy);
+  if (!equipment) return null;
   const explored: unknown = data.explored ?? [];
   if (!Array.isArray(explored) || !explored.every(id => typeof id === 'string')) return null;
   return { version: SAVE_VERSION, money: data.money!, loan: data.loan!, sold: data.sold!, dives: data.dives!,
-    upgrades: Object.fromEntries(ids.map(id => [id, upgrades[id]])) as Record<UpgradeId, number>,
-    kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets, tutorialDone: data.tutorialDone,
+    upgrades: legacy,
+    kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets, tutorialDone: data.tutorialDone, equipment,
     // 船的布局改过以后，旧存档里已经不存在的舱室直接丢掉，不影响其余数据。
     explored: [...new Set(explored as string[])].filter(id => ROOM_IDS.has(id)) };
 }
@@ -58,7 +68,7 @@ export function applySave(session: Session, raw: unknown): SaveData | null {
   const data = parseSave(raw);
   if (!data || session.screen !== 'base') return null;
   Object.assign(session.company, { money: data.money, loan: data.loan, sold: data.sold, dives: data.dives,
-    upgrades: { ...data.upgrades }, kits: data.kits, refreshTickets: data.refreshTickets });
+    upgrades: { ...data.upgrades }, kits: data.kits, refreshTickets: data.refreshTickets, equipment: data.equipment });
   session.seed = Math.max(session.seed, data.seed);
   replaceBoard(session, data.boardSeed);
   session.explored = [...data.explored];

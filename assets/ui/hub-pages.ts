@@ -175,7 +175,7 @@ function contractButton(ctx: UiFactoryContext) {
 }
 
 function equipmentButton(ctx: UiFactoryContext) {
-  const button = control(ctx, 'hub-entrance hub-entrance--equipment', 'unfinished', '整顿装备');
+  const button = control(ctx, 'hub-entrance hub-entrance--equipment', 'open-equipment', '整顿装备');
   const face = ctx.drawPlate(button, 'm', {
     outline: (w, h, cut) => chamferPolygonPath(w, h, CHAMFERS.equipmentTopRight, cut),
     shadow: COLORS.accentCyan,

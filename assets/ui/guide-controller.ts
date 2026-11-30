@@ -3,6 +3,7 @@ import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
 import { COMBAT, ITEMS, QUALITY_COLORS, RULES, type ContainerKind, type ItemId } from '../../src/data/config.ts';
 import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
+import { quoteEquipmentSale, type EquipmentSaleFilter } from '../../src/logic/equipment-bay.ts';
 import type { publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
@@ -19,6 +20,7 @@ import {
 } from './registry.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
 import { platformStore, type SaveStore } from './save-store.ts';
+import { createEquipmentPageState, renderEquipmentPage, type EquipmentPageActions } from './equipment-pages.ts';
 import { renderCockpitPage, renderContractBoard, renderDivePrep } from './contract-pages.ts';
 import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
@@ -95,6 +97,8 @@ type ModalSpec =
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'abort-confirm' }
+  | { readonly kind: 'equipment-filter' }
+  | { readonly kind: 'equipment-sale'; readonly quote: ReturnType<typeof quoteEquipmentSale> }
   | { readonly kind: 'esc-menu' };
 
 interface ModalEntry {
@@ -132,7 +136,8 @@ export async function createGuideUi(
   let modalSequence = 0;
   let pendingEscapePops = 0;
   let latestState: State | null = null;
-  let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' = 'start';
+  let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment' = 'start';
+  const equipmentPage = createEquipmentPageState();
   let pendingOfferId: string | null = null;
   let rememberedBoardOfferId: string | null = null;
   let rememberedBoardSignature = '';
@@ -243,6 +248,26 @@ export async function createGuideUi(
         if (top) popModal(top);
         return;
       }
+      if (action === 'open-equipment') {
+        void switchSpatialRoute('hub', 'equipment', 'forward');
+        return;
+      }
+      if (action === 'equipment-filter-option' && top?.spec.kind === 'equipment-filter') {
+        const key = data.filterKind as keyof EquipmentSaleFilter;
+        const value = data.filterValue!;
+        if (key === 'category') equipmentPage.saleFilter.category = value as EquipmentSaleFilter['category'];
+        if (key === 'quality') equipmentPage.saleFilter.quality = value as EquipmentSaleFilter['quality'];
+        for (const option of top.panel.querySelectorAll<HTMLElement>('[data-filter-kind="' + key + '"]')) {
+          option.setAttribute('aria-pressed', String(option.dataset.filterValue === value));
+        }
+        render();
+        return;
+      }
+      if (action === 'equipment-sale-confirm' && top?.spec.kind === 'equipment-sale') {
+        post({ action: 'equipment-sell', keys: top.spec.quote.keys });
+        popModal(top);
+        return;
+      }
       if (action === 'open-contracts') {
         if (!reducedMotion()) {
           void playArrowSweep(slot('hub').querySelector<HTMLElement>('.hub-contract-arrows > .pop-vector'));
@@ -299,7 +324,8 @@ export async function createGuideUi(
       });
       else if (action === 'upgrade') post({ action, id: data.id });
       else if (action === 'repay') post({ action, amount: Number(data.amount) });
-      else if (action === 'drop') post({ action, index: Number(data.index) });
+      else if (action === 'drop' || action === 'safety-store') post({ action, index: Number(data.index) });
+      else if (action === 'safety-remove') post({ action });
       else if (action === 'panel') post({ action, panel: data.panel });
       else if (action === 'base') transitionQueue.enqueue(() => playLoadingTransition(() => {
         basePage = 'hub';
@@ -436,7 +462,7 @@ export async function createGuideUi(
       renderLocalModals();
     } else if (diving) {
       openPause();
-    } else if (basePage === 'contracts' || basePage === 'prep') {
+    } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment') {
       backFromContractPage();
     } else if (basePage === 'hub') {
       pushModal({ kind: 'hub-menu' });
@@ -841,7 +867,7 @@ export async function createGuideUi(
     const background = modalVisible || showShowcase || loading;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
     if (!deferRouteRender) show('start-screen', start && !showShowcase && !hiddenFor3dPreview);
-    for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'dive', 'result'] as const) {
+    for (const name of ['start-screen', 'hub', 'contracts', 'equipment', 'prep', 'cockpit', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }
@@ -856,8 +882,46 @@ export async function createGuideUi(
     }
   }
 
+  function equipmentFilterModal() {
+    const { root, body } = popPanel(uiCtx, {
+      theme: 'light', shadow: 'cyan', tier: 'modal', title: '出售筛选', className: 'equipment-filter-modal',
+    });
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', '出售筛选');
+    const groups = [
+      { name: '类型', key: 'category', options: { all: '全部', weapon: '武器', item: '道具', loot: '战利品' } },
+      { name: '品质', key: 'quality', options: { all: '全部', white: '普通', blue: '精良', purple: '稀有', gold: '贵重', red: '极品' } },
+    ] as const;
+    for (const group of groups) {
+      const field = el('fieldset', 'equipment-filter-group');
+      const choices = el('div', 'equipment-filter-options');
+      for (const [value, label] of Object.entries(group.options)) {
+        const choice = popButton(uiCtx, { label, tier: 'xs', variant: 'default', action: 'equipment-filter-option',
+          dataset: { filterKind: group.key, filterValue: value } });
+        choice.setAttribute('aria-pressed', String(equipmentPage.saleFilter[group.key] === value));
+        choices.append(choice);
+      }
+      field.append(el('legend', '', group.name), choices);
+      body.append(field);
+    }
+    const footer = el('footer', 'pop-confirm-footer');
+    footer.append(popButton(uiCtx, { label: '确认', tier: 'm', variant: 'primary', shadow: 'yellow',
+      action: 'close-modal', className: 'pop-modal-confirm-btn' }));
+    body.append(footer);
+    return root;
+  }
+
   function buildModalPanel(modal: ModalSpec): HTMLElement {
     switch (modal.kind) {
+      case 'equipment-filter':
+        return equipmentFilterModal();
+      case 'equipment-sale':
+        return popConfirmModal(uiCtx, {
+          title: '一键出售', subtitle: 'CONFIRM', heading: '确认出售？',
+          message: String(modal.quote.count) + ' 件　¥ ' + money(modal.quote.total),
+          confirmAction: 'equipment-sale-confirm', cancelAction: 'close-modal',
+        });
       case 'settings':
       case 'new':
       case 'exit':
@@ -1034,6 +1098,27 @@ export async function createGuideUi(
     slot('reticle').classList.toggle('hot', keys.length > 0);
   }
 
+  function renderInventory(s: State) {
+    rebuild('bag-slots', JSON.stringify([s.bag.items, s.safetyBox]), parent => {
+      for (let index = 0; index < RULES.slots; index++) {
+        const item = s.bag.items[index];
+        const label = item ? itemName(item) : '';
+        const slot = popSquareSlot(uiCtx, { size: 'bag', iconSrc: item ? ITEM_ICONS[item.id] : undefined,
+          label: s.safetyBox && item ? '存入备用安全箱：' + label : label,
+          action: s.safetyBox && item ? 'safety-store' : undefined, dataset: { index: String(index) } });
+        parent.append(slot);
+      }
+      if (s.safetyBox) {
+        const item = s.safetyBox.item;
+        const slot = popSquareSlot(uiCtx, { size: 'bag', iconSrc: item ? ITEM_ICONS[item.id] : undefined,
+          label: item ? '取出' + itemName(item) : '备用安全箱', action: item ? 'safety-remove' : undefined });
+        slot.title = '备用安全箱';
+        parent.append(slot);
+      }
+    });
+    text('bag-total', '¥ ' + money(s.value));
+  }
+
   function renderResult(s: State) {
     const r = s.settlement;
     if (!r) return;
@@ -1112,7 +1197,7 @@ export async function createGuideUi(
     });
   }
 
-  type SpatialRoute = 'hub' | 'contracts' | 'prep';
+  type SpatialRoute = 'hub' | 'contracts' | 'prep' | 'equipment';
   type RouteDirection = 'forward' | 'backward';
   interface RouteSlideSpec {
     readonly selector: string;
@@ -1133,6 +1218,14 @@ export async function createGuideUi(
         { selector: '.hub-dock-card--treasure', prop: 'margin-top', delta: 310 },
         { selector: '.hub-dock-card--potential', prop: 'margin-top', delta: 310 },
         { selector: '.hub-ticker--tips', prop: 'margin-bottom', delta: -90 },
+      ];
+    }
+    if (route === 'equipment') {
+      return [
+        { selector: '.equipment-nav', prop: 'margin-left', delta: -MOTION.routeSideOffset },
+        { selector: '.equipment-left', prop: 'margin-left', delta: -MOTION.routeSideOffset },
+        { selector: '.equipment-right', prop: 'margin-right', delta: -MOTION.routeSideOffset },
+        { selector: '.equipment-actions', prop: 'margin-top', delta: MOTION.routeSideOffset },
       ];
     }
     if (route === 'contracts') {
@@ -1265,6 +1358,12 @@ export async function createGuideUi(
     spatialTarget = to;
     return (async () => {
       try {
+        if (from === 'equipment' || to === 'equipment') {
+          basePage = to;
+          render();
+          await animateRouteElements(to, 'enter', direction, runId, false);
+          return;
+        }
         if (from !== to) {
           const left = await animateRouteElements(from, 'leave', direction, runId, true);
           if (!left) return;
@@ -1343,6 +1442,11 @@ export async function createGuideUi(
 
   function backFromContractPage() {
     spinRefreshPending = false;
+    if (basePage === 'equipment') {
+      if (spatialBusy) cancelSpatialTransition();
+      void switchSpatialRoute('equipment', 'hub', 'backward');
+      return;
+    }
     if (spatialBusy) {
       const interruptedTarget = spatialTarget;
       const currentBase = basePage;
@@ -1640,6 +1744,7 @@ export async function createGuideUi(
         start: BG_PLATES.mothershipMenu,
         hub: BG_PLATES.salvageHub,
         contracts: BG_PLATES.contractBoard,
+        equipment: BG_PLATES.equipmentBay,
         prep: BG_PLATES.divePrep,
         cockpit: BG_PLATES.cockpitTransition,
       }[basePage];
@@ -1699,7 +1804,7 @@ export async function createGuideUi(
       renderLocalModals();
       syncCanvasVisibility(true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
-      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
+      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
         show(name, false);
       }
       show('prompt', !!(s?.roomLab || s?.gallery) && !s.pointerLocked);
@@ -1718,6 +1823,7 @@ export async function createGuideUi(
     applyRouteBackground();
     show('hub', hub);
     show('contracts', base && basePage === 'contracts');
+    show('equipment', base && basePage === 'equipment');
     show('prep', base && basePage === 'prep');
     show('cockpit', base && basePage === 'cockpit');
     show('dive', dive);
@@ -1748,9 +1854,32 @@ export async function createGuideUi(
         }
       }
     }
+    if (base && basePage === 'equipment' && s) {
+      const bay = s.company.equipment;
+      const actions: EquipmentPageActions = {
+        back: backFromContractPage,
+        redraw: render,
+        upgrade: id => post({ action: 'equipment-upgrade', id }),
+        repair: id => post({ action: 'equipment-repair', id }),
+        autoRepair: enabled => post({ action: 'equipment-auto-repair', enabled }),
+        buy: ids => post({ action: 'equipment-buy', ids }),
+        carry: (key, carried) => post({ action: 'equipment-carry', key, carried }),
+        sell: key => post({ action: 'equipment-sell', keys: [key] }),
+        sort: () => post({ action: 'equipment-sort' }),
+        openFilter: () => pushModal({ kind: 'equipment-filter' }),
+        openSale: () => {
+          const quote = quoteEquipmentSale(bay.stock, equipmentPage.saleFilter);
+          if (quote.count > 0) pushModal({ kind: 'equipment-sale', quote });
+        },
+      };
+      const { bagScroll: _, ...selection } = equipmentPage;
+      rebuild('equipment', JSON.stringify([selection, bay]), parent => {
+        parent.append(renderEquipmentPage(uiCtx, bay, equipmentPage, actions));
+      });
+    }
     if (base && basePage === 'prep' && s) {
       const offer = s.board.find(candidate => candidate.id === s.selectedOfferId)!;
-      rebuild('prep', JSON.stringify([offer.id, s.company.upgrades, s.company.kits]),
+      rebuild('prep', JSON.stringify([offer.id, s.company.equipment.gear, s.company.equipment.carried]),
         parent => parent.append(renderDivePrep(uiCtx, offer, s.company)));
     }
     if (base && basePage === 'cockpit') {
@@ -1777,7 +1906,10 @@ export async function createGuideUi(
       });
     }
 
-    if (dive && s) renderDive(s, firstPerson);
+    if (dive && s) {
+      renderDive(s, firstPerson);
+      if (s.bagOpen) renderInventory(s);
+    }
     else if (resultScreen && s) renderResult(s);
     renderLocalModals();
     for (const button of shadow.querySelectorAll<HTMLButtonElement>('[data-ui-action="menu-enter"], [data-ui-action="menu-new-confirm"]')) {

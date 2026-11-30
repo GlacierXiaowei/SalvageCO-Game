@@ -95,13 +95,13 @@ export const camera: Plugin = {
             const back = HEADLAMP.setback;
             const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
             world.set(lamp, Transform, { pos: [p[0] - direction[0] * back, p[1] - direction[1] * back, p[2] - direction[2] * back] }).unwrap();
-            if (lampBase > 0) {
+            if (lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0)) {
               const targetScale = headlampScale(sampleWallDistance(p, yaw, pitch));
               lampScale = stepSmooth(lampScale, targetScale, dt);
               world.set(lamp, SpotLight, { direction, intensity: lampBase * lampScale }).unwrap();
             } else {
               lampScale = 1;
-              world.set(lamp, SpotLight, { direction }).unwrap();
+              world.set(lamp, SpotLight, { direction, intensity: 0 }).unwrap();
             }
           }
         },
