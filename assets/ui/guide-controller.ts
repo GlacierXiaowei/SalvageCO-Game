@@ -1501,23 +1501,43 @@ export async function createGuideUi(
   }
 
   async function departFromPrep(offerId: string) {
+    const runId = ++spatialRouteRunId;
     if (!reducedMotion()) {
       const prep = slot('prep');
       const arrows = prep.querySelector<HTMLElement>('.prep-depart .contract-action-arrows > .pop-vector');
       const sheen = prep.querySelector<HTMLElement>('.prep-depart-sheen > .pop-vector');
       const [arrowsFinished] = await Promise.all([playArrowSweep(arrows), playDepartSheen(sheen)]);
-      if (!arrowsFinished || disposed) return;
+      if (!arrowsFinished || disposed || runId !== spatialRouteRunId) return;
+
+      const left = await animateRouteElements('prep', 'leave', 'forward', runId, true);
+      if (!left || disposed || runId !== spatialRouteRunId) return;
+      slot('prep').hidden = true;
+      clearRouteInlineStyles('prep');
+      popMotion.resetScope(slot('prep'));
+
+      basePage = 'cockpit';
+      deferRouteRender = true;
+      try {
+        const bgImg = applyRouteBackground();
+        await waitForBackground(bgImg);
+        if (disposed || runId !== spatialRouteRunId) return;
+      } finally {
+        deferRouteRender = false;
+      }
+      render();
+    } else {
+      basePage = 'cockpit';
+      render();
     }
 
-    basePage = 'cockpit';
-    render();
     const cockpit = slot('cockpit');
     cockpit.dataset.phase = 'hold';
     await waitForBackground(slot('bg-image') as HTMLImageElement);
-    if (disposed) return;
-    const revealAt = win.performance.now() + (reducedMotion() ? 0 : MOTION.cockpitHoldMs);
-    while (!disposed && win.performance.now() < revealAt) await nextLoadingFrame();
-    if (disposed) return;
+    if (disposed || runId !== spatialRouteRunId) return;
+    const holdMs = reducedMotion() ? 0 : Math.max(MOTION.cockpitEnterMs, MOTION.cockpitSweepMs) + MOTION.cockpitHoldMs;
+    const revealAt = win.performance.now() + holdMs;
+    while (!disposed && runId === spatialRouteRunId && win.performance.now() < revealAt) await nextLoadingFrame();
+    if (disposed || runId !== spatialRouteRunId) return;
     cockpit.dataset.phase = 'loading';
 
     const failure: { reason?: 'funds' | 'scene' } = {};

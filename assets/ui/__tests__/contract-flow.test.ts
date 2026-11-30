@@ -493,9 +493,11 @@ it('plays integer margin spatial transitions without transform on text and prese
   expect(slot('equipment').hidden).toBe(true);
   expect(slot('hub').hidden).toBe(true);
 
-  // Depart keeps prep visible until the double-arrow sweep completes, then enters cockpit.
+  // Depart keeps prep visible until the double-arrow sweep and prep leave animations complete, then enters cockpit.
   let resolveDepartSweep: (() => void) | undefined;
+  let resolvePrepLeave: (() => void) | undefined;
   let departSweepStarted = false;
+  let prepLeaveStarted = false;
   view.HTMLElement.prototype.animate = function (frames: Keyframe[]) {
     calls.push({ el: this, frames });
     if (this.parentElement?.classList.contains('contract-action-arrows') && this.closest('.prep-depart')) {
@@ -503,6 +505,13 @@ it('plays integer margin spatial transitions without transform on text and prese
       return {
         finished: new Promise<void>(res => { resolveDepartSweep = res; }),
         cancel() { resolveDepartSweep?.(); },
+      } as unknown as Animation;
+    }
+    if (departSweepStarted && this.classList.contains('prep-summary')) {
+      prepLeaveStarted = true;
+      return {
+        finished: new Promise<void>(res => { resolvePrepLeave = res; }),
+        cancel() { resolvePrepLeave?.(); },
       } as unknown as Animation;
     }
     return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
@@ -513,8 +522,15 @@ it('plays integer margin spatial transitions without transform on text and prese
   expect(slot('prep').hidden).toBe(false);
   expect(slot('cockpit').hidden).toBe(true);
   resolveDepartSweep?.();
+  await vi.waitFor(() => expect(prepLeaveStarted).toBe(true), { interval: 5 });
+  expect(slot('prep').hidden).toBe(false);
+  expect(slot('cockpit').hidden).toBe(true);
+  const prepSummaryLeave = calls.find(c => c.el.classList.contains('prep-summary'))!;
+  expect(prepSummaryLeave.frames.at(-1)).toMatchObject({ opacity: '0' });
+  resolvePrepLeave?.();
   await vi.waitFor(() => expect(slot('cockpit').hidden).toBe(false), { interval: 5 });
   expect(slot('prep').hidden).toBe(true);
+  expect(slot('loading-screen').hidden).toBe(true);
 
   view.HTMLElement.prototype.animate = origAnimate;
 });
