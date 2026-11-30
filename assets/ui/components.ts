@@ -10,6 +10,7 @@ type LayeredArtwork = { readonly face: VectorArtwork; readonly shadow: VectorArt
 
 interface PlateOptions {
   readonly shadow?: string | ((style: CSSStyleDeclaration) => string);
+  readonly offset?: (typeof OFFSETS)[keyof typeof OFFSETS];
   readonly fill?: string | ((style: CSSStyleDeclaration) => string);
   readonly border?: string;
   readonly outline?: (width: number, height: number, cut: number) => string;
@@ -82,7 +83,7 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
     const face: Painter<VectorArtwork> = (w, h, style) =>
       plateFace(shape(w, h), value(fill, style), border, art.baseStroke, decorate?.(w, h, style));
     if (shadow !== undefined) {
-      return drawLayered(node, art.offset, (w, h, style) => ({
+      return drawLayered(node, opts.offset ?? art.offset, (w, h, style) => ({
         face: face(w, h, style),
         shadow: plateShadow(shape(w, h), value(shadow, style), art.shadowStroke),
       }));

@@ -171,7 +171,7 @@ export function cancelFailedLaunch(session: Session): boolean {
   return true;
 }
 
-export function returnToBase(session: Session, progress: ContractProgress = 'legacy'): boolean {
+export function returnToBase(session: Session, progress: ContractProgress = 'profile'): boolean {
   if (session.screen !== 'result') return false;
   session.screen = 'base';
   replaceBoard(session);

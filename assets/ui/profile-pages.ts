@@ -5,7 +5,10 @@ import {
   popBackButton, popButton, popMeritProgress, popPagerButton, popPanel, vectorPath, type UiFactoryContext,
 } from './components.ts';
 import { UI_ICONS } from './registry.ts';
-import { COLORS, CONTRACT_GRADE_COLORS, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL, STROKES } from './tokens.ts';
+import {
+  COLORS, CONTRACT_ART, CONTRACT_GRADE_COLORS, OFFSETS, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL,
+  STROKES, chamferPolygonPath,
+} from './tokens.ts';
 
 type ProfileField = 'nickname' | 'signature' | 'avatarId';
 type Level = typeof DIVER_LEVELS[number];
@@ -16,7 +19,7 @@ const SIGNATURE_PLACEHOLDER = '尚未输入签名（点击编辑）';
 const numberText = (value: number) => value.toLocaleString('en-US');
 const yen = (value: number) => '¥ ' + numberText(value);
 const levelText = (level: number) => 'Lv. ' + String(level).padStart(2, '0');
-export const PROFILE_REWARD_PAGE_SIZE = 4;
+const PROFILE_REWARD_PAGE_SIZE = 4;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   ctx: UiFactoryContext, tag: K, className: string, text?: string,
@@ -100,9 +103,18 @@ function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: num
   const avatar = editControl(ctx, 'avatarId', '更换头像', 'profile-id-avatar');
   avatar.dataset.currentAvatarId = String(profile.avatarId);
   avatar.append(renderProfileAvatar(ctx, profile.avatarId));
-  const more = popButton(ctx, {
-    label: '•••', ariaLabel: '更换头像', tier: 'xs', shadow: 'none', className: 'profile-cover-more',
-    action: 'profile-edit', dataset: { field: 'avatarId' },
+  const more = editControl(ctx, 'avatarId', '更换头像', 'profile-cover-more');
+  ctx.drawPlate(more, 'xs', {
+    shadow: COLORS.accentCyan,
+    offset: OFFSETS.s,
+    outline: (w, h) => chamferPolygonPath(w - OFFSETS.s, h - OFFSETS.s, PL['cover-more-cut']),
+    decorate: () => {
+      const radius = PL['cover-more-dot'] / 2;
+      return [0, 1, 2].map(index => {
+        const x = PL['cover-more-dot-x'] + index * PL['cover-more-dot-step'] + radius;
+        return `<circle cx="${x}" cy="${PL['cover-more-dot-y'] + radius}" r="${radius}" fill="${COLORS.ink}"/>`;
+      }).join('');
+    },
   });
   cover.append(el(ctx, 'span', 'profile-cover-tag', 'DEEP SALVAGE'), more, avatar,
     el(ctx, 'span', 'profile-cover-label', '深海打捞部 正式船员'));
@@ -153,12 +165,12 @@ function rewardParts(level: Level): string[] {
   if (level.license) parts.push(level.license + ' 级合同许可');
   if (level.money) parts.push(yen(level.money) + ' 晋升金');
   if (level.tickets) parts.push('合同刷新券 ×' + level.tickets);
-  if (level.level === 1) parts.push('解锁免费兜底合同');
   return parts;
 }
 
 function rewardCardCopy(level: Level) {
   const [title, ...rest] = rewardParts(level);
+  if (level.level === 1) return [title, '解锁免费兜底合同'];
   if (level.license && level.money && level.tickets) {
     return [title, yen(level.money) + ' + 刷新券 ×' + level.tickets];
   }
@@ -411,22 +423,20 @@ function ticketIcon(ctx: UiFactoryContext, quantity: number) {
   return root;
 }
 
-function renderRewardCard(ctx: UiFactoryContext, profile: DiverProfileView, level: Level, selected: boolean, clipped: boolean) {
+function renderRewardCard(ctx: UiFactoryContext, level: Level) {
   const card = el(ctx, 'button', 'profile-reward-card');
   card.type = 'button';
-  card.setAttribute('aria-pressed', String(selected));
-  card.dataset.rewardStatus = rewardStatus(profile, level);
   card.dataset.uiAction = 'profile-reward-select';
   card.dataset.level = String(level.level);
-  if (clipped) card.tabIndex = -1;
 
-  // Highlight is driven by the selected card; its separate shadow can still animate.
   const face = ctx.drawPlate(card, 'm', {
-    fill: selected ? PC.selected : COLORS.white, shadow: selected ? COLORS.hazardYellow : COLORS.accentCyan,
+    fill: () => card.getAttribute('aria-pressed') === 'true' ? PC.selected : COLORS.white,
+    shadow: () => card.getAttribute('aria-pressed') === 'true' ? COLORS.hazardYellow : COLORS.accentCyan,
   });
-  cardStatus(ctx, profile, level, face);
+  const statusLabel = el(ctx, 'span', 'profile-reward-status');
+  face.append(levelBadge(ctx, level.level), statusLabel);
   const art = el(ctx, 'div', 'profile-reward-art');
-  const iconBox = ctx.drawPlate(art, 'xs', { fill: selected ? PC.warm : PC.paper });
+  const iconBox = ctx.drawPlate(art, 'xs', { fill: () => card.getAttribute('aria-pressed') === 'true' ? PC.warm : PC.paper });
   iconBox.setAttribute('aria-hidden', 'true');
   if (level.license) iconBox.append(contractIcon(ctx, level.license));
   if (level.money) iconBox.append(moneyIcon(ctx));
@@ -435,14 +445,91 @@ function renderRewardCard(ctx: UiFactoryContext, profile: DiverProfileView, leve
   face.append(art, el(ctx, 'strong', 'profile-reward-name', title),
     el(ctx, 'span', 'profile-reward-description', description),
     el(ctx, 'strong', 'profile-reward-threshold', level.merit ? '功勋 ' + yen(level.merit) : '已达成'));
-  return card;
+  return {
+    card,
+    sync(profile: DiverProfileView, selectedLevel: number) {
+      const status = rewardStatus(profile, level);
+      if (card.dataset.rewardStatus !== status) {
+        card.dataset.rewardStatus = status;
+        statusLabel.textContent = STATUS_TEXT[status];
+      }
+      const pressed = String(level.level === selectedLevel);
+      if (card.getAttribute('aria-pressed') !== pressed) {
+        card.setAttribute('aria-pressed', pressed);
+        ctx.refresh(card);
+        ctx.refresh(art);
+      }
+    },
+  };
 }
 
-export function renderLevelRewards(
-  ctx: UiFactoryContext, profile: DiverProfileView, selectedLevel: number, page: number,
-): HTMLElement {
-  const root = el(ctx, 'div', 'profile-rewards-screen');
-  root.append(el(ctx, 'div', 'profile-rewards-scrim'));
+function attachRewardRail(rail: HTMLElement, previous: HTMLButtonElement, next: HTMLButtonElement) {
+  const pageWidth = PROFILE_REWARD_PAGE_SIZE * (PL['reward-card-w'] + PL['reward-card-gap']);
+  const maxScroll = () => rail.scrollWidth - rail.clientWidth;
+  const syncPagers = () => {
+    previous.disabled = rail.scrollLeft < 1;
+    next.disabled = maxScroll() - rail.scrollLeft < 1;
+  };
+  const move = (left: number) => {
+    rail.scrollLeft = Math.max(0, Math.min(maxScroll(), left));
+    syncPagers();
+  };
+  rail.addEventListener('scroll', syncPagers);
+  rail.addEventListener('wheel', event => {
+    const delta = event.deltaX || event.deltaY;
+    if (!delta) return;
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? PL['reward-card-gap'] : event.deltaMode === 2 ? rail.clientWidth : 1;
+    move(rail.scrollLeft + delta * unit);
+  }, { passive: false });
+
+  let drag: { pointerId: number; startX: number; startLeft: number; zoom: number; moved: boolean } | undefined;
+  let suppressClick = false;
+  rail.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    suppressClick = false;
+    drag = {
+      pointerId: event.pointerId, startX: event.clientX, startLeft: rail.scrollLeft,
+      zoom: rail.getBoundingClientRect().width / rail.clientWidth, moved: false,
+    };
+  });
+  rail.addEventListener('pointermove', event => {
+    if (drag?.pointerId !== event.pointerId) return;
+    const delta = (drag.startX - event.clientX) / drag.zoom;
+    if (!drag.moved) {
+      if (Math.abs(delta) < CONTRACT_ART.dragThreshold) return;
+      drag.moved = suppressClick = true;
+      rail.setPointerCapture(event.pointerId);
+      rail.classList.add('is-dragging');
+    }
+    move(drag.startLeft + delta);
+  });
+  const endDrag = (event: PointerEvent) => {
+    if (drag?.pointerId !== event.pointerId) return;
+    rail.classList.remove('is-dragging');
+    drag = undefined;
+  };
+  rail.addEventListener('pointerup', endDrag);
+  rail.addEventListener('pointercancel', endDrag);
+  rail.addEventListener('lostpointercapture', endDrag);
+  rail.addEventListener('pointerleave', event => {
+    if (!drag?.moved) endDrag(event);
+  });
+
+  return {
+    page(delta: number) { move(rail.scrollLeft + delta * pageWidth); },
+    reveal(level: number) { move(Math.floor((level - 1) / PROFILE_REWARD_PAGE_SIZE) * pageWidth); },
+    suppressSelection(event: MouseEvent) {
+      if (event.detail === 0 || !suppressClick) return;
+      suppressClick = false;
+      event.stopPropagation();
+    },
+  };
+}
+
+export function renderLevelRewards(ctx: UiFactoryContext, profile: DiverProfileView) {
+  let selectedLevel = DIVER_LEVELS.find(level => rewardStatus(profile, level) === 'claimable')?.level
+    ?? Math.min(profile.level + 1, DIVER_LEVELS.length);
   const back = popBackButton(ctx, { label: '返回档案', action: 'profile-back' });
   back.classList.add('profile-reward-back');
   const panel = popPanel(ctx, {
@@ -450,6 +537,7 @@ export function renderLevelRewards(
     className: 'profile-panel profile-rewards-panel', decorate: halftone,
     headerWedge: [PL['reward-wedge-top'], PL['reward-wedge-bottom']],
   });
+  dialog(panel.root, '等级与奖励');
 
   const progressCard = el(ctx, 'section', 'profile-rewards-progress-card');
   const progressFace = ctx.drawPlate(progressCard, 'm');
@@ -463,31 +551,50 @@ export function renderLevelRewards(
   const pagers = el(ctx, 'div', 'profile-reward-pagers');
   const previous = popPagerButton(ctx, 'prev', 'profile-reward-page');
   previous.dataset.delta = '-1';
-  previous.disabled = page === 0;
   const next = popPagerButton(ctx, 'next', 'profile-reward-page');
   next.dataset.delta = '1';
-  next.disabled = (page + 1) * PROFILE_REWARD_PAGE_SIZE >= DIVER_LEVELS.length;
   pagers.append(previous, next);
 
   const rail = el(ctx, 'div', 'profile-reward-rail');
-  const start = page * PROFILE_REWARD_PAGE_SIZE;
-  const cards = DIVER_LEVELS.slice(start, start + PROFILE_REWARD_PAGE_SIZE + 1);
-  for (const [index, level] of cards.entries()) {
-    rail.append(renderRewardCard(ctx, profile, level, level.level === selectedLevel, index === PROFILE_REWARD_PAGE_SIZE));
+  const carousel = attachRewardRail(rail, previous, next);
+  const cards = DIVER_LEVELS.map(level => renderRewardCard(ctx, level));
+  for (const { card } of cards) {
+    card.addEventListener('click', carousel.suppressSelection);
+    rail.append(card);
   }
 
-  const selected = DIVER_LEVELS[selectedLevel - 1];
-  const status = rewardStatus(profile, selected);
-  const description = levelText(selectedLevel) + '   ' + rewardParts(selected).join('  +  ');
-  const claimLabel = status === 'claimed' ? '已领取' : status === 'claimable' ? '领取奖励'
-    : '还差 ' + yen(selected.merit - profile.merit) + ' 解锁';
   const footer = el(ctx, 'section', 'profile-reward-footer');
-  ctx.drawPlate(footer, 'm').append(el(ctx, 'strong', 'profile-reward-detail', description), popButton(ctx, {
-    label: claimLabel, action: 'profile-claim', dataset: { level: String(selectedLevel) },
-    tier: 's', variant: 'selected', disabled: status !== 'claimable', className: 'profile-reward-claim',
-  }));
+  const description = el(ctx, 'strong', 'profile-reward-detail');
+  const claim = popButton(ctx, {
+    label: '领取奖励', action: 'profile-claim', tier: 's', variant: 'selected', className: 'profile-reward-claim',
+  });
+  const claimText = claim.querySelector('.pop-btn-label')!;
+  ctx.drawPlate(footer, 'm').append(description, claim);
 
   panel.body.append(progressCard, el(ctx, 'h3', 'profile-reward-heading', '晋升奖励'), pagers, rail, footer);
-  root.append(panel.root);
-  return root;
+  function sync(nextProfile: DiverProfileView) {
+    profile = nextProfile;
+    for (const card of cards) card.sync(profile, selectedLevel);
+    const selected = DIVER_LEVELS[selectedLevel - 1];
+    const status = rewardStatus(profile, selected);
+    const detail = levelText(selectedLevel) + '   ' + rewardParts(selected).join('  +  ');
+    const label = status === 'claimed' ? '已领取' : status === 'claimable' ? '领取奖励'
+      : '还差 ' + yen(selected.merit - profile.merit) + ' 解锁';
+    if (description.textContent !== detail) description.textContent = detail;
+    if (claimText.textContent !== label) claimText.textContent = label;
+    if (claim.disabled !== (status !== 'claimable')) claim.disabled = status !== 'claimable';
+    if (claim.dataset.level !== String(selectedLevel)) claim.dataset.level = String(selectedLevel);
+  }
+  sync(profile);
+  return {
+    root: panel.root,
+    sync,
+    select(level: number) {
+      if (level === selectedLevel) return;
+      selectedLevel = level;
+      sync(profile);
+    },
+    page: carousel.page,
+    revealSelection: () => carousel.reveal(selectedLevel),
+  };
 }

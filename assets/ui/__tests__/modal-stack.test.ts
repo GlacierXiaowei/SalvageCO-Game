@@ -48,6 +48,7 @@ async function mount(reducedMotion = true) {
     disconnect() {}
   });
   vi.stubGlobal('CSS', { escape: (value: string) => value });
+  vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
   const animations = new Map<HTMLElement, {
     frames: Keyframe[];
     timing: KeyframeAnimationOptions;
@@ -256,6 +257,41 @@ it('reverses from the live enter frame and handles rapid Escape presses one laye
   expect(view.scrims()).toHaveLength(0);
   expect(view.animations.size).toBe(0);
   expect(view.slot('hub').inert).toBe(false);
+});
+
+it.each(['back button', 'Escape'])('serializes profile and reward motion when returning with %s', async method => {
+  const view = await mount(false);
+  await view.enterHub();
+  await view.finishMotion();
+  view.click('[aria-label="潜水员档案"]', view.entries()[0]);
+  await view.finishMotion();
+  const [profile] = view.entries();
+
+  view.action('profile-rewards', profile);
+  view.action('profile-rewards', profile);
+  view.escape();
+  expect(view.entries()).toEqual([profile]);
+  expect(profile.dataset.modalPhase).toBe('leave');
+  expect(view.slot('hub').inert).toBe(true);
+  await view.finishMotion();
+  const [rewards] = view.entries();
+  expect(profile.isConnected).toBe(false);
+  expect(view.entries()).toHaveLength(1);
+  expect(rewards.dataset.modalPhase).toBe('enter');
+  expect(rewards.querySelector('[aria-label="等级与奖励"]')).not.toBeNull();
+  await view.finishMotion();
+
+  if (method === 'back button') view.action('profile-back', rewards);
+  else view.escape();
+  view.escape();
+  expect(view.entries()).toEqual([rewards]);
+  expect(rewards.dataset.modalPhase).toBe('leave');
+  await view.finishMotion();
+  const [returned] = view.entries();
+  expect(rewards.isConnected).toBe(false);
+  expect(view.entries()).toHaveLength(1);
+  expect(returned.dataset.modalPhase).toBe('enter');
+  expect(returned.querySelector('[aria-label="潜水员档案"]')).not.toBeNull();
 });
 
 it('keeps underwater pause active when a child closes and resumes once after the last pop', async () => {

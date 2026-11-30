@@ -57,6 +57,11 @@
   --fx-profile-cover-more-x: 258px;
   --fx-profile-cover-more-w: 52px;
   --fx-profile-cover-more-h: 40px;
+  --fx-profile-cover-more-cut: 5px;
+  --fx-profile-cover-more-dot: 6px;
+  --fx-profile-cover-more-dot-x: 11px;
+  --fx-profile-cover-more-dot-y: 14px;
+  --fx-profile-cover-more-dot-step: 9px;
   --fx-profile-cover-label-x: 110px;
   --fx-profile-cover-label-y: 114px;
   --fx-profile-nick-x: 20px;
@@ -131,8 +136,10 @@
   --fx-profile-reward-rail-x: 34px;
   --fx-profile-reward-rail-w: 1292px;
   --fx-profile-reward-rail-y: 344px;
-  --fx-profile-reward-rail-h: 320px;
+  --fx-profile-reward-rail-h: 348px;
   --fx-profile-reward-rail-pad: 4px;
+  --fx-profile-reward-rail-pad-top: 8px;
+  --fx-profile-reward-rail-pad-end: 18px;
   --fx-profile-reward-card-gap: 38px;
   --fx-profile-reward-card-w: 276px;
   --fx-profile-reward-card-h: 304px;
@@ -4346,7 +4353,7 @@ button.pop-slot {
   background: transparent;
   cursor: pointer;
 }
-.hub-profile-open:hover { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
+.hub-profile-open:focus-visible { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
 .hub-profile .hub-profile-avatar { object-fit: contain; }
 .hub-profile--badge .hub-profile-name,
 .hub-profile--menu .hub-profile-name { overflow: hidden; }
@@ -4378,6 +4385,7 @@ button.pop-slot {
   width: var(--fx-profile-width);
   height: var(--fx-profile-height);
 }
+.profile-panel > .pop-face { height: 100%; }
 .profile-panel .pop-panel-header {
   position: relative;
   padding: 0 var(--fx-profile-right) 0 var(--fx-profile-local-heading-x);
@@ -4447,13 +4455,12 @@ button.pop-slot {
 }
 .profile-cover-label { left: var(--fx-profile-cover-label-x); top: var(--fx-profile-cover-label-y); }
 .profile-cover-more {
-  --fx-btn-height: var(--fx-profile-cover-more-h);
   position: absolute;
   left: var(--fx-profile-cover-more-x);
   top: var(--fx-profile-cover-gap);
   width: var(--fx-profile-cover-more-w);
+  height: var(--fx-profile-cover-more-h);
 }
-.profile-cover-more .pop-btn-content { padding: 0; }
 .profile-edit-control,
 .profile-avatar-option,
 .profile-reward-card {
@@ -4466,8 +4473,8 @@ button.pop-slot {
   cursor: pointer;
   font-family: inherit;
 }
-.profile-edit-control:hover,
-.profile-avatar-option:hover:enabled,
+.profile-edit-control:focus-visible,
+.profile-avatar-option:focus-visible,
 .profile-reward-card:focus-visible { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
 .profile-id-avatar {
   position: absolute;
@@ -4730,7 +4737,7 @@ button.pop-slot {
   font-size: var(--fx-profile-editor-font);
   font-weight: 800;
 }
-.profile-editor-input:focus { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
+.profile-editor-input:focus-visible { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
 .profile-editor--signature .profile-editor-input {
   font-size: var(--fx-font-size-section);
   height: calc(100% - var(--fx-profile-editor-clear) - 2 * var(--fx-profile-editor-field-y));
@@ -4833,14 +4840,6 @@ button.pop-slot {
 .profile-avatar-state { position: relative; }
 
 /* 等级与奖励 */
-.profile-rewards-screen {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.profile-rewards-scrim { position: absolute; inset: 0; background: var(--fx-color-scrim-dark); pointer-events: auto; }
 .profile-rewards-panel { --fx-profile-local-subtitle-x: var(--fx-profile-reward-sub-x); }
 .profile-reward-back.pop-back-btn { width: var(--fx-profile-reward-back-w); }
 .profile-rewards-progress-card {
@@ -4882,13 +4881,16 @@ button.pop-slot {
   top: var(--fx-profile-reward-rail-y);
   width: var(--fx-profile-reward-rail-w);
   height: var(--fx-profile-reward-rail-h);
-}
-.profile-reward-rail {
   display: flex;
   gap: var(--fx-profile-reward-card-gap);
-  padding: var(--fx-profile-reward-rail-pad);
+  padding: var(--fx-profile-reward-rail-pad-top) var(--fx-profile-reward-rail-pad-end)
+    var(--fx-profile-reward-rail-pad-end) var(--fx-profile-reward-rail-pad);
   overflow: hidden;
+  user-select: none;
+  cursor: grab;
 }
+.profile-reward-rail.is-dragging,
+.profile-reward-rail.is-dragging .profile-reward-card { cursor: grabbing; }
 .profile-reward-card {
   position: relative;
   flex-shrink: 0;

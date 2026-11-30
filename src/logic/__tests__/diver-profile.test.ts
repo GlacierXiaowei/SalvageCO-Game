@@ -5,7 +5,7 @@ import { plain } from '../loot.ts';
 import { publicSession } from '../projection.ts';
 import { applySave, toSave } from '../save.ts';
 import { abortDive, acceptContract, applyEquipmentCommand, applyProfileCommand, createSession, finishDive, launch,
-  recordDiveDepth, returnToBase, selectOffer, type Session } from '../session.ts';
+  openPanel, recordDiveDepth, refreshBoard, returnToBase, selectOffer, type Session } from '../session.ts';
 
 const profile = (session: Session) => publicSession(session).company.profile;
 const depart = (session: Session, tier = 'C') => {
@@ -77,6 +77,53 @@ describe('diver profile', () => {
     expect(isUnlocked(loaded.company, 'S')).toBe(false);
   });
 
+  it.each([
+    { merit: 25_000, level: 2, license: 'B', slots: 5, rewardCash: 10_000, rewardTickets: 2 },
+    { merit: 180_000, level: 4, license: 'A', slots: 6, rewardCash: 25_000, rewardTickets: 0 },
+  ])('uses the unclaimed Lv.$level license on the first board, manual refresh, and return', ({
+    merit, level, license, slots, rewardCash, rewardTickets,
+  }) => {
+    const saved = createSession(32);
+    saved.company.profile.merit = merit;
+    saved.company.money = 100_000;
+    const session = createSession(1);
+    applySave(session, toSave(saved, true));
+    const { money, refreshTickets } = session.company;
+    const checkBoard = () => {
+      expect(session.board).toHaveLength(slots);
+      expect(session.board.slice(-2)).toMatchObject([{ tier: 'C', fee: 0 }, { tier: 'C', fee: 0 }]);
+      const paid = session.board.slice(0, -2).map(offer => offer.tier);
+      if (license === 'B') expect(paid).toEqual(['B', 'B', 'B']);
+      else {
+        expect(paid[0]).toBe('A');
+        expect(paid.every(tier => tier === 'A' || tier === 'B')).toBe(true);
+      }
+      expect(profile(session).claimedLevels).not.toContain(level);
+    };
+
+    expect(openPanel(session, 'board')).toBe(true);
+    checkBoard();
+    const firstOffer = session.board[0];
+    expect(refreshBoard(session)).toBe(true);
+    checkBoard();
+    const refreshed = session.board[0];
+    expect(refreshed.id).not.toBe(firstOffer.id);
+    expect(selectOffer(session, refreshed.id)).toBe(true);
+    expect(launch(session, refreshed.id)).toBe(true);
+    expect(session.dive.contract).toBe(license);
+    session.dive.phase = 'success';
+    finishDive(session);
+    expect(returnToBase(session)).toBe(true);
+    checkBoard();
+    expect(session.board[0].id).not.toBe(refreshed.id);
+    expect(session.company.money).toBe(money - refreshed.fee);
+    expect(session.company.refreshTickets).toBe(refreshTickets - 1);
+
+    applyProfileCommand(session, { action: 'profile-claim', level });
+    expect(session.company.money).toBe(money - refreshed.fee + rewardCash);
+    expect(session.company.refreshTickets).toBe(refreshTickets - 1 + rewardTickets);
+  });
+
   it('uses merit for direct browser contract selection and launch while charging the direct fee', () => {
     const session = createSession(32);
     expect(acceptContract(session, 'B', 'profile')).toBe(false);
@@ -90,7 +137,7 @@ describe('diver profile', () => {
     expect(session.warehouseLoot).toBe(false);
     session.dive.phase = 'success';
     finishDive(session);
-    expect(returnToBase(session, 'profile')).toBe(true);
+    expect(returnToBase(session)).toBe(true);
     expect(session.contract).toBe('S');
   });
 

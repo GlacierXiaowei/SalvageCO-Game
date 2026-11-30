@@ -28,10 +28,10 @@ import { renderCockpitPage, renderContractBoard, renderDivePrep } from './contra
 import { formatHubMoney, renderHubMenu, renderHubPage, syncHubProfile } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import {
-  PROFILE_REWARD_PAGE_SIZE, renderDiverProfile, renderLevelRewards, renderProfileEditor,
+  renderDiverProfile, renderLevelRewards, renderProfileEditor,
   syncDiverProfile, syncProfileAvatarEditor,
 } from './profile-pages.ts';
-import { DIVER_AVATAR_IDS, DIVER_LEVELS } from '../../src/logic/diver-profile.ts';
+import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
 import { COLORS, LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
@@ -107,6 +107,8 @@ type ModalSpec =
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'abort-confirm' }
   | { readonly kind: 'diver-profile' }
+  | { readonly kind: 'profile-rewards' }
+  | { readonly kind: 'profile-details' }
   | { readonly kind: 'profile-editor'; readonly field: ProfileField }
   | { readonly kind: 'esc-menu' };
 
@@ -116,6 +118,7 @@ interface ModalEntry {
   readonly element: HTMLElement;
   readonly panel: HTMLElement;
   readonly scrim: HTMLElement;
+  readonly rewards?: ReturnType<typeof renderLevelRewards>;
   pinOrigin?: PinOrigin;
   revealTimer?: ReturnType<typeof setTimeout>;
 }
@@ -145,10 +148,8 @@ export async function createGuideUi(
   let modalSequence = 0;
   let pendingEscapePops = 0;
   let latestState: State | null = null;
-  let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment' | 'profile-rewards' = 'start';
+  let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment' = 'start';
   let profileAvatarDraft = 0;
-  let rewardPage = 0;
-  let rewardLevel = 1;
   const equipmentPage = createEquipmentPageState();
   let pendingOfferId: string | null = null;
   let rememberedBoardOfferId: string | null = null;
@@ -292,15 +293,9 @@ export async function createGuideUi(
             pushModal({ kind: 'profile-editor', field });
           }
         } else if (action === 'profile-rewards') {
-          const profile = latestState!.company.profile;
-          rewardLevel = DIVER_LEVELS.find(level => level.level <= profile.level &&
-            !profile.claimedLevels.includes(level.level))?.level ?? Math.min(profile.level + 1, DIVER_LEVELS.length);
-          rewardPage = Math.floor((rewardLevel - 1) / PROFILE_REWARD_PAGE_SIZE);
-          clearModalStack();
-          basePage = 'profile-rewards';
-          render();
+          replaceProfileModal(top, { kind: 'profile-rewards' });
         } else if (action === 'profile-details') {
-          openUnfinished('查看详细数据');
+          replaceProfileModal(top, { kind: 'profile-details' });
         }
         return;
       }
@@ -328,23 +323,13 @@ export async function createGuideUi(
         }
         return;
       }
-      if (basePage === 'profile-rewards') {
+      if (top?.spec.kind === 'profile-rewards' || top?.spec.kind === 'profile-details') {
         if (action === 'profile-back') {
-          backToDiverProfile();
-        } else if (action === 'profile-reward-page') {
-          const lastPage = Math.ceil(DIVER_LEVELS.length / PROFILE_REWARD_PAGE_SIZE) - 1;
-          const nextPage = Math.max(0, Math.min(lastPage, rewardPage + Number(data.delta)));
-          if (nextPage !== rewardPage) {
-            rewardPage = nextPage;
-            rewardLevel = rewardPage * PROFILE_REWARD_PAGE_SIZE + 1;
-            render();
-          }
-        } else if (action === 'profile-reward-select') {
-          rewardLevel = Number(data.level);
-          rewardPage = Math.floor((rewardLevel - 1) / PROFILE_REWARD_PAGE_SIZE);
-          render();
-        } else if (action === 'profile-claim') {
-          post({ action, level: Number(data.level) });
+          replaceProfileModal(top, { kind: 'diver-profile' });
+        } else if (top.rewards) {
+          if (action === 'profile-reward-page') top.rewards.page(Number(data.delta));
+          else if (action === 'profile-reward-select') top.rewards.select(Number(data.level));
+          else if (action === 'profile-claim') post({ action, level: Number(data.level) });
         }
         return;
       }
@@ -490,9 +475,6 @@ export async function createGuideUi(
   };
 
   const stage = slot('stage');
-  const rewardsLayer = el('section', 'route-screen profile-rewards-layer');
-  rewardsLayer.hidden = true;
-  stage.insertBefore(rewardsLayer, slot('modal-layer'));
   const updateStageScale = () => {
     const { width, height } = uiRoot.getBoundingClientRect();
     const scale = computeStageScale(width, height);
@@ -555,14 +537,14 @@ export async function createGuideUi(
     if (top) {
       if (top.element.dataset.modalPhase === 'leave') {
         pendingEscapePops = Math.min(pendingEscapePops + 1, modalStack.length - 1);
+      } else if (top.spec.kind === 'profile-rewards' || top.spec.kind === 'profile-details') {
+        replaceProfileModal(top, { kind: 'diver-profile' });
       } else popModal(top);
     } else if (showcaseOpen) {
       showcaseOpen = false;
       renderLocalModals();
     } else if (diving) {
       openPause();
-    } else if (basePage === 'profile-rewards') {
-      backToDiverProfile();
     } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment') {
       backFromContractPage();
     } else if (basePage === 'hub') {
@@ -776,8 +758,9 @@ export async function createGuideUi(
 
     const element = el('div', 'modal-stack-entry');
     const scrim = el('div', 'modal-stack-scrim');
-    const panel = buildModalPanel(spec);
-    const entry: ModalEntry = { id: ++modalSequence, spec, element, panel, scrim };
+    const rewards = spec.kind === 'profile-rewards' ? renderLevelRewards(uiCtx, latestState!.company.profile) : undefined;
+    const panel = spec.kind === 'profile-rewards' ? rewards!.root : buildModalPanel(spec);
+    const entry: ModalEntry = { id: ++modalSequence, spec, element, panel, scrim, rewards };
     const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
     element.dataset.modalId = String(entry.id);
     element.dataset.modalPhase = 'enter';
@@ -805,6 +788,7 @@ export async function createGuideUi(
     modalStack.push(entry);
     slot('modal-layer').append(element);
     render();
+    rewards?.revealSelection();
 
     const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
     tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
@@ -954,21 +938,12 @@ export async function createGuideUi(
     pendingEscapePops = 0;
   }
 
-  function backToDiverProfile() {
-    basePage = 'hub';
-    pushModal({ kind: 'diver-profile' });
-  }
-
-  function renderProfileRewards(visible: boolean, state: State | null) {
-    rewardsLayer.hidden = !visible;
-    const profile = visible && state ? state.company.profile : null;
-    const key = profile ? JSON.stringify([profile, rewardLevel, rewardPage]) : '';
-    if ((rewardsLayer.dataset.key ?? '') === key) return;
-    rewardsLayer.dataset.key = key;
-    popMotion.resetScope(rewardsLayer);
-    uiCtx.release(rewardsLayer);
-    rewardsLayer.replaceChildren();
-    if (profile) rewardsLayer.append(renderLevelRewards(uiCtx, profile, rewardLevel, rewardPage));
+  function replaceProfileModal(entry: ModalEntry, next: ModalSpec) {
+    leaveModal(entry, () => {
+      modalStack.pop();
+      releaseModal(entry);
+      pushModal(next);
+    });
   }
 
   function renderLocalModals() {
@@ -976,14 +951,13 @@ export async function createGuideUi(
     const showShowcase = showcaseOpen && !hiddenFor3dPreview;
     const top = topModal();
     const modalVisible = !!top || !!leavingHubMenu;
-    const rewardsVisible = basePage === 'profile-rewards';
     for (const entry of modalStack) entry.element.inert = entry !== top;
     if (leavingHubMenu) leavingHubMenu.element.inert = !!top;
     show('showcase', showShowcase);
     if (showShowcase) buildShowcase();
     show('modal-layer', modalVisible);
 
-    const background = modalVisible || showShowcase || loading || rewardsVisible;
+    const background = modalVisible || showShowcase || loading;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
     if (!deferRouteRender) show('start-screen', start && !showShowcase && !hiddenFor3dPreview);
     for (const name of ['start-screen', 'hub', 'contracts', 'equipment', 'prep', 'cockpit', 'dive', 'result'] as const) {
@@ -992,9 +966,8 @@ export async function createGuideUi(
     }
     slot('showcase').inert = modalVisible || loading;
     slot('modal-layer').inert = loading;
-    rewardsLayer.inert = modalVisible || showShowcase || loading;
 
-    if (latestState && (basePage === 'hub' || rewardsVisible)) {
+    if (latestState && basePage === 'hub') {
       const { money, profile } = latestState.company;
       const value = formatHubMoney(money);
       for (const node of shadow.querySelectorAll('[data-company-money]')) {
@@ -1003,12 +976,13 @@ export async function createGuideUi(
       syncHubProfile(uiCtx, shadow, profile);
       for (const entry of modalStack) {
         if (entry.spec.kind === 'diver-profile') syncDiverProfile(uiCtx, entry.panel, profile);
+        entry.rewards?.sync(profile);
       }
     }
   }
 
 
-  function buildModalPanel(modal: ModalSpec): HTMLElement {
+  function buildModalPanel(modal: Exclude<ModalSpec, { kind: 'profile-rewards' }>): HTMLElement {
     switch (modal.kind) {
       case 'settings':
       case 'new':
@@ -1020,6 +994,8 @@ export async function createGuideUi(
         return renderDiverProfile(uiCtx, latestState!.company.profile, latestState!.company.money);
       case 'profile-editor':
         return renderProfileEditor(uiCtx, latestState!.company.profile, modal.field, profileAvatarDraft);
+      case 'profile-details':
+        return popUnfinishedModal(uiCtx, { feature: '查看详细数据', closeAction: 'profile-back' });
       case 'exit-browser':
         return popConfirmModal(uiCtx, {
           title: '退出游戏',
@@ -1898,7 +1874,6 @@ export async function createGuideUi(
       : {
         start: BG_PLATES.mothershipMenu,
         hub: BG_PLATES.salvageHub,
-        'profile-rewards': BG_PLATES.salvageHub,
         contracts: BG_PLATES.contractBoard,
         equipment: BG_PLATES.equipmentBay,
         prep: BG_PLATES.divePrep,
@@ -1958,7 +1933,6 @@ export async function createGuideUi(
     if (previewRequestPending || s?.gallery || s?.roomLab) {
       diving = false;
       clearModalStack();
-      renderProfileRewards(false, null);
       renderLocalModals();
       syncCanvasVisibility(true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
@@ -1973,7 +1947,7 @@ export async function createGuideUi(
     if (s) syncSave(s);
     const base = !s || s.screen === 'base';
     const start = base && basePage === 'start';
-    const hub = base && (basePage === 'hub' || basePage === 'profile-rewards');
+    const hub = base && basePage === 'hub';
     const dive = s?.screen === 'dive';
     const resultScreen = s?.screen === 'result' && s.sceneMode === 'none';
     diving = dive;
@@ -1987,7 +1961,6 @@ export async function createGuideUi(
     show('dive', dive);
     show('result', resultScreen);
     show('inventory', !!(dive && s?.bagOpen));
-    renderProfileRewards(base && basePage === 'profile-rewards', s);
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 

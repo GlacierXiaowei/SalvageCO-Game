@@ -200,7 +200,7 @@ it('opens the diver profile from the badge and menu, keeping it mounted under ea
   await vi.waitFor(() => expect(menu.isConnected).toBe(false));
 });
 
-it('pages through promotion levels, claims a reward, and returns to the diver profile in 2D', async () => {
+it('shows the selected promotion details, claims a reward, and returns to the diver profile in 2D', async () => {
   const view = await mountProfileUi();
   const badge = view.query('.hub-profile--badge .hub-profile-reward-dot');
   expect(badge?.hidden).toBe(false);
@@ -210,10 +210,10 @@ it('pages through promotion levels, claims a reward, and returns to the diver pr
   view.click('open-profile');
   await view.openDialog('潜水员档案');
   view.click('profile-rewards');
+  await view.openDialog('等级与奖励');
   expect(view.canvas.style.visibility).toBe('hidden');
-  view.click('profile-reward-page', '[data-delta="1"]');
-  expect(view.query('[data-ui-action="profile-reward-select"][data-level="1"]')).toBeNull();
-  view.click('profile-reward-page', '[data-delta="-1"]');
+  view.click('profile-reward-select', '[data-level="1"]');
+  expect(view.query('.profile-reward-detail')?.textContent?.replace(/\s+/g, ' ')).toBe('Lv. 01 C 级合同许可');
   view.click('profile-reward-select', '[data-level="2"]');
   view.click('profile-claim', '[data-level="2"]');
   await vi.waitFor(() => {
@@ -225,10 +225,56 @@ it('pages through promotion levels, claims a reward, and returns to the diver pr
   });
   view.click('profile-back');
   await view.openDialog('潜水员档案');
-  expect(view.query('.profile-rewards-layer')?.hidden).toBe(true);
+  expect(view.query('.profile-rewards-panel')).toBeNull();
   view.key('Escape');
   await vi.waitFor(() => expect(view.query('.hub-profile--badge .hub-profile-reward-dot')?.hidden).toBe(true));
   expect(view.canvas.style.visibility).toBe('hidden');
+});
+
+it('uses the same reward scroll position for dragging, wheel and pager without selecting on release', async () => {
+  const view = await mountProfileUi();
+  view.click('open-profile');
+  await view.openDialog('潜水员档案');
+  view.click('profile-rewards');
+  await view.openDialog('等级与奖励');
+  const rail = view.query('.profile-reward-rail')!;
+  const previous = view.query('[data-delta="-1"]') as HTMLButtonElement;
+  const next = view.query('[data-delta="1"]') as HTMLButtonElement;
+  const firstCard = rail.querySelector('[data-level="1"]')!;
+  Object.defineProperties(rail, {
+    scrollLeft: { value: 0, writable: true },
+    clientWidth: { value: 1292 },
+    scrollWidth: { value: 3110 },
+    getBoundingClientRect: { value: () => ({ width: 646 }) },
+    setPointerCapture: { value: () => {} },
+  });
+  rail.dispatchEvent(new view.Event('scroll'));
+  expect(previous.disabled).toBe(true);
+
+  const pointer = (type: string, clientX: number) => rail.dispatchEvent(Object.assign(new view.Event(type), {
+    button: 0, pointerId: 1, clientX,
+  }));
+  pointer('pointerdown', 400);
+  pointer('pointermove', 399);
+  expect(rail.scrollLeft).toBe(0);
+  pointer('pointermove', 300);
+  pointer('pointerup', 300);
+  firstCard.dispatchEvent(Object.assign(new view.Event('click', { bubbles: true }), { detail: 1 }));
+  expect(rail.scrollLeft).toBe(200);
+  expect(previous.disabled).toBe(false);
+  expect(firstCard.getAttribute('aria-pressed')).toBe('false');
+
+  rail.dispatchEvent(Object.assign(new view.Event('wheel', { cancelable: true }), { deltaX: 0, deltaY: 100, deltaMode: 0 }));
+  expect(rail.scrollLeft).toBeGreaterThan(200);
+  next.click();
+  next.click();
+  expect(rail.scrollLeft).toBe(1818);
+  expect(next.disabled).toBe(true);
+  previous.click();
+  previous.click();
+  expect(rail.scrollLeft).toBe(0);
+  firstCard.dispatchEvent(Object.assign(new view.Event('click', { bubbles: true }), { detail: 0 }));
+  expect(rail.querySelector('[data-level="1"]')?.getAttribute('aria-pressed')).toBe('true');
 });
 
 async function mountProfileUi() {
@@ -294,5 +340,5 @@ async function mountProfileUi() {
   click('menu-enter');
   await vi.waitFor(() => expect(query('[data-slot="hub"]')?.hidden).toBe(false));
   await vi.waitFor(() => expect(loading.hidden).toBe(true));
-  return { session, query, click, key, openDialog, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
+  return { session, query, click, key, openDialog, Event: view.Event, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
 }
