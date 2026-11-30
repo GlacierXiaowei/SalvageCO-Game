@@ -148,15 +148,25 @@ function coaming(side:'north'|'south'|'west'|'east'){
 // With no missing interval the bearing sheet is continuous across that strip.
 const breakRows:readonly (readonly [number,number,number,number])[]=[
   [-4.90625,-4.625,1.0,3.75],[-4.625,-4.3125,.375,4.75],
-  [-4.3125,-4,.125,5.125],[-4,-3.625,-.375,5.625],
-  [-3.625,-3.1875,-.75,5.9375],[-3.1875,-2.8125,-.9375,6.25],
-  [-2.8125,-2.1875,-1.25,6.625],[-2.1875,-1.6875,-1,6.3125],
+  [-4.3125,-4,.5,5.125],[-4,-3.625,.375,5.1875],
+  [-3.625,-3.1875,-.75,5.25],[-3.1875,-2.8125,-.9375,5.3125],
+  [-2.8125,-2.1875,-1.25,5.40625],[-2.1875,-1.6875,-1,6.3125],
   [-1.6875,-.875,-1.4375,6.6875],[-.875,.25,-1.125,6.4375],
   [.25,1.125,-1.5,6.8125],[1.125,2,-.9375,6.625],
   [2,2.875,-.625,6.875],[2.875,3.75,-.25,6.5625],
   [3.75,4,.3125,6.3125],[4,4.25,1.125,5.875],
   [4.25,4.5625,2.1875,5.4375],[4.5625,4.8125,3.375,4.6875],
 ];
+
+// Two curled ends of the surviving hatch steel. Their cap is tangent to the container's
+// underside. Both are cut back to the actual fracture rows rather than spanning the void.
+const capZones=[
+  {left:-.5,right:.8125,north:-5.5,south:-3.625},
+  {left:5.125,right:6.25,north:-5.5,south:-2.5},
+];
+function capCovered(x:number,z:number){
+  return capZones.some(b=>x>=b.left && x<=b.right && z>=b.north && z<b.south);
+}
 
 function hatchPlate(bay:number,broken:boolean){
   const p=new RoomParts(broken?`l0-hatch-torn-${bay}`:'l0-hatch-panel');
@@ -165,7 +175,8 @@ function hatchPlate(bay:number,broken:boolean){
     const gap=broken?breakRows.find(row=>z>=row[0]&&z<row[1]):undefined;
     return gap?[[x0,Math.min(x1,gap[2])],[Math.max(x0,gap[3]),x1]]:[[x0,x1]];
   };
-  const cuts=broken?[-5.5,...breakRows.map(row=>row[0]),breakRows[breakRows.length-1][1],5.5]:[-5.5,5.5];
+  const cuts=broken?Array.from(new Set([-5.5,...breakRows.map(row=>row[0]),breakRows[breakRows.length-1][1],
+    ...capZones.map(b=>b.south),5.5])).sort((a,b)=>a-b):[-5.5,5.5];
   for(let i=0;i<cuts.length-1;i++){
     const z0=cuts[i],z1=cuts[i+1];
     for(const [a,b] of spans((z0+z1)/2)){
@@ -182,7 +193,8 @@ function hatchPlate(bay:number,broken:boolean){
     const wx=snap(x0+along);
     let start:number|undefined;
     for(let i=0;i<cuts.length;i++){
-      const solid=i<cuts.length-1&&spans((cuts[i]+cuts[i+1])/2).some(([a,b])=>wx-.09375>=a && wx+.09375<=b);
+      const z=(cuts[i]+cuts[i+1])/2;
+      const solid=i<cuts.length-1&&(!broken||!capCovered(wx,z))&&spans(z).some(([a,b])=>wx-.09375>=a && wx+.09375<=b);
       if(solid&&start===undefined) start=cuts[i];
       if(!solid && start!==undefined) {
         const z0=Math.max(-5.4375,start),z1=Math.min(5.4375,cuts[i]);
@@ -195,7 +207,7 @@ function hatchPlate(bay:number,broken:boolean){
   // Recessed lifting sockets sit at the ends of each separately removable pontoon.
   for(const z of [-5.03,5.03]){
     const x=snap(x0+1.16);
-    if(!spans(z).some(([a,b])=>a<x-.25 && b>x+.25)) continue;
+    if((broken&&capCovered(x,z))||!spans(z).some(([a,b])=>a<x-.25 && b>x+.25)) continue;
     p.cbox([x-.22,skinY,z-.14],[x+.22,skinY+2*U,z+.14],U,'door-frame',true);
     p.carve([x-.15,skinY+U,z-.085],[x+.15,skinY+3*U,z+.085]);
     p.bar([x,skinY+2*U,z-.10],[x,skinY+2*U,z+.10],U,iron,true);
@@ -234,15 +246,53 @@ function foldedRibs(){
 }
 
 // Rotate after greedy meshing: the grid travels with the ISO shell, its corrugations and locks.
-// The underside of the north-west corner rests on the first severed flange at z = -4.625.
-const tiltedAt:V3=[2.21875,.0613677,-2.875];
-const yaw=Math.PI/12, pitch=21*Math.PI/180;
+const tiltedAt:V3=[2.875,1.1875,-4.375];
+const yaw=10*Math.PI/180, pitch=3*Math.PI/180;
 const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+const capReference=skinY+.25;
+const capHeight=(x:number,z:number)=>tiltedAt[1]-Math.tan(pitch)*((x-tiltedAt[0])*cy+(z-tiltedAt[2])*sy);
+function capStrips(){
+  const strips:{left:number;right:number;north:number;south:number}[]=[];
+  for(const b of capZones){
+    const cuts=[b.north,...breakRows.map(r=>r[0]).filter(z=>z>b.north && z<b.south),b.south];
+    for(let i=0;i<cuts.length-1;i++){
+      const north=cuts[i],south=cuts[i+1];
+      const gap=breakRows.find(r=>north>=r[0] && north<r[1]);
+      const pieces=gap?[[b.left,Math.min(b.right,gap[2])],[Math.max(b.left,gap[3]),b.right]]:[[b.left,b.right]];
+      for(const [left,right] of pieces) if(right>left) strips.push({left,right,north,south});
+    }
+  }
+  return strips;
+}
+function creasedSteel(){
+  const p=new RoomParts('l0-hatch-creased-steel');
+  for(const {left,right,north,south} of capStrips()){
+    p.block([left,skinY,north],[right,capReference,south],'wall-rib',false);
+    for(let x=left;x<right;x+=.25){
+      const end=Math.min(x+.25,right);
+      for(let z=north;z<south;z+=.25){
+        const back=Math.min(z+.25,south);
+        p.solids.push({min:[x,skinY,z],max:[end,capHeight(x,z),back]});
+      }
+    }
+  }
+  return p;
+}
 function tilt(x:number,y:number,z:number):V3 {
   const run=x*cp+y*sp;
   return [run*cy-z*sy,-x*sp+y*cp,run*sy+z*cy];
 }
 export function transformL0CargoMesh(key:string,mesh:VoxelMesh):VoxelMesh{
+  if(key==='l0-hatch-creased-steel'){
+    for(let i=0;i<mesh.positions.length;i+=3){
+      const [x,y,z]=mesh.positions.subarray(i,i+3);
+      mesh.positions[i+1]=skinY+(y-skinY)*(capHeight(x,z)-skinY)/(capReference-skinY);
+      if(mesh.normals[i+1]>.5){
+        mesh.normals[i]=sp*cy; mesh.normals[i+1]=cp; mesh.normals[i+2]=sp*sy;
+      }
+    }
+    return mesh;
+  }
   if(key!=='l0-hanging-freight') return mesh;
   for(const attributes of [mesh.positions,mesh.normals]) for(let i=0;i<attributes.length;i+=3){
     const v=tilt(attributes[i],attributes[i+1],attributes[i+2]);
@@ -262,7 +312,7 @@ function tiltedBox(){
   // Project the closed body into narrow X/Z columns. Each column follows the pitched belly and
   // ends separately; the void beside and below the hanging half remains accessible.
   const step=4*U;
-  const bearing=hatchPlate(3,true).solids;
+  const bearing=creasedSteel().solids;
   for(let x=lo[0];x<hi[0];x+=step){
     let previous:{bottom:number;top:number;z1:number}|undefined;
     for(let z=lo[2];z<hi[2];z+=step){
@@ -280,7 +330,7 @@ function tiltedBox(){
       // A column bordering the seat has a square underside. Trim its overhang back to
       // the bearing steel where the actual angled mesh already makes contact.
       const wx=x+tiltedAt[0],wz=z+tiltedAt[2];
-      if(wx>=-.125 && wx<1 && wz<-4.3)for(const seat of bearing){
+      for(const seat of bearing){
         if(wx<seat.max[0] && wx+step>seat.min[0] && wz<seat.max[2] && wz+step>seat.min[2])
           bottom=Math.max(bottom,seat.max[1]-tiltedAt[1]);
       }
@@ -305,6 +355,7 @@ cargoModels['l0-hatch-panel']=()=>hatchPlate(0,false);
 for(let bay=2;bay<6;bay++) cargoModels[`l0-hatch-torn-${bay}`]=()=>hatchPlate(bay,true);
 for(const n of [1,2] as const) cargoModels[`l0-hatch-mark-${n}`]=()=>hatchMark(n);
 cargoModels['l0-hatch-folds']=foldedRibs;
+cargoModels['l0-hatch-creased-steel']=creasedSteel;
 cargoModels['l0-hanging-freight']=tiltedBox;
 
 export function l0HatchPlacement(n:1|2):Placement[] {
@@ -315,6 +366,7 @@ export function l0HatchPlacement(n:1|2):Placement[] {
       {key:'l0-hatch-panel',at:[-6.25+bay*2.5,0,0]});
   }
   parts.push({key:`l0-hatch-mark-${n}`,at:[-6.32,0,2.75]});
-  if(n===2)parts.push({key:'l0-hatch-folds',at:[0,0,0]},{key:'l0-hanging-freight',at:tiltedAt});
+  if(n===2)parts.push({key:'l0-hatch-folds',at:[0,0,0]},{key:'l0-hatch-creased-steel',at:[0,0,0]},
+    {key:'l0-hanging-freight',at:tiltedAt});
   return parts;
 }

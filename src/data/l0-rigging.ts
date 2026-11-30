@@ -63,19 +63,16 @@ function craneCab(p: RoomParts, k: ReturnType<typeof fittings>, number: 1|2) {
   k.plate([-17,54,21],[30,58,49],dark);
   k.casing([-13,58,21],[22,73,47],2,'enamel-cream');
   k.plate([-12,73,22],[21,75,46],dark);
-  // Separate faces retain a recess behind the gaskets. Only two edges of #2's aft pane remain.
-  k.plate([-11,75,23],[20,95,25],'marine-glass');
-  k.plate([-11,75,43],[20,95,45],'marine-glass');
-  k.plate([19,75,23],[21,95,45],'marine-glass');
-  const aft=k.bounds([-12,75,23],[-10,95,45]);
-  p.block(...aft,'marine-glass',number===1);
-  if(number===2) {
-    p.carve(...k.bounds([-12,77,26],[-10,95,45]));
-    for(const region of [
-      k.bounds([-12,75,23],[-10,77,45]),
-      k.bounds([-12,77,23],[-10,95,26]),
-    ]) p.solids.push({min:region[0],max:region[1]});
+  // The smoked panes meet at their inside corners. The steel glazing beads sit
+  // one cell proud of the glass, on both the windscreen and the side windows.
+  for(const z of [23,43]) k.plate([-11,75,z],[20,95,z+2],'glass');
+  for(const x of [-11,18]) k.plate([x,75,25],[x+2,95,43],'glass');
+  for(const x of [-12,20]) {
+    for(const y of [75,93]) k.plate([x,y,23],[x+1,y+2,45],frame);
+    for(const z of [23,34,43]) k.plate([x,77,z],[x+1,93,z+2],frame);
   }
+  for(const z of [22,45]) for(const y of [75,93])
+    k.plate([-11,y,z],[20,y+2,z+1],frame);
   for(const x of [-13,20]) for(const z of [21,45]) k.plate([x,73,z],[x+2,97,z+2],frame);
   for(const z of [21,45]) k.plate([4,74,z],[6,97,z+2],'worn-steel');
   k.plate([-12,95,22],[21,98,46],dark);
