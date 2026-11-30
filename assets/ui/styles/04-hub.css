@@ -1,0 +1,514 @@
+/* b6I7WP and dZycb coordinates are in the shared 1920 × 1080 stage. */
+.hub-page {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hub-control {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hub-control > :not(.pop-vector) {
+  pointer-events: none;
+}
+
+.hub-control:active > .pop-vector,
+.hub-control:active > .hub-profile-toggle-icon {
+  filter: brightness(0.92);
+}
+
+.hub-control:focus-visible {
+  outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan);
+}
+
+.hub-ticker {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.hub-ticker--news {
+  top: 0;
+  height: 64px;
+}
+
+.hub-ticker--tips {
+  bottom: 0;
+  height: 69px;
+}
+
+.hub-ticker-title,
+.hub-ticker-track {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.hub-ticker-title {
+  top: 0;
+  left: 32px;
+  height: 60px;
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.hub-ticker--tips .hub-ticker-title {
+  top: 4px;
+  left: 42px;
+  height: 65px;
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 32px;
+  letter-spacing: 2px;
+}
+
+.hub-ticker-track {
+  top: 0;
+  left: 318px;
+  right: 22px;
+  height: 60px;
+  overflow: hidden;
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--fx-color-white);
+}
+
+.hub-ticker--tips .hub-ticker-track {
+  top: 4px;
+  left: 210px;
+  right: 20px;
+  height: 65px;
+  font-size: 25px;
+}
+
+.hub-ticker-rail {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hub-ticker-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 22px;
+  padding-right: 22px;
+}
+
+.hub-ticker--tips .hub-ticker-group {
+  gap: 20px;
+  padding-right: 20px;
+}
+
+.hub-ticker-divider {
+  color: var(--fx-color-hazard-yellow);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.hub-ticker--tips .hub-ticker-divider {
+  font-size: 26px;
+}
+
+.hub-profile {
+  position: absolute;
+  color: var(--fx-color-ink);
+}
+
+.hub-profile--badge {
+  left: 64px;
+  top: 92px;
+  width: 550px;
+  height: 116px;
+}
+
+.hub-profile-avatar,
+.hub-profile-name,
+.hub-profile-level,
+.hub-profile-money,
+.hub-profile-toggle {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.hub-profile-avatar {
+  left: 22px;
+  top: 16px;
+  width: 84px;
+  height: 84px;
+}
+
+.hub-profile-name {
+  left: 122px;
+  top: 18px;
+  font-size: var(--fx-font-size-title-lg);
+  line-height: 43px;
+  font-weight: 900;
+}
+
+.hub-profile-level {
+  display: grid;
+  place-items: center;
+  left: 122px;
+  top: 66px;
+  width: 135px;
+  height: 34px;
+  background: var(--fx-color-ink);
+  color: var(--fx-color-accent-cyan);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.hub-profile-money {
+  left: 274px;
+  top: 66px;
+  font-size: 25px;
+  line-height: 36px;
+  font-weight: 900;
+}
+
+.hub-profile-toggle {
+  left: 454px;
+  top: 18px;
+  width: 78px;
+  height: 80px;
+}
+
+.hub-profile-toggle-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: center;
+}
+
+.hub-entrance {
+  position: absolute;
+}
+
+.hub-entrance-title,
+.hub-entrance-subtitle,
+.hub-entrance .pop-keycap {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.hub-entrance-title {
+  font-weight: 900;
+}
+
+.hub-entrance-subtitle {
+  font-weight: 700;
+}
+
+.hub-entrance--contract {
+  left: 64px;
+  top: 726px;
+  width: 484px;
+  height: 120px;
+  color: var(--fx-color-white);
+}
+
+.hub-contract-icon {
+  position: absolute;
+  left: -15px;
+  top: 9px;
+  width: 102px;
+  height: 102px;
+  transform-origin: center;
+}
+
+.hub-contract-arrows {
+  position: absolute;
+  left: 404px;
+  top: 26px;
+  width: 40px;
+  height: 36px;
+}
+
+.hub-entrance--contract .hub-entrance-title {
+  left: 100px;
+  top: 14px;
+  font-size: 48px;
+  line-height: 70px;
+}
+
+.hub-entrance--contract .hub-entrance-subtitle {
+  left: 102px;
+  top: 76px;
+  font-size: 21px;
+  line-height: 30px;
+  color: var(--fx-color-hazard-yellow);
+}
+
+.hub-entrance--contract .pop-keycap {
+  width: 78px;
+  left: 386px;
+  top: 74px;
+  font-weight: 800;
+}
+
+.hub-entrance--equipment {
+  left: 64px;
+  top: 874px;
+  width: 382px;
+  height: 74px;
+}
+
+.hub-equipment-emblem {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  width: var(--fx-size-plate-logo);
+  height: var(--fx-size-plate-logo);
+}
+
+.hub-equipment-icon {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  transform-origin: center;
+}
+
+.hub-entrance--equipment .hub-entrance-title {
+  left: 80px;
+  top: 7px;
+  font-size: var(--fx-font-size-title-lg);
+  line-height: 43px;
+}
+
+.hub-entrance--equipment .hub-entrance-subtitle {
+  left: 82px;
+  top: 44px;
+  font-size: var(--fx-font-size-body);
+  line-height: 25px;
+  color: var(--fx-color-text-muted);
+}
+
+.hub-entrance--equipment .pop-keycap {
+  left: 323px;
+  top: 19px;
+}
+
+.hub-dock-card {
+  top: 800px;
+  width: 204px;
+  height: 148px;
+}
+
+.hub-dock-card--treasure {
+  left: 1416px;
+}
+
+.hub-dock-card--potential {
+  left: 1644px;
+  color: var(--fx-color-white);
+}
+
+.hub-dock-code,
+.hub-dock-icon {
+  position: absolute;
+}
+
+.hub-dock-code {
+  top: 3px;
+  left: 12px;
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-font-size-tab-xs);
+  line-height: 19px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--fx-color-ink);
+}
+
+.hub-dock-icon {
+  top: 38px;
+  left: 18px;
+  width: 64px;
+  height: 48px;
+  transform-origin: center;
+}
+
+.hub-dock-card .hub-entrance-title {
+  top: 88px;
+  left: 18px;
+  font-size: 28px;
+  line-height: 41px;
+}
+
+.hub-dock-card .hub-entrance-subtitle {
+  top: 120px;
+  left: 18px;
+  font-size: var(--fx-font-size-tab-xs);
+  line-height: 23px;
+  color: var(--fx-color-text-muted);
+}
+
+.hub-dock-card--potential .hub-entrance-subtitle {
+  color: var(--fx-color-accent-cyan);
+}
+
+.hub-menu-panel {
+  position: absolute;
+  left: 64px;
+  top: 48px;
+  width: 548px;
+  height: 972px;
+  color: var(--fx-color-ink);
+  pointer-events: auto;
+}
+
+.hub-menu-heading {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 76px;
+}
+
+.hub-menu-title,
+.hub-menu-code,
+.hub-menu-heading .pop-close-btn {
+  position: absolute;
+}
+
+.hub-menu-title {
+  left: 28px;
+  top: 16px;
+  font-size: 32px;
+  line-height: 46px;
+  font-weight: 900;
+}
+
+.hub-menu-code {
+  left: 174px;
+  top: 26px;
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-font-size-sub-en);
+  line-height: 24px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: var(--fx-color-accent-cyan);
+}
+
+.hub-menu-heading .pop-close-btn {
+  left: 472px;
+  top: 11px;
+}
+
+.hub-profile--menu {
+  left: 28px;
+  top: 106px;
+  width: 486px;
+  height: 104px;
+}
+
+.hub-profile--menu .hub-profile-avatar {
+  left: 16px;
+  top: 12px;
+  width: 80px;
+  height: 80px;
+}
+
+.hub-profile--menu .hub-profile-name {
+  left: 112px;
+  top: 16px;
+  font-size: 28px;
+  line-height: 41px;
+}
+
+.hub-profile--menu .hub-profile-level {
+  left: 112px;
+  top: 60px;
+  width: 129px;
+  height: 32px;
+  font-size: 18px;
+}
+
+.hub-profile--menu .hub-profile-money {
+  left: 262px;
+  top: 59px;
+  font-family: var(--fx-font-ui-condensed);
+  line-height: 30px;
+}
+
+.hub-menu-profile-chevron {
+  position: absolute;
+  left: 442px;
+  top: 40px;
+  width: 24px;
+  height: 24px;
+}
+
+.hub-menu-entries {
+  position: absolute;
+  left: 28px;
+  top: 246px;
+  display: flex;
+  gap: 32px;
+}
+
+.hub-menu-entry {
+  position: relative;
+  width: 89px;
+  height: 125px;
+}
+
+.hub-menu-entry-label,
+.hub-menu-entry-icon {
+  position: absolute;
+}
+
+.hub-menu-entry-icon {
+  left: 18px;
+  top: 18px;
+  width: 48px;
+  height: 48px;
+  transform-origin: center;
+}
+
+.hub-menu-entry-icon--gear {
+  left: 22px;
+  top: 22px;
+  width: 40px;
+  height: 40px;
+}
+
+.hub-menu-entry-label {
+  left: 0;
+  top: 102px;
+  width: 100%;
+  text-align: center;
+  font-size: var(--fx-font-size-tab-xs);
+  line-height: 23px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.hub-menu-return {
+  position: absolute;
+  left: 28px;
+  top: 892px;
+  width: 166px;
+  height: 52px;
+}
+
+.hub-menu-return-label {
+  position: absolute;
+  left: 52px;
+  top: 12px;
+  font-size: 20px;
+  line-height: 29px;
+  font-weight: 900;
+  white-space: nowrap;
+}

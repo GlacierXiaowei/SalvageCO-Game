@@ -1,0 +1,268 @@
+.contracts-sign,
+.prep-depart {
+  color: var(--fx-color-white);
+}
+
+.contracts-sign {
+  width: var(--fx-board-sign-width);
+  height: var(--fx-board-sign-height);
+  --fx-contract-action-title-x: var(--fx-board-sign-title-x);
+  --fx-contract-action-title-y: var(--fx-board-sign-title-top);
+  --fx-contract-action-title-size: var(--fx-board-sign-title-font);
+  --fx-contract-action-arrow-x: var(--fx-board-sign-arrow-x);
+  --fx-contract-action-arrow-y: var(--fx-board-sign-arrow-top);
+  --fx-contract-action-key-x: var(--fx-board-sign-key-x);
+  --fx-contract-action-key-y: var(--fx-board-sign-key-top);
+}
+
+.contract-action-label,
+.contract-action-arrows,
+.contracts-sign .pop-keycap,
+.prep-depart .pop-keycap {
+  position: absolute;
+}
+
+.contract-action-label {
+  left: var(--fx-contract-action-title-x);
+  top: var(--fx-contract-action-title-y);
+  font-size: var(--fx-contract-action-title-size);
+  font-weight: 900;
+}
+
+.contract-action-arrows {
+  left: var(--fx-contract-action-arrow-x);
+  top: var(--fx-contract-action-arrow-y);
+  width: var(--fx-action-arrow-width);
+  height: var(--fx-action-arrow-height);
+  overflow: hidden;
+}
+
+.contracts-sign .pop-keycap,
+.prep-depart .pop-keycap {
+  left: var(--fx-contract-action-key-x);
+  top: var(--fx-contract-action-key-y);
+  width: var(--fx-action-key-width);
+  height: var(--fx-action-key-height);
+}
+
+.contracts-refresh {
+  position: absolute;
+  left: var(--fx-board-refresh-x);
+  top: var(--fx-board-refresh-top);
+  width: var(--fx-board-refresh-width);
+  --fx-btn-height: var(--fx-board-refresh-height);
+  --fx-btn-font: var(--fx-card-title-font);
+}
+
+.contracts-refresh .pop-btn-content {
+  justify-content: flex-start;
+  padding: 0 0 0 var(--fx-board-refresh-label-x);
+}
+
+.contracts-refresh .pop-btn-face::before {
+  content: "";
+  position: absolute;
+  left: var(--fx-board-refresh-icon-x);
+  top: calc((var(--fx-board-refresh-height) - var(--fx-board-refresh-icon-box)) / 2);
+  width: var(--fx-board-refresh-icon-box);
+  height: var(--fx-board-refresh-icon-box);
+  background: var(--fx-color-ink);
+}
+
+.contracts-refresh .pop-btn-icon {
+  position: absolute;
+  left: calc(var(--fx-board-refresh-icon-x) + (var(--fx-board-refresh-icon-box) - var(--fx-card-title-font)) / 2);
+  width: var(--fx-card-title-font);
+  height: var(--fx-card-title-font);
+  transform-origin: center;
+}
+
+.prep-page .contract-back {
+  top: var(--fx-prep-back-top);
+}
+
+.prep-panel,
+.prep-page > .pop-potential-entry,
+.prep-summary {
+  position: absolute;
+  width: var(--fx-prep-panel-width);
+}
+
+.prep-panel,
+.prep-page > .pop-potential-entry {
+  left: var(--fx-prep-margin);
+}
+
+.prep-panel--gear {
+  top: var(--fx-prep-gear-top);
+  height: var(--fx-prep-gear-height);
+}
+
+.prep-panel--tools {
+  top: var(--fx-prep-tools-top);
+  height: var(--fx-prep-tools-height);
+}
+
+.prep-page > .pop-potential-entry {
+  top: var(--fx-prep-potential-top);
+}
+
+.prep-panel-title {
+  position: absolute;
+  top: var(--fx-prep-title-top);
+  left: var(--fx-card-inset);
+  font-size: var(--fx-prep-title-font);
+  font-weight: 900;
+}
+
+.prep-panel-chevron {
+  position: absolute;
+  right: var(--fx-prep-chevron-right);
+  top: var(--fx-prep-chevron-top);
+  width: var(--fx-prep-chevron-width);
+  height: var(--fx-prep-chevron-height);
+}
+
+.pop-potential-bolt {
+  transform-origin: center;
+}
+
+.prep-slots {
+  position: absolute;
+  top: var(--fx-prep-slot-top);
+  left: var(--fx-card-inset);
+  display: grid;
+  grid-template-columns: repeat(4, var(--fx-card-output-slot-current));
+  gap: var(--fx-prep-slot-gap-y) var(--fx-card-output-gap);
+  pointer-events: auto;
+}
+
+.prep-slot {
+  width: var(--fx-card-output-slot-current);
+  height: var(--fx-card-output-slot-current);
+  border-width: var(--fx-card-output-stroke);
+}
+
+.prep-slot--gear {
+  background: var(--fx-color-prep-slot);
+}
+
+.prep-slot--carried {
+  background: var(--fx-color-ink);
+}
+
+.prep-slot--carried .pop-slot-icon {
+  filter: invert(1);
+}
+
+.prep-slot--carried .pop-slot-count {
+  color: var(--fx-color-hazard-yellow);
+}
+
+.prep-slot--reserve {
+  border-color: var(--fx-color-prep-slot-empty);
+}
+
+.prep-summary {
+  right: calc(var(--fx-prep-margin) + var(--fx-offset-l));
+  top: var(--fx-prep-summary-top);
+  height: var(--fx-prep-summary-height);
+  --fx-contract-text-inset: var(--fx-card-inset);
+  --fx-contract-title-y: var(--fx-prep-summary-title-top);
+  --fx-contract-title-size: var(--fx-card-title-font);
+  --fx-contract-location-y: var(--fx-prep-summary-location-top);
+  --fx-contract-stamp-y: var(--fx-prep-summary-stamp-top);
+  --fx-contract-stamp-size: var(--fx-card-stamp-current);
+  --fx-contract-output-y: var(--fx-prep-summary-output-top);
+  --fx-contract-output-row-y: var(--fx-prep-summary-icon-row);
+  --fx-contract-output-slot-size: var(--fx-card-output-slot-current);
+  --fx-contract-earnings-y: var(--fx-prep-summary-earnings-top);
+  --fx-contract-earnings-gap: var(--fx-prep-summary-earnings-gap);
+  --fx-contract-earnings-size: var(--fx-prep-summary-earnings-font);
+}
+
+.prep-summary .contract-output-label {
+  color: var(--fx-color-text-muted);
+}
+
+.prep-depart {
+  position: absolute;
+  left: var(--fx-prep-action-x);
+  top: var(--fx-prep-action-top);
+  width: var(--fx-prep-action-width);
+  height: var(--fx-size-btn-l-h);
+  --fx-contract-action-title-x: var(--fx-prep-action-title-x);
+  --fx-contract-action-title-y: var(--fx-prep-action-title-top);
+  --fx-contract-action-title-size: var(--fx-prep-action-title-font);
+  --fx-contract-action-arrow-x: var(--fx-prep-action-arrow-x);
+  --fx-contract-action-arrow-y: var(--fx-prep-action-arrow-top);
+  --fx-contract-action-key-x: var(--fx-prep-action-key-x);
+  --fx-contract-action-key-y: var(--fx-prep-action-key-top);
+}
+
+.prep-depart-pulse {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  width: 504px;
+  height: 140px;
+  pointer-events: none;
+  transform-origin: center;
+}
+
+.prep-depart-helm {
+  position: absolute;
+  left: var(--fx-prep-action-helm-x);
+  top: var(--fx-prep-action-helm-top);
+  width: var(--fx-prep-action-helm-size);
+  height: var(--fx-prep-action-helm-size);
+  transform-origin: center;
+}
+
+.prep-depart-sheen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+  pointer-events: none;
+}
+
+.prep-depart-sheen > .pop-vector {
+  opacity: 0;
+}
+
+.prep-depart-subtitle {
+  position: absolute;
+  left: var(--fx-prep-action-sub-x);
+  top: var(--fx-prep-action-sub-top);
+  color: var(--fx-color-hazard-yellow);
+  font-size: var(--fx-prep-action-sub-font);
+  font-weight: 800;
+}
+
+/* 驾驶舱过渡页 */
+.cockpit-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cockpit-vignette {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 180px 48px rgba(11, 22, 34, 0.78);
+}
+
+.cockpit-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--fx-color-dark-canvas-bg);
+  opacity: 0;
+}
+
+.cockpit-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 28%, rgba(40, 216, 222, 0.14) 50%, transparent 72%);
+}

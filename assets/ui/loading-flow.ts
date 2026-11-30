@@ -1,0 +1,264 @@
+import type { BrowserFrameCompleted } from '@forgeax/engine/app';
+import { renderLoadingPage } from './loading-page.ts';
+import { LOADING_THEMES, MOTION, type LoadingThemeId } from './tokens.ts';
+import { tweenTo, cancelTweens } from './tween.ts';
+import type { GuideView, State } from './guide-view.ts';
+
+const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
+export interface LoadingTransitionOptions {
+  status: string;
+  immediateCover?: boolean;
+  ready?: () => boolean;
+  dive?: boolean;
+  afterReady?: () => Promise<void>;
+}
+
+export async function waitForBackground(img: HTMLImageElement): Promise<void> {
+  if (!img.hasAttribute('src')) return;
+  if (typeof img.decode === 'function') {
+    try { await img.decode(); }
+    catch (error) { console.warn('[salvage] 背景解码失败', img.alt, error); }
+    return;
+  }
+  // LinkeDOM has neither a decoder nor a native image load lifecycle.
+  if (img.complete !== false) return;
+  await new Promise<void>(resolve => {
+    const finish = () => {
+      img.removeEventListener('load', finish);
+      img.removeEventListener('error', finish);
+      resolve();
+    };
+    img.addEventListener('load', finish);
+    img.addEventListener('error', finish);
+  });
+}
+
+interface LoadingDeps {
+  readonly latestState: State | null;
+  readonly disposed: boolean;
+  deferRouteRender: boolean;
+  render(): void;
+  renderLocalModals(): void;
+  clearModalStack(): void;
+  applyRouteBackground(): HTMLImageElement;
+}
+type LoadingView = Pick<GuideView, 'doc' | 'win' | 'reducedMotion' | 'uiCtx' | 'stage' | 'popMotion' | 'slot' | 'rebuild' | 'show'>;
+
+export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
+  const { doc, win, reducedMotion, uiCtx, stage, popMotion, slot, rebuild, show } = view;
+  const { render, renderLocalModals, clearModalStack, applyRouteBackground } = deps;
+  let loading = false;
+  let checkLoadingReady: (() => void) | undefined;
+  let cancelLoadingFrame: (() => void) | undefined;
+  let cancelFrameWait: (() => void) | undefined;
+  const activeSweeps = new Set<Animation>();
+  async function playSweepAnimation(
+    element: HTMLElement | null,
+    frames: Keyframe[],
+    options: KeyframeAnimationOptions,
+  ): Promise<boolean> {
+    if (!element || reducedMotion() || typeof element.animate !== 'function') return true;
+    const sweep = element.animate(frames, options);
+    activeSweeps.add(sweep);
+    try { await sweep.finished; }
+    catch (error) { if (!deps.disposed) throw error; }
+    finally {
+      activeSweeps.delete(sweep);
+      sweep.cancel();
+    }
+    return !deps.disposed;
+  }
+
+  function playArrowSweep(arrows: HTMLElement | null): Promise<boolean> {
+    const { duration, easing, travel, wrap } = MOTION.startEnterSweep;
+    return playSweepAnimation(arrows, [
+      { offset: 0, transform: 'translateX(0)', opacity: 1, easing },
+      { offset: wrap.exit, transform: `translateX(${travel}px)`, opacity: 1, easing },
+      { offset: wrap.hide, transform: `translateX(${travel}px)`, opacity: 0, easing },
+      { offset: wrap.jump, transform: `translateX(${-travel}px)`, opacity: 0, easing },
+      { offset: wrap.show, transform: `translateX(${-travel}px)`, opacity: 1, easing },
+      { offset: 1, transform: 'translateX(0)', opacity: 1 },
+    ], { duration });
+  }
+
+  function playDepartSheen(sheen: HTMLElement | null): Promise<boolean> {
+    const { duration, fromX, toX, easing } = MOTION.prepDepartSheen;
+    return playSweepAnimation(sheen, [
+      { offset: 0, transform: `translateX(${fromX}px)`, opacity: 0, easing },
+      { offset: 0.25, opacity: 1, easing },
+      { offset: 0.75, opacity: 1, easing },
+      { offset: 1, transform: `translateX(${toX}px)`, opacity: 0 },
+    ], { duration });
+  }
+
+  function waitForRenderFrames(count: number, timeoutMs: number, onProgress: (seen: number) => void): Promise<void> {
+    if (deps.disposed) return Promise.resolve();
+    const canvas = doc.querySelector<HTMLCanvasElement>('#app-shell > canvas#app');
+    let lastFrameId = canvas?.forgeaxFrameProgress?.submitted?.frameId ?? -1;
+    return new Promise(resolve => {
+      let seen = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = () => {
+        win.removeEventListener('forgeax:frame-completed', onFrame, true);
+        if (timer !== undefined) clearTimeout(timer);
+        if (cancelFrameWait === finish) cancelFrameWait = undefined;
+        resolve();
+      };
+      const onFrame = (event: Event) => {
+        const frame = (event as CustomEvent<BrowserFrameCompleted | undefined>).detail;
+        if (!frame || frame.frameId <= lastFrameId) return;
+        lastFrameId = frame.frameId;
+        // ForgeaX also reports clear-only frames as ready. Require the camera attached to the receipt.
+        if (frame.presentation !== 'ready' || !frame.barrelDistortion?.camera) {
+          seen = 0;
+          return;
+        }
+        seen += 1;
+        if (seen === 1) onProgress(1);
+        if (seen === count) {
+          onProgress(count);
+          finish();
+        }
+      };
+      cancelFrameWait = finish;
+      win.addEventListener('forgeax:frame-completed', onFrame, true);
+      timer = setTimeout(finish, timeoutMs);
+    });
+  }
+
+  function nextLoadingFrame(): Promise<number> {
+    return new Promise(resolve => {
+      const id = win.requestAnimationFrame(time => {
+        cancelLoadingFrame = undefined;
+        resolve(time);
+      });
+      cancelLoadingFrame = () => {
+        win.cancelAnimationFrame(id);
+        cancelLoadingFrame = undefined;
+        resolve(0);
+      };
+    });
+  }
+
+  function waitForLoadingState(ready: () => boolean, onState?: () => void): Promise<void> {
+    return new Promise(resolve => {
+      checkLoadingReady = () => {
+        if (!deps.disposed) {
+          onState?.();
+          if (!ready()) return;
+        }
+        checkLoadingReady = undefined;
+        resolve();
+      };
+      checkLoadingReady();
+    });
+  }
+
+  async function playLoadingTransition(
+    next: () => void,
+    { status, immediateCover = false, ready, dive = false, afterReady }: LoadingTransitionOptions,
+  ): Promise<void> {
+    if (deps.disposed) return;
+    const curtain = slot('loading-screen');
+    const minVisibleMs = reducedMotion() ? 0 : MOTION.loadingMinMs;
+    let revealAt = win.performance.now() + minVisibleMs;
+    const theme = LOADING_PALETTE[Math.floor(Math.random() * LOADING_PALETTE.length)];
+    const page = renderLoadingPage(uiCtx, theme, status);
+    let progress = 0;
+    let shownStatus = status;
+    const report = (value: number, stage: string) => {
+      if (value < progress) return;
+      if (value > progress) page.setProgress(progress = value);
+      if (stage !== shownStatus) page.setStatus(shownStatus = stage);
+    };
+    const syncDiveProgress = () => {
+      const s = deps.latestState;
+      if (s?.screen !== 'dive' || s.sceneMode !== 'dive') return;
+      const { sceneLoadProgress, sceneReady, sceneLoadStage } = s;
+      if (sceneLoadProgress === undefined) {
+        if (sceneReady) report(85, status);
+      } else if (Number.isFinite(sceneLoadProgress)) {
+        report(Math.max(0, Math.min(85, sceneLoadProgress)), sceneLoadStage || status);
+      }
+    };
+    loading = deps.deferRouteRender = true;
+    popMotion.resetScope(stage);
+    curtain.style.opacity = immediateCover ? '1' : '0';
+    curtain.append(page.element);
+    show('loading-screen', true);
+    renderLocalModals();
+
+    try {
+      if (!immediateCover && !await tweenTo(curtain, { opacity: 1 }, MOTION.loadingFadeIn).finished) return;
+      if (deps.disposed) return;
+
+      clearModalStack();
+      for (const name of ['start-screen', 'hub', 'prep', 'cockpit', 'result-card'] as const) rebuild(name, '', () => {});
+      for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'result', 'dive'] as const) show(name, false);
+      if (!dive) page.setProgress(25);
+      next();
+      if (ready) await waitForLoadingState(ready, dive ? syncDiveProgress : undefined);
+      if (deps.disposed) return;
+      const frames = dive && deps.latestState?.screen === 'dive' && deps.latestState.sceneReady
+        ? waitForRenderFrames(MOTION.diveFrameCount, MOTION.diveFrameTimeoutMs, seen => {
+          if (seen === MOTION.diveFrameCount) report(100, 'LOADING // 作业海域就绪');
+          else report(95, 'LOADING // 正在渲染海底画面');
+        }) : undefined;
+      if (afterReady) await afterReady();
+      if (deps.disposed) return;
+      if (!dive) page.setProgress(50);
+
+      const bgImg = applyRouteBackground();
+      await waitForBackground(bgImg);
+      if (deps.disposed) return;
+      if (!dive) page.setProgress(75);
+      if (frames) await frames;
+      if (deps.disposed) return;
+
+      deps.deferRouteRender = false;
+      render();
+      await nextLoadingFrame();
+      if (deps.disposed) return;
+      await nextLoadingFrame();
+      if (deps.disposed) return;
+
+      if (!dive) page.setProgress(100);
+      // The generated ForgeaX shell stays above the UI until its first frame fades in.
+      const engineCover = immediateCover && doc.getElementById('forgeax-loading');
+      if (engineCover && win.getComputedStyle(engineCover).display !== 'none') {
+        while (!deps.disposed && win.getComputedStyle(engineCover).display !== 'none') await nextLoadingFrame();
+        if (deps.disposed) return;
+        revealAt = win.performance.now() + minVisibleMs;
+      }
+      let time = await nextLoadingFrame();
+      while (!deps.disposed && time < revealAt) time = await nextLoadingFrame();
+      if (deps.disposed) return;
+      await nextLoadingFrame();
+      if (deps.disposed) return;
+      await tweenTo(curtain, { opacity: 0 }, MOTION.loadingFadeOut).finished;
+    } finally {
+      cancelFrameWait?.();
+      if (!deps.disposed) {
+        uiCtx.release(curtain);
+        curtain.replaceChildren();
+        show('loading-screen', false);
+        loading = deps.deferRouteRender = false;
+        render();
+      }
+    }
+  }
+
+  function cancelSweeps() {
+    for (const sweep of [...activeSweeps]) sweep.cancel();
+    activeSweeps.clear();
+  }
+  function dispose() {
+    cancelTweens(slot('loading-screen'));
+    cancelLoadingFrame?.();
+    cancelFrameWait?.();
+    checkLoadingReady?.();
+  }
+  return { get loading() { return loading; }, playSweepAnimation, playArrowSweep, playDepartSheen,
+    nextLoadingFrame, waitForLoadingState, playLoadingTransition, checkLoadingReady: () => checkLoadingReady?.(),
+    cancelSweeps, dispose };
+}

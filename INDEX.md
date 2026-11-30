@@ -17,7 +17,7 @@
 | S10 / S11 合同、结算、船贷、升级 | [流程](src/logic/session.ts)、[账本](src/logic/economy.ts)、[合同表](src/data/config.ts) | [经济测试](src/logic/__tests__/economy.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S12 肉鸽 | 设计阶段 | 见系统清单 |
 | S13 大厅、设施与月池 | [2D 大厅与预览](#界面frontend-根)、[玩家插件](assets/player/player.ts)、旧 3D 大厅的[设施数据](src/data/hub.ts)、[交互规则](src/logic/hub.ts)与[模型](src/data/hub-model.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[大厅规则测试](src/logic/__tests__/hub.test.ts) |
-| S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[CSS](assets/salvage.ui.css)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
+| S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[样式分片](assets/ui/styles/)、[Token 分域](assets/ui/tokens/)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
 | S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[播放](src/view/sound-view.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
 
@@ -152,12 +152,17 @@ pnpm exec forgeax project preview --port 4178
 
 | 文件 | 用途 |
 |---|---|
-| assets/salvage.ui.html、.css、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
-| assets/ui/tokens.ts | 单点 Design Token（色板、4 套加载主题、XS/S/M/L/modal/strokeless 档位、`1920×1080` 等比自适应舞台 `computeStageScale` 与 `--fx-*` 注入） |
+| assets/salvage.ui.html、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
+| [assets/ui/styles/](assets/ui/styles/) | CSS 源码分片按文件名字典序组装，减少动效的规则排在最后。**assets/salvage.ui.css 是引擎的自动生成入口，禁止手改或整文件读取。** |
+| [tokens.ts](assets/ui/tokens.ts)、[tokens/](assets/ui/tokens/) | 稳定导出入口。基础、大厅、合同、装备、档案分别维护常量与 CSS 变量分片，汇总时检查重名。 |
 | assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（14 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
 | assets/ui/components.ts | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，用 SVG 等宽描边绘制切角轮廓、错位阴影和弹窗顶栏 |
 | assets/ui/slots.ts | HTML 里全部 `data-slot` 的名字；控制器只能按这里的名字取节点，`ui.test.ts` 核对它与 HTML 一致 |
-| [guide-controller.ts](assets/ui/guide-controller.ts) | 按 UI 容器尺寸缩放舞台，管理开始页、加载与大厅的切换以及弹窗叠层。`playLoadingTransition(next, ready?)` 供进大厅、出航和结算返回流程复用。也负责水下 HUD、结算和调试界面。 |
+| [guide-controller.ts](assets/ui/guide-controller.ts)、[guide-view.ts](assets/ui/guide-view.ts) | `createGuideUi` 组装各控制器，分发状态与顶层动作，处理快捷键和存档。视图提供舞台缩放、槽位与组件上下文。 |
+| [showcase.ts](assets/ui/showcase.ts)、[loading-flow.ts](assets/ui/loading-flow.ts) | 组件样板的绘制与交互；四色加载过渡、真实进度、最短展示时长与 GPU 帧回执。 |
+| [modal-stack.ts](assets/ui/modal-stack.ts)、[modal-content.ts](assets/ui/modal-content.ts) | 弹窗栈负责分层暗幕、进退场、Esc 与档案切换；内容模块管理面板与局部动效。 |
+| [spatial-router.ts](assets/ui/spatial-router.ts)、[spatial-motion.ts](assets/ui/spatial-motion.ts)、[equipment-view.ts](assets/ui/equipment-view.ts) | 大厅、公告板、整备台与装备页切换和返回；合同轨道共享滚动与中断；装备视图负责三页签投影与动效。 |
+| [dive-hud.ts](assets/ui/dive-hud.ts) | 水下 HUD、背包、引导与提示、结算卡片。 |
 | [start-pages.ts](assets/ui/start-pages.ts)、[loading-page.ts](assets/ui/loading-page.ts)、[hub-pages.ts](assets/ui/hub-pages.ts) | 分别渲染开始页与三个弹窗、四色通用加载页、打捞大厅与侧边菜单。 |
 | assets/ui/save-store.ts | 存档读写口，走造化 SDK `storage`（本地开发落到 localStorage） |
 | assets/ui/raw-mouse-lock.ts | Pointer Lock 请求改用原始鼠标输入，不支持时回退；实体鼠标视角突跳的绕行 |
@@ -176,13 +181,15 @@ pnpm exec forgeax project preview --port 4178
 | assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；**2D 大厅不转视角、潜水转视角、背包/未锁定时不转** |
 | assets/player/__tests__/player.test.ts | 输入映射 |
 | assets/player/__tests__/temporal-alignment.test.ts | 输入、固定步移动和物理读写的时序 |
-| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 14 藏品注册表与 `meta.json` 同步、`tokens.ts` 与 CSS 变量同步、`abortDive` 与无步行引导流转 |
+| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 14 藏品注册表与 `meta.json` 同步、Token 与 CSS 变量同步、单 CSS 入口与组装结果逐字节一致、`abortDive` 与无步行引导流转 |
+| [loading-flow.test.ts](assets/ui/__tests__/loading-flow.test.ts)、[modal-stack.test.ts](assets/ui/__tests__/modal-stack.test.ts)、[pop-motion.test.ts](assets/ui/__tests__/pop-motion.test.ts)、[contract-flow.test.ts](assets/ui/__tests__/contract-flow.test.ts) | 加载门控、弹窗栈、公共动效、切页反向中断与合同刷新滚动。 |
 | assets/ui/__tests__/raw-mouse-lock.test.ts | 原始输入锁定与回退 |
 
 ## 脚本与文档
 
 | 文件 | 用途 |
 |---|---|
+| [scripts/build-ui-css.mjs](scripts/build-ui-css.mjs) | `pnpm run ui:css` 从 [Token](assets/ui/tokens/) 与 [样式分片](assets/ui/styles/) 生成引擎单 CSS 入口；`pnpm run ui:css:check` 只读校验。 |
 | scripts/hub-loop.mjs | 真实输入走完整一圈：开场 → 公告板 → 装备台 → 月池下水 → 捡物返航 → 结算 → 回平台 → 重载读档；沿途核对音效的触发次数。**会占用鼠标** |
 | scripts/gallery.mjs | 样张预览场景：带 `?gallery` 重载后进深水那份，按 1 到浅水那份，各截一张图。**不占鼠标，可无头跑**（`--headless true`，约 1 分钟） |
 | scripts/voxel-stats.ts | `node scripts/voxel-stats.ts`：样张每档的格子数、三角数、draw call，不开浏览器 |

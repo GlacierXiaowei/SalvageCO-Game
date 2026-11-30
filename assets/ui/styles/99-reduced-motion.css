@@ -1,0 +1,161 @@
+@media (prefers-reduced-motion: reduce) {
+  button[data-pop-layered="true"] > .pop-shadow,
+  button[data-pop-layered="true"] > .pop-face,
+  .modal-stack-entry [data-pop-layered="true"] > .pop-shadow,
+  .modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+  .modal-stack-entry .hub-menu-heading > :not(.pop-modal-pin-close),
+  .modal-stack-entry .pop-panel-header > :not(.pop-panel-header-actions),
+  .modal-stack-entry .pop-panel-header-actions > :not(.pop-modal-pin-close) {
+    /* Override the phase-specific transition rules above. */
+    transition: none !important;
+  }
+
+  button[data-pop-layered="true"]:hover:not(:disabled) > .pop-shadow,
+  button[data-pop-layered="true"]:active:not(:disabled) > .pop-shadow {
+    margin-left: var(--fx-offset);
+    margin-top: var(--fx-offset);
+  }
+
+  button[data-pop-layered="true"]:hover:not(:disabled) > .pop-face,
+  button[data-pop-layered="true"]:active:not(:disabled) > .pop-face {
+    left: 0;
+    top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-page [data-pop-layered="true"] > .pop-shadow {
+    animation: none;
+  }
+
+  .start-enter-emblem,
+  .start-enter-dots,
+  .start-new-plus,
+  .start-new-arrow,
+  .start-exit-arrow,
+  .start-settings-icon,
+  .start-setting-sync-thumb {
+    transition: none;
+  }
+
+  .start-enter:hover:not(:disabled) .start-enter-emblem,
+  .start-enter:active:not(:disabled) .start-enter-emblem,
+  .start-enter.is-key-pressed:not(:disabled) .start-enter-emblem,
+  .start-enter:hover:not(:disabled) .start-enter-dots,
+  .start-enter.is-key-pressed:not(:disabled) .start-enter-dots,
+  .start-new:hover:not(:disabled) .start-new-plus,
+  .start-new:hover:not(:disabled) .start-new-arrow,
+  .start-exit:hover:not(:disabled) .start-exit-arrow,
+  .start-settings:hover:not(:disabled) .start-settings-icon {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-page-pattern { animation: none; }
+  .loading-page-meter-fill { transition-duration: 0ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-page [data-pop-layered="true"] > .pop-shadow {
+    animation: none;
+  }
+
+  .hub-ticker-rail {
+    animation: none;
+  }
+
+  .hub-profile-toggle-icon,
+  .hub-contract-icon,
+  .hub-contract-arrows,
+  .hub-equipment-icon,
+  .hub-dock-icon,
+  .hub-menu-profile-chevron,
+  .hub-menu-entry-icon {
+    transition: none;
+  }
+
+  .hub-profile-toggle:hover:not(:disabled) > .hub-profile-toggle-icon,
+  .hub-profile-toggle:active:not(:disabled) > .hub-profile-toggle-icon,
+  .hub-entrance--contract:hover:not(:disabled) .hub-contract-icon,
+  .hub-entrance--contract:active:not(:disabled) .hub-contract-icon,
+  .hub-entrance--contract.is-key-pressed:not(:disabled) .hub-contract-icon,
+  .hub-entrance--contract:hover:not(:disabled) .hub-contract-arrows,
+  .hub-entrance--contract.is-key-pressed:not(:disabled) .hub-contract-arrows,
+  .hub-entrance--equipment:hover:not(:disabled) .hub-equipment-icon,
+  .hub-entrance--equipment.is-key-pressed:not(:disabled) .hub-equipment-icon,
+  .hub-dock-card:hover:not(:disabled) .hub-dock-icon,
+  .hub-profile--menu:hover:not(:disabled) .hub-menu-profile-chevron,
+  .hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon,
+  .hub-menu-entry:hover:not(:disabled) .hub-menu-entry-icon--gear {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prep-depart-pulse,
+  .prep-depart-sheen > .pop-vector,
+  .prep-depart-helm,
+  .prep-depart .contract-action-arrows,
+  .cockpit-vignette {
+    animation: none;
+  }
+
+  .prep-depart-pulse,
+  .prep-depart-sheen > .pop-vector {
+    opacity: 0;
+  }
+
+  .cockpit-veil,
+  .cockpit-sweep {
+    animation: none;
+    display: none;
+  }
+
+  .contracts-track,
+  .contract-card,
+  .contract-action-arrows,
+  .contracts-refresh .pop-btn-icon,
+  .prep-panel-chevron,
+  .pop-potential-arrow,
+  .pop-potential-bolt,
+  .prep-depart-helm {
+    transition: none;
+  }
+
+  .contracts-sign:hover:not(:disabled) .contract-action-arrows,
+  .contracts-sign.is-key-pressed:not(:disabled) .contract-action-arrows,
+  .contracts-refresh:hover:not(:disabled) .pop-btn-icon,
+  .prep-panel:hover:not(:disabled) .prep-panel-chevron,
+  .pop-potential-entry:hover:not(:disabled) .pop-potential-arrow,
+  .pop-potential-entry:hover:not(:disabled) .pop-potential-bolt,
+  .prep-depart:hover:not(:disabled) .prep-depart-helm,
+  .prep-depart:active:not(:disabled) .prep-depart-helm,
+  .prep-depart.is-key-pressed:not(:disabled) .prep-depart-helm,
+  .prep-depart:hover:not(:disabled) .contract-action-arrows,
+  .prep-depart.is-key-pressed:not(:disabled) .contract-action-arrows {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .equipment-page .equipment-slot { transition: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-profile-reward-dot:not([hidden]),
+  .profile-rewards-dot:not([hidden]) {
+    animation: none;
+  }
+
+  .profile-cover-menu-item,
+  .profile-avatar-option > .pop-shadow,
+  .profile-reward-threshold {
+    transition: none;
+  }
+
+  .profile-cover-menu-item:hover:not(:disabled),
+  .profile-cover-menu-item:active:not(:disabled) {
+    left: 0;
+    top: 0;
+  }
+}

@@ -1,0 +1,338 @@
+import { ZH } from '../../src/data/zh.ts';
+import { popButton, popConfirmModal, popPanel, popUnfinishedModal } from './components.ts';
+import type { GuideView, State } from './guide-view.ts';
+import { renderHubMenu } from './hub-pages.ts';
+import type { PinOrigin } from './pop-motion.ts';
+import { renderDiverProfile, renderLevelRewards, renderProfileEditor } from './profile-pages.ts';
+import { UI_ICONS } from './registry.ts';
+import { renderStartOverlay } from './start-pages.ts';
+import { MOTION, OFFSETS } from './tokens.ts';
+import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
+
+type ProfileField = 'nickname' | 'signature' | 'avatarId';
+export type ModalSpec =
+  | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
+  | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
+  | { readonly kind: 'confirm-light' | 'confirm-dark' }
+  | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
+  | { readonly kind: 'abort-confirm' }
+  | { readonly kind: 'diver-profile' }
+  | { readonly kind: 'profile-rewards' }
+  | { readonly kind: 'profile-details' }
+  | { readonly kind: 'profile-editor'; readonly field: ProfileField }
+  | { readonly kind: 'esc-menu' };
+
+export interface ModalEntry {
+  readonly id: number;
+  readonly spec: ModalSpec;
+  readonly element: HTMLElement;
+  readonly panel: HTMLElement;
+  readonly scrim: HTMLElement;
+  readonly rewards?: ReturnType<typeof renderLevelRewards>;
+  pinOrigin?: PinOrigin;
+  revealTimer?: ReturnType<typeof setTimeout>;
+  contentTweens?: TweenHandle[];
+}
+
+export function createModalContent(
+  { uiCtx, reducedMotion, el }: Pick<GuideView, 'uiCtx' | 'reducedMotion' | 'el'>,
+) {
+  function cancelProfileModalContentMotion(entry: ModalEntry) {
+    if (!entry.contentTweens?.length) return;
+    for (const handle of entry.contentTweens) handle.cancel();
+    entry.contentTweens = undefined;
+    for (const node of entry.panel.querySelectorAll<HTMLElement>('.profile-id-card, .profile-summary, .profile-stats, .profile-stat-metric')) {
+      node.style.removeProperty('margin-left');
+      node.style.removeProperty('margin-top');
+      node.style.removeProperty('opacity');
+    }
+  }
+
+  function playProfileModalContentMotion(entry: ModalEntry) {
+    const kind = entry.spec.kind;
+    if (kind !== 'diver-profile' && kind !== 'profile-rewards') return;
+    const handles: TweenHandle[] = [];
+    const track = (handle: TweenHandle) => {
+      handles.push(handle);
+      return handle;
+    };
+    const {
+      duration, easing, cardOffsetX, summaryOffsetY, summaryDelay,
+      statsOffsetY, statsDelay, metricOffsetY, metricBaseDelay, metricStepDelay, metricDuration,
+      meritFillDuration, meritFillDelay,
+    } = MOTION.profileEnterStagger;
+
+    if (kind === 'diver-profile') {
+      const slideBlock = (selector: string, prop: 'margin-left' | 'margin-top', fromPx: number, delay: number, ms = duration) => {
+        const node = entry.panel.querySelector<HTMLElement>(selector);
+        if (!node) return;
+        const end = { [prop]: '0px', opacity: '1' };
+        const handle = track(tweenFrames(node, [prop, 'opacity'], [
+          { [prop]: `${fromPx}px`, opacity: '0', easing },
+          end,
+        ], { channel: 'profile-stagger', duration: ms, delay, end }));
+        void handle.finished.then(completed => {
+          if (!completed || !node.isConnected) return;
+          node.style.removeProperty(prop);
+          node.style.removeProperty('opacity');
+        });
+      };
+      slideBlock('.profile-id-card', 'margin-left', cardOffsetX, 0);
+      slideBlock('.profile-summary', 'margin-top', summaryOffsetY, summaryDelay);
+      slideBlock('.profile-stats', 'margin-top', statsOffsetY, statsDelay);
+      entry.panel.querySelectorAll<HTMLElement>('.profile-stat-metric').forEach((metric, index) => {
+        const end = { marginTop: '0px', opacity: '1' };
+        const handle = track(tweenFrames(metric, ['margin-top', 'opacity'], [
+          { marginTop: `${metricOffsetY}px`, opacity: '0', easing },
+          end,
+        ], {
+          channel: 'profile-stagger',
+          duration: metricDuration,
+          delay: metricBaseDelay + index * metricStepDelay,
+          end,
+        }));
+        void handle.finished.then(completed => {
+          if (!completed || !metric.isConnected) return;
+          metric.style.removeProperty('margin-top');
+          metric.style.removeProperty('opacity');
+        });
+      });
+    }
+
+    for (const fill of entry.panel.querySelectorAll<HTMLElement>('.profile-merit-fill')) {
+      const ratio = Number(fill.dataset.targetRatio);
+      if (!Number.isFinite(ratio)) continue;
+      const targetWidth = `${(Math.max(0, Math.min(1, ratio)) * 100).toFixed(2)}%`;
+      track(tweenFrames(fill, ['width'], [
+        { width: '0%', easing },
+        { width: targetWidth },
+      ], {
+        channel: 'profile-merit',
+        duration: meritFillDuration,
+        delay: kind === 'diver-profile' ? meritFillDelay : summaryDelay,
+        end: { width: targetWidth },
+      }));
+    }
+
+    if (handles.length) entry.contentTweens = handles;
+  }
+
+  function setCoverMenuOpen(panel: HTMLElement, open: boolean): boolean {
+    const menu = panel.querySelector<HTMLElement>('.profile-cover-menu');
+    const toggle = panel.querySelector<HTMLElement>('.profile-cover-more');
+    if (!menu || !toggle) return false;
+    const wasOpen = toggle.getAttribute('aria-expanded') === 'true'
+      || (!menu.hidden && menu.dataset.menuPhase !== 'leave');
+    if (wasOpen === open) return false;
+    const menuShadow = menu.querySelector<HTMLElement>(':scope > .pop-shadow');
+    const clearMenuInline = () => {
+      menu.style.removeProperty('margin-top');
+      menu.style.removeProperty('opacity');
+      if (menuShadow) {
+        menuShadow.style.removeProperty('margin-left');
+        menuShadow.style.removeProperty('margin-top');
+        menuShadow.style.removeProperty('opacity');
+      }
+    };
+    toggle.setAttribute('aria-expanded', String(open));
+    cancelTweens(menu, 'cover-menu');
+    if (menuShadow) cancelTweens(menuShadow, 'cover-menu-shadow');
+
+    if (open) {
+      menu.hidden = false;
+      menu.dataset.menuPhase = 'open';
+      uiCtx.refresh(menu);
+      for (const item of menu.querySelectorAll<HTMLElement>('.profile-cover-menu-item')) uiCtx.refresh(item);
+      if (reducedMotion()) {
+        clearMenuInline();
+        return true;
+      }
+      const startTop = menu.style.getPropertyValue('margin-top') || `-${MOTION.profileCoverMenuOffset}px`;
+      const startOpacity = menu.style.getPropertyValue('opacity') || '0';
+      const bodyEnd = { marginTop: '0px', opacity: '1' };
+      const bodyTween = tweenFrames(menu, ['margin-top', 'opacity'], [
+        { marginTop: startTop, opacity: startOpacity, easing: MOTION.profileCoverMenuEnter.easing },
+        bodyEnd,
+      ], {
+        channel: 'cover-menu',
+        duration: MOTION.profileCoverMenuEnter.duration,
+        end: bodyEnd,
+      });
+      if (menuShadow) {
+        const shadowLeft = menuShadow.style.getPropertyValue('margin-left') || '0px';
+        const shadowTop = menuShadow.style.getPropertyValue('margin-top') || '0px';
+        const shadowOpacity = menuShadow.style.getPropertyValue('opacity') || '0';
+        const shadowEnd = { marginLeft: `${OFFSETS.m}px`, marginTop: `${OFFSETS.m}px`, opacity: '1' };
+        const shadowTween = tweenFrames(menuShadow, ['margin-left', 'margin-top', 'opacity'], [
+          { marginLeft: shadowLeft, marginTop: shadowTop, opacity: shadowOpacity, easing: MOTION.profileCoverMenuShadow.easing },
+          shadowEnd,
+        ], {
+          channel: 'cover-menu-shadow',
+          duration: MOTION.profileCoverMenuShadow.duration,
+          delay: MOTION.profileCoverMenuShadowDelay,
+          end: shadowEnd,
+        });
+        void Promise.all([bodyTween.finished, shadowTween.finished]).then(([b, s]) => {
+          if (b && s && menu.isConnected && menu.dataset.menuPhase === 'open') clearMenuInline();
+        });
+      } else {
+        void bodyTween.finished.then(completed => {
+          if (completed && menu.isConnected && menu.dataset.menuPhase === 'open') clearMenuInline();
+        });
+      }
+      return true;
+    }
+
+    for (const item of menu.querySelectorAll<HTMLElement>('.profile-cover-menu-item')) {
+      if (item.dataset.hovered) {
+        delete item.dataset.hovered;
+        uiCtx.refresh(item);
+      }
+    }
+    if (reducedMotion()) {
+      clearMenuInline();
+      menu.hidden = true;
+      delete menu.dataset.menuPhase;
+      return true;
+    }
+    menu.dataset.menuPhase = 'leave';
+    const bodyEnd = { marginTop: `-${MOTION.profileCoverMenuOffset}px`, opacity: '0' };
+    const bodyTween = tweenFrames(menu, ['margin-top', 'opacity'], [
+      {
+        marginTop: menu.style.getPropertyValue('margin-top') || '0px',
+        opacity: menu.style.getPropertyValue('opacity') || '1',
+        easing: MOTION.profileCoverMenuLeave.easing,
+      },
+      bodyEnd,
+    ], {
+      channel: 'cover-menu',
+      duration: MOTION.profileCoverMenuLeave.duration,
+      end: bodyEnd,
+    });
+    const shadowTween = menuShadow
+      ? tweenFrames(menuShadow, ['margin-left', 'margin-top', 'opacity'], [
+        {
+          marginLeft: menuShadow.style.getPropertyValue('margin-left') || `${OFFSETS.m}px`,
+          marginTop: menuShadow.style.getPropertyValue('margin-top') || `${OFFSETS.m}px`,
+          opacity: menuShadow.style.getPropertyValue('opacity') || '1',
+          easing: MOTION.profileCoverMenuShadowLeave.easing,
+        },
+        { marginLeft: '0px', marginTop: '0px', opacity: '0' },
+      ], {
+        channel: 'cover-menu-shadow',
+        duration: MOTION.profileCoverMenuShadowLeave.duration,
+        end: { marginLeft: '0px', marginTop: '0px', opacity: '0' },
+      })
+      : { finished: Promise.resolve(true) };
+    void Promise.all([bodyTween.finished, shadowTween.finished]).then(([b, s]) => {
+      if (!b || !s || !menu.isConnected || menu.dataset.menuPhase !== 'leave') return;
+      menu.hidden = true;
+      delete menu.dataset.menuPhase;
+      clearMenuInline();
+    });
+    return true;
+  }
+
+  function buildModalPanel(
+    modal: Exclude<ModalSpec, { kind: 'profile-rewards' }>, latestState: State | null, profileAvatarDraft: number,
+  ): HTMLElement {
+    switch (modal.kind) {
+      case 'settings':
+      case 'new':
+      case 'exit':
+        return renderStartOverlay(uiCtx, modal.kind);
+      case 'hub-menu':
+        return renderHubMenu(uiCtx);
+      case 'diver-profile':
+        return renderDiverProfile(uiCtx, latestState!.company.profile, latestState!.company.money);
+      case 'profile-editor':
+        return renderProfileEditor(uiCtx, latestState!.company.profile, modal.field, profileAvatarDraft);
+      case 'profile-details':
+        return popUnfinishedModal(uiCtx, { feature: '查看详细数据', closeAction: 'profile-back' });
+      case 'exit-browser':
+        return popConfirmModal(uiCtx, {
+          title: '退出游戏',
+          subtitle: 'EXIT',
+          heading: '请关闭浏览器标签页退出游戏',
+          message: '',
+          showCancel: false,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        });
+      case 'unfinished':
+        return popUnfinishedModal(uiCtx, { feature: modal.feature, theme: modal.theme });
+      case 'confirm-light':
+      case 'confirm-dark':
+        return popConfirmModal(uiCtx, {
+          theme: modal.kind === 'confirm-light' ? 'light' : 'dark',
+          title: '确认操作',
+          subtitle: 'CONFIRM',
+          heading: '确定要执行此操作吗？',
+          message: '二次确认补充说明槽位',
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        });
+      case 'contract-feedback': {
+        const { reason } = modal;
+        const title = reason === 'tickets' ? '刷新合同' : reason === 'scene' ? '下潜失败' : '签署合同';
+        const heading = reason === 'tickets' ? '刷新券不足' : reason === 'scene' ? '作业海域加载失败' : ZH.cannotAfford;
+        return popConfirmModal(uiCtx, {
+          title,
+          heading,
+          message: '',
+          showCancel: false,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        });
+      }
+      case 'abort-confirm':
+        return popConfirmModal(uiCtx, {
+          theme: 'dark',
+          title: '直接放弃',
+          subtitle: 'EMERGENCY RESCUE',
+          heading: '确认呼叫紧急救援？',
+          message: '背包内未存入安全箱的打捞品将会全部遗失，入场费不退还。',
+          confirmLabel: '确认放弃',
+          confirmAction: 'confirm-abort',
+          cancelAction: 'close-modal',
+        });
+      case 'esc-menu': {
+        const { root, body } = popPanel(uiCtx, {
+          theme: 'dark',
+          shadow: 'yellow',
+          title: '菜单',
+          subtitle: 'MENU',
+          closeAction: 'close-modal',
+        });
+        const actions = el('div', 'showcase-row');
+        actions.append(
+          popButton(uiCtx, {
+            label: '设置',
+            tier: 'm',
+            variant: 'dark-default',
+            iconSrc: UI_ICONS.settingsGear,
+            action: 'unfinished',
+            dataset: { feature: '设置', theme: 'dark' },
+          }),
+          popButton(uiCtx, {
+            label: '直接放弃',
+            tier: 'm',
+            variant: 'dark-default',
+            iconSrc: UI_ICONS.warning,
+            action: 'open-abort-confirm',
+          }),
+          popButton(uiCtx, {
+            label: '继续下潜',
+            tier: 'm',
+            variant: 'dark-primary',
+            action: 'close-modal',
+          }),
+        );
+        body.append(actions);
+        return root;
+      }
+    }
+  }
+
+  return { buildModalPanel, setCoverMenuOpen, playProfileModalContentMotion, cancelProfileModalContentMotion };
+}

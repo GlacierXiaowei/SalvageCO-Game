@@ -31,6 +31,14 @@ it('keeps the equipment checkbox and full durability treatment on shared layout 
 
 const source = (name: string) => readFile(new URL(`../../${name}`, import.meta.url), 'utf8');
 
+it('ships exactly the CSS assembled from the tokens and ordered source styles', async () => {
+  const { assembleUiCss } = createRequire(import.meta.url)('../../../scripts/build-ui-css.mjs') as {
+    assembleUiCss(): string;
+  };
+  const shipped = await readFile(new URL('../../salvage.ui.css', import.meta.url));
+  expect(shipped.equals(Buffer.from(assembleUiCss()))).toBe(true);
+});
+
 it('formats salvage values as readable Chinese currency amounts', () => {
   expect(money(600000)).toBe('600,000');
   expect(short(2400)).toBe('2,400');
