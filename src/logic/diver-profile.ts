@@ -1,4 +1,4 @@
-import { CONTRACT_ORDER, ITEMS, type ContractId } from '../data/config.ts';
+import { CONTRACT_ORDER, ITEMS, type ContainerKind, type ContractId, type ItemId, type Quality } from '../data/config.ts';
 import type { Dive } from './dive.ts';
 import type { Company, SoldItem } from './economy.ts';
 
@@ -29,6 +29,34 @@ export const DIVER_AVATAR_IDS: readonly number[] = [0, 1, 2];
 export const DIVER_NICKNAME_MAX = 12;
 export const DIVER_SIGNATURE_MAX = 40;
 
+export type ContainerStatKey = 'crate' | 'locker' | 'copper' | 'gold' | 'platinum' | 'safe' | 'ruby';
+
+export interface DiveHistoryRecord {
+  readonly id: string;
+  readonly contract: ContractId;
+  readonly location: string;
+  readonly timestamp: number;
+  readonly durationSeconds: number;
+  readonly outcome: 'success' | 'rescue';
+  readonly net: number;
+  readonly defeatedMonsters: readonly { readonly kind: string; readonly count: number }[];
+  readonly items: readonly { readonly id: ItemId; readonly value: number }[];
+}
+
+// ForgeaX projection serializes mutable JSON arrays. The history view only reads them.
+type StoredDiveHistoryRecord = Omit<DiveHistoryRecord, 'defeatedMonsters' | 'items'> & {
+  readonly defeatedMonsters: DiveHistoryRecord['defeatedMonsters'][number][];
+  readonly items: DiveHistoryRecord['items'][number][];
+};
+
+type BestItem = { id: ItemId; value: number; quality: Quality; weightKg: number };
+const HISTORY_LIMIT = 50;
+const EMPTY_CONTAINERS = { crate: 0, locker: 0, copper: 0, gold: 0, platinum: 0, safe: 0, ruby: 0 };
+const EMPTY_QUALITIES = { white: 0, blue: 0, purple: 0, gold: 0, red: 0 };
+const CONTAINER_STAT: Record<ContainerKind | 'vault', ContainerStatKey> = {
+  small: 'crate', locker: 'locker', bronze: 'copper', gold: 'gold', vault: 'gold', platinum: 'platinum', safe: 'safe', ruby: 'ruby',
+};
+
 type DiverStats = {
   successfulDives: number;
   rescues: number;
@@ -38,6 +66,16 @@ type DiverStats = {
   explorationSeconds: number;
   bestSalvage: number;
   deepestMeters: number | null;
+  treasureSpent: number;
+  entryFeeSpent: number;
+  equipmentSpent: number;
+  antiquesAppraised: number;
+  bestAntiqueMultiplier: number;
+  longestExplorationSeconds: number;
+  containersByKind: Record<ContainerStatKey, number>;
+  lootByQuality: Record<Quality, number>;
+  bestItem: BestItem | null;
+  history: StoredDiveHistoryRecord[];
 };
 
 export type DiverProfile = {
@@ -54,12 +92,32 @@ export type DiverProfileView = Omit<DiverProfile, 'stats'> & {
   title: string;
   highestLicense: ContractId;
   hasUnclaimedLevelRewards: boolean;
-  stats: Omit<DiverStats, 'explorationSeconds'> & { dives: number; averageExplorationSeconds: number };
+  stats: Omit<DiverStats, 'explorationSeconds'> & {
+    dives: number; completedDives: number; averageExplorationSeconds: number; extractionRate: number;
+  };
 };
 
 export function createDiverProfile(merit = 0): DiverProfile {
   return { nickname: '潜水员', signature: '', avatarId: 0, merit, claimedLevels: [1],
-    stats: { successfulDives: 0, rescues: 0, openedChests: 0, rareLoot: 0, defeatedMonsters: 0, explorationSeconds: 0, bestSalvage: 0, deepestMeters: null } };
+    stats: {
+      successfulDives: 0, rescues: 0, openedChests: 0, rareLoot: 0, defeatedMonsters: 0, explorationSeconds: 0,
+      bestSalvage: 0, deepestMeters: null, treasureSpent: 0, entryFeeSpent: 0, equipmentSpent: 0,
+      antiquesAppraised: 0, bestAntiqueMultiplier: 0, longestExplorationSeconds: 0,
+      containersByKind: { ...EMPTY_CONTAINERS }, lootByQuality: { ...EMPTY_QUALITIES }, bestItem: null, history: [],
+    } };
+}
+
+function copyHistoryRecord(row: DiveHistoryRecord): StoredDiveHistoryRecord {
+  return { ...row, defeatedMonsters: row.defeatedMonsters.map(monster => ({ ...monster })),
+    items: row.items.map(item => ({ ...item })) };
+}
+
+export function copyDiverProfile(profile: DiverProfile): DiverProfile {
+  const { stats } = profile;
+  return { ...profile, claimedLevels: [...profile.claimedLevels], stats: {
+    ...stats, containersByKind: { ...stats.containersByKind }, lootByQuality: { ...stats.lootByQuality },
+    bestItem: stats.bestItem && { ...stats.bestItem }, history: stats.history.map(copyHistoryRecord),
+  } };
 }
 
 const reachedLevel = (merit: number) =>
@@ -73,27 +131,53 @@ export function highestLicense(merit: number): ContractId {
 }
 
 export function diverProfileView(profile: DiverProfile, dives: number): DiverProfileView {
-  const { level, title } = reachedLevel(profile.merit);
-  const { explorationSeconds, ...stats } = profile.stats;
+  const { stats: { explorationSeconds, ...stats }, ...snapshot } = copyDiverProfile(profile);
+  const { level, title } = reachedLevel(snapshot.merit);
   const completedDives = stats.successfulDives + stats.rescues;
-  return { ...profile, claimedLevels: [...profile.claimedLevels], level, title, highestLicense: highestLicense(profile.merit),
+  return { ...snapshot, level, title, highestLicense: highestLicense(profile.merit),
     hasUnclaimedLevelRewards: DIVER_LEVELS.some(row => row.level > 1 && row.level <= level && !profile.claimedLevels.includes(row.level)),
-    stats: { ...stats, dives, averageExplorationSeconds: completedDives ? explorationSeconds / completedDives : 0 } };
+    stats: { ...stats, dives, completedDives, averageExplorationSeconds: completedDives ? explorationSeconds / completedDives : 0,
+      extractionRate: completedDives ? stats.successfulDives / completedDives * 100 : 0 } };
 }
 
-export function recordDiverSettlement(profile: DiverProfile, dive: Dive, items: readonly SoldItem[], value: number): void {
+export function recordDiverSettlement(
+  profile: DiverProfile, dive: Dive, items: readonly SoldItem[], value: number, fee: number, location: string,
+): void {
   profile.merit += value;
   const { stats } = profile;
   if (dive.phase === 'success') stats.successfulDives += 1;
   else stats.rescues += 1;
-  stats.openedChests += dive.containers.filter(container => container.opening.done).length;
-  stats.rareLoot += items.filter(({ id }) => {
-    const { quality } = ITEMS[id];
-    return quality === 'purple' || quality === 'gold' || quality === 'red';
-  }).length;
-  stats.defeatedMonsters += dive.combat.monsters.filter(monster => monster.state === 'dead').length;
+  for (const container of dive.containers) {
+    if (!container.opening.done) continue;
+    stats.openedChests += 1;
+    stats.containersByKind[CONTAINER_STAT[container.kind]] += 1;
+  }
+  for (const item of items) {
+    const { quality, kg } = ITEMS[item.id];
+    stats.lootByQuality[quality] += 1;
+    if (quality === 'purple' || quality === 'gold' || quality === 'red') stats.rareLoot += 1;
+    if (item.antique) {
+      stats.antiquesAppraised += 1;
+      const multiplier = item.face > 0 ? item.value / item.face : 0;
+      stats.bestAntiqueMultiplier = Math.max(stats.bestAntiqueMultiplier, multiplier);
+    }
+    if (item.value > (stats.bestItem?.value ?? -1)) {
+      stats.bestItem = { id: item.id, value: item.value, quality, weightKg: kg };
+    }
+  }
+  const defeated = dive.combat.monsters.filter(monster => monster.state === 'dead').length;
+  stats.defeatedMonsters += defeated;
   stats.explorationSeconds += dive.explorationSeconds;
+  stats.longestExplorationSeconds = Math.max(stats.longestExplorationSeconds, dive.explorationSeconds);
   stats.bestSalvage = Math.max(stats.bestSalvage, value);
+  const timestamp = Date.now();
+  stats.history.unshift({
+    id: `${dive.seed}-${timestamp}`, contract: dive.contract, location, timestamp, durationSeconds: dive.explorationSeconds,
+    outcome: dive.phase === 'success' ? 'success' : 'rescue', net: value - fee,
+    defeatedMonsters: defeated ? [{ kind: 'angler', count: defeated }] : [],
+    items: items.map(({ id, value }) => ({ id, value })),
+  });
+  if (stats.history.length > HISTORY_LIMIT) stats.history.length = HISTORY_LIMIT;
 }
 
 const validNickname = (value: unknown): value is string =>
@@ -124,6 +208,32 @@ export function claimDiverReward(company: Company & { profile: DiverProfile }, l
 
 const whole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const nonnegative = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const object = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+const itemId = (value: unknown): value is ItemId => typeof value === 'string' && Object.hasOwn(ITEMS, value);
+
+function counts<T extends Record<string, number>>(raw: unknown, defaults: T): T | null {
+  if (raw === undefined) return { ...defaults };
+  const keys = Object.keys(defaults);
+  if (!object(raw) || Object.keys(raw).length !== keys.length || !keys.every(key => whole(raw[key]))) return null;
+  return Object.fromEntries(keys.map(key => [key, raw[key]])) as T;
+}
+
+function isBestItem(raw: unknown): raw is BestItem {
+  return object(raw) && itemId(raw.id) && whole(raw.value) && nonnegative(raw.weightKg)
+    && typeof raw.quality === 'string' && Object.hasOwn(EMPTY_QUALITIES, raw.quality);
+}
+
+function isHistoryRecord(raw: unknown): raw is DiveHistoryRecord {
+  return object(raw) && text(raw.id) && CONTRACT_ORDER.some(contract => contract === raw.contract) && text(raw.location)
+    && whole(raw.timestamp) && Number.isFinite(new Date(raw.timestamp).getTime()) && nonnegative(raw.durationSeconds)
+    && (raw.outcome === 'success' || raw.outcome === 'rescue') && Number.isSafeInteger(raw.net)
+    && Array.isArray(raw.defeatedMonsters) && raw.defeatedMonsters.every(row => object(row) && text(row.kind) && whole(row.count) && row.count > 0)
+    && Array.isArray(raw.items) && raw.items.every(item => object(item) && itemId(item.id) && whole(item.value));
+}
 
 export function parseDiverProfile(raw: unknown, legacyMerit: number): DiverProfile | null {
   if (raw === undefined) return createDiverProfile(legacyMerit);
@@ -134,9 +244,20 @@ export function parseDiverProfile(raw: unknown, legacyMerit: number): DiverProfi
   if (!stats || typeof stats !== 'object') return null;
   const { successfulDives, rescues, openedChests, rareLoot, defeatedMonsters, explorationSeconds, bestSalvage, deepestMeters = null } = stats;
   if (![successfulDives, rescues, openedChests, rareLoot, defeatedMonsters, bestSalvage].every(whole)
-    || typeof explorationSeconds !== 'number' || !Number.isFinite(explorationSeconds) || explorationSeconds < 0
+    || !nonnegative(explorationSeconds)
     || (deepestMeters !== null && (typeof deepestMeters !== 'number' || !Number.isFinite(deepestMeters) || deepestMeters <= 0))) return null;
+  const { treasureSpent = 0, entryFeeSpent = 0, equipmentSpent = 0, antiquesAppraised = 0,
+    bestAntiqueMultiplier = 0, longestExplorationSeconds = 0, bestItem = null, history = [] } = stats;
+  const containersByKind = counts(stats.containersByKind, EMPTY_CONTAINERS);
+  const lootByQuality = counts(stats.lootByQuality, EMPTY_QUALITIES);
+  if (![treasureSpent, entryFeeSpent, equipmentSpent, antiquesAppraised].every(whole)
+    || !nonnegative(bestAntiqueMultiplier) || !nonnegative(longestExplorationSeconds)
+    || !containersByKind || !lootByQuality || (bestItem !== null && !isBestItem(bestItem))
+    || !Array.isArray(history) || history.length > HISTORY_LIMIT || !history.every(isHistoryRecord)
+    || new Set(history.map(row => row.id)).size !== history.length) return null;
   return { nickname: nickname.trim(), signature: signature.trim(), avatarId, merit,
     claimedLevels: [...new Set([1, ...claimedLevels])].sort((a, b) => a - b),
-    stats: { successfulDives, rescues, openedChests, rareLoot, defeatedMonsters, explorationSeconds, bestSalvage, deepestMeters } };
+    stats: { successfulDives, rescues, openedChests, rareLoot, defeatedMonsters, explorationSeconds, bestSalvage, deepestMeters,
+      treasureSpent, entryFeeSpent, equipmentSpent, antiquesAppraised, bestAntiqueMultiplier, longestExplorationSeconds,
+      containersByKind, lootByQuality, bestItem: bestItem && { ...bestItem }, history: history.map(copyHistoryRecord) } };
 }

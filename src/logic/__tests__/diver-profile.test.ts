@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isUnlocked } from '../economy.ts';
+import { createDive } from '../dive.ts';
+import { buyUpgrade, isUnlocked, payFee } from '../economy.ts';
+import { repairAllEquipment, repairEquipment, upgradeEquipment } from '../equipment-bay.ts';
 import { addItem } from '../inventory.ts';
 import { plain } from '../loot.ts';
 import { publicSession } from '../projection.ts';
-import { applySave, toSave } from '../save.ts';
+import { applySave, parseSave, toSave } from '../save.ts';
 import { abortDive, acceptContract, applyEquipmentCommand, applyProfileCommand, createSession, finishDive, launch,
   openPanel, recordDiveDepth, refreshBoard, returnToBase, selectOffer, type Session } from '../session.ts';
 
@@ -15,6 +17,108 @@ const depart = (session: Session, tier = 'C') => {
 };
 
 describe('diver profile', () => {
+  it('counts only money actually spent on entry fees, upgrades and repairs', () => {
+    const session = createSession(32);
+    const { company } = session;
+    company.money = 1_000_000;
+    company.profile.merit = 25_000;
+    expect(payFee(company, 'B', 4_500)).toBe(true);
+    expect(payFee(company, 'B', company.money + 1)).toBe(false);
+    const before = company.money;
+    expect(buyUpgrade(company, 'suit')).toBe(true);
+    expect(upgradeEquipment(company, 'helmet')).toBe(true);
+    company.equipment.durability.suit -= 2;
+    company.equipment.durability.oxygen -= 3;
+    expect(repairEquipment(company, 'suit')).toBeGreaterThan(0);
+    expect(repairAllEquipment(company)).toBeGreaterThan(0);
+    expect(repairAllEquipment(company)).toBe(0);
+    expect(profile(session).stats).toMatchObject({ entryFeeSpent: 4_500, equipmentSpent: before - company.money });
+  });
+
+  it('records the recovered loot, actual contract terms and completed dives', () => {
+    const session = createSession(32);
+    session.company.profile.merit = 25_000;
+    const offer = session.board.find(offer => offer.tier === 'C')!;
+    depart(session);
+    const { dive } = session;
+    dive.containers = (['small', 'locker', 'bronze', 'gold', 'platinum', 'safe', 'ruby'] as const).map(kind =>
+      ({ ...dive.containers[0], kind, opening: { ...dive.containers[0].opening, done: true } }));
+    const monster = createDive(32, { contract: 'B' }).combat.monsters[0];
+    dive.combat.monsters.push({ ...monster, state: 'dead' });
+    dive.explorationSeconds = 62.5;
+    dive.bag.items.push(plain('watch'), plain('silver'), { id: 'compass', antique: true, appraisal: 2 },
+      { id: 'coins', antique: true, appraisal: 2.4 }, plain('ruby'));
+    dive.phase = 'success';
+    const result = finishDive(session)!;
+    const stats = profile(session).stats;
+    expect(stats).toMatchObject({
+      antiquesAppraised: 2, bestAntiqueMultiplier: 2.4, longestExplorationSeconds: 62.5, extractionRate: 100,
+      containersByKind: { crate: 1, locker: 1, copper: 1, gold: 1, platinum: 1, safe: 1, ruby: 1 },
+      lootByQuality: { white: 1, blue: 1, purple: 1, gold: 1, red: 1 },
+    });
+    const best = result.items.reduce((a, b) => a.value > b.value ? a : b);
+    expect(stats.bestItem).toMatchObject({ id: best.id, value: best.value });
+    expect(stats.history).toEqual([expect.objectContaining({
+      contract: offer.tier, location: offer.location, timestamp: expect.any(Number), durationSeconds: 62.5,
+      outcome: 'success', net: result.sales - offer.fee,
+      defeatedMonsters: [{ kind: 'angler', count: 1 }],
+      items: result.items.map(({ id, value }) => ({ id, value })),
+    })]);
+    returnToBase(session);
+    const rescueOffer = session.board.find(offer => offer.tier === 'B')!;
+    depart(session, 'B');
+    abortDive(session);
+    expect(profile(session).stats).toMatchObject({ extractionRate: 50, longestExplorationSeconds: 62.5, bestItem: stats.bestItem,
+      history: [expect.objectContaining({ outcome: 'rescue', net: -rescueOffer.fee, items: [] }), stats.history[0]] });
+  });
+
+  it('keeps the latest 50 settlements and saves nested stats by value', () => {
+    const session = createSession(32);
+    for (let i = 1; i <= 52; i += 1) {
+      depart(session);
+      session.dive.explorationSeconds = i;
+      session.dive.bag.items.push(plain('watch'));
+      session.dive.phase = 'success';
+      finishDive(session);
+      returnToBase(session);
+    }
+    const saved = toSave(session, true);
+    const { history, bestItem, lootByQuality, containersByKind } = saved.profile.stats;
+    expect(history).toHaveLength(50);
+    expect(new Set(history.map(row => row.id)).size).toBe(50);
+    expect([history[0].durationSeconds, history.at(-1)!.durationSeconds]).toEqual([52, 3]);
+    expect(parseSave(JSON.parse(JSON.stringify(saved)))?.profile).toEqual(saved.profile);
+    const live = session.company.profile.stats;
+    live.history.shift();
+    live.bestItem!.value += 1;
+    live.lootByQuality.white = 0;
+    live.containersByKind.crate = 1;
+    expect(history).toHaveLength(50);
+    expect(history[0].items).toEqual([{ id: 'watch', value: bestItem!.value }]);
+    expect(history[1].items[0]).not.toBe(live.history[0].items[0]);
+    expect(bestItem!.value).toBe(live.bestItem!.value - 1);
+    expect(lootByQuality.white).toBe(52);
+    expect(containersByKind.crate).toBe(0);
+  });
+
+  it('defaults missing fields in a V1 profile and rejects malformed fields when present', () => {
+    const save = toSave(createSession(32), true);
+    const savedProfile = { ...save.profile, stats: {
+      successfulDives: 3, rescues: 1, openedChests: 10, rareLoot: 2, defeatedMonsters: 1, explorationSeconds: 71, bestSalvage: 400,
+    } };
+    const old = { ...save, profile: savedProfile };
+    expect(parseSave(old)?.profile.stats).toMatchObject({
+      successfulDives: 3, treasureSpent: 0, entryFeeSpent: 0, equipmentSpent: 0, antiquesAppraised: 0,
+      bestAntiqueMultiplier: 0, longestExplorationSeconds: 0, bestItem: null, history: [],
+      containersByKind: { crate: 0, locker: 0, copper: 0, gold: 0, platinum: 0, safe: 0, ruby: 0 },
+      lootByQuality: { white: 0, blue: 0, purple: 0, gold: 0, red: 0 },
+    });
+    for (const invalid of [
+      { entryFeeSpent: -1 }, { bestAntiqueMultiplier: Infinity }, { longestExplorationSeconds: NaN },
+      { containersByKind: { crate: 1 } }, { lootByQuality: null }, { bestItem: { id: 'missing' } }, { history: [{ id: 'fake' }] },
+    ]) expect(parseSave({ ...old, profile: { ...savedProfile, stats: { ...savedProfile.stats, ...invalid } } })).toBeNull();
+  });
+
   it.each([
     [0, 1, '实习打捞员', 'C', 0, 0],
     [25_000, 2, '见习潜水员', 'B', 10_000, 2],

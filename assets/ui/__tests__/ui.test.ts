@@ -312,6 +312,52 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   expect(view.canvas.style.visibility).toBe('hidden');
 });
 
+it('opens career data, switches tabs and refreshes expandable history after a state update', async () => {
+  const view = await mountProfileUi();
+  view.click('open-profile');
+  await view.openDialog('潜水员档案');
+  view.click('profile-details');
+  const details = await view.openDialog('详细数据');
+  expect(Array.from(details.querySelectorAll('.profile-details-column h3'), node => node.textContent)).toEqual(['经济', '战利品', '撤离数据']);
+  expect(view.query('.profile-details-season')?.hidden).toBe(false);
+  view.click('profile-details-tab', '[data-tab="history"]');
+  expect(view.query('.profile-details-season')?.hidden).toBe(true);
+  expect(view.query('.profile-details-history')?.textContent).toContain('暂无历史下潜战绩');
+
+  const record = {
+    id: 'dive-1', contract: 'B', location: '测试货舱', timestamp: new Date(2026, 10, 29, 13, 10).getTime(),
+    durationSeconds: 526, outcome: 'success', net: 12_400,
+    defeatedMonsters: [{ kind: 'angler', count: 2 }], items: [{ id: 'watch', value: 800 }],
+  } satisfies typeof view.session.company.profile.stats.history[number];
+  view.session.company.profile.stats.history.push(record);
+  view.send();
+  const card = view.query('.profile-details-history-card')!;
+  expect(card.textContent).toContain('11-29 13:10  08:46');
+  expect(card.textContent).toContain('+¥ 12,400');
+  const body = card.querySelector<HTMLElement>('.profile-details-expanded')!;
+  const vector = card.querySelector<HTMLImageElement>('.pop-vector')!;
+  vi.stubGlobal('getComputedStyle', (element: HTMLElement) => element.style);
+  Object.defineProperties(card, { offsetWidth: { value: 1244 }, offsetHeight: { get: () => body.hidden ? 84 : 236 } });
+  expect(body.hidden).toBe(true);
+  view.click('profile-details-expand');
+  expect(body.hidden).toBe(false);
+  const expandedVector = vector.src;
+  expect(decodeURIComponent(expandedVector)).toContain('L1244 236');
+  expect(body.textContent).toContain('鮟鱇 ×2');
+  expect(body.textContent).toContain('¥ 800');
+  expect(body.querySelectorAll('.profile-details-tile-square')).toHaveLength(2);
+  view.send();
+  expect(view.query('.profile-details-history-card')).toBe(card);
+  card.click();
+  expect(body.hidden).toBe(true);
+  expect(vector.src).not.toBe(expandedVector);
+  view.click('profile-details-tab', '[data-tab="overview"]');
+  expect(view.query('.profile-details-season')?.hidden).toBe(false);
+  view.click('profile-back');
+  await view.openDialog('潜水员档案');
+  expect(details.isConnected).toBe(false);
+});
+
 it('uses the same reward scroll position for dragging, wheel and pager without selecting on release', async () => {
   const view = await mountProfileUi();
   view.click('open-profile');
@@ -438,7 +484,7 @@ async function mountProfileUi(reducedMotion = true) {
   click('menu-enter');
   await vi.waitFor(() => expect(query('[data-slot="hub"]')?.hidden).toBe(false), { interval: 5 });
   await vi.waitFor(() => expect(loading.hidden).toBe(true), { interval: 5 });
-  return { session, query, click, key, openDialog, animateCalls, Event: view.Event, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
+  return { session, query, click, key, openDialog, send, animateCalls, Event: view.Event, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
 }
 
 it('animates hub badge hover/press, profile stagger, cover dropdown, avatar switch, and reward claim feedback cleanly', async () => {

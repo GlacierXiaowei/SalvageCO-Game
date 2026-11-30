@@ -24,6 +24,7 @@ export interface Session {
   boardSeed: number;
   selectedOfferId: string | null;
   diveFee: number;
+  diveLocation: string | undefined;
   diveDeepestMeters: number | null;
   warehouseLoot: boolean;
   launchRepair: { spent: number; durability: EquipmentBay['durability'] } | null;
@@ -35,7 +36,7 @@ export function createSession(seed: number): Session {
   // 大厅阶段也保留一局占位潜水，显示层始终有可读的场景状态；它不会被结算。
   return { company: { ...createCompany(), profile: createDiverProfile() }, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, seed,
     panel: null, contract: null, board: generateContractBoard(seed, 'C'), boardSeed: seed, selectedOfferId: null,
-    diveFee: 0, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: [] };
+    diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: [] };
 }
 
 export function replaceBoard(session: Session, seed = session.boardSeed + 1): void {
@@ -77,9 +78,10 @@ export function acceptContract(session: Session, contract: ContractId, progress:
 
 /** 出发：付入场费（不退），按当前装备生成本局。付不起或未解锁则原地不动。 */
 export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false,
-  progress: ContractProgress = warehouseLoot ? 'profile' : 'legacy'): boolean {
+  progress: ContractProgress = warehouseLoot ? 'profile' : 'legacy', location?: string): boolean {
   if (session.screen !== 'base' || !payFee(session.company, contract, feeOverride, progress)) return false;
   session.diveFee = feeOverride ?? CONTRACTS[contract].fee;
+  session.diveLocation = location;
   session.diveDeepestMeters = null;
   const { company } = session;
   session.warehouseLoot = warehouseLoot;
@@ -113,7 +115,7 @@ export function launch(session: Session, offerId?: string, progress: ContractPro
   if (requestedOffer !== null) {
     const offer = session.board.find(candidate => candidate.id === requestedOffer);
     if (!offer || session.selectedOfferId !== offer.id) return false;
-    return startDive(session, offer.tier, offer.fee, true);
+    return startDive(session, offer.tier, offer.fee, true, 'profile', offer.location);
   }
   if (!session.contract) return false;
   if (startDive(session, session.contract, undefined, false, progress)) return true;
@@ -130,7 +132,7 @@ export function recordDiveDepth(session: Session, y: number): void {
 /** 每个固定步调用：潜水一结束（撤离或紧急救援）就结算一次，且只结算一次。 */
 export function finishDive(session: Session): Settlement | null {
   if (session.screen !== 'dive' || session.dive.phase === 'playing') return null;
-  session.settlement = settle(session.company, session.dive, session.diveFee, session.warehouseLoot);
+  session.settlement = settle(session.company, session.dive, session.diveFee, session.warehouseLoot, session.diveLocation);
   if (session.diveDeepestMeters !== null) {
     const stats = session.company.profile.stats;
     stats.deepestMeters = Math.max(stats.deepestMeters ?? 0, session.diveDeepestMeters);

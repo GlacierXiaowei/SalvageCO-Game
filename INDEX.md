@@ -158,6 +158,7 @@ pnpm exec forgeax project preview --port 4178
 | assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（14 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
 | [components.ts](assets/ui/components.ts)、[pop-plate.ts](assets/ui/pop-plate.ts) | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，以及切角轮廓、错位阴影和弹窗顶栏的 SVG 绘制底层。 |
 | [profile-pages.ts](assets/ui/profile-pages.ts)、[profile-rewards-page.ts](assets/ui/profile-rewards-page.ts) | 档案主窗、工牌菜单与编辑器，以及等级奖励、轨道翻页与领奖交互。 |
+| [profile-details-page.ts](assets/ui/profile-details-page.ts)、[tokens/profile-details.ts](assets/ui/tokens/profile-details.ts)、[styles/07-profile.details.css](assets/ui/styles/07-profile.details.css) | 档案的详细数据、历史战绩与展开交互，以及对应的独立 Token 和样式。 |
 | assets/ui/slots.ts | HTML 里全部 `data-slot` 的名字；控制器只能按这里的名字取节点，`ui.test.ts` 核对它与 HTML 一致 |
 | [guide-controller.ts](assets/ui/guide-controller.ts)、[guide-view.ts](assets/ui/guide-view.ts) | `createGuideUi` 组装各控制器，分发状态与顶层动作，处理快捷键和存档。视图提供舞台缩放、槽位与组件上下文。 |
 | [showcase.ts](assets/ui/showcase.ts)、[loading-flow.ts](assets/ui/loading-flow.ts) | 组件样板的绘制与交互；四色加载过渡、真实进度、最短展示时长与 GPU 帧回执。 |

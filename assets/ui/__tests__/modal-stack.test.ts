@@ -261,7 +261,8 @@ it('reverses from the live enter frame and handles rapid Escape presses one laye
 
 it.each([
   ['profile-rewards', '等级与奖励', 'back button'],
-  ['profile-details', '查看详细数据', 'Escape'],
+  ['profile-details', '详细数据', 'Escape'],
+  ['profile-details', '详细数据', 'back button'],
 ])('uses standard modal motion for %s and returns with %s (%s)', async (action, label, method) => {
   const view = await mount(false);
   await view.enterHub();
@@ -293,6 +294,10 @@ it.each([
   expect(view.animations.get(nextScrim)?.frames).toEqual([{ opacity: '0' }, { opacity: '1' }]);
   expect(view.animations.get(nextScrim)?.timing).toMatchObject(MOTION.scrimEnter);
   expect(rewards.textContent).toContain(label);
+  if (action === 'profile-details') {
+    expect(rewards.querySelector('.profile-details-panel')).not.toBeNull();
+    expect(rewards.querySelector('.pop-modal-pin-close')).toBeNull();
+  }
   await view.finishMotion();
 
   if (method === 'back button') view.action('profile-back', rewards);

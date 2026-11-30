@@ -1,4 +1,5 @@
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, UPGRADES, type ContractId, type ItemId, type UpgradeId } from '../data/config.ts';
+import { ZH } from '../data/zh.ts';
 import type { Dive } from './dive.ts';
 import { contractMerit, recordDiverSettlement, type DiverProfile } from './diver-profile.ts';
 import { faceValue, trueValue } from './loot.ts';
@@ -28,6 +29,7 @@ export function buyUpgrade(company: Company, id: UpgradeId): boolean {
   const price = upgradePrice(company, id);
   if (price === null || company.money < price) return false;
   company.money -= price;
+  if (company.profile) company.profile.stats.equipmentSpent += price;
   company.upgrades[id] += 1;
   company.equipment.levels[id === 'capacity' ? 'backpack' : 'suit'] = company.upgrades[id] + 1;
   return true;
@@ -57,6 +59,7 @@ export function payFee(company: Company, id: ContractId, feeOverride?: number, p
   const fee = feeOverride ?? CONTRACTS[id].fee;
   if (!canTake(company, id, fee, progress)) return false;
   company.money -= fee;
+  if (company.profile) company.profile.stats.entryFeeSpent += fee;
   company.dives += 1;
   return true;
 }
@@ -85,13 +88,15 @@ export interface Settlement {
  * 回船结算：鉴定战利品并计入打捞功勋。现代合同将战利品存入仓库，旧入口直接出售。
  * 紧急救援仅保留安全箱物品。入场费已在出发时扣除，这里只用于显示净赚。
  */
-export function settle(company: Company, dive: Dive, fee = CONTRACTS[dive.contract].fee, warehouse = false): Settlement {
+export function settle(
+  company: Company, dive: Dive, fee = CONTRACTS[dive.contract].fee, warehouse = false, location = ZH.contractName(dive.contract),
+): Settlement {
   const recovered = dive.phase === 'success' ? [...dive.bag.items] : [];
   if (dive.safetyBox?.item) recovered.push(dive.safetyBox.item);
   const items: SoldItem[] = recovered.map(loot => ({ id: loot.id, antique: loot.antique,
     face: faceValue(loot), value: trueValue(loot) }));
   const sales = items.reduce((sum, item) => sum + item.value, 0);
-  if (company.profile) recordDiverSettlement(company.profile, dive, items, sales);
+  if (company.profile) recordDiverSettlement(company.profile, dive, items, sales, fee, location);
   wearEquipment(company, dive.damageTaken, dive.explorationSeconds, dive.maxOxygen - dive.oxygen);
   if (warehouse) {
     warehouseEquipmentLoot(company, dive.seed, items);

@@ -3,6 +3,7 @@ import type { BasePage, GuideView, State } from './guide-view.ts';
 import { formatHubMoney, syncHubProfile } from './hub-pages.ts';
 import { createModalContent, type ModalEntry, type ModalSpec } from './modal-content.ts';
 import { buildModalPinKeyframes, buildModalPinLeaveKeyframes, computePinLeaveTarget, readPinOrigin, readPinScale } from './pop-motion.ts';
+import { syncProfileDetails } from './profile-details-page.ts';
 import { renderLevelRewards, syncDiverProfile, syncProfileAvatarEditor } from './profile-pages.ts';
 import { COLORS, MOTION, STAGE } from './tokens.ts';
 import { cancelTweens, tweenFrames, tweenTo } from './tween.ts';
@@ -313,6 +314,7 @@ export function createModalStack(
       syncHubProfile(uiCtx, shadow, profile);
       for (const entry of modalStack) {
         if (entry.spec.kind === 'diver-profile') syncDiverProfile(uiCtx, entry.panel, profile, money);
+        if (entry.spec.kind === 'profile-details') syncProfileDetails(entry.panel, profile);
         entry.rewards?.sync(profile);
       }
     }

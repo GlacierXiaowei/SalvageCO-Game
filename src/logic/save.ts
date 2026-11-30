@@ -1,7 +1,7 @@
 import { COMBAT, UPGRADES, type UpgradeId } from '../data/config.ts';
 import { ROOM_IDS } from './minimap.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
-import { parseDiverProfile, type DiverProfile } from './diver-profile.ts';
+import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
 import { equipmentLevel, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 
@@ -33,7 +33,7 @@ export function toSave(session: Session, tutorialDone: boolean): SaveData {
     equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
       durability: { ...bay.durability }, owned: { ...bay.owned },
       carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })) },
-    profile: { ...company.profile, claimedLevels: [...company.profile.claimedLevels], stats: { ...company.profile.stats } },
+    profile: copyDiverProfile(company.profile),
     refreshTickets: company.refreshTickets, tutorialDone,
     explored: [...session.explored] };
 }

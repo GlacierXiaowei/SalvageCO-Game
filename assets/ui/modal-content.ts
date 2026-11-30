@@ -3,6 +3,7 @@ import { popButton, popConfirmModal, popPanel, popUnfinishedModal } from './comp
 import type { GuideView, State } from './guide-view.ts';
 import { renderHubMenu } from './hub-pages.ts';
 import type { PinOrigin } from './pop-motion.ts';
+import { renderProfileDetails } from './profile-details-page.ts';
 import { renderDiverProfile, renderLevelRewards, renderProfileEditor } from './profile-pages.ts';
 import { UI_ICONS } from './registry.ts';
 import { renderStartOverlay } from './start-pages.ts';
@@ -248,7 +249,7 @@ export function createModalContent(
       case 'profile-editor':
         return renderProfileEditor(uiCtx, latestState!.company.profile, modal.field, profileAvatarDraft);
       case 'profile-details':
-        return popUnfinishedModal(uiCtx, { feature: '查看详细数据', closeAction: 'profile-back' });
+        return renderProfileDetails(uiCtx, latestState!.company.profile);
       case 'exit-browser':
         return popConfirmModal(uiCtx, {
           title: '退出游戏',

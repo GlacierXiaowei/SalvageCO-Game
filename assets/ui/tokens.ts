@@ -4,6 +4,7 @@ import { HUB_CSS_VARIABLES, HUB_MOTION } from './tokens/hub.ts';
 import { CONTRACT_CSS_VARIABLES, CONTRACT_MOTION } from './tokens/contracts.ts';
 import { EQUIPMENT_CSS_VARIABLES, EQUIPMENT_MOTION } from './tokens/equipment.ts';
 import { PROFILE_CSS_VARIABLES, PROFILE_MOTION } from './tokens/profile.ts';
+import { PROFILE_DETAILS_CSS_VARIABLES } from './tokens/profile-details.ts';
 
 export {
   STAGE, COLORS, LOADING_THEMES, STROKES, OFFSETS,
@@ -15,6 +16,7 @@ export { LOADING_LAYOUT } from './tokens/hub.ts';
 export { CONTRACT_LAYOUT, CONTRACT_ART, CONTRACT_GRADE_COLORS } from './tokens/contracts.ts';
 export { EQUIPMENT_LAYOUT, EQUIPMENT_COLORS, EQUIPMENT_BAG_MIN_SLOTS, EQUIPMENT_DRAG_THRESHOLD } from './tokens/equipment.ts';
 export { PROFILE_LAYOUT, PROFILE_COLORS } from './tokens/profile.ts';
+export { PROFILE_DETAILS_LAYOUT, PROFILE_DETAILS_QUALITY } from './tokens/profile-details.ts';
 
 export const MOTION = {
   ...BASE_MOTION,
@@ -37,6 +39,7 @@ function mergeCssVariables(...groups: Readonly<Record<string, string>>[]): Reado
 
 export const UI_CSS_VARIABLES = mergeCssVariables(
   BASE_CSS_VARIABLES, HUB_CSS_VARIABLES, CONTRACT_CSS_VARIABLES, EQUIPMENT_CSS_VARIABLES, PROFILE_CSS_VARIABLES,
+  PROFILE_DETAILS_CSS_VARIABLES,
 );
 
 /** 注入单点 CSS 变量到 UI host（确保 TS Token 与 CSS 运行时严格同源）。 */

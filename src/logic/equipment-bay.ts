@@ -83,6 +83,7 @@ export function upgradeEquipment(c: Company, id: EquipmentId): boolean {
   const next = EQUIPMENT_LEVELS[id][equipmentLevel(c, id)];
   if (!next || c.money < next.cost) return false;
   c.money -= next.cost;
+  if (c.profile) c.profile.stats.equipmentSpent += next.cost;
   c.equipment.levels[id] = equipmentLevel(c, id) + 1;
   if (id === 'suit' || id === 'backpack') {
     const legacy = LEGACY_LEVEL[id];
@@ -97,6 +98,7 @@ export function repairEquipment(c: Company, id: RepairableEquipmentId): number {
   c.equipment.durability[id] += points;
   const spent = points * REPAIR_POINT_PRICE;
   c.money -= spent;
+  if (c.profile) c.profile.stats.equipmentSpent += spent;
   return spent;
 }
 
