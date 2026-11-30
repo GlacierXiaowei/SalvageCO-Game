@@ -272,12 +272,14 @@ it.each(['back button', 'Escape'])('serializes profile and reward motion when re
   view.escape();
   expect(view.entries()).toEqual([profile]);
   expect(profile.dataset.modalPhase).toBe('leave');
+  expect(view.query('.modal-stack-scrim', profile).style.opacity).toBe('1');
   expect(view.slot('hub').inert).toBe(true);
   await view.finishMotion();
   const [rewards] = view.entries();
   expect(profile.isConnected).toBe(false);
   expect(view.entries()).toHaveLength(1);
   expect(rewards.dataset.modalPhase).toBe('enter');
+  expect(view.query('.modal-stack-scrim', rewards).style.opacity).toBe('1');
   expect(rewards.querySelector('[aria-label="等级与奖励"]')).not.toBeNull();
   await view.finishMotion();
 

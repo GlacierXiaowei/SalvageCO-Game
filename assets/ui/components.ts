@@ -12,7 +12,7 @@ interface PlateOptions {
   readonly shadow?: string | ((style: CSSStyleDeclaration) => string);
   readonly offset?: (typeof OFFSETS)[keyof typeof OFFSETS];
   readonly fill?: string | ((style: CSSStyleDeclaration) => string);
-  readonly border?: string;
+  readonly border?: string | ((style: CSSStyleDeclaration) => string);
   readonly outline?: (width: number, height: number, cut: number) => string;
   readonly decorate?: Painter<string>;
 }
@@ -81,7 +81,7 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
     node.classList.add(`pop-tier--${tier}`);
     const shape = (w: number, h: number) => outline(w, h, art.chamfer);
     const face: Painter<VectorArtwork> = (w, h, style) =>
-      plateFace(shape(w, h), value(fill, style), border, art.baseStroke, decorate?.(w, h, style));
+      plateFace(shape(w, h), value(fill, style), value(border, style), art.baseStroke, decorate?.(w, h, style));
     if (shadow !== undefined) {
       return drawLayered(node, opts.offset ?? art.offset, (w, h, style) => ({
         face: face(w, h, style),
@@ -359,33 +359,28 @@ export function popProgressBar(ctx: UiFactoryContext, opts: PopProgressBarOption
   return root;
 }
 
-/** Profile progress variants share the normal vector face and keep text in the DOM. */
+/** Profile progress variants keep fill & badge layers separate so pure-graphic fill can animate cleanly. */
 export function popMeritProgress(
   ctx: UiFactoryContext, ratio: number, badgeText: string, compact = false,
 ): HTMLElement {
+  const clamped = Math.max(0, Math.min(1, ratio));
   const root = el(ctx, 'div', compact ? 'profile-merit profile-merit--compact' : 'profile-merit');
   root.setAttribute('role', 'progressbar');
   root.setAttribute('aria-label', '打捞功勋');
-  root.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+  root.setAttribute('aria-valuenow', String(Math.round(clamped * 100)));
   root.setAttribute('aria-valuetext', badgeText);
   ctx.draw(root, (w, h) => {
-    const pad = compact ? STROKES.shadowXs : OFFSETS.strokeless + 1;
     const stroke = compact ? STROKES.controlSm : (STROKES.control + STROKES.card) / 2;
-    const maxFillWidth = w - pad * 2;
-    const fillWidth = Math.round(maxFillWidth * ratio);
-    const fillHeight = h - pad * 2;
-    const tip = Math.min(compact ? CHAMFERS.xs : CHAMFERS.l, fillWidth / 2);
-    const fill = fillWidth
-      ? pathSvg(`M${pad} ${pad} h${fillWidth} l${-tip} ${fillHeight} H${pad} Z`, COLORS.hazardYellow)
-      : '';
-    const badge = compact ? '' : `<g transform="translate(${
-      w - PROFILE_LAYOUT['reward-badge-right'] - PROFILE_LAYOUT['reward-badge-width']
-    } ${PROFILE_LAYOUT['reward-badge-top']})">${pathSvg(chamferPolygonPath(
-      PROFILE_LAYOUT['reward-badge-width'], PROFILE_LAYOUT['reward-badge-height'], CHAMFERS.xs,
-    ), COLORS.ink)}</g>`;
     return plateFace(chamferPolygonPath(w, h, compact ? CHAMFERS.xs : CHAMFERS.s),
-      compact ? PROFILE_COLORS.track : COLORS.white, COLORS.ink, stroke, fill + badge);
+      compact ? PROFILE_COLORS.track : COLORS.white, COLORS.ink, stroke);
   });
+  const track = el(ctx, 'span', 'profile-merit-track');
+  const fill = el(ctx, 'span', 'profile-merit-fill');
+  fill.dataset.targetRatio = String(clamped);
+  fill.style.width = `${(clamped * 100).toFixed(2)}%`;
+  track.append(fill);
+  root.append(track);
+  if (!compact) root.append(el(ctx, 'span', 'profile-merit-badge-plate'));
   root.append(el(ctx, 'span', 'profile-merit-number', badgeText));
   return root;
 }

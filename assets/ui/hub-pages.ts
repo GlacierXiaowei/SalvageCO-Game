@@ -3,6 +3,7 @@ import type { DiverProfileView } from '../../src/logic/diver-profile.ts';
 import { renderProfileAvatar } from './profile-pages.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
 import { CHAMFERS, COLORS, MOTION, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
+import { cancelTweens, tweenTo } from './tween.ts';
 
 export const HUB_NEWS = [
   '打捞合同报价再探新低，潜水员质疑风险补贴去向',
@@ -148,7 +149,33 @@ export function syncHubProfile(ctx: UiFactoryContext, root: ParentNode, profile:
     }
     const label = `潜水证 Lv. ${String(profile.level).padStart(2, '0')}`;
     if (level.textContent !== label) level.textContent = label;
-    dot.hidden = !profile.hasUnclaimedLevelRewards;
+    if (profile.hasUnclaimedLevelRewards) {
+      cancelTweens(dot, 'dot-fade');
+      delete dot.dataset.leaving;
+      dot.style.removeProperty('opacity');
+      dot.style.removeProperty('scale');
+      dot.hidden = false;
+    } else if (!dot.hidden && dot.dataset.leaving !== 'true') {
+      const reduced = dot.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      if (reduced) {
+        cancelTweens(dot, 'dot-fade');
+        dot.style.removeProperty('opacity');
+        dot.style.removeProperty('scale');
+        dot.hidden = true;
+      } else {
+        dot.dataset.leaving = 'true';
+        void tweenTo(dot, { opacity: 0, scale: 0.4 }, {
+          channel: 'dot-fade',
+          ...MOTION.profileDotFadeOut,
+        }).finished.then(completed => {
+          if (!completed || dot.dataset.leaving !== 'true') return;
+          delete dot.dataset.leaving;
+          dot.hidden = true;
+          dot.style.removeProperty('opacity');
+          dot.style.removeProperty('scale');
+        });
+      }
+    }
     const avatar = badge.querySelector<HTMLElement>('.hub-profile-avatar')!;
     const avatarId = String(profile.avatarId);
     if (avatar.dataset.profileAvatarId !== avatarId) {

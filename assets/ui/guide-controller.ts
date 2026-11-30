@@ -34,10 +34,10 @@ import {
 import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
-import { COLORS, LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { COLORS, LOADING_THEMES, MOTION, OFFSETS, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
 import {
   buildModalPinKeyframes, buildModalPinLeaveKeyframes, computePinLeaveTarget, createPopMotion,
-  readPinOrigin, readPinScale, type PinOrigin,
+  readPinOrigin, readPinScale, sampleCubicBezier, type PinOrigin,
 } from './pop-motion.ts';
 import { cancelTweens, tweenFrames, tweenTo, type TweenHandle } from './tween.ts';
 
@@ -121,6 +121,7 @@ interface ModalEntry {
   readonly rewards?: ReturnType<typeof renderLevelRewards>;
   pinOrigin?: PinOrigin;
   revealTimer?: ReturnType<typeof setTimeout>;
+  contentTweens?: TweenHandle[];
 }
 
 const modalSlide = { mode: 'margin', balanceMargin: true } as const;
@@ -154,7 +155,12 @@ export async function createGuideUi(
   let pendingOfferId: string | null = null;
   let rememberedBoardOfferId: string | null = null;
   let rememberedBoardSignature = '';
-  let spinRefreshPending = false;
+  let contractRefreshRunId = 0;
+  let contractRefreshBusy = false;
+  let activeTrackRollHandle: TweenHandle | null = null;
+  let refreshSpinStartedAt: number | null = null;
+  let lastContractsHeaderState: { money: number; tickets: number } | null = null;
+  let lastEquipmentHeaderMoney: number | null = null;
   let launching3d = false;
   let loading = false;
   let deferRouteRender = false;
@@ -367,15 +373,12 @@ export async function createGuideUi(
         return;
       }
       if (action === 'contract-refresh') {
-        if (pendingOfferId !== null) return;
+        if (pendingOfferId !== null || contractRefreshBusy || basePage !== 'contracts') return;
         if (latestState!.refreshTickets === 0) pushModal({ kind: 'contract-feedback', reason: 'tickets' });
-        else {
-          spinRefreshPending = true;
-          post({ action: 'refresh-board' });
-        }
+        else void refreshContractBoard();
         return;
       }
-      if (action === 'contract-select' && data.offerId && pendingOfferId === null) {
+      if (action === 'contract-select' && data.offerId && pendingOfferId === null && !contractRefreshBusy) {
         const offer = latestState!.board.find(candidate => candidate.id === data.offerId);
         if (offer && latestState!.company.money >= offer.fee) {
           pendingOfferId = offer.id;
@@ -760,7 +763,105 @@ export async function createGuideUi(
     pinButton.style.removeProperty('transform');
   }
 
-  function pushModal(spec: ModalSpec): boolean {
+  function cancelProfileModalContentMotion(entry: ModalEntry) {
+    if (!entry.contentTweens?.length) return;
+    for (const handle of entry.contentTweens) handle.cancel();
+    entry.contentTweens = undefined;
+    for (const node of entry.panel.querySelectorAll<HTMLElement>('.profile-id-card, .profile-summary, .profile-stats, .profile-stat-metric')) {
+      node.style.removeProperty('margin-left');
+      node.style.removeProperty('margin-top');
+      node.style.removeProperty('opacity');
+    }
+  }
+
+  function playProfileModalContentMotion(entry: ModalEntry) {
+    const kind = entry.spec.kind;
+    if (kind !== 'diver-profile' && kind !== 'profile-rewards') return;
+    const handles: TweenHandle[] = [];
+    const track = (handle: TweenHandle) => {
+      handles.push(handle);
+      return handle;
+    };
+    const {
+      duration, easing, cardOffsetX, summaryOffsetY, summaryDelay,
+      statsOffsetY, statsDelay, metricOffsetY, metricBaseDelay, metricStepDelay, metricDuration,
+      meritFillDuration, meritFillDelay,
+    } = MOTION.profileEnterStagger;
+
+    if (kind === 'diver-profile') {
+      const slideBlock = (selector: string, prop: 'margin-left' | 'margin-top', fromPx: number, delay: number, ms = duration) => {
+        const node = entry.panel.querySelector<HTMLElement>(selector);
+        if (!node) return;
+        const end = { [prop]: '0px', opacity: '1' };
+        const handle = track(tweenFrames(node, [prop, 'opacity'], [
+          { [prop]: `${fromPx}px`, opacity: '0', easing },
+          end,
+        ], { channel: 'profile-stagger', duration: ms, delay, end }));
+        void handle.finished.then(completed => {
+          if (!completed || !node.isConnected) return;
+          node.style.removeProperty(prop);
+          node.style.removeProperty('opacity');
+        });
+      };
+      slideBlock('.profile-id-card', 'margin-left', cardOffsetX, 0);
+      slideBlock('.profile-summary', 'margin-top', summaryOffsetY, summaryDelay);
+      slideBlock('.profile-stats', 'margin-top', statsOffsetY, statsDelay);
+      entry.panel.querySelectorAll<HTMLElement>('.profile-stat-metric').forEach((metric, index) => {
+        const end = { marginTop: '0px', opacity: '1' };
+        const handle = track(tweenFrames(metric, ['margin-top', 'opacity'], [
+          { marginTop: `${metricOffsetY}px`, opacity: '0', easing },
+          end,
+        ], {
+          channel: 'profile-stagger',
+          duration: metricDuration,
+          delay: metricBaseDelay + index * metricStepDelay,
+          end,
+        }));
+        void handle.finished.then(completed => {
+          if (!completed || !metric.isConnected) return;
+          metric.style.removeProperty('margin-top');
+          metric.style.removeProperty('opacity');
+        });
+      });
+    }
+
+    for (const fill of entry.panel.querySelectorAll<HTMLElement>('.profile-merit-fill')) {
+      const ratio = Number(fill.dataset.targetRatio);
+      if (!Number.isFinite(ratio)) continue;
+      const targetWidth = `${(Math.max(0, Math.min(1, ratio)) * 100).toFixed(2)}%`;
+      track(tweenFrames(fill, ['width'], [
+        { width: '0%', easing },
+        { width: targetWidth },
+      ], {
+        channel: 'profile-merit',
+        duration: meritFillDuration,
+        delay: kind === 'diver-profile' ? meritFillDelay : summaryDelay,
+        end: { width: targetWidth },
+      }));
+    }
+
+    if (handles.length) entry.contentTweens = handles;
+  }
+
+  function animateHudValueHop(node: HTMLElement, highlightColor: string) {
+    if (reducedMotion()) return;
+    const { duration, offset, easing } = MOTION.hudValueHop;
+    const handle = tweenFrames(node, ['margin-top', 'color'], [
+      { marginTop: '0px', color: highlightColor, easing },
+      { offset: 0.35, marginTop: `-${offset}px`, color: highlightColor, easing },
+      { marginTop: '0px' },
+    ], {
+      channel: 'hud-hop',
+      duration,
+    });
+    void handle.finished.then(completed => {
+      if (!completed || !node.isConnected) return;
+      node.style.removeProperty('margin-top');
+      node.style.removeProperty('color');
+    });
+  }
+
+  function pushModal(spec: ModalSpec, opts?: { immediateScrim?: boolean }): boolean {
     const previous = topModal();
     if (previous && JSON.stringify(previous.spec) === JSON.stringify(spec)) return false;
 
@@ -779,7 +880,7 @@ export async function createGuideUi(
     panel.inert = true;
     element.append(scrim, panel);
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
-    tweenTo(scrim, { opacity: 0 }, { duration: 0 });
+    tweenTo(scrim, { opacity: opts?.immediateScrim ? 1 : 0 }, { duration: 0 });
     for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'dive', 'result', 'showcase'] as const) {
       popMotion.resetScope(slot(name), false);
     }
@@ -799,7 +900,7 @@ export async function createGuideUi(
     rewards?.revealSelection();
 
     const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
-    tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
+    if (!opts?.immediateScrim) tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
     if (pinButton) {
       const origin = readPinOrigin(pinButton);
       entry.pinOrigin = origin;
@@ -825,12 +926,21 @@ export async function createGuideUi(
       }
       element.dataset.modalPhase = 'open';
       panel.inert = false;
+      if (entry.spec.kind === 'profile-editor' && entry.spec.field !== 'avatarId') {
+        const input = panel.querySelector<HTMLInputElement | HTMLTextAreaElement>('.profile-editor-input');
+        if (input) {
+          input.focus();
+          const end = input.value.length;
+          input.setSelectionRange?.(end, end);
+        }
+      }
       if (reducedMotion()) {
         element.dataset.modalReveal = 'settled';
         popMotion.syncHover(panel);
         return;
       }
       element.dataset.modalReveal = 'content';
+      playProfileModalContentMotion(entry);
       entry.revealTimer = setTimeout(() => {
         if (disposed || element.dataset.modalPhase !== 'open') return;
         element.dataset.modalReveal = 'shadow';
@@ -845,11 +955,19 @@ export async function createGuideUi(
     return true;
   }
 
-  function leaveModal(entry: ModalEntry, finish?: () => void): Promise<boolean> {
+  function leaveModal(entry: ModalEntry, finish?: () => void, opts?: { replace?: boolean }): Promise<boolean> {
     const { element, panel, scrim } = entry;
     const wasEntering = element.dataset.modalPhase === 'enter';
-    const delay = wasEntering ? 0 : MOTION.modalFoldMs;
+    const delay = wasEntering ? 0 : (opts?.replace ? MOTION.modalReplaceFoldMs : MOTION.modalFoldMs);
+    const leaveTiming = opts?.replace ? MOTION.modalReplaceLeave : MOTION.modalLeave;
     cancelRevealTimer(entry);
+    cancelProfileModalContentMotion(entry);
+    const coverMenu = panel.querySelector<HTMLElement>('.profile-cover-menu');
+    if (coverMenu) {
+      cancelTweens(coverMenu);
+      const menuShadow = coverMenu.querySelector<HTMLElement>(':scope > .pop-shadow');
+      if (menuShadow) cancelTweens(menuShadow);
+    }
     popMotion.resetScope(panel);
     if (wasEntering) element.dataset.pinShadow = 'hidden';
     element.dataset.modalPhase = 'leave';
@@ -861,8 +979,10 @@ export async function createGuideUi(
       || panel.ownerDocument.defaultView?.getComputedStyle(panel).getPropertyValue('margin-top')
       || '0';
     const panelStartY = Number.parseFloat(rawPanelY) || 0;
-    const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...MOTION.modalLeave, delay });
-    const fade = tweenTo(scrim, { opacity: 0 }, { ...MOTION.modalLeave, delay });
+    const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...leaveTiming, delay });
+    const fade = opts?.replace
+      ? { finished: Promise.resolve(true) }
+      : tweenTo(scrim, { opacity: 0 }, { ...leaveTiming, delay });
 
     const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
     if (pinButton && !reducedMotion()) {
@@ -911,6 +1031,13 @@ export async function createGuideUi(
   function releaseModal(entry: ModalEntry) {
     const { element, panel, scrim } = entry;
     cancelRevealTimer(entry);
+    cancelProfileModalContentMotion(entry);
+    const coverMenu = panel.querySelector<HTMLElement>('.profile-cover-menu');
+    if (coverMenu) {
+      cancelTweens(coverMenu);
+      const menuShadow = coverMenu.querySelector<HTMLElement>(':scope > .pop-shadow');
+      if (menuShadow) cancelTweens(menuShadow);
+    }
     popMotion.resetScope(panel);
     const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
     if (pinButton) {
@@ -950,23 +1077,125 @@ export async function createGuideUi(
     const menu = panel.querySelector<HTMLElement>('.profile-cover-menu');
     const toggle = panel.querySelector<HTMLElement>('.profile-cover-more');
     if (!menu || !toggle) return false;
-    const wasOpen = !menu.hidden;
+    const wasOpen = toggle.getAttribute('aria-expanded') === 'true'
+      || (!menu.hidden && menu.dataset.menuPhase !== 'leave');
     if (wasOpen === open) return false;
-    menu.hidden = !open;
+    const menuShadow = menu.querySelector<HTMLElement>(':scope > .pop-shadow');
+    const clearMenuInline = () => {
+      menu.style.removeProperty('margin-top');
+      menu.style.removeProperty('opacity');
+      if (menuShadow) {
+        menuShadow.style.removeProperty('margin-left');
+        menuShadow.style.removeProperty('margin-top');
+        menuShadow.style.removeProperty('opacity');
+      }
+    };
     toggle.setAttribute('aria-expanded', String(open));
+    cancelTweens(menu, 'cover-menu');
+    if (menuShadow) cancelTweens(menuShadow, 'cover-menu-shadow');
+
     if (open) {
+      menu.hidden = false;
+      menu.dataset.menuPhase = 'open';
       uiCtx.refresh(menu);
       for (const item of menu.querySelectorAll<HTMLElement>('.profile-cover-menu-item')) uiCtx.refresh(item);
+      if (reducedMotion()) {
+        clearMenuInline();
+        return true;
+      }
+      const startTop = menu.style.getPropertyValue('margin-top') || `-${MOTION.profileCoverMenuOffset}px`;
+      const startOpacity = menu.style.getPropertyValue('opacity') || '0';
+      const bodyEnd = { marginTop: '0px', opacity: '1' };
+      const bodyTween = tweenFrames(menu, ['margin-top', 'opacity'], [
+        { marginTop: startTop, opacity: startOpacity, easing: MOTION.profileCoverMenuEnter.easing },
+        bodyEnd,
+      ], {
+        channel: 'cover-menu',
+        duration: MOTION.profileCoverMenuEnter.duration,
+        end: bodyEnd,
+      });
+      if (menuShadow) {
+        const shadowLeft = menuShadow.style.getPropertyValue('margin-left') || '0px';
+        const shadowTop = menuShadow.style.getPropertyValue('margin-top') || '0px';
+        const shadowOpacity = menuShadow.style.getPropertyValue('opacity') || '0';
+        const shadowEnd = { marginLeft: `${OFFSETS.m}px`, marginTop: `${OFFSETS.m}px`, opacity: '1' };
+        const shadowTween = tweenFrames(menuShadow, ['margin-left', 'margin-top', 'opacity'], [
+          { marginLeft: shadowLeft, marginTop: shadowTop, opacity: shadowOpacity, easing: MOTION.profileCoverMenuShadow.easing },
+          shadowEnd,
+        ], {
+          channel: 'cover-menu-shadow',
+          duration: MOTION.profileCoverMenuShadow.duration,
+          delay: MOTION.profileCoverMenuShadowDelay,
+          end: shadowEnd,
+        });
+        void Promise.all([bodyTween.finished, shadowTween.finished]).then(([b, s]) => {
+          if (b && s && menu.isConnected && menu.dataset.menuPhase === 'open') clearMenuInline();
+        });
+      } else {
+        void bodyTween.finished.then(completed => {
+          if (completed && menu.isConnected && menu.dataset.menuPhase === 'open') clearMenuInline();
+        });
+      }
+      return true;
     }
+
+    for (const item of menu.querySelectorAll<HTMLElement>('.profile-cover-menu-item')) {
+      if (item.dataset.hovered) {
+        delete item.dataset.hovered;
+        uiCtx.refresh(item);
+      }
+    }
+    if (reducedMotion()) {
+      clearMenuInline();
+      menu.hidden = true;
+      delete menu.dataset.menuPhase;
+      return true;
+    }
+    menu.dataset.menuPhase = 'leave';
+    const bodyEnd = { marginTop: `-${MOTION.profileCoverMenuOffset}px`, opacity: '0' };
+    const bodyTween = tweenFrames(menu, ['margin-top', 'opacity'], [
+      {
+        marginTop: menu.style.getPropertyValue('margin-top') || '0px',
+        opacity: menu.style.getPropertyValue('opacity') || '1',
+        easing: MOTION.profileCoverMenuLeave.easing,
+      },
+      bodyEnd,
+    ], {
+      channel: 'cover-menu',
+      duration: MOTION.profileCoverMenuLeave.duration,
+      end: bodyEnd,
+    });
+    const shadowTween = menuShadow
+      ? tweenFrames(menuShadow, ['margin-left', 'margin-top', 'opacity'], [
+        {
+          marginLeft: menuShadow.style.getPropertyValue('margin-left') || `${OFFSETS.m}px`,
+          marginTop: menuShadow.style.getPropertyValue('margin-top') || `${OFFSETS.m}px`,
+          opacity: menuShadow.style.getPropertyValue('opacity') || '1',
+          easing: MOTION.profileCoverMenuShadowLeave.easing,
+        },
+        { marginLeft: '0px', marginTop: '0px', opacity: '0' },
+      ], {
+        channel: 'cover-menu-shadow',
+        duration: MOTION.profileCoverMenuShadowLeave.duration,
+        end: { marginLeft: '0px', marginTop: '0px', opacity: '0' },
+      })
+      : { finished: Promise.resolve(true) };
+    void Promise.all([bodyTween.finished, shadowTween.finished]).then(([b, s]) => {
+      if (!b || !s || !menu.isConnected || menu.dataset.menuPhase !== 'leave') return;
+      menu.hidden = true;
+      delete menu.dataset.menuPhase;
+      clearMenuInline();
+    });
     return true;
   }
 
   function replaceProfileModal(entry: ModalEntry, next: ModalSpec) {
+    if (entry.element.dataset.modalPhase === 'leave') return;
     leaveModal(entry, () => {
       modalStack.pop();
       releaseModal(entry);
-      pushModal(next);
-    });
+      pushModal(next, { immediateScrim: true });
+    }, { replace: true });
   }
 
   function renderLocalModals() {
@@ -993,12 +1222,16 @@ export async function createGuideUi(
     if (latestState && basePage === 'hub') {
       const { money, profile } = latestState.company;
       const value = formatHubMoney(money);
-      for (const node of shadow.querySelectorAll('[data-company-money]')) {
-        if (node.textContent !== value) node.textContent = value;
+      for (const node of shadow.querySelectorAll<HTMLElement>('[data-company-money]')) {
+        if (node.textContent !== value) {
+          const hadValue = node.textContent !== '';
+          node.textContent = value;
+          if (hadValue) animateHudValueHop(node, COLORS.accentCyan);
+        }
       }
       syncHubProfile(uiCtx, shadow, profile);
       for (const entry of modalStack) {
-        if (entry.spec.kind === 'diver-profile') syncDiverProfile(uiCtx, entry.panel, profile);
+        if (entry.spec.kind === 'diver-profile') syncDiverProfile(uiCtx, entry.panel, profile, money);
         entry.rewards?.sync(profile);
       }
     }
@@ -1330,19 +1563,9 @@ export async function createGuideUi(
       ];
     }
     if (route === 'contracts') {
-      const railDelta = phase === 'enter'
-        ? (direction === 'forward' ? MOTION.routeRailOffset : -MOTION.routeRailOffset)
-        : (direction === 'forward' ? -MOTION.routeRailOffset : MOTION.routeRailOffset);
       return [
         { selector: '.contracts-header', prop: 'margin-top', delta: -100 },
         { selector: '.contracts-actions', prop: 'margin-top', delta: 180 },
-        {
-          selector: '.contracts-track',
-          prop: 'margin-left',
-          delta: railDelta,
-          duration: phase === 'enter' ? MOTION.routeRailEnter.duration : MOTION.routeLeave.duration,
-          easing: phase === 'enter' ? MOTION.routeRailEnter.easing : MOTION.routeLeave.easing,
-        },
         { selector: '.contracts-pager--prev', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },
         { selector: '.contracts-pager--next', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },
       ];
@@ -1357,6 +1580,26 @@ export async function createGuideUi(
     ];
   }
 
+  function buildContractTrackRollSpec(phase: 'enter' | 'leave', direction: RouteDirection): RouteSlideSpec {
+    const delta = phase === 'enter'
+      ? (direction === 'forward' ? MOTION.routeRailOffset : -MOTION.routeRailOffset)
+      : (direction === 'forward' ? -MOTION.routeRailOffset : MOTION.routeRailOffset);
+    return {
+      selector: '.contracts-track',
+      prop: 'margin-left',
+      delta,
+      duration: phase === 'enter' ? MOTION.routeRailEnter.duration : MOTION.routeLeave.duration,
+      easing: phase === 'enter' ? MOTION.routeRailEnter.easing : MOTION.routeLeave.easing,
+    };
+  }
+
+  function clearContractTrackInlineStyles(): void {
+    const track = slot('contracts').querySelector<HTMLElement>('.contracts-track');
+    if (!track) return;
+    track.style.removeProperty('margin-left');
+    track.style.removeProperty('opacity');
+  }
+
   function clearRouteInlineStyles(route: SpatialRoute): void {
     const container = slot(route);
     for (const spec of routeSlideSpecs(route, 'enter', 'forward')) {
@@ -1365,6 +1608,7 @@ export async function createGuideUi(
       el.style.removeProperty(spec.prop);
       el.style.removeProperty('opacity');
     }
+    if (route === 'contracts') clearContractTrackInlineStyles();
   }
 
   function readCurrentRouteValue(el: HTMLElement, prop: string, fallback: string): string {
@@ -1372,6 +1616,66 @@ export async function createGuideUi(
     if (inline) return inline;
     const computed = win.getComputedStyle(el).getPropertyValue(prop).trim();
     return computed && computed !== 'auto' ? computed : fallback;
+  }
+
+  function animateRouteSlideSpec(
+    container: HTMLElement,
+    spec: RouteSlideSpec,
+    phase: 'enter' | 'leave',
+    fromCurrent: boolean,
+  ): { el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle } | null {
+    const el = container.querySelector<HTMLElement>(spec.selector);
+    if (!el) return null;
+    if (!fromCurrent) {
+      el.style.removeProperty(spec.prop);
+      el.style.removeProperty('opacity');
+    }
+    const timing = phase === 'enter' ? MOTION.routeEnter : MOTION.routeLeave;
+    const duration = spec.duration ?? timing.duration;
+    const easing = spec.easing ?? timing.easing;
+    const restingOpacity = (el as HTMLButtonElement).disabled ? '0.45' : '1';
+    const defaultFromOpacity = phase === 'enter' ? '0' : restingOpacity;
+    const fromOpacity = fromCurrent
+      ? readCurrentRouteValue(el, 'opacity', defaultFromOpacity)
+      : defaultFromOpacity;
+    const toOpacity = phase === 'enter' ? restingOpacity : '0';
+    if (spec.prop === 'opacity') {
+      const end = { opacity: toOpacity };
+      const handle = tweenFrames(el, ['opacity'], [
+        { opacity: fromOpacity, easing },
+        end,
+      ], { channel: 'route-slide', duration, delay: spec.delay, end });
+      return { el, prop: spec.prop, handle };
+    }
+    const defaultFromVal = phase === 'enter' ? `${spec.delta ?? 0}px` : '0px';
+    const fromVal = fromCurrent
+      ? readCurrentRouteValue(el, spec.prop, defaultFromVal)
+      : defaultFromVal;
+    const toVal = phase === 'enter' ? '0px' : `${spec.delta ?? 0}px`;
+    const end = { [spec.prop]: toVal, opacity: toOpacity };
+    const handle = tweenFrames(el, [spec.prop, 'opacity'], [
+      { [spec.prop]: fromVal, opacity: fromOpacity, easing },
+      end,
+    ], { channel: 'route-slide', duration, delay: spec.delay, end });
+    return { el, prop: spec.prop, handle };
+  }
+
+  async function animateContractTrackRoll(
+    phase: 'enter' | 'leave',
+    direction: RouteDirection,
+    shouldContinue: () => boolean,
+    fromCurrent = phase === 'leave',
+  ): Promise<boolean> {
+    if (reducedMotion()) return true;
+    const container = slot('contracts');
+    const entry = animateRouteSlideSpec(container, buildContractTrackRollSpec(phase, direction), phase, fromCurrent);
+    if (!entry) return true;
+    activeTrackRollHandle = entry.handle;
+    const completed = await entry.handle.finished;
+    if (activeTrackRollHandle === entry.handle) activeTrackRollHandle = null;
+    if (disposed || !shouldContinue()) return false;
+    if (phase === 'enter') clearContractTrackInlineStyles();
+    return completed;
   }
 
   async function animateRouteElements(
@@ -1384,54 +1688,87 @@ export async function createGuideUi(
     if (reducedMotion()) return true;
     const container = slot(route);
     const specs = routeSlideSpecs(route, phase, direction);
-    const timing = phase === 'enter' ? MOTION.routeEnter : MOTION.routeLeave;
     const handles: Array<{ el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle }> = [];
     for (const spec of specs) {
-      const el = container.querySelector<HTMLElement>(spec.selector);
-      if (!el) continue;
-      if (!fromCurrent) {
-        el.style.removeProperty(spec.prop);
-        el.style.removeProperty('opacity');
-      }
-      const duration = spec.duration ?? timing.duration;
-      const easing = spec.easing ?? timing.easing;
-      const restingOpacity = (el as HTMLButtonElement).disabled ? '0.45' : '1';
-      const defaultFromOpacity = phase === 'enter' ? '0' : restingOpacity;
-      const fromOpacity = fromCurrent
-        ? readCurrentRouteValue(el, 'opacity', defaultFromOpacity)
-        : defaultFromOpacity;
-      const toOpacity = phase === 'enter' ? restingOpacity : '0';
-      if (spec.prop === 'opacity') {
-        const end = { opacity: toOpacity };
-        const handle = tweenFrames(el, ['opacity'], [
-          { opacity: fromOpacity, easing },
-          end,
-        ], { channel: 'route-slide', duration, delay: spec.delay, end });
-        const entry = { el, prop: spec.prop, handle };
-        handles.push(entry);
-        activeSpatialHandles.add(entry);
-      } else {
-        const defaultFromVal = phase === 'enter' ? `${spec.delta ?? 0}px` : '0px';
-        const fromVal = fromCurrent
-          ? readCurrentRouteValue(el, spec.prop, defaultFromVal)
-          : defaultFromVal;
-        const toVal = phase === 'enter' ? '0px' : `${spec.delta ?? 0}px`;
-        const end = { [spec.prop]: toVal, opacity: toOpacity };
-        const handle = tweenFrames(el, [spec.prop, 'opacity'], [
-          { [spec.prop]: fromVal, opacity: fromOpacity, easing },
-          end,
-        ], { channel: 'route-slide', duration, delay: spec.delay, end });
-        const entry = { el, prop: spec.prop, handle };
-        handles.push(entry);
-        activeSpatialHandles.add(entry);
-      }
+      const entry = animateRouteSlideSpec(container, spec, phase, fromCurrent);
+      if (!entry) continue;
+      handles.push(entry);
+      activeSpatialHandles.add(entry);
     }
     if (phase === 'enter') container.style.removeProperty('visibility');
-    const results = await Promise.all(handles.map(h => h.handle.finished));
+    const trackRoll = route === 'contracts'
+      ? animateContractTrackRoll(phase, direction, () => !disposed && runId === spatialRouteRunId, fromCurrent)
+      : Promise.resolve(true);
+    const [results, trackCompleted] = await Promise.all([
+      Promise.all(handles.map(h => h.handle.finished)),
+      trackRoll,
+    ]);
     for (const entry of handles) activeSpatialHandles.delete(entry);
     if (disposed || runId !== spatialRouteRunId) return false;
     if (phase === 'enter') clearRouteInlineStyles(route);
-    return results.every(Boolean);
+    return trackCompleted && results.every(Boolean);
+  }
+
+  function cancelContractRefresh(): void {
+    contractRefreshRunId++;
+    contractRefreshBusy = false;
+    deferRouteRender = false;
+    refreshSpinStartedAt = null;
+    activeTrackRollHandle?.cancel();
+    activeTrackRollHandle = null;
+    clearContractTrackInlineStyles();
+    checkLoadingReady?.();
+  }
+
+  async function refreshContractBoard(): Promise<void> {
+    if (disposed || basePage !== 'contracts' || !latestState) return;
+    if (reducedMotion()) {
+      rememberedBoardOfferId = null;
+      post({ action: 'refresh-board' });
+      return;
+    }
+    const runId = ++contractRefreshRunId;
+    contractRefreshBusy = true;
+    refreshSpinStartedAt = win.performance.now();
+    const refreshIcon = slot('contracts').querySelector<HTMLElement>('.contracts-refresh .pop-btn-icon');
+    if (refreshIcon) {
+      void playSweepAnimation(refreshIcon, [
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(360deg)' },
+      ], { duration: MOTION.contractRefreshSpinMs, easing: MOTION.modalEnter.easing });
+    }
+    try {
+      const left = await animateContractTrackRoll(
+        'leave',
+        'forward',
+        () => !disposed && runId === contractRefreshRunId && basePage === 'contracts',
+        true,
+      );
+      if (!left || disposed || runId !== contractRefreshRunId || basePage !== 'contracts') return;
+      const previousBoardSignature = latestState.board.map(offer => offer.id).join('|');
+      rememberedBoardOfferId = null;
+      deferRouteRender = true;
+      post({ action: 'refresh-board' });
+      await waitForLoadingState(() =>
+        disposed || runId !== contractRefreshRunId || basePage !== 'contracts'
+        || latestState?.board.map(offer => offer.id).join('|') !== previousBoardSignature);
+      if (disposed || runId !== contractRefreshRunId || basePage !== 'contracts') return;
+      deferRouteRender = false;
+      render();
+      await animateContractTrackRoll(
+        'enter',
+        'forward',
+        () => !disposed && runId === contractRefreshRunId && basePage === 'contracts',
+        false,
+      );
+    } finally {
+      if (runId === contractRefreshRunId) {
+        contractRefreshBusy = false;
+        deferRouteRender = false;
+        refreshSpinStartedAt = null;
+        clearContractTrackInlineStyles();
+      }
+    }
   }
 
   function cancelSpatialTransition(): void {
@@ -1442,10 +1779,13 @@ export async function createGuideUi(
     deferRouteRender = false;
     pendingOfferId = null;
     for (const sweep of [...activeSweeps]) sweep.cancel();
+    activeTrackRollHandle?.cancel();
+    activeTrackRollHandle = null;
     for (const entry of [...activeSpatialHandles]) {
       entry.handle.cancel();
       activeSpatialHandles.delete(entry);
     }
+    checkLoadingReady?.();
   }
 
   function trackEquipmentTween(handle: TweenHandle): TweenHandle {
@@ -1471,6 +1811,7 @@ export async function createGuideUi(
 
   function switchSpatialRoute(from: SpatialRoute, to: SpatialRoute, direction: RouteDirection): Promise<void> | void {
     if (disposed || basePage !== from) return;
+    cancelContractRefresh();
     if (reducedMotion()) {
       basePage = to;
       render();
@@ -1566,7 +1907,7 @@ export async function createGuideUi(
 
   function backFromContractPage() {
     if (transitionQueue.isBusy()) return;
-    spinRefreshPending = false;
+    cancelContractRefresh();
     const equipmentBackTarget = subPageReturnRoute.equipment;
     if (spatialBusy) {
       if (spatialTarget === 'hub') return;
@@ -1987,31 +2328,55 @@ export async function createGuideUi(
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 
+    if (!base || basePage !== 'contracts') {
+      lastContractsHeaderState = null;
+    }
     if (base && basePage === 'contracts' && s) {
       const boardSignature = s.board.map(offer => offer.id).join('|');
       if (boardSignature !== rememberedBoardSignature) {
         rememberedBoardSignature = boardSignature;
         rememberedBoardOfferId = s.selectedOfferId ?? null;
       }
-      rebuild('contracts', JSON.stringify([s.board.map(offer => offer.id), s.refreshTickets, s.company.money]),
+      const prevContractsHeader = lastContractsHeaderState;
+      const contractsKey = JSON.stringify([s.board.map(offer => offer.id), s.refreshTickets, s.company.money]);
+      const contractsChanged = slot('contracts').getAttribute('data-key') !== contractsKey;
+      rebuild('contracts', contractsKey,
         parent => parent.append(renderContractBoard(
           uiCtx, s.board, s.company.money, s.refreshTickets,
           rememberedBoardOfferId, offerId => { rememberedBoardOfferId = offerId; },
         )));
-      if (spinRefreshPending) {
-        spinRefreshPending = false;
-        const refreshIcon = slot('contracts').querySelector<HTMLElement>('.contracts-refresh .pop-btn-icon');
-        if (refreshIcon) {
-          void playSweepAnimation(refreshIcon, [
-            { transform: 'rotate(0deg)' },
-            { transform: 'rotate(360deg)' },
-          ], { duration: MOTION.contractRefreshSpinMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      lastContractsHeaderState = { money: s.company.money, tickets: s.refreshTickets };
+      if (contractsChanged && prevContractsHeader) {
+        if (s.company.money !== prevContractsHeader.money) {
+          const cashEl = slot('contracts').querySelector<HTMLElement>('.contracts-cash .pop-cash-value');
+          if (cashEl) animateHudValueHop(cashEl, COLORS.hazardYellow);
+        }
+        if (s.refreshTickets !== prevContractsHeader.tickets) {
+          const ticketEl = slot('contracts').querySelector<HTMLElement>('.contracts-tickets .contracts-ticket-count');
+          if (ticketEl) animateHudValueHop(ticketEl, COLORS.accentCyan);
+        }
+      }
+      if (refreshSpinStartedAt !== null) {
+        const elapsed = win.performance.now() - refreshSpinStartedAt;
+        const remaining = MOTION.contractRefreshSpinMs - elapsed;
+        refreshSpinStartedAt = null;
+        if (remaining > 16) {
+          const progress = Math.min(1, Math.max(0, elapsed / MOTION.contractRefreshSpinMs));
+          const startDeg = Math.round(sampleCubicBezier(MOTION.modalEnter.easing, progress) * 360);
+          const refreshIcon = slot('contracts').querySelector<HTMLElement>('.contracts-refresh .pop-btn-icon');
+          if (refreshIcon && startDeg < 360) {
+            void playSweepAnimation(refreshIcon, [
+              { transform: `rotate(${startDeg}deg)` },
+              { transform: 'rotate(360deg)' },
+            ], { duration: remaining, easing: 'ease-out' });
+          }
         }
       }
     }
     if (!base || basePage !== 'equipment') {
       clearEquipmentDraft(equipmentPage);
       resetEquipmentMotion();
+      lastEquipmentHeaderMoney = null;
     }
     if (base && basePage === 'equipment' && s && !(spatialBusy && spatialTarget !== 'equipment')) {
       const bay = s.company.equipment;
@@ -2047,6 +2412,7 @@ export async function createGuideUi(
 
       if (equipRoot.getAttribute('data-key') !== nextKey) {
         const wasVisible = !equipRoot.hidden && lastEquipmentTab !== null;
+        const prevMoney = lastEquipmentHeaderMoney;
         if (wasVisible && spatialBusy && spatialTarget === 'equipment') {
           cancelSpatialTransition();
           clearRouteInlineStyles('equipment');
@@ -2066,6 +2432,11 @@ export async function createGuideUi(
         lastEquipmentGear = nextGear;
         lastEquipmentCarried = nextCarried;
         lastEquipmentLoot = nextLoot;
+        lastEquipmentHeaderMoney = s.company.money;
+        if (wasVisible && prevMoney !== null && s.company.money !== prevMoney) {
+          const cashEl = equipRoot.querySelector<HTMLElement>('.contracts-cash .pop-cash-value');
+          if (cashEl) animateHudValueHop(cashEl, COLORS.hazardYellow);
+        }
 
         if (wasVisible && !reducedMotion()) {
           if (prevTab !== equipmentPage.tab) {
@@ -2243,6 +2614,7 @@ export async function createGuideUi(
         lastEquipmentGear = nextGear;
         lastEquipmentCarried = nextCarried;
         lastEquipmentLoot = nextLoot;
+        lastEquipmentHeaderMoney = s.company.money;
       }
     }
     if (base && basePage === 'prep' && s) {
@@ -2308,6 +2680,7 @@ export async function createGuideUi(
     dispose() {
       disposed = true;
       win.removeEventListener('keydown', blockTransitionKey, true);
+      cancelContractRefresh();
       cancelSpatialTransition();
       cancelEquipmentTweens();
       for (const sweep of [...activeSweeps]) sweep.cancel();

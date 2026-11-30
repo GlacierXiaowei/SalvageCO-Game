@@ -716,3 +716,110 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   v.key('Escape');
   await v.visible('hub');
 });
+
+it('rolls only .contracts-track on refresh with tickets, locks reentrancy, blocks 0 tickets, and aborts cleanly on Escape', async () => {
+  const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
+  const doc = view.document;
+  const calls: Array<{ el: HTMLElement; frames: Keyframe[]; timing: KeyframeAnimationOptions }> = [];
+  let freezeLeaveReject: (() => void) | undefined;
+  let freezeRefreshLeave = false;
+  view.HTMLElement.prototype.animate = function (frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    calls.push({ el: this, frames, timing });
+    if (freezeRefreshLeave && this.classList.contains('contracts-track') && frames.at(-1)?.marginLeft === `-${MOTION.routeRailOffset}px`) {
+      this.style.setProperty('margin-left', '-420px');
+      this.style.setProperty('opacity', '0.65');
+      return {
+        finished: new Promise<void>((_res, rej) => { freezeLeaveReject = rej; }),
+        cancel() { freezeLeaveReject?.(); },
+      } as unknown as Animation;
+    }
+    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+  };
+  Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
+    location: { search: '' }, performance, matchMedia: () => ({ matches: false }),
+    getComputedStyle: (node: HTMLElement) => node.style,
+    requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
+    cancelAnimationFrame: clearTimeout,
+  }) });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
+  vi.stubGlobal('CSS', { escape: (s: string) => s });
+  Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
+
+  const session = createSession(11);
+  session.company.profile.merit = 25000;
+  const sentActions: string[] = [];
+  const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
+    ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+  } }));
+  const port = new (class extends EventTarget {
+    start() {}
+    postMessage(message: { action: string }) {
+      sentActions.push(message.action);
+      queueMicrotask(() => {
+        if (message.action === 'refresh-board') refreshBoard(session);
+        send();
+      });
+    }
+  })();
+
+  ui = await createGuideUi({ guid: 'contract-refresh-roll', html, css: '' }, {
+    uiRoot: doc.body,
+    controlMode: { read: () => 'pointer', subscribe: () => () => {} },
+    port: port as unknown as MessagePort,
+  }, { get: async () => null, set: async () => {} });
+
+  const shadow = ui.host.shadowRoot!;
+  const slot = (name: string) => shadow.querySelector<HTMLElement>(`[data-slot="${name}"]`)!;
+  await vi.waitFor(() => expect(slot('loading-screen').hidden).toBe(true), { interval: 5 });
+  shadow.querySelector<HTMLElement>('[data-ui-action="menu-enter"]')!.click();
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(slot('loading-screen').hidden).toBe(true), { interval: 5 });
+
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-contracts"]')!.click();
+  await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(shadow.querySelector<HTMLElement>('.contracts-track')?.style.getPropertyValue('margin-left')).toBe(''), { interval: 5 });
+
+  // Select card 2 first, then refresh: old track slides left, header/actions stay still, new track slides in from right with card 0 selected.
+  const firstBatch = session.board;
+  shadow.querySelectorAll<HTMLButtonElement>('.contract-card')[2].click();
+  calls.length = 0;
+  sentActions.length = 0;
+  const refreshBtn = shadow.querySelector<HTMLElement>('[data-ui-action="contract-refresh"]')!;
+  refreshBtn.click();
+  refreshBtn.click(); // Rapid second click must be locked out during refresh.
+  await vi.waitFor(() => expect(session.board).not.toBe(firstBatch), { interval: 5 });
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('contracts-track') && c.frames[0]?.marginLeft === `${MOTION.routeRailOffset}px`)).toBe(true), { interval: 5 });
+  expect(sentActions.filter(a => a === 'refresh-board')).toHaveLength(1);
+  expect(calls.some(c => c.el.classList.contains('contracts-header'))).toBe(false);
+  expect(calls.some(c => c.el.classList.contains('contracts-actions'))).toBe(false);
+  expect(calls.some(c => c.el.classList.contains('pop-btn-icon'))).toBe(true);
+  expect(calls.some(c => c.el.classList.contains('contracts-ticket-count'))).toBe(true);
+  expect(calls.some(c => c.el.classList.contains('contracts-track') && c.frames.at(-1)?.marginLeft === `-${MOTION.routeRailOffset}px`)).toBe(true);
+  expect(shadow.querySelectorAll('.contract-card')[0].getAttribute('aria-current')).toBe('true');
+  expect(shadow.querySelector<HTMLElement>('.contracts-track')!.style.getPropertyValue('margin-left')).toBe('');
+
+  // Zero tickets opens feedback modal without animating .contracts-track.
+  session.company.refreshTickets = 0;
+  send();
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="contract-refresh"]')!.click();
+  await vi.waitFor(() => expect(shadow.querySelector('.pop-confirm-heading')?.textContent).toContain('刷新券不足'), { interval: 5 });
+  expect(calls.some(c => c.el.classList.contains('contracts-track'))).toBe(false);
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(slot('modal-layer').hidden).toBe(true), { interval: 5 });
+
+  // Mid-flight Escape during refresh leave aborts refresh-board, clears .contracts-track inline styles, and returns to hub.
+  session.company.refreshTickets = 1;
+  send();
+  sentActions.length = 0;
+  freezeRefreshLeave = true;
+  shadow.querySelector<HTMLElement>('[data-ui-action="contract-refresh"]')!.click();
+  await vi.waitFor(() => expect(shadow.querySelector<HTMLElement>('.contracts-track')?.style.getPropertyValue('margin-left')).toBe('-420px'), { interval: 5 });
+  freezeRefreshLeave = false;
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+  expect(sentActions).not.toContain('refresh-board');
+  expect(shadow.querySelector<HTMLElement>('.contracts-track')!.style.getPropertyValue('margin-left')).toBe('');
+});

@@ -14,7 +14,7 @@ import { plain } from '../../../src/logic/loot.ts';
 import { popConfirmModal, popUnfinishedModal, type UiFactoryContext } from '../components.ts';
 import { ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, TOOL_ICONS } from '../registry.ts';
 import { SLOT_NAMES } from '../slots.ts';
-import { STAGE, UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
+import { STAGE, MOTION, OFFSETS, UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
 
 it('keeps the equipment checkbox and full durability treatment on shared layout tokens', async () => {
   const css = await source('salvage.ui.css');
@@ -100,6 +100,8 @@ it('keeps tokens.ts CSS variables synchronized with salvage.ui.css and computes 
   for (const [varName, value] of Object.entries(UI_CSS_VARIABLES)) {
     expect(css, varName).toContain(`${varName}: ${value};`);
   }
+  expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.hub-profile-reward-dot:not\(\[hidden\]\),\s*\.profile-rewards-dot:not\(\[hidden\]\)\s*\{\s*animation:\s*none;/);
+  expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.profile-cover-menu-item[\s\S]*?transition:\s*none;/);
   expect(computeStageScale(1920, 1080)).toBe(1);
   expect(computeStageScale(1280, 720)).toBeCloseTo(1280 / 1920, 6);
 });
@@ -221,11 +223,11 @@ it('opens the diver profile from the badge and menu, keeping it mounted under ea
       const input = editor.querySelector<HTMLInputElement>('[name="nickname"]')!;
       input.value = '夜航员';
       view.click('profile-save');
-      await vi.waitFor(() => expect(profile.textContent).toContain('夜航员'));
+      await vi.waitFor(() => expect(profile.textContent).toContain('夜航员'), { interval: 5 });
     } else {
       view.key('Escape');
     }
-    await vi.waitFor(() => expect(editor.isConnected).toBe(false));
+    await vi.waitFor(() => expect(editor.isConnected).toBe(false), { interval: 5 });
     expect(profile.closest<HTMLElement>('.modal-stack-entry')?.inert).toBe(false);
   }
 
@@ -237,17 +239,17 @@ it('opens the diver profile from the badge and menu, keeping it mounted under ea
     profile.querySelector<HTMLElement>(selector)!.click();
     const editor = await view.openDialog(label);
     view.key('Escape');
-    await vi.waitFor(() => expect(editor.isConnected).toBe(false));
+    await vi.waitFor(() => expect(editor.isConnected).toBe(false), { interval: 5 });
   }
 
   view.key('Escape');
-  await vi.waitFor(() => expect(profile.isConnected).toBe(false));
+  await vi.waitFor(() => expect(profile.isConnected).toBe(false), { interval: 5 });
   view.click('hub-menu');
   const menu = await view.openDialog('菜单');
   view.click('open-profile', '.hub-profile--menu');
   await view.openDialog('潜水员档案');
-  await vi.waitFor(() => expect(menu.isConnected).toBe(false));
-});
+  await vi.waitFor(() => expect(menu.isConnected).toBe(false), { interval: 5 });
+}, 10_000);
 
 it('shows the selected promotion details, claims a reward, and returns to the diver profile in 2D', async () => {
   const view = await mountProfileUi();
@@ -336,16 +338,23 @@ it('uses the same reward scroll position for dragging, wheel and pager without s
   expect(rail.querySelector('[data-level="1"]')?.getAttribute('aria-pressed')).toBe('true');
 });
 
-async function mountProfileUi() {
+async function mountProfileUi(reducedMotion = true) {
   const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
     parseHTML(html: string): Window & typeof globalThis;
   };
   const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = view.document;
   const startedAt = performance.now();
+  const animateCalls: Array<{ el: HTMLElement; frames: Keyframe[]; timing: KeyframeAnimationOptions }> = [];
+  if (!reducedMotion) {
+    view.HTMLElement.prototype.animate = function (frames: Keyframe[], timing: KeyframeAnimationOptions) {
+      animateCalls.push({ el: this, frames, timing });
+      return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    };
+  }
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
     location: { search: '' }, performance: { now: () => (performance.now() - startedAt) * 6 },
-    matchMedia: () => ({ matches: true }),
+    matchMedia: () => ({ matches: reducedMotion }),
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn((performance.now() - startedAt) * 6), 1),
     cancelAnimationFrame: clearTimeout,
@@ -393,11 +402,80 @@ async function mountProfileUi() {
     const dialog = query(`.modal-stack-entry[data-modal-phase="open"] [role="dialog"][aria-label="${label}"]`);
     expect(dialog, label).not.toBeNull();
     return dialog!;
-  });
+  }, { interval: 5 });
   const loading = query('[data-slot="loading-screen"]')!;
-  await vi.waitFor(() => expect(loading.hidden).toBe(true));
+  await vi.waitFor(() => expect(loading.hidden).toBe(true), { interval: 5 });
   click('menu-enter');
-  await vi.waitFor(() => expect(query('[data-slot="hub"]')?.hidden).toBe(false));
-  await vi.waitFor(() => expect(loading.hidden).toBe(true));
-  return { session, query, click, key, openDialog, Event: view.Event, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
+  await vi.waitFor(() => expect(query('[data-slot="hub"]')?.hidden).toBe(false), { interval: 5 });
+  await vi.waitFor(() => expect(loading.hidden).toBe(true), { interval: 5 });
+  return { session, query, click, key, openDialog, animateCalls, Event: view.Event, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
 }
+
+it('animates hub badge hover/press, profile stagger, cover dropdown, avatar switch, and reward claim feedback cleanly', async () => {
+  const view = await mountProfileUi(false);
+
+  // Hub badge .hub-profile-open drives .hub-profile--badge layered hover & press travel.
+  const badge = view.query('.hub-profile--badge')!;
+  const badgeOpen = view.query('.hub-profile-open')!;
+  view.animateCalls.length = 0;
+  badgeOpen.dispatchEvent(new view.Event('pointerover', { bubbles: true }));
+  expect(view.animateCalls.some(c => c.el === badge.querySelector('.pop-face') && c.frames.at(-1)?.left === `-${MOTION.hoverTravel}px`)).toBe(true);
+  expect(view.animateCalls.some(c => c.el === badge.querySelector('.pop-shadow') && c.frames.at(-1)?.marginLeft === `${OFFSETS.m + MOTION.hoverTravel}px`)).toBe(true);
+  badgeOpen.dispatchEvent(Object.assign(new view.Event('pointerdown', { bubbles: true }), { button: 0 }));
+  expect(badge.classList.contains('is-pop-pressed')).toBe(true);
+  badgeOpen.dispatchEvent(new view.Event('pointerout', { bubbles: true }));
+
+  // Open diver-profile -> Beat 2 internal stagger + merit fill, no transform on text containers.
+  view.animateCalls.length = 0;
+  view.click('open-profile');
+  const profile = await view.openDialog('潜水员档案');
+  expect(view.animateCalls.some(c => c.el.classList.contains('profile-id-card') && c.frames[0]?.marginLeft === `${MOTION.profileEnterStagger.cardOffsetX}px`)).toBe(true);
+  expect(view.animateCalls.some(c => c.el.classList.contains('profile-summary') && c.frames[0]?.marginTop === `${MOTION.profileEnterStagger.summaryOffsetY}px`)).toBe(true);
+  expect(view.animateCalls.some(c => c.el.classList.contains('profile-stat-metric'))).toBe(true);
+  expect(view.animateCalls.some(c => c.el.classList.contains('profile-merit-fill') && c.frames[0]?.width === '0%')).toBe(true);
+  for (const call of view.animateCalls) {
+    if (call.el.classList.contains('profile-id-card') || call.el.classList.contains('profile-summary') || call.el.classList.contains('profile-stats') || call.el.classList.contains('profile-stat-metric')) {
+      expect(call.frames.every(f => f.transform === undefined)).toBe(true);
+    }
+  }
+
+  // Cover dropdown menu opens with integer margin-top + delayed cyan shadow, and closes cleanly on rapid toggle / Escape.
+  const more = profile.querySelector<HTMLElement>('.profile-cover-more')!;
+  const dropdown = profile.querySelector<HTMLElement>('.profile-cover-menu')!;
+  await vi.waitFor(() => expect(profile.closest<HTMLElement>('.modal-stack-entry')?.dataset.modalReveal).toBe('settled'), { interval: 5 });
+  view.animateCalls.length = 0;
+  more.click();
+  expect(dropdown.hidden).toBe(false);
+  expect(more.getAttribute('aria-expanded')).toBe('true');
+  expect(view.animateCalls.some(c => c.el === dropdown && c.frames[0]?.marginTop === `-${MOTION.profileCoverMenuOffset}px` && c.frames.every(f => f.transform === undefined))).toBe(true);
+  expect(view.animateCalls.some(c => c.el === dropdown.querySelector(':scope > .pop-shadow') && c.timing.delay === MOTION.profileCoverMenuShadowDelay)).toBe(true);
+  more.click();
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+  await vi.waitFor(() => expect(dropdown.hidden).toBe(true), { interval: 5 });
+
+  // Avatar editor switches highlight border/shadow/preview pop, and saving updates profile without re-entering modal.
+  more.click();
+  dropdown.querySelector<HTMLElement>('[data-field="avatarId"]')!.click();
+  const avatarEditor = await view.openDialog('更换头像');
+  view.animateCalls.length = 0;
+  avatarEditor.querySelector<HTMLElement>('[data-avatar-id="2"]')!.click();
+  expect(avatarEditor.querySelector('[data-avatar-id="2"]')?.getAttribute('aria-pressed')).toBe('true');
+  expect(view.animateCalls.some(c => c.el.classList.contains('profile-avatar-art') && c.frames[0]?.transform === 'scale(0.86)')).toBe(true);
+  view.animateCalls.length = 0;
+  view.click('profile-save');
+  await vi.waitFor(() => expect(avatarEditor.isConnected).toBe(false), { interval: 5 });
+  expect(profile.querySelector<HTMLElement>('.profile-id-avatar')?.dataset.currentAvatarId).toBe('2');
+  expect(view.animateCalls.some(c => c.el === profile)).toBe(false);
+
+  // Switch to level rewards, claim Lv.2, verify bounce + pure graphic icon pop + cash hop + dot fade-out.
+  view.click('profile-rewards');
+  const rewards = await view.openDialog('等级与奖励');
+  view.click('profile-reward-select', '[data-level="2"]');
+  view.animateCalls.length = 0;
+  view.click('profile-claim', '[data-level="2"]');
+  await vi.waitFor(() => expect(view.session.company.profile.claimedLevels).toContain(2), { interval: 5 });
+  expect(view.animateCalls.some(c => c.el === rewards.querySelector('.profile-reward-card[data-level="2"]') && c.frames.every(f => f.transform === undefined))).toBe(true);
+  expect(view.animateCalls.some(c => c.el.classList.contains('profile-reward-art-image'))).toBe(true);
+  expect(view.animateCalls.some(c => c.el.classList.contains('hub-profile-money') && c.frames.every(f => f.transform === undefined))).toBe(true);
+  await vi.waitFor(() => expect(view.query('.hub-profile--badge .hub-profile-reward-dot')?.hidden).toBe(true), { interval: 5 });
+});

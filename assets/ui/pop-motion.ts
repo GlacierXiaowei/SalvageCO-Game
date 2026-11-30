@@ -23,8 +23,9 @@ export interface PopMotionController {
 }
 
 const CHANNEL = 'pop-button';
-const LAYERED_SELECTOR = 'button[data-pop-layered="true"]';
+const LAYERED_SELECTOR = 'button[data-pop-layered="true"], .hub-profile-open';
 const KEY_PRESSED_CLASS = 'is-key-pressed';
+const POP_PRESSED_CLASS = 'is-pop-pressed';
 
 function directChild(button: HTMLElement, className: string): HTMLElement | undefined {
   for (const child of button.children) {
@@ -33,16 +34,27 @@ function directChild(button: HTMLElement, className: string): HTMLElement | unde
   return undefined;
 }
 
-function layeredParts(button: HTMLButtonElement): { face: HTMLElement; shadow: HTMLElement } | null {
-  const face = directChild(button, 'pop-face');
-  const shadow = directChild(button, 'pop-shadow');
-  return face && shadow ? { face, shadow } : null;
+function resolveLayeredHost(button: HTMLButtonElement): HTMLElement | null {
+  if (button.dataset.popLayered === 'true') return button;
+  if (button.classList?.contains('hub-profile-open')) {
+    return button.closest?.<HTMLElement>('.hub-profile--badge[data-pop-layered="true"]') ?? null;
+  }
+  return null;
+}
+
+function layeredParts(button: HTMLButtonElement): { host: HTMLElement; face: HTMLElement; shadow: HTMLElement } | null {
+  const host = resolveLayeredHost(button);
+  if (!host) return null;
+  const face = directChild(host, 'pop-face');
+  const shadow = directChild(host, 'pop-shadow');
+  return face && shadow ? { host, face, shadow } : null;
 }
 
 function readOffset(button: HTMLButtonElement): number {
-  const inline = button.style.getPropertyValue('--fx-offset').trim();
+  const host = resolveLayeredHost(button) ?? button;
+  const inline = host.style.getPropertyValue('--fx-offset').trim();
   const raw = inline
-    || button.ownerDocument.defaultView?.getComputedStyle(button).getPropertyValue('--fx-offset').trim()
+    || host.ownerDocument.defaultView?.getComputedStyle(host).getPropertyValue('--fx-offset').trim()
     || '0';
   return Number.parseFloat(raw) || 0;
 }
@@ -287,6 +299,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
     }
     const parts = layeredParts(button);
     if (!parts) return;
+    parts.host.classList?.remove(POP_PRESSED_CLASS);
     cancelTweens(parts.face, CHANNEL);
     cancelTweens(parts.shadow, CHANNEL);
     clearLayeredInline(parts.face, parts.shadow);
@@ -295,6 +308,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
   function animateHover(button: HTMLButtonElement, state: ButtonState): void {
     const parts = layeredParts(button);
     if (!parts) return;
+    parts.host.classList?.remove(POP_PRESSED_CLASS);
     state.token++;
     state.returning = false;
     if (reducedMotion() || !isButtonInteractive(button)) {
@@ -318,6 +332,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
   function animateRest(button: HTMLButtonElement, state: ButtonState): void {
     const parts = layeredParts(button);
     if (!parts) return;
+    parts.host.classList?.remove(POP_PRESSED_CLASS);
     const token = ++state.token;
     if (!state.active || reducedMotion() || !button.isConnected) {
       state.active = false;
@@ -346,6 +361,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
   function animatePress(button: HTMLButtonElement, state: ButtonState): Promise<boolean> {
     const parts = layeredParts(button);
     if (!parts) return Promise.resolve(false);
+    parts.host.classList?.add(POP_PRESSED_CLASS);
     state.token++;
     state.returning = false;
     if (reducedMotion() || !isButtonInteractive(button)) {

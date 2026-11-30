@@ -6,9 +6,11 @@ import {
 } from './components.ts';
 import { UI_ICONS } from './registry.ts';
 import {
-  COLORS, CONTRACT_ART, CONTRACT_GRADE_COLORS, OFFSETS, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL,
+  COLORS, CONTRACT_ART, CONTRACT_GRADE_COLORS, MOTION, OFFSETS, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL,
   STROKES, chamferPolygonPath,
 } from './tokens.ts';
+import { sampleCubicBezier } from './pop-motion.ts';
+import { cancelTweens, tweenFrames, tweenTo } from './tween.ts';
 
 type ProfileField = 'nickname' | 'signature' | 'avatarId';
 type Level = typeof DIVER_LEVELS[number];
@@ -121,7 +123,18 @@ function coverDropdownMenu(ctx: UiFactoryContext) {
     item.setAttribute('role', 'menuitem');
     item.dataset.uiAction = 'profile-edit';
     item.dataset.field = entry.field;
-    ctx.drawPlate(item, 'xs', { fill: COLORS.white });
+    ctx.drawPlate(item, 'xs', {
+      fill: () => item.dataset.hovered === 'true' ? COLORS.hazardYellow : COLORS.white,
+    });
+    item.addEventListener('pointerenter', () => {
+      item.dataset.hovered = 'true';
+      ctx.refresh(item);
+    });
+    item.addEventListener('pointerleave', () => {
+      if (!item.dataset.hovered) return;
+      delete item.dataset.hovered;
+      ctx.refresh(item);
+    });
     item.append(
       vectorImg(ctx, 'profile-cover-menu-icon', '0 0 24 24', entry.icon),
       el(ctx, 'span', 'profile-cover-menu-label', entry.label),
@@ -240,9 +253,14 @@ function profileSummary(ctx: UiFactoryContext, profile: DiverProfileView) {
   const face = ctx.drawPlate(root, 'm', { shadow: COLORS.accentCyan });
   const progress = progressDetails(profile);
   const heading = el(ctx, 'div', 'profile-summary-heading');
+  const rewardsBtn = nextButton(ctx, '奖励详情', 'profile-rewards', 'profile-rewards-link');
+  const dot = el(ctx, 'span', 'profile-rewards-dot');
+  dot.hidden = !profile.hasUnclaimedLevelRewards;
+  dot.setAttribute('aria-hidden', 'true');
+  (rewardsBtn.querySelector('.pop-face') ?? rewardsBtn).append(dot);
   heading.append(el(ctx, 'h3', 'profile-section-title', '潜水证等级'), levelBadge(ctx, profile.level),
     el(ctx, 'span', 'profile-summary-hint', progress.hint + (profile.level < DIVER_LEVELS.length ? ' 打捞功勋' : '')),
-    nextButton(ctx, '奖励详情', 'profile-rewards', 'profile-rewards-link'));
+    rewardsBtn);
   const rail = el(ctx, 'div', 'profile-mini-rail');
   const start = Math.min(profile.level - 1, DIVER_LEVELS.length - PROFILE_REWARD_PAGE_SIZE);
   for (const level of DIVER_LEVELS.slice(start, start + PROFILE_REWARD_PAGE_SIZE)) {
@@ -305,7 +323,7 @@ export function renderDiverProfile(ctx: UiFactoryContext, profile: DiverProfileV
   return root;
 }
 
-export function syncDiverProfile(ctx: UiFactoryContext, node: HTMLElement, profile: DiverProfileView) {
+export function syncDiverProfile(ctx: UiFactoryContext, node: HTMLElement, profile: DiverProfileView, cash?: number) {
   const name = node.querySelector('.profile-id-name')!;
   if (name.textContent !== profile.nickname) name.textContent = profile.nickname;
   const signature = node.querySelector('.profile-id-signature-text')!;
@@ -315,6 +333,45 @@ export function syncDiverProfile(ctx: UiFactoryContext, node: HTMLElement, profi
   if (Number(avatar.dataset.currentAvatarId) !== profile.avatarId) {
     avatar.dataset.currentAvatarId = String(profile.avatarId);
     avatar.replaceChildren(renderProfileAvatar(ctx, profile.avatarId));
+  }
+  if (cash !== undefined) {
+    for (const row of node.querySelectorAll('.profile-id-fields .profile-detail-line')) {
+      if (row.querySelector('.profile-detail-label')?.textContent === '持有现金') {
+        const value = row.querySelector('.profile-detail-value');
+        const nextCash = yen(cash);
+        if (value && value.textContent !== nextCash) value.textContent = nextCash;
+      }
+    }
+  }
+  const dot = node.querySelector<HTMLElement>('.profile-rewards-dot');
+  if (dot) {
+    if (profile.hasUnclaimedLevelRewards) {
+      cancelTweens(dot, 'dot-fade');
+      delete dot.dataset.leaving;
+      dot.style.removeProperty('opacity');
+      dot.style.removeProperty('scale');
+      dot.hidden = false;
+    } else if (!dot.hidden && dot.dataset.leaving !== 'true') {
+      const reduced = dot.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      if (reduced) {
+        cancelTweens(dot, 'dot-fade');
+        dot.style.removeProperty('opacity');
+        dot.style.removeProperty('scale');
+        dot.hidden = true;
+      } else {
+        dot.dataset.leaving = 'true';
+        void tweenTo(dot, { opacity: 0, scale: 0.4 }, {
+          channel: 'dot-fade',
+          ...MOTION.profileDotFadeOut,
+        }).finished.then(completed => {
+          if (!completed || dot.dataset.leaving !== 'true') return;
+          delete dot.dataset.leaving;
+          dot.hidden = true;
+          dot.style.removeProperty('opacity');
+          dot.style.removeProperty('scale');
+        });
+      }
+    }
   }
 }
 
@@ -362,7 +419,11 @@ function avatarEditor(ctx: UiFactoryContext) {
     row.disabled = !available;
     row.dataset.avatarId = String(id);
     if (available) row.dataset.uiAction = 'profile-avatar-select';
-    const content = ctx.drawPlate(row, 's', { fill: available ? COLORS.white : PC.row });
+    const content = ctx.drawPlate(row, 's', {
+      shadow: COLORS.accentCyan,
+      fill: () => !available ? PC.row : row.getAttribute('aria-pressed') === 'true' ? PC.selected : COLORS.white,
+      border: () => row.getAttribute('aria-pressed') === 'true' ? COLORS.accentCyan : COLORS.ink,
+    });
     const avatar = renderProfileAvatar(ctx, id);
     avatar.classList.add('profile-avatar-row-art');
     const choice = el(ctx, 'span', 'profile-avatar-choice');
@@ -376,13 +437,40 @@ function avatarEditor(ctx: UiFactoryContext) {
 }
 
 export function syncProfileAvatarEditor(ctx: UiFactoryContext, node: HTMLElement, avatarId: number) {
-  node.querySelector('.profile-avatar-preview-art')!.replaceChildren(renderProfileAvatar(ctx, avatarId));
+  const previewArt = node.querySelector<HTMLElement>('.profile-avatar-preview-art')!;
+  const previousAvatarId = previewArt.dataset.previewAvatarId;
+  if (previousAvatarId !== String(avatarId)) {
+    previewArt.dataset.previewAvatarId = String(avatarId);
+    const previewImg = renderProfileAvatar(ctx, avatarId);
+    previewArt.replaceChildren(previewImg);
+    const reduced = previewArt.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    if (previousAvatarId !== undefined && !reduced) {
+      const handle = tweenFrames(previewImg, ['transform'], [
+        { transform: 'scale(0.86)' },
+        { transform: 'scale(1.06)' },
+        { transform: 'scale(1)' },
+      ], {
+        channel: 'avatar-preview',
+        duration: MOTION.profileAvatarPreviewPopMs,
+        easing: MOTION.profileCoverMenuEnter.easing,
+        end: { transform: 'scale(1)' },
+      });
+      void handle.finished.then(completed => {
+        if (completed && previewImg.isConnected) previewImg.style.removeProperty('transform');
+      });
+    }
+  }
   node.querySelector('.profile-avatar-preview-title')!.textContent = AVATAR_NAMES[avatarId];
   for (const row of node.querySelectorAll<HTMLButtonElement>('.profile-avatar-option:not(:disabled)')) {
     const selected = Number(row.dataset.avatarId) === avatarId;
-    row.setAttribute('aria-pressed', String(selected));
+    const nextPressed = String(selected);
+    const changed = row.getAttribute('aria-pressed') !== nextPressed;
+    row.setAttribute('aria-pressed', nextPressed);
     row.querySelector('.profile-avatar-state')!.textContent = selected ? '佩戴中' : '选择';
-    ctx.refresh(row.querySelector<HTMLElement>('.profile-avatar-choice')!);
+    if (changed) {
+      ctx.refresh(row);
+      ctx.refresh(row.querySelector<HTMLElement>('.profile-avatar-choice')!);
+    }
   }
 }
 
@@ -481,9 +569,11 @@ function renderRewardCard(ctx: UiFactoryContext, level: Level) {
     el(ctx, 'strong', 'profile-reward-threshold', level.merit ? '功勋 ' + yen(level.merit) : '已达成'));
   return {
     card,
-    sync(profile: DiverProfileView, selectedLevel: number) {
+    sync(profile: DiverProfileView, selectedLevel: number): boolean {
+      const prevStatus = card.dataset.rewardStatus;
       const status = rewardStatus(profile, level);
-      if (card.dataset.rewardStatus !== status) {
+      const justClaimed = prevStatus === 'claimable' && status === 'claimed';
+      if (prevStatus !== status) {
         card.dataset.rewardStatus = status;
         statusLabel.textContent = STATUS_TEXT[status];
       }
@@ -493,26 +583,74 @@ function renderRewardCard(ctx: UiFactoryContext, level: Level) {
         ctx.refresh(card);
         ctx.refresh(art);
       }
+      return justClaimed;
     },
   };
 }
 
 function attachRewardRail(rail: HTMLElement, previous: HTMLButtonElement, next: HTMLButtonElement) {
-  const pageWidth = PROFILE_REWARD_PAGE_SIZE * (PL['reward-card-w'] + PL['reward-card-gap']);
-  const maxScroll = () => rail.scrollWidth - rail.clientWidth;
+  const step = PL['reward-card-w'] + PL['reward-card-gap'];
+  const pageWidth = PROFILE_REWARD_PAGE_SIZE * step;
+  const maxScroll = () => Math.max(0, rail.scrollWidth - rail.clientWidth);
+  const clampScroll = (left: number) => Math.max(0, Math.min(maxScroll(), left));
+  const reducedMotion = () =>
+    rail.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+  let targetScroll = 0;
+  let scrollRaf: number | undefined;
+  const cancelScrollAnim = () => {
+    if (scrollRaf !== undefined) {
+      rail.ownerDocument.defaultView?.cancelAnimationFrame(scrollRaf);
+      scrollRaf = undefined;
+    }
+  };
   const syncPagers = () => {
     previous.disabled = rail.scrollLeft < 1;
     next.disabled = maxScroll() - rail.scrollLeft < 1;
   };
   const move = (left: number) => {
-    rail.scrollLeft = Math.max(0, Math.min(maxScroll(), left));
+    targetScroll = clampScroll(left);
+    rail.scrollLeft = targetScroll;
     syncPagers();
   };
+  const scrollTo = (left: number, animate = true) => {
+    const view = rail.ownerDocument.defaultView;
+    const goal = clampScroll(left);
+    targetScroll = goal;
+    cancelScrollAnim();
+    if (!animate || reducedMotion() || !view || typeof view.requestAnimationFrame !== 'function') {
+      move(goal);
+      return;
+    }
+    const start = rail.scrollLeft;
+    if (Math.abs(goal - start) < 1) {
+      move(goal);
+      return;
+    }
+    const startTime = view.performance.now();
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const u = Math.min(1, elapsed / MOTION.profileRewardScrollMs);
+      const eased = sampleCubicBezier(MOTION.modalEnter.easing, u);
+      rail.scrollLeft = start + (goal - start) * eased;
+      syncPagers();
+      if (u < 1 && rail.isConnected) {
+        scrollRaf = view.requestAnimationFrame(tick);
+      } else {
+        scrollRaf = undefined;
+        rail.scrollLeft = goal;
+        syncPagers();
+      }
+    };
+    scrollRaf = view.requestAnimationFrame(tick);
+  };
+
   rail.addEventListener('scroll', syncPagers);
   rail.addEventListener('wheel', event => {
     const delta = event.deltaX || event.deltaY;
     if (!delta) return;
     event.preventDefault();
+    cancelScrollAnim();
     const unit = event.deltaMode === 1 ? PL['reward-card-gap'] : event.deltaMode === 2 ? rail.clientWidth : 1;
     move(rail.scrollLeft + delta * unit);
   }, { passive: false });
@@ -521,6 +659,7 @@ function attachRewardRail(rail: HTMLElement, previous: HTMLButtonElement, next: 
   let suppressClick = false;
   rail.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
+    cancelScrollAnim();
     suppressClick = false;
     drag = {
       pointerId: event.pointerId, startX: event.clientX, startLeft: rail.scrollLeft,
@@ -540,8 +679,12 @@ function attachRewardRail(rail: HTMLElement, previous: HTMLButtonElement, next: 
   });
   const endDrag = (event: PointerEvent) => {
     if (drag?.pointerId !== event.pointerId) return;
+    const wasMoved = drag.moved;
     rail.classList.remove('is-dragging');
     drag = undefined;
+    if (wasMoved) {
+      setTimeout(() => { suppressClick = false; }, 0);
+    }
   };
   rail.addEventListener('pointerup', endDrag);
   rail.addEventListener('pointercancel', endDrag);
@@ -557,8 +700,21 @@ function attachRewardRail(rail: HTMLElement, previous: HTMLButtonElement, next: 
   }, { capture: true });
 
   return {
-    page(delta: number) { move(rail.scrollLeft + delta * pageWidth); },
-    reveal(level: number) { move(Math.floor((level - 1) / PROFILE_REWARD_PAGE_SIZE) * pageWidth); },
+    page(delta: number) {
+      const base = scrollRaf !== undefined ? targetScroll : rail.scrollLeft;
+      scrollTo(base + delta * pageWidth, true);
+    },
+    reveal(level: number) {
+      scrollTo(Math.floor((level - 1) / PROFILE_REWARD_PAGE_SIZE) * pageWidth, false);
+    },
+    center(level: number, animate = true) {
+      if (rail.clientWidth > 0) {
+        const cardCenter = (level - 1) * step + PL['reward-card-w'] / 2 + PL['reward-rail-pad'];
+        scrollTo(cardCenter - rail.clientWidth / 2, animate);
+      } else {
+        scrollTo(Math.floor((level - 1) / PROFILE_REWARD_PAGE_SIZE) * pageWidth, animate);
+      }
+    },
   };
 }
 
@@ -604,9 +760,46 @@ export function renderLevelRewards(ctx: UiFactoryContext, profile: DiverProfileV
   ctx.drawPlate(footer, 'm').append(description, claim);
 
   panel.body.append(progressCard, el(ctx, 'h3', 'profile-reward-heading', '晋升奖励'), pagers, rail, footer);
+  const reducedMotion = () =>
+    panel.root.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+  function playClaimFeedback(card: HTMLElement) {
+    if (reducedMotion()) return;
+    const bounce = tweenFrames(card, ['margin-top'], [
+      { marginTop: '0px' },
+      { marginTop: `-${MOTION.profileRewardClaimBounceOffset}px` },
+      { marginTop: '0px' },
+    ], {
+      channel: 'reward-claim',
+      duration: MOTION.profileRewardClaimBounceMs,
+      easing: MOTION.modalEnter.easing,
+      end: { marginTop: '0px' },
+    });
+    void bounce.finished.then(completed => {
+      if (completed && card.isConnected) card.style.removeProperty('margin-top');
+    });
+    for (const artImg of card.querySelectorAll<HTMLElement>('.profile-reward-art-image')) {
+      const pop = tweenFrames(artImg, ['transform'], [
+        { transform: 'scale(1.18)' },
+        { transform: 'scale(0.96)' },
+        { transform: 'scale(1)' },
+      ], {
+        channel: 'reward-claim-art',
+        duration: MOTION.profileRewardClaimIconMs,
+        easing: MOTION.modalEnter.easing,
+        end: { transform: 'scale(1)' },
+      });
+      void pop.finished.then(completed => {
+        if (completed && artImg.isConnected) artImg.style.removeProperty('transform');
+      });
+    }
+  }
+
   function sync(nextProfile: DiverProfileView) {
     profile = nextProfile;
-    for (const card of cards) card.sync(profile, selectedLevel);
+    for (const entry of cards) {
+      if (entry.sync(profile, selectedLevel)) playClaimFeedback(entry.card);
+    }
     const selected = DIVER_LEVELS[selectedLevel - 1];
     const status = rewardStatus(profile, selected);
     const detail = levelText(selectedLevel) + '   ' + rewardParts(selected).join('  +  ');
@@ -625,6 +818,23 @@ export function renderLevelRewards(ctx: UiFactoryContext, profile: DiverProfileV
       if (level === selectedLevel) return;
       selectedLevel = level;
       sync(profile);
+      carousel.center(level, true);
+      if (!reducedMotion()) {
+        const handle = tweenFrames(description, ['margin-top', 'opacity'], [
+          { marginTop: `${MOTION.profileRewardDetailOffset}px`, opacity: '0', easing: MOTION.modalEnter.easing },
+          { marginTop: '0px', opacity: '1' },
+        ], {
+          channel: 'reward-detail',
+          duration: MOTION.profileRewardDetailMs,
+          end: { marginTop: '0px', opacity: '1' },
+        });
+        void handle.finished.then(completed => {
+          if (completed && description.isConnected) {
+            description.style.removeProperty('margin-top');
+            description.style.removeProperty('opacity');
+          }
+        });
+      }
     },
     page: carousel.page,
     revealSelection: () => carousel.reveal(selectedLevel),
