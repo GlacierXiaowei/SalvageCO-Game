@@ -3820,7 +3820,29 @@ function freight(p: RoomParts) {
   for(const x of [ladderX-.35,ladderX+.35])p.bar([x,.08,ladderZ],[x,4.35,ladderZ],.05,'safety-yellow',true);
   for(let y=.28;y<3.6;y+=.31)p.bar([ladderX-.35,y,ladderZ],[ladderX+.35,y,ladderZ],.045,'safety-yellow',true);
 }
-function engineRoom(p: RoomParts) {
+export const ENGINE_SERVICE_NORTH = {left:-4.375,right:3.15625,edge:-2.9375} as const;
+
+function engineServiceLadder(p: RoomParts) {
+  const {left:end,edge}=ENGINE_SERVICE_NORTH;
+  const ladderX = -4.6875, centerZ = -2.21875;
+  const stileZ = [centerZ-.4375,centerZ+.4375];
+  for(const z of stileZ) {
+    p.cbox([ladderX-2*U,0,z-2*U],[ladderX+2*U,4.28125,z+2*U],U,'safety-yellow',true);
+    p.cbox([ladderX,3.375,z-2*U],[end+2*U,3.5,z+2*U],U,'door-frame',true);
+    p.cbox([ladderX-3*U,0,z-3*U],[ladderX+3*U,2*U,z+3*U],U,'worn-steel',true);
+  }
+  for(let y=.3125;y<3.5;y+=.3125)
+    p.bar([ladderX,y,stileZ[0]],[ladderX,y,stileZ[1]],.049,'safety-yellow',true);
+
+  const railX=end+.0625;
+  for(const [lo,hi] of [[edge+.0625,stileZ[0]],[stileZ[1],-1.5625]]) {
+    for(const z of [lo,hi])p.block([railX-U,3.5,z-U],[railX+U,4.3125,z+U],'door-frame');
+    p.bar([railX,3.90625,lo],[railX,3.90625,hi],U,steel,true);
+    p.bar([railX,4.28125,lo],[railX,4.28125,hi],U,rim,true);
+  }
+}
+
+function engineRoom(p: RoomParts, withAirWalk=false) {
   const olive='machine-olive', brass='marine-brass', copper='copper-pipe', jacket='galvanized-pipe';
   const cylinders=Array.from({length:8},(_,i)=>-3.875+i*.90625);
   p.carve([-4.6,-.09375,-1.96],[3.1,0,1.96]);
@@ -3948,13 +3970,19 @@ function engineRoom(p: RoomParts) {
     p.ring(2,[vx,2.42,s*1.87],.206,.04,brass);
     for(const sign of [-1,1])p.bar([vx-.14,2.42-sign*.14,s*1.87],[vx+.14,2.42+sign*.14,s*1.87],.027,brass);
 
-    const outer=s*2.94,inner=s*1.51;
-    walkway(p,-4.38,3.15,Math.min(inner,outer),Math.max(inner,outer),true);
-    guard(p,[-4.38,3.5,outer],[-2.94,3.5,outer]);
-    guard(p,[-2.07,3.5,outer],[3.15,3.5,outer]);
+    const joined=withAirWalk&&s<0,inner=s*1.51;
+    const {left,right,edge:outer}=joined?ENGINE_SERVICE_NORTH:{left:-4.38,right:3.15,edge:s*2.94};
+    walkway(p,left,right,Math.min(inner,outer),Math.max(inner,outer),true);
+    if(!joined){
+      guard(p,[left,3.5,outer],[-2.94,3.5,outer]);
+      guard(p,[-2.07,3.5,outer],[right,3.5,outer]);
+    }
     for(const x of [-4,-2.25,-.5,1.25,2.88])p.bar([x,2.63,s*1.40],[x,3.38,s*2.85],.09,steel,true);
-    for(const dx of [-.33,.33])p.bar([-2.5+dx,.15,outer],[-2.5+dx,4.23,outer],.049,'safety-yellow',true);
-    for(let y=.3;y<3.62;y+=.30)p.bar([-2.83,y,outer],[-2.17,y,outer],.049,'safety-yellow',true);
+    if(joined)engineServiceLadder(p);
+    else {
+      for(const dx of [-.33,.33])p.bar([-2.5+dx,.15,outer],[-2.5+dx,4.23,outer],.049,'safety-yellow',true);
+      for(let y=.3;y<3.62;y+=.30)p.bar([-2.83,y,outer],[-2.17,y,outer],.049,'safety-yellow',true);
+    }
   }
   p.drum(0,[-3.46,.30,-2.03],.28,.43,'fire-pipe');
   for(const x of [-3.79,-3.13])p.drum(0,[x,.30,-2.03],.30,.035,steel);
@@ -4282,10 +4310,11 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else if(shaft)shaftInterior(p,shaftRise,!!shipVariant);
   else if(id==='RM-L01' && shipVariant)return p; // Its B1 grating is installed with the deck.
   else if(id==='RM-S04')electrical(p,!!grid);
+  else if(id==='RM-L03')engineRoom(p,shipVariant==='ship');
   else ({'RM-S01':quarters,
     'CON-02':junction,'RM-S02':rigging,'RM-S03':sickbay,
     'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
-    'RM-M04':chartRoom,'RM-L01':freight,'RM-L03':engineRoom})[id](p);
+    'RM-M04':chartRoom,'RM-L01':freight})[id](p);
   return p;
 }
 

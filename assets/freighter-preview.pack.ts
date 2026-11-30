@@ -409,7 +409,9 @@ export function shipLayout(seed:number) {
       const wide=door.type==='B';
       const peerWide=Array.isArray(door.peer)&&ship.rooms[door.peer[0]].doors[door.peer[1]].type==='B';
       const fullWidth=wide&&peerWide;
-      const frame=room.deck==='B2'
+      const controlDoor=room.junction==='engineControl'||peer?.junction==='engineControl';
+      // This return needs a flush jamb, clear of the adjacent wall rib.
+      const frame=room.deck==='B2'||controlDoor
         ? {...beamDoorFrame(fullWidth),pos:sill,turns,outside:false}
         : sharedFramePiece(style,sill,turns,fullWidth);
       if(door.peer==='deck' && room.deck==='L0'){
@@ -444,8 +446,8 @@ export function shipLayout(seed:number) {
       const swing=reverse?door.normal.map(n=>-n):door.normal;
       const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
       // Recess the hinge barrel into the cabin at the two tight passage returns.
-      const recessed=cabin?.junction==='anchorLocker'||cabin?.junction==='engineControl';
-      const mountDepth=tallyDoor?.1875:recessed?.0625:0;
+      const recessed=cabin?.junction==='anchorLocker'||controlDoor;
+      const mountDepth=tallyDoor||controlDoor?.1875:recessed?.0625:0;
       const leafPos=add(door.pos,rotate([mountDepth,0,0],leafTurns));
       const flipHinge=recessed||[room,peer].some(r=>r?.module==='RM-L03');
       pieces.push({key:leaf.model.id,pos:leafPos,turns:leafTurns,flipHinge,
@@ -540,6 +542,11 @@ export function shipLayout(seed:number) {
     b1StairGlazing:{eye:[25.16,-29.69,-2.41],look:[28,-30.2,0]},
     b1ControlGlazing:{eye:[39.78,-29.57,-.46],look:[44,-30.04,.42]},
     b1ControlTurn:{eye:[44.6,-29.1,-4.7],look:[49,-31.09,-4.45]},
+    engineServiceJoin:{eye:[30.58,-29.68,-1.18],look:[33.5,-32.2,-2.64]},
+    engineServiceSteps:{eye:[33.5,-30.37,-4.85],look:[33.5,-32.35,-2.63]},
+    engineServiceLadder:{eye:[28.9,-34.05,-2.0],look:[31.6,-33.56,-2.21]},
+    engineServiceOpposite:{eye:[30.4,-30.45,4.64],look:[34.65,-32.7,2.75]},
+    engineControlDoor:{eye:[47,-30.45,-5.25],look:[47,-30.4,-3]},
     beamPair:{eye:[6.96,-35.63,-.61],look:[3.45,-33.32,1.25]},
     wallJoint:{eye:[18.14,-33.94,2.73],look:[20.45,-33.94,5.95]},
     engineCrown:{eye:[33,-29.79,-4.96],look:[36.4,-28.9,.7]},

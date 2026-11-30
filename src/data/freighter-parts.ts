@@ -1,4 +1,4 @@
-import { RoomParts, buildRoom, corridorEnd, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
+import { RoomParts, buildRoom, corridorEnd, ENGINE_SERVICE_NORTH, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
 import { B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { beam, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -178,11 +178,12 @@ function b1Grate(p:RoomParts,id:B1JunctionId){
   if(id==='cargoLanding'){
     rail(right-.0625,front+.125,right-.0625,back-.125);
     rail(left+.0625,front+.125,right-.0625,front+.125,true);
-  }
-  else {
-    const z=id==='engineCatwalk'?back-.09375:front+.09375;
-    rail(id==='cargoCatwalkWest'?left+2.125:left+.125,z,right-.125,z);
-  }
+  } else if(id==='engineCatwalk'){
+    const z=back-.09375, stairLeft=-3.125, stairRight=-1.875;
+    rail(left+.125,z,stairLeft,z);
+    rail(stairRight,z,right-.125,z);
+    engineServiceSteps(p,back,ENGINE_SERVICE_NORTH.edge-site.z,stairLeft,stairRight,z);
+  } else rail(id==='cargoCatwalkWest'?left+2.125:left+.125,front+.09375,right-.125,front+.09375);
   // Butt the steel against the upper hold's finished wall face. Keep full-
   // depth tongues only in its actual openings, where they meet the next FFL.
   const wall=.21875;
@@ -195,6 +196,29 @@ function b1Grate(p:RoomParts,id:B1JunctionId){
   if(id==='cargoCatwalkEast')for(const [a,b] of [[left,-2],[2,right]])
     fitOpening(p,[a,-.25,back-wall],[b,1,back]);
   if(id==='engineCatwalk')fitOpening(p,[left,-.25,front],[right,1,front+wall]);
+}
+
+function engineServiceSteps(p:RoomParts,oldEdge:number,edge:number,left:number,right:number,railZ:number){
+  const run=.3125,bottom=-.5;
+  // Weld a lip to the grating over the exact run of the lower service platform.
+  p.block([ENGINE_SERVICE_NORTH.left,-.09375,oldEdge],[ENGINE_SERVICE_NORTH.right,0,edge],'worn-steel');
+  p.block([ENGINE_SERVICE_NORTH.left,bottom,oldEdge],[ENGINE_SERVICE_NORTH.right,-.09375,edge],'door-frame');
+  for(const [i,top] of [-.15625,-.34375].entries()){
+    const front=edge+i*run,back=front+run;
+    p.block([left,bottom,front],[right,top-.03125,back],'door-frame');
+    p.block([left,top-.03125,front],[right,top,back-.03125],'worn-steel');
+    p.block([left,top-.03125,back-.03125],[right,top,back],'marine-steel');
+    // The chevrons are cut into the steel surface on both treads.
+    p.relief([left+.09375,top-.03125,front+.0625],[right-.09375,top,back-.0625],[0,2],
+      (u,v)=>(u+Math.abs(v-2))%4===0,'wall-rib');
+  }
+
+  const end=edge+2*run;
+  for(const x of [left,right]){
+    p.block([x-.03125,bottom,end-.03125],[x+.03125,bottom+.9375,end+.03125],'door-frame');
+    for(const [height,color] of [[.4375,'wall-rib'],[.90625,'marine-steel']] as const)
+      p.bar([x,height,railZ],[x,bottom+height,end],.03125,color,true);
+  }
 }
 
 function b1PipeBand(p:RoomParts,id:B1JunctionId){
