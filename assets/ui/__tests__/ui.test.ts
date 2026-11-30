@@ -31,6 +31,28 @@ it('keeps the equipment checkbox and full durability treatment on shared layout 
 
 const source = (name: string) => readFile(new URL(`../../${name}`, import.meta.url), 'utf8');
 
+it('keeps each UI source file at or below 650 lines', async () => {
+  const root = new URL('../', import.meta.url);
+  async function uiSources(dir: URL, prefix = ''): Promise<string[]> {
+    const entries = await readdir(dir, { withFileTypes: true });
+    const files = await Promise.all(entries.map(entry => {
+      const path = prefix + entry.name;
+      if (entry.isDirectory() && entry.name !== '__tests__') {
+        return uiSources(new URL(`${entry.name}/`, dir), `${path}/`);
+      }
+      if (entry.isFile() && (/\.ts$/.test(path) || /^styles\/[^/]+\.css$/.test(path))) return [path];
+      return [];
+    }));
+    return files.flat();
+  }
+
+  const sizes = await Promise.all((await uiSources(root)).sort().map(async file => {
+    const text = await readFile(new URL(file, root), 'utf8');
+    return { file, lines: text.replace(/\r?\n$/, '').split(/\r?\n/).length };
+  }));
+  expect(sizes.filter(({ lines }) => lines > 650)).toEqual([]);
+});
+
 it('ships exactly the CSS assembled from the tokens and ordered source styles', async () => {
   const { assembleUiCss } = createRequire(import.meta.url)('../../../scripts/build-ui-css.mjs') as {
     assembleUiCss(): string;

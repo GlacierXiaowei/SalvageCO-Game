@@ -61,7 +61,7 @@ export function createModalStack(
     pinButton.style.removeProperty('transform');
   }
 
-  function pushModal(spec: ModalSpec, opts?: { immediateScrim?: boolean }): boolean {
+  function pushModal(spec: ModalSpec): boolean {
     const previous = topModal();
     if (previous && JSON.stringify(previous.spec) === JSON.stringify(spec)) return false;
 
@@ -80,7 +80,7 @@ export function createModalStack(
     panel.inert = true;
     element.append(scrim, panel);
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
-    tweenTo(scrim, { opacity: opts?.immediateScrim ? 1 : 0 }, { duration: 0 });
+    tweenTo(scrim, { opacity: 0 }, { duration: 0 });
     for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'dive', 'result', 'showcase'] as const) {
       popMotion.resetScope(slot(name), false);
     }
@@ -100,7 +100,7 @@ export function createModalStack(
     rewards?.revealSelection();
 
     const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
-    if (!opts?.immediateScrim) tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
+    tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
     if (pinButton) {
       const origin = readPinOrigin(pinButton);
       entry.pinOrigin = origin;
@@ -155,11 +155,10 @@ export function createModalStack(
     return true;
   }
 
-  function leaveModal(entry: ModalEntry, finish?: () => void, opts?: { replace?: boolean }): Promise<boolean> {
+  function leaveModal(entry: ModalEntry, finish?: () => void): Promise<boolean> {
     const { element, panel, scrim } = entry;
     const wasEntering = element.dataset.modalPhase === 'enter';
-    const delay = wasEntering ? 0 : (opts?.replace ? MOTION.modalReplaceFoldMs : MOTION.modalFoldMs);
-    const leaveTiming = opts?.replace ? MOTION.modalReplaceLeave : MOTION.modalLeave;
+    const delay = wasEntering ? 0 : MOTION.modalFoldMs;
     cancelRevealTimer(entry);
     cancelProfileModalContentMotion(entry);
     const coverMenu = panel.querySelector<HTMLElement>('.profile-cover-menu');
@@ -179,10 +178,8 @@ export function createModalStack(
       || panel.ownerDocument.defaultView?.getComputedStyle(panel).getPropertyValue('margin-top')
       || '0';
     const panelStartY = Number.parseFloat(rawPanelY) || 0;
-    const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...leaveTiming, delay });
-    const fade = opts?.replace
-      ? { finished: Promise.resolve(true) }
-      : tweenTo(scrim, { opacity: 0 }, { ...leaveTiming, delay });
+    const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...MOTION.modalLeave, delay });
+    const fade = tweenTo(scrim, { opacity: 0 }, { ...MOTION.modalLeave, delay });
 
     const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
     if (pinButton && !reducedMotion()) {
@@ -278,8 +275,8 @@ export function createModalStack(
     leaveModal(entry, () => {
       modalStack.pop();
       releaseModal(entry);
-      pushModal(next, { immediateScrim: true });
-    }, { replace: true });
+      pushModal(next);
+    });
   }
 
   function renderLocalModals() {

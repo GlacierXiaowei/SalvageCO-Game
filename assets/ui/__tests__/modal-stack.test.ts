@@ -259,7 +259,10 @@ it('reverses from the live enter frame and handles rapid Escape presses one laye
   expect(view.slot('hub').inert).toBe(false);
 });
 
-it.each(['back button', 'Escape'])('serializes profile and reward motion when returning with %s', async method => {
+it.each([
+  ['profile-rewards', '等级与奖励', 'back button'],
+  ['profile-details', '查看详细数据', 'Escape'],
+])('uses standard modal motion for %s and returns with %s (%s)', async (action, label, method) => {
   const view = await mount(false);
   await view.enterHub();
   await view.finishMotion();
@@ -267,20 +270,29 @@ it.each(['back button', 'Escape'])('serializes profile and reward motion when re
   await view.finishMotion();
   const [profile] = view.entries();
 
-  view.action('profile-rewards', profile);
-  view.action('profile-rewards', profile);
+  view.action(action, profile);
+  view.action(action, profile);
   view.escape();
   expect(view.entries()).toEqual([profile]);
   expect(profile.dataset.modalPhase).toBe('leave');
-  expect(view.query('.modal-stack-scrim', profile).style.opacity).toBe('1');
+  const leave = { delay: MOTION.modalFoldMs, duration: MOTION.modalLeave.duration };
+  const panel = view.query('.pop-panel', profile);
+  const pin = view.query('.pop-modal-pin-close', profile);
+  const scrim = view.query('.modal-stack-scrim', profile);
+  expect(view.animations.get(panel)?.timing).toMatchObject({ ...leave, easing: MOTION.modalLeave.easing });
+  expect(view.animations.get(pin)?.timing).toMatchObject(leave);
+  expect(view.animations.get(scrim)?.timing).toMatchObject({ ...leave, easing: MOTION.modalLeave.easing });
+  expect(view.animations.get(scrim)?.frames).toEqual([{ opacity: '1' }, { opacity: '0' }]);
   expect(view.slot('hub').inert).toBe(true);
   await view.finishMotion();
   const [rewards] = view.entries();
   expect(profile.isConnected).toBe(false);
   expect(view.entries()).toHaveLength(1);
   expect(rewards.dataset.modalPhase).toBe('enter');
-  expect(view.query('.modal-stack-scrim', rewards).style.opacity).toBe('1');
-  expect(rewards.querySelector('[aria-label="等级与奖励"]')).not.toBeNull();
+  const nextScrim = view.query('.modal-stack-scrim', rewards);
+  expect(view.animations.get(nextScrim)?.frames).toEqual([{ opacity: '0' }, { opacity: '1' }]);
+  expect(view.animations.get(nextScrim)?.timing).toMatchObject(MOTION.scrimEnter);
+  expect(rewards.textContent).toContain(label);
   await view.finishMotion();
 
   if (method === 'back button') view.action('profile-back', rewards);

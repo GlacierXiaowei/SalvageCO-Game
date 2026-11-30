@@ -22,8 +22,6 @@ export const BASE_MOTION = {
   modalShadowMs: 270,
   modalFoldMs: 95,
   modalLeave: { duration: 165, easing: 'cubic-bezier(0.36, 0, 0.78, 0.55)' },
-  modalReplaceFoldMs: 0,
-  modalReplaceLeave: { duration: 135, easing: 'cubic-bezier(0.36, 0, 0.78, 0.55)' },
   hudValueHop: { duration: 240, offset: 4, easing: settleEasing },
   modalPin: { dx: 54, dy: -32, scale: 1.85, easing: 'cubic-bezier(0.44, 0.00, 0.74, 0.04)', samples: 48 },
   modalPinLeave: {
