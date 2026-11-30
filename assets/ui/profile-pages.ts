@@ -93,11 +93,10 @@ function detailLine(ctx: UiFactoryContext, key: string, value: string) {
 const COVER_MENU_ITEMS: readonly {
   readonly field: ProfileField;
   readonly label: string;
-  readonly highlighted?: boolean;
   readonly icon: string;
 }[] = [
   {
-    field: 'nickname', label: '昵称', highlighted: true,
+    field: 'nickname', label: '昵称',
     icon: vectorPath('M4 17L14.5 6.5L17.5 9.5L7 20H4Z M16 5L17.5 3.5L20.5 6.5L19 8Z', COLORS.ink),
   },
   {
@@ -122,7 +121,7 @@ function coverDropdownMenu(ctx: UiFactoryContext) {
     item.setAttribute('role', 'menuitem');
     item.dataset.uiAction = 'profile-edit';
     item.dataset.field = entry.field;
-    ctx.drawPlate(item, 'xs', { fill: entry.highlighted ? COLORS.hazardYellow : COLORS.white });
+    ctx.drawPlate(item, 'xs', { fill: COLORS.white });
     item.append(
       vectorImg(ctx, 'profile-cover-menu-icon', '0 0 24 24', entry.icon),
       el(ctx, 'span', 'profile-cover-menu-label', entry.label),
