@@ -6,8 +6,8 @@ import type { Plugin } from '@forgeax/engine/plugin';
 import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, Skylight } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
 import { ok } from '@forgeax/engine/types';
-import { assembleShip, type PlacedRoom } from '../src/logic/ship-assembler.ts';
-import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, SHIP_SHELLS, ROOM_MODULES, SHAFTS, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
+import { assembleShip } from '../src/logic/ship-assembler.ts';
+import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
@@ -20,7 +20,7 @@ import { VOXEL_MATERIALS } from './voxels.pack.ts';
 import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
 import { resolveGameEntity } from './shared/scene-refs.ts';
 import type {} from '../src/view/types.ts';
-import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, FRAME_COUNT, finaleRoomIds, frameKey, wideFrame, inspectionDoor,
+import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, FRAME_COUNT, finaleRoomIds, frameKey, beamDoorFrame, wideFrame, inspectionDoor,
   inspectionRoom, isFinaleRoom, rawDoorWall, sharedDoorMeshes, shortShaft, smallFrame, smallLabIds, supportsSharedFrame } from './room-lab.pack.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
@@ -393,7 +393,7 @@ export function shipLayout(seed:number) {
   let doorNumber=0;
   for(const [i,room] of ship.rooms.entries()){
     for(const [d,door] of room.doors.entries()){
-      if(door.state!=='open')continue;
+      if(door.state!=='open'||door.passage==='clear')continue;
       const peer=Array.isArray(door.peer)?ship.rooms[door.peer[0]]:undefined;
       if(Array.isArray(door.peer)&&door.peer[0]<=i)continue;
       if(peer && !room.module.startsWith('RM') && !peer.module.startsWith('RM') &&
@@ -404,7 +404,9 @@ export function shipLayout(seed:number) {
       const wide=door.type==='B';
       const peerWide=Array.isArray(door.peer)&&ship.rooms[door.peer[0]].doors[door.peer[1]].type==='B';
       const fullWidth=wide&&peerWide;
-      const frame=sharedFramePiece(style,sill,turns,fullWidth);
+      const frame=room.deck==='B2'
+        ? {...beamDoorFrame(fullWidth),pos:sill,turns,outside:false}
+        : sharedFramePiece(style,sill,turns,fullWidth);
       if(door.peer==='deck'){
         const generate=frame.parts;
         frame.parts=()=>{
@@ -420,19 +422,17 @@ export function shipLayout(seed:number) {
           outside:false,parts:()=>labReducer(true)});
       }
       const leaf=inspectionDoor(Math.floor(holdRandom((seed+ordinal)^0x9bd3)()*INSPECTION_DOOR_KEYS.length),fullWidth);
-      const swing=fullWidth?door.normal:door.peer==='catwalk'?door.normal.map(n=>-n):room.module==='RM-L02'||room.module==='RM-L03'?door.normal:
-        peer?.module==='RM-L02'||peer?.module==='RM-L03'?door.normal.map(n=>-n):
-        room.module==='CON-04'?door.normal:peer?.module==='CON-04'?door.normal.map(n=>-n):door.normal;
-      const engineDoor=[room.module,peer?.module].includes('RM-L03');
-      const intoForeCabin=room.deck==='B2' && (room.module==='RM-S02'||room.module==='RM-S05');
-      const leafTurns=intoForeCabin?2:engineDoor?0:swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
-      const flipHinge=engineDoor || (room.deck==='B2'&&door.pos[0]===20);
+      // Each B2 leaf opens into the cabin or hold. The two stair doors open into the adjoining passages.
+      const inward=room.deck==='B2'
+        ? [room,peer].find(r=>r?.module==='RM-L02') ?? [room,peer].find(r=>r?.module.startsWith('RM'))
+        : undefined;
+      const reverse=inward===room || (!inward && door.peer==='catwalk') ||
+        (!inward && peer?.module==='CON-03');
+      const swing=reverse?door.normal.map(n=>-n):door.normal;
+      const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
+      const flipHinge=[room,peer].some(r=>r?.module==='RM-L03') || (room.deck==='B2'&&door.pos[0]===20);
       pieces.push({key:leaf.model.id,pos:door.pos,turns:leafTurns,flipHinge,parts:()=>leaf,outside:false,opened:false});
     }
-  }
-  for(const y of [SHIP_SHELLS.B2.floor,SHIP_SHELLS.B1.floor]){
-    const key='shaft-4';
-    pieces.push({key,pos:[-4,y,-2],turns:0,parts:()=>byKey.get(key)!.parts,outside:false});
   }
   const rooms=ship.rooms;
   const viewIds=modelIds.filter(id=>rooms.some(r=>r.module===id));
@@ -448,16 +448,9 @@ export function shipLayout(seed:number) {
   for(const [index,room] of rooms.entries())for(const spec of placedSpecs(room,rooms)){
     const id=room.module;
     const piece={key:partKey(spec),parts:()=>makePart(spec)};
-    const shaft=id==='CON-04';
-    // On V2 the shaft must line up with the cargo ladder. The V3 ladder follows
-    // the sealed +Z wall on all decks, even where its two horizontal sockets turn.
-    const interior=shaft&&spec.side==='interior',col=(anchor:{x:number;z:number})=>room.pos[0]===anchor.x&&room.pos[2]===anchor.z;
-    const turns=interior&&col(SHAFTS.V2)?3:interior&&col(SHAFTS.V3)?2:interior&&col(SHAFTS.V6)?1:room.turns;
+    const turns=room.turns;
     pieces.push({...piece,pos:room.pos,turns,outside:false});
-    if(room.junction){
-      const lamp=buildCeilingLamp(false);
-      pieces.push({key:lamp.model.id,pos:add(room.pos,[0,2.8125,0]),turns:room.size[0]<room.size[2]?1:0,parts:()=>lamp,outside:false});
-    }else if(spec.side==='interior'&&!spec.hatch&&(id==='CON-02'||id==='CON-04'))
+    if(!room.junction&&spec.side==='interior'&&!spec.hatch&&(id==='CON-02'||id==='CON-04'))
       mountPassageLamp(pieces,id,room.pos,turns,holdRandom((seed+index)^0x462ae)()<.35);
   }
   for(const [index,room] of ship.rooms.entries()){
@@ -471,39 +464,38 @@ export function shipLayout(seed:number) {
     if(id==='CON-02'||id==='CON-04')continue;
     const rng=holdRandom(seed+index);
     const large=id.startsWith('RM-L');
-    const sites:V3[]=large?[-4,4].flatMap(x=>[-2.75,2.75].map(z=>[x,id==='RM-L03'?6.5:6,z] as V3)):
-      [[id==='CON-03'?-3:id==='CON-01'?.625:.75,id==='CON-03'?3.25:id==='CON-01'?2.8125:ROOM_MODULES[id].size[1],0]];
+    const sites:V3[]=large?[-4,4].flatMap(x=>[-2.75,2.75].map(z=>[x,7.75,z] as V3)):
+      [[id==='CON-03'?-3:id==='CON-01'?.625:.75,room.deck==='B2'?3.75:id==='CON-03'?3.25:id==='CON-01'?2.8125:ROOM_MODULES[id].size[1],0]];
     for(const site of sites){
       const lamp=buildCeilingLamp(id!=='CON-01'&&rng()<.35);
       pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,outside:false,parts:()=>lamp});
     }
   }
-  const chest=VOXEL_SAMPLES.find(s=>s.id==='chest-gold')!;
-  pieces.push({key:'control-chest',pos:[42,SHIP_SHELLS.B2.floor,3],turns:1,outside:false,parts:()=>{
-    const p=new RoomParts('control-chest');p.model=chest;return p;
-  }});
   const breachRoom=ship.rooms[ship.catwalk.room];
-  const join=pieces.find(p=>p.key==='ship-reducer')!;
   views.push(
     {eye:[23.1,-26.35,-1.9],look:[24,-31.6,.65]},
     {eye:[22,-30.6,-1.8],look:[25,-32.5,.6]},
     {eye:[26.9,-34.3,-1.85],look:[23,-34,.9]},
-    {eye:[-3.45,-26.15,-2.6],look:[-4.2,-32,-1.8]},
+    {eye:[-37.2,-34.15,.2],look:[-40,-33.4,-1.6]},
     {eye:add(breachRoom.pos,[1.1,5.1,3.3]),look:add(breachRoom.pos,[0,4.05,5.85])},
     {eye:[27.68,-30.51,-1.52],look:[35,-32.6,-.55]},
-    {eye:add(join.pos,rotate([-2,1.35,.65],join.turns)),look:add(join.pos,[0,1.35,0])},
+    {eye:[12.7,-34.5,-.25],look:[19,-34.3,2.8]},
     {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
   );
   const stations:Record<string,View>={
-    corridor:{eye:[2.65,-34.55,-5.12],look:[14,-33.86,-5]},
-    secret:{eye:[-32,-34.5,-3.5],look:[-36,-34.55,-3.5]},
-    v6:{eye:[-33.3,-34.4,.65],look:[-30.7,-33.8,0]},
-    foreDoors:{eye:[-33.1,-34.45,4.35],look:[-31.4,-34.6,2.2]},
+    corridor:{eye:[3.5,-34.4,-1.25],look:[16,-34.3,-2]},
+    secret:{eye:[-33.7,-34.45,.55],look:[-32,-34.6,-2.1]},
+    v6:{eye:[-36.1,-34.45,.35],look:[-40.1,-33.9,-.85]},
+    foreDoors:{eye:[-37.5,-34.45,-.1],look:[-30,-34.55,0]},
+    rigging:{eye:[-41,-31.5,9],look:[-37,-34.7,5.4]},
+    placeholders:{eye:[3.15,-34.35,.35],look:[11,-34.5,-3.1]},
+    southTurn:{eye:[15,-34.4,.55],look:[20,-34.4,4.5]},
+    northShortcut:{eye:[20.6,-34.5,-4.8],look:[27.4,-34.55,-4.5]},
     deckGallery:{eye:[31.5,-26.45,-4.85],look:[23.5,-25.95,-5.1]},
     cargo:{eye:[-8.27,-31.43,-.60],look:[-14,-34.6,-1.3]},
     breach:{eye:[-4.1,-33.7,-2.85],look:[-6.8,-34.3,-7.7]},
     workshop:{eye:[3.0,-34.5,2.95],look:[7,-34.65,2.50]},
-    battery:{eye:[10.96,-34.55,3.83],look:[15.4,-34.6,4.04]},
+    battery:{eye:[12,-34.5,-.85],look:[12,-34.5,2.2]},
     engine:{eye:[24.55,-34.55,4.86],look:[32,-34.48,3.75]},
     portEngine:{eye:[26.2,-34.55,-4.3],look:[32,-34.48,-3.8]},
   };

@@ -251,31 +251,43 @@ const chartPits:Pit[]=[[-2.40,-.95,.88,.72],[2.46,.15,.86,.82],[1.25,1.45,.92,.7
 const freightPits:Pit[]=[[-4.8,-.25,1.4,.83],[.22,2.65,.85,1.45],[4.32,4.18,1.37,.87],[-3.64,-4.32,1.46,.93]];
 const breachPits:Pit[]=[[-5.4,1.65,1.35,.88],[.85,3.35,1.45,.85],[5.25,1.95,1.25,.84],[-4.95,-2.05,1.15,.82]];
 const enginePits:Pit[]=[[-5.94,.77,.92,1.43],[.24,-4.13,1.5,.97],[2.73,3.89,1.34,.85],[6.34,3.38,.82,.95]];
+export type DeckGrid = { x:number; z:number; turns:number };
+
+// Transform voxel centers, not minimum corners: quarter turns reverse one or both cell edges.
+function plateFinish(x:number,z:number,grid?:DeckGrid){
+  if(grid){
+    x+=U/2; z+=U/2;
+    for(let i=0;i<grid.turns;i++) [x,z]=[-z,x];
+    x=grid.x+x-U/2; z=grid.z+z-U/2;
+  }
+  const row=Math.round(z/U), tileZ=Math.floor(row/26);
+  const col=Math.round(x/U)+14*((tileZ%2+2)%2), tileX=Math.floor(col/28);
+  const u=col-28*tileX, v=row-26*tileZ;
+  if(!u||!v)return null;
+  if(((tileX+tileZ*4)%9+9)%9===1&&u>2&&v>2&&u<25&&v<23&&v%7===2&&(u+v)%9<3)return 'deck-tread';
+  return (tileX+tileZ)%2?'deck-plate-a':'deck-plate-b';
+}
 export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
   pits:readonly Pit[]=corridor?corridorPits:p.model.id==='CON-03'?stairsPits:p.model.id==='RM-M02'?freezerPits:p.model.id==='RM-M03'?workshopPits:p.model.id==='RM-M04'?chartPits:messPits,
-  hole?:readonly [number,number,number,number]) {
+  hole?:readonly [number,number,number,number],grid?:DeckGrid) {
   p.auditMark?.('base','deck plate');
+  const bottom=grid?-.5:-4*U;
   if(hole){
     const [x0,x1,z0,z1]=hole;
     for(const [x,z,a,b] of [[-hx,-hz,x0,hz],[x1,-hz,hx,hz],[x0,-hz,x1,z0],[x0,z1,x1,hz]]){
       if(snap(a)<=snap(x)||snap(b)<=snap(z))continue;
-      p.block([x,-4*U,z],[a,0,b],'deck-seam',false);
-      p.solids.push({min:lower([x,-4*U,z]),max:lower([a,0,b])});
+      p.block([x,bottom,z],[a,0,b],'deck-seam',false);
+      p.solids.push({min:lower([x,bottom,z]),max:lower([a,0,b])});
     }
   }else{
-    p.block([-hx,-4*U,-hz],[hx,0,hz],'deck-seam',false);
-    p.solids.push({min:[-hx,-4*U,-hz],max:[hx,0,hz]});
+    p.block([-hx,bottom,-hz],[hx,0,hz],'deck-seam',false);
+    p.solids.push({min:[-hx,bottom,-hz],max:[hx,0,hz]});
   }
   p.model.shapes.push({kind:'pattern',min:[-hx,-U,-hz],max:[hx-U,-U,hz-U],materialAt([x,,z]){
     if(hole && x>=hole[0] && x<hole[1] && z>=hole[2] && z<hole[3])return;
-    const row=Math.round((z+hz)/U), tileZ=Math.floor(row/26);
-    const col=Math.round((x+hx)/U)+(tileZ%2)*14, tileX=Math.floor(col/28);
-    const u=col%28,v=row%26;
-    if(!u || !v)return null;
-    if((tileX+tileZ*4)%9===1 && u>2 && v>2 && u<25 && v<23 && v%7===2 && (u+v)%9<3)return 'deck-tread';
-    return (tileX+tileZ)%2?'deck-plate-a':'deck-plate-b';
+    return grid?plateFinish(x,z,grid):plateFinish(x+hx,z+hz);
   }});
-  for(const s of [-1,1]){
+  for(const s of grid&&corridor?[]:[-1,1]){
     const z0=s<0?-hz+4*U:hz-11*U,z1=z0+7*U;
     p.carve([-hx+4*U,-2*U,z0],[hx-4*U,0,z1]);
     for(let x=-hx+4*U;x<hx-4*U;x+=(corridor?5:7)*U)
@@ -313,12 +325,12 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
 }
 
 export type DeckBreak=readonly [left:number,right:number,front:number,back:number,drop:number];
-export function heavyDeck(p:RoomParts,hx:number,hz:number,breaks?:readonly DeckBreak[]) {
+export function heavyDeck(p:RoomParts,hx:number,hz:number,breaks?:readonly DeckBreak[],grid?:DeckGrid) {
   if(!breaks){
-    precisionDeck(p,hx,hz,false,p.model.id==='RM-L01'?freightPits:enginePits);
+    precisionDeck(p,hx,hz,false,p.model.id==='RM-L01'?freightPits:enginePits,undefined,grid);
     return;
   }
-  const bottom=-11*U;
+  const bottom=grid?-.5:-11*U;
   const rows=[...new Set([-hz,hz,...breaks.flatMap(([, ,front,back])=>[front,back])])].sort((a,b)=>a-b);
   for(let row=1;row<rows.length;row++){
     const front=rows[row-1],back=rows[row];
@@ -326,7 +338,7 @@ export function heavyDeck(p:RoomParts,hx:number,hz:number,breaks?:readonly DeckB
     const cuts=breaks.filter(([, ,z,end])=>z<=front && end>=back).sort(([a],[b])=>a-b);
     for(const [left,right,,,drop] of cuts){
       if(edge<left)p.block([edge,bottom,front],[left,0,back],'deck-seam');
-      if(-drop*U>bottom){
+      if(drop<11){
         p.block([left,bottom,front],[right,-drop*U,back],drop>=5?'oxidized-steel':'door-leaf');
         if(drop>=5){
           for(let rx=snap(left+.25);rx<right-.12;rx+=.5625)
@@ -340,12 +352,7 @@ export function heavyDeck(p:RoomParts,hx:number,hz:number,breaks?:readonly DeckB
   const inBreak=(x:number,z:number,pad=0)=>breaks.some(([l,r,f,b])=>x>=l-pad && x<r+pad && z>=f-pad && z<b+pad);
   p.model.shapes.push({kind:'pattern',min:[-hx,-U,-hz],max:[hx-U,-U,hz-U],materialAt([x,,z]){
     if(inBreak(x,z))return;
-    const row=Math.round((z+hz)/U), tileZ=Math.floor(row/26);
-    const col=Math.round((x+hx)/U)+(tileZ%2)*14, tileX=Math.floor(col/28);
-    const u=col%28,v=row%26;
-    if(!u || !v)return null;
-    if((tileX+tileZ*4)%9===1 && u>2 && v>2 && u<25 && v<23 && v%7===2 && (u+v)%9<3)return 'deck-tread';
-    return (tileX+tileZ)%2?'deck-plate-a':'deck-plate-b';
+    return grid?plateFinish(x,z,grid):plateFinish(x+hx,z+hz);
   }});
   // Recessed drainage channels along intact hull sides (skip port breach x in [-4.2, 4.2]).
   const drains:readonly [number,number,number,number][]=[
@@ -415,9 +422,9 @@ export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:bool
 
 const BREACH_PROFILE=[2.25,2.75,3,3.1875,3,3.125,2.875,2.375] as const;
 
-export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Opening[],damagedAt:(along:number,y:number)=>boolean){
+export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Opening[],damagedAt:(along:number,y:number)=>boolean,ceiling?:number){
   const end=side==='bow'||side==='stern',dir=-Math.sign(face);
-  const h=p.model.id==='RM-L01'||p.model.id==='RM-L02'?6:6.5;
+  const h=ceiling??(p.model.id==='RM-L01'||p.model.id==='RM-L02'?6:6.5);
   const allDoors=[...doors];
   if(p.model.id==='RM-L02'&&side==='port'){
     BREACH_PROFILE.forEach((top,i)=>allDoors.push({mid:i-3.5,width:1,sill:i===0||i===7?.375:0,top,open:true,raw:true}));
@@ -465,7 +472,11 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
   }
   const pt=(a:number,y:number,d:number):V3=>end?[face+dir*d,y,a]:[a,y,face+dir*d];
   const clear=(a:number,y:number)=>!doors.some(o=>Math.abs(a-o.mid)<o.width/2+.4&&y>=o.sill-.25&&y<=o.top+.2);
-  for(const a of [-half+.8,half-.8]){
+  // The engine's installed twin leaves sweep the two forward corners; mount the existing
+  // service fittings in the next clear bay on each side of those doors.
+  const engineBow=ceiling!==undefined&&p.model.id==='RM-L03';
+  const stations=engineBow&&side==='bow'?[-2.25,2.25]:[engineBow&&!end?-half+3:-half+.8,half-.8];
+  for(const a of stations){
     if(p.model.id==='RM-L02'&&side==='starboard'&&a<-6)continue;
     const foot=pt(a,0,.29);
     p.barnacles(foot[0],0,foot[2]);

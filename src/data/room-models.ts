@@ -1,6 +1,6 @@
 import { ROOM_MODULES, SOCKET_SIZES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
-import { RoomCarving, beam, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall } from './room-kit.ts';
+import { RoomCarving, beam, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall, type DeckGrid } from './room-kit.ts';
 import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
@@ -1079,7 +1079,7 @@ function mess(p:RoomParts,hx:number,hz:number) {
   place(furniture,along,[-.55,1.48,2.80],[.94,2.18,2.94],[0,lift,dz-2*U],crewBoard,true);
 }
 
-function cargo(p: RoomParts, shaftX?:number) {
+function cargo(p: RoomParts, shaftX?:number, ship=false) {
   // Upper cantilever steel grate catwalk (3U wall setback clears 4m hull ribs; shaftX opening stays clear).
   const outerX = 7.875 - 3 * U, outerZ = 5.875 - 3 * U, innerX = 5.6875, innerZ = 3.6875;
   const grate = (left: number, right: number, front: number, back: number, alongX: boolean) => {
@@ -1122,6 +1122,8 @@ function cargo(p: RoomParts, shaftX?:number) {
     }
   }
   // West (bow) strip with SW ladder hatch [-7.25..-6.16 x 4.45..outerZ] cut cleanly all the way to the wall.
+  if(ship)grate(-outerX,-innerX,-outerZ,outerZ,false);
+  else {
   grate(-outerX, -innerX, -outerZ, 4.45, false);
   grate(-outerX, -7.25, 4.45, outerZ, false);
   grate(-6.16, -innerX, 4.45, outerZ, false);
@@ -1129,6 +1131,7 @@ function cargo(p: RoomParts, shaftX?:number) {
   p.block([-7.25, 3.29, 4.45], [-6.16, 3.50, 4.5125], dark, true);
   p.block([-7.25, 3.29, 4.45], [-7.1875, 3.50, outerZ], dark, true);
   p.block([-6.2225, 3.29, 4.45], [-6.16, 3.50, outerZ], dark, true);
+  }
   // East (stern) strip with ragged torn grating, jagged oxidized tips, and snapped under-beams across [-2.0..0.75].
   grate(innerX, outerX, -outerZ, -2.0, false);
   grate(innerX, outerX, .75, outerZ, false);
@@ -1295,6 +1298,7 @@ function cargo(p: RoomParts, shaftX?:number) {
   p.barnacles(c.x + .46, 0, c.z - .48);
 
   // SW wall-mounted vertical ladder aligned with 2.5B reusable safety-yellow standard + clean wall brackets.
+  if(!ship){
   const ladderX = -6.705, ladderZ = 5.68;
   for (const x of [ladderX - .35, ladderX + .35]) {
     p.bar([x, .08, ladderZ], [x, 4.35, ladderZ], .05, 'safety-yellow', true);
@@ -1306,6 +1310,7 @@ function cargo(p: RoomParts, shaftX?:number) {
   for (let y = .28; y < 3.6; y += .31)
     p.bar([ladderX - .35, y, ladderZ], [ladderX + .35, y, ladderZ], .045, 'safety-yellow', true);
 
+  }
   // Breach ecology, corner silt, barnacles, fallen steel plate & pit wreckage (chest slots & spawn clear).
   p.decals.push({ decal: 'algae-base', pos: [5.72, .22, -5.875 + DECAL_LIFT], yaw: Math.PI });
   for (const [x, z, h] of [[-4.2, -5.38, .91], [-3.82, -5.63, .59], [3.85, -5.58, .78], [4.35, -5.28, .54],
@@ -1325,6 +1330,12 @@ function cargo(p: RoomParts, shaftX?:number) {
 
   // Collapsed east catwalk remnant leaning against east wall: exact same 0.25m steel grating rhythm,
   // 3 dark I-beam stringers, jagged oxidized fracture edges, and attached twisted guardrail.
+  // In the installed hold the east wall now carries its only ground-level exit.
+  if(ship)p.translated([0,0,3.25],collapsedCatwalk);
+  else collapsedCatwalk(p);
+}
+function collapsedCatwalk(p:RoomParts){
+  const outerX=7.875-3*U;
   const fallX0 = 5.44, fallY = (x: number) => .09 + (x - fallX0) * .34;
   p.model.shapes.push({
     kind: 'pattern', min: [snap(fallX0), 0, -1.9375], max: [snap(outerX) - U, snap(fallY(outerX)) + U, .625],
@@ -1742,8 +1753,8 @@ function junctionWall(p:RoomParts,side:Side,open:boolean,withHose:boolean){
 }
 
 // The through-hold standalone ladder faces east. The shaft kit mounts the same hardware on its north wall.
-function shaftLadder(p:RoomParts,height:number,north:boolean) {
-  const f=north?fitting(p,0,-1.125,0,1):fitting(p,-1.125,0,1,0);
+function shaftLadder(p:RoomParts,height:number,north:boolean,onWall=false) {
+  const f=north?fitting(p,0,onWall?-1.875:-1.125,0,1):fitting(p,-1.125,0,1,0);
   // Leave the full boarding notch clear below one metre.
   const mounts=north?[1.5,2.3125,height-.375]:[];
   if(!north)for(let y=.18;y<height-.11;y+=1.2)mounts.push(y);
@@ -1754,7 +1765,7 @@ function shaftLadder(p:RoomParts,height:number,north:boolean) {
       f.plate(a-.11,a+.11,y-.12,y+.12,-.035,.035,steel,true);
       for(const da of [-.065,.065])for(const dy of [-.074,.074])f.disc(a+da,y+dy,.034,.024,U,rim);
       f.line(a,y,.034,a,y,.282,.045,'galvanized-pipe',true);
-      if(north){
+      if(north&&!onWall){
         // Folded standoff bracket welds the girder web all the way back to the load-bearing bulkhead.
         const wallDepth=-.75, wallPlate=-.6875;
         f.plate(a-.0625,a+.0625,y-.0625,y+.0625,wallPlate,-.03125,steel,true);
@@ -1762,7 +1773,7 @@ function shaftLadder(p:RoomParts,height:number,north:boolean) {
         for(const d of [-.075,.075])f.disc(a+d,y,wallPlate,U,U,rim);
       }
     }
-    if(north){
+    if(north&&!onWall){
       // Seat the carrier on the bulkhead between mounting pads.
       for(const [i,y] of mounts.entries()){
         const bottom=i===0?0:mounts[i-1]+.125;
@@ -1772,7 +1783,7 @@ function shaftLadder(p:RoomParts,height:number,north:boolean) {
     }
   }
   for(let y=.125;y<height;y+=.25){
-    f.line(-.344,y,.28125,.344,y,.28125,.041,rim,true);
+    f.line(-.344,y,.28125,.344,y,.28125,.041,onWall?'safety-yellow':rim,true);
     for(let k=-2;k<=2;k++)
       f.line(k*.10,y+.022,.286,k*.10+.045,y+.022,.286,.024,'galvanized-pipe');
   }
@@ -1804,7 +1815,7 @@ function shaftWallLanding(p:RoomParts,side:Side){
   }
 }
 
-function shaftInterior(p:RoomParts,rise:number){
+function shaftInterior(p:RoomParts,rise:number,ship=false){
   const edge=1.09375,limit=1.875,accessHalf=16*U;
   const returnOffset=rise-4;
   const ringCollision=(center:V3,radius:number,tube:number)=>{
@@ -1890,7 +1901,7 @@ function shaftInterior(p:RoomParts,rise:number){
     for(const end of [-1,1])rails(s*(edge+.06),end*.8125,s*(edge+.06),end*(edge-.09375));
   }
   p.auditMark?.('facility','ladder');
-  shaftLadder(p,rise,true);
+  shaftLadder(p,rise,true,ship);
 
   const wall=fitting(p,0,2,0,-1),pipe=1.265625,hydraulic=1.625;
   for(const [a,r,paint] of [[pipe,.118,'galvanized-pipe'],[hydraulic,.048,'copper-pipe']] as const){
@@ -2546,7 +2557,8 @@ function sickbay(p: RoomParts) {
   chamfer(-20,1,56,-16,3,60,navy);
 }
 
-function electrical(p: RoomParts) {
+function electrical(room: RoomParts, ship=false) {
+  let p=ship?new RoomParts('switchboards'):room;
   const jade='switchboard-jade', blue='battery-cobalt', rubber='rubber-carbon', copper='busbar-copper';
   const zinc='galvanized-pipe', brass='marine-brass', yellow='safety-yellow', red='red';
   // North switchboards have a recessed lower plinth beside the original chest position.
@@ -2649,6 +2661,27 @@ function electrical(p: RoomParts) {
   p.relief([1.29,.61,-1.68],[1.58,.91,-1.65],[0,1],(u,v)=>Math.abs(u-v*.55+(v>0?.035:-.035))<.031,rubber);
   p.solids.push({min:[1.29,.61,-1.68],max:[1.58,.91,-1.65]});
 
+  if(ship){
+    // Rotate the intact panel bank onto the east wall, opening the north doorway.
+    const bank=p;
+    p=room;
+    const cell=([x,y,z]:V3):V3=>[-z-1-U,y,x-.75];
+    const local=([x,y,z]:V3):V3=>[z+.75,y,-x-1-U];
+    for(const shape of bank.model.shapes){
+      if(shape.kind==='cylinder'){
+        p.model.shapes.push({...shape,axis:shape.axis===1?1:shape.axis===0?2:0,center:cell(shape.center)});
+      }else if(shape.kind==='ellipsoid'){
+        p.model.shapes.push({...shape,center:cell(shape.center),radius:[shape.radius[2],shape.radius[1],shape.radius[0]]});
+      }else{
+        const lo=cell(shape.min),hi=cell(shape.max),min:V3=[hi[0],lo[1],lo[2]],max:V3=[lo[0],hi[1],hi[2]];
+        if(shape.kind==='pattern')p.model.shapes.push({...shape,min,max,materialAt:q=>shape.materialAt(local(q))});
+        else if(shape.kind==='custom')p.model.shapes.push({...shape,min,max,inside:q=>shape.inside(local(q))});
+        else p.model.shapes.push({...shape,min,max});
+      }
+    }
+    for(const {min,max} of bank.solids)p.solids.push({
+      min:[-max[2]-1,min[1],min[0]-.75],max:[-min[2]-1,max[1],max[0]-.75]});
+  }
   // Re-entrant edge leaves a full-height landing pocket in the deck for the south-east loot slot.
   for(const [a,b,edge] of [[-1.83,.31,1.39],[.31,1.68,2.44],[1.68,1.84,1.39]]){
     p.block([a,0,edge],[b,.125,2.86],'wall-mid');
@@ -3999,24 +4032,24 @@ export function watertightFrame(style:number){
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
   part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0,
-  doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant, hydrant=false) {
+  doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant, hydrant=false, grid?:DeckGrid) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,nominalHeight,width]=shellSize??(id==='RM-M01'&&!shipVariant?[8,3,6]:def.size);
   const hx=length/2, hz=id==='CON-01'&&!shellSize?(shipVariant?1.625:1.21875):width/2;
   const smallDetail=id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
   const cabin=id==='RM-S01'||id==='RM-S02',hub=id==='CON-02',shaft=id==='CON-04';
   const finale=cabin||hub||shaft;
-  const height=shaft?4:smallDetail||cabin||hub?90*U:part!=='full'&&id==='CON-03'?nominalHeight-.25:nominalHeight;
+  const height=grid&&!shaft?(id.startsWith('RM-L')?7.75:3.75):shaft?4:smallDetail||cabin||hub?90*U:part!=='full'&&id==='CON-03'?nominalHeight-.25:nominalHeight;
   const precision=id==='CON-01'||id==='RM-M01';
   const medDetail=id==='RM-M02'||id==='RM-M03'||id==='RM-M04';
   const large=id==='RM-L01'||id==='RM-L03';
   const breachHold=id==='RM-L02', stairsHall=id==='CON-03';
   if(part==='full'||part==='interior'){
   p.auditMark?.('base','floor');
-  if(large)heavyDeck(p,hx,hz);
-  else if(breachHold)heavyDeck(p,hx,hz,CARGO_DECK_BREAKS);
-  else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'&&shipVariant!=='bottom'?[-2.16,2.24,-.88,.88]:undefined);
-  else if(smallDetail||cabin||hub)precisionDeck(p,hx,hz,false,[[-.65,.20,.56,.37],[.58,-.36,.49,.32]]);
+  if(large)heavyDeck(p,hx,hz,undefined,grid);
+  else if(breachHold)heavyDeck(p,hx,hz,CARGO_DECK_BREAKS,grid);
+  else if(stairsHall)precisionDeck(p,hx,hz,false,undefined,part==='interior'&&shipVariant!=='bottom'?[-2.16,2.24,-.88,.88]:undefined,grid);
+  else if(smallDetail||cabin||hub)precisionDeck(p,hx,hz,false,[[-.65,.20,.56,.37],[.58,-.36,.49,.32]],undefined,grid);
   else if(id==='CON-01'){
     const pits=wear===4?[[.75,.28,.70,.44] as const]:wear===5?[[-.67,-.20,.64,.49] as const]:[];
     precisionDeck(p,hx,hz,true,pits);
@@ -4024,14 +4057,15 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       const z=sign<0?-hz+4*U:hz-11*U;
       for(const x of [-hx,hx-4*U])p.carve([x,-2*U,z],[x+4*U,0,z+7*U]);
     }
-  }else if(precision||medDetail) precisionDeck(p,hx,hz,false);
+  }else if(precision||medDetail) precisionDeck(p,hx,hz,false,undefined,undefined,grid);
+  else if(shaft&&grid)precisionDeck(p,hx,hz,true,[],undefined,grid);
   else if(!shaft)deck(p,id,hx,hz,part==='interior');
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
   p.auditMark?.('base','ceiling');
-  if(large)heavyCeiling(p,hx,hz,id==='RM-L01'?6:6.5,id==='RM-L03');
-  else if(breachHold)heavyCeiling(p,hx,hz,6,false,part==='interior'?shaftX:undefined);
-  else if(stairsHall)precisionCeiling(p,hx,hz,shipVariant?3.5:height,ceilingTube,wear,{
+  if(large)heavyCeiling(p,hx,hz,grid?height:id==='RM-L01'?6:6.5,id==='RM-L03');
+  else if(breachHold)heavyCeiling(p,hx,hz,grid?height:6,false,part==='interior'?shaftX:undefined);
+  else if(stairsHall)precisionCeiling(p,hx,hz,grid?height:shipVariant?3.5:height,ceilingTube,wear,{
     topY:4,hole:part==='interior'&&shipVariant!=='top'?[-2.16,2.50,-.88,.88]:undefined,noLamp:true,inset:4*U,bevelEast:true,
   });
   else if(hub)p.block([-hx+4*U,height,-hz+4*U],[hx-4*U,4,hz-4*U],'door-frame');
@@ -4052,7 +4086,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         :breachHold&&s.type==='B'?(doorStyles?.[mid<0?0:1]??fallbackStyle)
         :stairsHall||medDetail||smallDetail?(doorStyles?.[0]??fallbackStyle)
         :undefined;
-      if(shipVariant)return {mid,width:2*snap(w/2)+10*U,sill:0,top:snap(s.pos[1]+h)+5*U,
+      if(shipVariant)return {mid,width:s.width??(2*snap(w/2)+10*U),sill:0,top:snap(s.pos[1]+h)+5*U,
         open:states[`${side}:${mid}`]==='open',raw:true};
       return {mid,width:w,sill:s.pos[1],top:s.pos[1]+h,open:states[`${side}:${mid}`]==='open',frameStyle};
     }).filter(d=>part==='full'||d.open);
@@ -4157,13 +4191,13 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       const impacts=[low,...upperImpacts[id]].filter(([s])=>s===side);
       const damage=(a:number,y:number)=>!nearOpenDoor(doors,a,y)&&impacts.some(([,x,b,w,h,shape])=>
         Math.abs(a-x)<w&&Math.abs(y-b)<h&&impactDepth(shape,(a-x)/w,(y-b)/h)>PRECISION_IMPACT_EDGE);
-      heavyWall(p,side,face,end?hz:hx,doors,damage);
+      heavyWall(p,side,face,end?hz:hx,doors,damage,grid?height:undefined);
       precisionPatina(p,id,side,face,end?hz:hx,doors,impacts);
     }else if(breachHold){
       const impacts=IMPACTS['RM-L02'].filter(([s])=>s===side);
       const damage=(a:number,y:number)=>!nearOpenDoor(doors,a,y)&&impacts.some(([,x,b,w,h,shape])=>
         Math.abs(a-x)<w&&Math.abs(y-b)<h&&impactDepth(shape,(a-x)/w,(y-b)/h)>PRECISION_IMPACT_EDGE);
-      heavyWall(p,side,face,end?hz:hx,doors,damage);
+      heavyWall(p,side,face,end?hz:hx,doors,damage,grid?height:undefined);
       precisionPatina(p,'RM-L02',side,face,end?hz:hx,doors,impacts);
     }
     else wall(p,side,face,end?hz:hx,height,doors,id);
@@ -4179,17 +4213,19 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   if (id==='CON-01')return p;
   else if(id==='RM-M01')mess(p,hx,hz);
   else if(id==='RM-L02'){
-    cargo(p,shaftX);
+    cargo(p,shaftX,!!shipVariant);
     if(shipVariant)breachStair(p);
   }
   else if(id==='CON-03'){
     if(shipVariant==='top')stairOpeningRail(p);
     else stairs(p,height,shipVariant);
   }
-  else if(shaft)shaftInterior(p,shaftRise);
+  else if(shaft&&grid)shaftLadder(p,shaftRise,true,true);
+  else if(shaft)shaftInterior(p,shaftRise,!!shipVariant);
+  else if(id==='RM-S04')electrical(p,!!grid);
   else ({'RM-S01':quarters,
     'CON-02':junction,'RM-S02':rigging,'RM-S03':sickbay,
-    'RM-S04':electrical,'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
+    'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
     'RM-M04':chartRoom,'RM-L01':freight,'RM-L03':engineRoom})[id](p);
   return p;
 }

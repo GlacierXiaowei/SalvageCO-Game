@@ -1,19 +1,18 @@
 import { CONTRACT_ORDER, CONTRACTS, type ContractId, type Quality } from '../data/config.ts';
 import {
-  B2_JUNCTIONS, type JunctionId, BACKBONE, BOARDING, BREACH_CATWALK, BREACH_HOLD_X, DECK_PORTALS, MAX_RETURN_METERS, ROOM_MODULES, SHAFT_ROOMS,
+  B2_JUNCTIONS, type JunctionId, FIXED_SITES, BOARDING, BREACH_CATWALK, fixedRoomSockets, MAX_RETURN_METERS, ROOM_MODULES,
   SHAFTS, SHIP_CHEST_CAP, SHIP_SHELLS, SUBMARINE,
-  type ChestSlot, type Deck, type Range, type RoomModuleId, type ShaftId, type Side, type SocketType,
+  type ChestSlot, type Deck, type Range, type RoomModuleId, type ShaftId, type Socket,
 } from '../data/room-modules.ts';
 import type { Point } from '../data/ship.ts';
 import { distance } from './navigation.ts';
 
 type DoorRef = readonly [room: number, door: number];
-export interface PlacedDoor {
-  type: SocketType;
+export interface PlacedDoor extends Pick<Socket, 'type' | 'passage' | 'width'> {
   pos: Point;
   normal: Point;
   state: 'open' | 'sealed';
-  peer?: DoorRef | 'deck' | 'catwalk';
+  peer?: DoorRef | 'deck' | 'catwalk' | 'landing';
 }
 export interface PlacedRoom {
   module: RoomModuleId;
@@ -51,7 +50,7 @@ export interface AssembledShip {
   maxReturnMeters: number;
 }
 
-const DECKS: Deck[] = ['L0', 'B1', 'B2'];
+const DECKS: Deck[] = ['L0', 'B1', 'B2', 'L+1', 'L+2'];
 const QUALITY_ORDER: Quality[] = ['white', 'blue', 'purple', 'gold', 'red'];
 const SWIM_Y = 1.125;
 const DECK_LANE_Z = -10.5;
@@ -84,27 +83,18 @@ const world = (room: PlacedRoom, point: Point): Point => add(room.pos, rotate(po
 const samePoint = (a: Point, b: Point) => a.every((value, axis) => value === b[axis]);
 const opposite = (a: Point, b: Point) => a.every((value, axis) => value + b[axis] === 0);
 
-function makeRoom(module: RoomModuleId, deck: Deck, pos: Point, turns: number, wide?: Side, shift?: Side): PlacedRoom {
-  const def = ROOM_MODULES[module];
-  const [length, height, width] = def.size;
-  const doors = def.sockets.map((socket): PlacedDoor => {
-    // Set the V6 bottom doors west of the adjacent cargo leaves.
-    const v6Bottom = module === 'CON-04' && deck === 'B2' && pos[0] === SHAFTS.V6.x;
-    const rigging = module === 'RM-S02' && deck === 'B2';
-    const local = v6Bottom || rigging ? add(socket.pos, [0, 0, v6Bottom ? .75 : -.5]) : socket.side === shift
-      ? add(socket.pos, socket.normal[0] === 0 ? [1, 0, 0] : [0, 0, 1])
-      : socket.pos;
-    return {
-      type: socket.side === wide ? 'B' : socket.type,
-      pos: add(pos, rotate(local, turns)), normal: rotate(socket.normal, turns), state: 'sealed',
-    };
-  });
+function makeRoom(module: RoomModuleId, deck: Deck, pos: Point, turns: number, size: Point, sockets: readonly Socket[]): PlacedRoom {
+  const [length, height, width] = size;
+  const doors = sockets.map(({ type, width, passage, pos: local, normal }): PlacedDoor => ({
+    type, width, passage, pos: add(pos, rotate(local, turns)), normal: rotate(normal, turns), state: 'sealed',
+  }));
   return { module, deck, pos, turns, size: turns % 2 === 0 ? [length, height, width] : [width, height, length], doors };
 }
 
 function fits(room: PlacedRoom, rooms: readonly PlacedRoom[]): boolean {
-  const { halfX, halfZ } = SHIP_SHELLS[room.deck];
-  if (Math.abs(room.pos[0]) + room.size[0] / 2 > halfX || Math.abs(room.pos[2]) + room.size[2] / 2 > halfZ) return false;
+  const { minX, maxX, halfZ } = SHIP_SHELLS[room.deck];
+  if (room.pos[0] - room.size[0]/2 < minX || room.pos[0] + room.size[0]/2 > maxX ||
+      Math.abs(room.pos[2]) + room.size[2]/2 > halfZ) return false;
   return !rooms.some(other =>
     Math.abs(room.pos[0] - other.pos[0]) < (room.size[0] + other.size[0]) / 2 &&
     Math.abs(room.pos[2] - other.pos[2]) < (room.size[2] + other.size[2]) / 2 &&
@@ -112,16 +102,18 @@ function fits(room: PlacedRoom, rooms: readonly PlacedRoom[]): boolean {
 }
 
 function place(rooms: PlacedRoom[], room: PlacedRoom): number {
+  if (!fits(room, rooms)) throw new Error(`Fixed room ${room.junction ?? room.module} at ${room.pos} does not fit`);
   const id = rooms.length;
   for (const [i, other] of rooms.entries()) {
     if (other.deck !== room.deck) continue;
     for (const [j, peer] of other.doors.entries()) {
-      if (peer.state === 'open') continue;
-      const k = room.doors.findIndex(door => door.state === 'sealed'
+      if (peer.peer !== undefined) continue;
+      const k = room.doors.findIndex(door => door.peer === undefined
         && opposite(door.normal, peer.normal) && samePoint(door.pos, peer.pos));
       if (k === -1) continue;
-      Object.assign(peer, { state: 'open', peer: [id, k] });
-      Object.assign(room.doors[k], { state: 'open', peer: [i, j] });
+      const state = peer.passage === 'blocked' ? 'sealed' : 'open';
+      Object.assign(peer, { state, peer: [id, k] });
+      Object.assign(room.doors[k], { state, peer: [i, j] });
     }
   }
   rooms.push(room);
@@ -133,54 +125,43 @@ type Landings = [Deck, number][];
 function layout() {
   const rooms: PlacedRoom[] = [];
   const landings = new Map<ShaftId, Landings>();
-  function fixed(module: RoomModuleId, deck: Deck, x: number, z: number, turns = 0, wide?: Side, shift?: Side): number {
-    const room = makeRoom(module, deck, [x, SHIP_SHELLS[deck].floor, z], turns, wide, shift);
-    if (!fits(room, rooms)) throw new Error(`Backbone room ${module} at ${room.pos} does not fit`);
-    return place(rooms, room);
+  function fixed(module: RoomModuleId, deck: Deck, x: number, z: number, turns = 0) {
+    const [length, , width] = ROOM_MODULES[module].size;
+    const height = module.startsWith('RM-L') ? 8 : 4;
+    return place(rooms, makeRoom(module, deck, [x, SHIP_SHELLS[deck].floor, z], turns,
+      [length, height, width], fixedRoomSockets(module, deck)));
   }
-  for (const [shaft, deck, module, turns] of SHAFT_ROOMS) {
-    const { x, z } = SHAFTS[shaft];
-    const id = fixed(module, deck, x, z, turns);
-    const list = landings.get(shaft);
-    if (list) list.push([deck, id]);
-    else landings.set(shaft, [[deck, id]]);
+  for (const shaft of ['V4', 'V6'] as const) {
+    const { x, z, decks } = SHAFTS[shaft];
+    landings.set(shaft, decks.map(deck => [deck, fixed(shaft === 'V4' ? 'CON-03' : 'CON-04', deck, x, z)]));
   }
   for (const deck of DECKS) {
-    for (const [module, x, z, turns, wide, shift] of BACKBONE[deck]) fixed(module, deck, x, z, turns, wide, shift);
+    for (const [module, x, z, turns] of FIXED_SITES[deck]) fixed(module, deck, x, z, turns);
   }
-  for(const [key,site] of Object.entries(B2_JUNCTIONS)){
-    const pos:Point=[site.x,SHIP_SHELLS.B2.floor,site.z];
-    const room:PlacedRoom={module:'CON-02',deck:'B2',pos,turns:0,size:site.size,junction:key as JunctionId,
-      doors:site.sockets.map(s=>({pos:add(pos,s.pos),normal:s.normal,type:s.type,state:'sealed'}))};
-    if(!fits(room,rooms))throw new Error('B2 junction does not fit: '+key);
+  for (const [key, site] of Object.entries(B2_JUNCTIONS)) {
+    const room = makeRoom('CON-02','B2',[site.x,SHIP_SHELLS.B2.floor,site.z],0,site.size,site.sockets);
+    room.junction = key as JunctionId;
     place(rooms,room);
   }
-  const breachX = BREACH_HOLD_X[0];
-  const breachRoom = fixed('RM-L02', 'B2', breachX, -1);
-  landings.get('V2')!.push(['B1', breachRoom], ['B2', breachRoom]);
-  const catwalkRoom = fixed('CON-02', 'B1', breachX, 7);
-  const catwalkDoor = rooms[catwalkRoom].doors.findIndex(door => door.normal[2] === -1);
+  const breachRoom = rooms.findIndex(room => room.module === 'RM-L02');
+  const catwalkPos = world(rooms[breachRoom], BREACH_CATWALK.pos);
+  const catwalkRoom = rooms.findIndex(room => room.deck === 'B1' && room.doors.some(door => samePoint(door.pos, catwalkPos)));
+  const catwalkDoor = rooms[catwalkRoom].doors.findIndex(door => samePoint(door.pos, catwalkPos));
   Object.assign(rooms[catwalkRoom].doors[catwalkDoor], { state: 'open', peer: 'catwalk' });
   const catwalk: AssembledShip['catwalk'] = {
-    room: breachRoom, door: [catwalkRoom, catwalkDoor],
-    pos: world(rooms[breachRoom], BREACH_CATWALK.pos), size: BREACH_CATWALK.size,
+    room: breachRoom, door: [catwalkRoom, catwalkDoor], pos: catwalkPos, size: BREACH_CATWALK.size,
   };
-  const portals = DECK_PORTALS.map(([x, z, side]): DoorRef => {
-    const r = rooms.findIndex(room => room.deck === 'L0' && room.pos[0] === x && room.pos[2] === z);
-    const d = ROOM_MODULES[rooms[r].module].sockets.findIndex(socket => socket.side === side);
-    Object.assign(rooms[r].doors[d], { state: 'open', peer: 'deck' });
-    return [r, d];
-  });
-
-  fixed('RM-S03','L0',-49,0,2);
-  fixed('RM-S01','B1',-41,-5,3);
-  fixed('RM-S01','B1',-47,0,2);
-  fixed('RM-S01','B1',24,-5,3);
-  fixed('RM-S04','L0',30,0);
-  fixed('RM-M04','L0',44,1,1);
-  // L0 carries its cabinet on the hub wall. B2 uses the last straight bay.
-  for (const room of rooms) {
-    if (room.deck === 'B2' && room.module === 'CON-01' && room.pos[0] === 16) room.hydrant = true;
+  const portals: DoorRef[] = [];
+  for (const [shaft, stops] of landings) {
+    for (const [deck, index] of stops) {
+      for (const [d, door] of rooms[index].doors.entries()) {
+        if (door.peer !== undefined) continue;
+        // B1 and above use their future landing doors. Both L0 shafts already open onto the exterior deck.
+        const exterior = deck === 'L0' && (shaft === 'V6' || door.normal[0] === -1);
+        Object.assign(door, { state: 'open', peer: exterior ? 'deck' : 'landing' });
+        if (exterior) portals.push([index, d]);
+      }
+    }
   }
   return { rooms, portals, landings, breachRoom, catwalk };
 }
@@ -228,6 +209,7 @@ function navigation(
   }
   const access = rooms.map(room => {
     const y = room.pos[1] + SWIM_Y;
+    if (room.doors.every(door => door.passage === 'blocked')) return () => {};
     if (ROOM_MODULES[room.module].ring) return perimeter(room, y);
     const center = node([room.pos[0], y, room.pos[2]]);
     return (id: number) => link(center, id);
@@ -242,7 +224,7 @@ function navigation(
   }));
   for (const [i, room] of rooms.entries()) {
     for (const [d, door] of room.doors.entries()) {
-      if (typeof door.peer === 'object' && door.peer[0] > i) link(doors[i][d], doors[door.peer[0]][door.peer[1]]);
+      if (door.state === 'open' && typeof door.peer === 'object' && door.peer[0] > i) link(doors[i][d], doors[door.peer[0]][door.peer[1]]);
     }
   }
   const deckLane = node([BOARDING[0], BOARDING[1] + SWIM_Y, DECK_LANE_Z]);
@@ -254,23 +236,18 @@ function navigation(
     link(id, approach);
     link(approach, deckLane);
   }
-  for (const shaft of ['V2', 'V3'] as const) {
-    const [, deckRoom] = landings.get(shaft)![0];
-    const { x, z } = SHAFTS[shaft];
-    const hatch = node([x, SHIP_SHELLS.L0.floor + SWIM_Y, z]);
-    const approach = node([x, SHIP_SHELLS.L0.floor + SWIM_Y, DECK_LANE_Z]);
-    access[deckRoom](hatch);
-    link(hatch, approach);
-    link(approach, deckLane);
-  }
   const upperAccess = perimeter(rooms[catwalk.room], SHIP_SHELLS.B1.floor + SWIM_Y);
   upperAccess(doors[catwalk.door[0]][catwalk.door[1]]);
+  const upperBreach = node([breach[0], SHIP_SHELLS.B1.floor + SWIM_Y, breach[2] + 1]);
+  const lowerBreach = node([breach[0], breach[1], breach[2] + 1]);
+  upperAccess(upperBreach);
+  access[catwalk.room](lowerBreach);
+  link(upperBreach,lowerBreach);
   for (const [shaft, stops] of landings) {
     const { x, z, kind } = SHAFTS[shaft];
     const ids = stops.map(([deck, room]) => {
       const id = node([x, SHIP_SHELLS[deck].floor + SWIM_Y, z]);
-      if (shaft === 'V2' && deck === 'B1') upperAccess(id);
-      else access[room](id);
+      access[room](id);
       return id;
     });
     for (let i = 1; i < ids.length; i++) {
@@ -285,7 +262,7 @@ function navigation(
       }
     }
   }
-  const slots = rooms.map((room, r) => ROOM_MODULES[room.module].chests.map(slot => {
+  const slots = rooms.map((room, r) => room.junction ? [] : ROOM_MODULES[room.module].chests.map(slot => {
     const id = node(world(room, slot.pos));
     access[r](id);
     return id;

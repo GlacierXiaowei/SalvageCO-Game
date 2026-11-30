@@ -513,6 +513,11 @@ async function auditShip(seed:number){
     }else{
       let src=geom.get(p.key);
       if(!src){src=p.parts();geom.set(p.key,src);}
+      for(const sign of src.decals){
+        const world=add(p.pos,turn(sign.pos,p.turns));
+        if(/exit/i.test(sign.decal)&&world[1]>=SHIP_SHELLS.B2.floor&&world[1]<SHIP_SHELLS.B1.floor)
+          record('B2-internal-exit-sign',label(index),sign.decal,world);
+      }
       if(owner[index]>=0){
         const [a,b]=modelBounds(src.model),u=src.model.unit;
         const lower=add(p.pos,turn(a,p.turns)),upper=add(p.pos,turn(add(b,pos(u,u,u)),p.turns));
@@ -559,23 +564,67 @@ async function auditShip(seed:number){
   const fixed=(i:number)=>pieces[i].opened===undefined;
   for(const [name,s] of Object.entries(SHAFTS))for(const deck of s.decks){
     const y=SHIP_SHELLS[deck].floor;
-    if(s.kind==='stairs'&&deck!=='L0'){
+    if(s.kind==='stairs'&&deck!=='L+2'){
       for(let f=0;f<2;f++)for(let n=0;n<10;n++){
         const x=s.x+(f?2.24-(n+.5)*.32:-.96+(n+.5)*.32),z=s.z+(f?0:1.62);
         const step=Math.round((f*1.625+(n+1)/10*(f?2.375:1.625))*32)/32;
         probe('stair-headroom',name+' '+deck+' '+f+'/'+n,pos(x-.12,y+step+.01,z-.16),pos(x+.12,y+step+2,z+.16),fixed);
       }
-    }else if(s.kind==='ladder'&&deck!==s.decks.at(-1)){
+    }else if(s.kind==='ladder'&&deck!=='B2'){
       probe('ladder-aperture',name+' '+deck,pos(s.x-.32,y-.25,s.z-.32),pos(s.x+.32,y+.875,s.z+.32),fixed);
-    }else if(s.kind==='view'&&deck==='L0'){
-      probe('exhaust-aperture',name,pos(s.x-1.75,y-.20,s.z-1.75),pos(s.x+1.75,y+.06,s.z+1.75),
-        i=>fixed(i)&&ship.rooms[owner[i]]?.module!=='RM-L03');
+    }else if(name==='V5'&&y>=SHIP_SHELLS.L0.floor){
+      probe('exhaust-aperture',name+' '+deck,pos(s.x-2,y-.125,s.z-2),pos(s.x+2,y+.06,s.z+2),fixed);
       probe('exhaust-throat',name,pos(s.x-.25,y-1.5,s.z-.25),pos(s.x+.25,y+.06,s.z+.25),fixed);
     }
   }
   const breach=ship.rooms.find(r=>r.module==='RM-L02')!;
   probe('breach-to-sea','RM-L02 port',pos(breach.pos[0]-3.75,breach.pos[1]+.5,breach.pos[2]-12),
     pos(breach.pos[0]+3.75,breach.pos[1]+2,breach.pos[2]-6),i=>pieces[i].outside);
+  const floor=SHIP_SHELLS.B2.floor;
+  const footprints=[
+    [-42,-38,-2,2],[-38,-30,-1.5,1.5],[-34,-30,-5.5,-1.5],[-38,-32,1.5,5.5],
+    [-30,-14,-7,5],[-14,2,-7,5],[2,20,-3,1],[2,8,-7,-3],[8,14,-7,-3],[14,20,-7,-3],
+    [2,10,1,7],[10,14,1,7],[14,20,1,6],[20,28,-3,3],[20,28,-6,-3],[20,28,3,6],[28,44,-6,6],
+  ];
+  const b2=ship.rooms.filter(r=>r.deck==='B2');
+  for(const [x0,x1,z0,z1] of footprints){
+    const center=pos((x0+x1)/2,floor,(z0+z1)/2);
+    if(!b2.some(r=>r.pos.every((v,i)=>v===center[i])&&r.size[0]===x1-x0&&r.size[2]===z1-z0))
+      record('VRazN-footprint','B2','missing '+[x0,x1,z0,z1],center);
+  }
+  if(b2.length!==footprints.length)record('VRazN-room-count','B2',String(b2.length),pos(0,floor,0));
+  // Intersect the built starboard hull at the rigging room's southwest corner.
+  const riggingShell=[...near({min:pos(-38,floor+1,0),max:pos(-38+u,floor+1.5,10)})]
+    .filter(b=>pieces[b.part].key.startsWith('b2-')&&b.min[2]>0);
+  const shellInner=riggingShell.length?Math.min(...riggingShell.map(b=>b.min[2])):null;
+  if(shellInner===null||shellInner<5.5)record('rigging-hull-envelope','RM-S02','starboard',pos(-38,floor+1,5.5));
+  for(const [name,x,y,z] of [['V6 bottom',-40,floor,0],['retired cargo well',-4,SHIP_SHELLS.L0.floor,-2],
+    ['south turning bay',18,SHIP_SHELLS.B1.floor,4]] as const){
+    const column={min:pos(x-.1,y-.5,z-.1),max:pos(x+.1,y+u,z+.1)};
+    if(![...near(column)].some(b=>fixed(b.part)))record('sealed-slab',name,'missing deck',column.min);
+  }
+  // Door leaves can be opened. Jambs, room furniture, and deck slabs are fixed.
+  for(const [x,z,acrossX] of [[-38,0,1],[-30,0,1],[-32,-1.5,0],[-35,1.5,0],[-14,-5,1],
+    [-14,3,1],[2,-1,1],[6,1,0],[12,1,0],
+    [20,0,1],[24,-3,0],[28,-4.5,1],[28,4.5,1]]){
+    const dx=acrossX?.20:.43,dz=acrossX?.43:.20;
+    probe('B2-door-clearance',x+','+z,pos(x-dx,floor+.25,z-dz),pos(x+dx,floor+1.85,z+dz),fixed);
+  }
+  for(const [name,x0,x1,z0,z1] of [
+    ['bow corridor',-37.8,-30.2,-.35,.35],['west corridor',2.2,19.8,-.55,.05],
+    ['open south turn',14.25,19.75,.75,1.25],['south passage',19.75,27.8,4.15,4.85],
+    ['north shortcut',23.65,24.35,-4.85,-3.15],['north passage',24,27.8,-4.85,-4.15],
+  ] as const)
+    probe('B2-through-route',name,pos(x0,floor+.55,z0),pos(x1,floor+1.75,z1),fixed);
+  for(const [name,x,z,alongX,run] of [['V4 east',28,0,false,3],['north shortcut west',20,-4.5,false,1.5],
+    ['V6 west',-42,0,false,2],['V6 north',-40,-2,true,2],['V6 south',-40,2,true,2],
+    ['N1 sealed leaf',5,-3,true,.75],['N2 sealed leaf',11,-3,true,.75],['N3 sealed leaf',17,-3,true,.75]] as const){
+    for(let t=-run+.25;t<run;t+=.5){
+      const cx=x+(alongX?t:0),cz=z+(alongX?0:t);
+      const wall={min:pos(cx-(alongX?u:.20),floor+1,cz-(alongX?.20:u)),max:pos(cx+(alongX?u:.20),floor+1.25,cz+(alongX?.20:u))};
+      if(![...near(wall)].some(b=>fixed(b.part)))record('B2-closed-wall',name,'gap',wall.min);
+    }
+  }
   for(const [index,p] of pieces.entries())if(p.opened!==undefined){
     const half=p.key.endsWith('-b')?1:.8125;
     const query={min:pos(p.pos[0]-2,p.pos[1]+.03125,p.pos[2]-2),max:pos(p.pos[0]+2,p.pos[1]+2.15,p.pos[2]+2)};
@@ -597,7 +646,8 @@ async function auditShip(seed:number){
   }
   const findings=[...hits.values()];
   for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings);
-  const report={seed,roomCount:ship.rooms.length,solidCount:boxes.length,hardConflicts:findings.length,findings};
+  const report={seed,roomCount:ship.rooms.length,b2Footprints:b2.length,riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
+    solidCount:boxes.length,hardConflicts:findings.length,findings};
   writeFileSync(directory+seed+'.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,directory}));
   return findings.length;

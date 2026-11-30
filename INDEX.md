@@ -10,7 +10,7 @@
 | S2 / S14 体素、材质、光照、海底氛围 | [颜色表](src/data/palette.ts)、[体素样张](src/data/voxel-samples.ts)、[环境材质](assets/environment.pack.ts)、[水深参数](src/logic/atmosphere.ts) | [样张脚本](scripts/gallery.mjs)、[体素测试](src/logic/__tests__/voxel.test.ts)、[氛围测试](src/logic/__tests__/atmosphere.test.ts) |
 | S3 游泳、转视角、键位、Pointer Lock | [输入映射](assets/player/player-input.ts)、[玩家插件](assets/player/player.ts)、[移动规则](src/logic/movement.ts)、[原始鼠标锁定](assets/ui/raw-mouse-lock.ts) | [移动测试](src/logic/__tests__/movement.test.ts)、[视角输入测试](assets/player/__tests__/look-input.test.ts)、[时序测试](assets/player/__tests__/temporal-alignment.test.ts) |
 | S4 固定主沉船、碰撞、探索地图 | [船体碰撞](src/data/ship.ts)、[船体模型](src/data/ship-model.ts)、[探索地图](src/logic/minimap.ts) | [沉船测试](src/logic/__tests__/ship.test.ts)、[地图测试](src/logic/__tests__/minimap.test.ts) |
-| S4 随机拼船、五舱样板 | [模块数据](src/data/room-modules.ts) → [拼装算法](src/logic/ship-assembler.ts)；[舱室模型](src/data/room-models.ts) → [试验场 Pack](assets/room-lab.pack.ts) | [拼装测试](src/logic/__tests__/ship-assembler.test.ts)、`?room-lab`（启动方式见引擎适配） |
+| S4 固定五层货轮、舱室试验场 | [模块数据](src/data/room-modules.ts) → [拼装算法](src/logic/ship-assembler.ts)；[舱室模型](src/data/room-models.ts) → [试验场 Pack](assets/room-lab.pack.ts) | [拼装测试](src/logic/__tests__/ship-assembler.test.ts)、`?room-lab`（启动方式见引擎适配） |
 | S5 / S8 下潜、撤离、背包、氧气 | [局内规则](src/logic/dive.ts)、[背包规则](src/logic/inventory.ts)、[返航检查](src/logic/navigation.ts)、[调参](src/data/config.ts) | [潜水测试](src/logic/__tests__/dive.test.ts)、[基础规则测试](src/logic/__tests__/rules.test.ts) |
 | S6 / S9 开箱、掉落、鉴定、物品 | [物品和容器表](src/data/config.ts)、[掉落](src/logic/loot.ts)、[开箱](src/logic/opening.ts)、[物品模型](src/data/item-models.ts)、[物品显示](src/view/objects.ts) | [基础规则测试](src/logic/__tests__/rules.test.ts)、[模型测试](src/logic/__tests__/models.test.ts) |
 | S7 战斗、怪物、武器、耐久 | [战斗规则](src/logic/combat.ts)、[战斗显示](src/view/combat-view.ts) | [战斗测试](src/logic/__tests__/combat.test.ts)、[战斗试玩脚本](scripts/combat.mjs)（历史验证状态见脚本表） |
@@ -46,9 +46,9 @@ pnpm exec forgeax project preview --port 4178
 
 验收食堂为 9 × 7.25 米，东西走廊各长 8 米。顶角管线通过同高的舱壁接头衔接，食堂设两个风口，每段走廊一个。`node --import tsx scripts/scene-stats.ts --room-lab=2.5` 统计实际挂载的三间网格、食堂双桌两侧碰撞净宽及相关 Pack 构建耗时。
 
-`?room-lab&seed=42` 从 B2 左舷破口外进入固定货轮。按 `0` 看远景，`2` 定位主机舱，`PageDown / PageUp` 切换船内机位，靠近水密门按 `F` 开关。船头私藏室、索具室经 V6 接入两座双门货舱。破口舱以东分为北侧连续消防走廊与南侧维修工坊、电工室和 V3 直梯，两路分别接入主机舱；V4 在北门与西门接入回环。可追加 `&station=corridor|secret|cargo|breach|workshop|battery|engine|portEngine` 中的一个机位名。种子改变宝箱、波次、门灯外观与舱内货箱开闭。
+`?room-lab&seed=42` 从 B2 左舷破口外进入固定货轮。按 `0` 看远景，`2` 定位主机舱，`PageDown / PageUp` 切换船内机位，靠近水密门按 `F` 开关。船首中央廊连通 V6、私藏室、索具室和一号货舱。破口舱东门通向单一西廊。北侧三间毛坯舱封门，南侧可经转向区直达机舱，另一条路经 V4 北门绕入北捷径。可追加 `&station=v6|foreDoors|rigging|cargo|breach|placeholders|southTurn|northShortcut|engine` 直接定位。种子改变宝箱、波次、门灯外观与舱内货箱开闭。
 
-`src/data/freighter-model.ts` 负责三层船壳、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。动态/轻量道具网格（如 8 个货箱 + 2 个断电顶灯）走三段注册链：`assets/room-lab.pack.ts` 枚举 → 归属分组 Pack（如 `assets/rooms-freight.pack.ts`）实际注册 → `assets/freighter-preview.pack.ts` 引用并按观察位置/种子挂载卸载。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。
+`src/data/freighter-model.ts` 负责五层船体底座、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。动态/轻量道具网格（如 8 个货箱 + 2 个断电顶灯）走三段注册链：`assets/room-lab.pack.ts` 枚举 → 归属分组 Pack（如 `assets/rooms-freight.pack.ts`）实际注册 → `assets/freighter-preview.pack.ts` 引用并按观察位置/种子挂载卸载。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。
 
 ### 容易找错的入口
 
@@ -76,7 +76,7 @@ pnpm exec forgeax project preview --port 4178
 | config.ts | 全部规则与调参：`RULES`、`TUNING`、`STAMINA`、`DURABILITY`、`COMBAT`、`HUB`、`ATMOSPHERE`、`DARKNESS`、`HEADLAMP`、`CAMERA_OUTPUT`、`TUTORIAL`、`UPGRADES`、`ECONOMY`、`ITEMS`、`CONTAINERS`、`CONTRACTS`。每组注明是已确认还是实现暂定 | loot、inventory、oxygen、economy、danger |
 | zh.ts | 全部界面文案、`money()`、`short()`、`itemName()`。写法约定见文件头：面板上不堆按键说明 | controls |
 | ship.ts | 沉船的规则层数据（80 × 14 米，三层，11-11 缩船）：`SHIP` 尺寸、`HATCHES`、`LEVELS`、碰撞盒 `shipSolids()`、杂物 `PROPS`、各档容器位、散件、怪物巢、容器碰撞盒尺寸 `CONTAINER_SIZE`、`OBJECT_TUNING`。尺寸都是 1/32 米的整数倍 | map §10.5–10.6 |
-| room-modules.ts | S4 模块表：16 款房间、门口插座、刷箱与刷怪候补点、三层船壳和竖井锚点 | map §10.3、S4 §6 |
+| room-modules.ts | S4 模块表：16 款房间、门口插座、刷箱与刷怪候补点、固定五层底座、B2 部位和竖井锚点 | map §10.3、S4 §6 |
 | room-kit.ts | S4-2.5 舱室公共精工底座：`RoomCarving`（`cbox/rbox/spike/lathe/ring` 均带可选 `solid` 碰撞封装，另含 `carve/relief/barnacles/chip`）、常规层 `precisionWall / precisionCeiling / precisionDeck`、双层大舱 `heavyWall / heavyCeiling / heavyDeck`（顶板四边与侧墙端头退让 `4U` 防 Z-fighting） | art-rules §23、S4 建模指南 §1.2 |
 | room-models.ts | S4 16 款舱室与动态道具模型（`T2.5A–2.5C` 6 款已结项归档）：`RoomParts`（`block/bar/drum` 及 `fallenSheet/kelp` 均支持 `solid` 碰撞）、猫道全局 `0.25m` 网格锁定、`buildRoom` 分片构建；公共道具接口 `buildFreightContainer`、`rollHoldContainers`、`buildCeilingLamp`（含灯架碰撞）；`labReducer` 用于 A/B 口缩径衔接 | S4 建模指南 §1、§3 |
 | ship-model.ts | 沉船的画面：`shipModel()`（木板船壳与隔墙、钢舱壁、钢肋、横梁、舱口围板、破洞、缺板、驾驶楼、杂物），和 `ship.ts` 的碰撞盒出自同一份 `SHIP`；`SHIP_CHUNKS`（30 块）、`SHIP_DETAIL`（细节档位）、`wreckPackKey` | art §8.2、map §10.5 |
@@ -199,6 +199,6 @@ pnpm exec forgeax project preview --port 4178
 
 `node --import tsx scripts/room-audit.ts --room-lab=2.5f` 离线审计种子 4 四舱，逐簇比较体素和碰撞盒，检查门扇、槽位和双层竖井。诊断 JSON 与六像素每格的正交 CT 输出至工程外层的 `artifacts/room-audit-2.5f/`。追加 `--before` 可以原地回放 `20fa1db` 的模型和装配，不切换工作区。报告有硬冲突时退出码为 1，清零时为 0。
 
-整船 `?room-lab&seed=42` 的 F2–F4 分别定位 V4 的顶层、中层与底层，F5 定位 V2 甲板井口，F6 定位二层猫道踏步，F7 定位机舱观察窗，F8 定位变径框，F9 定位左舷破口。食堂可用 `&room=RM-M01` 定位。
+整船 `?room-lab&seed=42` 的 F2–F4 分别定位 V4 的顶层、中层与底层，F5 定位 V6 底舱东口，F6 定位二层猫道踏步，F7 定位机舱观察窗，F8 定位南线转向区，F9 定位左舷破口。食堂可用 `&room=RM-M01` 定位。
 
 运行 `node --import tsx scripts/room-audit.ts --room-lab=ship --seed=4,7,42` 检查整船并生成分层 CT。

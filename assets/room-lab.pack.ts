@@ -102,6 +102,24 @@ export function wideFrame(style:number){
     (a,b,y,h,back,front)=>[[back-.125,y,a],[front-.125,h,b]]);
   return p;
 }
+// The three steel sections fit between the two interior wall faces.
+export function beamDoorFrame(wide:boolean){
+  const size=SOCKET_SIZES[wide?'B':'A'];
+  const half=Math.round(size[0]*16)/32, head=Math.round((.125+size[1])*32)/32;
+  const section=5/32, outer=half+section;
+  const key=wide?'beam-doorway-b':'beam-doorway-a';
+  const p=new RoomParts(key);
+  // Both visible flanges end flush with the wall. A central web connects them.
+  const strips=[[-.125,-.09375,0,section],[-.09375,.09375,2/32,3/32],[.09375,.125,0,section]];
+  for(const [back,front,inner,edge] of strips){
+    for(const sign of [-1,1]){
+      const z0=sign*(half+inner),z1=sign*(half+edge);
+      p.block([back,0,Math.min(z0,z1)],[front,head,Math.max(z0,z1)],'wall-rib');
+    }
+    p.block([back,head+inner,-outer],[front,head+edge,outer],'wall-rib');
+  }
+  return {key,parts:()=>p};
+}
 type RoomSpec=ReturnType<typeof placedSpecs>[number];
 
 export function rawDoorWall(spec:RoomSpec){
@@ -124,6 +142,7 @@ export function* sharedDoorMeshes(group:keyof typeof ROOM_GROUPS|HullGroup){
   if(group!=='junctions'&&group!=='small')return;
   if(group==='junctions')for(const [i,key] of INSPECTION_DOOR_KEYS.entries())
     yield {key:key+'-b',parts:()=>inspectionDoor(i,true)};
+  if(group==='junctions')for(const wide of [false,true])yield beamDoorFrame(wide);
   if(group==='junctions')for(let style=0;style<FRAME_COUNT;style++)
     for(const wide of [false,true])yield {key:frameKey(style,wide),parts:()=>wide?wideFrame(style):watertightFrame(style)};
   for(const id of finaleRoomIds){

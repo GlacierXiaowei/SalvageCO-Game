@@ -1,4 +1,4 @@
-import { ladderWell, RoomParts } from './room-models.ts';
+import { RoomParts } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES, type Deck } from './room-modules.ts';
 import type { PlacedRoom } from '../logic/ship-assembler.ts';
 import { type V3 } from './voxel-shapes.ts';
@@ -21,6 +21,7 @@ function hullStrip(deck:Deck,x:number,breachX:number):RoomParts {
   const top=deck==='B2'?SHIP_SHELLS.B1.floor-.25:deck==='B1'?SHIP_SHELLS.L0.floor-.25:floor+1;
   const thickness=deck==='B2'?.5:.25;
   const step=(x < -halfX+20 || x+4>halfX-8)?unit:.5;
+  const skin=new Map<number,RoomParts['solids'][number]>();
   for(let i=0;i<4/step;i++) {
     const left=x+i*step, mid=left+step/2, width=breadth(mid,halfX,halfZ);
     const raised=deck==='L0' && mid< -36;
@@ -41,17 +42,17 @@ function hullStrip(deck:Deck,x:number,breachX:number):RoomParts {
         continue;
       }
       const h=top-floor+surface;
-      p.block([x0,-thickness,a],[x1,h,b],deck==='B2'?'oxidized-steel':blue,step===.5);
-      if(step===unit && i%8===0){
-        const w=breadth(left+.125,halfX,halfZ);
-        p.solids.push({min:[x0,-thickness,sign<0?-w-.21875:w+.03125],max:[x0+.25,h,sign<0?-w-.03125:w+.21875]});
-      }
+      const previous=skin.get(sign);
+      const merge=previous&&previous.max[0]===x0&&previous.min[2]===a&&previous.max[2]===b&&previous.max[1]===h;
+      p.block([x0,-thickness,a],[x1,h,b],deck==='B2'?'oxidized-steel':blue,!merge);
+      if(merge)previous.max=[x1,h,b];
+      else skin.set(sign,p.solids[p.solids.length-1]);
       p.block([x0,h-.16,a],[x1,h,b],deck==='L0'?'safety-yellow':steel,false);
       if(i===0 && step===.5) p.block([x0,0,a-.03125],[x0+.125,h,b+.03125],dark);
       if(left+step<halfX) {
         const next=breadth(mid+step,halfX,halfZ);
         if(Math.abs(next-width)>.16)
-          p.block([Math.max(x0,x1-.125),-thickness,Math.min(sign*next,outer)],[x1,h,Math.max(sign*next,outer)],blue,false);
+          p.block([Math.max(x0,x1-.125),-thickness,Math.min(sign*next,outer)],[x1,h,Math.max(sign*next,outer)],blue);
       }
     }
     if(left===-halfX||left+step===halfX) {
@@ -64,29 +65,35 @@ function hullStrip(deck:Deck,x:number,breachX:number):RoomParts {
 
 export function deckPlates(rooms:readonly PlacedRoom[]) {
   const plates:{pos:V3;size:V3}[]=[];
-  for(const [deck,{halfX,halfZ,floor}] of Object.entries(SHIP_SHELLS)){
-    const occupied=rooms.filter(r=>r.pos[1]<=floor && r.pos[1]+(r.module.startsWith('RM-L')?8:4)>=floor);
+  const roof=(r:PlacedRoom)=>r.pos[1]+(r.module.startsWith('RM-L')?8:4);
+  for(const [deck,{minX,maxX,halfX,halfZ,floor}] of Object.entries(SHIP_SHELLS)){
+    const occupied=rooms.filter(r=>r.pos[1]<=floor && roof(r)>=floor);
+    const upper=deck==='L+1'||deck==='L+2';
     let previous='',start=0;
     let active:{pos:V3;size:V3}[]=[];
-    for(let x=-halfX;x<halfX;x+=.25){
-      const width=breadth(x+.125,halfX,halfZ)+.03125;
-      const extent=(r:PlacedRoom,axis:0|2)=>r.module==='CON-01'&&axis===(r.turns%2?0:2)?1.625:r.size[axis]/2;
-      const cuts=occupied.filter(r=>Math.abs(r.pos[0]-x-.125)<extent(r,0))
-        .map(r=>[r.pos[2]-extent(r,2),r.pos[2]+extent(r,2)]).sort((a,b)=>a[0]-b[0]);
-      if(deck==='L0'&&Math.abs(x+.125-SHAFTS.V5.x)<2){
-        cuts.push([-2,2]);cuts.sort((a,b)=>a[0]-b[0]);
-      }
+    for(let x=minX;x<maxX;x+=.25){
+      const width=upper?halfZ:breadth(x+.125,halfX,halfZ)+.03125;
+      const y=floor+(deck==='L0'&&x< -45?2:0);
+      const cuts=occupied.filter(r=>Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
+        .map(r=>[r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2,roof(r)===y?.125:0]);
+      const vent=SHAFTS.V5;
+      if(floor>=SHIP_SHELLS.L0.floor&&Math.abs(x+.125-vent.x)<vent.footprint[0]/2)
+        cuts.push([vent.z-vent.footprint[1]/2,vent.z+vent.footprint[1]/2,0]);
+      // The room below ends 0.125 m beneath FFL. Its roof supports a thin
+      // continuous top sheet, except where another room or an actual shaft owns it.
+      const edges=[...new Set([-width,width,...cuts.flatMap(([a,b])=>[a,b]).filter(z=>Math.abs(z)<width)])].sort((a,b)=>a-b);
       const spans:number[][]=[];
-      let edge=-width;
-      for(const [lo,hi] of cuts){
-        if(Math.min(width,lo)>edge)spans.push([edge,Math.min(width,lo)]);
-        edge=Math.max(edge,hi);
+      for(let j=1;j<edges.length;j++){
+        const lo=edges[j-1],hi=edges[j];
+        const thick=Math.min(deck==='B2'?.5:.25,...cuts.filter(([a,b])=>a<hi&&b>lo).map(c=>c[2]));
+        if(!thick)continue;
+        const last=spans.at(-1);
+        if(last&&last[1]===lo&&last[2]===thick)last[1]=hi;
+        else spans.push([lo,hi,thick]);
       }
-      if(edge<width)spans.push([edge,width]);
-      const y=floor+(deck==='L0'&&x< -45?2:0), thick=deck==='B2'?.5:.25;
       const key=JSON.stringify([y,spans]);
       if(previous!==key){start=x;active=[];previous=key;}
-      spans.forEach(([lo,hi],i)=>{
+      spans.forEach(([lo,hi,thick],i)=>{
         const pos:V3=[(start+x+.25)/2,y-thick/2,(lo+hi)/2],size:V3=[x+.25-start,thick,hi-lo];
         if(active[i])Object.assign(active[i],{pos,size});
         else {active[i]={pos,size};plates.push(active[i]);}
@@ -97,9 +104,9 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
   return plates;
 }
 
-function deckhouse(level:number,center:number) {
-  const p=new RoomParts(`house-${level}`), hx=[15,11,10][level],hz=[8,7.6,8][level];
-  const h=[4,2.25,3.25][level],glass='marine-glass';
+function deckhouse(level:number,center:number,hx:number) {
+  const p=new RoomParts(`house-${level}`), hz=level===0?8:6;
+  const h=4,glass='marine-glass';
   for(const side of [-1,1]){
     const z=side<0?-hz:hz-.18;
     p.block([-hx,0,z],[hx,1.08,z+.18],'wall-mid');
@@ -114,22 +121,27 @@ function deckhouse(level:number,center:number) {
 
     }
 
-  } else {
+  } else if(level===1) {
     p.block([-hx,0,-hz],[-hx+.22,h,hz],'wall-top');
     for(let z=-hz+.4;z<hz-1;z+=1.65)
       p.block([-hx-.09,1.16,z],[-hx,2.51,z+1.36],glass);
+  } else {
+    // The bridge's smashed front windows keep the central span swimmable.
+    p.block([-hx,0,-hz],[-hx+.20,.75,hz],'wall-mid');
+    p.block([-hx,3.5,-hz],[-hx+.20,h,hz],'wall-top');
+    for(const z of [-4.5,-1.5,1.5,4.5])
+      p.block([-hx,.75,z],[-hx+.20,3.5,z+.125],steel);
   }
   p.block([hx-.19,0,-hz],[hx,h,hz],'wall-top');
-  // Skylight over V5. Bars leave the exhaust well open.
-  for(const s of [-1,1]){
-    const a=s<0?-hz:2,b=s<0?-2:hz;
-    p.block([-hx,h,a],[hx,h+.16,b],'deck-plate-b');
-    const exhaust=SHAFTS.V5.x-center;
-    const left=s<0?-hx:exhaust+2,right=s<0?exhaust-2:hx;
-    p.block([left,h,-2],[right,h+.16,2],'deck-plate-b');
+  // The next deck owns the intermediate ceiling, including its stair/exhaust cuts.
+  if(level===1)
+    p.block([SHIP_SHELLS['L+2'].maxX-center,h,-hz],[hx,h+.25,hz],'deck-plate-b');
+  if(level===2){
+    const vent=SHAFTS.V5, dx=vent.x-center, rx=vent.footprint[0]/2,rz=vent.footprint[1]/2;
+    for(const [x0,x1,z0,z1] of [[-hx,dx-rx,-hz,hz],[dx+rx,hx,-hz,hz],
+      [dx-rx,dx+rx,-hz,-rz],[dx-rx,dx+rx,rz,hz]])
+      p.block([x0,h,z0],[x1,h+.25,z1],'deck-plate-b');
   }
-  if(level===2) for(let z=-2;z<2;z+=.30)
-    p.block([SHAFTS.V5.x-center-2,h,z],[SHAFTS.V5.x-center+2,h+.13,z+.09],steel);
   return p;
 }
 
@@ -196,26 +208,19 @@ export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
     for(let x=-halfX;x<halfX;x+=4) place(`${deck.toLowerCase()}-${x<0?'n':'p'}${Math.abs(x)}${deck!=='L0'&&BREACH_HOLD_X.some(cx=>x<cx+4.5&&x+4>cx-4.5)?`-breach${breachX<0?'w':'e'}`:''}`,
       x< -20?'bow':x<20?'mid':'stern',hullStrip(deck,x,breachX),[x,floor,0]);
   }
-  for(let i=0;i<3;i++) {
-    const center=[35,36,34][i];
-    place(`house-${i}`,'topsides',deckhouse(i,center),[center,[-28,-24,-21.75][i],0]);
+  for(const [i,deck] of (['L0','L+1','L+2'] as const).entries()) {
+    const shell=SHIP_SHELLS[deck];
+    const minX=deck==='L0'?20:shell.minX, maxX=deck==='L0'?50:shell.maxX, center=(minX+maxX)/2;
+    place(`house-${i}`,'topsides',deckhouse(i,center,(maxX-minX)/2),[center,shell.floor,0]);
   }
   const funnel=new RoomParts('funnel');
-  funnel.block([-1.6,0,-1.36],[1.6,3.15,1.36],'paint-red');
-  funnel.block([-1.68,3.15,-1.44],[1.68,4,1.44],dark);
-  funnel.block([-1.21,3.94,-1.04],[1.21,4.03,1.04],'deck-seam');
-  place('funnel','topsides',funnel,[42,-18.35,0]);
-  for(const height of [3.5,4]){
-    const ladder=new RoomParts('shaft');ladderWell(ladder,height);
-    place(`shaft-${height}`,'topsides',ladder,[0,0,0]);
+  const vent=SHAFTS.V5, rx=vent.footprint[0]/2,rz=vent.footprint[1]/2;
+  for(const [y,top,lip,color] of [[0,3,.25,'paint-red'],[3,4,.375,dark]] as const){
+    for(const [x0,x1,z0,z1] of [[-rx-lip,-rx,-rz-lip,rz+lip],[rx,rx+lip,-rz-lip,rz+lip],
+      [-rx,rx,-rz-lip,-rz],[-rx,rx,rz,rz+lip]])
+      funnel.block([x0,y,z0],[x1,top,z1],color);
   }
-  // Close the space around the bore from the lower ceiling to the next shaft floor.
-  for(const [key,bottom,top] of [['well-collar',3.375,3.875],['hold-collar',6.125,7.375]] as const){
-    const collar=new RoomParts(key), r=1.09375;
-    for(const [x,z,a,b] of [[-2,-2,-r,2],[r,-2,2,2],[-r,-2,r,-r],[-r,r,r,2]])
-      collar.block([x,bottom,z],[a,top,b],'wall-rib');
-    place(key,'topsides',collar,[0,0,0]);
-  }
+  place('funnel','topsides',funnel,[vent.x,SHIP_SHELLS['L+2'].floor+4.25,vent.z]);
   for(const [key,width,height] of [['a',1.6,2.2],['b',...SOCKET_SIZES.B]] as const){
     const door=new RoomParts('door');
     door.block([-.0625,0,-width/2],[.0625,height,width/2],'door-leaf');

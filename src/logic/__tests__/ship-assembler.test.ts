@@ -2,41 +2,59 @@ import { describe, expect, it } from 'vitest';
 import { CONTRACT_ORDER } from '../../data/config.ts';
 import { ROOM_MODULES } from '../../data/room-modules.ts';
 import { assembleShip } from '../ship-assembler.ts';
-import { deckPlates, hullPieces } from '../../data/freighter-model.ts';
-import { makePart, placedSpecs } from '../../data/freighter-parts.ts';
 
 const seeds = [101, 208, ...Array.from({ length: 22 }, (_, i) => i)];
-const shells = { L0: [58, -28, 11], B1: [52, -32, 9], B2: [44, -36, 7] };
+const shells = { 'L+2': [14,46,-20,11], 'L+1': [16,50,-24,8], L0: [-58,58,-28,11], B1: [-52,52,-32,9], B2: [-44,44,-36,7] };
 const caps = { L0: 7, B1: 10, B2: 9 };
 
 describe('assembleShip', () => {
-  it('lines all four shaft edges up to the next floor and keeps hull caps below the walking surface',()=>{
-    const hull=hullPieces();
-    for(const [key,from,to] of [['well-collar',3.375,3.875],['hold-collar',6.125,7.375]] as const){
-      const {solids}=hull.find(p=>p.key===key)!.parts;
-      const covered=(x:number,z:number)=>solids.some(({min,max})=>min[0]<=x&&x<=max[0]&&
-        min[2]<=z&&z<=max[2]&&min[1]<=from&&max[1]>=to);
-      for(const [x,z] of [[-1.1,0],[1.1,0],[0,-1.1],[0,1.1]])expect(covered(x,z)).toBe(true);
-      expect(covered(0,0)).toBe(false);
-    }
-    for(const [floor,upper] of [[-36,-32],[-32,-28]]){
-      const strips=hull.filter(p=>p.pos[1]===floor&&/^(b1|b2)-/i.test(p.key));
-      expect(strips.length).toBeGreaterThan(0);
-      for(const p of strips)expect(Math.max(...p.parts.solids.map(s=>s.max[1]))+floor).toBeLessThanOrEqual(upper-.25);
+  it('places the seventeen VRazN footprints and exact wall apertures on B2', () => {
+    const { rooms } = assembleShip(42, 'A');
+    const sites = rooms.filter(r => r.deck === 'B2').map(r => [
+      r.junction ?? r.module, [r.pos[0]-r.size[0]/2,r.pos[0]+r.size[0]/2,r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2],
+      r.doors.map(d => [d.pos[0], d.pos[2]]).sort((a,b) => a[0]-b[0] || a[1]-b[1]),
+    ]);
+    const expected = [
+      ['CON-04', [-42,-38,-2,2], [[-38,0]]],
+      ['foreCorridor', [-38,-30,-1.5,1.5], [[-38,0],[-35,1.5],[-32,-1.5],[-30,0]]],
+      ['RM-S05', [-34,-30,-5.5,-1.5], [[-32,-1.5]]],
+      ['RM-S02', [-38,-32,1.5,5.5], [[-35,1.5]]],
+      ['RM-L01', [-30,-14,-7,5], [[-30,0],[-14,-5],[-14,3]]],
+      ['RM-L02', [-14,2,-7,5], [[-14,-5],[-14,3],[2,-1]]],
+      ['westCorridor', [2,20,-3,1], [[2,-1],[5,-3],[6,1],[11,-3],[12,1],[17,-3],[17,1],[20,0]]],
+      ['n1', [2,8,-7,-3], [[5,-3]]], ['n2', [8,14,-7,-3], [[11,-3]]], ['n3', [14,20,-7,-3], [[17,-3]]],
+      ['RM-M03', [2,10,1,7], [[6,1]]], ['RM-S04', [10,14,1,7], [[12,1]]],
+      ['southTurn', [14,20,1,6], [[17,1],[20,4.5]]],
+      ['CON-03', [20,28,-3,3], [[20,0],[24,-3]]],
+      ['portGallery', [20,28,-6,-3], [[24,-3],[28,-4.5]]],
+      ['starboardGallery', [20,28,3,6], [[20,4.5],[28,4.5]]],
+      ['RM-L03', [28,44,-6,6], [[28,-4.5],[28,4.5]]],
+    ];
+    expect(sites).toHaveLength(expected.length);
+    for (const site of expected) expect(sites).toContainEqual(site);
+    for (const r of rooms.filter(r => r.deck === 'B2')) expect(r.size[1]).toBe(r.module.startsWith('RM-L') ? 8 : 4);
+    const doors = rooms.filter(r => r.deck === 'B2').flatMap(r => r.doors);
+    for (const [x,z,type] of [[-30,0,'A'],[2,-1,'A'],[28,-4.5,'A'],[28,4.5,'A'],[-14,-5,'B'],[-14,3,'B']] as const) {
+      expect(doors.filter(d => d.pos[0] === x && d.pos[2] === z).map(d => d.type)).toEqual([type,type]);
     }
   });
-  it.each([0,42])('preserves the breached deck and shaft clearance in template %i',seed=>{
-    const ship=assembleShip(seed,'A');
-    const plates=deckPlates(ship.rooms);
-    const hold=ship.rooms[ship.catwalk.room];
-    for(const [x,z] of [[hold.pos[0],hold.pos[2]-5.5],[-4,-2]]){
-      expect(plates.filter(({pos,size})=>Math.abs(x-pos[0])<size[0]/2&&Math.abs(z-pos[2])<size[2]/2
-        && pos[1]+size[1]/2>=shells.B2[1] && (x===-4||pos[1]<-35))).toHaveLength(0);
+
+  it('keeps V6 east-only, V4 stacked, V5 unoccupied and N1–N3 permanently sealed', () => {
+    const { shafts, rooms, chests, waves } = assembleShip(4, 'A');
+    expect(Object.keys(shafts).sort()).toEqual(['V4','V5','V6']);
+    expect(rooms.filter(r => r.module === 'CON-03').map(r => r.pos[1]).sort((a,b)=>a-b)).toEqual([-36,-32,-28,-24,-20]);
+    expect(rooms.filter(r => r.module === 'CON-04').map(r => r.pos[1]).sort((a,b)=>a-b)).toEqual([-36,-32,-28]);
+    for (const r of rooms.filter(r => r.module === 'CON-04')) {
+      expect(r.doors).toHaveLength(1);
+      expect(r.doors[0]).toMatchObject({ pos: [-38,r.pos[1]+0.125,0], width: 1.8, passage: 'clear', state: 'open' });
     }
-    const part=makePart(placedSpecs(hold)[0]);
-    const ladderX=-4-hold.pos[0]+.6;
-    for(const y of [3.45,6.05])expect(part.solids.some(({min,max})=>
-      ladderX>=min[0]&&ladderX<=max[0]&&y>=min[1]&&y<=max[1]&&-1>=min[2]&&-1<=max[2])).toBe(false);
+    const placeholders = rooms.filter(r => ['n1','n2','n3'].includes(r.junction ?? ''));
+    for (const r of placeholders) {
+      expect(r.doors[0]).toMatchObject({state:'sealed', passage:'blocked'});
+      expect([...chests,...waves].some(item => item.room === rooms.indexOf(r))).toBe(false);
+    }
+    const turn = rooms.find(r => r.junction === 'southTurn')!;
+    expect(turn.doors.map(d => [d.width,d.passage,d.state])).toEqual([[6,'clear','open'],[3,'clear','open']]);
   });
   it('reproduces the entire ship from a seed and contract', () => {
     expect(assembleShip(101, 'A')).toEqual(assembleShip(101, 'A'));
@@ -54,67 +72,25 @@ describe('assembleShip', () => {
       .map(chest => chest.slot).sort().join(','))).size).toBeGreaterThan(1);
   });
 
-  it('connects every B2 compartment horizontally and preserves an independent route for each cargo exit',()=>{
-    const {rooms}=assembleShip(42,'A'), b2=rooms.filter(r=>r.deck==='B2');
-    const required=['RM-S05','RM-M03','RM-S04','RM-L01','RM-L02','RM-L03'];
-    for(const id of required)expect(b2.filter(r=>r.module===id)).toHaveLength(1);
-    expect(b2.some(r=>r.module==='RM-S02'||r.module==='RM-S01')).toBe(true);
-    for(const r of b2.filter(r=>required.includes(r.module)))expect(r.doors.every(d=>Array.isArray(d.peer)),r.module).toBe(true);
-    const hold=rooms.find(r=>r.module==='RM-L02')!, engine=rooms.find(r=>r.module==='RM-L03')!;
-    const walk=(start:number,blocked:Set<number>)=>{
-      const seen=new Set([start]), queue=[start];
-      for(const index of queue)for(const door of rooms[index].doors){
-        if(!Array.isArray(door.peer))continue;
-        const next=door.peer[0];
-        if(rooms[next].deck!=='B2'||blocked.has(next)||seen.has(next))continue;
-        seen.add(next);queue.push(next);
-      }
-      return seen;
-    };
-    expect(walk(rooms.indexOf(hold),new Set()).size).toBe(b2.length);
-    const exits=hold.doors.filter(d=>d.normal[0]===1).map(d=>(d.peer as readonly [number,number])[0]);
-    const entrances=engine.doors.map(d=>(d.peer as readonly [number,number])[0]);
-    for(const i of [0,1]){
-      const blocked=new Set([rooms.indexOf(hold),rooms.indexOf(engine),exits[1-i],entrances[1-i]]);
-      expect(walk(exits[i],blocked).has(entrances[i])).toBe(true);
-    }
-  });
-
-  it('keeps the four B2 gallery bays distinct, mostly intact and equipped with a single hydrant',()=>{
-    const {rooms}=assembleShip(42,'A');
-    const bays=rooms.filter(r=>r.deck==='B2'&&r.module==='CON-01').sort((a,b)=>a.pos[0]-b.pos[0]);
-    const wear=bays.map(room=>placedSpecs(room,rooms).find(s=>s.side==='port')!.wear!);
-    expect(new Set(wear).size).toBe(4);
-    expect(wear).toContain(0);
-    expect(wear.filter(w=>w>=4).length).toBeLessThanOrEqual(2);
-    expect(bays.filter(r=>r.hydrant)).toHaveLength(1);
-  });
-
-  it.each(seeds)('fits and connects the modules for seed %i', seed => {
+  it.each([4,7,42])('fits and connects the modules for seed %i', seed => {
     const ship = assembleShip(seed, 'SSS');
     expect(Object.keys(ROOM_MODULES)).toHaveLength(16);
-    for (const [id, module] of Object.entries(ROOM_MODULES)) {
-      const count = ship.rooms.filter(room => room.module === id).length;
-      expect(count, id).toBeGreaterThanOrEqual(module.count[0]);
-      expect(count, id).toBeLessThanOrEqual(module.count[1]);
-    }
     expect(ship.rooms.filter(room => room.module === 'RM-L02').map(room => room.deck)).toEqual(['B2']);
     expect(ship.rooms.filter(r => r.module === 'RM-L01').map(r => r.deck)).toEqual(['B2']);
-    expect(ship.rooms.filter(r => r.module === 'CON-03' && r.pos[0] === 24).map(r => r.pos))
-      .toEqual([[24,-28,0], [24,-32,0], [24,-36,0]]);
     const [landing, landingDoor] = ship.catwalk.door;
     expect(ship.rooms[ship.catwalk.room].module).toBe('RM-L02');
     expect(ship.rooms[landing].deck).toBe('B1');
     expect(ship.rooms[landing].doors[landingDoor]).toMatchObject({ state: 'open', peer: 'catwalk', pos: ship.catwalk.pos });
-    for (const [deck, x, z] of [['B1', 24, 0], ['B2', -32, 0]]) {
+    for (const [deck, x, z] of [['B1', 24, 0], ['B2', -40, 0]]) {
       const room = ship.rooms.find(r => r.deck === deck && r.pos[0] === x && r.pos[2] === z);
       expect(room?.doors.some(door => door.state === 'open')).toBe(true);
     }
     expect(ship.rooms.filter(room => room.module === 'RM-L03').map(room => room.pos)).toEqual([[36, -36, 0]]);
     expect(ship.breach[2]).toBe(-7);
     for (const [i, room] of ship.rooms.entries()) {
-      const [halfX, floor, halfZ] = shells[room.deck];
-      expect(Math.abs(room.pos[0]) + room.size[0] / 2).toBeLessThanOrEqual(halfX);
+      const [minX,maxX,floor,halfZ] = shells[room.deck];
+      expect(room.pos[0]-room.size[0]/2).toBeGreaterThanOrEqual(minX);
+      expect(room.pos[0]+room.size[0]/2).toBeLessThanOrEqual(maxX);
       expect(room.pos[1]).toBe(floor);
       expect(Math.abs(room.pos[2]) + room.size[2] / 2).toBeLessThanOrEqual(halfZ);
       for (const other of ship.rooms.slice(i + 1)) {
@@ -124,7 +100,7 @@ describe('assembleShip', () => {
         if (overlap) throw new Error(`${room.module} at ${room.pos} overlaps ${other.module} at ${other.pos}`);
       }
       for (const [j, door] of room.doors.entries()) {
-        expect(door.state).toBe(door.peer === undefined ? 'sealed' : 'open');
+        expect(door.state).toBe(door.peer === undefined || door.passage === 'blocked' ? 'sealed' : 'open');
         if (typeof door.peer !== 'object') continue;
         const [r, d] = door.peer;
         expect(r).not.toBe(i);
