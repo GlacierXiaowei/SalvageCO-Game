@@ -162,7 +162,14 @@ export async function createGuideUi(
   let lastEquipmentLoot: { tab: EquipmentPageState['tab']; keys: Set<string> } | null = null;
   let spatialRouteRunId = 0;
   let spatialBusy = false;
+  let spatialFrom: SpatialRoute | null = null;
   let spatialTarget: SpatialRoute | null = null;
+  type ReturnSourceRoute = 'hub' | 'prep';
+  type SharedSubPage = 'equipment' | 'potential';
+  const subPageReturnRoute: Record<SharedSubPage, ReturnSourceRoute> = {
+    equipment: 'hub',
+    potential: 'hub',
+  };
   const transitionQueue = createSingleFlightQueue();
   let showcasePage = 1;
   let showcaseClicks = 0;
@@ -183,7 +190,9 @@ export async function createGuideUi(
       if (transitionQueue.isBusy()) return;
       const reversingHubEnter = spatialBusy && spatialTarget === 'hub' && basePage === 'hub'
         && (action === 'open-equipment' || action === 'open-contracts');
-      if (spatialBusy && action !== 'contract-back' && !reversingHubEnter) return;
+      const reversingPrepEnter = spatialBusy && spatialTarget === 'prep' && basePage === 'prep'
+        && (action === 'prep-open-gear' || action === 'prep-open-tools');
+      if (spatialBusy && action !== 'contract-back' && !reversingHubEnter && !reversingPrepEnter) return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const top = topModal();
       if (!top && leavingHubMenu) return;
@@ -262,7 +271,17 @@ export async function createGuideUi(
       }
       if (action === 'open-equipment') {
         if (reversingHubEnter) cancelSpatialTransition();
+        subPageReturnRoute.equipment = 'hub';
         void switchSpatialRoute('hub', 'equipment', 'forward');
+        return;
+      }
+      if (action === 'prep-open-gear' || action === 'prep-open-tools') {
+        if (basePage !== 'prep') return;
+        if (reversingPrepEnter) cancelSpatialTransition();
+        clearEquipmentDraft(equipmentPage);
+        equipmentPage.tab = action === 'prep-open-gear' ? 'gear' : 'shop';
+        subPageReturnRoute.equipment = 'prep';
+        void switchSpatialRoute('prep', 'equipment', 'forward');
         return;
       }
       if (action === 'open-contracts') {
@@ -1307,6 +1326,7 @@ export async function createGuideUi(
   function cancelSpatialTransition(): void {
     spatialRouteRunId++;
     spatialBusy = false;
+    spatialFrom = null;
     spatialTarget = null;
     deferRouteRender = false;
     pendingOfferId = null;
@@ -1347,6 +1367,7 @@ export async function createGuideUi(
     }
     const runId = ++spatialRouteRunId;
     spatialBusy = true;
+    spatialFrom = from;
     spatialTarget = to;
     if (from === 'equipment') cancelEquipmentTweens();
     return (async () => {
@@ -1372,6 +1393,7 @@ export async function createGuideUi(
         if (runId === spatialRouteRunId) {
           slot(to).style.removeProperty('visibility');
           spatialBusy = false;
+          spatialFrom = null;
           spatialTarget = null;
           deferRouteRender = false;
         }
@@ -1382,6 +1404,7 @@ export async function createGuideUi(
   async function selectAndEnterPrep(offerId: string): Promise<void> {
     const runId = ++spatialRouteRunId;
     spatialBusy = true;
+    spatialFrom = 'contracts';
     spatialTarget = 'prep';
     try {
       if (!reducedMotion()) {
@@ -1424,23 +1447,28 @@ export async function createGuideUi(
         pendingOfferId = null;
         deferRouteRender = false;
         spatialBusy = false;
+        spatialFrom = null;
         spatialTarget = null;
       }
     }
   }
 
   function backFromContractPage() {
+    if (transitionQueue.isBusy()) return;
     spinRefreshPending = false;
+    const equipmentBackTarget = subPageReturnRoute.equipment;
     if (spatialBusy) {
       if (spatialTarget === 'hub') return;
+      if (spatialTarget === 'prep' && spatialFrom === 'equipment' && basePage === 'equipment') return;
+      if (spatialTarget === 'contracts' && spatialFrom === 'prep' && basePage === 'prep') return;
       const interruptedTarget = spatialTarget;
       const currentBase = basePage;
       cancelSpatialTransition();
       if (interruptedTarget === 'equipment') {
         if (currentBase === 'equipment') {
-          void switchSpatialRoute('equipment', 'hub', 'backward');
+          void switchSpatialRoute('equipment', equipmentBackTarget, 'backward');
         } else {
-          void switchSpatialRoute('hub', 'hub', 'backward');
+          void switchSpatialRoute(equipmentBackTarget, equipmentBackTarget, 'backward');
         }
         return;
       }
@@ -1464,7 +1492,7 @@ export async function createGuideUi(
     }
     pendingOfferId = null;
     if (basePage === 'equipment') {
-      void switchSpatialRoute('equipment', 'hub', 'backward');
+      void switchSpatialRoute('equipment', equipmentBackTarget, 'backward');
     } else if (basePage === 'prep') {
       void switchSpatialRoute('prep', 'contracts', 'backward');
     } else if (basePage === 'contracts') {
@@ -1477,8 +1505,8 @@ export async function createGuideUi(
       const prep = slot('prep');
       const arrows = prep.querySelector<HTMLElement>('.prep-depart .contract-action-arrows > .pop-vector');
       const sheen = prep.querySelector<HTMLElement>('.prep-depart-sheen > .pop-vector');
-      void playArrowSweep(arrows);
-      void playDepartSheen(sheen);
+      const [arrowsFinished] = await Promise.all([playArrowSweep(arrows), playDepartSheen(sheen)]);
+      if (!arrowsFinished || disposed) return;
     }
 
     basePage = 'cockpit';

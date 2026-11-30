@@ -344,9 +344,11 @@ function prepSlot(
   return slot;
 }
 
-function prepPanel(ctx: UiFactoryContext, slots: HTMLElement, kind: 'gear' | 'tools', label: string): HTMLElement {
-  const panel = control(ctx, `prep-panel prep-panel--${kind}`, 'unfinished', label);
-  panel.dataset.feature = label;
+function prepPanel(
+  ctx: UiFactoryContext, slots: HTMLElement, kind: 'gear' | 'tools',
+  action: 'prep-open-gear' | 'prep-open-tools', label: string,
+): HTMLElement {
+  const panel = control(ctx, `prep-panel prep-panel--${kind}`, action, label);
   const face = ctx.drawPlate(panel, 'l', {
     shadow: COLORS.accentCyan,
   });
@@ -365,7 +367,7 @@ function prepEquipment(ctx: UiFactoryContext, company: CompanyProjection): HTMLE
     const status = gear.durability === null ? gear.current.value + ' kg' : gear.durability + ' / ' + gear.durabilityMax;
     slots.append(prepSlot(ctx, 'gear', icon, label + ' Lv.' + gear.level + ' / ' + status));
   }
-  return prepPanel(ctx, slots, 'gear', '装备');
+  return prepPanel(ctx, slots, 'gear', 'prep-open-gear', '装备');
 }
 
 function prepTools(ctx: UiFactoryContext, company: CompanyProjection): HTMLElement {
@@ -376,7 +378,7 @@ function prepTools(ctx: UiFactoryContext, company: CompanyProjection): HTMLEleme
     const tone = i < carryMax / 2 ? 'carried' : 'reserve';
     slots.append(item ? prepSlot(ctx, tone, TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS], item.name) : prepSlot(ctx, tone));
   }
-  return prepPanel(ctx, slots, 'tools', '武器和道具');
+  return prepPanel(ctx, slots, 'tools', 'prep-open-tools', '武器和道具');
 }
 
 function prepSummary(ctx: UiFactoryContext, offer: ContractOffer): HTMLElement {

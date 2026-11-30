@@ -454,6 +454,68 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-sale-check'))).toBe(true), { interval: 5 });
   expect(calls.some(c => c.el.classList.contains('equipment-loot-glyph'))).toBe(true);
 
+  // Prep -> equipment (gear/shop tabs) returns to prep on back/Escape/mid-flight interrupt, and depart waits for arrow sweep.
+  shadow.querySelector<HTMLElement>('[data-ui-action="equipment-back"]')!.click();
+  await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
+  shadow.querySelector<HTMLElement>('[data-ui-action="open-contracts"]')!.click();
+  await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
+  shadow.querySelector<HTMLElement>('[data-ui-action="contract-select"]')!.click();
+  await vi.waitFor(() => expect(slot('prep').hidden).toBe(false), { interval: 5 });
+  expect(shadow.querySelector('.prep-panel--gear')?.getAttribute('data-ui-action')).toBe('prep-open-gear');
+  expect(shadow.querySelector('.prep-panel--tools')?.getAttribute('data-ui-action')).toBe('prep-open-tools');
+  expect(shadow.querySelector('.pop-potential-entry')?.getAttribute('data-ui-action')).toBe('unfinished');
+
+  shadow.querySelector<HTMLElement>('[data-ui-action="prep-open-gear"]')!.click();
+  await vi.waitFor(() => expect(slot('equipment').hidden).toBe(false), { interval: 5 });
+  expect(shadow.querySelector('[data-equipment-tab="gear"]')?.getAttribute('aria-pressed')).toBe('true');
+  shadow.querySelector<HTMLElement>('[data-equipment-tab="bag"]')!.click();
+  await vi.waitFor(() => expect(shadow.querySelector('[data-equipment-tab="bag"]')?.getAttribute('aria-pressed')).toBe('true'), { interval: 5 });
+  shadow.querySelector<HTMLElement>('[data-ui-action="equipment-back"]')!.click();
+  await vi.waitFor(() => expect(slot('prep').hidden).toBe(false), { interval: 5 });
+  expect(slot('equipment').hidden).toBe(true);
+  expect(slot('hub').hidden).toBe(true);
+
+  shadow.querySelector<HTMLElement>('[data-ui-action="prep-open-tools"]')!.click();
+  await vi.waitFor(() => expect(slot('equipment').hidden).toBe(false), { interval: 5 });
+  expect(shadow.querySelector('[data-equipment-tab="shop"]')?.getAttribute('aria-pressed')).toBe('true');
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(slot('prep').hidden).toBe(false), { interval: 5 });
+  expect(slot('equipment').hidden).toBe(true);
+
+  // Mid-flight Escape during prep -> equipment returns cleanly to prep.
+  freezeMode = 'eq-enter';
+  calls.length = 0;
+  shadow.querySelector<HTMLElement>('[data-ui-action="prep-open-gear"]')!.click();
+  await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-left'))).toBe(true), { interval: 5 });
+  freezeMode = 'none';
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(slot('prep').hidden).toBe(false), { interval: 5 });
+  expect(slot('equipment').hidden).toBe(true);
+  expect(slot('hub').hidden).toBe(true);
+
+  // Depart keeps prep visible until the double-arrow sweep completes, then enters cockpit.
+  let resolveDepartSweep: (() => void) | undefined;
+  let departSweepStarted = false;
+  view.HTMLElement.prototype.animate = function (frames: Keyframe[]) {
+    calls.push({ el: this, frames });
+    if (this.parentElement?.classList.contains('contract-action-arrows') && this.closest('.prep-depart')) {
+      departSweepStarted = true;
+      return {
+        finished: new Promise<void>(res => { resolveDepartSweep = res; }),
+        cancel() { resolveDepartSweep?.(); },
+      } as unknown as Animation;
+    }
+    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+  };
+  shadow.querySelector<HTMLElement>('[data-ui-action="contract-depart"]')!.click();
+  await vi.waitFor(() => expect(departSweepStarted).toBe(true), { interval: 5 });
+  await Promise.resolve();
+  expect(slot('prep').hidden).toBe(false);
+  expect(slot('cockpit').hidden).toBe(true);
+  resolveDepartSweep?.();
+  await vi.waitFor(() => expect(slot('cockpit').hidden).toBe(false), { interval: 5 });
+  expect(slot('prep').hidden).toBe(true);
+
   view.HTMLElement.prototype.animate = origAnimate;
 });
 
@@ -606,4 +668,35 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(prep).toHaveLength(8);
   expect(prep[6]).toBe('便携修复器');
   expect(prep[7]).toBe('撬棍');
+
+  // Entering equipment from prep syncs updates back to prep, and entering from hub still returns to hub.
+  v.click('prep-open-gear');
+  await v.visible('equipment');
+  expect(v.query('[data-equipment-tab="gear"]').getAttribute('aria-pressed')).toBe('true');
+  v.query('.equipment-upgrade').click();
+  await vi.waitFor(() => expect(company.equipment.levels.suit).toBe(2));
+  tab('bag');
+  v.click('equipment-back');
+  await v.visible('prep');
+  expect(v.queryAll('.prep-panel--gear .prep-slot')[0].title).toContain('Lv.2');
+
+  v.click('prep-open-tools');
+  await v.visible('equipment');
+  expect(v.query('[data-equipment-tab="shop"]').getAttribute('aria-pressed')).toBe('true');
+  product('flare').click();
+  v.query('.equipment-buy').click();
+  await vi.waitFor(() => expect(company.equipment.carried.includes('product:flare')).toBe(true));
+  tab('gear');
+  v.key('Escape');
+  await v.visible('prep');
+  expect(v.queryAll('.prep-panel--tools .prep-slot').some(slot => slot.title === '照明信号弹')).toBe(true);
+
+  v.key('Escape');
+  await v.visible('contracts');
+  v.key('Escape');
+  await v.visible('hub');
+  v.click('open-equipment');
+  await v.visible('equipment');
+  v.key('Escape');
+  await v.visible('hub');
 });
