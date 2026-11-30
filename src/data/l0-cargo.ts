@@ -160,6 +160,7 @@ const breakRows:readonly (readonly [number,number,number,number])[]=[
 function hatchPlate(bay:number,broken:boolean){
   const p=new RoomParts(broken?`l0-hatch-torn-${bay}`:'l0-hatch-panel');
   const x0=broken?-7.5+bay*2.5:-1.25, x1=x0+2.5;
+  const ribCenters=[.55,1.81].map(along=>snap(x0+along));
   const spans=(z:number):readonly (readonly [number,number])[]=>{
     const gap=broken?breakRows.find(row=>z>=row[0]&&z<row[1]):undefined;
     return gap?[[x0,Math.min(x1,gap[2])],[Math.max(x0,gap[3]),x1]]:[[x0,x1]];
@@ -172,24 +173,29 @@ function hatchPlate(bay:number,broken:boolean){
       if(b<=a) continue;
       p.block([a,plateBottom,z0],[b,broken?skinY:skinY-U,z1],broken?'door-leaf':'door-frame');
       const finish=Math.min(b,x1-U);
-      if(finish>a) p.block([a,skinY-U,z0],[finish,skinY,z1],broken?'door-frame':'wall-rib',!broken);
+      if(finish>a) p.block([a,skinY-U,z0],[finish,skinY,z1],'wall-rib',!broken);
       if(broken){
-        // Expose a narrow band of oxidized metal along the torn transverse edges too.
+        // Carry the intact rib finish into the pressed sheet, flush at the bearing surface.
+        for(const wx of ribCenters){
+          const left=Math.max(a,wx-.09375), right=Math.min(b,wx+.09375);
+          if(right>left) p.block([left,skinY-U,Math.max(z0,-5.4375)],
+            [right,skinY,Math.min(z1,5.4375)],iron,false);
+        }
+        // Leave the dark steel core visible below the oxidized lip.
         for(const [edge,neighbor] of [[z0,z0-U/2],[z1,z1+U/2]]){
           const gap=breakRows.find(r=>neighbor>=r[0] && neighbor<r[1]);
           if(!gap) continue;
           const left=Math.max(a,gap[2]), right=Math.min(b,gap[3]);
-          if(right>left) p.block([left,plateBottom,Math.max(edge-U,z0)],
+          if(right>left) p.block([left,skinY-2*U,Math.max(edge-U,z0)],
             [right,skinY,Math.min(edge+U,z1)],'oxidized-steel',false);
         }
       }
-      if(b<x1) p.block([Math.max(a,b-2*U),plateBottom,z0],[b,skinY,z1],'oxidized-steel',false);
-      if(a>x0) p.block([a,plateBottom,z0],[Math.min(b,a+2*U),skinY,z1],'oxidized-steel',false);
+      if(b<x1) p.block([Math.max(a,b-2*U),skinY-2*U,z0],[b,skinY,z1],'oxidized-steel',false);
+      if(a>x0) p.block([a,skinY-2*U,z0],[Math.min(b,a+2*U),skinY,z1],'oxidized-steel',false);
     }
   }
   // Pairs of closely spaced web + cap flanges traverse each separate pontoon.
-  for(const along of [.55,1.81]){
-    const wx=snap(x0+along);
+  for(const wx of ribCenters){
     let start:number|undefined;
     for(let i=0;i<cuts.length;i++){
       const z=(cuts[i]+cuts[i+1])/2;
