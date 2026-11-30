@@ -23,6 +23,7 @@ const hash = (n: number) => { const s = Math.sin(n * 91.7 + 47.3) * 43758.5453; 
 /** 楼层牌的 3×5 像素字形。 */
 const GLYPHS: Record<string, string[]> = {
   'B': ['110', '101', '110', '101', '110'],
+  'L': ['100', '100', '100', '100', '111'],
   '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'],
   '2': ['111', '001', '111', '100', '111'], '3': ['111', '001', '111', '001', '111'],
   '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'],
@@ -84,6 +85,18 @@ function warningSign(id: string): Decal {
 }
 
 export const DECALS: readonly Decal[] = [
+  { id:'crew-notices', width:26, height:18, pixel:(x,y)=>{
+    if(x>=2&&x<=12&&y>=2&&y<=15){
+      if(y===3&&x===7)return 'retro-coral';
+      if(y>=6&&y%3===0&&x>=4&&x<=10)return 'door-frame';
+      return 'enamel-cream';
+    }
+    if(x>=15&&x<=24&&y>=4&&y<=14){
+      if(y<12&&Math.abs(x-19)<=Math.floor((y-5)/2))return x===19&&y>=8?'glove':'hazard';
+      return 'wall-top';
+    }
+    return null;
+  }},
   { id: 'mess-menu', width: 28, height: 18, pixel: (x,y) => {
     if (y === 5 && x > 2 && x < 25) return 'table-oak';
     if (y >= 1 && y <= 3 && x > 7 && x < 20 && (x+y)%5 !== 0) return 'enamel-cream';
@@ -122,6 +135,7 @@ export const DECALS: readonly Decal[] = [
   deckPlate('plate-03', '03'),
   deckPlate('deck-b1', 'B1'),
   deckPlate('deck-b2', 'B2'),
+  deckPlate('deck-l0', 'L0'),
   warningSign('warning'),
   // 沉船里各舱门口的号牌。
   ...['01', '02', '04', '05', '06', '07', '08', '09', '10'].map(text => deckPlate(`plate-${text}`, text)),

@@ -1,5 +1,5 @@
-import { RoomParts, buildRoom, buildCrewLoungeFurniture, corridorEnd, ENGINE_SERVICE_NORTH, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
-import { B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
+import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, corridorEnd, ENGINE_SERVICE_NORTH, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
+import { L0_JUNCTIONS, B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, fixedRoomSize, type L0JunctionId, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { beam, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
 import { onWall } from './decals.ts';
@@ -11,15 +11,15 @@ export const ROOM_GROUPS = {
   medium:['RM-M01','RM-M02','RM-M03','RM-M04'],
   freight:['RM-L01'], breach:['RM-L02'], engine:['RM-L03'],
 } as const satisfies Record<string,readonly RoomModuleId[]>;
-type Spec = {grid?:DeckGrid; id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number; shaftX?:number;
+type Spec = {l0?:boolean; grid?:DeckGrid; id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number; shaftX?:number;
   junction?:JunctionId; wear?:number; hydrant?:boolean; passage?:'open'|'portal'|'mouth'; hatch?:boolean; cap?:'floor'; variant?: import("./room-models.ts").ShipVariant; doorStyles?:readonly [number,number]};
 const sides=['bow','stern','port','starboard'] as const;
 const offset=(s:Socket)=>s.pos[s.normal[0]===0?0:2];
-export function partKey({id,side,sockets,mask,shaftX,doorStyles,variant,hatch,cap,wear,hydrant,passage,junction,grid}:Spec) {
+export function partKey({id,side,sockets,mask,shaftX,doorStyles,variant,hatch,cap,wear,hydrant,passage,junction,grid,l0}:Spec) {
   if(junction)return `con-02/join-${junction.toLowerCase()}`;
   const profile=side==='interior'?'':sockets.map(s=>`${s.type}${offset(s)}`).join('');
   const frames=doorStyles?`-frames-${doorStyles.join('')}`:'';
-  const deck=grid?.thickness===.125?(side==='interior'?`-b1-${grid.x}-${grid.z}-r${grid.turns}`:'-b1'):grid?'-b2':'';
+  const deck=l0?'-l0':grid?.thickness===.125?(side==='interior'?`-b1-${grid.x}-${grid.z}-r${grid.turns}`:'-b1'):grid?'-b2':'';
   return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}${hatch?'-hatch':''}${cap?`-${cap}`:''}${frames}${variant?`-${variant}`:''}${wear?`-wear${wear}`:''}${hydrant?'-hydrant':''}${passage?`-${passage}`:''}${deck}`;
 }
 function builtJunction(id:B2JunctionId){
@@ -345,9 +345,76 @@ function fitOpening(p:RoomParts,lo:[number,number,number],hi:[number,number,numb
     return out;
   });
 }
+
+const l0Frames:Record<L0JunctionId,readonly number[]>={
+  l0Pump:[-43.5,-40.5], l0Entrance:[18], l0SouthLink:[18], l0NorthHall:[18,22,26],
+  l0ColdBypass:[29.5,32.5], l0NorthMerge:[35,37], l0V5:[], l0Service:[35,37],
+  l0Kitchen:[21.5,25,28.5,32.5], l0Lounge:[40,44,48],
+};
+export function l0LampSites(id:L0JunctionId):V3[]{
+  if(id==='l0V5'||id==='l0Pump')return [];
+  const site=L0_JUNCTIONS[id],frames=l0Frames[id];
+  const bays=frames.length===1?[frames[0]+1]:frames.slice(1).map((right,i)=>(right+frames[i])/2);
+  return bays.map(x=>[x-site.x,3.75,0]);
+}
+
+function buildL0Junction(id:L0JunctionId){
+  const site=L0_JUNCTIONS[id],p=new RoomParts('CON-02'),hx=site.size[0]/2,hz=site.size[2]/2;
+  if(id==='l0V5'){
+    // Place the liner outside the four-metre clear throat. Adjacent rooms
+    // leave the innermost sheet to this piece, up to the upper deck plate.
+    for(const [x,z,x1,z1] of [[-2.03125,-2.03125,-2,2.03125],[2,-2.03125,2.03125,2.03125],
+      [-2,-2.03125,2,-2],[-2,2,2,2.03125]]){
+      p.block([x,0,z],[x1,3.875,z1],'door-frame');
+    }
+    return p;
+  }
+  const frames=l0Frames[id].map(x=>x-site.x);
+  const bays=Math.max(1,Math.round(hx/3));
+  for(let i=0;i<bays;i++){
+    const edge=(n:number)=>Math.round((-hx+n*hx*2/bays)*32)/32;
+    const start=edge(i),end=edge(i+1),mid=(start+end)/2;
+    const grid={x:site.x+mid,z:site.z,turns:0,thickness:.125};
+    const seed=(Math.imul(Math.round(grid.x*32),73)^Math.imul(Math.round(grid.z*32),193))>>>0;
+    p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
+  }
+  precisionCeiling(p,hx,hz,3.75,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,noServices:true,beamStations:[]});
+  for(const x of frames){
+    // At X=18 the north hall, entrance and service link form one open bay.
+    if(site.x+x===18){
+      if(id==='l0Entrance')beam(p,x,3.75,8,0,.125,0,undefined,true);
+    }else beam(p,x,3.75,hz,0,.125,0,undefined,true);
+  }
+  for(const side of sides){
+    const end=side==='bow'||side==='stern',half=end?hz:hx;
+    const face=(side==='bow'||side==='port'?-1:1)*(end?hx:hz);
+    const openings=site.sockets.filter(s=>s.side===side).map(s=>{
+      const [width,height]=SOCKET_SIZES[s.width===2?'B':s.type];
+      return {mid:offset(s),width:s.passage==='clear'?s.width!:(2*Math.round(width*16)+10)/32,
+        sill:0,top:s.passage==='clear'?3.75:(Math.round((s.pos[1]+height)*32)+5)/32,open:true,raw:true};
+    });
+    if(openings.some(d=>d.width>=2*half&&d.top===3.75))continue;
+    const returns=([-hx,hx] as const).map((_,i)=>!site.sockets.some(s=>
+      s.side===(i?'stern':'bow')&&s.passage==='clear'&&Math.abs(offset(s)-(side==='port'?-hz:hz))<=s.width!/2
+    )) as [boolean,boolean];
+    precisionWall(p,side,face,half,3.75,openings,false,0,undefined,undefined,end?[]:frames,returns);
+    p.precisionPatina(side,face,half,openings);
+  }
+  if(id==='l0Entrance'){
+    p.cbox([-hx+.125,2.59,-.60],[-hx+.1875,2.97,.60],1/32,'enamel-cream',true);
+    p.decals.push(onWall('lab-exit','+x',-hx+.1875,0,2.78));
+  }
+  if(id==='l0Lounge')buildL0TeaLounge(p);
+  if(['l0Lounge','l0NorthMerge','l0Service'].includes(id))
+    fitOpening(p,[34-1/32-site.x,0,-2-1/32-site.z],[38+1/32-site.x,4,2+1/32-site.z]);
+  return p;
+}
 export function makePart(spec:Spec,shaftRise?:number) {
   const {id,side,sockets,mask}=spec;
-  if(spec.junction)return isB1Junction(spec.junction)?buildB1Junction(spec.junction):builtJunction(spec.junction);
+  if(spec.junction){
+    if(Object.hasOwn(L0_JUNCTIONS,spec.junction))return buildL0Junction(spec.junction as L0JunctionId);
+    return isB1Junction(spec.junction)?buildB1Junction(spec.junction):builtJunction(spec.junction as B2JunctionId);
+  }
   const states=Object.fromEntries(sockets.map((s,i)=>[`${s.side}:${offset(s)}`,mask&(1<<i)?'open' as const:'sealed' as const]));
   if(spec.hatch){
     const p=new RoomParts('hatch'), {wellEdge:r,halfGap,front}=LADDER_LANDING;
@@ -355,12 +422,6 @@ export function makePart(spec:Spec,shaftRise?:number) {
     for(const [x,z,a,b] of [[-2,-2,-r,2],[r,-2,2,2],[-r,-2,r,-1.875],[-r,r,r,2],
       [-r,-1.875,-halfGap,front],[halfGap,-1.875,r,front]])
       p.block([x,-.125,z],[a,0,b],'deck-plate-b');
-    for(const [x,z,a,b] of [[-2,-2,-1.875,2],[-1.875,-2,1.875,-1.875],[-1.875,1.875,1.875,2],
-      [1.875,-2,2,-.90625],[1.875,.90625,2,2]])
-      p.block([x,0,z],[a,3.75,b],'wall-top');
-    p.block([1.875,2.46875,-.90625],[2,3.75,.90625],'wall-top');
-    p.block([-2,3.75,-2],[2,4,2],'deck-plate-b');
-    p.decals.push(onWall('lab-exit','-x',1.875,0,2.76));
     return p;
   }
   if(spec.passage==='mouth'){
@@ -380,12 +441,17 @@ export function makePart(spec:Spec,shaftRise?:number) {
     corridorEnd(p,side as 'bow'|'stern',true,spec.passage==='portal');
     return p;
   }
-  const p=buildRoom(id,states,sockets,side,spec.shaftX,undefined,spec.wear,spec.doorStyles,shaftRise,spec.variant,spec.hydrant,spec.grid);
+  const p=buildRoom(id,states,sockets,side,spec.shaftX,spec.l0?fixedRoomSize(id,'L0'):undefined,spec.wear,spec.doorStyles,shaftRise,spec.variant,spec.hydrant,spec.grid);
+  if(spec.l0&&id==='RM-M01'&&(side==='bow'||side==='port'))fitOpening(p,[-6,0,-4],[-6+1/32,4,-2+1/32]);
+  if(spec.l0&&id==='RM-M02'&&side==='starboard')fitOpening(p,[-3-1/32,0,3-1/32],[1+1/32,4,3]);
+  // The folded underside flanges reach z=-4.422 at the roof skin. Cut to
+  // the enclosing voxel edge so the hanging steel clears the north lip.
+  if(spec.variant&&id==='RM-L02'&&side==='interior')fitOpening(p,[-2,7,-4.4375],[7,8,5]);
   if(side==='interior'&&spec.variant){
     if(id==='CON-04')
       p.decals.push(onWall(spec.cap==='floor'?'deck-b2':'deck-b1','+x',-1.875,0,1.875));
     if(id==='CON-03'&&spec.grid)
-      p.decals.push(onWall(spec.variant==='bottom'?'deck-b2':'deck-b1','+x',-3.875,-2.1875,1.875));
+      p.decals.push(onWall(spec.l0?'deck-l0':spec.variant==='bottom'?'deck-b2':'deck-b1','+x',-3.875,-2.1875,1.875));
   }
   // The full-width B/B leaves swing into the breach hold. Trim the low growth
   // in front of its two jambs without touching the wall skin or cargo fittings.
@@ -505,7 +571,8 @@ export function placedSpecs(room:PlacedRoom,rooms:readonly PlacedRoom[]=[room]):
     const d=room.doors[i];
     let x=d.pos[0]-room.pos[0],z=d.pos[2]-room.pos[2];
     for(let t=0;t<room.turns;t++) [x,z]=[z,-x];
-    return {...s,type:d.type,pos:[x,d.pos[1]-room.pos[1],z]};
+    return {...s,type:d.type,pos:[x,d.pos[1]-room.pos[1],z],
+      ...(room.deck==='L0'&&s.width===2&&s.passage!=='clear'?{type:'B' as const,width:2.3125}:{})};
   });
   const hatch=id==='CON-04'&&room.deck==='L0'&&room.pos[2]<20;
   return (hatch?['interior'] as const:['interior',...sides] as const).map(side=>{
@@ -514,9 +581,9 @@ export function placedSpecs(room:PlacedRoom,rooms:readonly PlacedRoom[]=[room]):
     const variant:Spec['variant']=id!=='CON-03'?'ship':room.deck==='B2'?'bottom':room.deck==='L+2'?'top':'middle';
     const cap=id==='CON-04'&&side==='interior'?(room.deck==='B2'?'floor' as const:undefined):undefined;
     const location={x:room.pos[0],z:room.pos[2],turns:room.turns};
-    const grid=room.deck==='B2'?location:room.deck==='B1'&&id!=='CON-04'?{...location,thickness:.125}:undefined;
+    const grid=room.deck==='B2'?location:(room.deck==='B1'||room.deck==='L0')&&id!=='CON-04'?{...location,thickness:.125}:undefined;
     const wallVariant=id==='CON-03'&&side==='stern'&&room.deck!=='B1'?'ship':variant;
-    const spec:Spec=shipGeometry({id,side,sockets:chosen,mask,variant:wallVariant,cap,hatch,grid});
+    const spec:Spec=shipGeometry({id,side,sockets:chosen,mask,variant:wallVariant,cap,hatch,grid,l0:room.deck==='L0'});
     if(id==='CON-02' && mask===0 && side!=='interior'){
       const firstBlind=room.doors.findIndex(d=>d.state==='sealed');
       if(firstBlind>=0 && sockets[firstBlind].side===side)spec.hydrant=true;

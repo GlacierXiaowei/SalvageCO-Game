@@ -97,9 +97,11 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
     for(let x=minX;x<maxX;x+=.25){
       const width=upper?halfZ:breadth(x+.125,halfX,halfZ)+.03125;
       const y=floor+(deck==='L0'&&x< -45?2:0);
-      const cuts=occupied.filter(r=>Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
+      const cuts=occupied.filter(r=>roof(r)>=y && Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
         .map(r=>[r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2,roof(r)===y?.125:0]);
       if(deck==='B2'&&Math.abs(x+.125-BREACH_HOLD_X[0])<4.5)cuts.push([-width,-halfZ,0]);
+      if(deck==='L0' && ((x>=-29.5 && x<-14.5)||(x>=-13.5 && x<1.5)))
+        cuts.push([-6.5,4.5,0]); // 2A coamings surround a real cargo opening.
       const vent=SHAFTS.V5;
       if(floor>=SHIP_SHELLS.L0.floor&&Math.abs(x+.125-vent.x)<vent.footprint[0]/2)
         cuts.push([vent.z-vent.footprint[1]/2,vent.z+vent.footprint[1]/2,0]);
@@ -129,7 +131,7 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
 }
 
 function deckhouse(level:number,center:number,hx:number) {
-  const p=new RoomParts(`house-${level}`), hz=level===0?8:6;
+  const p=new RoomParts(`house-${level}`), hz=6;
   const h=4,glass='marine-glass';
   for(const side of [-1,1]){
     const z=side<0?-hz:hz-.18;
@@ -138,14 +140,7 @@ function deckhouse(level:number,center:number,hx:number) {
     for(let x=-hx+.7;x<hx-1;x+=2.15)
       p.block([x,1.25,z-.04],[x+1.4,2.13,z+.22],glass);
   }
-  if(level===0) {
-    for(const s of [-1,1]) {
-      const a=s<0?-hz:3,b=s<0?-3:hz;
-      p.block([-hx,0,a],[-hx+.20,h,b],'wall-top');
-
-    }
-
-  } else if(level===1) {
+  if(level===1) {
     p.block([-hx,0,-hz],[-hx+.22,h,hz],'wall-top');
     for(let z=-hz+.4;z<hz-1;z+=1.65)
       p.block([-hx-.09,1.16,z],[-hx,2.51,z+1.36],glass);
@@ -165,45 +160,6 @@ function deckhouse(level:number,center:number,hx:number) {
     for(const [x0,x1,z0,z1] of [[-hx,dx-rx,-hz,hz],[dx+rx,hx,-hz,hz],
       [dx-rx,dx+rx,-hz,-rz],[dx-rx,dx+rx,rz,hz]])
       p.block([x0,h,z0],[x1,h+.25,z1],'deck-plate-b');
-  }
-  return p;
-}
-
-function container(mode:number) {
-  const p=new RoomParts(`stack-${mode}`);
-  for(const [x,y,z,paint] of [[-3,0,-2.45,'cargo-blue'],[-3,0,.08,'wall-mid'],
-    [mode===2?-2.5:-3,2.60,mode===1?.08:-2.45,mode===2?'paint-red':'safety-yellow']] as const){
-    p.block([x,y,z],[x+6,y+.13,z+2.38],dark);
-    p.block([x,y+2.46,z],[x+6,y+2.60,z+2.38],paint);
-    p.block([x,y,z],[x+.13,y+2.57,z+2.38],paint);
-    p.block([x+5.87,y,z],[x+6,y+2.57,z+(mode===0?.74:2.38)],paint);
-    for(const side of [z,z+2.25]){
-      const ranges=mode===1&&side===z?[[0,1.95],[3.58,6]]:[[0,6]];
-      for(const [a,b] of ranges) {
-        p.block([x+a,y,side],[x+b,y+2.55,side+.13],paint);
-        for(let n=a+.16;n<b-.1;n+=.375) p.block([x+n,y+.10,side-.035],[x+n+.09,y+2.46,side+.16],paint,false);
-      }
-    }
-  }
-  return p;
-}
-
-function crane() {
-  const p=new RoomParts('derrick');
-  p.block([-4,0,-3],[4,.25,3],'deck-plate-b');
-  for(const s of [-1,1]){
-    const z=s<0?-3:2.8;
-    p.block([-4,.25,z],[4,2.36,z+.2],steel);
-    const x=s<0?-4:3.8;
-    p.block([x,.25,-3],[x+.20,2.36,-1],blue);
-    p.block([x,.25,1],[x+.20,2.36,3],blue);
-  }
-  p.block([-4,2.35,-3],[4,2.60,3],steel);
-  p.drum(1,[0,3.1,0],1.02,.5,'safety-yellow');
-  for(const z of [-.46,.46]){
-    p.bar([0,3.25,z],[1.1,6.35,z],.18,'safety-yellow',true);
-    p.bar([1.1,6.35,z],[4.6,4.65,z],.14,'safety-yellow',true);
-    p.bar([1.1,5.53,z],[4.6,4.65,z],.11,steel,true);
   }
   return p;
 }
@@ -232,10 +188,10 @@ export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
     for(let x=-halfX;x<halfX;x+=4) place(`${deck.toLowerCase()}-${x<0?'n':'p'}${Math.abs(x)}${deck!=='L0'&&BREACH_HOLD_X.some(cx=>x<cx+4.5&&x+4>cx-4.5)?`-breach${breachX<0?'w':'e'}`:''}`,
       x< -20?'bow':x<20?'mid':'stern',hullStrip(deck,x,breachX),[x,floor,0]);
   }
-  for(const [i,deck] of (['L0','L+1','L+2'] as const).entries()) {
+  for(const [i,deck] of (['L+1','L+2'] as const).entries()) {
     const shell=SHIP_SHELLS[deck];
-    const minX=deck==='L0'?20:shell.minX, maxX=deck==='L0'?50:shell.maxX, center=(minX+maxX)/2;
-    place(`house-${i}`,'topsides',deckhouse(i,center,(maxX-minX)/2),[center,shell.floor,0]);
+    const {minX,maxX}=shell, center=(minX+maxX)/2;
+    place(`house-${i+1}`,'topsides',deckhouse(i+1,center,(maxX-minX)/2),[center,shell.floor,0]);
   }
   const funnel=new RoomParts('funnel');
   const vent=SHAFTS.V5, rx=vent.footprint[0]/2,rz=vent.footprint[1]/2;
@@ -254,9 +210,6 @@ export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
     }
     place(`door-${key}`,'topsides',door,[0,0,0]);
   }
-  for(let n=0;n<3;n++) place(`stack-${n}`,'topsides',container(n),[[-30,-13,9][n],-28,-5.95]);
-  place('derrick','topsides',crane(),[-21,-28,-5.65]);
-  place('derrick','topsides',crane(),[1.5,-28,4.9]);
   place('submarine','topsides',sub(),[-26,-15,-42]);
   return out;
 }

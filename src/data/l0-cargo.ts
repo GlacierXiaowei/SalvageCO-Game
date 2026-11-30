@@ -5,6 +5,7 @@ import type { VoxelMesh } from '../logic/voxel-mesh.ts';
 const U = VOXEL_UNIT.standard;
 const snap = (v:number) => Math.round(v / U) * U;
 const height = 83 * U; // 2.59 m ISO envelope on the 1/32 m grid.
+export const L0_FREIGHT_HEIGHT = height;
 const paints = {blue:'cargo-blue', coral:'retro-coral', green:'switchboard-jade', ochre:'safety-yellow'} as const;
 type Color = keyof typeof paints;
 type State = 'closed' | 'open' | 'ruptured';
@@ -60,10 +61,18 @@ function sideWall(p:RoomParts, sign:number, paint:string, ruptured:boolean) {
     (x,y)=>x<-.14 || Math.abs(y)<U || (x>-.07 && (Math.abs(x) < U || x>.13)), 'enamel-cream');
 }
 
-function door(p:RoomParts, sign:number, open:boolean, paint:string){
-  const angle=(open?(sign>0?111:102):0)*Math.PI/180, sin=Math.sin(angle), cos=Math.cos(angle);
+function door(p:RoomParts, sign:number, open:boolean, paint:string, stowed:boolean){
+  const degrees=stowed?(sign>0?173:177):open?(sign>0?111:102):0;
+  const angle=degrees*Math.PI/180, sin=Math.sin(angle), cos=Math.cos(angle);
+  // On the ship the leaves lie almost flat against the next stack's end face. Extended
+  // knuckles leave space behind the stowed leaf for its original handles and locking bars.
+  const hingeX=stowed?3.25:2.81;
+  if(stowed)for(const y of [.35,.98,1.62,2.16]){
+    const z=sign*1.109375;
+    p.cbox([2.8125,y-.0625,z-.0625],[hingeX+.03125,y+.0625,z+.0625],U,iron,true);
+  }
   // The locking rods remain on the outside face when the leaves swing past 90°.
-  const point=(along:number,y:number,out=0):V3=>[2.81+sin*along+out*cos,y,sign*(1.109375-cos*along+out*sin)];
+  const point=(along:number,y:number,out=0):V3=>[hingeX+sin*along+out*cos,y,sign*(1.109375-cos*along+out*sin)];
   const leaf=1.09375, count=open?14:1;
   for(let i=0;i<count;i++){
     const corners=[point(i*leaf/count,0),point((i+1)*leaf/count,0),
@@ -82,8 +91,8 @@ function door(p:RoomParts, sign:number, open:boolean, paint:string){
   }
 }
 
-function freight(color:Color,state:State){
-  const p=new RoomParts(l0FreightKey(color,state)), paint=paints[color];
+function freight(color:Color,state:State,stowed=false){
+  const p=new RoomParts(stowed?`l0-freight-${color}-stowed-open`:l0FreightKey(color,state)), paint=paints[color];
   const edge=2.8125;
   for(const x of [-2.75,0,2.75]) p.cbox([x-.12,0,-1.125],[x+.12,.09375,1.125],U,dark,true);
   p.block([-edge,.0625,-1.125],[edge,.1875,1.125],dark);
@@ -110,7 +119,7 @@ function freight(color:Color,state:State){
   }
   p.block([-2.9375,.1875,-1.10],[-2.84375,height-.1875,1.10],paint);
   for(const z of [-.86,-.52,-.18,.16,.50,.84]) p.cbox([-2.984,.25,z],[-2.9375,2.335,z+.16],U,paint,true);
-  for(const side of [-1,1]) door(p,side,state==='open',paint);
+  for(const side of [-1,1]) door(p,side,state==='open',paint,stowed);
   if(state==='closed'){
     // Closed cargo is solid to a diver. Three independent bays reserve its concealed interior.
     for(let i=0;i<3;i++) p.solids.push({min:[-2.84375+i*1.875,.21875,-1.09375],max:[-.96875+i*1.875,height-.15625,1.09375]});
@@ -387,7 +396,21 @@ function tiltedBox(){
 
 const sides=['north','south','west','east'] as const;
 export const cargoModels:Record<string,()=>RoomParts>={};
+// Longitudinal sole rails distribute the four corner reactions across transverse hatch flanges.
+// At the torn eastern lip the pair cantilevers from the last intact flanges on the west leaf.
+export const L0_HATCH_BEARING = ribTop + 4*U;
+cargoModels['l0-hatch-bearers']=()=>{
+  const p=new RoomParts('l0-hatch-bearers');
+  for(const side of [-1,1]){
+    const z=side*36*U;
+    p.block([-3,0,z-3*U],[3,U,z+3*U],iron);
+    p.block([-3,U,z-U],[3,3*U,z+U],'door-frame');
+    p.block([-3,3*U,z-3*U],[3,4*U,z+3*U],iron);
+  }
+  return p;
+};
 for(const color of colors)for(const state of states) cargoModels[l0FreightKey(color,state)]=()=>freight(color,state);
+for(const color of colors) cargoModels[`l0-freight-${color}-stowed-open`]=()=>freight(color,'open',true);
 for(const side of sides) cargoModels[`l0-coaming-${side}`]=()=>coaming(side);
 cargoModels['l0-hatch-panel']=()=>hatchPlate(0,false);
 for(let bay=2;bay<6;bay++) cargoModels[`l0-hatch-torn-${bay}`]=()=>hatchPlate(bay,true);
@@ -404,4 +427,36 @@ export function l0HatchPlacement(n:1|2):Placement[] {
   parts.push({key:`l0-hatch-mark-${n}`,at:[-6.32,0,2.75]});
   if(n===2)parts.push({key:'l0-hanging-freight',at:tiltedAt});
   return parts;
+}
+
+type Slot = {id:string; x:number; z:number; layers:number; hatch:0|1|2; candidate:boolean};
+const slot=(id:string,x:number,z:number,layers:number,hatch:0|1|2=0,candidate=false):Slot=>
+  ({id,x,z,layers,hatch,candidate});
+// Coordinates specify the minimum X and Z edges of each 6 × 2.5 m footprint.
+export const l0FreightSlots: readonly Slot[] = [
+  slot('A2',-29,-5.5,3,1), slot('A3',-29,-3,4,1), slot('A4',-29,-.5,3,1),
+  slot('A6',-29,2,3,1), slot('A5',-29,7.5,2),
+  slot('B2',-23,-5.5,3,1,true), slot('B3',-23,-3,4,1), slot('B4',-23,-.5,3,1,true),
+  slot('B6',-23,2,3,1), slot('B5',-23,7.5,2),
+  slot('C1',-13.5,-10,2,0,true), slot('C6',-13,-6,3,2), slot('C2',-13,-3.5,3,2),
+  slot('C3',-13,-1,4,2,true), slot('C4',-13,1.5,3,2), slot('C5',-14,7.5,2),
+  slot('D1',-7.5,-10,2), slot('D5',-8,7.5,2,0,true),
+  slot('E1',2,-10,2), slot('E2',2,-7.5,3), slot('E6',2,7.5,2),
+  slot('F1',8,-8.5,2), slot('F2',8,-6,3), slot('F5',8,-3.5,3),
+  slot('F3',8,-1,4,0,true), slot('F4',8,1.5,3), slot('F6',8,7.5,2),
+];
+
+export function mountedFreight(seed:number, site:Slot, index:number) {
+  const endOnly=site.id==='B4';
+  const roll=rollL0Freight(seed,index,endOnly?{open:.5,ruptured:0}:{open:1/3,ruptured:1/3});
+  const torn=roll.state==='ruptured';
+  // The long sides of C3/F3 are boxed in below their top tier. B4 has only an exposed end.
+  const activeTier=torn && (site.id==='C3' || site.id==='F3') ? site.layers-1 : 0;
+  return Array.from({length:site.layers},(_,tier)=>{
+    const active=site.candidate && tier===activeTier;
+    const key=active ? (roll.state==='open' ? `l0-freight-${roll.color}-stowed-open` : roll.key)
+      : l0FreightKey(colors[(index+3*tier+Math.floor(index/5))%colors.length],'closed');
+    const turns=active && ((site.id==='C1' && !torn) || (torn && (site.id==='B2'||site.id==='D5'))) ? 2 : 0;
+    return {key,turns};
+  });
 }

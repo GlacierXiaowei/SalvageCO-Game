@@ -1,7 +1,7 @@
 import { CONTRACT_ORDER, CONTRACTS, type ContractId, type Quality } from '../data/config.ts';
 import {
-  B1_JUNCTIONS, B2_JUNCTIONS, UPPER_PLATFORM_HOST, type JunctionId, FIXED_SITES, BOARDING, BREACH_CATWALK, fixedRoomSockets, MAX_RETURN_METERS, ROOM_MODULES,
-  SHAFTS, SHIP_CHEST_CAP, SHIP_SHELLS, SUBMARINE,
+  B1_JUNCTIONS, B2_JUNCTIONS, L0_JUNCTIONS, UPPER_PLATFORM_HOST, type JunctionId, FIXED_SITES, BOARDING, BREACH_CATWALK, fixedRoomSize, fixedRoomSockets, MAX_RETURN_METERS, ROOM_MODULES,
+  L0_MESS_CHESTS, L0_MESS_SPAWN, SHAFTS, SHIP_CHEST_CAP, SHIP_SHELLS, SUBMARINE,
   type ChestSlot, type Deck, type Range, type RoomModuleId, type ShaftId, type Socket,
 } from '../data/room-modules.ts';
 import type { Point } from '../data/ship.ts';
@@ -127,10 +127,8 @@ function layout() {
   const rooms: PlacedRoom[] = [];
   const landings = new Map<ShaftId, Landings>();
   function fixed(module: RoomModuleId, deck: Deck, x: number, z: number, turns = 0) {
-    const [length, , width] = ROOM_MODULES[module].size;
-    const height = module.startsWith('RM-L') ? 8 : 4;
     return place(rooms, makeRoom(module, deck, [x, SHIP_SHELLS[deck].floor, z], turns,
-      [length, height, width], fixedRoomSockets(module, deck)));
+      fixedRoomSize(module, deck), fixedRoomSockets(module, deck)));
   }
   for (const shaft of ['V4', 'V6'] as const) {
     const { x, z, decks } = SHAFTS[shaft];
@@ -139,7 +137,7 @@ function layout() {
   for (const deck of DECKS) {
     for (const [module, x, z, turns] of FIXED_SITES[deck]) fixed(module, deck, x, z, turns);
   }
-  for (const [deck, sites] of [['B2', B2_JUNCTIONS], ['B1', B1_JUNCTIONS]] as const) {
+  for (const [deck, sites] of [['B2', B2_JUNCTIONS], ['B1', B1_JUNCTIONS], ['L0', L0_JUNCTIONS]] as const) {
     for (const [key, site] of Object.entries(sites)) {
       const room = makeRoom('CON-02',deck,[site.x,SHIP_SHELLS[deck].floor,site.z],0,site.size,site.sockets);
       room.junction = key as JunctionId;
@@ -154,14 +152,22 @@ function layout() {
     room: breachRoom, door: [catwalkRoom, catwalkDoor], pos: catwalkPos, size: BREACH_CATWALK.size,
   };
   const portals: DoorRef[] = [];
-  for (const [shaft, stops] of landings) {
+  for (const stops of landings.values()) {
     for (const [deck, index] of stops) {
+      if (deck !== 'L+1' && deck !== 'L+2') continue;
       for (const [d, door] of rooms[index].doors.entries()) {
         if (door.peer !== undefined) continue;
-        // Unbuilt upper decks use landing placeholders. L0 shafts open onto the exterior deck.
-        const exterior = deck === 'L0' && (shaft === 'V6' || door.normal[0] === -1);
-        Object.assign(door, { state: 'open', peer: exterior ? 'deck' : 'landing' });
-        if (exterior) portals.push([index, d]);
+        Object.assign(door, { state: 'open', peer: 'landing' });
+      }
+    }
+  }
+  for (const [index, room] of rooms.entries()) {
+    if (room.deck !== 'L0') continue;
+    for (const [d, door] of room.doors.entries()) {
+      if (room.module === 'CON-04' || room.junction === 'l0Pump' ||
+          (room.junction === 'l0Entrance' && door.normal[0] === -1)) {
+        Object.assign(door, { state:'open', peer:'deck' });
+        portals.push([index,d]);
       }
     }
   }
@@ -212,6 +218,23 @@ function navigation(
   const access = rooms.map(room => {
     const y = room.pos[1] + SWIM_Y;
     if (room.doors.every(door => door.passage === 'blocked')) return () => {};
+    if (room.deck === 'L0' && room.module === 'RM-M02') {
+      // The cold room's central aisle runs from its southern door to the stock at the back.
+      const back = node(world(room,[3,SWIM_Y,0]));
+      return (id: number) => link(id,back);
+    }
+    if (room.deck === 'L0' && room.module === 'RM-M01') {
+      const west = node(world(room,[-4.5,SWIM_Y,0]));
+      const northwest = node(world(room,[-4.5,SWIM_Y,-3]));
+      link(west,northwest);
+      return (id: number) => {
+        if (nodes[id].pos[2] === room.pos[2]) { link(id,west); return; }
+        // Follow the serving side of the first row, then turn around the west end of the table.
+        const corner = node([nodes[id].pos[0],y,nodes[northwest].pos[2]]);
+        link(id,corner);
+        link(corner,northwest);
+      };
+    }
     if (ROOM_MODULES[room.module].ring) return perimeter(room, y);
     const center = node([room.pos[0], y, room.pos[2]]);
     return (id: number) => link(center, id);
@@ -233,9 +256,14 @@ function navigation(
   link(boarding, deckLane);
   for (const [room, door] of portals) {
     const id = doors[room][door];
-    const [x, y] = nodes[id].pos;
-    const approach = node([x, y, DECK_LANE_Z]);
-    link(id, approach);
+    const [x, y, z] = nodes[id].pos;
+    // Clear the facade before turning along the deck. At the bow the route
+    // passes east of the pump house and companionway, west of the crane.
+    const laneX = rooms[room].junction === 'l0Entrance' ? x - 1 : -37;
+    const threshold = node([laneX,y,z]);
+    const approach = node([laneX,y,DECK_LANE_Z]);
+    link(id, threshold);
+    link(threshold, approach);
     link(approach, deckLane);
   }
   // Swim over the inner rail before descending. A straight line from the
@@ -267,8 +295,9 @@ function navigation(
       }
     }
   }
-  const slots = rooms.map((room, r) => room.junction ? [] : ROOM_MODULES[room.module].chests.map(slot => {
-    const id = node(world(room, slot.pos));
+  const slots = rooms.map((room, r) => room.junction ? [] : ROOM_MODULES[room.module].chests.map((slot,i) => {
+    const pos = room.deck === 'L0' && room.module === 'RM-M01' ? L0_MESS_CHESTS[i] : slot.pos;
+    const id = node(world(room, pos));
     access[r](id);
     return id;
   }));
@@ -323,7 +352,8 @@ function rollSpawns(rooms: PlacedRoom[], rank: ContractId, random: () => number)
       const { chests, chestGroup, spawns } = ROOM_MODULES[placed.module];
       for (const spawn of spawns) {
         if (random() < spawn.trigger) {
-          waves.push({ room, pos: world(placed, spawn.pos), count: integer(random, spawn.count), elites: spawn.elites });
+          const pos = deck === 'L0' && placed.module === 'RM-M01' ? L0_MESS_SPAWN : spawn.pos;
+          waves.push({ room, pos: world(placed,pos), count: integer(random, spawn.count), elites: spawn.elites });
         }
       }
       if (chestGroup) {

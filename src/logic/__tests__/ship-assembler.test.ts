@@ -90,6 +90,41 @@ describe('assembleShip', () => {
     path('engineTurn','engineControl',47,-3);
     expect(b1.flatMap(r=>r.doors).every(d=>d.state==='open' && Array.isArray(d.peer))).toBe(true);
   });
+  it('joins the OEcxM tailhouse through both kitchen doors and the open northern lounge', () => {
+    const { rooms } = assembleShip(42, 'A');
+    const deck = rooms.filter(r => r.deck === 'L0');
+    const bySite = (site: string) => deck.find(r => (r.junction ?? r.module) === site)!;
+    const target = (site: string, x: number, z: number) => {
+      const door = bySite(site).doors.find(d => d.pos[0] === x && d.pos[2] === z)!;
+      expect(door.state).toBe('open');
+      if (!Array.isArray(door.peer)) return door.peer;
+      const peer = rooms[door.peer[0]];
+      return peer.junction ?? peer.module;
+    };
+    expect(bySite('RM-M01')).toMatchObject({pos:[44,-28,4],size:[12,4,8]});
+    expect(bySite('RM-M02')).toMatchObject({pos:[31,-28,-1],size:[6,4,8],turns:3});
+    expect(bySite('RM-M02').doors).toHaveLength(1);
+    expect(bySite('CON-03').doors).toHaveLength(2);
+    expect(bySite('CON-04').doors).toHaveLength(1);
+    expect(bySite('l0V5').doors).toHaveLength(0);
+    expect(target('CON-04',-38,0)).toBe('deck');
+    expect(target('l0Pump',-39,-6)).toBe('deck');
+    expect(target('l0Entrance',16,0)).toBe('deck');
+    expect(target('l0Entrance',20,0)).toBe('CON-03');
+    expect(target('CON-03',24,-3)).toBe('l0NorthHall');
+    expect(target('l0Entrance',18,-3)).toBe('l0NorthHall');
+    expect(target('l0NorthHall',28,-6.5)).toBe('l0ColdBypass');
+    expect(target('l0ColdBypass',34,-6.5)).toBe('l0NorthMerge');
+    expect(target('l0NorthMerge',38,-5)).toBe('l0Lounge');
+    expect(target('l0Lounge',44,0)).toBe('RM-M01');
+    expect(target('l0Entrance',18,3)).toBe('l0SouthLink');
+    expect(target('l0Kitchen',20,5.5)).toBe('l0SouthLink');
+    expect(target('l0Kitchen',34,5.5)).toBe('l0Service');
+    expect(target('l0Kitchen',31,3)).toBe('RM-M02');
+    expect(target('l0Service',38,4)).toBe('RM-M01');
+    expect(deck.flatMap(r=>r.doors).every(d=>d.state==='open')).toBe(true);
+  });
+
   it('reproduces the entire ship from a seed and contract', () => {
     expect(assembleShip(101, 'A')).toEqual(assembleShip(101, 'A'));
     expect(assembleShip(101 + 2 ** 32, 'A').rooms).toEqual(assembleShip(101, 'A').rooms);

@@ -1,4 +1,5 @@
 import { RoomParts } from './room-models.ts';
+import { onWall } from './decals.ts';
 import { VOXEL_UNIT, type V3 } from './voxel-shapes.ts';
 
 const U = VOXEL_UNIT.standard;
@@ -101,6 +102,7 @@ function companionway() {
     for (const y of [4,40]) tube(p,[x,y,-59],[x,y,-52],1.3,frame);
   }
   for (const y of [6,16,26,36]) tube(p,[-10,y,-52],[10,y,-52],1.4,rim);
+  p.decals.push(onWall('deck-l0','+x',-59*U,0,1.875));
   return p;
 }
 
@@ -327,7 +329,68 @@ function strappedCrate() {
   return p;
 }
 
+function bowStairs() {
+  const p=new RoomParts('l0-bow-stairs');
+  // Eight nosings rise westward to the forecastle. The stringers are open underneath.
+  for(let i=0;i<8;i++){
+    const x=40-(i+1)*10, y=(i+1)*8;
+    plate(p,[x,y-3,-32],[x+10,y,32],'deck-plate-b');
+    plate(p,[x+8,y-3,-32],[x+10,y,32],i===0||i===7?yellow:rim);
+    for(const z of [-29,26]) plate(p,[x,y-6,z],[x+10,y-3,z+3],frame);
+  }
+  for(const z of [-30,30]){
+    tube(p,[38,2,z],[-38,62,z],2,frame);
+    for(const [x,y] of [[35,8],[-5,40],[-35,64]])
+      tube(p,[x,y,z],[x,y+27,z],1.6,zinc);
+    tube(p,[35,35,z],[-35,91,z],1.7,zinc);
+    tube(p,[35,21,z],[-35,77,z],1.25,rim);
+  }
+  return p;
+}
+
+function forecastleStep(span:number){
+  const p=new RoomParts('l0-step-'+span), end=span*16;
+  // X=0 is the step face. The upper deck sheet covers its top quarter metre.
+  plate(p,[-5,0,-end],[0,56,end],'wall-mid');
+  plate(p,[-2,0,-end],[1,7,end],shadow);
+  for(let z=-end+9;z<end;z+=32){
+    plate(p,[0,7,z-2],[2,56,z+2],frame);
+    plate(p,[2,7,z-3],[3,56,z+3],rim);
+  }
+  return p;
+}
+
+function waveWall(){
+  const p=new RoomParts('l0-wave-wall');
+  // A shallow chevron with the nose facing the bow. Each folded bay meets its neighbour.
+  for(const side of [-1,1]) for(let i=0;i<14;i++){
+    const z=side>0?i*16:-(i+1)*16;
+    const x=-24+2*i, top=42-Math.floor(i/4)*2;
+    plate(p,[x,0,z],[x+4,top,z+16],'wall-mid');
+    plate(p,[x-1,top-2,z],[x+5,top,z+16],rim);
+    if(i%3===1){
+      tube(p,[x+3,top-3,z+8],[x+14,3,z+8],2,frame);
+      plate(p,[x+2,0,z+4],[x+17,3,z+12],frame,1);
+    }
+  }
+  return p;
+}
+
+function sternBitts(){
+  const p=new RoomParts('l0-stern-bitts');
+  plate(p,[-24,0,-12],[24,3,12],frame,2);
+  for(const x of [-12,12]){
+    drum(p,1,[x,5,0],9,2,rim);
+    drum(p,1,[x,14,0],7,8,'machine-petrol');
+    drum(p,1,[x,23,0],9,2,frame);
+    drum(p,1,[x,25,0],8,1,yellow);
+  }
+  return p;
+}
+
 export const bowModels: Record<string, () => RoomParts> = {
+  'l0-bow-stairs':bowStairs, 'l0-wave-wall':waveWall, 'l0-stern-bitts':sternBitts,
+  ...Object.fromEntries([2.25,6,4.25].map(span=>['l0-step-'+span,()=>forecastleStep(span)])),
   'l0-v6-companionway': companionway,
   'l0-foremast': foremast,
   'l0-windlass-port': () => windlass(-1),

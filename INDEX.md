@@ -23,6 +23,8 @@
 
 ### S4-T3 整船试验场
 
+整船 L0 主甲板用 `?room-lab=ship&seed=4&nv=1&station=l0Top` 进入。切换 `station=l0Bow|l0Cargo|l0Under` 查看艏楼、箱阵或从破口货舱仰视舱盖；`l0Exit|l0North|l0Lounge|l0Cold|l0Kitchen|l0Mess|l0Stair|l0V5|l0V6` 定位相应门厅、舱室和竖井。靠近水密门按 **F** 开关。[甲板资产与实际箱位](src/data/l0-deck-assets.ts) · [尾楼舱位](src/data/room-modules.ts)。
+
 `?room-lab=l0&nv=1` 进入 [L0 独立甲板资产展台](src/data/l0-deck-assets.ts)。按 `1–5` 依次看集装箱、克令吊、货舱盖、绑扎桥与艏楼，`6` 查看破损舱盖；`PageDown / PageUp` 循环近景。可用 `&station=door|side|exit|winches|stores` 直接定位箱门、侧裂、V6 内侧门楣、锚机与艏楼小件。2B 候选箱位与舱盖装配接口见 [货物模型](src/data/l0-cargo.ts)。
 
 `?room-lab=2.5` 进入独立的西走廊、食堂、东走廊。靠近两端水密门按 `F` 开关，按 `1` 至 `6` 分别查看走廊顶梁与消防柜、食堂全景、餐桌圆凳、售货机、打菜窗口与南壁、塌陷甲板与藤壶。舱室沿用第一人称游泳与下倾头灯。

@@ -801,9 +801,10 @@ export function reserveMessObject(occupied:RoomSolid[], box:RoomSolid, anchor:V3
   throw Error(`Mess furnishing at ${box.min} has no free space on support ${span}`);
 }
 
-function diningTable(p: RoomParts, side: number) {
-  const z=side*.375, edge=11*U, left=-1.78125, right=1.8125, top=27*U;
-  for (const x of [-1.09,1.09]) {
+function diningTable(p: RoomParts, side: number, expanded=false) {
+  const z=side*.375, edge=expanded?.5:11*U, left=expanded?-3:-1.78125, right=expanded?3:1.8125, top=27*U;
+  const feet=expanded?[-2.25,0,2.25]:[-1.09,1.09];
+  for (const x of feet) {
     p.cbox([x-.22,0,z-.24],[x+.22,3*U,z+.24],U,'oxidized-steel');
     p.block([x-.10,2*U,z-.09],[x+.1,.73,z+.09],steel);
     p.solids.push({min:[x-.22,0,z-.24],max:[x+.22,3*U,z+.24]});
@@ -813,13 +814,14 @@ function diningTable(p: RoomParts, side: number) {
     }
     p.barnacles(x+.09,3*U,z+side*.15);
   }
-  for(const y of [.24,.36,.69]) p.block([-1.19,y,z-.08],[1.19,y+.05,z+.08],steel,false);
-  p.block([-1.125,.28,z-U],[1.125,.37,z+U],'oxidized-steel',false);
+  const rail=expanded?2.375:1.19;
+  for(const y of [.24,.36,.69]) p.block([-rail,y,z-.08],[rail,y+.05,z+.08],steel,false);
+  p.block([expanded?-2.3125:-1.125,.28,z-U],[expanded?2.3125:1.125,.37,z+U],'oxidized-steel',false);
   p.cbox([left,.72,z-edge],[right,top,z+edge],U,rim);
   p.carve([left+2*U,top-U,z-edge+U],[right-2*U,top,z+edge-U]);
   p.block([left+2*U,.75,z-edge+U],[right-2*U,top-U,z+edge-U],'wood-walnut',false);
   // A cell of exposed dark backing divides each staggered length of timber.
-  for(let row=0;row<4;row++) {
+  for(let row=0;row<(expanded?6:4);row++) {
     const lo=z-edge+(1+5*row)*U;
     const joint=side*(row%2?-.65:.44)+row*2*U;
     p.block([left+2*U,top-U,lo],[joint,top,lo+4*U],row===1?'wood-walnut':'table-oak',false);
@@ -834,12 +836,12 @@ function diningTable(p: RoomParts, side: number) {
   }
   p.relief([-.86,top-U,z-.13],[-.31,top,z+.13],[0,2],
     (x,v)=>Math.abs(x)/.27+Math.abs(v)/.13<1 && v>.035*Math.sin(16*x),'wood-walnut');
-  for(const [i,x] of [-1.35,-.48,.41,1.32].entries()) {
-    const swivel=z+side*.14, seatZ=side*.6875;
+  for(const seatSide of expanded?[-1,1]:[side])for(const [i,x] of (expanded?[-2.5,-1.5,-.5,.5,1.5,2.5]:[-1.35,-.48,.41,1.32]).entries()) {
+    const swivel=z+seatSide*.14, seatZ=expanded?z+seatSide*.78125:side*.6875;
     p.bar([x-.14,.72,swivel],[x-.14,.35,swivel],.046,steel);
     p.drum(1,[x-.14,.34,swivel],.078,.0625,'marine-brass');
     const fabric=i%2?'paint-navy':'cushion-burgundy';
-    if(i===2 && side>0) {
+    if(i===2 && side>0 && seatSide>0) {
       p.bar([x-.14,.34,swivel],[x-.08,.31,swivel+side*.06],.038,'oxidized-steel');
       p.drum(2,[x,.1875,seatZ],.1875,.046875,fabric);
       p.drum(2,[x,.1875,seatZ-.0625],.15625,U,'worn-steel');
@@ -1049,6 +1051,7 @@ function trayReturn(p:RoomParts) {
 
 function mess(p:RoomParts,hx:number,hz:number) {
   const dx=hx-4,dz=hz-3;
+  const expanded=hx===6&&hz===4;
   const furniture:RoomSolid[]=[], tabletop:RoomSolid[]=[];
   const along:readonly [number,number]=[-hx+.125,hx-.125], tableSpan:readonly [number,number]=[-1.78125,1.8125];
   const place=(occupied:RoomSolid[],span:readonly [number,number],min:V3,max:V3,anchor:V3,draw:(part:RoomParts)=>void,addCollider=false)=>{
@@ -1058,24 +1061,26 @@ function mess(p:RoomParts,hx:number,hz:number) {
       if(addCollider)part.solids.push({min,max});
     });
   };
-  const origin:V3=[0,0,0],top=27*U;
+  const top=27*U;
   for(const side of [-1,1]){
-    place(furniture,along,[-1.78125,0,side<0?-.875:U],[1.8125,top,side<0?-U:.875],origin,part=>diningTable(part,side));
+    const row:V3=[0,0,expanded?side*1.125:0];
+    place(furniture,along,[expanded?-3:-1.78125,0,side<0?-.875:U],[expanded?3:1.8125,top,side<0?-U:.875],row,part=>diningTable(part,side,expanded));
     const z=side*.375,x=side*.99,mugX=-side*1.38;
-    place(tabletop,tableSpan,[x-.25,top,z-.16],[x+.25,top+2*U,z+.16],origin,part=>messTray(part,side),true);
-    place(tabletop,tableSpan,[mugX-.094,top,z-.094],[mugX+.18,top+6*U,z+.094],origin,part=>messMug(part,mugX,top,z),true);
+    place(tabletop,tableSpan,[x-.25,top,z-.16],[x+.25,top+2*U,z+.16],row,part=>messTray(part,side),true);
+    place(tabletop,tableSpan,[mugX-.094,top,z-.094],[mugX+.18,top+6*U,z+.094],row,part=>messMug(part,mugX,top,z),true);
   }
-  place(tabletop,tableSpan,[-.70,top,.12],[-.15,1.26,.54],origin,soupUrn,true);
-  place(tabletop,tableSpan,[.10,top,.25],[.55,.94,.49],origin,soupLadle,true);
-  place(tabletop,tableSpan,[.09,top,-.60],[.46,1.14,-.33],origin,condimentBasket,true);
+  const south:V3=[0,0,expanded?1.125:0],north:V3=[0,0,-south[2]];
+  place(tabletop,tableSpan,[-.70,top,.12],[-.15,1.26,.54],south,soupUrn,true);
+  place(tabletop,tableSpan,[.10,top,.25],[.55,.94,.49],south,soupLadle,true);
+  place(tabletop,tableSpan,[.09,top,-.60],[.46,1.14,-.33],north,condimentBasket,true);
   place(furniture,along,[2.47,0,-2.84],[3.80,2,-1.94],[dx,0,-dz],messVending);
   place(furniture,along,[-3.79,0,-2.846],[-1.90,2.41,-1.98],[-dx,0,-dz],servingCounter);
   place(furniture,along,[2.28,.61,2.28],[3.42,1.93,2.84],[dx,0,dz],coffeeStation);
   place(furniture,along,[-3.42,0,2.32],[-2.13,1.37,2.82],[-dx,0,dz],trayReturn);
   // The backboards mount on the finished rib face. The compact hull carries them above head height.
   const lift=hz===3?.5625:0;
-  place(furniture,along,[-1.54,1.47,-2.94],[-.49,2.18,-2.81],[0,lift,-dz+2*U],menuBoard,true);
-  place(furniture,along,[-.11,1.65,-2.90625],[.41,2.17,-2.68],[0,lift,-dz+U],messClock,true);
+  place(furniture,along,[-1.54,1.47,-2.94],[-.49,2.18,-2.81],[expanded?-1.25:0,lift,-dz+2*U],menuBoard,true);
+  place(furniture,along,[-.11,1.65,-2.90625],[.41,2.17,-2.68],[expanded?2:0,lift,-dz+U],messClock,true);
   place(furniture,along,[-.55,1.48,2.80],[.94,2.18,2.94],[0,lift,dz-2*U],crewBoard,true);
 }
 
@@ -3474,7 +3479,10 @@ function upholsteredSofa(p:RoomParts,left:number,width:number,front:number,depth
 export function buildCrewLoungeFurniture(p:RoomParts) {
   // Insets leave the north ribs and the east wall's skirting clear.
   for(const x of [-3.5,0])upholsteredSofa(p,x,3,-.25,-.75,3);
+  loungeWaterDispenser(p);
+}
 
+function loungeWaterDispenser(p:RoomParts){
   // The cream enamel and coral fascia follow the mess's drinks cabinet.
   // Four panels leave the west-facing cup recess open in both mesh and collision.
   const front=3.15625,back=3.78125,z0=.34375,z1=.96875;
@@ -3495,6 +3503,47 @@ export function buildCrewLoungeFurniture(p:RoomParts) {
   p.lathe([front+.34375,1.46875,.65625],.50,.1875,y=>
     y<.06?.125:y<.14?.125+(y-.06)*.78125:y<.4375?.1875:.15625,'tube-seafoam',true);
   p.drum(1,[front+.34375,1.96875,.65625],.125,U,'enamel-cream',true);
+}
+
+/** Coordinates relative to the lounge centre (44, -4). */
+export function buildL0TeaLounge(p:RoomParts){
+  for(const left of [-5,2]){
+    upholsteredSofa(p,left,3,-3,-.75,3);
+    const cx=left+1.5;
+    p.cbox([cx-1,.47,-2],[cx+1,.56,-1],2*U,'wood-walnut',true);
+    for(let row=0;row<4;row++)
+      p.block([cx-.9375,.56,-1.96875+row*.25],[cx+.9375,.59375,-1.75+row*.25],
+        row%2?'table-oak':'wood-walnut',true);
+    for(const x of [cx-.78,cx+.78])for(const z of [-1.81,-1.19]){
+      p.cbox([x-.0625,0,z-.0625],[x+.0625,.47,z+.0625],U,'door-frame',true);
+      p.drum(1,[x,U,z],.09375,U,'marine-brass',true);
+    }
+    p.block([cx-.78,.25,-1.53],[cx+.78,.31,-1.47],'door-frame',true);
+  }
+  p.translated([2,0,1.34375],loungeWaterDispenser);
+  // West-facing cabinet: separate door surround, recessed shelves and coin return.
+  const front=5.125,back=5.78,z0=2.5625,z1=3.4375;
+  p.cbox([front,0,z0],[back,.1875,z1],U,dark,true);
+  p.rbox([front+.125,.1875,z0],[back,2.03,z1],2*U,'enamel-cream',true);
+  for(const [y,h] of [[.1875,.65],[1.65,2.0]])
+    p.cbox([front,y,z0],[front+.125,h,z1],U,'retro-coral',true);
+  for(const z of [z0,z1-.09375])
+    p.block([front,.65,z],[front+.125,1.65,z+.09375],'worn-steel',true);
+  p.block([front+.094,.65,z0+.094],[front+.125,1.65,z1-.094],dark,true);
+  for(let i=0;i<3;i++){
+    const y=.69+i*.3125;
+    p.block([front,y,z0+.094],[front+.094,y+U,z1-.094],steel,true);
+    for(let j=0;j<3;j++)
+      p.drum(1,[front+.0625,y+.14,z0+.22+j*.1875],.0625,.09375,
+        ['retro-coral','cargo-blue','machine-olive'][(i+j)%3],true);
+  }
+  p.block([front-U,.32,z0+.14],[front,.49,z1-.25],dark,true);
+  for(const y of [1.03,1.16,1.29])
+    p.block([front-U,y,z1-.094],[front,y+.063,z1-U],'safety-yellow',true);
+  p.decals.push({decal:'mess-soda',pos:[front-DECAL_LIFT,1.84,3],yaw:Math.PI/2});
+  p.cbox([5.72,1.40,-.5],[5.84,2.18,.5],U,'wood-walnut',true);
+  p.block([5.69,1.47,-.44],[5.72,2.12,.44],'table-oak',true);
+  p.decals.push({decal:'crew-notices',pos:[5.6875-DECAL_LIFT,1.79,0],yaw:Math.PI/2});
 }
 
 function chartRoom(p: RoomParts) {
