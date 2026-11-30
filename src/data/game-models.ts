@@ -2,8 +2,9 @@
 // 宝箱、鮟鱇、鱼叉枪、小船直接用美术定稿的样张造型（voxel-samples.ts），换配色派生出各档；其余是这里新做的。
 // 尺寸、造型、配色均为实现暂定。纯 TS，不 import 引擎；assets/models.pack.ts 把它们变成网格。
 import type { ContainerKind, ItemId, Quality, Tool } from './config.ts';
+import { CONTAINER_SIZE } from './ship.ts';
 import { ITEM_MODELS } from './item-models.ts';
-import { GOLD_CHEST, angler, boat, harpoonGun, ornateChest, type ChestLook } from './voxel-samples.ts';
+import { GOLD_CHEST, angler, boat, harpoonGun, ornateChest } from './voxel-samples.ts';
 import { VOXEL_UNIT, box, cbox, custom, cyl, ell, lathe, near, rbox, relief, rod, spike, torus,
   type ModelLight, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
@@ -28,22 +29,41 @@ function splitChest(full: VoxelModel, cut: number, depth: number): ContainerMode
     light: full.lights?.[full.lights.length > 1 ? 1 : 0],
   };
 }
-const PLATINUM_CHEST: ChestLook = { frame: 'platinum', frameDeep: 'platinum-deep', panel: 'enamel-purple', inlay: 'amethyst', seam: 'amethyst', gem: 'amethyst', crystals: false };
-const RUBY_CHEST: ChestLook = { frame: 'gold-bright', frameDeep: 'gold-deep', panel: 'enamel-red', inlay: 'glow-red', seam: 'glow-red', gem: 'glow-red', crystals: true };
-const ornate = (id: string, look: ChestLook) => splitChest(ornateChest(id, look), 0.5 + fine - 0.002, 0.29);
+// The tray and lining are fitted after the outer shell, including on the old gold casting.
+function innerTray(W:number, D:number, cut:number, lining:string, rail:string, rim:string): Shape[] {
+  return [
+    cbox([-W+.044,.074,-D+.044],[W-.044,cut+.02,D-.044],.025,null),
+    cbox([-W+.046,.076,-D+.046],[W-.046,.096,D-.046],.024,lining),
+    box([.08,.228,-D+.044],[W-.037,.249,D-.044],rail),
+    box([.094,.248,-D+.046],[W-.044,.265,D-.046],lining),
+    box([.077,.238,-D+.044],[.102,.285,D-.044],rim),
+  ];
+}
 
-type Heirloom = 'gold' | 'platinum' | 'ruby';
+function fittedGold():ContainerModel {
+  const full=ornateChest('chest-gold',GOLD_CHEST);
+  const cut=.5+fine-.002;
+  full.shapes.push(...innerTray(.45,.29,cut,'canvas','gold-deep','brass'),
+    cbox([-.385,cut,-.227],[.385,.662,.227],.029,null),
+    cbox([-.37,.659,-.216],[.37,.676,.216],.018,'canvas'));
+  for(const x of [-.28,.28]) for(const z of [-.16,.16])
+    full.shapes.push(ell([x,.719,z],[.032,.018,.032],'glow-gold'));
+  const model=splitChest(full,cut,.29);
+  model.light={at:[0,.41,0],color:'glow-gold',intensity:.58,range:2.05};
+  model.lid.lights=[-.28,.28].map(x=>({at:[x,.748,x>0 ? .16 : -.16],color:'glow-gold',intensity:.10,range:.85}));
+  return model;
+}
 
 // Maritime chests share joinery and a removable tray. The lid profile, hardware
 // and engraving change with the commission, while every surface stays on the 1/64 grid.
-function maritimeChest(kind: Heirloom | 'bronze'): ContainerModel {
-  const bronze = kind === 'bronze', gold = kind === 'gold', ruby = kind === 'ruby';
+function maritimeChest(kind: 'bronze' | 'platinum' | 'ruby'): ContainerModel {
+  const bronze = kind === 'bronze', ruby = kind === 'ruby';
   const W = bronze ? .40 : .455, D = bronze ? .255 : .292, cut = bronze ? .375 : .438;
   const rim = bronze ? 'copper' : kind === 'platinum' ? 'platinum' : 'gold-bright';
-  const shadow = bronze ? 'oxidized-steel' : kind === 'platinum' ? 'platinum-deep' : 'gold-deep';
-  const panel = bronze ? 'wood-walnut' : gold ? 'paint-navy' : ruby ? 'enamel-red' : 'enamel-purple';
-  const seam = bronze ? 'glow-blue' : gold ? 'glow-gold' : ruby ? 'glow-red' : 'amethyst';
-  const lining = bronze ? 'teak' : gold ? 'canvas' : 'velvet';
+  const shadow = bronze ? 'copper-dark' : kind === 'platinum' ? 'platinum-deep' : 'gold-deep';
+  const panel = bronze ? 'copper-plate' : ruby ? 'enamel-red' : 'enamel-purple';
+  const seam = bronze ? 'glow-blue' : ruby ? 'glow-red' : 'amethyst';
+  const lining = bronze ? 'copper-dark' : 'velvet';
   const body: Shape[] = [
     cbox([-W, 0, -D], [W, .075, D], .035, shadow),
     cbox([-W+.014, .06, -D+.014], [W-.014, cut, D-.014], .035, panel),
@@ -56,11 +76,7 @@ function maritimeChest(kind: Heirloom | 'bronze'): ContainerModel {
       cbox([x-.036,.073,z-.052],[x+.036,cut-.032,z+.052],.012,rim));
   }
   // Carve through the rim, then fit a lined floor and a shallow tray on runners.
-  body.push(cbox([-W+.044,.074,-D+.044],[W-.044,cut+fine,D-.044],.025,null),
-    cbox([-W+.046,.076,-D+.046],[W-.046,.096,D-.046],.024,lining),
-    box([.08,.228,-D+.044],[W-.037,.249,D-.044],shadow),
-    box([.094,.248,-D+.046],[W-.044,.265,D-.046],lining),
-    box([.077,.238,-D+.044],[.102,.285,D-.044],rim));
+  body.push(...innerTray(W,D,cut,lining,shadow,rim));
   for (const sz of [-1,1]) {
     const face = sz*(D-.01);
     for (const sx of [-1,1]) {
@@ -69,17 +85,16 @@ function maritimeChest(kind: Heirloom | 'bronze'): ContainerModel {
       // Bronze wave, gold compass, platinum lozenge lattice and ruby scallop fans.
       body.push(relief([x-.13,.10,face-.013],[x+.13,cut-.078,face+.013],[0,1],(a,b)=>{
         if (bronze) return Math.abs(b - .03*Math.sin(a*35)) < .012;
-        if (gold) return Math.abs(Math.hypot(a,b)-.071)<.011 || Math.abs(a)*.3+Math.abs(b)<.013;
         if (!ruby) return Math.abs((Math.abs(a)+Math.abs(b))% .085-.043)<.012;
         return Math.abs(Math.hypot(a,b+.115)% .055-.026)<.009 ||
           (Math.abs(a)<.09 && Math.abs(Math.sin(Math.atan2(b+.115,a)*7))<.15);
-      }, bronze ? 'oxidized-steel' : rim));
+      }, bronze ? 'copper-patina' : rim));
     }
   }
-  const rise = bronze ? .16 : gold ? .254 : ruby ? .21 : .228;
+  const rise = bronze ? .16 : ruby ? .21 : .228;
   const crown = (z:number) => {
     const k = Math.min(1,Math.abs(z)/D);
-    return cut+.042+rise*(gold ? Math.sqrt(1-k*k) : bronze ? 1-.72*k :
+    return cut+.042+rise*(bronze ? 1-.72*k :
       ruby ? 1-Math.pow(k,1.65) : Math.min(1,(1-k)*1.8));
   };
   const lid: Shape[] = [
@@ -89,7 +104,18 @@ function maritimeChest(kind: Heirloom | 'bronze'): ContainerModel {
     cbox([-W,cut+.006,-D],[W,cut+.045,D],.024,rim),
     cbox([-W+.04,cut,-D+.04],[W-.04,cut+.047,D-.04],.022,null),
   ];
-  const straps = ruby ? [-.385,-.16,.16,.385] : bronze ? [-.325,.325] : [-.365,-.20,.20,.365];
+  if(bronze) for(const sign of [-1,1]) {
+    const face=sign*D;
+    for(const x of [-.315,-.105,.105,.315]) {
+      body.push(box([x-.012,.083,face-.014],[x+.012,cut-.067,face+.014],'copper-dark'));
+      for(const y of [.12,.26]) body.push(ell([x,y,face],[.019,.019,.018],'copper'));
+    }
+    for(const x of [-.30,.30]) {
+      body.push(ell([x,.23,face],[.041,.041,.026],'copper-dark'),
+        ell([x,.23,face+sign*.017],[.023,.023,.018],'glow-blue'));
+    }
+  }
+  const straps = ruby ? [-.39,.39] : bronze ? [-.325,.325] : [-.365,-.20,.20,.365];
   for (const x of straps) {
     lid.push(custom([x-.025,cut+.03,-D],[x+.025,cut+.08+rise,D],([,y,z])=>
       y>=crown(z)-.027 && y<=crown(z)+.02,rim));
@@ -120,25 +146,40 @@ function maritimeChest(kind: Heirloom | 'bronze'): ContainerModel {
     }
     const top = crown(0);
     lid.push(lathe(top-.018,top+.031,.094,y=>.09-(y-top)*.45,rim),
-      spike([0,top+.013,0],[0,top+(ruby ? .134 : .073),0],.073,.013,gem));
+      spike([0,top+.013,0],[0,top+.073,0],.073,.013,gem));
+    if (ruby) {
+      // Broad table-cut stone, cropped corners and a raised crown; a narrow bezel leaves the red face exposed.
+      const girdle=(x:number,z:number)=>Math.max(Math.abs(x)/.224,Math.abs(z)/.143,(Math.abs(x)+Math.abs(z))/.304);
+      lid.push(cbox([-.235,top-.015,-.154],[.235,top+.036,.154],.045,'gold-deep'),
+        custom([-.23,top+.019,-.15],[.23,top+.183,.15],([x,y,z])=>girdle(x,z)<=1-(y-top-.036)*2.6,'gem-red'),
+        custom([-.20,top+.048,-.14],[.20,top+.182,.14],([x,y,z])=>
+          girdle(x,z)<=1-(y-top-.036)*2.6 && (x<-.055 || z<-.061),'ruby-facet'),
+        cbox([-.121,top+.166,-.075],[.121,top+.185,.075],.029,'ruby-heart'));
+      for(const sign of [-1,1]) for(const x of [-.27,0,.27])
+        body.push(ell([x,.235,sign*(D+.032)],[.047,.061,.024],'gem-red'),
+          ell([x-.012,.248,sign*(D+.05)],[.019,.033,.012],'ruby-heart'));
+    }
     if (ruby) for (const sx of [-1,1]) for (const sz of [-1,1]) {
       const x = sx*.38, z = sz*.18, y = crown(z);
       lid.push(spike([x,y-.022,z],[x+sx*.022,y+.082,z+sz*.014],.038,.008,'gem-red'),
         spike([x-sx*.031,y-.014,z],[x-sx*.053,y+.048,z],.024,.006,'gem-red'));
     }
   }
+  const jewels:ModelLight[] = [-1,1].map(sign=>({
+    at:[sign*W*.67,crown(.12)+.047,sign*.12],color:seam,intensity:.095,range:.82
+  }));
+  for(const sign of [-1,1]) {
+    const x=sign*W*.67,z=sign*.12,y=crown(z);
+    lid.push(ell([x,y,z],[.045,.028,.04],rim),
+      ell([x,y+.023,z],[.03,.024,.028],ruby ? 'ruby-heart' : seam));
+  }
   const id = 'maritime-'+kind, hinge: V3 = [0,cut,D];
   return {body:{id:id+'-body',unit:fine,pedestal:false,role:'interactive',shapes:body},
-    lid:{id:id+'-lid',unit:fine,pedestal:false,role:'interactive',shapes:lid,pivot:hinge},
-    hinge,axis:'x',light:{at:[0,cut,-D-.12],color:seam,intensity:.15,range:1.15}};
+    lid:{id:id+'-lid',unit:fine,pedestal:false,role:'interactive',shapes:lid,pivot:hinge,lights:jewels},
+    hinge,axis:'x',light:{at:[0,cut,0],color:kind==='platinum'?'silver-aura':seam,intensity:ruby ? .77 : .50,range:ruby?2.45:1.95}};
 }
 
-export const CHEST_CANDIDATES = {
-  gold: maritimeChest('gold'), platinum: maritimeChest('platinum'), ruby: maritimeChest('ruby'),
-};
-export const candidateMeshKey = (kind: Heirloom, part: 'body' | 'lid') => `mesh/container-candidate/${kind}/${part}`;
-
-/** 小货匣：浅色木板钉的小箱子，四角包铁，正面刷一个白色的叉，两侧绳把手，盖子上两道铁箍。不发光。 */
+/** 小货匣：浅色木板钉的小箱子，四角包铁，正面刷一个白色的叉，两侧绳把手，盖子上两道铁箍。 */
 function smallCrate(): ContainerModel {
   const W = 0.3, D = 0.2, top = 0.3, lidTop = 0.36, u = fine;
   const shapes: Shape[] = [
@@ -170,96 +211,134 @@ function smallCrate(): ContainerModel {
       cyl(0,[x,top,D],.024,.051,'iron'));
     for (const z of [-.15,.15]) shapes.push(ell([x,lidTop+.008,z],[.014,.012,.014],'brass'));
   }
-  return splitChest({ id: 'crate', unit: u, pedestal: false, role: 'interactive', shapes }, top, D);
+  const model=splitChest({ id: 'crate', unit: u, pedestal: false, role: 'interactive', shapes }, top, D);
+  model.light={at:[0,.20,0],color:'interact-white',intensity:.37,range:1.65};
+  return model;
 }
 
 /** 柜子：一人高的钢制储物柜，门上三道通风口、一块号牌、一只铜把手；里面两层隔板。 */
 function locker(): ContainerModel {
-  const W = 0.4, D = 0.28, H = 1.9, u = coarse, front = -D + u;
-  const body: Shape[] = [
-    box([-W, 0, front], [W, H, D], 'steel'),
-    box([-W + u, u, front - u], [W - u, H - u, D - u], 'iron'),
-    box([-W + 2 * u, 2 * u, front - 2 * u], [W - 2 * u, H - 2 * u, D - 2 * u], null),
-    ...[0.7, 1.3].map(y => box([-W + 2 * u, y, front + u], [W - 2 * u, y + u, D - 2 * u], 'steel')),
-    box([-W - u / 2, H, front], [W + u / 2, H + u, D + u / 2], 'paint-grey'),
+  // Integer voxel centers. Door ends at z=-10u, frame starts at -8u.
+  const u=coarse;
+  const plate=(x0:number,y0:number,z0:number,x1:number,y1:number,z1:number,paint:string|null)=>
+    box([x0*u,y0*u,z0*u],[x1*u,y1*u,z1*u],paint);
+  const body:Shape[]=[
+    plate(-12,0,-8,12,3,8,'iron'), plate(-12,60,-8,12,61,8,'worn-steel'),
+    plate(-12,4,-8,-12,59,8,'paint-navy'),plate(12,4,-8,12,59,8,'paint-navy'),
+    plate(-11,4,8,11,59,8,'paint-navy'),
+    rod([-.36,1.68,.06],[.36,1.68,.06],.026,'steel-bright'),
   ];
-  const lid: Shape[] = [
-    cbox([-W, u, -D], [W, H - u, front - 0.001], .022,'paint-navy'),
-    ...[1.6, 1.68, 1.76].map(y => box([-0.24, y, -D - u], [0.24, y + u, front], null)),
-    box([-0.12, 1.36, -D - u / 2], [0.12, 1.48, -D + u / 4], 'paper'),
-    box([0.27, 0.92, -D - 2 * u], [0.31, 1.1, -D + u / 4], 'brass'),
-    ...[0.3, 1.0, 1.7].map(y => box([-W, y - 0.05, -D - u / 2], [-W + 2 * u, y + 0.05, -D + u / 4], 'iron')),
+  for(const level of [22,42]) body.push(plate(-11,level,-6,11,level,7,'worn-steel'),
+    plate(-11,level-1,-6,11,level,-6,'steel-bright'));
+  const hinge:V3=[-13*u,0,-10*u];
+  const lid:Shape[]=[
+    plate(-12,4,-10,12,59,-10,'paint-navy'),
+    plate(-3,44,-11,3,47,-10,'brass'),plate(-2,45,-11,2,46,-11,'enamel-cream'),
+    plate(8,28,-12,9,29,-10,'brass'),plate(8,34,-12,9,35,-10,'brass'),
+    plate(8,29,-13,9,34,-12,'brass'),
+    plate(-9,12,-9,8,13,-8,'steel'),plate(-9,13,-8,8,16,-8,'worn-steel'),
   ];
-  body.push(cbox([-W,0,-D],[W,.125,D],.03,'iron'),
-    rod([-.32,1.72,.05],[.32,1.72,.05],.026,'steel-bright'));
-  for (const y of [.7,1.3]) body.push(box([-.34,y-.047,front+.031],[.34,y,front+.086],'worn-steel'));
-  for (const y of [1.6,1.68,1.76]) lid.push(
-    rod([-.24,y+.041,-D-.016],[.24,y+.041,-D-.016],.024,'worn-steel'));
-  lid.push(box([-.085,1.392,-D-.027],[.08,1.424,-D-.012],'paint-navy'),
-    ...[.91,1.10].map(y=>box([.253,y,-D-.071],[.317,y+.034,-D],'brass')),
-    box([-.30,.31,front],[.30,.47,front+.093],'paint-navy'),
-    box([-.257,.35,front+.031],[.257,.5,front+.068],null));
-  const hinge: V3 = [-W, 0, -D + u / 2];
-  return {
-    body: { id: 'locker-body', unit: u, pedestal: false, role: 'interactive', shapes: body },
-    lid: { id: 'locker-lid', unit: u, pedestal: false, role: 'interactive', shapes: lid, pivot: hinge },
-    hinge, axis: 'y',
-  };
+  for(const level of [49,52,55]) lid.push(plate(-7,level,-10,7,level,-10,null),
+    plate(-7,level+1,-11,7,level+1,-10,'worn-steel'));
+  for(const level of [9,30,52]){
+    for(const end of [level-2,level+2]) {
+      body.push(plate(-13,end,-10,-13,end,-8,'steel'),
+        plate(-12,end,-8,-12,end,-8,'steel'));
+    }
+    lid.push(plate(-13,level-1,-10,-11,level+1,-10,'iron'));
+  }
+  return {body:{id:'locker-body',unit:u,pedestal:false,role:'interactive',shapes:body},
+    lid:{id:'locker-lid',unit:u,pedestal:false,role:'interactive',shapes:lid,pivot:hinge},
+    axis:'y',hinge,light:{at:[0,.90,0],color:'interact-white',intensity:.65,range:2.15}};
 }
 
-/** 保险箱：厚铁壳，门上一圈铆钉、黄铜密码盘、三辐手轮，右上角一盏红色指示灯。 */
-function safe(): ContainerModel {
-  const W = 0.4, D = 0.33, H = 0.95, u = coarse, front = -D + 2 * u;
-  const body: Shape[] = [
-    box([-W, 0.05, front], [W, H, D], 'iron'),
-    box([-W + 2 * u, 0.05 + 2 * u, front - u], [W - 2 * u, H - 2 * u, D - 2 * u], 'velvet'),
-    box([-W + 3 * u, 0.05 + 3 * u, front - 2 * u], [W - 3 * u, H - 3 * u, D - 3 * u], null),
-    box([-W + 3 * u, 0.5, front + u], [W - 3 * u, 0.5 + u, D - 3 * u], 'steel-bright'),
-    ...[-1, 1].flatMap(sx => [-1, 1].map(sz => box([Math.min(sx * W, sx * (W - 0.12)), 0, Math.min(sz * D, sz * (D - 0.12))],
-      [Math.max(sx * W, sx * (W - 0.12)), 0.05, Math.max(sz * D, sz * (D - 0.12))], 'steel-bright'))),
-    ...[0.05, H - 0.05].map(y => box([-W - u / 2, y, front], [W + u / 2, y + 0.05, D + u / 2], 'steel-bright')),
+function safe():ContainerModel {
+  const u=fine, hinge:V3=[-.39,0,-.34];
+  const body:Shape[]=[
+    cbox([-.40,0,-.32],[.40,.95,.33],.035,'worn-steel'),
+    cbox([-.368,.044,-.335],[.368,.91,.3],.025,'iron'),
+    cbox([-.33,.087,-.35],[.33,.869,.265],.015,'velvet'),
+    box([-.31,.107,-.36],[.31,.847,.245],null),
+    box([-.31,.47,-.19],[.31,.50,.25],'steel-bright'),
+    box([-.30,.50,-.18],[.30,.517,.245],'velvet'),
+    box([.33,.81,-.342],[.398,.90,-.30],'iron'),
+    ell([.365,.859,-.346],[.022,.022,.018],'glow-red'),
   ];
-  const dz = -D - 0.5 * u, lamp: V3 = [.39,.872,-D-.018];
-  const lid: Shape[] = [
-    box([-W + u, 0.05 + u, -D], [W - u, H - u, front - 0.001], 'paint-grey'),
-    box([-W + 3 * u, 0.05 + 3 * u, -D - u / 2], [W - 3 * u, H - 3 * u, -D + u / 4], 'iron'),
-    cyl(2, [0, 0.62, dz], 0.1, u, 'brass'),
-    cyl(2, [0, 0.62, dz - u], 0.04, u / 2, 'iron'),
-    ...[0, 1, 2].map(i => rod([0, 0.33, dz - u], [Math.cos(i * 2.094 + 0.5) * 0.09, 0.33 + Math.sin(i * 2.094 + 0.5) * 0.09, dz - u], 0.012, 'steel-bright')),
-    cyl(2,[0,.33,dz-.016],.04,.065,'iron'),
-    torus(2,[0,.33,dz-u],.096,.021,'steel-bright'),
-    box([-.24,.19,front],[.24,.26,front+.10],'steel-bright'),
-    box([-.24,.25,front+.072],[.24,.345,front+.10],'paint-grey'),
+  const lid:Shape[]=[
+    cbox([-.358,.069,-.335],[.323,.908,-.258],.028,'steel-bright'),
+    rbox([-.34,.087,-.353],[.303,.886,-.326],.018,'paint-navy'),
+    cbox([-.277,.163,-.367],[.246,.805,-.345],.043,'iron'),
+    cyl(2,[0,.654,-.376],.107,.017,'brass'),cyl(2,[0,.654,-.395],.082,.016,'iron'),
+    cyl(2,[0,.654,-.411],.047,.019,'worn-steel'),
+    cyl(2,[0,.35,-.375],.092,.026,'iron'),
+    cyl(2,[0,.35,-.413],.048,.04,'brass'),
+    torus(2,[0,.35,-.45],.133,.022,'steel-bright'),
+    cyl(2,[0,.35,-.452],.04,.029,'worn-steel'),
+    rbox([-.255,.18,-.27],[.254,.76,-.215],.023,'paint-grey'),
+    box([-.24,.20,-.228],[.23,.234,-.15],'steel-bright'),
+    box([-.24,.231,-.168],[.23,.283,-.15],'worn-steel'),
   ];
-  // 门框上一圈铆钉。
-  for (let i = 0; i < 7; i++) {
-    const y = 0.14 + i * 0.115;
-    for (const x of [-W + 2 * u, W - 2 * u]) lid.push(box([x - u / 2, y - u / 2, -D - u], [x + u / 2, y + u / 2, -D + u / 4], 'steel-bright'));
+  for(let i=0;i<24;i++){
+    const a=i*Math.PI/12, r=i%3===0 ? .078 : .085;
+    lid.push(rod([Math.sin(a)*r,.654+Math.cos(a)*r,-.405],
+      [Math.sin(a)*.096,.654+Math.cos(a)*.096,-.405],.008,'enamel-cream'));
   }
-  body.push(box([.368,.812,-D-.023],[.417,.925,front+.025],'iron'),
-    ell(lamp,[.025,.025,.032],'glow-red'),
-    box([-.287,.505,front+.048],[.287,.55,D-.088],'velvet'));
-  for (const y of [.22,.73]) lid.push(cyl(1,[-W+u,y,-D+u],.055,.084,'worn-steel'));
-  for (let i=0;i<8;i++) {
-    const a=i*Math.PI/4, x=Math.cos(a)*.09, y=.62+Math.sin(a)*.09;
-    lid.push(box([x-.016,y-.016,dz-.045],[x+.016,y+.016,dz-.02],'iron'));
+  for(let i=0;i<3;i++){
+    const a=i*2*Math.PI/3+Math.PI/2;
+    lid.push(rod([0,.35,-.45],[Math.cos(a)*.133,.35+Math.sin(a)*.133,-.45],.021,'steel-bright'));
   }
-  const hinge: V3 = [-W + u, 0, -D + u];
-  return {
-    body: { id: 'safe-body', unit: u, pedestal: false, role: 'interactive', shapes: body },
-    lid: { id: 'safe-lid', unit: u, pedestal: false, role: 'interactive', shapes: lid, pivot: hinge },
-    hinge, axis: 'y',
-    light: { at: [lamp[0], lamp[1], lamp[2] - 0.25], color: 'glow-red', intensity: 0.15, range: 1.2 },
-  };
+  for(const y of [.19,.48,.76]){
+    for(const x of [-.307,.27]) lid.push(cyl(2,[x,y,-.357],.022,.014,'brass'));
+    lid.push(cyl(0,[.302,y,-.266],.030,.043,'steel-bright'));
+    body.push(box([-.4,y-.07,-.356],[-.35,y-.039,-.28],'worn-steel'));
+    lid.push(cyl(1,[-.39,y,-.34],.037,.037,'steel-bright'),
+      box([-.39,y-.024,-.35],[-.33,y+.024,-.32],'steel-bright'));
+  }
+  return {body:{id:'safe-body',unit:u,pedestal:false,role:'interactive',shapes:body},
+    lid:{id:'safe-lid',unit:u,pedestal:false,role:'interactive',shapes:lid,pivot:hinge},
+    axis:'y',hinge,light:{at:[0,.48,0],color:'glow-red',intensity:.34,range:1.7}};
 }
 
 /** 七种容器的模型。斑驳宝箱的箱缝透蓝光，金质透金光，华丽是白金框配紫水晶，红宝石宝箱透红光并长出红色晶簇。 */
 export const CONTAINER_MODELS: Record<ContainerKind, ContainerModel> = {
   small: smallCrate(), locker: locker(),
   bronze: maritimeChest('bronze'),
-  gold: ornate('chest-gold', GOLD_CHEST), platinum: ornate('chest-platinum', PLATINUM_CHEST),
-  safe: safe(), ruby: ornate('chest-ruby', RUBY_CHEST),
+  gold: fittedGold(), platinum: maritimeChest('platinum'),
+  safe: safe(), ruby: maritimeChest('ruby'),
 };
+
+export type ContainerPart = 'body' | 'lid';
+export interface ContainerSolid { min:V3; max:V3 }
+
+// Bounds in closed model space. Meshes, lights and colliders all subtract the same hinge
+// when attached to the moving part. Empty openings are deliberately left accessible.
+export function containerSolids(kind:ContainerKind, part:ContainerPart):ContainerSolid[] {
+  const model=CONTAINER_MODELS[kind];
+  const [width,height,depth]=CONTAINER_SIZE[kind], w=width/2, d=depth/2;
+  const box=(x:number,y:number,z:number,X:number,Y:number,Z:number)=>({min:[x,y,z] as V3,max:[X,Y,Z] as V3});
+  if(model.axis==='y'){
+    const locker=kind==='locker';
+    const front=locker ? -.2656 : -.32, inner=locker ? .358 : .310;
+    const floor=locker ? .1094 : .10, ceiling=locker ? 1.859 : .85;
+    if(part==='lid') return locker ? [box(-.398,.1094,-.328,.391,1.859,-.2969)] :
+      [box(-.36,.068,-.357,.33,.91,-.257),box(-.148,.195,-.475,.148,.51,-.352)];
+    const shell=[box(-w,0,front,w,floor,d),box(-w,ceiling,front,w,height,d),
+      box(-w,floor,front,-inner,ceiling,d),box(inner,floor,front,w,ceiling,d),
+      box(-inner,floor,d-(locker ? .043 : .085),inner,ceiling,d)];
+    for(const y of locker ? [.6875,1.3125] : [.49])
+      shell.push(box(-inner,y-.018,-.20,inner,y+.021,d-.033));
+    return shell;
+  }
+  const cut=model.hinge[1], wall=kind==='small' ? .032 : .044;
+  if(part==='body') return [box(-w,0,-d,w,.07,d),
+    box(-w,.07,-d,-w+wall,cut,d),box(w-wall,.07,-d,w,cut,d),
+    box(-w+wall,.07,-d,w-wall,cut,-d+wall),box(-w+wall,.07,d-wall,w-wall,cut,d)];
+  if(kind==='small'||kind==='gold')return [box(-w,cut,-d,w,height,d)];
+  const edgeTop=kind==='bronze' ? .48 : .57;
+  const solids=[box(-w,cut,-d,w,edgeTop,d),box(-w,edgeTop,-d*.74,w,kind==='bronze' ? .565 : .70,d*.74)];
+  if(kind==='ruby') solids.push(box(-.19,.69,-.12,.19,.865,.12));
+  return solids;
+}
 
 // ---- 怪物 ----
 
@@ -373,9 +452,6 @@ export const GAME_MESHES: Record<string, VoxelModel> = (() => {
   const out: Record<string, VoxelModel> = {};
   for (const [kind, c] of Object.entries(CONTAINER_MODELS) as [ContainerKind, ContainerModel][]) {
     out[containerMeshKey(kind, 'body')] = c.body; out[containerMeshKey(kind, 'lid')] = c.lid;
-  }
-  for (const kind of ['gold','platinum','ruby'] as const) {
-    for (const part of ['body','lid'] as const) out[candidateMeshKey(kind,part)] = CHEST_CANDIDATES[kind][part];
   }
   for (const id of Object.keys(ITEM_MODELS) as ItemId[]) out[itemMeshKey(id)] = ITEM_MODELS[id];
   for (const lure of Object.keys(LURE_COLORS) as Quality[]) out[anglerMeshKey(lure)] = anglerModel(lure);

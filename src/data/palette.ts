@@ -190,6 +190,13 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   eye: { color: [0.01, 0.01, 0.01, 1], surface: 'gloss' },
   'eye-ring': { color: [0.5, 0.45, 0.3, 1], surface: 'gloss' },
   // 发光：宝石与灯
+  'interact-white': { color: [.74,.76,.78,1], surface:'glow' },
+  'silver-aura': { color: [.70,.81,.94,1], surface:'glow' },
+  'ruby-heart': { color: [.82,.022,.072,1], surface:'glow' },
+  'ruby-facet': { color: [.43,.008,.065,1], surface:'gloss' },
+  'copper-plate': maritimePaint(0xb76b50,'metal'),
+  'copper-dark': maritimePaint(0x754437,'metal'),
+  'copper-patina': maritimePaint(0x5e8877,'matte'),
   'glow-blue': { color: [0.05, 0.25, 0.9, 1], surface: 'glow' },
   // 紫水晶：偏深、饱和的紫。
   amethyst: { color: [0.32, 0.05, 0.68, 1], surface: 'glow' },

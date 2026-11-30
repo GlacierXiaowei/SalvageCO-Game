@@ -10,6 +10,9 @@ import { assembleShip } from '../src/logic/ship-assembler.ts';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, B1_JUNCTIONS, type B1JunctionId, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { b1LampSites, ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
+import { attachContainerPart } from '../src/view/objects.ts';
+import type { ContainerKind } from '../src/data/config.ts';
+import type { ContainerPart } from '../src/data/game-models.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
@@ -37,7 +40,7 @@ const rotate=(p:V3,t:number):V3=>{
   return [x,y,z];
 };
 const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
-type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number; meshQuat?:Quat; deckSize?:V3;
+type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number; exhibit?:{kind:ContainerKind;part:ContainerPart}; meshQuat?:Quat; deckSize?:V3;
   plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number};
 export function doorCenterOffset(half:number,angle:number,hingeDepth:number,flip=false):V3 {
   const sin=Math.sin(angle),cos=Math.cos(angle);
@@ -667,6 +670,7 @@ export const preview:Plugin.Object<Config>={
           {component:Transform,data:{pos:position([0,0,0]),quat:p.meshQuat??quat}},
           {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
             materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}}).unwrap());
+        if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
         for(const {min,max} of parts.solids) {
           entities.push(world.spawn({component:Transform,data:{pos:position([(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2]),quat}},
             {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
