@@ -78,7 +78,7 @@ export abstract class RoomCarving {
 }
 
 export function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDepth=U,scarOffset=0,
-  gap?:readonly [number,number],solid=false,omitSouth=false,flush=false) {
+  gap?:readonly [number,number],solid=false,omitSouth=false) {
   p.auditMark?.('beam',`roof beam x=${x}`);
   const segs:readonly (readonly [number,number])[]=omitSouth&&gap
     ? [[-hz+wallDepth,Math.min(hz-wallDepth,gap[0])]]
@@ -88,9 +88,9 @@ export function beam(p:RoomParts,x:number,h:number,hz:number,wear:number,wallDep
   for(const [z0,z1] of segs){
     if(snap(z1)<=snap(z0))continue;
     const engineGirder=p.model.id==='RM-L03';
-    if(!flush)p.block([x-U,h-4*U,z0],[x+U,h,z1],'door-frame',solid&&engineGirder);
-    p.block([x-3*U,h-6*U,z0],[x+3*U,h-4*U,z1],flush?'paint-white':'wall-rib',solid&&(engineGirder||flush));
-    if(solid&&!engineGirder&&!flush)p.solids.push({min:lower([x-3*U,h-6*U,z0]),max:lower([x+3*U,h,z1])});
+    p.block([x-U,h-4*U,z0],[x+U,h,z1],'door-frame',solid&&engineGirder);
+    p.block([x-3*U,h-6*U,z0],[x+3*U,h-4*U,z1],'wall-rib',solid&&engineGirder);
+    if(solid&&!engineGirder)p.solids.push({min:lower([x-3*U,h-6*U,z0]),max:lower([x+3*U,h,z1])});
   }
   for(const sign of (omitSouth?[-1]:[-1,1]) as readonly (-1|1)[]) {
     p.auditMark?.('gusset',`roof knee x=${x} z=${sign*hz}`);
@@ -172,7 +172,7 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly
 
 export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   drawLamp:(p:RoomParts,x:number,h:number,z:number)=>void,wear=0,
-  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[];flushBeams?:boolean}) {
+  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[];noServices?:boolean}) {
   const topY=opts?.topY??h+4*U, hole=opts?.hole, pad=opts?.inset??0;
   p.auditMark?.('base','ceiling plate');
   const minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
@@ -218,8 +218,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
     const omitSouth=!!(opts?.bevelEast&&x>0&&beamGap);
     const firstSolid=p.solids.length;
-    const flush=opts?.flushBeams===true;
-    beam(p,x,flush?h+4*U:h,hz,flush?0:wear*3+i,wallDepth,0,beamGap,true,omitSouth,flush);
+    beam(p,x,h,hz,wear*3+i,wallDepth,0,beamGap,true,omitSouth);
     occupied.push(...p.solids.slice(firstSolid));
   }
   // A fixture and its fasteners share one envelope. Separate assemblies require
@@ -235,7 +234,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     }
     throw new Error(`No clear ceiling bay for ${name} in ${p.model.id}`);
   };
-  if(!opts?.flushBeams)ceilingServices(p,hx,hz,h,beams);
+  if(!opts?.noServices)ceilingServices(p,hx,hz,h,beams);
   if(!opts?.noLamp){
     p.auditMark?.('service','ceiling lamp');
     const lampSites:V3[]=[.8,-.8,1.5,-1.5,0].map(x=>[x,h,0]);
@@ -589,7 +588,8 @@ export function fittedFrame(p:RoomParts,style:number,width:number,sill:number,he
   }
 }
 export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:number,doors:Opening[],mess:boolean,wear=0,
-  damagedAt?:(along:number,y:number)=>boolean,ribLimit?:(along:number)=>number,ribStations?:readonly number[]) {
+  damagedAt?:(along:number,y:number)=>boolean,ribLimit?:(along:number)=>number,ribStations?:readonly number[],
+  sideReturns?:readonly [boolean,boolean]) {
   const end=side==='bow'||side==='stern',sign=face>0?-1:1,axis=end?0:2, along=end?2:0;
   const at=(a:number,y:number,depth:number):V3=>end?[face+sign*depth,y,a]:[a,y,face+sign*depth];
   const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):[V3,V3]=>[
@@ -598,7 +598,7 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
   const holes=doors.filter(d=>d.open).map(d=>finale&&d.frameStyle!==undefined
     ?{...d,width:2*snap(d.width/2)+10*U,sill:0,top:snap(d.top)+5*U}:d);
   const endTrim=!end&&(finale||p.model.id==='RM-L02'||p.model.id==='CON-03'||p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04'||detailSmall(p.model.id))?4*U:0;
-  const stops=[...new Set([-half+endTrim,...holes.flatMap(d=>[snap(d.mid-d.width/2),snap(d.mid+d.width/2)]),half-endTrim])].sort((a,b)=>a-b);
+  const stops=[...new Set([-half+(sideReturns?.[0]===false?0:endTrim),...holes.flatMap(d=>[snap(d.mid-d.width/2),snap(d.mid+d.width/2)]),half-(sideReturns?.[1]===false?0:endTrim)])].sort((a,b)=>a-b);
   const skin=(a:number,b:number,y:number,top:number)=>{
     if(top<=y)return;
     p.auditMark?.('base',`${side} wall plate`);

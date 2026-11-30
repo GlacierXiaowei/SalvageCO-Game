@@ -34,14 +34,14 @@ function builtJunction(id:JunctionId){
       southTurn: [], portGallery: [21.75, 25.75], starboardGallery: [21.75, 25.75],
     }[id].map(x => x - site.x);
     precisionCeiling(p, hx, hz, ceiling, () => {}, 0, {
-      topY: 3.875, noLamp: true, flushBeams: true, beamStations: stations,
+      topY: 3.875, noLamp: true, noServices: true, beamStations: stations,
     });
     const acrossTurn = 18.75 - site.x;
     if (id === 'westCorridor') {
       const north = site.z - hz;
       const south = B2_JUNCTIONS.southTurn.z + B2_JUNCTIONS.southTurn.size[2] / 2;
       p.translated([0, 0, (north + south)/2 - site.z], span => {
-        beam(span, acrossTurn, ceiling + 4/32, (south - north)/2, 0, 4/32, 0, undefined, true, false, true);
+        beam(span, acrossTurn, ceiling, (south - north)/2, 0, 4/32, 0, undefined, true);
       });
     }
 
@@ -72,7 +72,9 @@ function builtJunction(id:JunctionId){
         ribs.push(acrossTurn);
       }
       p.translated([0,0,centerShift], wall => {
-        precisionWall(wall, side, face, half, ceiling, openings, false, 0, undefined, () => ceiling - 10/32, ribs);
+        // At the open turn there is no transverse wall to fill the usual corner rebate.
+        const returns: [boolean, boolean] = [id !== 'starboardGallery', id !== 'southTurn'];
+        precisionWall(wall, side, face, half, ceiling, openings, false, 0, undefined, undefined, ribs, returns);
         wall.precisionPatina(side, face, half, openings);
       });
     }

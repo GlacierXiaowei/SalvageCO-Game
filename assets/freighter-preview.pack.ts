@@ -497,6 +497,8 @@ export function shipLayout(seed:number) {
     {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
   );
   const stations:Record<string,View>={
+    beamPair:{eye:[6.96,-35.63,-.61],look:[3.45,-33.32,1.25]},
+    wallJoint:{eye:[18.14,-33.94,2.73],look:[20.45,-33.94,5.95]},
     engineCrown:{eye:[33,-29.79,-4.96],look:[36.4,-28.9,.7]},
     tornSill:{eye:[-8.57,-32.59,-9.48],look:[-5.5,-35.7,-5.9]},
     corridorRibs:{eye:[7.58,-34.45,-.95],look:[14,-33.1,-1.55]},
