@@ -1,4 +1,6 @@
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
+import type { DiverProfileView } from '../../src/logic/diver-profile.ts';
+import { renderProfileAvatar } from './profile-pages.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
 import { CHAMFERS, COLORS, MOTION, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
 
@@ -120,12 +122,42 @@ function appendDiverProfile(ctx: UiFactoryContext, plate: HTMLElement, money?: n
   const profile = PLACEHOLDERS.diverProfile;
   const amount = element(ctx, 'span', 'hub-profile-money', money === undefined ? undefined : formatHubMoney(money));
   amount.dataset.companyMoney = '';
+  const name = element(ctx, 'span', 'hub-profile-name');
+  const dot = element(ctx, 'span', 'hub-profile-reward-dot');
+  dot.hidden = true;
+  dot.setAttribute('aria-label', '有未领取的晋升奖励');
+  dot.setAttribute('role', 'img');
+  name.append(element(ctx, 'span', 'hub-profile-callsign', profile.callsign));
   plate.append(
     icon(ctx, profile.avatarSrc, 'hub-profile-avatar'),
-    element(ctx, 'span', 'hub-profile-name', profile.callsign),
+    name,
+    dot,
     element(ctx, 'span', 'hub-profile-level', `潜水证 Lv. ${String(profile.level).padStart(2, '0')}`),
     amount,
   );
+}
+
+export function syncHubProfile(ctx: UiFactoryContext, root: ParentNode, profile: DiverProfileView) {
+  for (const badge of root.querySelectorAll<HTMLElement>('.hub-profile')) {
+    const name = badge.querySelector<HTMLElement>('.hub-profile-callsign')!;
+    const level = badge.querySelector<HTMLElement>('.hub-profile-level')!;
+    const dot = badge.querySelector<HTMLElement>('.hub-profile-reward-dot')!;
+    if (name.textContent !== profile.nickname) {
+      name.textContent = profile.nickname;
+      name.parentElement!.dataset.long = String(Array.from(profile.nickname).length > 9);
+    }
+    const label = `潜水证 Lv. ${String(profile.level).padStart(2, '0')}`;
+    if (level.textContent !== label) level.textContent = label;
+    dot.hidden = !profile.hasUnclaimedLevelRewards;
+    const avatar = badge.querySelector<HTMLElement>('.hub-profile-avatar')!;
+    const avatarId = String(profile.avatarId);
+    if (avatar.dataset.profileAvatarId !== avatarId) {
+      const updated = renderProfileAvatar(ctx, profile.avatarId);
+      updated.classList.add('hub-profile-avatar');
+      updated.dataset.profileAvatarId = avatarId;
+      avatar.replaceWith(updated);
+    }
+  }
 }
 
 function diverBadge(ctx: UiFactoryContext, money: number) {
@@ -139,10 +171,12 @@ function diverBadge(ctx: UiFactoryContext, money: number) {
     },
   });
   appendDiverProfile(ctx, face, money);
+  const profile = control(ctx, 'hub-profile-open', 'open-profile', '潜水员档案');
+  profile.setAttribute('aria-haspopup', 'dialog');
   const menu = control(ctx, 'hub-profile-toggle', 'hub-menu', '打开菜单');
   menu.setAttribute('aria-haspopup', 'dialog');
   menu.append(icon(ctx, UI_ICONS.menuHamburger, 'hub-profile-toggle-icon'));
-  face.append(menu);
+  face.append(profile, menu);
   return badge;
 }
 
@@ -249,7 +283,8 @@ function menuEntry(ctx: UiFactoryContext, entry: typeof MENU_ENTRIES[number]) {
 }
 
 function menuProfile(ctx: UiFactoryContext) {
-  const button = control(ctx, 'hub-profile hub-profile--menu', 'unfinished', '潜水员档案');
+  const button = control(ctx, 'hub-profile hub-profile--menu', 'open-profile', '潜水员档案');
+  button.setAttribute('aria-haspopup', 'dialog');
   const face = ctx.drawPlate(button, 'm', { shadow: COLORS.accentCyan });
   appendDiverProfile(ctx, face);
   face.append(icon(ctx, UI_ICONS.chevronRight, 'hub-menu-profile-chevron'));

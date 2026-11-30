@@ -1,5 +1,5 @@
 import { PLACEHOLDERS, UI_ICONS, type ResourceResolver } from './registry.ts';
-import { CHAMFERS, COLORS, OFFSETS, STROKES, UI_TIERS, chamferPolygonPath, type UiTier } from './tokens.ts';
+import { CHAMFERS, COLORS, OFFSETS, PROFILE_COLORS, PROFILE_LAYOUT, STROKES, UI_TIERS, chamferPolygonPath, type UiTier } from './tokens.ts';
 
 // 双端公共组件工厂（1:1 映射 Pencil pZJ7i 浅色波普组件库 & e9Ow3 深色水下组件库）。
 // 严格遵守 ForgeaX UI 白名单：禁止内联 <svg>、禁止内联 style=、禁止 on* 事件属性。
@@ -358,6 +358,37 @@ export function popProgressBar(ctx: UiFactoryContext, opts: PopProgressBarOption
   return root;
 }
 
+/** Profile progress variants share the normal vector face and keep text in the DOM. */
+export function popMeritProgress(
+  ctx: UiFactoryContext, ratio: number, badgeText: string, compact = false,
+): HTMLElement {
+  const root = el(ctx, 'div', compact ? 'profile-merit profile-merit--compact' : 'profile-merit');
+  root.setAttribute('role', 'progressbar');
+  root.setAttribute('aria-label', '打捞功勋');
+  root.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+  root.setAttribute('aria-valuetext', badgeText);
+  ctx.draw(root, (w, h) => {
+    const pad = compact ? STROKES.shadowXs : OFFSETS.strokeless + 1;
+    const stroke = compact ? STROKES.controlSm : (STROKES.control + STROKES.card) / 2;
+    const maxFillWidth = w - pad * 2;
+    const fillWidth = Math.round(maxFillWidth * ratio);
+    const fillHeight = h - pad * 2;
+    const tip = Math.min(compact ? CHAMFERS.xs : CHAMFERS.l, fillWidth / 2);
+    const fill = fillWidth
+      ? pathSvg(`M${pad} ${pad} h${fillWidth} l${-tip} ${fillHeight} H${pad} Z`, COLORS.hazardYellow)
+      : '';
+    const badge = compact ? '' : `<g transform="translate(${
+      w - PROFILE_LAYOUT['reward-badge-right'] - PROFILE_LAYOUT['reward-badge-width']
+    } ${PROFILE_LAYOUT['reward-badge-top']})">${pathSvg(chamferPolygonPath(
+      PROFILE_LAYOUT['reward-badge-width'], PROFILE_LAYOUT['reward-badge-height'], CHAMFERS.xs,
+    ), COLORS.ink)}</g>`;
+    return plateFace(chamferPolygonPath(w, h, compact ? CHAMFERS.xs : CHAMFERS.s),
+      compact ? PROFILE_COLORS.track : COLORS.white, COLORS.ink, stroke, fill + badge);
+  });
+  root.append(el(ctx, 'span', 'profile-merit-number', badgeText));
+  return root;
+}
+
 /** 水下顶部时间框（cI3BL：240×64 左黑右黄斜切拼接，含双泡泡 O2 图标，无错位）。 */
 export function popTopTimer(
   ctx: UiFactoryContext,
@@ -542,6 +573,8 @@ export interface PopPanelOptions {
   readonly halftone?: boolean;
   readonly closeAction?: string;
   readonly backAction?: string;
+  readonly headerWedge?: readonly [top: number, bottom: number];
+  readonly decorate?: Painter<string>;
   readonly className?: string;
 }
 
@@ -564,9 +597,9 @@ export function popPanel(ctx: UiFactoryContext, opts: PopPanelOptions): {
     'section',
     `pop-panel pop-panel--${theme} pop-panel--${tier} pop-shadow--${shadow}${opts.className ? ` ${opts.className}` : ''}`,
   );
-  const plate = drawThemedPlate(ctx, root, 'panel', shadow === 'none' ? null : OFFSETS[tier], (w, _h, style) => {
+  const plate = drawThemedPlate(ctx, root, 'panel', shadow === 'none' ? null : OFFSETS[tier], (w, h, style) => {
     const barHeight = px(style, 'panel-header-height');
-    const wedgeEnd = theme === 'light' ? 82 : 84;
+    const [wedgeTop, wedgeEnd] = opts.headerWedge ?? [108, theme === 'light' ? 82 : 84];
     let halftone = '';
     if (opts.halftone) {
       for (let row = 0; row < 3; row++) {
@@ -575,9 +608,9 @@ export function popPanel(ctx: UiFactoryContext, opts: PopPanelOptions): {
         }
       }
     }
-    return halftone +
+    return halftone + (opts.decorate?.(w, h, style) ?? '') +
       pathSvg(`M0 0 H${w} V${barHeight} H0 Z`, css(style, 'panel-header-bg')) +
-      pathSvg(`M0 0 H108 L${wedgeEnd} ${barHeight} H0 Z`, COLORS.hazardYellow);
+      pathSvg(`M0 0 H${wedgeTop} L${wedgeEnd} ${barHeight} H0 Z`, COLORS.hazardYellow);
   });
 
   const header = el(ctx, 'header', 'pop-panel-header');

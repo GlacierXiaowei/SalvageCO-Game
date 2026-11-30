@@ -3,6 +3,181 @@
    严格遵守 ForgeaX UI 导入器白名单（profile.ts）：禁用背景模糊、粘性定位、外轮廓偏移与非多边形裁切关键字。 */
 
 :host {
+  --fx-profile-width: 1360px;
+  --fx-profile-height: 820px;
+  --fx-profile-bar-h: 76px;
+  --fx-profile-wedge-top: 268px;
+  --fx-profile-wedge-bottom: 230px;
+  --fx-profile-sub-x: 282px;
+  --fx-profile-sub-font: 22px;
+  --fx-profile-heading-x: 28px;
+  --fx-profile-right: 28px;
+  --fx-profile-left-x: 44px;
+  --fx-profile-panels-top: 114px;
+  --fx-profile-card-w: 352px;
+  --fx-profile-card-h: 654px;
+  --fx-profile-right-x: 440px;
+  --fx-profile-right-w: 868px;
+  --fx-profile-summary-h: 226px;
+  --fx-profile-stats-y: 384px;
+  --fx-profile-stats-h: 384px;
+  --fx-profile-inner-x: 24px;
+  --fx-profile-inner-w: 820px;
+  --fx-profile-title-y: 16px;
+  --fx-profile-section-font: 24px;
+  --fx-profile-button-h: 38px;
+  --fx-profile-narrow-btn: 132px;
+  --fx-profile-wide-btn: 168px;
+  --fx-profile-arrow: 14px;
+  --fx-profile-compact-meter-y: 60px;
+  --fx-profile-compact-meter-h: 20px;
+  --fx-profile-mini-y: 94px;
+  --fx-profile-mini-w: 193px;
+  --fx-profile-mini-h: 110px;
+  --fx-profile-mini-gap: 16px;
+  --fx-profile-stats-grid-y: 68px;
+  --fx-profile-stats-card-w: 262px;
+  --fx-profile-stats-card-h: 70px;
+  --fx-profile-stats-gap-x: 17px;
+  --fx-profile-stats-gap-y: 12px;
+  --fx-profile-stats-caption-y: 246px;
+  --fx-profile-stats-list-y: 278px;
+  --fx-profile-stats-list-w: 402px;
+  --fx-profile-stats-list-h: 36px;
+  --fx-profile-stats-list-gap: 9px;
+  --fx-profile-cover-x: 16px;
+  --fx-profile-cover-w: 320px;
+  --fx-profile-cover-h: 164px;
+  --fx-profile-cover-tag-h: 26px;
+  --fx-profile-cover-tag-w: 124px;
+  --fx-profile-cover-gap: 12px;
+  --fx-profile-cover-pin-x: 14px;
+  --fx-profile-cover-pin-y: 66px;
+  --fx-profile-cover-pin-size: 84px;
+  --fx-profile-cover-more-x: 258px;
+  --fx-profile-cover-more-w: 52px;
+  --fx-profile-cover-more-h: 40px;
+  --fx-profile-cover-label-x: 110px;
+  --fx-profile-cover-label-y: 114px;
+  --fx-profile-nick-x: 20px;
+  --fx-profile-nick-y: 194px;
+  --fx-profile-nick-font: 26px;
+  --fx-profile-nick-w: 312px;
+  --fx-profile-edit-icon: 20px;
+  --fx-profile-id-y: 230px;
+  --fx-profile-fields-x: 18px;
+  --fx-profile-fields-y: 266px;
+  --fx-profile-field-w: 316px;
+  --fx-profile-field-h: 38px;
+  --fx-profile-field-gap: 6px;
+  --fx-profile-field-pad: 10px;
+  --fx-profile-sig-title-y: 498px;
+  --fx-profile-sig-y: 526px;
+  --fx-profile-sig-h: 108px;
+  --fx-profile-sig-pad: 14px;
+  --fx-profile-editor-bar-h: 78px;
+  --fx-profile-editor-heading-x: 26px;
+  --fx-profile-editor-wedge-top: 206px;
+  --fx-profile-editor-wedge-bottom: 182px;
+  --fx-profile-editor-sub-x: 226px;
+  --fx-profile-editor-x: 40px;
+  --fx-profile-edit-nick-w: 680px;
+  --fx-profile-edit-nick-h: 392px;
+  --fx-profile-edit-sign-w: 704px;
+  --fx-profile-edit-sign-h: 436px;
+  --fx-profile-edit-avatar-w: 766px;
+  --fx-profile-edit-avatar-h: 686px;
+  --fx-profile-editor-label-y: 108px;
+  --fx-profile-editor-input-y: 148px;
+  --fx-profile-editor-field-h: 68px;
+  --fx-profile-editor-area-h: 152px;
+  --fx-profile-editor-field-x: 20px;
+  --fx-profile-editor-field-y: 16px;
+  --fx-profile-editor-font: 24px;
+  --fx-profile-editor-counter-font: 18px;
+  --fx-profile-editor-actions-w: 216px;
+  --fx-profile-editor-cancel-w: 190px;
+  --fx-profile-editor-action-bottom: 30px;
+  --fx-profile-editor-action-gap: 6px;
+  --fx-profile-editor-clear: 40px;
+  --fx-profile-avatar-preview-y: 104px;
+  --fx-profile-avatar-preview-h: 132px;
+  --fx-profile-avatar-preview-size: 88px;
+  --fx-profile-avatar-label-y: 256px;
+  --fx-profile-avatar-rail-y: 290px;
+  --fx-profile-avatar-rail-h: 274px;
+  --fx-profile-avatar-row-h: 74px;
+  --fx-profile-avatar-row-gap: 12px;
+  --fx-profile-avatar-row-inset: 16px;
+  --fx-profile-avatar-row-size: 56px;
+  --fx-profile-avatar-choice-w: 114px;
+  --fx-profile-reward-wedge-top: 248px;
+  --fx-profile-reward-wedge-bottom: 215px;
+  --fx-profile-reward-sub-x: 268px;
+  --fx-profile-reward-inset: 38px;
+  --fx-profile-reward-w: 1284px;
+  --fx-profile-reward-progress-y: 112px;
+  --fx-profile-reward-progress-h: 154px;
+  --fx-profile-reward-progress-w: 1236px;
+  --fx-profile-reward-meter-y: 74px;
+  --fx-profile-reward-meter-h: 58px;
+  --fx-profile-reward-badge-width: 192px;
+  --fx-profile-reward-badge-height: 40px;
+  --fx-profile-reward-badge-right: 14px;
+  --fx-profile-reward-badge-top: 9px;
+  --fx-profile-reward-heading-y: 292px;
+  --fx-profile-reward-pagers-y: 283px;
+  --fx-profile-reward-pagers-gap: 10px;
+  --fx-profile-reward-rail-x: 34px;
+  --fx-profile-reward-rail-w: 1292px;
+  --fx-profile-reward-rail-y: 344px;
+  --fx-profile-reward-rail-h: 320px;
+  --fx-profile-reward-rail-pad: 4px;
+  --fx-profile-reward-card-gap: 38px;
+  --fx-profile-reward-card-w: 276px;
+  --fx-profile-reward-card-h: 304px;
+  --fx-profile-reward-card-inset: 18px;
+  --fx-profile-reward-art-y: 64px;
+  --fx-profile-reward-art-w: 240px;
+  --fx-profile-reward-art-h: 108px;
+  --fx-profile-reward-icon: 69px;
+  --fx-profile-reward-art-gap: 5px;
+  --fx-profile-reward-title-y: 186px;
+  --fx-profile-reward-subtitle-y: 218px;
+  --fx-profile-reward-threshold-y: 256px;
+  --fx-profile-reward-threshold-h: 32px;
+  --fx-profile-reward-footer-y: 690px;
+  --fx-profile-reward-footer-h: 84px;
+  --fx-profile-reward-claim-w: 232px;
+  --fx-profile-reward-claim-h: 50px;
+  --fx-profile-reward-claim-x: 22px;
+  --fx-profile-reward-claim-y: 14px;
+  --fx-profile-reward-detail-x: 26px;
+  --fx-profile-reward-detail-font: 21px;
+  --fx-profile-reward-back-w: 210px;
+  --fx-profile-dot-size: 14px;
+  --fx-profile-dot-border: 2px;
+  --fx-profile-badge-hit-width: 454px;
+  --fx-profile-badge-dot-x: 414px;
+  --fx-profile-badge-menu-dot-x: 408px;
+  --fx-profile-badge-name-width: 280px;
+  --fx-profile-badge-menu-name-width: 290px;
+  --fx-profile-badge-dot-y: 26px;
+  --fx-profile-color-cover: #1E3A5F;
+  --fx-profile-color-cover-deep: #17253B;
+  --fx-profile-color-cover-stripe: #FFD34833;
+  --fx-profile-color-paper: #F8FAFC;
+  --fx-profile-color-row: #F1F5F9;
+  --fx-profile-color-track: #E2E8F0;
+  --fx-profile-color-warm: #FFFBEB;
+  --fx-profile-color-selected: #FFFDF2;
+  --fx-profile-color-success: #16A34A;
+  --fx-profile-color-signal: #DC2626;
+  --fx-profile-color-bill: #DCFCE7;
+  --fx-profile-color-bill-back: #86EFAC;
+  --fx-profile-color-bill-middle: #BBF7D0;
+  --fx-profile-color-coin-inner: #FEF08A;
+  --fx-profile-color-coin-rim: #CA8A04;
   --fx-board-bar-height: 84px;
   --fx-eq-heading-x: 266px;
   --fx-eq-code-x: 430px;
@@ -4161,3 +4336,643 @@ button.pop-slot {
 @media (prefers-reduced-motion: reduce) {
   .equipment-page .equipment-slot { transition: none; }
 }
+
+/* 潜水员档案工牌入口 */
+.hub-profile-open {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fx-profile-badge-hit-width);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.hub-profile-open:hover { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
+.hub-profile .hub-profile-avatar { object-fit: contain; }
+.hub-profile--badge .hub-profile-name,
+.hub-profile--menu .hub-profile-name { overflow: hidden; }
+.hub-profile--badge .hub-profile-name { max-width: var(--fx-profile-badge-name-width); }
+.hub-profile--menu .hub-profile-name { max-width: var(--fx-profile-badge-menu-name-width); }
+.hub-profile-reward-dot {
+  position: absolute;
+  left: var(--fx-profile-badge-dot-x);
+  top: var(--fx-profile-badge-dot-y);
+  width: var(--fx-profile-dot-size);
+  height: var(--fx-profile-dot-size);
+  border: var(--fx-profile-dot-border) solid var(--fx-color-white);
+  border-radius: 50%;
+  background: var(--fx-profile-color-signal);
+  pointer-events: none;
+}
+.hub-profile--menu .hub-profile-reward-dot { left: var(--fx-profile-badge-menu-dot-x); }
+.hub-profile--badge .hub-profile-name[data-long="true"],
+.hub-profile--menu .hub-profile-name[data-long="true"] { font-size: var(--fx-font-size-section); }
+.hub-profile-reward-dot[hidden] { display: none; }
+
+/* 潜水员档案及二层资料编辑 */
+.profile-panel {
+  --fx-panel-header-height: var(--fx-profile-bar-h);
+  --fx-profile-local-subtitle-x: var(--fx-profile-sub-x);
+  --fx-profile-local-heading-x: var(--fx-profile-heading-x);
+  --fx-profile-local-subtitle-font: var(--fx-profile-sub-font);
+  position: absolute;
+  width: var(--fx-profile-width);
+  height: var(--fx-profile-height);
+}
+.profile-panel .pop-panel-header {
+  position: relative;
+  padding: 0 var(--fx-profile-right) 0 var(--fx-profile-local-heading-x);
+}
+.profile-panel .pop-panel-title { color: var(--fx-color-ink); }
+.profile-panel .pop-panel-subtitle {
+  position: absolute;
+  left: var(--fx-profile-local-subtitle-x);
+  top: 0;
+  height: var(--fx-panel-header-height);
+  display: flex;
+  align-items: center;
+  font-size: var(--fx-profile-local-subtitle-font);
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+.profile-panel .pop-panel-body { position: absolute; inset: 0; padding: 0; pointer-events: none; }
+.profile-panel .pop-panel-body > * { pointer-events: auto; }
+.profile-panel h3,
+.profile-panel h4,
+.profile-panel p { margin: 0; }
+.profile-id-card {
+  position: absolute;
+  left: var(--fx-profile-left-x);
+  top: var(--fx-profile-panels-top);
+  width: var(--fx-profile-card-w);
+  height: var(--fx-profile-card-h);
+}
+.profile-summary {
+  position: absolute;
+  left: var(--fx-profile-right-x);
+  top: var(--fx-profile-panels-top);
+  width: var(--fx-profile-right-w);
+  height: var(--fx-profile-summary-h);
+}
+.profile-stats {
+  position: absolute;
+  left: var(--fx-profile-right-x);
+  top: var(--fx-profile-stats-y);
+  width: var(--fx-profile-right-w);
+  height: var(--fx-profile-stats-h);
+}
+.profile-id-cover {
+  position: absolute;
+  left: var(--fx-profile-cover-x);
+  top: var(--fx-profile-cover-x);
+  width: var(--fx-profile-cover-w);
+  height: var(--fx-profile-cover-h);
+}
+.profile-cover-tag,
+.profile-cover-label {
+  position: absolute;
+  color: var(--fx-color-white);
+  font-size: var(--fx-font-size-caption);
+  font-weight: 800;
+}
+.profile-cover-tag {
+  left: var(--fx-profile-cover-gap);
+  top: var(--fx-profile-cover-gap);
+  width: var(--fx-profile-cover-tag-w);
+  height: var(--fx-profile-cover-tag-h);
+  display: grid;
+  place-items: center;
+  font-family: var(--fx-font-ui-condensed);
+  color: var(--fx-color-hazard-yellow);
+  background: var(--fx-color-ink);
+}
+.profile-cover-label { left: var(--fx-profile-cover-label-x); top: var(--fx-profile-cover-label-y); }
+.profile-cover-more {
+  --fx-btn-height: var(--fx-profile-cover-more-h);
+  position: absolute;
+  left: var(--fx-profile-cover-more-x);
+  top: var(--fx-profile-cover-gap);
+  width: var(--fx-profile-cover-more-w);
+}
+.profile-cover-more .pop-btn-content { padding: 0; }
+.profile-edit-control,
+.profile-avatar-option,
+.profile-reward-card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.profile-edit-control:hover,
+.profile-avatar-option:hover:enabled,
+.profile-reward-card:focus-visible { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
+.profile-id-avatar {
+  position: absolute;
+  left: var(--fx-profile-cover-pin-x);
+  top: var(--fx-profile-cover-pin-y);
+  width: var(--fx-profile-cover-pin-size);
+  height: var(--fx-profile-cover-pin-size);
+}
+.profile-id-avatar > .profile-avatar-art,
+.profile-avatar-preview-art > .profile-avatar-art { display: block; width: 100%; height: 100%; object-fit: contain; }
+.profile-id-nickname {
+  position: absolute;
+  left: var(--fx-profile-nick-x);
+  top: var(--fx-profile-nick-y);
+  width: var(--fx-profile-nick-w);
+  display: flex;
+  align-items: center;
+  gap: var(--fx-profile-field-pad);
+  font-size: var(--fx-profile-nick-font);
+  line-height: 1.25;
+}
+.profile-id-name { overflow: hidden; white-space: nowrap; font-weight: 900; }
+.profile-edit-icon { width: var(--fx-profile-edit-icon); height: var(--fx-profile-edit-icon); flex-shrink: 0; }
+.profile-id-number {
+  position: absolute;
+  left: var(--fx-profile-nick-x);
+  top: var(--fx-profile-id-y);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-font-size-body);
+  color: var(--fx-color-text-muted);
+}
+.profile-id-fields {
+  position: absolute;
+  left: var(--fx-profile-fields-x);
+  top: var(--fx-profile-fields-y);
+  width: var(--fx-profile-field-w);
+}
+.profile-id-fields { display: flex; flex-direction: column; gap: var(--fx-profile-field-gap); }
+.profile-detail-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--fx-profile-field-h);
+  padding: 0 var(--fx-profile-field-pad);
+  font-size: var(--fx-font-size-tab-xs);
+}
+.profile-id-fields .profile-detail-line:nth-child(odd),
+.profile-stat-breakdown .profile-detail-line { background: var(--fx-profile-color-row); }
+.profile-detail-label { color: var(--fx-color-text-muted); font-weight: 700; }
+.profile-detail-value { font-weight: 850; }
+.profile-id-sig-title {
+  position: absolute;
+  left: var(--fx-profile-nick-x);
+  top: var(--fx-profile-sig-title-y);
+}
+.profile-id-sig-title { font-size: var(--fx-font-size-tab-xs); font-weight: 900; }
+.profile-id-signature {
+  position: absolute;
+  left: var(--fx-profile-fields-x);
+  top: var(--fx-profile-sig-y);
+  width: var(--fx-profile-field-w);
+  height: var(--fx-profile-sig-h);
+}
+.profile-id-signature-text {
+  position: absolute;
+  inset: var(--fx-profile-sig-pad);
+  overflow: hidden;
+  font-size: var(--fx-font-size-body);
+  font-weight: 600;
+  color: var(--fx-color-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.profile-summary-heading,
+.profile-stats-heading,
+.profile-progress-heading {
+  position: absolute;
+  left: var(--fx-profile-inner-x);
+  top: var(--fx-profile-title-y);
+  width: var(--fx-profile-inner-w);
+  display: flex;
+  align-items: center;
+  gap: var(--fx-profile-field-pad);
+  height: var(--fx-profile-button-h);
+}
+.profile-section-title { font-size: var(--fx-profile-section-font); font-weight: 900; }
+.profile-level-badge {
+  display: inline-block;
+  padding: 0 var(--fx-profile-field-pad);
+  background: var(--fx-color-ink);
+  color: var(--fx-color-hazard-yellow);
+  font: 900 var(--fx-font-size-sub-en)/1.4 var(--fx-font-ui-condensed);
+  white-space: nowrap;
+}
+.profile-summary-hint {
+  font-size: var(--fx-font-size-body);
+  color: var(--fx-color-text-muted);
+  font-weight: 700;
+}
+.profile-next {
+  --fx-btn-height: var(--fx-profile-button-h);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.profile-next .pop-btn-icon { order: 1; width: var(--fx-profile-arrow); height: var(--fx-profile-arrow); }
+.profile-rewards-link { width: var(--fx-profile-narrow-btn); }
+.profile-details-link { width: var(--fx-profile-wide-btn); }
+.profile-merit--compact {
+  position: absolute;
+  left: var(--fx-profile-inner-x);
+  top: var(--fx-profile-compact-meter-y);
+  width: var(--fx-profile-inner-w);
+  height: var(--fx-profile-compact-meter-h);
+}
+.profile-merit-number {
+  position: absolute;
+  right: var(--fx-profile-reward-badge-right);
+  top: var(--fx-profile-reward-badge-top);
+  width: var(--fx-profile-reward-badge-width);
+  height: var(--fx-profile-reward-badge-height);
+  display: grid;
+  place-items: center;
+  color: var(--fx-color-white);
+  font: 900 var(--fx-font-size-sub-en)/1 var(--fx-font-ui-condensed);
+}
+.profile-merit--compact .profile-merit-number {
+  top: 0;
+  width: auto;
+  height: 100%;
+  color: var(--fx-color-ink);
+  font-size: var(--fx-font-size-caption);
+}
+.profile-mini-rail {
+  position: absolute;
+  left: var(--fx-profile-inner-x);
+  top: var(--fx-profile-mini-y);
+  width: var(--fx-profile-inner-w);
+  height: var(--fx-profile-mini-h);
+}
+.profile-mini-rail { display: flex; gap: var(--fx-profile-mini-gap); }
+.profile-mini-card { position: relative; width: var(--fx-profile-mini-w); height: var(--fx-profile-mini-h); }
+.profile-mini-card .profile-level-badge { position: absolute; left: var(--fx-profile-field-pad); top: var(--fx-profile-field-pad); }
+.profile-reward-status { color: var(--fx-color-text-muted); font-size: var(--fx-font-size-caption); font-weight: 850; }
+[data-reward-status="next"] .profile-level-badge { background: var(--fx-color-hazard-yellow); color: var(--fx-color-ink); }
+[data-reward-status="locked"] .profile-level-badge { background: var(--fx-profile-color-track); color: var(--fx-color-ink); }
+[data-reward-status="claimed"] .profile-reward-status { color: var(--fx-profile-color-success); }
+[data-reward-status="claimable"] .profile-reward-status { color: var(--fx-profile-color-signal); }
+[data-reward-status="next"] .profile-reward-status { color: var(--fx-color-ink); }
+.profile-mini-card .profile-reward-status { position: absolute; right: var(--fx-profile-field-pad); top: var(--fx-profile-cover-gap); }
+.profile-mini-name,
+.profile-mini-copy {
+  position: absolute;
+  left: var(--fx-profile-cover-gap);
+  right: var(--fx-profile-field-pad);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.profile-mini-name { top: 42%; font-size: var(--fx-font-size-body); font-weight: 900; }
+.profile-mini-copy { top: 67%; font-size: var(--fx-font-size-caption); color: var(--fx-color-text-muted); font-weight: 700; }
+.profile-stats-kicker {
+  margin-left: var(--fx-profile-field-pad);
+  color: var(--fx-color-text-muted);
+  font: 800 var(--fx-font-size-tab-xs)/1.25 var(--fx-font-ui-condensed);
+  letter-spacing: 1px;
+}
+.profile-stat-grid {
+  position: absolute;
+  left: var(--fx-profile-inner-x);
+  top: var(--fx-profile-stats-grid-y);
+  width: var(--fx-profile-inner-w);
+}
+.profile-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, var(--fx-profile-stats-card-w));
+  gap: var(--fx-profile-stats-gap-y) var(--fx-profile-stats-gap-x);
+}
+.profile-stat-metric {
+  position: relative;
+  height: var(--fx-profile-stats-card-h);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 var(--fx-profile-sig-pad);
+}
+.profile-stat-label,
+.profile-stat-value { position: relative; }
+.profile-stat-label { font-size: var(--fx-font-size-caption); font-weight: 700; color: var(--fx-color-text-muted); }
+.profile-stat-value { font-size: var(--fx-profile-section-font); font-weight: 900; }
+.profile-stat-caption {
+  position: absolute;
+  left: var(--fx-profile-inner-x);
+  top: var(--fx-profile-stats-caption-y);
+}
+.profile-stat-caption { font-size: var(--fx-font-size-body); font-weight: 900; }
+.profile-stat-breakdown {
+  position: absolute;
+  left: var(--fx-profile-inner-x);
+  top: var(--fx-profile-stats-list-y);
+  width: var(--fx-profile-inner-w);
+}
+.profile-stat-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, var(--fx-profile-stats-list-w));
+  gap: var(--fx-profile-stats-list-gap) var(--fx-profile-mini-gap);
+}
+.profile-stat-breakdown .profile-detail-line {
+  height: var(--fx-profile-stats-list-h);
+  font-size: var(--fx-font-size-caption);
+}
+.profile-stat-breakdown .profile-detail-value { font-size: var(--fx-font-size-tab-xs); }
+
+.profile-editor {
+  --fx-panel-header-height: var(--fx-profile-editor-bar-h);
+  --fx-panel-shadow-stroke: var(--fx-stroke-shadow-m);
+  --fx-profile-local-heading-x: var(--fx-profile-editor-heading-x);
+  --fx-profile-local-subtitle-x: var(--fx-profile-editor-sub-x);
+  --fx-profile-local-subtitle-font: var(--fx-font-size-sub-en);
+}
+.profile-editor .pop-panel-title { font-size: var(--fx-font-size-title-lg); }
+.profile-editor--nickname { width: var(--fx-profile-edit-nick-w); height: var(--fx-profile-edit-nick-h); }
+.profile-editor--signature { width: var(--fx-profile-edit-sign-w); height: var(--fx-profile-edit-sign-h); }
+.profile-editor--avatarId {
+  --fx-profile-local-subtitle-x: calc(var(--fx-profile-editor-sub-x) + var(--fx-profile-reward-card-inset));
+  width: var(--fx-profile-edit-avatar-w);
+  height: var(--fx-profile-edit-avatar-h);
+}
+.profile-editor-label,
+.profile-editor-field,
+.profile-editor-actions,
+.profile-avatar-preview,
+.profile-avatar-list {
+  position: absolute;
+  left: var(--fx-profile-editor-x);
+  right: var(--fx-profile-editor-x);
+}
+.profile-editor-label {
+  top: var(--fx-profile-editor-label-y);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--fx-font-size-sub-en);
+  font-weight: 800;
+}
+.profile-editor-counter {
+  color: var(--fx-color-text-muted);
+  font: 800 var(--fx-profile-editor-counter-font)/1 var(--fx-font-ui-condensed);
+}
+.profile-editor-field { top: var(--fx-profile-editor-input-y); height: var(--fx-profile-editor-field-h); }
+.profile-editor--signature .profile-editor-field { height: var(--fx-profile-editor-area-h); }
+.profile-editor-input {
+  position: absolute;
+  inset: var(--fx-profile-editor-field-y) var(--fx-profile-editor-field-x);
+  width: calc(100% - 2 * var(--fx-profile-editor-field-x));
+  height: calc(100% - 2 * var(--fx-profile-editor-field-y));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fx-color-ink);
+  font-family: inherit;
+  font-size: var(--fx-profile-editor-font);
+  font-weight: 800;
+}
+.profile-editor-input:focus { outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan); }
+.profile-editor--signature .profile-editor-input {
+  font-size: var(--fx-font-size-section);
+  height: calc(100% - var(--fx-profile-editor-clear) - 2 * var(--fx-profile-editor-field-y));
+
+}
+.profile-signature-clear {
+  --fx-btn-height: var(--fx-profile-editor-clear);
+  position: absolute;
+  right: var(--fx-profile-editor-field-y);
+  bottom: var(--fx-profile-editor-field-y);
+  width: var(--fx-profile-editor-clear);
+}
+.profile-signature-clear .pop-btn-icon { width: var(--fx-profile-edit-icon); height: var(--fx-profile-edit-icon); }
+.profile-editor-actions {
+  bottom: var(--fx-profile-editor-action-bottom);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--fx-profile-editor-action-gap);
+}
+.profile-editor-actions .pop-btn { --fx-btn-height: var(--fx-size-btn-modal-h); --fx-btn-font: var(--fx-font-size-section); }
+.profile-editor-cancel { width: var(--fx-profile-editor-cancel-w); }
+.profile-editor-save { width: var(--fx-profile-editor-actions-w); }
+.profile-avatar-preview { top: var(--fx-profile-avatar-preview-y); height: var(--fx-profile-avatar-preview-h); }
+.profile-avatar-preview-art {
+  position: absolute;
+  top: var(--fx-font-size-section);
+  left: var(--fx-profile-inner-x);
+  width: var(--fx-profile-avatar-preview-size);
+  height: var(--fx-profile-avatar-preview-size);
+}
+.profile-avatar-preview-title {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--fx-profile-narrow-btn);
+  display: flex;
+  align-items: center;
+  color: var(--fx-color-white);
+  font-size: var(--fx-profile-nick-font);
+  font-weight: 900;
+}
+.profile-avatar-label {
+  position: absolute;
+  left: var(--fx-profile-editor-x);
+  top: var(--fx-profile-avatar-label-y);
+}
+.profile-avatar-label { font-size: var(--fx-font-size-sub-en); font-weight: 900; }
+.profile-avatar-list {
+  top: var(--fx-profile-avatar-rail-y);
+  height: var(--fx-profile-avatar-rail-h);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-profile-avatar-row-gap);
+  padding: var(--fx-profile-reward-rail-pad);
+  overflow-y: auto;
+
+}
+.profile-avatar-option {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  height: var(--fx-profile-avatar-row-h);
+  --fx-profile-local-avatar-state-bg: var(--fx-color-white);
+}
+.profile-avatar-option[aria-pressed="true"] { --fx-profile-local-avatar-state-bg: var(--fx-color-hazard-yellow); }
+.profile-avatar-option:disabled {
+  --fx-profile-local-avatar-state-bg: var(--fx-profile-color-track);
+  color: var(--fx-color-text-muted);
+  cursor: default;
+}
+.profile-avatar-row-art {
+  position: absolute;
+  left: var(--fx-profile-avatar-row-inset);
+  top: var(--fx-profile-stats-list-gap);
+  width: var(--fx-profile-avatar-row-size);
+  height: var(--fx-profile-avatar-row-size);
+}
+.profile-avatar-row-name {
+  position: absolute;
+  left: calc(var(--fx-profile-avatar-row-size) + var(--fx-profile-avatar-row-inset) + var(--fx-profile-avatar-row-gap));
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  font-size: var(--fx-font-size-sub-en);
+  font-weight: 850;
+}
+.profile-avatar-choice {
+  position: absolute;
+  right: var(--fx-profile-edit-icon);
+  top: var(--fx-profile-reward-card-inset);
+  width: var(--fx-profile-avatar-choice-w);
+  height: var(--fx-profile-button-h);
+  display: grid;
+  place-items: center;
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 900;
+}
+.profile-avatar-state { position: relative; }
+
+/* 等级与奖励 */
+.profile-rewards-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.profile-rewards-scrim { position: absolute; inset: 0; background: var(--fx-color-scrim-dark); pointer-events: auto; }
+.profile-rewards-panel { --fx-profile-local-subtitle-x: var(--fx-profile-reward-sub-x); }
+.profile-reward-back.pop-back-btn { width: var(--fx-profile-reward-back-w); }
+.profile-rewards-progress-card {
+  position: absolute;
+  left: var(--fx-profile-reward-inset);
+  top: var(--fx-profile-reward-progress-y);
+  width: var(--fx-profile-reward-w);
+  height: var(--fx-profile-reward-progress-h);
+}
+.profile-progress-heading { width: var(--fx-profile-reward-progress-w); gap: var(--fx-profile-reward-card-inset); }
+.profile-progress-hint {
+  margin-left: auto;
+  font-size: var(--fx-profile-editor-counter-font);
+  font-weight: 850;
+}
+.profile-rewards-progress-card .profile-merit {
+  position: absolute;
+  left: var(--fx-profile-inner-x);
+  top: var(--fx-profile-reward-meter-y);
+  width: var(--fx-profile-reward-progress-w);
+  height: var(--fx-profile-reward-meter-h);
+}
+.profile-reward-heading {
+  position: absolute;
+  left: var(--fx-profile-reward-inset);
+  top: var(--fx-profile-reward-heading-y);
+}
+.profile-reward-heading { font-size: var(--fx-font-size-section); font-weight: 900; }
+.profile-reward-pagers {
+  position: absolute;
+  right: var(--fx-profile-reward-inset);
+  top: var(--fx-profile-reward-pagers-y);
+  display: flex;
+  gap: var(--fx-profile-reward-pagers-gap);
+}
+.profile-reward-rail {
+  position: absolute;
+  left: var(--fx-profile-reward-rail-x);
+  top: var(--fx-profile-reward-rail-y);
+  width: var(--fx-profile-reward-rail-w);
+  height: var(--fx-profile-reward-rail-h);
+}
+.profile-reward-rail {
+  display: flex;
+  gap: var(--fx-profile-reward-card-gap);
+  padding: var(--fx-profile-reward-rail-pad);
+  overflow: hidden;
+}
+.profile-reward-card {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--fx-profile-reward-card-w);
+  height: var(--fx-profile-reward-card-h);
+}
+.profile-reward-card > .pop-face {
+  position: absolute;
+  inset: 0;
+}
+.profile-reward-card .profile-level-badge { position: absolute; left: var(--fx-profile-reward-card-inset); top: var(--fx-profile-reward-card-inset); }
+.profile-reward-card .profile-reward-status { position: absolute; right: var(--fx-profile-reward-card-inset); top: var(--fx-font-size-section); }
+.profile-reward-art {
+  position: absolute;
+  left: var(--fx-profile-reward-card-inset);
+  top: var(--fx-profile-reward-art-y);
+  width: var(--fx-profile-reward-art-w);
+  height: var(--fx-profile-reward-art-h);
+}
+.profile-reward-art { display: flex; align-items: center; justify-content: center; gap: var(--fx-profile-reward-art-gap); }
+.profile-reward-art-piece { position: relative; width: var(--fx-profile-reward-icon); height: var(--fx-profile-reward-icon); }
+.profile-reward-art-image { display: block; width: 100%; height: 100%; }
+.profile-reward-stamp,
+.profile-reward-yen,
+.profile-reward-quantity {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font: 900 var(--fx-font-size-sub-en)/1 var(--fx-font-ui-condensed);
+}
+.profile-reward-stamp { inset: 55% 9% 12% 45%; font-size: var(--fx-font-size-tab-xs); }
+.profile-reward-yen { inset: 23% 11% 13% 27%; font-size: var(--fx-font-size-title-lg); }
+.profile-reward-quantity { inset: 61% 4% 15% 53%; font-size: var(--fx-font-size-caption); }
+.profile-reward-name,
+.profile-reward-description,
+.profile-reward-threshold {
+  position: absolute;
+  left: var(--fx-profile-reward-card-inset);
+  width: var(--fx-profile-reward-art-w);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.profile-reward-name { top: var(--fx-profile-reward-title-y); font-size: var(--fx-font-size-sub-en); font-weight: 900; }
+.profile-reward-description {
+  top: var(--fx-profile-reward-subtitle-y);
+  font-size: var(--fx-font-size-caption);
+  font-weight: 800;
+  color: var(--fx-color-text-muted);
+}
+.profile-reward-threshold {
+  top: var(--fx-profile-reward-threshold-y);
+  height: var(--fx-profile-reward-threshold-h);
+  display: grid;
+  place-items: center;
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 900;
+  color: var(--fx-color-text-muted);
+  background: var(--fx-profile-color-row);
+}
+.profile-reward-card[aria-pressed="true"] .profile-reward-threshold {
+  color: var(--fx-color-hazard-yellow);
+  background: var(--fx-color-ink);
+}
+.profile-reward-footer {
+  position: absolute;
+  left: var(--fx-profile-reward-inset);
+  top: var(--fx-profile-reward-footer-y);
+  width: var(--fx-profile-reward-w);
+  height: var(--fx-profile-reward-footer-h);
+}
+.profile-reward-detail {
+  position: absolute;
+  inset: 0 auto 0 var(--fx-profile-reward-detail-x);
+  display: flex;
+  align-items: center;
+  font-size: var(--fx-profile-reward-detail-font);
+  font-weight: 900;
+}
+.profile-reward-claim {
+  --fx-btn-height: var(--fx-profile-reward-claim-h);
+  --fx-btn-font: var(--fx-profile-editor-counter-font);
+  position: absolute;
+  right: var(--fx-profile-reward-claim-x);
+  top: var(--fx-profile-reward-claim-y);
+  width: var(--fx-profile-reward-claim-w);
+}
+.profile-reward-claim:disabled { opacity: 1; }

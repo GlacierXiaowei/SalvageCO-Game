@@ -1,19 +1,20 @@
-import { CONTRACTS, type ContractId, type UpgradeId } from '../data/config.ts';
+import { CONTRACTS, TUNING, type ContractId, type UpgradeId } from '../data/config.ts';
 import { createDive, type Dive } from './dive.ts';
-import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgradeValue, type Company, type Settlement } from './economy.ts';
+import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgradeValue, type Company, type ContractProgress, type Settlement } from './economy.ts';
 import { loseAll } from './inventory.ts';
 import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipFromBagToCarried, equipmentLimits,
   keepOwnedRepairSlots, moveCarriedSlot, repairAllEquipment, repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems,
   sortEquipmentStock, unequipCarriedSlot, upgradeEquipment,
   type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
-import { generateContractBoard, highestBoardTier, type ContractOffer } from './contract-board.ts';
+import { generateContractBoard, type ContractOffer } from './contract-board.ts';
+import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
 
 /** 核心循环（GDD §三）：作业平台大厅 → 选合同下潜 → 回船结算 → 回大厅。 */
 export type Screen = 'base' | 'dive' | 'result';
 /** 大厅里打开的面板：公告板（合同、账本、还款）或装备台（升级、补给）。 */
 export type Panel = 'board' | 'gear';
 export interface Session {
-  company: Company; screen: Screen; dive: Dive; settlement: Settlement | null;
+  company: Company & { profile: DiverProfile }; screen: Screen; dive: Dive; settlement: Settlement | null;
   /** 每次下潜递增，容器内容每局随机、同一种子可复现。 */
   seed: number;
   panel: Panel | null;
@@ -23,6 +24,7 @@ export interface Session {
   boardSeed: number;
   selectedOfferId: string | null;
   diveFee: number;
+  diveDeepestMeters: number | null;
   warehouseLoot: boolean;
   launchRepair: { spent: number; durability: EquipmentBay['durability'] } | null;
   /** 进过的舱室（src/logic/minimap.ts 的房间 id）。跨潜水保留：熟悉这艘船是玩家攒下来的东西。 */
@@ -31,14 +33,14 @@ export interface Session {
 
 export function createSession(seed: number): Session {
   // 大厅阶段也保留一局占位潜水，显示层始终有可读的场景状态；它不会被结算。
-  return { company: createCompany(), screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, seed,
+  return { company: { ...createCompany(), profile: createDiverProfile() }, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, seed,
     panel: null, contract: null, board: generateContractBoard(seed, 'C'), boardSeed: seed, selectedOfferId: null,
-    diveFee: 0, warehouseLoot: false, launchRepair: null, explored: [] };
+    diveFee: 0, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: [] };
 }
 
 export function replaceBoard(session: Session, seed = session.boardSeed + 1): void {
   session.boardSeed = seed;
-  session.board = generateContractBoard(seed, highestBoardTier(session.company.sold));
+  session.board = generateContractBoard(seed, highestLicense(session.company.profile.merit));
   if (session.selectedOfferId !== null) session.contract = null;
   session.selectedOfferId = null;
 }
@@ -66,17 +68,19 @@ export function openPanel(session: Session, panel: Panel): boolean {
 export function closePanel(session: Session): void { session.panel = null; }
 
 /** 在公告板接合同：只是选定，入场费到出发时才付。未解锁或付不起的接不了。 */
-export function acceptContract(session: Session, contract: ContractId): boolean {
-  if (session.screen !== 'base' || !canTake(session.company, contract)) return false;
+export function acceptContract(session: Session, contract: ContractId, progress: ContractProgress = 'legacy'): boolean {
+  if (session.screen !== 'base' || !canTake(session.company, contract, undefined, progress)) return false;
   session.contract = contract;
   session.selectedOfferId = null;
   return true;
 }
 
 /** 出发：付入场费（不退），按当前装备生成本局。付不起或未解锁则原地不动。 */
-export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false): boolean {
-  if (session.screen !== 'base' || !payFee(session.company, contract, feeOverride)) return false;
+export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false,
+  progress: ContractProgress = warehouseLoot ? 'profile' : 'legacy'): boolean {
+  if (session.screen !== 'base' || !payFee(session.company, contract, feeOverride, progress)) return false;
   session.diveFee = feeOverride ?? CONTRACTS[contract].fee;
+  session.diveDeepestMeters = null;
   const { company } = session;
   session.warehouseLoot = warehouseLoot;
   session.launchRepair = null;
@@ -104,23 +108,33 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
 }
 
 /** 在月池控制台下水：用公告板上接下的那份合同出发。 */
-export function launch(session: Session, offerId?: string): boolean {
-  if (offerId !== undefined) {
-    const offer = session.board.find(candidate => candidate.id === offerId);
+export function launch(session: Session, offerId?: string, progress: ContractProgress = 'legacy'): boolean {
+  const requestedOffer = offerId ?? session.selectedOfferId;
+  if (requestedOffer !== null) {
+    const offer = session.board.find(candidate => candidate.id === requestedOffer);
     if (!offer || session.selectedOfferId !== offer.id) return false;
     return startDive(session, offer.tier, offer.fee, true);
   }
   if (!session.contract) return false;
-  if (startDive(session, session.contract)) return true;
+  if (startDive(session, session.contract, undefined, false, progress)) return true;
   // 接下之后钱被花掉了：这份合同作废，回公告板重新选。
-  if (!canTake(session.company, session.contract)) session.contract = null;
+  if (!canTake(session.company, session.contract, undefined, progress)) session.contract = null;
   return false;
+}
+
+export function recordDiveDepth(session: Session, y: number): void {
+  if (session.screen !== 'dive' || session.dive.phase !== 'playing' || y >= TUNING.surfaceY) return;
+  session.diveDeepestMeters = Math.max(session.diveDeepestMeters ?? 0, TUNING.surfaceY - y);
 }
 
 /** 每个固定步调用：潜水一结束（撤离或紧急救援）就结算一次，且只结算一次。 */
 export function finishDive(session: Session): Settlement | null {
   if (session.screen !== 'dive' || session.dive.phase === 'playing') return null;
   session.settlement = settle(session.company, session.dive, session.diveFee, session.warehouseLoot);
+  if (session.diveDeepestMeters !== null) {
+    const stats = session.company.profile.stats;
+    stats.deepestMeters = Math.max(stats.deepestMeters ?? 0, session.diveDeepestMeters);
+  }
   session.launchRepair = null;
   // 道具栏不属于战利品背包，紧急救援也不丢（GDD §7.3）。
   session.company.kits += session.dive.combat.kits;
@@ -157,12 +171,12 @@ export function cancelFailedLaunch(session: Session): boolean {
   return true;
 }
 
-export function returnToBase(session: Session): boolean {
+export function returnToBase(session: Session, progress: ContractProgress = 'legacy'): boolean {
   if (session.screen !== 'result') return false;
   session.screen = 'base';
   replaceBoard(session);
   // 付不起下一趟的合同不保留。
-  if (session.contract && !canTake(session.company, session.contract)) session.contract = null;
+  if (session.contract && !canTake(session.company, session.contract, undefined, progress)) session.contract = null;
   return true;
 }
 
@@ -177,6 +191,12 @@ export function purchaseKit(session: Session): boolean {
   if (session.screen !== 'base' || !buyKit(session.company)) return false;
   equipFromBagToCarried(session.company, REPAIR_KIT_KEY);
   return true;
+}
+
+export function applyProfileCommand(session: Session, message: Record<string, unknown>): void {
+  if (session.screen !== 'base') return;
+  if (message.action === 'profile-update') updateDiverProfile(session.company.profile, message);
+  else if (message.action === 'profile-claim') claimDiverReward(session.company, message.level);
 }
 
 /** 整顿装备只接受基地阶段的 UI 命令。 */

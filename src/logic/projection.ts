@@ -1,5 +1,6 @@
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
 import type { Dive } from './dive.ts';
+import { contractMerit, diverProfileView } from './diver-profile.ts';
 import { canTake, isUnlocked, upgradePrice, upgradeValue } from './economy.ts';
 import { carriedToolView, equipmentView } from './equipment-bay.ts';
 import { bagKg, bagValue } from './inventory.ts';
@@ -42,6 +43,7 @@ export function publicCompany(session: Session) {
     money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     repaySteps: [...ECONOMY.repaySteps],
     equipment: equipmentView(company),
+    profile: diverProfileView(company.profile, company.dives),
     upgrades: (Object.keys(UPGRADES) as UpgradeId[]).map(id => {
       const price = upgradePrice(company, id), level = company.upgrades[id];
       return { id, level, maxLevel: UPGRADES[id].levels.length - 1, value: upgradeValue(company, id),
@@ -50,7 +52,7 @@ export function publicCompany(session: Session) {
     kits: { count: company.kits, max: COMBAT.repairKit.carryMax, price: COMBAT.repairKit.price, restore: COMBAT.repairKit.restore,
       affordable: company.kits < COMBAT.repairKit.carryMax && company.money >= COMBAT.repairKit.price },
     contracts: CONTRACT_ORDER.map((id: ContractId) => ({ id, fee: CONTRACTS[id].fee, unlocked: isUnlocked(company, id),
-      affordable: canTake(company, id), unlockAt: ECONOMY.unlockAt[id] })),
+      affordable: canTake(company, id), unlockAt: contractMerit(id) })),
   };
 }
 

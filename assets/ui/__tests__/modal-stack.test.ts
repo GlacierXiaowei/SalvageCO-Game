@@ -169,7 +169,7 @@ it.each([
   ['设置', '.start-dialog--settings'],
   ['图鉴', '.pop-unfinished-modal'],
   ['使用说明', '.pop-unfinished-modal'],
-  ['潜水员档案', '.pop-unfinished-modal'],
+  ['潜水员档案', '.profile-panel[aria-label="潜水员档案"]'],
 ])('replaces the hub menu when opening %s and returns directly to the hub when closed', async (label, selector) => {
   const view = await mount();
   await view.enterHub();

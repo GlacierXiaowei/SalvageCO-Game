@@ -68,7 +68,7 @@ describe('contract board', () => {
     'charges the exact displayed fee, accounts for it in %s, and refreshes for free on return',
     outcome => {
       const s = createSession(17);
-      s.company.sold = 25000;
+      s.company.profile.merit = 25000;
       expect(refreshBoard(s)).toBe(true);
       expect(s.board).toHaveLength(5);
       const [offer] = s.board;
@@ -93,7 +93,7 @@ describe('contract board', () => {
 
   it('restores the paid fee and unused supplies when the scene cannot start', () => {
     const s = createSession(17);
-    s.company.sold = 25000;
+    s.company.profile.merit = 25000;
     s.company.kits = 1;
     refreshBoard(s);
     const { money, dives } = s.company;
@@ -109,14 +109,15 @@ describe('contract board', () => {
 
   it('preserves ticket count and the active board across reloads and migrates a v1 save', () => {
     const s = createSession(17);
-    s.company.sold = 180000;
+    s.company.profile.merit = 180000;
     refreshBoard(s);
     const save = toSave(s, true);
     expect(save.version).toBe(SAVE_VERSION);
     const loaded = createSession(17);
     expect(applySave(loaded, save)).toMatchObject({ refreshTickets: 2 });
     expect(loaded.board).toEqual(s.board);
-    const { refreshTickets: _tickets, boardSeed: _seed, ...legacy } = save;
+    const { refreshTickets: _tickets, boardSeed: _seed, profile: _profile, ...legacy } = save;
+    legacy.sold = 180000;
     expect(applySave(loaded, legacy)).toMatchObject({ refreshTickets: 3 });
     expect(loaded.board).toHaveLength(6);
   });

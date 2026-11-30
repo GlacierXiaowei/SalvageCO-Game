@@ -1,16 +1,20 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { afterEach, expect, it, vi } from 'vitest';
+import { publicSession } from '../../../src/logic/projection.ts';
+import { toSave } from '../../../src/logic/save.ts';
+import { createGuideUi } from '../guide-controller.ts';
 import { COMBAT, CONTRACT_ORDER, ITEMS, UPGRADES } from '../../../src/data/config.ts';
 import { STATIONS } from '../../../src/data/hub.ts';
 import { money, short, ZH } from '../../../src/data/zh.ts';
-import { abortDive, acceptContract, createSession, launch } from '../../../src/logic/session.ts';
+import { abortDive, acceptContract, applyProfileCommand, createSession, launch } from '../../../src/logic/session.ts';
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, stepTutorial, tutorialStep } from '../../../src/logic/tutorial.ts';
 import { addItem } from '../../../src/logic/inventory.ts';
 import { plain } from '../../../src/logic/loot.ts';
 import { popConfirmModal, popUnfinishedModal, type UiFactoryContext } from '../components.ts';
 import { ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, TOOL_ICONS } from '../registry.ts';
 import { SLOT_NAMES } from '../slots.ts';
-import { UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
+import { STAGE, UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
 
 it('keeps the equipment checkbox and full durability treatment on shared layout tokens', async () => {
   const css = await source('salvage.ui.css');
@@ -101,7 +105,7 @@ it('keeps tokens.ts CSS variables synchronized with salvage.ui.css and computes 
 });
 
 it('keeps page shadows in the shared token factory and renders M-tier confirmations without a close X', async () => {
-  for (const page of ['start-pages.ts', 'hub-pages.ts', 'contract-pages.ts', 'equipment-pages.ts']) {
+  for (const page of ['start-pages.ts', 'hub-pages.ts', 'contract-pages.ts', 'equipment-pages.ts', 'profile-pages.ts']) {
     const code = await source('ui/' + page);
     expect(code, page).not.toMatch(/\boffset\s*:\s*[+-]?\d|\bshadow\s*:\s*\[[^,]+,\s*[+-]?\d|['"]--fx-offset['"]|\b(?:paintPlate|drawFrame|drawLayered)\s*\(/);
   }
@@ -155,3 +159,140 @@ it('supports direct dive abort rescue and skips hub walking tutorial steps when 
   });
   expect(tutorialStep(t)).toBe('accept');
 });
+
+let disposeProfileUi: (() => void) | undefined;
+afterEach(() => {
+  disposeProfileUi?.();
+  disposeProfileUi = undefined;
+  vi.unstubAllGlobals();
+});
+
+it('opens the diver profile from the badge and menu, keeping it mounted under each editor', async () => {
+  const view = await mountProfileUi();
+  view.click('open-profile');
+  const profile = await view.openDialog('潜水员档案');
+  for (const [field, label] of [
+    ['nickname', '修改昵称'], ['signature', '修改个性签名'], ['avatarId', '更换头像'],
+  ]) {
+    view.click('profile-edit', `[data-field="${field}"]`);
+    const editor = await view.openDialog(label);
+    expect(profile.isConnected).toBe(true);
+    expect(profile.closest<HTMLElement>('.modal-stack-entry')?.inert).toBe(true);
+    expect(editor.querySelector('.pop-modal-pin-close, .pop-close-button')).toBeNull();
+    expect(editor.textContent).toContain('取消');
+    if (field === 'nickname') {
+      const input = editor.querySelector<HTMLInputElement>('[name="nickname"]')!;
+      input.value = '夜航员';
+      view.click('profile-save');
+      await vi.waitFor(() => expect(profile.textContent).toContain('夜航员'));
+    } else {
+      view.key('Escape');
+    }
+    await vi.waitFor(() => expect(editor.isConnected).toBe(false));
+    expect(profile.closest<HTMLElement>('.modal-stack-entry')?.inert).toBe(false);
+  }
+  view.key('Escape');
+  await vi.waitFor(() => expect(profile.isConnected).toBe(false));
+  view.click('hub-menu');
+  const menu = await view.openDialog('菜单');
+  view.click('open-profile', '.hub-profile--menu');
+  await view.openDialog('潜水员档案');
+  await vi.waitFor(() => expect(menu.isConnected).toBe(false));
+});
+
+it('pages through promotion levels, claims a reward, and returns to the diver profile in 2D', async () => {
+  const view = await mountProfileUi();
+  const badge = view.query('.hub-profile--badge .hub-profile-reward-dot');
+  expect(badge?.hidden).toBe(false);
+  const cash = view.session.company.money;
+  const tickets = view.session.company.refreshTickets;
+
+  view.click('open-profile');
+  await view.openDialog('潜水员档案');
+  view.click('profile-rewards');
+  expect(view.canvas.style.visibility).toBe('hidden');
+  view.click('profile-reward-page', '[data-delta="1"]');
+  expect(view.query('[data-ui-action="profile-reward-select"][data-level="1"]')).toBeNull();
+  view.click('profile-reward-page', '[data-delta="-1"]');
+  view.click('profile-reward-select', '[data-level="2"]');
+  view.click('profile-claim', '[data-level="2"]');
+  await vi.waitFor(() => {
+    expect(view.session.company.money).toBe(cash + 10_000);
+    expect(view.session.company.refreshTickets).toBe(tickets + 2);
+    const claim = view.query('[data-ui-action="profile-claim"][data-level="2"]') as HTMLButtonElement;
+    expect(claim.textContent).toContain('已领取');
+    expect(claim.disabled).toBe(true);
+  });
+  view.click('profile-back');
+  await view.openDialog('潜水员档案');
+  expect(view.query('.profile-rewards-layer')?.hidden).toBe(true);
+  view.key('Escape');
+  await vi.waitFor(() => expect(view.query('.hub-profile--badge .hub-profile-reward-dot')?.hidden).toBe(true));
+  expect(view.canvas.style.visibility).toBe('hidden');
+});
+
+async function mountProfileUi() {
+  const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
+    parseHTML(html: string): Window & typeof globalThis;
+  };
+  const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
+  const doc = view.document;
+  const startedAt = performance.now();
+  Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
+    location: { search: '' }, performance: { now: () => (performance.now() - startedAt) * 6 },
+    matchMedia: () => ({ matches: true }),
+    getComputedStyle: (node: HTMLElement) => node.style,
+    requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn((performance.now() - startedAt) * 6), 1),
+    cancelAnimationFrame: clearTimeout,
+  }) });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
+  vi.stubGlobal('CSS', { escape: (value: string) => value });
+  Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
+
+  const session = createSession(11);
+  session.company.profile.merit = 25_000;
+  let coach = 'welcome';
+  const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
+    ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+    newGameSequence: 0, coach, sceneMode: 'none',
+  } }));
+  class ProfilePort extends EventTarget {
+    start() {}
+    postMessage(message: Record<string, unknown>) {
+      queueMicrotask(() => {
+        if (message.action === 'start') coach = 'look';
+        else applyProfileCommand(session, message);
+        send();
+      });
+    }
+  }
+  const port = new ProfilePort();
+  const instance = await createGuideUi({ guid: 'profile-test', html: await source('salvage.ui.html'), css: '' }, {
+    uiRoot: doc.body,
+    controlMode: { read: () => 'pointer', subscribe: () => () => {} },
+    port: port as unknown as MessagePort,
+  }, { get: async () => null, set: async () => {} });
+  disposeProfileUi = () => instance.dispose();
+  const shadow = instance.host.shadowRoot!;
+  const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);
+  const click = (action: string, suffix = '') => {
+    const button = query(`[data-ui-action="${action}"]${suffix}`);
+    expect(button, action + suffix).not.toBeNull();
+    button!.click();
+  };
+  const key = (code: string) => {
+    doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code }));
+  };
+  const openDialog = (label: string) => vi.waitFor(() => {
+    const dialog = query(`.modal-stack-entry[data-modal-phase="open"] [role="dialog"][aria-label="${label}"]`);
+    expect(dialog, label).not.toBeNull();
+    return dialog!;
+  });
+  const loading = query('[data-slot="loading-screen"]')!;
+  await vi.waitFor(() => expect(loading.hidden).toBe(true));
+  click('menu-enter');
+  await vi.waitFor(() => expect(query('[data-slot="hub"]')?.hidden).toBe(false));
+  await vi.waitFor(() => expect(loading.hidden).toBe(true));
+  return { session, query, click, key, openDialog, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
+}

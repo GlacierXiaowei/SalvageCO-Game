@@ -415,7 +415,7 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   };
   await settle();
   port.dispatchEvent(new MessageEvent('message', {
-    data: { channel: 'salvage/state', screen: 'base', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {}, company: { money: 0 } },
+    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {} },
   }));
   await settle();
   for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {

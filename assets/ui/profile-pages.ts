@@ -1,0 +1,493 @@
+import {
+  DIVER_AVATAR_IDS, DIVER_LEVELS, DIVER_NICKNAME_MAX, DIVER_SIGNATURE_MAX, type DiverProfileView,
+} from '../../src/logic/diver-profile.ts';
+import {
+  popBackButton, popButton, popMeritProgress, popPagerButton, popPanel, vectorPath, type UiFactoryContext,
+} from './components.ts';
+import { UI_ICONS } from './registry.ts';
+import { COLORS, CONTRACT_GRADE_COLORS, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL, STROKES } from './tokens.ts';
+
+type ProfileField = 'nickname' | 'signature' | 'avatarId';
+type Level = typeof DIVER_LEVELS[number];
+const AVATAR_NAMES = ['经典打捞头盔', '深海探照黄盔', '亮青涂装面罩', '红宝石潜渊面甲'];
+const AVATAR_VISORS = [COLORS.accentCyan, COLORS.hazardYellow, COLORS.accentCyan, COLORS.darkTextMuted];
+const AVATAR_BACKS = [COLORS.hazardYellow, COLORS.hazardYellow, COLORS.accentCyan, PC.track];
+const SIGNATURE_PLACEHOLDER = '尚未输入签名（点击编辑）';
+const numberText = (value: number) => value.toLocaleString('en-US');
+const yen = (value: number) => '¥ ' + numberText(value);
+const levelText = (level: number) => 'Lv. ' + String(level).padStart(2, '0');
+export const PROFILE_REWARD_PAGE_SIZE = 4;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  ctx: UiFactoryContext, tag: K, className: string, text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = ctx.doc.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function editControl(ctx: UiFactoryContext, field: ProfileField, label: string, className: string) {
+  const button = el(ctx, 'button', 'profile-edit-control ' + className);
+  button.type = 'button';
+  button.dataset.uiAction = 'profile-edit';
+  button.dataset.field = field;
+  button.setAttribute('aria-label', label);
+  return button;
+}
+
+function vectorImg(ctx: UiFactoryContext, className: string, viewBox: string, artwork: string) {
+  const img = el(ctx, 'img', className);
+  img.draggable = false;
+  img.alt = '';
+  img.src = ['data', 'image/svg+xml,'].join(':') + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${artwork}</svg>`,
+  );
+  return img;
+}
+
+export function renderProfileAvatar(ctx: UiFactoryContext, avatarId: number): HTMLImageElement {
+  if (avatarId === 0) {
+    const avatar = el(ctx, 'img', 'profile-avatar-art');
+    avatar.src = ctx.resolveUrl(UI_ICONS.avatarDefault);
+    avatar.alt = '';
+    avatar.draggable = false;
+    return avatar;
+  }
+  return vectorImg(ctx, 'profile-avatar-art', '0 0 88 88',
+    vectorPath('M2 2H86V86H2Z', AVATAR_BACKS[avatarId], COLORS.ink, STROKES.control) +
+    vectorPath('M30 17H58L68 27V57L60 65H28L20 57V27Z M22 61H66V69H22Z', COLORS.ink) +
+    vectorPath('M32 29H56L60 33V47L56 51H32L28 47V33Z', AVATAR_VISORS[avatarId]) +
+    vectorPath('M42 29H46V51H42Z M28 38H60V42H28Z', COLORS.ink));
+}
+
+function levelBadge(ctx: UiFactoryContext, level: number) {
+  return el(ctx, 'span', 'profile-level-badge', levelText(level));
+}
+
+function dialog(root: HTMLElement, label: string) {
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', label);
+}
+
+function halftone(w: number, h: number) {
+  let art = '';
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 6; col++) {
+      art += `<circle cx="${w - 132 + col * 16}" cy="${h - 64 + row * 14}" r="2.5" fill="${COLORS.halftoneDark}"/>`;
+    }
+  }
+  return art;
+}
+
+function detailLine(ctx: UiFactoryContext, key: string, value: string) {
+  const row = el(ctx, 'div', 'profile-detail-line');
+  row.append(el(ctx, 'span', 'profile-detail-label', key), el(ctx, 'strong', 'profile-detail-value', value));
+  return row;
+}
+
+function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: number) {
+  const root = el(ctx, 'section', 'profile-id-card');
+  const face = ctx.drawPlate(root, 'm', { shadow: COLORS.accentCyan });
+  const cover = el(ctx, 'div', 'profile-id-cover');
+  ctx.draw(cover, (w, h) => ({
+    stroke: STROKES.control,
+    markup: vectorPath(`M0 0H${w}V${h}H0Z`, PC.cover, COLORS.ink, STROKES.control) +
+      vectorPath(`M0 ${h}L${w * .68} 0H${w * .84}L${w * .16} ${h}Z M${w * .38} ${h}L${w} ${h * .08}V${h * .27}L${w * .54} ${h}Z`, PC['cover-deep']) +
+      vectorPath(`M${w * .14} ${h}L${w * .68} 0H${w * .75}L${w * .22} ${h}Z`, PC['cover-stripe']),
+  }));
+  const avatar = editControl(ctx, 'avatarId', '更换头像', 'profile-id-avatar');
+  avatar.dataset.currentAvatarId = String(profile.avatarId);
+  avatar.append(renderProfileAvatar(ctx, profile.avatarId));
+  const more = popButton(ctx, {
+    label: '•••', ariaLabel: '更换头像', tier: 'xs', shadow: 'none', className: 'profile-cover-more',
+    action: 'profile-edit', dataset: { field: 'avatarId' },
+  });
+  cover.append(el(ctx, 'span', 'profile-cover-tag', 'DEEP SALVAGE'), more, avatar,
+    el(ctx, 'span', 'profile-cover-label', '深海打捞部 正式船员'));
+
+  const nickname = editControl(ctx, 'nickname', '修改昵称', 'profile-id-nickname');
+  nickname.append(el(ctx, 'strong', 'profile-id-name', profile.nickname),
+    vectorImg(ctx, 'profile-edit-icon', '0 0 20 20',
+      vectorPath('M2 14L13 3L17 7L6 18H2Z M14 2L16 0L20 4L18 6Z', COLORS.ink)));
+  const fields = el(ctx, 'div', 'profile-id-fields');
+  const level = DIVER_LEVELS[profile.level - 1];
+  fields.append(
+    detailLine(ctx, '潜水证等级', levelText(profile.level) + '  ' + level.title),
+    detailLine(ctx, '持有现金', yen(cash)),
+    detailLine(ctx, '最高合同许可', profile.highestLicense + ' 级'),
+    detailLine(ctx, '所属分部', '第七深海回收站'),
+    detailLine(ctx, '入职天数', '—'),
+  );
+
+  const signature = editControl(ctx, 'signature', '修改个性签名', 'profile-id-signature');
+  ctx.drawPlate(signature, 'xs', { fill: PC.paper }).append(
+    el(ctx, 'span', 'profile-id-signature-text', profile.signature || SIGNATURE_PLACEHOLDER),
+  );
+  face.append(cover, nickname, el(ctx, 'p', 'profile-id-number', 'ID: —'), fields,
+    el(ctx, 'h3', 'profile-id-sig-title', '个性签名'), signature);
+  return root;
+}
+
+function progressDetails(profile: DiverProfileView) {
+  const next = DIVER_LEVELS[profile.level];
+  const max = DIVER_LEVELS[DIVER_LEVELS.length - 1];
+  return {
+    hint: next ? '距 ' + levelText(next.level) + ' 还差 ' + yen(next.merit - profile.merit) : 'MAX · 已满级',
+    ratio: next ? profile.merit / next.merit : 1,
+    badge: numberText(profile.merit) + ' / ' + numberText(next ? next.merit : max.merit),
+  };
+}
+
+function rewardStatus(profile: DiverProfileView, level: Level) {
+  if (level.level === 1 || profile.claimedLevels.includes(level.level)) return 'claimed';
+  if (profile.level >= level.level) return 'claimable';
+  return level.level === profile.level + 1 ? 'next' : 'locked';
+}
+
+const STATUS_TEXT = { claimed: '已领取', claimable: '可领取', next: '下一级', locked: '未解锁' } as const;
+
+function rewardParts(level: Level): string[] {
+  const parts: string[] = [];
+  if (level.license) parts.push(level.license + ' 级合同许可');
+  if (level.money) parts.push(yen(level.money) + ' 晋升金');
+  if (level.tickets) parts.push('合同刷新券 ×' + level.tickets);
+  if (level.level === 1) parts.push('解锁免费兜底合同');
+  return parts;
+}
+
+function rewardCardCopy(level: Level) {
+  const [title, ...rest] = rewardParts(level);
+  if (level.license && level.money && level.tickets) {
+    return [title, yen(level.money) + ' + 刷新券 ×' + level.tickets];
+  }
+  return [title, rest.join(' + ')];
+}
+
+function cardStatus(ctx: UiFactoryContext, profile: DiverProfileView, level: Level, container: HTMLElement) {
+  container.append(levelBadge(ctx, level.level),
+    el(ctx, 'span', 'profile-reward-status', STATUS_TEXT[rewardStatus(profile, level)]));
+}
+
+function nextButton(ctx: UiFactoryContext, label: string, action: string, className: string) {
+  return popButton(ctx, {
+    label, tier: 'xs', shadow: 'none', iconSrc: UI_ICONS.chevronRight, action,
+    className: 'profile-next ' + className,
+  });
+}
+
+function profileSummary(ctx: UiFactoryContext, profile: DiverProfileView) {
+  const root = el(ctx, 'section', 'profile-summary');
+  const face = ctx.drawPlate(root, 'm', { shadow: COLORS.accentCyan });
+  const progress = progressDetails(profile);
+  const heading = el(ctx, 'div', 'profile-summary-heading');
+  heading.append(el(ctx, 'h3', 'profile-section-title', '潜水证等级'), levelBadge(ctx, profile.level),
+    el(ctx, 'span', 'profile-summary-hint', progress.hint + (profile.level < DIVER_LEVELS.length ? ' 打捞功勋' : '')),
+    nextButton(ctx, '奖励详情', 'profile-rewards', 'profile-rewards-link'));
+  const rail = el(ctx, 'div', 'profile-mini-rail');
+  const start = Math.min(profile.level - 1, DIVER_LEVELS.length - PROFILE_REWARD_PAGE_SIZE);
+  for (const level of DIVER_LEVELS.slice(start, start + PROFILE_REWARD_PAGE_SIZE)) {
+    const card = el(ctx, 'article', 'profile-mini-card');
+    card.dataset.rewardStatus = rewardStatus(profile, level);
+    const content = ctx.drawPlate(card, 'xs', { fill: level.level === profile.level + 1 ? PC.warm : PC.paper });
+    const [title, description] = rewardCardCopy(level);
+    cardStatus(ctx, profile, level, content);
+    content.append(el(ctx, 'strong', 'profile-mini-name', title), el(ctx, 'span', 'profile-mini-copy', description));
+    rail.append(card);
+  }
+  face.append(heading, popMeritProgress(ctx, progress.ratio, progress.badge, true), rail);
+  return root;
+}
+
+function clockText(seconds: number) {
+  const total = Math.floor(seconds);
+  return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+}
+
+function profileStats(ctx: UiFactoryContext, profile: DiverProfileView) {
+  const s = profile.stats;
+  const knownOutcomes = s.successfulDives + s.rescues;
+  const rate = knownOutcomes ? (100 * s.successfulDives / knownOutcomes).toFixed(1) + '%' : '—';
+  const root = el(ctx, 'section', 'profile-stats');
+  const face = ctx.drawPlate(root, 'm', { shadow: COLORS.accentCyan });
+  const heading = el(ctx, 'div', 'profile-stats-heading');
+  heading.append(el(ctx, 'h3', 'profile-section-title', '历史打捞数据'),
+    el(ctx, 'span', 'profile-stats-kicker', 'CAREER SALVAGE OVERVIEW'),
+    nextButton(ctx, '查看详细数据', 'profile-details', 'profile-details-link'));
+  const grid = el(ctx, 'div', 'profile-stat-grid');
+  for (const [name, value] of [
+    ['累计下潜次数', numberText(s.dives) + ' 次'], ['安全撤离率', rate],
+    ['累计打捞总值', yen(profile.merit)], ['单次最高收益', yen(s.bestSalvage)],
+    ['最深下潜深度', s.deepestMeters === null ? '—' : numberText(Math.round(s.deepestMeters)) + ' m'], ['平均探索时间', clockText(s.averageExplorationSeconds)],
+  ]) {
+    const metric = el(ctx, 'div', 'profile-stat-metric');
+    ctx.drawPlate(metric, 'xs', { fill: PC.paper }).append(
+      el(ctx, 'span', 'profile-stat-label', name), el(ctx, 'strong', 'profile-stat-value', value),
+    );
+    grid.append(metric);
+  }
+  const details = el(ctx, 'div', 'profile-stat-breakdown');
+  details.append(detailLine(ctx, '开启宝箱', numberText(s.openedChests) + ' 个'),
+    detailLine(ctx, '稀有藏品', numberText(s.rareLoot) + ' 件'),
+    detailLine(ctx, '击退深海威胁', numberText(s.defeatedMonsters) + ' 次'),
+    detailLine(ctx, '紧急救援记录', numberText(s.rescues) + ' 次'));
+  face.append(heading, grid, el(ctx, 'h4', 'profile-stat-caption', '战利品与行动统计'), details);
+  return root;
+}
+
+export function renderDiverProfile(ctx: UiFactoryContext, profile: DiverProfileView, cash: number): HTMLElement {
+  const title = '潜水员档案';
+  const { root, body } = popPanel(ctx, {
+    title, subtitle: 'DIVER PROFILE // PERSONNEL RECORD', closeAction: 'close-modal', className: 'profile-panel',
+    headerWedge: [PL['wedge-top'], PL['wedge-bottom']], decorate: halftone,
+  });
+  dialog(root, title);
+  body.append(profileCard(ctx, profile, cash), profileSummary(ctx, profile), profileStats(ctx, profile));
+  return root;
+}
+
+export function syncDiverProfile(ctx: UiFactoryContext, node: HTMLElement, profile: DiverProfileView) {
+  const name = node.querySelector('.profile-id-name')!;
+  if (name.textContent !== profile.nickname) name.textContent = profile.nickname;
+  const signature = node.querySelector('.profile-id-signature-text')!;
+  const signatureText = profile.signature || SIGNATURE_PLACEHOLDER;
+  if (signature.textContent !== signatureText) signature.textContent = signatureText;
+  const avatar = node.querySelector<HTMLElement>('.profile-id-avatar')!;
+  if (Number(avatar.dataset.currentAvatarId) !== profile.avatarId) {
+    avatar.dataset.currentAvatarId = String(profile.avatarId);
+    avatar.replaceChildren(renderProfileAvatar(ctx, profile.avatarId));
+  }
+}
+
+const EDITORS = {
+  nickname: { title: '修改昵称', subtitle: 'EDIT NICKNAME' },
+  signature: { title: '个性签名', ariaTitle: '修改个性签名', subtitle: 'EDIT BIO' },
+  avatarId: { title: '更换头像', subtitle: 'SELECT AVATAR' },
+} as const;
+
+function profileTextEditor(ctx: UiFactoryContext, value: string, field: 'nickname' | 'signature') {
+  const nickname = field === 'nickname';
+  const maxLength = nickname ? DIVER_NICKNAME_MAX : DIVER_SIGNATURE_MAX;
+  const input = nickname ? el(ctx, 'input', 'profile-editor-input') : el(ctx, 'textarea', 'profile-editor-input');
+  input.id = 'profile-edit-' + field;
+  input.name = field;
+  input.value = value;
+  input.maxLength = maxLength;
+  if (nickname) (input as HTMLInputElement).type = 'text';
+
+  const heading = el(ctx, 'div', 'profile-editor-label');
+  const label = el(ctx, 'label', '', nickname ? '新潜水员昵称' : '工牌签名内容');
+  label.htmlFor = input.id;
+  const counter = el(ctx, 'span', 'profile-editor-counter');
+  const updateCount = () => { counter.textContent = Array.from(input.value).length + ' / ' + maxLength; };
+  input.addEventListener('input', updateCount);
+  updateCount();
+  heading.append(label, counter);
+
+  const fieldBox = el(ctx, 'div', 'profile-editor-field');
+  const face = ctx.drawPlate(fieldBox, 'strokeless', { shadow: COLORS.hazardYellow });
+  face.append(input);
+  if (!nickname) {
+    const clear = popButton(ctx, {
+      label: '', ariaLabel: '清空签名', tier: 'xs', shadow: 'none', iconSrc: UI_ICONS.close,
+      className: 'pop-icon-only-btn profile-signature-clear',
+    });
+    clear.addEventListener('click', () => {
+      input.value = '';
+      updateCount();
+      input.focus();
+    });
+    face.append(clear);
+  }
+  return [heading, fieldBox];
+}
+
+function avatarEditor(ctx: UiFactoryContext) {
+  const preview = el(ctx, 'div', 'profile-avatar-preview');
+  ctx.drawPlate(preview, 's', { fill: PC.cover, outline: (w, h) => `M0 0H${w}V${h}H0Z` }).append(
+    el(ctx, 'div', 'profile-avatar-preview-art'), el(ctx, 'strong', 'profile-avatar-preview-title'),
+  );
+  const list = el(ctx, 'div', 'profile-avatar-list');
+  for (const [id, name] of AVATAR_NAMES.entries()) {
+    const available = DIVER_AVATAR_IDS.some(availableId => availableId === id);
+    const row = el(ctx, 'button', 'profile-avatar-option');
+    row.type = 'button';
+    row.disabled = !available;
+    row.dataset.avatarId = String(id);
+    if (available) row.dataset.uiAction = 'profile-avatar-select';
+    const content = ctx.drawPlate(row, 's', { fill: available ? COLORS.white : PC.row });
+    const avatar = renderProfileAvatar(ctx, id);
+    avatar.classList.add('profile-avatar-row-art');
+    const choice = el(ctx, 'span', 'profile-avatar-choice');
+    ctx.drawPlate(choice, 'xs', { fill: style => style.getPropertyValue('--fx-profile-local-avatar-state-bg').trim() }).append(
+      el(ctx, 'span', 'profile-avatar-state', available ? '选择' : '未解锁'),
+    );
+    content.append(avatar, el(ctx, 'span', 'profile-avatar-row-name', name), choice);
+    list.append(row);
+  }
+  return [preview, el(ctx, 'h3', 'profile-avatar-label', '全部头像'), list];
+}
+
+export function syncProfileAvatarEditor(ctx: UiFactoryContext, node: HTMLElement, avatarId: number) {
+  node.querySelector('.profile-avatar-preview-art')!.replaceChildren(renderProfileAvatar(ctx, avatarId));
+  node.querySelector('.profile-avatar-preview-title')!.textContent = AVATAR_NAMES[avatarId];
+  for (const row of node.querySelectorAll<HTMLButtonElement>('.profile-avatar-option:not(:disabled)')) {
+    const selected = Number(row.dataset.avatarId) === avatarId;
+    row.setAttribute('aria-pressed', String(selected));
+    row.querySelector('.profile-avatar-state')!.textContent = selected ? '佩戴中' : '选择';
+    ctx.refresh(row.querySelector<HTMLElement>('.profile-avatar-choice')!);
+  }
+}
+
+export function renderProfileEditor(
+  ctx: UiFactoryContext, profile: DiverProfileView, field: ProfileField, avatarId: number,
+): HTMLElement {
+  const copy = EDITORS[field];
+  const avatar = field === 'avatarId';
+  const { root, body } = popPanel(ctx, {
+    ...copy, className: 'profile-panel profile-editor profile-editor--' + field,
+    headerWedge: avatar
+      ? [PL['editor-wedge-top'] + 18, PL['editor-wedge-bottom'] + 18]
+      : [PL['editor-wedge-top'], PL['editor-wedge-bottom']],
+  });
+  dialog(root, 'ariaTitle' in copy ? copy.ariaTitle : copy.title);
+  body.append(...(avatar ? avatarEditor(ctx) : profileTextEditor(ctx, profile[field], field)));
+  const footer = el(ctx, 'footer', 'profile-editor-actions');
+  footer.append(
+    popButton(ctx, { label: '取消', keycap: 'ESC', tier: 's', shadow: 'none', action: 'close-modal', className: 'profile-editor-cancel' }),
+    popButton(ctx, { label: avatar ? '确认' : '保存', tier: 'm', variant: 'primary', action: 'profile-save', dataset: { field }, className: 'profile-editor-save' }),
+  );
+  body.append(footer);
+  if (avatar) syncProfileAvatarEditor(ctx, root, avatarId);
+  return root;
+}
+
+const LICENSE_COLORS = {
+  C: COLORS.ink, B: CONTRACT_GRADE_COLORS.b, A: CONTRACT_GRADE_COLORS.blue, S: CONTRACT_GRADE_COLORS.gold, SS: COLORS.accentCyan, SSS: COLORS.accentMagenta,
+} as const;
+
+function contractIcon(ctx: UiFactoryContext, license: NonNullable<Level['license']>) {
+  const tone = LICENSE_COLORS[license];
+  const paper = vectorPath('M7 5H44L58 19V70H7Z', COLORS.ink) +
+    vectorPath('M3 2H41L55 16V66H3Z', COLORS.white, COLORS.ink, STROKES.shadowS) +
+    vectorPath('M41 2V16H55Z', COLORS.darkTextMuted, COLORS.ink, STROKES.shadowXs) +
+    vectorPath('M10 10H34V16H10Z', tone) +
+    vectorPath('M10 23H44V27H10Z M10 31H38V35H10Z M10 39H27V43H10Z', COLORS.darkCooldownStroke) +
+    vectorPath('M29 40H57L63 46V68H35L29 62Z', COLORS.white, tone, STROKES.shadowS);
+  const root = el(ctx, 'span', 'profile-reward-art-piece profile-reward-art-contract');
+  root.append(vectorImg(ctx, 'profile-reward-art-image', '0 0 68 74', paper),
+    el(ctx, 'span', 'profile-reward-stamp', license));
+  return root;
+}
+
+function moneyIcon(ctx: UiFactoryContext) {
+  const bills = vectorPath('M7 13L50 7L65 19V43L17 51L7 39Z', PC['bill-back'], COLORS.ink, STROKES.shadowXs) +
+    vectorPath('M5 10L48 4L61 16V38L13 45L5 34Z', PC['bill-middle'], COLORS.ink, STROKES.shadowXs) +
+    vectorPath('M3 7L46 1L58 12V33L11 40L3 30Z', PC.bill, COLORS.ink, STROKES.shadowXs) +
+    vectorPath('M13 13L44 8L51 15V25L17 32L10 26V17Z', 'none', COLORS.ink, STROKES.shadowXs) +
+    vectorPath('M29 18L58 18L68 30V58L55 69H28L18 55V30Z', COLORS.ink) +
+    vectorPath('M26 14H54L65 26V54L52 65H25L15 51V26Z', COLORS.hazardYellow, COLORS.ink, STROKES.shadowS) +
+    vectorPath('M29 20H52L59 29V50L50 59H28L21 49V29Z', PC['coin-inner'], PC['coin-rim'], STROKES.shadowXs);
+  const root = el(ctx, 'span', 'profile-reward-art-piece profile-reward-art-money');
+  root.append(vectorImg(ctx, 'profile-reward-art-image', '0 0 70 74', bills), el(ctx, 'span', 'profile-reward-yen', '¥'));
+  return root;
+}
+
+function ticketIcon(ctx: UiFactoryContext, quantity: number) {
+  const ticket = 'M6 17H62V27Q54 30 62 35V46H6V35Q14 31 6 27Z';
+  let artwork = '';
+  for (let i = quantity - 1; i >= 0; i--) {
+    const transform = `rotate(${-Math.min(i * 7, 27)} 34 40) translate(0 ${-Math.min(i * 2, 8)})`;
+    const paper = vectorPath(ticket, i ? COLORS.accentCyan : COLORS.ink, COLORS.ink, STROKES.shadowXs);
+    const perforation = vectorPath('M22 21V42', 'none', i ? COLORS.ink : COLORS.hazardYellow, STROKES.shadowXs);
+    artwork += `<g transform="${transform}">${paper + perforation}</g>`;
+  }
+  artwork += vectorPath('M49 27A8 8 0 1 0 49 36 M49 21V28H42', 'none', COLORS.hazardYellow, STROKES.shadowXs);
+  artwork += vectorPath('M37 44H66L71 49V64H42L37 59Z', COLORS.hazardYellow, COLORS.ink, STROKES.shadowXs);
+  const root = el(ctx, 'span', 'profile-reward-art-piece profile-reward-art-ticket');
+  root.append(vectorImg(ctx, 'profile-reward-art-image', '0 0 73 74', artwork),
+    el(ctx, 'span', 'profile-reward-quantity', '×' + quantity));
+  return root;
+}
+
+function renderRewardCard(ctx: UiFactoryContext, profile: DiverProfileView, level: Level, selected: boolean, clipped: boolean) {
+  const card = el(ctx, 'button', 'profile-reward-card');
+  card.type = 'button';
+  card.setAttribute('aria-pressed', String(selected));
+  card.dataset.rewardStatus = rewardStatus(profile, level);
+  card.dataset.uiAction = 'profile-reward-select';
+  card.dataset.level = String(level.level);
+  if (clipped) card.tabIndex = -1;
+
+  // Highlight is driven by the selected card; its separate shadow can still animate.
+  const face = ctx.drawPlate(card, 'm', {
+    fill: selected ? PC.selected : COLORS.white, shadow: selected ? COLORS.hazardYellow : COLORS.accentCyan,
+  });
+  cardStatus(ctx, profile, level, face);
+  const art = el(ctx, 'div', 'profile-reward-art');
+  const iconBox = ctx.drawPlate(art, 'xs', { fill: selected ? PC.warm : PC.paper });
+  iconBox.setAttribute('aria-hidden', 'true');
+  if (level.license) iconBox.append(contractIcon(ctx, level.license));
+  if (level.money) iconBox.append(moneyIcon(ctx));
+  if (level.tickets) iconBox.append(ticketIcon(ctx, level.tickets));
+  const [title, description] = rewardCardCopy(level);
+  face.append(art, el(ctx, 'strong', 'profile-reward-name', title),
+    el(ctx, 'span', 'profile-reward-description', description),
+    el(ctx, 'strong', 'profile-reward-threshold', level.merit ? '功勋 ' + yen(level.merit) : '已达成'));
+  return card;
+}
+
+export function renderLevelRewards(
+  ctx: UiFactoryContext, profile: DiverProfileView, selectedLevel: number, page: number,
+): HTMLElement {
+  const root = el(ctx, 'div', 'profile-rewards-screen');
+  root.append(el(ctx, 'div', 'profile-rewards-scrim'));
+  const back = popBackButton(ctx, { label: '返回档案', action: 'profile-back' });
+  back.classList.add('profile-reward-back');
+  const panel = popPanel(ctx, {
+    title: '等级与奖励', subtitle: 'DIVER LICENSE', headerAction: back,
+    className: 'profile-panel profile-rewards-panel', decorate: halftone,
+    headerWedge: [PL['reward-wedge-top'], PL['reward-wedge-bottom']],
+  });
+
+  const progressCard = el(ctx, 'section', 'profile-rewards-progress-card');
+  const progressFace = ctx.drawPlate(progressCard, 'm');
+  const progress = progressDetails(profile);
+  const progressHeader = el(ctx, 'div', 'profile-progress-heading');
+  progressHeader.append(levelBadge(ctx, profile.level),
+    el(ctx, 'strong', 'profile-section-title', DIVER_LEVELS[profile.level - 1].title),
+    el(ctx, 'span', 'profile-progress-hint', progress.hint));
+  progressFace.append(progressHeader, popMeritProgress(ctx, progress.ratio, progress.badge));
+
+  const pagers = el(ctx, 'div', 'profile-reward-pagers');
+  const previous = popPagerButton(ctx, 'prev', 'profile-reward-page');
+  previous.dataset.delta = '-1';
+  previous.disabled = page === 0;
+  const next = popPagerButton(ctx, 'next', 'profile-reward-page');
+  next.dataset.delta = '1';
+  next.disabled = (page + 1) * PROFILE_REWARD_PAGE_SIZE >= DIVER_LEVELS.length;
+  pagers.append(previous, next);
+
+  const rail = el(ctx, 'div', 'profile-reward-rail');
+  const start = page * PROFILE_REWARD_PAGE_SIZE;
+  const cards = DIVER_LEVELS.slice(start, start + PROFILE_REWARD_PAGE_SIZE + 1);
+  for (const [index, level] of cards.entries()) {
+    rail.append(renderRewardCard(ctx, profile, level, level.level === selectedLevel, index === PROFILE_REWARD_PAGE_SIZE));
+  }
+
+  const selected = DIVER_LEVELS[selectedLevel - 1];
+  const status = rewardStatus(profile, selected);
+  const description = levelText(selectedLevel) + '   ' + rewardParts(selected).join('  +  ');
+  const claimLabel = status === 'claimed' ? '已领取' : status === 'claimable' ? '领取奖励'
+    : '还差 ' + yen(selected.merit - profile.merit) + ' 解锁';
+  const footer = el(ctx, 'section', 'profile-reward-footer');
+  ctx.drawPlate(footer, 'm').append(el(ctx, 'strong', 'profile-reward-detail', description), popButton(ctx, {
+    label: claimLabel, action: 'profile-claim', dataset: { level: String(selectedLevel) },
+    tier: 's', variant: 'selected', disabled: status !== 'claimable', className: 'profile-reward-claim',
+  }));
+
+  panel.body.append(progressCard, el(ctx, 'h3', 'profile-reward-heading', '晋升奖励'), pagers, rail, footer);
+  root.append(panel.root);
+  return root;
+}

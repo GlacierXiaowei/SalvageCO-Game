@@ -37,7 +37,7 @@ async function mount() {
   Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
 
   const session = createSession(11);
-  session.company.sold = 25000;
+  session.company.profile.merit = 25000;
   const actions: Array<{ action: string; offerId?: string }> = [];
   let sceneReady = false;
   let sceneFailed = false;
@@ -228,7 +228,7 @@ it('plays integer margin spatial transitions without transform on text and prese
   Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
 
   const session = createSession(11);
-  session.company.sold = 25000;
+  session.company.profile.merit = 25000;
   const port = new (class extends EventTarget {
     start() {}
     postMessage(message: { action: string; offerId?: string }) {

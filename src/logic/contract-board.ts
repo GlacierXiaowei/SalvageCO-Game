@@ -20,39 +20,35 @@ export interface ContractOffer {
 
 const shallow = ['L0', 'B1'];
 const full = [...shallow, 'B2'];
-type Listing = Omit<ContractOffer, 'id' | 'tier'> & { merit: number };
+type Listing = Omit<ContractOffer, 'id' | 'tier'>;
 
-// GDD economy §4.8.2 / §4.11. The old direct-launch contract table still serves legacy callers.
+// GDD economy §4.8.2. Contract licenses are governed by diver-profile.ts.
 const listings: Record<ContractId, Listing> = {
-  C: { fee: 0, estMin: 12000, estMax: 38000, merit: 0, layers: shallow,
+  C: { fee: 0, estMin: 12000, estMax: 38000, layers: shallow,
     title: '近海边角残骸清理', location: '七号浅海区 -40m', client: '深海回收公司外包部',
     briefing: '“零门槛兜底单，浅水零怪无压力，捡回破铜烂铁也算赚。”', risk: '极少怪或零怪',
     outputs: ['blue', 'white', 'white'] },
-  B: { fee: 5000, estMin: 32000, estMax: 90000, merit: 25000, layers: shallow,
+  B: { fee: 5000, estMin: 32000, estMax: 90000, layers: shallow,
     title: '沉没补给舰二号舱', location: '灰岩海峡 -75m', client: '远洋保险清算所',
     briefing: '“标准理赔勘查单，舱门锈死了点，记得带好撬棍下水。”', risk: '基础怪群',
     outputs: ['purple', 'purple', 'blue', 'white'] },
-  A: { fee: 20000, estMin: 80000, estMax: 180000, merit: 180000, layers: full,
+  A: { fee: 20000, estMin: 80000, estMax: 180000, layers: full,
     title: '锈锚商船货舱测绘', location: '珊瑚浅礁 -95m', client: '北湾联合航运',
     briefing: '“老牌货轮意外搁浅，船长只叮嘱别碰他的私藏酒窖。”', risk: '撬锁密室',
     outputs: ['gold', 'gold', 'purple', 'purple', 'blue'] },
-  S: { fee: 50000, estMin: 200000, estMax: 400000, merit: 700000, layers: full,
+  S: { fee: 50000, estMin: 200000, estMax: 400000, layers: full,
     title: '深渊七号货轮打捞', location: '黑礁海沟 -180m', client: '海神重工打捞分部',
     briefing: '“B国最伟大的打捞公司，高价值海域，极低风险作业（大概）。”', risk: '怪群密度显著拉高',
     outputs: ['red', 'gold', 'gold', 'gold', 'purple', 'purple'] },
-  SS: { fee: 120000, estMin: 400000, estMax: 850000, merit: 2200000, layers: full,
+  SS: { fee: 120000, estMin: 400000, estMax: 850000, layers: full,
     title: ZH.contractName('SS'), location: '黑礁海沟', client: '海神重工打捞分部',
     briefing: ZH.briefs.SS, risk: '高压怪潮',
     outputs: ['red', 'red', 'gold', 'gold', 'purple', 'blue'] },
-  SSS: { fee: 300000, estMin: 1200000, estMax: null, merit: 4000000, layers: full,
+  SSS: { fee: 300000, estMin: 1200000, estMax: null, layers: full,
     title: ZH.contractName('SSS'), location: '黑礁海沟', client: '海神重工打捞分部',
     briefing: ZH.briefs.SSS, risk: '极限怪潮',
     outputs: ['red', 'red', 'red', 'gold', 'gold', 'purple'] },
 };
-
-export function highestBoardTier(merit: number): ContractId {
-  return CONTRACT_ORDER.reduce<ContractId>((highest, tier) => merit >= listings[tier].merit ? tier : highest, 'C');
-}
 
 // 【待定】试玩参数。A 至 SSS 的每档顺延判定暂用同一个命中率。
 const paidTierHitChance = 0.5;
@@ -70,7 +66,7 @@ export function generateContractBoard(seed: number, highest: ContractId): Contra
   tiers.sort((a, b) => CONTRACT_ORDER.indexOf(b) - CONTRACT_ORDER.indexOf(a));
   for (let i = 0; i < freeCount; i++) tiers.push('C');
   return tiers.map((tier, index) => {
-    const { merit: _merit, fee, estMin, estMax, ...copy } = listings[tier];
+    const { fee, estMin, estMax, ...copy } = listings[tier];
     const roundedFee = fee === 0 ? 0 : Math.round(fee * (0.9 + rng() * 0.3) / 100) * 100;
     const estimateScale = 0.7 + rng() * 0.6;
     return { id: `${seed}:${index}`, tier, ...copy, fee: roundedFee,

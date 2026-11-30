@@ -25,8 +25,13 @@ import {
   type EquipmentPageActions, type EquipmentPageState,
 } from './equipment-pages.ts';
 import { renderCockpitPage, renderContractBoard, renderDivePrep } from './contract-pages.ts';
-import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
+import { formatHubMoney, renderHubMenu, renderHubPage, syncHubProfile } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
+import {
+  PROFILE_REWARD_PAGE_SIZE, renderDiverProfile, renderLevelRewards, renderProfileEditor,
+  syncDiverProfile, syncProfileAvatarEditor,
+} from './profile-pages.ts';
+import { DIVER_AVATAR_IDS, DIVER_LEVELS } from '../../src/logic/diver-profile.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
 import { COLORS, LOADING_THEMES, MOTION, STAGE, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
@@ -94,12 +99,15 @@ async function waitForBackground(img: HTMLImageElement): Promise<void> {
     img.addEventListener('error', finish);
   });
 }
+type ProfileField = 'nickname' | 'signature' | 'avatarId';
 type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'abort-confirm' }
+  | { readonly kind: 'diver-profile' }
+  | { readonly kind: 'profile-editor'; readonly field: ProfileField }
   | { readonly kind: 'esc-menu' };
 
 interface ModalEntry {
@@ -137,7 +145,10 @@ export async function createGuideUi(
   let modalSequence = 0;
   let pendingEscapePops = 0;
   let latestState: State | null = null;
-  let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment' = 'start';
+  let basePage: 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment' | 'profile-rewards' = 'start';
+  let profileAvatarDraft = 0;
+  let rewardPage = 0;
+  let rewardLevel = 1;
   const equipmentPage = createEquipmentPageState();
   let pendingOfferId: string | null = null;
   let rememberedBoardOfferId: string | null = null;
@@ -267,6 +278,74 @@ export async function createGuideUi(
       }
       if (action === 'close-modal') {
         if (top) popModal(top);
+        return;
+      }
+      if (action === 'open-profile' && basePage === 'hub') {
+        pushModal({ kind: 'diver-profile' });
+        return;
+      }
+      if (top?.spec.kind === 'diver-profile') {
+        if (action === 'profile-edit') {
+          const { field } = data;
+          if (field === 'nickname' || field === 'signature' || field === 'avatarId') {
+            profileAvatarDraft = latestState!.company.profile.avatarId;
+            pushModal({ kind: 'profile-editor', field });
+          }
+        } else if (action === 'profile-rewards') {
+          const profile = latestState!.company.profile;
+          rewardLevel = DIVER_LEVELS.find(level => level.level <= profile.level &&
+            !profile.claimedLevels.includes(level.level))?.level ?? Math.min(profile.level + 1, DIVER_LEVELS.length);
+          rewardPage = Math.floor((rewardLevel - 1) / PROFILE_REWARD_PAGE_SIZE);
+          clearModalStack();
+          basePage = 'profile-rewards';
+          render();
+        } else if (action === 'profile-details') {
+          openUnfinished('查看详细数据');
+        }
+        return;
+      }
+      if (top?.spec.kind === 'profile-editor') {
+        const { field } = top.spec;
+        if (action === 'profile-avatar-select' && field === 'avatarId') {
+          const id = DIVER_AVATAR_IDS.find(id => id === Number(data.avatarId));
+          if (id !== undefined) {
+            profileAvatarDraft = id;
+            syncProfileAvatarEditor(uiCtx, top.panel, id);
+          }
+        } else if (action === 'profile-save') {
+          if (field === 'avatarId') {
+            post({ action: 'profile-update', avatarId: profileAvatarDraft });
+          } else {
+            const input = top.panel.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${field}"]`)!;
+            const value = input.value.trim();
+            if (field === 'nickname' && !value) {
+              input.focus();
+              return;
+            }
+            post({ action: 'profile-update', [field]: value });
+          }
+          popModal(top);
+        }
+        return;
+      }
+      if (basePage === 'profile-rewards') {
+        if (action === 'profile-back') {
+          backToDiverProfile();
+        } else if (action === 'profile-reward-page') {
+          const lastPage = Math.ceil(DIVER_LEVELS.length / PROFILE_REWARD_PAGE_SIZE) - 1;
+          const nextPage = Math.max(0, Math.min(lastPage, rewardPage + Number(data.delta)));
+          if (nextPage !== rewardPage) {
+            rewardPage = nextPage;
+            rewardLevel = rewardPage * PROFILE_REWARD_PAGE_SIZE + 1;
+            render();
+          }
+        } else if (action === 'profile-reward-select') {
+          rewardLevel = Number(data.level);
+          rewardPage = Math.floor((rewardLevel - 1) / PROFILE_REWARD_PAGE_SIZE);
+          render();
+        } else if (action === 'profile-claim') {
+          post({ action, level: Number(data.level) });
+        }
         return;
       }
       if (action === 'open-equipment') {
@@ -411,6 +490,9 @@ export async function createGuideUi(
   };
 
   const stage = slot('stage');
+  const rewardsLayer = el('section', 'route-screen profile-rewards-layer');
+  rewardsLayer.hidden = true;
+  stage.insertBefore(rewardsLayer, slot('modal-layer'));
   const updateStageScale = () => {
     const { width, height } = uiRoot.getBoundingClientRect();
     const scale = computeStageScale(width, height);
@@ -479,6 +561,8 @@ export async function createGuideUi(
       renderLocalModals();
     } else if (diving) {
       openPause();
+    } else if (basePage === 'profile-rewards') {
+      backToDiverProfile();
     } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment') {
       backFromContractPage();
     } else if (basePage === 'hub') {
@@ -870,18 +954,36 @@ export async function createGuideUi(
     pendingEscapePops = 0;
   }
 
+  function backToDiverProfile() {
+    basePage = 'hub';
+    pushModal({ kind: 'diver-profile' });
+  }
+
+  function renderProfileRewards(visible: boolean, state: State | null) {
+    rewardsLayer.hidden = !visible;
+    const profile = visible && state ? state.company.profile : null;
+    const key = profile ? JSON.stringify([profile, rewardLevel, rewardPage]) : '';
+    if ((rewardsLayer.dataset.key ?? '') === key) return;
+    rewardsLayer.dataset.key = key;
+    popMotion.resetScope(rewardsLayer);
+    uiCtx.release(rewardsLayer);
+    rewardsLayer.replaceChildren();
+    if (profile) rewardsLayer.append(renderLevelRewards(uiCtx, profile, rewardLevel, rewardPage));
+  }
+
   function renderLocalModals() {
     const hiddenFor3dPreview = previewRequestPending || !!(latestState?.gallery || latestState?.roomLab);
     const showShowcase = showcaseOpen && !hiddenFor3dPreview;
     const top = topModal();
     const modalVisible = !!top || !!leavingHubMenu;
+    const rewardsVisible = basePage === 'profile-rewards';
     for (const entry of modalStack) entry.element.inert = entry !== top;
     if (leavingHubMenu) leavingHubMenu.element.inert = !!top;
     show('showcase', showShowcase);
     if (showShowcase) buildShowcase();
     show('modal-layer', modalVisible);
 
-    const background = modalVisible || showShowcase || loading;
+    const background = modalVisible || showShowcase || loading || rewardsVisible;
     const start = basePage === 'start' && (!latestState || latestState.screen === 'base');
     if (!deferRouteRender) show('start-screen', start && !showShowcase && !hiddenFor3dPreview);
     for (const name of ['start-screen', 'hub', 'contracts', 'equipment', 'prep', 'cockpit', 'dive', 'result'] as const) {
@@ -890,11 +992,17 @@ export async function createGuideUi(
     }
     slot('showcase').inert = modalVisible || loading;
     slot('modal-layer').inert = loading;
+    rewardsLayer.inert = modalVisible || showShowcase || loading;
 
-    if (latestState && basePage === 'hub') {
-      const value = formatHubMoney(latestState.company.money);
+    if (latestState && (basePage === 'hub' || rewardsVisible)) {
+      const { money, profile } = latestState.company;
+      const value = formatHubMoney(money);
       for (const node of shadow.querySelectorAll('[data-company-money]')) {
         if (node.textContent !== value) node.textContent = value;
+      }
+      syncHubProfile(uiCtx, shadow, profile);
+      for (const entry of modalStack) {
+        if (entry.spec.kind === 'diver-profile') syncDiverProfile(uiCtx, entry.panel, profile);
       }
     }
   }
@@ -908,6 +1016,10 @@ export async function createGuideUi(
         return renderStartOverlay(uiCtx, modal.kind);
       case 'hub-menu':
         return renderHubMenu(uiCtx);
+      case 'diver-profile':
+        return renderDiverProfile(uiCtx, latestState!.company.profile, latestState!.company.money);
+      case 'profile-editor':
+        return renderProfileEditor(uiCtx, latestState!.company.profile, modal.field, profileAvatarDraft);
       case 'exit-browser':
         return popConfirmModal(uiCtx, {
           title: '退出游戏',
@@ -1786,6 +1898,7 @@ export async function createGuideUi(
       : {
         start: BG_PLATES.mothershipMenu,
         hub: BG_PLATES.salvageHub,
+        'profile-rewards': BG_PLATES.salvageHub,
         contracts: BG_PLATES.contractBoard,
         equipment: BG_PLATES.equipmentBay,
         prep: BG_PLATES.divePrep,
@@ -1845,6 +1958,7 @@ export async function createGuideUi(
     if (previewRequestPending || s?.gallery || s?.roomLab) {
       diving = false;
       clearModalStack();
+      renderProfileRewards(false, null);
       renderLocalModals();
       syncCanvasVisibility(true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
@@ -1859,7 +1973,7 @@ export async function createGuideUi(
     if (s) syncSave(s);
     const base = !s || s.screen === 'base';
     const start = base && basePage === 'start';
-    const hub = base && basePage === 'hub';
+    const hub = base && (basePage === 'hub' || basePage === 'profile-rewards');
     const dive = s?.screen === 'dive';
     const resultScreen = s?.screen === 'result' && s.sceneMode === 'none';
     diving = dive;
@@ -1873,6 +1987,7 @@ export async function createGuideUi(
     show('dive', dive);
     show('result', resultScreen);
     show('inventory', !!(dive && s?.bagOpen));
+    renderProfileRewards(base && basePage === 'profile-rewards', s);
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 

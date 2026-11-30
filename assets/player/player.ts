@@ -17,8 +17,8 @@ import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
-import { abortDive, acceptContract, applyEquipmentCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
-  refreshBoard, repayLoan, returnToBase, selectOffer, startDive } from '../../src/logic/session.ts';
+import { abortDive, acceptContract, applyEquipmentCommand, applyProfileCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
+  recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
@@ -198,7 +198,7 @@ const player: Plugin = {
       const receive = (e: MessageEvent) => {
         const data = e.data;
         if (data?.channel !== 'salvage/ui') return;
-        if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract);
+        if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
         else if (data.action === 'refresh-board') refreshBoard(session);
         else if (data.action === 'select-offer' && typeof data.offerId === 'string') {
           alert = selectOffer(session, data.offerId) ? null : { code: 'cannotAfford', left: TUNING.noticeSeconds };
@@ -207,10 +207,10 @@ const player: Plugin = {
             if (launch(session, data.offerId)) enterDive();
             else alert = { code: 'cannotAfford', left: TUNING.noticeSeconds };
           } else {
-            if (CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract);
-            const had = session.contract !== null;
-            if (launch(session)) enterDive();
-            else alert = { code: had ? 'cannotAfford' : 'noContract', left: TUNING.noticeSeconds };
+            const requested = CONTRACT_ORDER.includes(data.contract);
+            const ready = requested ? acceptContract(session, data.contract, 'profile') : session.contract !== null;
+            if (ready && launch(session, undefined, 'profile')) enterDive();
+            else alert = { code: requested || ready ? 'cannotAfford' : 'noContract', left: TUNING.noticeSeconds };
           }
         } else if (data.action === 'cancel-launch' && state.sceneFailed && cancelFailedLaunch(session)) {
           state.sceneFailed = false;
@@ -223,6 +223,7 @@ const player: Plugin = {
         else if (data.action === 'upgrade' && Object.hasOwn(UPGRADES, data.id)) purchaseUpgrade(session, data.id);
         else if (data.action === 'kit') purchaseKit(session);
         else if (typeof data.action === 'string' && data.action.startsWith('equipment-')) applyEquipmentCommand(session, data);
+        else if (data.action === 'profile-update' || data.action === 'profile-claim') applyProfileCommand(session, data);
         else if (data.action === 'safety-store' && state.bagOpen && diving() && typeof data.index === 'number') storeInSafetyBox(state, data.index);
         else if (data.action === 'safety-remove' && state.bagOpen && diving()) removeFromSafetyBox(state);
         else if (data.action === 'close') closePanel(session);
@@ -238,7 +239,7 @@ const player: Plugin = {
           toHub();
         }
         else if (data.action === 'skip') finishTutorial(tutorial);
-        else if (data.action === 'base') { if (returnToBase(session) || freePreview()) toHub(); }
+        else if (data.action === 'base') { if (returnToBase(session, 'profile') || freePreview()) toHub(); }
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
         else if (data.action === 'drop' && typeof data.index === 'number' && diving()) dropItem(state, data.index, state.position);
         else if (data.action === 'gallery' && !state.gallery) enterGallery('deep');
@@ -318,6 +319,7 @@ const player: Plugin = {
                 const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag), dt, state.capacityKg);
                 pw.moveAndSlide(entity, vec3.create(...delta));
                 state.position = readPosition();
+                recordDiveDepth(session, state.position[1]);
                 const pressed = fLatch.consume(), takeAll = gLatch.consume();
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
                 const tool = pendingTool; pendingTool = undefined;
