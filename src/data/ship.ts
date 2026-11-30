@@ -244,7 +244,7 @@ export const MONSTER_DENS: { id: string; pos: Point; zone: string }[] = [
 /** 各种容器的碰撞盒尺寸（宽、高、深），和 game-models.ts 里的体素模型一致（models.test.ts 会核对）。 */
 export const CONTAINER_SIZE: Record<ContainerKind, Point> = {
   small: [0.62, 0.37, 0.42], locker: [0.8, 1.93, 0.56], bronze: [0.82, 0.6, 0.54],
-  gold: [0.94, 0.74, 0.62], platinum: [0.94, 0.74, 0.62], safe: [0.8, 0.95, 0.66], ruby: [0.94, 0.74, 0.62],
+  gold: [0.94, 0.74, 0.62], platinum: [0.94, 0.74, 0.62], safe: [0.8, 0.95, 0.66], ruby: [1.16, 0.93, 0.75],
 };
 export const OBJECT_TUNING = {
   /** 准星选中散落物品的半径。 */

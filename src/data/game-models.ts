@@ -58,7 +58,10 @@ function fittedGold():ContainerModel {
 // and engraving change with the commission, while every surface stays on the 1/64 grid.
 function maritimeChest(kind: 'bronze' | 'platinum' | 'ruby'): ContainerModel {
   const bronze = kind === 'bronze', ruby = kind === 'ruby';
-  const W = bronze ? .40 : .455, D = bronze ? .255 : .292, cut = bronze ? .375 : .438;
+  const [rubyWidth,,rubyDepth] = CONTAINER_SIZE.ruby;
+  const W = ruby ? rubyWidth/2-.015 : bronze ? .40 : .455;
+  const D = ruby ? rubyDepth/2-.015 : bronze ? .255 : .292;
+  const cut = ruby ? .516 : bronze ? .375 : .438;
   const rim = bronze ? 'copper' : kind === 'platinum' ? 'platinum' : 'gold-bright';
   const shadow = bronze ? 'copper-dark' : kind === 'platinum' ? 'platinum-deep' : 'gold-deep';
   const panel = bronze ? 'copper-plate' : ruby ? 'enamel-red' : 'enamel-purple';
@@ -91,7 +94,7 @@ function maritimeChest(kind: 'bronze' | 'platinum' | 'ruby'): ContainerModel {
       }, bronze ? 'copper-patina' : rim));
     }
   }
-  const rise = bronze ? .16 : ruby ? .21 : .228;
+  const rise = bronze ? .16 : ruby ? .25 : .228;
   const crown = (z:number) => {
     const k = Math.min(1,Math.abs(z)/D);
     return cut+.042+rise*(bronze ? 1-.72*k :
@@ -115,7 +118,7 @@ function maritimeChest(kind: 'bronze' | 'platinum' | 'ruby'): ContainerModel {
         ell([x,.23,face+sign*.017],[.023,.023,.018],'glow-blue'));
     }
   }
-  const straps = ruby ? [-.39,.39] : bronze ? [-.325,.325] : [-.365,-.20,.20,.365];
+  const straps = ruby ? [-W+.058,W-.058] : bronze ? [-.325,.325] : [-.365,-.20,.20,.365];
   for (const x of straps) {
     lid.push(custom([x-.025,cut+.03,-D],[x+.025,cut+.08+rise,D],([,y,z])=>
       y>=crown(z)-.027 && y<=crown(z)+.02,rim));
@@ -148,19 +151,37 @@ function maritimeChest(kind: 'bronze' | 'platinum' | 'ruby'): ContainerModel {
     lid.push(lathe(top-.018,top+.031,.094,y=>.09-(y-top)*.45,rim),
       spike([0,top+.013,0],[0,top+.073,0],.073,.013,gem));
     if (ruby) {
-      // Broad table-cut stone, cropped corners and a raised crown; a narrow bezel leaves the red face exposed.
-      const girdle=(x:number,z:number)=>Math.max(Math.abs(x)/.224,Math.abs(z)/.143,(Math.abs(x)+Math.abs(z))/.304);
-      lid.push(cbox([-.235,top-.015,-.154],[.235,top+.036,.154],.045,'gold-deep'),
-        custom([-.23,top+.019,-.15],[.23,top+.183,.15],([x,y,z])=>girdle(x,z)<=1-(y-top-.036)*2.6,'gem-red'),
-        custom([-.20,top+.048,-.14],[.20,top+.182,.14],([x,y,z])=>
-          girdle(x,z)<=1-(y-top-.036)*2.6 && (x<-.055 || z<-.061),'ruby-facet'),
-        cbox([-.121,top+.166,-.075],[.121,top+.185,.075],.029,'ruby-heart'));
+      // A small crown of rubies leaves the arched enamel and the pierced setting visible.
+      for(const side of [-1,1]){
+        lid.push(spike([side*.048,top+.012,0],[side*.088,top+.109,0],.046,.010,'ruby-facet'),
+          rod([side*.087,top+.01,.031],[side*.068,top+.052,.038],.013,'gold-bright'));
+      }
+      lid.push(spike([0,top+.022,0],[0,top+.137,0],.060,.011,'gem-red'),
+        spike([0,top+.101,0],[0,top+.137,0],.023,.009,'ruby-heart'));
+      // Cast shell fans on both end panels and paired scrolls around the gems on the long sides.
+      for(const side of [-1,1]){
+        const sideFace=side*(W+.006), front=side*(D+.012);
+        body.push(ell([sideFace,.32,0],[.027,.114,.157],'gold-deep'));
+        for(let ray=-3;ray<=3;ray++){
+          const angle=ray*.29;
+          body.push(rod([sideFace,.239,0],[side*(W+.039),.252+.153*Math.cos(angle),.183*Math.sin(angle)],.015,'gold-bright'));
+        }
+        body.push(ell([side*(W+.042),.255,0],[.029,.048,.038],'gem-red'));
+        for(const flank of [-1,1]){
+          const points:V3[]=[[flank*.075,.318,front],[flank*.17,.404,front+side*.012],
+            [flank*.31,.401,front+side*.019],[flank*.407,.31,front+side*.022],
+            [flank*.425,.227,front+side*.022],[flank*.377,.201,front+side*.018],
+            [flank*.353,.246,front+side*.011]];
+          for(let k=1;k<points.length;k++)body.push(rod(points[k-1],points[k],.017,'gold-bright'));
+          body.push(spike([flank*.174,.389,front],[flank*.227,.448,front+side*.012],.03,.008,'brass'));
+        }
+      }
       for(const sign of [-1,1]) for(const x of [-.27,0,.27])
         body.push(ell([x,.235,sign*(D+.032)],[.047,.061,.024],'gem-red'),
           ell([x-.012,.248,sign*(D+.05)],[.019,.033,.012],'ruby-heart'));
     }
     if (ruby) for (const sx of [-1,1]) for (const sz of [-1,1]) {
-      const x = sx*.38, z = sz*.18, y = crown(z);
+      const x = sx*(W-.12), z = sz*(D-.11), y = crown(z);
       lid.push(spike([x,y-.022,z],[x+sx*.022,y+.082,z+sz*.014],.038,.008,'gem-red'),
         spike([x-sx*.031,y-.014,z],[x-sx*.053,y+.048,z],.024,.006,'gem-red'));
     }
@@ -233,7 +254,7 @@ function locker(): ContainerModel {
   const hinge:V3=[-13*u,0,-10*u];
   const lid:Shape[]=[
     plate(-12,4,-10,12,59,-10,'paint-navy'),
-    plate(-3,44,-11,3,47,-10,'brass'),plate(-2,45,-11,2,46,-11,'enamel-cream'),
+    plate(-3,44,-11,3,47,-10,'brass'),plate(-2,43,-11,2,43,-10,'interact-white'),plate(-2,45,-11,2,46,-11,'enamel-cream'),
     plate(8,28,-12,9,29,-10,'brass'),plate(8,34,-12,9,35,-10,'brass'),
     plate(8,29,-13,9,34,-12,'brass'),
     plate(-9,12,-9,8,13,-8,'steel'),plate(-9,13,-8,8,16,-8,'worn-steel'),
@@ -248,17 +269,20 @@ function locker(): ContainerModel {
     lid.push(plate(-13,level-1,-10,-11,level+1,-10,'iron'));
   }
   return {body:{id:'locker-body',unit:u,pedestal:false,role:'interactive',shapes:body},
-    lid:{id:'locker-lid',unit:u,pedestal:false,role:'interactive',shapes:lid,pivot:hinge},
+    lid:{id:'locker-lid',unit:u,pedestal:false,role:'interactive',shapes:lid,pivot:hinge,
+      lights:[{at:[.11,1.33,-.52],color:'interact-white',intensity:.26,range:1.22}]},
     axis:'y',hinge,light:{at:[0,.90,0],color:'interact-white',intensity:.65,range:2.15}};
 }
 
 function safe():ContainerModel {
-  const u=fine, hinge:V3=[-.39,0,-.34];
+  const u=fine, hinge:V3=[-27*u,0,-24*u];
   const body:Shape[]=[
     cbox([-.40,0,-.32],[.40,.95,.33],.035,'worn-steel'),
     cbox([-.368,.044,-.335],[.368,.91,.3],.025,'iron'),
     cbox([-.33,.087,-.35],[.33,.869,.265],.015,'velvet'),
     box([-.31,.107,-.36],[.31,.847,.245],null),
+    // Recess the jamb by the full thickness of the slab and retracted locking bolts.
+    box([-.38,.047,-.36],[.354,.928,-.226],null),
     box([-.31,.47,-.19],[.31,.50,.25],'steel-bright'),
     box([-.30,.50,-.18],[.30,.517,.245],'velvet'),
     box([.33,.81,-.342],[.398,.90,-.30],'iron'),
@@ -289,11 +313,30 @@ function safe():ContainerModel {
   }
   for(const y of [.19,.48,.76]){
     for(const x of [-.307,.27]) lid.push(cyl(2,[x,y,-.357],.022,.014,'brass'));
-    lid.push(cyl(0,[.302,y,-.266],.030,.043,'steel-bright'));
-    body.push(box([-.4,y-.07,-.356],[-.35,y-.039,-.28],'worn-steel'));
-    lid.push(cyl(1,[-.39,y,-.34],.037,.037,'steel-bright'),
-      box([-.39,y-.024,-.35],[-.33,y+.024,-.32],'steel-bright'));
+    lid.push(cyl(0,[.295,y,-.266],.030,.033,'steel-bright'));
+    body.push(box([hinge[0]-.018,y-.090,hinge[2]-.015],[-.382,y-.055,-.295],'worn-steel'));
+    lid.push(cyl(1,[hinge[0],y,hinge[2]],.031,.034,'steel-bright'),
+      box([hinge[0],y-.02,hinge[2]-.008],[-.329,y+.02,-.333],'steel-bright'));
   }
+  // Port side: the maker's compass casting. Starboard: a strapped repair over a fractured plate.
+  body.push(cyl(0,[-.405,.585,.018],.139,.016,'iron'),
+    torus(0,[-.42,.585,.018],.115,.014,'brass'));
+  for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4, reach=i%2===0 ? .102 : .068;
+    body.push(spike([-.426,.585,.018],[-.433,.585+reach*Math.cos(angle),.018+reach*Math.sin(angle)],.027,.006,'brass'));
+  }
+  body.push(ell([-.438,.585,.018],[.014,.029,.029],'copper'),
+    cbox([.394,.24,-.14],[.419,.59,.18],.012,'oxidized-steel'),
+    relief([.415,.25,-.127],[.432,.58,.17],[2,1],(z,y)=>Math.abs(z-.041*Math.sin(y*33))<.012,'iron'));
+  for(const y of [.303,.482]){
+    body.push(box([.419,y,-.092],[.444,y+.036,.131],'worn-steel'));
+    for(const z of [-.065,.103])body.push(cyl(0,[.446,y+.018,z],.018,.012,'copper'));
+  }
+  // Riveted stern plate: a small ship under sail, in cast brass.
+  body.push(cbox([-.174,.49,.324],[.174,.69,.35],.012,'iron'),
+    relief([-.14,.51,.344],[.14,.67,.37],[0,1],(x,y)=>
+      (y<-.025 && y>-.057 && Math.abs(x)<.13+(y+.026)*.88) ||
+      (Math.abs(x)<.009 && y<.073) || (y>.002 && y<.064-Math.abs(x)*.87),'brass'));
   return {body:{id:'safe-body',unit:u,pedestal:false,role:'interactive',shapes:body},
     lid:{id:'safe-lid',unit:u,pedestal:false,role:'interactive',shapes:lid,pivot:hinge},
     axis:'y',hinge,light:{at:[0,.48,0],color:'glow-red',intensity:.34,range:1.7}};
@@ -322,10 +365,18 @@ export function containerSolids(kind:ContainerKind, part:ContainerPart):Containe
     const floor=locker ? .1094 : .10, ceiling=locker ? 1.859 : .85;
     if(part==='lid') return locker ? [box(-.398,.1094,-.328,.391,1.859,-.2969)] :
       [box(-.36,.068,-.357,.33,.91,-.257),box(-.148,.195,-.475,.148,.51,-.352)];
+    if(!locker){
+      // Recessed jamb: the full-thickness walls begin behind the closed door.
+      return [box(-w,0,front,w,.044,d),box(-w,.931,front,w,height,d),
+        box(-w,.044,front,-.382,.931,d),box(.358,.044,front,w,.931,d),
+        box(-.382,.044,-.22,.358,floor,d),box(-.382,ceiling,-.22,.358,.931,d),
+        box(-.382,floor,-.22,-inner,ceiling,d),box(inner,floor,-.22,.358,ceiling,d),
+        box(-inner,floor,.249,inner,ceiling,d),box(-inner,.47,-.19,inner,.517,.249)];
+    }
     const shell=[box(-w,0,front,w,floor,d),box(-w,ceiling,front,w,height,d),
       box(-w,floor,front,-inner,ceiling,d),box(inner,floor,front,w,ceiling,d),
-      box(-inner,floor,d-(locker ? .043 : .085),inner,ceiling,d)];
-    for(const y of locker ? [.6875,1.3125] : [.49])
+      box(-inner,floor,d-.043,inner,ceiling,d)];
+    for(const y of [.6875,1.3125])
       shell.push(box(-inner,y-.018,-.20,inner,y+.021,d-.033));
     return shell;
   }
@@ -334,9 +385,9 @@ export function containerSolids(kind:ContainerKind, part:ContainerPart):Containe
     box(-w,.07,-d,-w+wall,cut,d),box(w-wall,.07,-d,w,cut,d),
     box(-w+wall,.07,-d,w-wall,cut,-d+wall),box(-w+wall,.07,d-wall,w-wall,cut,d)];
   if(kind==='small'||kind==='gold')return [box(-w,cut,-d,w,height,d)];
-  const edgeTop=kind==='bronze' ? .48 : .57;
-  const solids=[box(-w,cut,-d,w,edgeTop,d),box(-w,edgeTop,-d*.74,w,kind==='bronze' ? .565 : .70,d*.74)];
-  if(kind==='ruby') solids.push(box(-.19,.69,-.12,.19,.865,.12));
+  const edgeTop=kind==='ruby' ? cut+.13 : kind==='bronze' ? .48 : .57;
+  const solids=[box(-w,cut,-d,w,edgeTop,d),box(-w,edgeTop,-d*.74,w,kind==='ruby' ? cut+.29 : kind==='bronze' ? .565 : .70,d*.74)];
+  if(kind==='ruby') solids.push(box(-.102,cut+.29,-.072,.102,height,.072));
   return solids;
 }
 
