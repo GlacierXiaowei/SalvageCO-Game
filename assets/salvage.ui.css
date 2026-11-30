@@ -95,7 +95,7 @@
   --fx-eq-bag-tab-height: 44px;
   --fx-eq-bag-tab-gap: 14px;
   --fx-eq-bag-grid-y: 92px;
-  --fx-eq-bag-grid-height: 416px;
+  --fx-eq-bag-grid-height: 512px;
   --fx-eq-bag-grid-gap-x: 13px;
   --fx-eq-bag-grid-gap-y: 18px;
   --fx-eq-bag-grid-width: 616px;
@@ -4016,7 +4016,7 @@ button.pop-slot {
   clip-path: polygon(0 0, calc(100% - var(--fx-eq-meter-inner-cut)) 0, 100% var(--fx-eq-meter-inner-cut),
     100% 100%, var(--fx-eq-meter-inner-cut) 100%, 0 calc(100% - var(--fx-eq-meter-inner-cut)));
 }
-.equipment-durability-fill { display: block; height: 100%; background: var(--fx-color-accent-cyan); }
+.equipment-durability-fill { display: block; height: 100%; background: var(--fx-color-white); }
 .equipment-durability-fill[data-full="false"] {
   clip-path: polygon(0 0, 100% 0, calc(100% - var(--equipment-meter-cut)) 100%, 0 100%);
 }

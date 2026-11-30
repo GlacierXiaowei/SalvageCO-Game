@@ -388,6 +388,7 @@ export const CONTRACT_ART = {
 
 /** Pencil hwfRb / wrk2s / xKEmV; plate sizes exclude the shared hard shadow. */
 export const EQUIPMENT_DRAG_THRESHOLD = 5;
+export const EQUIPMENT_BAG_MIN_SLOTS = 30;
 export const EQUIPMENT_LAYOUT = {
   'heading-x': 266,
   'code-x': 430,
@@ -480,7 +481,7 @@ export const EQUIPMENT_LAYOUT = {
   'bag-tab-height': 44,
   'bag-tab-gap': 14,
   'bag-grid-y': 92,
-  'bag-grid-height': 416,
+  'bag-grid-height': 512,
   'bag-grid-gap-x': 13,
   'bag-grid-gap-y': 18,
   'bag-grid-width': 616,

@@ -5,7 +5,7 @@ import { emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, t
   type EquipmentToolView, type RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
 import { popBackButton, popButton, popCashCapsule, popSidebarTab, popSquareSlot, type UiFactoryContext } from './components.ts';
 import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './registry.ts';
-import { COLORS, CONTRACT_ART, EQUIPMENT_COLORS, EQUIPMENT_DRAG_THRESHOLD, OFFSETS } from './tokens.ts';
+import { COLORS, CONTRACT_ART, EQUIPMENT_BAG_MIN_SLOTS, EQUIPMENT_COLORS, EQUIPMENT_DRAG_THRESHOLD, OFFSETS } from './tokens.ts';
 
 type Tab = 'gear' | 'shop' | 'bag';
 type BagCategory = 'all' | 'tools' | 'loot';
@@ -177,7 +177,7 @@ function effectText(gear: EquipmentGearView, next: boolean) {
   }
   if (gear.id === 'backpack') {
     const unlock = next && atMax ? '\n解锁 1 格「备用安全箱」' : '';
-    return `不减速负重上限  ${level.value} kg${plus(level.value - gear.current.value, ' kg')}${unlock}`;
+    return `负重上限  ${level.value} kg${plus(level.value - gear.current.value, ' kg')}${unlock}`;
   }
   if (gear.id === 'helmet' && atMax) return '无限常亮\n永久免修';
   const label = gear.id === 'helmet' ? '照明' : '供氧';
@@ -218,7 +218,12 @@ function gearPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
   right.body.append(icon, node(ctx, 'h2', 'equipment-detail-title', name),
     node(ctx, 'span', 'equipment-detail-level', 'Lv.' + gear.level + (gear.next ? ' → Lv.' + (gear.level + 1) : '  已满级')),
     effects(ctx, gear, false), effects(ctx, gear, true));
-  if (gear.durabilityMax !== null) right.body.append(node(ctx, 'span', 'equipment-detail-durability', `当前耐久  ${gear.durability} / ${gear.durabilityMax}`), durability(ctx, gear));
+  if (gear.id === 'backpack') {
+    right.body.append(node(ctx, 'span', 'equipment-detail-durability', '当超出负重时，会降低游泳速度'));
+  } else if (gear.durabilityMax !== null) {
+    right.body.append(node(ctx, 'span', 'equipment-detail-durability', `当前耐久  ${gear.durability} / ${gear.durabilityMax}`),
+      durability(ctx, gear));
+  }
   const operations = node(ctx, 'footer', 'equipment-actions');
   const id = gear.id;
   if (id !== 'backpack') {
@@ -419,7 +424,7 @@ function bagPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState, 
     slot.dataset.stockKey = item.key;
     grid.append(slot);
   }
-  for (let i = stock.length; i < 24; ++i) grid.append(stockSlot(ctx, null, false));
+  for (let i = stock.length; i < EQUIPMENT_BAG_MIN_SLOTS; ++i) grid.append(stockSlot(ctx, null, false));
   grid.addEventListener('scroll', () => { state.bagScroll = grid.scrollTop; });
   if (state.bagScroll) queueMicrotask(() => { grid.scrollTop = state.bagScroll; });
   left.body.append(categories, grid, amountButton(ctx, '一键整理', null, 'equipment-sort', actions.sort));

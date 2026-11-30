@@ -350,7 +350,8 @@ it('repairs and upgrades gear with the checkbox, fitted meters and revised copy'
   v.query('[data-gear-id="helmet"]').click();
   expect(effects()).toEqual(['照明时长  10 分钟\n耐久为 0 时照明  7.5 分钟', '照明时长  11.5 分钟 (+1.5 分钟)\n耐久为 0 时照明时长  8.625 分钟']);
   v.query('[data-gear-id="backpack"]').click();
-  expect(effects()).toEqual(['不减速负重上限  15 kg', '不减速负重上限  20 kg (+5 kg)']);
+  expect(effects()).toEqual(['负重上限  15 kg', '负重上限  20 kg (+5 kg)']);
+  expect(v.query('.equipment-detail-durability').textContent).toBe('当超出负重时，会降低游泳速度');
 
   v.query('[data-gear-id="suit"]').click();
   const cash = company.money;
