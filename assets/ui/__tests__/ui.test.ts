@@ -168,17 +168,54 @@ afterEach(() => {
 });
 
 it('opens the diver profile from the badge and menu, keeping it mounted under each editor', async () => {
+  const css = await source('salvage.ui.css');
+  expect(css).not.toMatch(/\.hub-profile-open:hover\b|\.profile-edit-control:hover\b|\.profile-avatar-option:hover/);
+  expect(css).toMatch(/\.pop-shadow\s*\{[^}]*left:\s*0;\s*top:\s*0;/);
+  expect(css).toMatch(/\.profile-cover-more\s*>\s*\.pop-face[\s\S]*?height:\s*100%;/);
+  expect(css).toMatch(/\.profile-editor-field\s*>\s*\.pop-face\s*\{\s*height:\s*100%;\s*\}/);
+  expect(css).toMatch(/\.profile-editor-input\s*\{[^}]*inset:\s*0;[^}]*width:\s*100%;[^}]*height:\s*100%;/);
+
   const view = await mountProfileUi();
   view.click('open-profile');
   const profile = await view.openDialog('潜水员档案');
+
+  const more = profile.querySelector<HTMLButtonElement>('.profile-cover-more')!;
+  const dropdown = profile.querySelector<HTMLElement>('.profile-cover-menu')!;
+  expect(dropdown.hidden).toBe(true);
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+  expect([...dropdown.querySelectorAll('.profile-cover-menu-item')].map(el => el.textContent?.trim()))
+    .toEqual(['昵称', '个性签名', '头像']);
+
+  more.click();
+  expect(dropdown.hidden).toBe(false);
+  expect(more.getAttribute('aria-expanded')).toBe('true');
+  more.click();
+  expect(dropdown.hidden).toBe(true);
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+
+  more.click();
+  expect(dropdown.hidden).toBe(false);
+  view.key('Escape');
+  expect(dropdown.hidden).toBe(true);
+  expect(profile.isConnected).toBe(true);
+
+  more.click();
+  expect(dropdown.hidden).toBe(false);
+  profile.querySelector<HTMLElement>('.profile-summary')!.click();
+  expect(dropdown.hidden).toBe(true);
+  expect(profile.isConnected).toBe(true);
+
   for (const [field, label] of [
     ['nickname', '修改昵称'], ['signature', '修改个性签名'], ['avatarId', '更换头像'],
   ]) {
-    view.click('profile-edit', `[data-field="${field}"]`);
+    more.click();
+    expect(dropdown.hidden).toBe(false);
+    dropdown.querySelector<HTMLElement>(`[data-field="${field}"]`)!.click();
+    expect(dropdown.hidden).toBe(true);
     const editor = await view.openDialog(label);
     expect(profile.isConnected).toBe(true);
     expect(profile.closest<HTMLElement>('.modal-stack-entry')?.inert).toBe(true);
-    expect(editor.querySelector('.pop-modal-pin-close, .pop-close-button')).toBeNull();
+    expect(editor.querySelector('.pop-modal-pin-close, .pop-close-button, .profile-signature-clear')).toBeNull();
     expect(editor.textContent).toContain('取消');
     if (field === 'nickname') {
       const input = editor.querySelector<HTMLInputElement>('[name="nickname"]')!;
@@ -191,6 +228,18 @@ it('opens the diver profile from the badge and menu, keeping it mounted under ea
     await vi.waitFor(() => expect(editor.isConnected).toBe(false));
     expect(profile.closest<HTMLElement>('.modal-stack-entry')?.inert).toBe(false);
   }
+
+  for (const [selector, label] of [
+    ['.profile-id-nickname', '修改昵称'],
+    ['.profile-id-signature', '修改个性签名'],
+    ['.profile-id-avatar', '更换头像'],
+  ]) {
+    profile.querySelector<HTMLElement>(selector)!.click();
+    const editor = await view.openDialog(label);
+    view.key('Escape');
+    await vi.waitFor(() => expect(editor.isConnected).toBe(false));
+  }
+
   view.key('Escape');
   await vi.waitFor(() => expect(profile.isConnected).toBe(false));
   view.click('hub-menu');
@@ -259,7 +308,7 @@ it('uses the same reward scroll position for dragging, wheel and pager without s
   expect(rail.scrollLeft).toBe(0);
   pointer('pointermove', 300);
   pointer('pointerup', 300);
-  firstCard.dispatchEvent(Object.assign(new view.Event('click', { bubbles: true }), { detail: 1 }));
+  rail.dispatchEvent(Object.assign(new view.Event('click', { bubbles: true }), { detail: 1 }));
   expect(rail.scrollLeft).toBe(200);
   expect(previous.disabled).toBe(false);
   expect(firstCard.getAttribute('aria-pressed')).toBe('false');
@@ -273,6 +322,16 @@ it('uses the same reward scroll position for dragging, wheel and pager without s
   previous.click();
   previous.click();
   expect(rail.scrollLeft).toBe(0);
+  // Releasing a drag over the rail suppresses the captured rail click without swallowing the next card click.
+  pointer('pointerdown', 300);
+  pointer('pointermove', 250);
+  pointer('pointerup', 250);
+  rail.dispatchEvent(Object.assign(new view.Event('click', { bubbles: true }), { detail: 1 }));
+  expect(rail.scrollLeft).toBe(100);
+  firstCard.dispatchEvent(Object.assign(new view.Event('click', { bubbles: true }), { detail: 1 }));
+  expect(firstCard.getAttribute('aria-pressed')).toBe('true');
+  rail.querySelector<HTMLElement>('[data-level="2"]')!.click();
+  expect(firstCard.getAttribute('aria-pressed')).toBe('false');
   firstCard.dispatchEvent(Object.assign(new view.Event('click', { bubbles: true }), { detail: 0 }));
   expect(rail.querySelector('[data-level="1"]')?.getAttribute('aria-pressed')).toBe('true');
 });

@@ -179,7 +179,8 @@ describe('equipment bay', () => {
 
   it('validates new V1 equipment data and migrates older saves', () => {
     const s = createSession(2);
-    s.company.equipment.autoRepair = true;
+    expect(s.company.equipment.autoRepair).toBe(true);
+    s.company.equipment.autoRepair = false;
     buyEquipmentProduct(s.company, 'repair');
     equipFromBagToCarried(s.company, 'product:repair');
     moveCarriedSlot(s.company, 2, 7);
@@ -190,10 +191,12 @@ describe('equipment bay', () => {
     expect(equipmentView(fresh.company)).toEqual(equipmentView(s.company));
     expect(parseSave({ ...data, equipment: { ...data.equipment, carried: ['product:repair'] } })?.equipment.carried)
       .toEqual(['product:repair', null, null, null, null, null, null, null]);
+    const { autoRepair: _autoRepair, ...withoutAutoRepair } = data.equipment;
+    expect(parseSave({ ...data, equipment: withoutAutoRepair })?.equipment.autoRepair).toBe(true);
     expect(parseSave({ ...data, equipment: { ...data.equipment, durability: { suit: 26, helmet: 25, oxygen: 20 } } })).toBeNull();
     const { equipment: _, ...legacy } = data;
     expect(applySave(fresh, legacy)).not.toBeNull();
     expect(equipmentView(fresh.company).gear.find(g => g.id === 'suit')?.level).toBe(2);
-    expect(fresh.company.equipment.autoRepair).toBe(false);
+    expect(fresh.company.equipment.autoRepair).toBe(true);
   });
 });

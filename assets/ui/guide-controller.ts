@@ -286,15 +286,21 @@ export async function createGuideUi(
         return;
       }
       if (top?.spec.kind === 'diver-profile') {
-        if (action === 'profile-edit') {
+        if (action === 'profile-cover-menu-toggle') {
+          const menu = top.panel.querySelector<HTMLElement>('.profile-cover-menu');
+          if (menu) setCoverMenuOpen(top.panel, Boolean(menu.hidden));
+        } else if (action === 'profile-edit') {
+          setCoverMenuOpen(top.panel, false);
           const { field } = data;
           if (field === 'nickname' || field === 'signature' || field === 'avatarId') {
             profileAvatarDraft = latestState!.company.profile.avatarId;
             pushModal({ kind: 'profile-editor', field });
           }
         } else if (action === 'profile-rewards') {
+          setCoverMenuOpen(top.panel, false);
           replaceProfileModal(top, { kind: 'profile-rewards' });
         } else if (action === 'profile-details') {
+          setCoverMenuOpen(top.panel, false);
           replaceProfileModal(top, { kind: 'profile-details' });
         }
         return;
@@ -537,6 +543,8 @@ export async function createGuideUi(
     if (top) {
       if (top.element.dataset.modalPhase === 'leave') {
         pendingEscapePops = Math.min(pendingEscapePops + 1, modalStack.length - 1);
+      } else if (top.spec.kind === 'diver-profile' && setCoverMenuOpen(top.panel, false)) {
+        return;
       } else if (top.spec.kind === 'profile-rewards' || top.spec.kind === 'profile-details') {
         replaceProfileModal(top, { kind: 'diver-profile' });
       } else popModal(top);
@@ -936,6 +944,21 @@ export async function createGuideUi(
     }
     modalStack.length = 0;
     pendingEscapePops = 0;
+  }
+
+  function setCoverMenuOpen(panel: HTMLElement, open: boolean): boolean {
+    const menu = panel.querySelector<HTMLElement>('.profile-cover-menu');
+    const toggle = panel.querySelector<HTMLElement>('.profile-cover-more');
+    if (!menu || !toggle) return false;
+    const wasOpen = !menu.hidden;
+    if (wasOpen === open) return false;
+    menu.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      uiCtx.refresh(menu);
+      for (const item of menu.querySelectorAll<HTMLElement>('.profile-cover-menu-item')) uiCtx.refresh(item);
+    }
+    return true;
   }
 
   function replaceProfileModal(entry: ModalEntry, next: ModalSpec) {
@@ -2262,6 +2285,15 @@ export async function createGuideUi(
     }
   }
 
+  const onModalOutsideClick = (event: MouseEvent) => {
+    const top = topModal();
+    if (top?.spec.kind !== 'diver-profile' || top.element.dataset.modalPhase !== 'open') return;
+    const target = event.target as { closest?: (selector: string) => Element | null } | null;
+    if (target?.closest?.('.profile-cover-menu, .profile-cover-more')) return;
+    setCoverMenuOpen(top.panel, false);
+  };
+  slot('modal-layer').addEventListener('click', onModalOutsideClick);
+
   port?.addEventListener('message', receive);
   if (isPreview || wantShowcase) render();
   else transitionQueue.enqueue(() => playLoadingTransition(() => {}, {
@@ -2287,6 +2319,7 @@ export async function createGuideUi(
       checkLoadingReady?.();
       clearModalStack();
       stageObserver.disconnect();
+      slot('modal-layer').removeEventListener('click', onModalOutsideClick);
       doc.removeEventListener('keydown', onKeyDown, true);
       port?.removeEventListener('message', receive);
       doc.querySelector<HTMLElement>('#app-shell > canvas#app')?.style.removeProperty('visibility');

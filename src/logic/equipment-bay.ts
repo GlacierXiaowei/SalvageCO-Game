@@ -63,7 +63,7 @@ export function createEquipmentBay(kits = 0, upgrades: Record<UpgradeId, number>
   carried.fill(REPAIR_KIT_KEY, fixedProducts.length, fixedProducts.length + kits);
   return {
     levels: { suit: upgrades.suit + 1, helmet: 1, backpack: upgrades.capacity + 1, oxygen: 1 },
-    durability: { ...EQUIPMENT_DURABILITY }, autoRepair: false, owned: {}, carried, loot: [],
+    durability: { ...EQUIPMENT_DURABILITY }, autoRepair: true, owned: {}, carried, loot: [],
   };
 }
 
@@ -249,7 +249,8 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
   const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
   const whole = (value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): value is number =>
     typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
-  if (!record(raw) || typeof raw.autoRepair !== 'boolean' || !record(raw.levels) || !record(raw.durability) || !record(raw.owned)
+  const autoRepair = record(raw) && raw.autoRepair === undefined ? true : record(raw) ? raw.autoRepair : null;
+  if (!record(raw) || typeof autoRepair !== 'boolean' || !record(raw.levels) || !record(raw.durability) || !record(raw.owned)
     || !Array.isArray(raw.carried) || !Array.isArray(raw.loot)) return null;
   const levels = {} as EquipmentBay['levels'];
   for (const id of EQUIPMENT_IDS) {
@@ -290,5 +291,5 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     keys.add(value.key);
     loot.push({ key: value.key, id: value.id as ItemId, antique: value.antique, value: value.value });
   }
-  return { levels, durability, autoRepair: raw.autoRepair, owned, carried, loot };
+  return { levels, durability, autoRepair, owned, carried, loot };
 }

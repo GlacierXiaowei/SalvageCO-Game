@@ -90,6 +90,48 @@ function detailLine(ctx: UiFactoryContext, key: string, value: string) {
   return row;
 }
 
+const COVER_MENU_ITEMS: readonly {
+  readonly field: ProfileField;
+  readonly label: string;
+  readonly highlighted?: boolean;
+  readonly icon: string;
+}[] = [
+  {
+    field: 'nickname', label: '昵称', highlighted: true,
+    icon: vectorPath('M4 17L14.5 6.5L17.5 9.5L7 20H4Z M16 5L17.5 3.5L20.5 6.5L19 8Z', COLORS.ink),
+  },
+  {
+    field: 'signature', label: '个性签名',
+    icon: vectorPath('M4 7H20 M4 12H16 M4 17H11', 'none', COLORS.ink, 2.5),
+  },
+  {
+    field: 'avatarId', label: '头像',
+    icon: vectorPath('M6 17V11A6 6 0 0 1 18 11V17 M4 17H20V20H4Z', 'none', COLORS.ink, 2.5),
+  },
+];
+
+function coverDropdownMenu(ctx: UiFactoryContext) {
+  const menu = el(ctx, 'div', 'profile-cover-menu');
+  menu.hidden = true;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', '编辑工牌');
+  const face = ctx.drawPlate(menu, 'm', { shadow: COLORS.accentCyan });
+  for (const entry of COVER_MENU_ITEMS) {
+    const item = el(ctx, 'button', 'profile-cover-menu-item');
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.dataset.uiAction = 'profile-edit';
+    item.dataset.field = entry.field;
+    ctx.drawPlate(item, 'xs', { fill: entry.highlighted ? COLORS.hazardYellow : COLORS.white });
+    item.append(
+      vectorImg(ctx, 'profile-cover-menu-icon', '0 0 24 24', entry.icon),
+      el(ctx, 'span', 'profile-cover-menu-label', entry.label),
+    );
+    face.append(item);
+  }
+  return menu;
+}
+
 function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: number) {
   const root = el(ctx, 'section', 'profile-id-card');
   const face = ctx.drawPlate(root, 'm', { shadow: COLORS.accentCyan });
@@ -103,7 +145,12 @@ function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: num
   const avatar = editControl(ctx, 'avatarId', '更换头像', 'profile-id-avatar');
   avatar.dataset.currentAvatarId = String(profile.avatarId);
   avatar.append(renderProfileAvatar(ctx, profile.avatarId));
-  const more = editControl(ctx, 'avatarId', '更换头像', 'profile-cover-more');
+  const more = el(ctx, 'button', 'profile-edit-control profile-cover-more');
+  more.type = 'button';
+  more.dataset.uiAction = 'profile-cover-menu-toggle';
+  more.setAttribute('aria-label', '更多编辑');
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('aria-expanded', 'false');
   ctx.drawPlate(more, 'xs', {
     shadow: COLORS.accentCyan,
     offset: OFFSETS.s,
@@ -116,7 +163,7 @@ function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: num
       }).join('');
     },
   });
-  cover.append(el(ctx, 'span', 'profile-cover-tag', 'DEEP SALVAGE'), more, avatar,
+  cover.append(el(ctx, 'span', 'profile-cover-tag', 'DEEP SALVAGE'), more, coverDropdownMenu(ctx), avatar,
     el(ctx, 'span', 'profile-cover-label', '深海打捞部 正式船员'));
 
   const nickname = editControl(ctx, 'nickname', '修改昵称', 'profile-id-nickname');
@@ -300,18 +347,6 @@ function profileTextEditor(ctx: UiFactoryContext, value: string, field: 'nicknam
   const fieldBox = el(ctx, 'div', 'profile-editor-field');
   const face = ctx.drawPlate(fieldBox, 'strokeless', { shadow: COLORS.hazardYellow });
   face.append(input);
-  if (!nickname) {
-    const clear = popButton(ctx, {
-      label: '', ariaLabel: '清空签名', tier: 'xs', shadow: 'none', iconSrc: UI_ICONS.close,
-      className: 'pop-icon-only-btn profile-signature-clear',
-    });
-    clear.addEventListener('click', () => {
-      input.value = '';
-      updateCount();
-      input.focus();
-    });
-    face.append(clear);
-  }
   return [heading, fieldBox];
 }
 
@@ -515,15 +550,16 @@ function attachRewardRail(rail: HTMLElement, previous: HTMLButtonElement, next: 
   rail.addEventListener('pointerleave', event => {
     if (!drag?.moved) endDrag(event);
   });
+  rail.addEventListener('click', event => {
+    if (event.detail === 0 || !suppressClick) return;
+    suppressClick = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }, { capture: true });
 
   return {
     page(delta: number) { move(rail.scrollLeft + delta * pageWidth); },
     reveal(level: number) { move(Math.floor((level - 1) / PROFILE_REWARD_PAGE_SIZE) * pageWidth); },
-    suppressSelection(event: MouseEvent) {
-      if (event.detail === 0 || !suppressClick) return;
-      suppressClick = false;
-      event.stopPropagation();
-    },
   };
 }
 
@@ -558,10 +594,7 @@ export function renderLevelRewards(ctx: UiFactoryContext, profile: DiverProfileV
   const rail = el(ctx, 'div', 'profile-reward-rail');
   const carousel = attachRewardRail(rail, previous, next);
   const cards = DIVER_LEVELS.map(level => renderRewardCard(ctx, level));
-  for (const { card } of cards) {
-    card.addEventListener('click', carousel.suppressSelection);
-    rail.append(card);
-  }
+  for (const { card } of cards) rail.append(card);
 
   const footer = el(ctx, 'section', 'profile-reward-footer');
   const description = el(ctx, 'strong', 'profile-reward-detail');
