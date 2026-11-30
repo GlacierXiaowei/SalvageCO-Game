@@ -119,13 +119,17 @@ const overlaps=(a:Bounds,b:Bounds)=>a.min.every((n,i)=>n<b.max[i]&&a.max[i]>b.mi
 
 const detailSmall=(id:string)=>id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
 
+const isUpperEngineRoof=(p:RoomParts,h:number)=>p.model.id==='RM-L03'&&h===7.75;
+const ceilingPipeZ=(p:RoomParts,hz:number,h:number)=>isUpperEngineRoof(p,h)?hz-19*U:-hz+15*U;
+
 function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number){
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
   const small=detailSmall(p.model.id);
   const cabin=p.model.id==='RM-S01'||p.model.id==='RM-S02';
-  const mess=p.model.id==='RM-M01', solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail||small||cabin;
+  const mess=p.model.id==='RM-M01';
+  const solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail||small||cabin||isUpperEngineRoof(p,h);
   // The single datum clears the beam flange and the tapered end of its knee.
-  const y=h-8*U,z=-hz+15*U;
+  const y=h-8*U,z=ceilingPipeZ(p,hz,h);
   const end=hx-(mess?.75:6*U);
   p.drum(0,[0,y,z],1.5*U,end,'copper-pipe',solidPipe);
   for(const sign of [-1,1]){
@@ -433,7 +437,7 @@ export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:bool
     beam(p,x,h,hz,shaft?0:i+1,4*U,(i-1.5)*.375,beamGap,breachHold||shaft);
   }
   ceilingServices(p,hx,hz,h,heavyBeams);
-  const y=h-8*U,z=-hz+15*U;
+  const y=h-8*U,z=ceilingPipeZ(p,hz,h);
   for(const x of [-6.75,-4.05,-1.35,1.35,4.05,6.75]){
     for(const side of [-1,1]){
       const leg=z+side*2*U;
@@ -441,7 +445,8 @@ export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:bool
     }
     p.block([x-U,y-3*U,z-2*U],[x+U,y-1.5*U,z+2*U],'wall-skirt',false);
     p.block([x-2*U,h-U,z-3*U],[x+2*U,h,z+3*U],'worn-steel',false);
-    if(breachHold)p.solids.push({min:lower([x-2*U,y-3*U,z-3*U]),max:lower([x+2*U,h,z+3*U])});
+    if(breachHold||isUpperEngineRoof(p,h))
+      p.solids.push({min:lower([x-2*U,y-3*U,z-3*U]),max:lower([x+2*U,h,z+3*U])});
   }
   if(hole){
     const [x0,x1,z0,z1]=hole;
@@ -475,7 +480,8 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
   if(p.model.id==='RM-L02'&&side==='port'){
     BREACH_PROFILE.forEach((top,i)=>allDoors.push({mid:i-3.5,width:1,sill:i===0||i===7?.375:0,top,open:true,raw:true}));
   }
-  precisionWall(p,side,face,half,8,allDoors,false,1,damagedAt,r=>{
+  // In the assembled engine room the roof plate owns the entire perimeter above its soffit.
+  precisionWall(p,side,face,half,isUpperEngineRoof(p,h)?h:8,allDoors,false,1,damagedAt,r=>{
     if(p.model.id==='RM-L01'&&side==='port'&&Math.abs(r+2.28)<=.65)return 0;
     if(p.model.id==='RM-L02'&&side==='starboard'&&Math.abs(r+6.705)<=.65)return 0;
     return !end&&heavyBeams.some(x=>Math.abs(r-x)<5*U)?h-heavyKneeDepth:h;

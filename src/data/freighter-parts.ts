@@ -1,4 +1,4 @@
-import { RoomParts, buildRoom, corridorEnd, ENGINE_SERVICE_NORTH, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
+import { RoomParts, buildRoom, buildCrewLoungeFurniture, corridorEnd, ENGINE_SERVICE_NORTH, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
 import { B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { beam, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -286,13 +286,18 @@ function buildB1Junction(id:B1JunctionId){
     const start=Math.round((-hx+2*hx*n/bays)*32)/32,end=Math.round((-hx+2*hx*(n+1)/bays)*32)/32;
     const mid=(start+end)/2,grid={x:site.x+mid,z:site.z,turns:0,thickness:.125};
     const seed=(Math.imul(Math.round(grid.x*32),73)^Math.imul(Math.round(grid.z*32),193))>>>0;
-    p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
+    p.translated([mid,0,0],q=>{
+      if(id==='crewLounge')precisionDeck(q,(end-start)/2,hz,true,[],undefined,grid);
+      else recessedDeckBay(q,(end-start)/2,hz,grid,seed);
+    });
   }
   const frames=b1Frames(id);
   // The roof plate meets the next deck's upper lamina at +3.875.
   precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{topY:3.875,noLamp:true,noServices:true,beamStations:[]});
   for(const x of frames){
+    if(id==='crewLounge')continue;
     let north=site.z-hz,south=site.z+hz;
+    if(id==='b1StairLobby')north=B1_JUNCTIONS.crewLounge.z-B1_JUNCTIONS.crewLounge.size[2]/2;
     if(site.x+x===-36.5){
       if(id==='b1ForeCorridor'||id==='anchorTurn')continue;
       if(id==='anchorBypass')south=1.5;
@@ -324,6 +329,7 @@ function buildB1Junction(id:B1JunctionId){
     precisionWall(p,side,face,half,b1Roof,openings,false,0,undefined,undefined,end?[]:frames,returns);
     p.precisionPatina(side,face,half,openings);
   }
+  if(id==='crewLounge')buildCrewLoungeFurniture(p);
   return p;
 }
 

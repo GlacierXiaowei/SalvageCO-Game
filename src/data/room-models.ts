@@ -3444,6 +3444,59 @@ function captainChair(p: RoomParts, cx: number, cz: number) {
   p.cbox([cx+.20,1.14,cz-.29],[cx+.32,1.23,cz+.29],U,'wood-walnut',true);
 }
 
+function upholsteredSofa(p:RoomParts,left:number,width:number,front:number,depth:number,seats:number) {
+  const right=left+width;
+  const z=(offset:number)=>front+offset*depth/.825;
+  const bounds=(x:number,y:number,a:number,end:number,top:number,b:number):[V3,V3]=>
+    [[x,y,Math.min(z(a),z(b))],[end,top,Math.max(z(a),z(b))]];
+  for(const x of [left+.12,right-.12])for(const offset of [.095,.705]){
+    p.cbox(...bounds(x-.055,0,offset-.055,x+.055,.22,offset+.055),U/2,'wood-dark',true);
+    p.block(...bounds(x-.055,.06,offset-.055,x+.055,.10,offset+.055),'safety-yellow',true);
+  }
+  p.cbox(...bounds(left,.19,.005,right,.38,.815),2*U,'wood-walnut',true);
+  p.block(...bounds(left+.07,.25,0,right-.06,.31,U),'table-oak',true);
+  const cushionWidth=(width-.30-.03*(seats-1))/seats;
+  for(let i=0;i<seats;i++){
+    const x=left+.15+i*(cushionWidth+.03),end=x+cushionWidth;
+    p.rbox(...bounds(x,.375,.015,end,.53,.605),2*U,'paint-navy',true);
+    p.rbox(...bounds(x,.47,.505,end,.94,.755),2*U,'paint-navy',true);
+    p.relief(...bounds(x+.10,.57,.505,end-.10,.86,.545),[0,1],
+      (u,v)=>Math.abs(Math.abs(u)-.14)<.02&&Math.abs(v)<.025,'vending-cyan');
+  }
+  p.cbox(...bounds(left+.02,.35,.735,right-.02,.98,.825),U,'wood-walnut',true);
+  for(const x of [left+.01,right-.13]){
+    for(const offset of [.115,.625])
+      p.block(...bounds(x+.031,.36,offset,x+.094,.62,offset+.09),'wood-walnut',true);
+    p.rbox(...bounds(x,.60,.005,x+.13,.72,.745),U,'table-oak',true);
+  }
+}
+
+export function buildCrewLoungeFurniture(p:RoomParts) {
+  // Insets leave the north ribs and the east wall's skirting clear.
+  for(const x of [-3.5,0])upholsteredSofa(p,x,3,-.25,-.75,3);
+
+  // The cream enamel and coral fascia follow the mess's drinks cabinet.
+  // Four panels leave the west-facing cup recess open in both mesh and collision.
+  const front=3.15625,back=3.78125,z0=.34375,z1=.96875;
+  p.cbox([front,0,z0],[back,.125,z1],U,dark,true);
+  p.rbox([front,.125,z0],[back,.8125,z1],2*U,'enamel-cream',true);
+  p.rbox([front,1.21875,z0],[back,1.46875,z1],2*U,'enamel-cream',true);
+  for(const z of [z0,z1-.09375])
+    p.block([front,.8125,z],[back,1.21875,z+.09375],'enamel-cream',true);
+  p.block([front+.21875,.8125,z0+.09375],[back,1.21875,z1-.09375],dark,true);
+  p.cbox([front-U,1.21875,z0+U],[front+U,1.40625,z1-U],U,'retro-coral',true);
+  p.cbox([front,.8125,z0+.09375],[front+.21875,.875,z1-.09375],U,'worn-steel',true);
+  for(let z=z0+.15625;z<z1-.125;z+=2*U)
+    p.block([front+U,.875,z],[front+.1875,.90625,z+U],'wall-skirt',false);
+  for(const [z,paint] of [[.53125,'cargo-blue'],[.78125,'retro-coral']] as const){
+    p.block([front-U,1.28125,z-U],[front,1.34375,z+U],paint,true);
+    p.drum(1,[front+.125,1.15625,z],U,.0625,'safety-yellow',true);
+  }
+  p.lathe([front+.34375,1.46875,.65625],.50,.1875,y=>
+    y<.06?.125:y<.14?.125+(y-.06)*.78125:y<.4375?.1875:.15625,'tube-seafoam',true);
+  p.drum(1,[front+.34375,1.96875,.65625],.125,U,'enamel-cream',true);
+}
+
 function chartRoom(p: RoomParts) {
   for (const side of ['port', 'starboard'] as const) {
     const zFace = side === 'port' ? -3 : 3;
@@ -3530,24 +3583,7 @@ function chartRoom(p: RoomParts) {
   captainChair(p,2.29,.59);
 
   // Two separately upholstered seats face the library across the entry. The western cabinet is within arm's reach.
-  for (const x of [-2.99,-1.42]) for (const z of [1.97,2.58]) {
-    p.cbox([x-.055,0,z-.055],[x+.055,.22,z+.055],U/2,'wood-dark',true);
-    p.block([x-.055,.06,z-.055],[x+.055,.10,z+.055],'safety-yellow',true);
-  }
-  p.cbox([-3.11,.19,1.88],[-1.30,.38,2.69],2*U,'wood-walnut',true);
-  p.block([-3.04,.25,1.875],[-1.36,.31,1.90625],'table-oak',true);
-  for (const x of [-2.96,-2.19]) {
-    p.rbox([x,.375,1.89],[x+.74,.53,2.48],2*U,'paint-navy',true);
-    p.rbox([x,.47,2.38],[x+.74,.94,2.63],2*U,'paint-navy',true);
-    p.relief([x+.10,.57,2.38],[x+.64,.86,2.42],[0,1],
-      (u,v)=>Math.abs(Math.abs(u)-.14)<.02 && Math.abs(v)<.025,'vending-cyan');
-  }
-  p.cbox([-3.09,.35,2.61],[-1.32,.98,2.70],U,'wood-walnut',true);
-  for (const x of [-3.10,-1.43]) {
-    for (const z of [1.99,2.50])
-      p.block([x+.031,.36,z],[x+.094,.62,z+.09],'wood-walnut',true);
-    p.rbox([x,.60,1.88],[x+.13,.72,2.62],U,'table-oak',true);
-  }
+  upholsteredSofa(p,-3.11,1.81,1.875,.825,2);
 
   p.cbox([-3.72,0,2.10],[-3.24,.12,2.66],U,'wood-dark',true);
   // Three-sided cabinet with an open cubby above the drawer; the empty shelf has no collision volume.

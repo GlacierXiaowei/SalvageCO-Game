@@ -398,9 +398,14 @@ export function shipLayout(seed:number) {
   let doorNumber=0;
   for(const [i,room] of ship.rooms.entries()){
     for(const [d,door] of room.doors.entries()){
-      if(door.state!=='open'||door.passage==='clear')continue;
+      if(door.state!=='open')continue;
       const peer=Array.isArray(door.peer)?ship.rooms[door.peer[0]]:undefined;
       if(Array.isArray(door.peer)&&door.peer[0]<=i)continue;
+      if(door.passage==='clear'){
+        // Keep the seeded engine control door variant after removing the lounge door.
+        if(room.junction==='b1StairLobby'&&peer?.junction==='crewLounge')doorNumber++;
+        continue;
+      }
       if(room.deck!=='B1' && peer && !room.module.startsWith('RM') && !peer.module.startsWith('RM') &&
         !['CON-03','CON-04'].includes(room.module) && !['CON-03','CON-04'].includes(peer.module))continue;
       const ordinal=doorNumber++, turns=door.normal[0]===0?1:0;
@@ -410,8 +415,9 @@ export function shipLayout(seed:number) {
       const peerWide=Array.isArray(door.peer)&&ship.rooms[door.peer[0]].doors[door.peer[1]].type==='B';
       const fullWidth=wide&&peerWide;
       const controlDoor=room.junction==='engineControl'||peer?.junction==='engineControl';
-      // This return needs a flush jamb, clear of the adjacent wall rib.
-      const frame=room.deck==='B2'||controlDoor
+      const tallyDoor=room.junction==='tallyOffice'||peer?.junction==='tallyOffice';
+      // Flush jambs keep the ribs and the tally office's broken panes clear.
+      const frame=room.deck==='B2'||controlDoor||tallyDoor
         ? {...beamDoorFrame(fullWidth),pos:sill,turns,outside:false}
         : sharedFramePiece(style,sill,turns,fullWidth);
       if(door.peer==='deck' && room.deck==='L0'){
@@ -433,8 +439,7 @@ export function shipLayout(seed:number) {
       const leaf=inspectionDoor(Math.floor(holdRandom((seed+ordinal)^0x9bd3)()*INSPECTION_DOOR_KEYS.length),fullWidth);
       // The tally door swings out past 90 degrees to keep the catwalk clear.
       const cabin=[room,peer].find(r=>r?.module==='RM-S01'||r?.junction &&
-        ['anchorLocker','paintLocker','damageControl','tallyOffice','washroom','crewLounge','engineControl'].includes(r.junction));
-      const tallyDoor=cabin?.junction==='tallyOffice';
+        ['anchorLocker','paintLocker','damageControl','tallyOffice','washroom','engineControl'].includes(r.junction));
       const b1SwingRoom=tallyDoor
         ? [room,peer].find(r=>r?.junction==='cargoCatwalkEast')
         : cabin;
@@ -537,6 +542,13 @@ export function shipLayout(seed:number) {
     b1BowSeam:{eye:[-28.17,-30.45,.35],look:[-30.5,-28.25,0]},
     b1LandingRail:{eye:[-29.13,-30.26,-3.53],look:[-29,-31.4,-1.4]},
     b1TallyFront:{eye:[-5.79,-29.83,2.15],look:[-6,-30.21,5]},
+    b1TallyJamb:{eye:[-8.81,-29.74,3.04],look:[-6,-30.55,5.04]},
+    b1TallySwing:{eye:[-6.3,-30.65,3.75],look:[-6,-30.65,5.02]},
+    b1EngineWestPortal:{eye:[29.48,-31.33,-4.58],look:[27.35,-28.53,-4.55]},
+    b1EngineEastPortal:{eye:[42.19,-30.91,-4.25],look:[44.65,-28.62,-4.46]},
+    b1HallWest:{eye:[3.35,-30.3,.45],look:[2,-29.18,1.55]},
+    b1HallEast:{eye:[17.45,-30.46,.12],look:[20.55,-29.5,.04]},
+    b1CrewLounge:{eye:[24,-29.95,-3.47],look:[24,-31.0,-7.42]},
     b1CargoEastSeam:{eye:[2.26,-29.89,3.34],look:[2,-29.80,1.5]},
     b1CargoMidSeam:{eye:[-13.32,-29.57,1.97],look:[-14.1,-29,4.94]},
     b1StairGlazing:{eye:[25.16,-29.69,-2.41],look:[28,-30.2,0]},
