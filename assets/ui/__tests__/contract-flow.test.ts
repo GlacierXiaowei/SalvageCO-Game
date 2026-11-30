@@ -331,10 +331,47 @@ it('plays integer margin spatial transitions without transform on text and prese
   view.HTMLElement.prototype.animate = origAnimate;
 });
 
-it('runs equipment actions and filtered warehouse sales, then shows the carried item in dive prep', async () => {
+it('repairs and upgrades gear with the checkbox, fitted meters and revised copy', async () => {
   const v = await mount();
   const company = v.session.company;
-  company.equipment.durability = { suit: 20, helmet: 24, oxygen: 20 };
+  company.equipment.durability = { suit: 20, helmet: 0, oxygen: 20 };
+  v.update();
+  v.click('open-equipment');
+  await v.visible('equipment');
+  expect(v.canvas.style.visibility).toBe('hidden');
+  expect(v.queryAll('.equipment-gear-row [role="meter"]')).toHaveLength(3);
+  expect(v.query('.equipment-gear-row').dataset.popLayered).toBe('true');
+  expect(v.query('.equipment-details .equipment-durability-fill').style.width).toBe('80%');
+  expect(v.query('[data-gear-id="helmet"] .equipment-durability-fill')).toBeNull();
+  const effects = () => v.queryAll('.equipment-effect-content').map(node => node.textContent);
+  expect(effects()).toEqual(['局内血量上限  100\n耐久为 0 时，血量上限  75', '局内血量上限  105 (+5)\n耐久为 0 时血量上限  80 (+5)']);
+  v.query('[data-gear-id="oxygen"]').click();
+  expect(effects()).toEqual(['供氧时长  12 分钟\n耐久为 0 时供氧  10 分钟', '供氧时长  13 分钟\n耐久为 0 时供氧时长  11 分钟']);
+  v.query('[data-gear-id="helmet"]').click();
+  expect(effects()).toEqual(['照明时长  10 分钟\n耐久为 0 时照明  7.5 分钟', '照明时长  11.5 分钟 (+1.5 分钟)\n耐久为 0 时照明时长  8.625 分钟']);
+  v.query('[data-gear-id="backpack"]').click();
+  expect(effects()).toEqual(['不减速负重上限  15 kg', '不减速负重上限  20 kg (+5 kg)']);
+
+  v.query('[data-gear-id="suit"]').click();
+  const cash = company.money;
+  v.query('.equipment-upgrade').click();
+  await vi.waitFor(() => expect(company.money).toBe(cash - 5000));
+  expect(v.query('.equipment-detail-level').textContent).toContain('Lv.2');
+  v.query('.equipment-repair-all').click();
+  await vi.waitFor(() => expect(company.equipment.durability.suit).toBe(25));
+  const full = v.query('.equipment-details .equipment-durability-fill');
+  expect(full.dataset.full).toBe('true');
+  expect(full.style.width).toBe('100%');
+  const checkbox = v.query('.equipment-auto-repair');
+  expect(checkbox.getAttribute('role')).toBe('checkbox');
+  expect(checkbox.querySelector('.equipment-checkbox-mark')).toBeTruthy();
+  checkbox.click();
+  await vi.waitFor(() => expect(v.query('.equipment-auto-repair').getAttribute('aria-checked')).toBe('true'));
+});
+
+it('previews, rearranges and buys stock at its slot, then moves equipment and sells toggled loot', async () => {
+  const v = await mount();
+  const company = v.session.company;
   warehouseEquipmentLoot(company, 12, [
     { id: 'silver', antique: false, face: 5000, value: 5000 },
     { id: 'valve', antique: false, face: 2500, value: 2500 },
@@ -343,60 +380,94 @@ it('runs equipment actions and filtered warehouse sales, then shows the carried 
   v.update();
   v.click('open-equipment');
   await v.visible('equipment');
-  expect(v.canvas.style.visibility).toBe('hidden');
-  expect(v.queryAll('.equipment-gear-row')).toHaveLength(4);
-  expect(v.queryAll('.equipment-gear-row [role="meter"]')).toHaveLength(3);
-  expect(v.query('.equipment-gear-row').dataset.popLayered).toBe('true');
-  const cash = company.money;
-  v.query('.equipment-upgrade').click();
-  await vi.waitFor(() => expect(company.money).toBe(cash - 5000));
-  expect(v.query('.equipment-detail-level').textContent).toContain('Lv.2');
-  v.query('.equipment-repair-all').click();
-  await vi.waitFor(() => expect(company.equipment.durability.suit).toBe(25));
-  v.query('.equipment-auto-repair').click();
-  await vi.waitFor(() => expect(v.query('.equipment-auto-repair').getAttribute('aria-checked')).toBe('true'));
+  const tab = (name: string) => v.query(`[data-equipment-tab="${name}"]`).click();
+  const carry = (i: number) => v.query(`[data-carry-index="${i}"]`);
+  const product = (id: string) => v.query(`[data-product-id="${id}"]`);
+  const stock = (key: string) => v.query(`[data-stock-key="${key}"]`);
+  const drag = (from: number, to: number) => {
+    const origin = carry(from);
+    Object.defineProperty(origin, 'setPointerCapture', { value() {} });
+    v.queryAll('[data-carry-index]').forEach((slot, i) => {
+      Object.defineProperty(slot, 'getBoundingClientRect', { configurable: true, value: () => ({
+        left: i * 70, right: i * 70 + 59, top: 15, bottom: 74,
+      }) });
+    });
+    for (const [type, index] of [['pointerdown', from], ['pointermove', to], ['pointerup', to]] as const) {
+      const event = origin.ownerDocument.createEvent('Event');
+      event.initEvent(type, true, true);
+      origin.dispatchEvent(Object.assign(event, { pointerId: 1, isPrimary: true, button: 0, clientX: index * 70 + 20, clientY: 35 }));
+    }
+    origin.click();
+  };
 
-  v.query('[data-equipment-tab="shop"]').click();
+  tab('shop');
   expect(v.queryAll('.equipment-product')).toHaveLength(20);
-  v.query('[data-product-id="repair"]').click();
-  v.query('[data-product-id="shockMine"]').click();
+  expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
+  product('repair').click();
+  product('repair').click();
+  product('shockMine').click();
+  expect(carry(2).dataset.pendingProduct).toBe('repair');
+  expect(carry(3).dataset.pendingProduct).toBe('repair');
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 2,400');
+  carry(4).click();
+  expect(product('shockMine').getAttribute('aria-pressed')).toBe('false');
   expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
+  carry(0).click();
+  expect(company.equipment.carried[0]).toBe('fixed:crowbar');
+  drag(2, 0);
+  product('flare').click();
+  await vi.waitFor(() => expect(carry(2).dataset.carryKey).toBe('fixed:crowbar'));
+  expect(v.queryAll('[data-pending-product="flare"]')).toHaveLength(0);
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
+  expect(carry(0).dataset.pendingProduct).toBe('repair');
+  drag(3, 7);
+  expect(carry(7).dataset.pendingProduct).toBe('repair');
   v.query('.equipment-buy').click();
-  await vi.waitFor(() => expect(company.kits).toBe(1));
-  expect(company.equipment.owned.shockMine).toBe(1);
+  product('flare').click();
+  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe('product:repair'));
+  expect(company.kits).toBe(2);
+  expect(company.equipment.carried[0]).toBe('product:repair');
+  expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
 
-  v.query('[data-equipment-tab="bag"]').click();
-  v.query('[data-stock-key="fixed:crowbar"]').click();
+  product('flare').click();
+  drag(2, 6);
+  await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe('fixed:crowbar'));
+  tab('bag');
+  expect(v.query('.equipment-left').textContent).toContain('一键整理');
+  expect(v.query('.equipment-page').textContent).not.toMatch(/一键出售|出售筛选|固有装备不可出售/);
+  expect(v.query('.equipment-filter, .equipment-sale, .equipment-carry')).toBeNull();
   expect(v.query<HTMLButtonElement>('.equipment-sell').disabled).toBe(true);
-  v.query('[data-bag-category="tools"]').click();
-  expect(v.queryAll('[data-stock-key^="loot:"]')).toHaveLength(0);
-  v.query('[data-stock-key="product:repair"]').click();
-  v.query('.equipment-carry').click();
-  await vi.waitFor(() => expect(company.equipment.carried).toContain('product:repair'));
-  v.query('[data-bag-category="loot"]').click();
-  expect(v.query('[data-stock-key="product:repair"]')).toBeNull();
+  expect(stock('product:repair')).toBeNull();
+  carry(0).click();
+  await vi.waitFor(() => expect(stock('product:repair')).toBeTruthy());
+  expect(carry(0).dataset.carryKey).toBeUndefined();
+  stock('product:repair').click();
+  await vi.waitFor(() => expect(carry(0).dataset.carryKey).toBe('product:repair'));
+  expect(stock('product:repair')).toBeNull();
+  drag(6, 7);
+  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe('fixed:crowbar'));
+  expect(carry(6).dataset.carryKey).toBe('product:repair');
 
-  v.query('.equipment-filter').click();
-  await vi.waitFor(() => expect(v.query('.modal-stack-entry').dataset.modalPhase).toBe('open'));
-  v.query('[data-filter-kind="quality"][data-filter-value="blue"]').click();
-  v.key('Escape');
-  await vi.waitFor(() => expect(v.query('.modal-stack-entry')).toBeNull());
-  expect(v.slot('equipment').hidden).toBe(false);
-  v.query('.equipment-sale').click();
-  await vi.waitFor(() => expect(v.query('.modal-stack-entry').dataset.modalPhase).toBe('open'));
-  expect(v.query('.pop-confirm-message').textContent).toContain('1 件');
-  expect(v.query('.pop-confirm-message').textContent).toContain('¥ 5,000');
-  expect(v.query('.pop-modal-cancel-btn').textContent).toContain('取消');
-  expect(v.query('.pop-modal-pin-close')).toBeNull();
+  stock('loot:12:0').click();
+  stock('loot:12:1').click();
+  stock('loot:12:2').click();
+  stock('loot:12:1').click();
+  expect(stock('loot:12:1').getAttribute('aria-pressed')).toBe('false');
+  expect(v.query('.equipment-sell').textContent).toContain('¥ 6,500');
   const beforeSale = company.money;
-  v.click('equipment-sale-confirm');
-  await vi.waitFor(() => expect(company.money).toBe(beforeSale + 5000));
-  await vi.waitFor(() => expect(v.query('.modal-stack-entry')).toBeNull());
-  expect(company.equipment.loot.map(item => item.id)).toEqual(['valve', 'watch']);
-  v.query('[data-stock-key="loot:12:1"]').click();
   v.query('.equipment-sell').click();
-  await vi.waitFor(() => expect(company.money).toBe(beforeSale + 7500));
+  await vi.waitFor(() => expect(company.money).toBe(beforeSale + 6500));
+  expect(company.equipment.loot.map(item => item.id)).toEqual(['valve']);
+  expect(v.query<HTMLButtonElement>('.equipment-sell').disabled).toBe(true);
 
+  tab('shop');
+  expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
+  product('flare').click();
+  v.key('Escape');
+  await v.visible('hub');
+  v.click('open-equipment');
+  await v.visible('equipment');
+  expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
   v.key('Escape');
   await v.visible('hub');
   v.click('open-contracts');
@@ -404,6 +475,8 @@ it('runs equipment actions and filtered warehouse sales, then shows the carried 
   v.query('.contract-card').click();
   v.click('contract-select');
   await v.visible('prep');
-  expect(v.query('.prep-panel--tools [title="便携修复器"]')).toBeTruthy();
-  expect(v.query('.prep-panel--gear [title*="潜水服 Lv.2"]')).toBeTruthy();
+  const prep = v.queryAll('.prep-panel--tools .prep-slot').map(slot => slot.title);
+  expect(prep).toHaveLength(8);
+  expect(prep[6]).toBe('便携修复器');
+  expect(prep[7]).toBe('撬棍');
 });

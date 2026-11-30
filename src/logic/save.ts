@@ -1,7 +1,7 @@
 import { COMBAT, UPGRADES, type UpgradeId } from '../data/config.ts';
 import { ROOM_IDS } from './minimap.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
-import { equipmentLevel, parseEquipmentBay, REPAIR_KIT_KEY, type EquipmentBay } from './equipment-bay.ts';
+import { equipmentLevel, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 
 // 存档：只存跨局保留的东西——公司账本、地图上去过的舱室、引导是否做完。
@@ -25,11 +25,12 @@ export function toSave(session: Session, tutorialDone: boolean): SaveData {
   const carried = session.screen === 'dive' ? session.dive.combat.kits : 0;
   const kits = company.kits + carried;
   const bay = company.equipment;
+  const loadout = session.screen === 'dive' ? session.dive.loadout : null;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
     equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
       durability: { ...bay.durability }, owned: { ...bay.owned },
-      carried: bay.carried.filter(key => key !== REPAIR_KIT_KEY || kits > 0), loot: bay.loot.map(item => ({ ...item })) },
+      carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })) },
     refreshTickets: company.refreshTickets, tutorialDone,
     explored: [...session.explored] };
 }

@@ -12,6 +12,13 @@ import { ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, TOOL_ICONS } from '../
 import { SLOT_NAMES } from '../slots.ts';
 import { UI_CSS_VARIABLES, computeStageScale } from '../tokens.ts';
 
+it('keeps the equipment checkbox and full durability treatment on shared layout tokens', async () => {
+  const css = await source('salvage.ui.css');
+  expect(UI_CSS_VARIABLES['--fx-eq-checkbox-size']).toBe('26px');
+  expect(css).toMatch(/\.equipment-durability-fill\[data-full="false"\]\s*\{\s*clip-path: polygon/);
+  expect(css).not.toMatch(/\.equipment-(?:filter(?:-modal|-group|-options)?|toggle-track|toggle-thumb)\b/);
+});
+
 const source = (name: string) => readFile(new URL(`../../${name}`, import.meta.url), 'utf8');
 
 it('formats salvage values as readable Chinese currency amounts', () => {

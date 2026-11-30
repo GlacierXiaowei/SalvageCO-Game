@@ -1,7 +1,7 @@
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
 import type { Dive } from './dive.ts';
 import { canTake, isUnlocked, upgradePrice, upgradeValue } from './economy.ts';
-import { equipmentView } from './equipment-bay.ts';
+import { carriedToolView, equipmentView } from './equipment-bay.ts';
 import { bagKg, bagValue } from './inventory.ts';
 import { faceValue, type Loot } from './loot.ts';
 import type { Session } from './session.ts';
@@ -26,7 +26,8 @@ export function publicDive(dive: Dive) {
       taken: { ...dive.notice.taken, price: faceValue(dive.notice.taken) } } : null,
     // 道具栏状态。怪物的位置和诱饵不在这里：鮟鱇靠的就是玩家看不出它是怪（GDD §12.4）。
     tool: dive.combat.tool, loaded: dive.combat.loaded, reloading: dive.combat.reload > 0, spears: dive.combat.spears,
-    kits: dive.combat.kits, hits: dive.combat.hits,
+    kits: dive.combat.kits, hits: dive.combat.hits, activeSlot: dive.activeSlot,
+    loadout: dive.loadout?.map(key => key === null ? null : carriedToolView(key)) ?? null,
     bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),
     safetyBox: dive.safetyBox ? { item: dive.safetyBox.item ? publicItem(dive.safetyBox.item) : null } : null,
     containers: dive.containers.map(c => ({ id: c.id, kind: c.kind, pos: [...c.pos], level: c.level, zone: c.zone,

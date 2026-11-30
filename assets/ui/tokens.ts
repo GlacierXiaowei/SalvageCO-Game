@@ -387,6 +387,7 @@ export const CONTRACT_ART = {
 } as const;
 
 /** Pencil hwfRb / wrk2s / xKEmV; plate sizes exclude the shared hard shadow. */
+export const EQUIPMENT_DRAG_THRESHOLD = 5;
 export const EQUIPMENT_LAYOUT = {
   'heading-x': 266,
   'code-x': 430,
@@ -420,17 +421,21 @@ export const EQUIPMENT_LAYOUT = {
   'meter-y': 40,
   'meter-width': 204,
   'meter-height': 24,
+  'meter-cut': 8,
+  'meter-inset': 3,
+  'meter-inner-cut': 6,
   'arrow-x': 552,
   'footer-y': 624,
   'repair-all-width': 286,
   'repair-all-height': 76,
-  'toggle-x': 342,
-  'toggle-y': 632,
-  'toggle-width': 286,
+  'toggle-x': 352,
+  'toggle-y': 636,
+  'toggle-width': 256,
   'toggle-height': 60,
-  'track-width': 58,
-  'track-height': 30,
-  'thumb-size': 22,
+  'checkbox-size': 26,
+  'checkbox-gap': 12,
+  'checkbox-mark-width': 16,
+  'checkbox-mark-height': 14,
   'detail-icon': 100,
   'detail-title-x': 152,
   'detail-title-y': 34,
@@ -440,6 +445,8 @@ export const EQUIPMENT_LAYOUT = {
   'detail-meter-y': 192,
   'detail-content-width': 400,
   'detail-meter-height': 28,
+  'detail-meter-cut': 9,
+  'detail-meter-inset': 3.5,
   'effect-y': 248,
   'next-y': 416,
   'effect-height': 146,
@@ -480,13 +487,9 @@ export const EQUIPMENT_LAYOUT = {
   'bag-icon': 44,
   'bag-btn-width': 156,
   'bag-btn-height': 72,
-  'bag-sell-x': 372,
-  'bag-filter-x': 550,
-  'filter-corner': 22,
 } as const;
 
 export const EQUIPMENT_COLORS = {
-  track: '#E2E8F0',
   effect: '#F8FAFC',
   selected: '#FFFBEB',
   empty: '#F1F5F9',

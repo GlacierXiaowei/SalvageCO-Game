@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ITEMS } from '../../data/config.ts';
 import { createCompany } from '../economy.ts';
 import {
-  buyEquipmentProduct, buyEquipmentProducts, equipmentLimits, equipmentView, quoteEquipmentSale, repairAllEquipment,
-  sellEquipmentItems, setEquipmentCarried, upgradeEquipment,
+  buyEquipmentProduct, buyEquipmentProducts, buyEquipmentIntoCarried, CARRY_MAX, equipmentLimits, equipmentView,
+  equipFromBagToCarried, moveCarriedSlot, repairAllEquipment, sellEquipmentItems, unequipCarriedSlot, upgradeEquipment,
 } from '../equipment-bay.ts';
 import { damage, repair, stepDive, storeInSafetyBox } from '../dive.ts';
 import { plain } from '../loot.ts';
@@ -95,23 +95,76 @@ describe('equipment bay', () => {
     const cash = s.company.money;
     expect(finishDive(s)?.items.map(i => i.id)).toEqual(['silver']);
     expect(s.company.money).toBe(cash);
-    const quote = quoteEquipmentSale(equipmentView(s.company).stock, { quality: 'blue', category: 'loot' });
-    expect(quote).toMatchObject({ count: 1, total: ITEMS.silver.price });
-    expect(sellEquipmentItems(s.company, quote.keys)).toBe(ITEMS.silver.price);
-    expect(sellEquipmentItems(s.company, quote.keys)).toBe(0);
+    const [silver] = equipmentView(s.company).stock;
+    const keys = [silver.key, silver.key, 'fixed:crowbar'];
+    expect(sellEquipmentItems(s.company, keys)).toBe(ITEMS.silver.price);
+    expect(sellEquipmentItems(s.company, keys)).toBe(0);
     expect(s.company.money).toBe(cash + ITEMS.silver.price);
   });
 
-  it('buys and carries a repair kit via the legacy count and protects the fixed tool', () => {
+  it('moves individual copies between the bag and indexed carry slots without duplicating them', () => {
     const c = createCompany();
     const cash = c.money;
     expect(buyEquipmentProduct(c, 'repair')).toBe(true);
     expect(c.money).toBe(cash - 800);
     expect(c.kits).toBe(1);
-    expect(setEquipmentCarried(c, 'product:repair', true)).toBe(true);
-    expect(equipmentView(c).carried.some(item => item.id === 'repair')).toBe(true);
-    expect(setEquipmentCarried(c, 'fixed:crowbar', false)).toBe(false);
+    expect(buyEquipmentProduct(c, 'repair')).toBe(true);
+    expect(equipFromBagToCarried(c, 'product:repair')).toBe(true);
+    expect(equipmentView(c).stock.filter(item => item.id === 'repair')).toHaveLength(1);
+    expect(moveCarriedSlot(c, 2, 7)).toBe(true);
+    expect(equipFromBagToCarried(c, 'product:repair')).toBe(true);
+    expect(equipFromBagToCarried(c, 'product:repair')).toBe(false);
+    expect(equipmentView(c).stock.filter(item => item.id === 'repair')).toHaveLength(0);
+    expect(moveCarriedSlot(c, 0, 7)).toBe(true);
+    expect(equipmentView(c).carried.map(item => item?.id ?? null)).toEqual([
+      'repair', 'harpoon', 'repair', null, null, null, null, 'crowbar',
+    ]);
+    expect(unequipCarriedSlot(c, 7)).toBe(true);
+    expect(equipmentView(c).stock.map(item => item.key)).toContain('fixed:crowbar');
+    expect(equipFromBagToCarried(c, 'fixed:crowbar')).toBe(true);
+    expect(c.equipment.carried[3]).toBe('fixed:crowbar');
     expect(sellEquipmentItems(c, ['fixed:crowbar'])).toBe(0);
+  });
+
+  it('checks out all pending items in place or rejects the purchase without changing cash or slots', () => {
+    const c = createCompany();
+    const pending = Array<string | null>(CARRY_MAX).fill(null);
+    pending[7] = 'repair';
+    pending[4] = 'flare';
+    const cash = c.money;
+    pending[1] = 'flare';
+    expect(buyEquipmentIntoCarried(c, pending)).toBe(false);
+    expect(c.money).toBe(cash);
+    expect(c.equipment.owned.flare).toBeUndefined();
+    pending[1] = null;
+    expect(buyEquipmentIntoCarried(c, pending)).toBe(true);
+    expect(c.money).toBe(cash - 1100);
+    expect(c.equipment.carried).toEqual(['fixed:crowbar', 'fixed:harpoon', null, null, 'product:flare', null, null, 'product:repair']);
+    expect(equipmentView(c).stock).toEqual([]);
+  });
+
+  it('launches with the arranged slots and removes just the repair kit used in the dive', () => {
+    const s = createSession(2);
+    const offer = s.board[0];
+    s.selectedOfferId = offer.id;
+    buyEquipmentProducts(s.company, ['repair', 'repair', 'repair', 'flare']);
+    equipFromBagToCarried(s.company, 'product:repair');
+    moveCarriedSlot(s.company, 2, 7);
+    equipFromBagToCarried(s.company, 'product:repair');
+    equipFromBagToCarried(s.company, 'product:flare');
+    expect(launch(s, offer.id)).toBe(true);
+    expect(s.company.kits).toBe(1);
+    expect(s.dive.loadout).toEqual(['fixed:crowbar', 'fixed:harpoon', 'product:repair', 'product:flare', null, null, null, 'product:repair']);
+    damage(s.dive, 20);
+    stepDive(s.dive, 0, [0, -5, 4], null, false, false, { toolSlot: 7, attack: true });
+    expect(s.dive.combat.kits).toBe(1);
+    expect(s.dive.loadout?.[7]).toBeNull();
+    expect(toSave(s, true).equipment.carried).toEqual(s.dive.loadout);
+    s.dive.phase = 'success';
+    finishDive(s);
+    expect(s.company.kits).toBe(2);
+    expect(s.company.equipment.carried[2]).toBe('product:repair');
+    expect(s.company.equipment.carried[7]).toBeNull();
   });
 
   it('leaves other selected goods and cash untouched when a batch exceeds the kit stock limit', () => {
@@ -128,12 +181,15 @@ describe('equipment bay', () => {
     const s = createSession(2);
     s.company.equipment.autoRepair = true;
     buyEquipmentProduct(s.company, 'repair');
-    setEquipmentCarried(s.company, 'product:repair', true);
+    equipFromBagToCarried(s.company, 'product:repair');
+    moveCarriedSlot(s.company, 2, 7);
     upgradeEquipment(s.company, 'suit');
     const data = JSON.parse(JSON.stringify(toSave(s, true)));
     const fresh = createSession(2);
     expect(applySave(fresh, data)).toEqual(data);
     expect(equipmentView(fresh.company)).toEqual(equipmentView(s.company));
+    expect(parseSave({ ...data, equipment: { ...data.equipment, carried: ['product:repair'] } })?.equipment.carried)
+      .toEqual(['product:repair', null, null, null, null, null, null, null]);
     expect(parseSave({ ...data, equipment: { ...data.equipment, durability: { suit: 26, helmet: 25, oxygen: 20 } } })).toBeNull();
     const { equipment: _, ...legacy } = data;
     expect(applySave(fresh, legacy)).not.toBeNull();

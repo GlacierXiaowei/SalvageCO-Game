@@ -8,6 +8,7 @@ import { lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
 import type { Monster } from '../logic/combat.ts';
+import { activeDiveTool } from '../logic/dive.ts';
 import { reportViewAssetProgress } from './types.ts';
 
 interface MonsterView { root: EntityHandle; light: EntityHandle | null; pos: [number, number, number]; yaw: number; pitch: number; dead: number }
@@ -115,20 +116,25 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
       function updateHand(dt: number) {
         const c = state.combat;
         if (hand === null) { hand = model('diver-hand', HAND_MESH, camera, HAND_VIEW.pivot); shots = c.shotCount; kits = c.kits; }
-        const loaded = c.tool === 'harpoon' && c.loaded;
-        const key = `${c.tool}|${loaded}`;
+        // 消耗时槽位立即清空，手里的修复器仍随使用动作收回。
+        if (c.kits < kits) dip = 0.5;
+        const equipped = activeDiveTool(state.session.dive) ?? (dip > 0 && c.tool === 'repair' ? 'repair' : undefined);
+        const loaded = equipped === 'harpoon' && c.loaded;
+        const key = `${equipped}|${loaded}`;
         if (key !== toolKey) {
           if (tool !== null) world.despawn(tool);
-          const held = toolModel(c.tool, loaded);
-          tool = model(`tool-${c.tool}`, toolMeshKey(c.tool, loaded), hand, HAND_VIEW.grip);
-          world.set(tool, Transform, { quat: [Math.sin(held.tilt / 2), 0, 0, Math.cos(held.tilt / 2)],
-            scale: [held.scale, held.scale, held.scale] }).unwrap();
-          for (const l of held.model.lights ?? []) lamp(tool, l.at, l.color, l.intensity, l.range);
+          tool = null;
+          if (equipped) {
+            const held = toolModel(equipped, loaded);
+            tool = model(`tool-${equipped}`, toolMeshKey(equipped, loaded), hand, HAND_VIEW.grip);
+            world.set(tool, Transform, { quat: [Math.sin(held.tilt / 2), 0, 0, Math.cos(held.tilt / 2)],
+              scale: [held.scale, held.scale, held.scale] }).unwrap();
+            for (const l of held.model.lights ?? []) lamp(tool, l.at, l.color, l.intensity, l.range);
+          }
           toolKey = key;
         }
         // 发射和用掉修复器都只在状态里留下计数的变化，这里据此起一个短动作。
         if (c.shotCount > shots) kick = 0.18;
-        if (c.kits < kits) dip = 0.5;
         shots = c.shotCount; kits = c.kits;
         kick = Math.max(0, kick - dt); dip = Math.max(0, dip - dt);
         const swing = Math.sin(Math.min(1, c.swing / 0.25) * Math.PI);

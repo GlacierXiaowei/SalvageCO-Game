@@ -4,7 +4,7 @@ import { vec3 } from '@forgeax/engine/math';
 import { type PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { Transform } from '@forgeax/engine/scene';
-import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId, type Tool } from '../../src/data/config.ts';
+import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId } from '../../src/data/config.ts';
 import { type GalleryStop } from '../../src/data/gallery.ts';
 import { LAB_ORIGIN, LAB_VIEWS } from '../../src/data/room-models.ts';
 import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
@@ -39,7 +39,7 @@ const player: Plugin = {
     const tutorial = createTutorial();
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch();
     // 渲染帧里选中的道具，固定步消费一次。
-    let pendingTool: Tool | undefined;
+    let pendingTool: number | undefined;
     let pauseOpen = false;
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
@@ -279,7 +279,7 @@ const player: Plugin = {
           gLatch.push(frame.takeAll);
           attackLatch.push(frame.attack);
           reloadLatch.push(frame.reload);
-          if (frame.tool) pendingTool = frame.tool;
+          if (frame.toolSlot !== undefined) pendingTool = frame.toolSlot;
           if (enabled) {
             const { x, y } = input.mouse.movementDelta;
             const next = turnLook(state.yaw, state.pitch, x, y);
@@ -322,10 +322,10 @@ const player: Plugin = {
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
                 const tool = pendingTool; pendingTool = undefined;
                 const attack = attackLatch.consume();
-                if (attack || tool) toolUsed = true;
+                if (attack || tool !== undefined) toolUsed = true;
                 sprinting = sprint && moving;
                 stepDive(state, dt, state.position, target, frame.interact, pressed, {
-                  takeAll, sprinting, attack, reload: reloadLatch.consume(), tool, yaw: state.yaw, pitch: state.pitch,
+                  takeAll, sprinting, attack, reload: reloadLatch.consume(), toolSlot: tool, yaw: state.yaw, pitch: state.pitch,
                 });
                 if (reveal(session.explored, state.position)) hudAge = TUNING.hudInterval;
                 if (finishDive(session)) { state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }

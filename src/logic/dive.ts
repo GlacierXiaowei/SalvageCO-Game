@@ -1,6 +1,7 @@
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId, type Tool } from '../data/config.ts';
 import { createCombat, reload, selectTool, spendKit, stepCombat, useTool, type Combat } from './combat.ts';
+import { carriedToolView, type CarriedSlot } from './equipment-bay.ts';
 import { CHEST_BERTHS, CONTAINER_SIZE, LOOSE_ITEMS, OBJECT_TUNING, ORDINARY_BERTHS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, TEST_BERTHS,
   shipSolids, type Berth, type Point } from '../data/ship.ts';
 import { addItem, createBag, dropAt, loseAll, swapCheapest, type Bag } from './inventory.ts';
@@ -25,11 +26,13 @@ export interface Dive {
   notice: SwapNotice | null; noticeLeft: number; dropCount: number;
   /** 武器、道具与怪物（GDD §十二）。 */
   combat: Combat;
+  loadout: CarriedSlot[] | null;
+  activeSlot: number;
 }
 export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
   oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean;
   /** 出发前买好的便携修复器数量。 */
-  kits?: number }
+  kits?: number; loadout?: readonly CarriedSlot[] }
 /** 每个固定步的附加输入；F 的按住与边沿仍走 stepDive 的位置参数。 */
 export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   /** 左键边沿：使用当前道具；yaw / pitch 为出手时的视角。 */
@@ -37,7 +40,18 @@ export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   /** R 边沿：鱼叉枪换弹。 */
   reload?: boolean;
   /** 切换到的道具。 */
-  tool?: Tool }
+  tool?: Tool;
+  toolSlot?: number }
+
+function toolAt(key: CarriedSlot): Tool | undefined {
+  if (key === null) return undefined;
+  const id = carriedToolView(key).id;
+  return COMBAT.tools.find(tool => tool === id);
+}
+
+export function activeDiveTool(dive: Dive): Tool | undefined {
+  return dive.loadout ? toolAt(dive.loadout[dive.activeSlot]) : dive.combat.tool;
+}
 
 const solids = shipSolids();
 const shuffle = <T>(items: readonly T[], rng: Rng): T[] => {
@@ -86,6 +100,10 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   if (opts.supplement ?? MODE.testSupplement) for (const b of TEST_BERTHS) add(b, b.kind!, true);
   // 怪物在容器之后生成，不影响同一种子的容器布局。
   const combat = createCombat(contract, rng, opts.kits ?? 0);
+  const loadout = opts.loadout ? [...opts.loadout] : null;
+  const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null)) : 0;
+  const initialTool = loadout && toolAt(loadout[activeSlot]);
+  if (initialTool) selectTool(combat, initialTool);
   const maxDurability = opts.maxDurability ?? DURABILITY.max;
   const maxOxygen = opts.oxygenSeconds ?? RULES.oxygenSeconds;
   return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
@@ -96,7 +114,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
     damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
     safetyBox: opts.safetyBox ? { item: null } : null,
-    notice: null, noticeLeft: 0, dropCount: 0, combat };
+    notice: null, noticeLeft: 0, dropCount: 0, combat, loadout, activeSlot };
 }
 
 export function containerSize(kind: ContainerKind): Point {
@@ -225,12 +243,22 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   stepStamina(dive, dt, !!input.sprinting);
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;
-  if (input.tool) selectTool(combat, input.tool);
-  if (input.reload) reload(combat);
-  if (input.attack && useTool(combat, position, input.yaw ?? 0, input.pitch ?? 0) === 'repair'
+  if (input.toolSlot !== undefined) {
+    if (dive.loadout) dive.activeSlot = input.toolSlot;
+    else if (COMBAT.tools[input.toolSlot]) selectTool(combat, COMBAT.tools[input.toolSlot]);
+  }
+  if (input.tool && !dive.loadout) selectTool(combat, input.tool);
+  const tool = activeDiveTool(dive);
+  if (tool) {
+    selectTool(combat, tool);
+    if (input.reload) reload(combat);
+    if (input.attack && useTool(combat, position, input.yaw ?? 0, input.pitch ?? 0) === 'repair'
     && dive.durability < dive.maxDurability) {
-    // 耐久已满时不消耗修复器。
-    repair(dive, COMBAT.repairKit.restore); spendKit(combat);
+      // 耐久已满时不消耗修复器。
+      repair(dive, COMBAT.repairKit.restore);
+      spendKit(combat);
+      if (dive.loadout) dive.loadout[dive.activeSlot] = null;
+    }
   }
   // 怪物只扣装备耐久，不扣氧气（GDD §12.3）。
   damage(dive, stepCombat(combat, dt, position));

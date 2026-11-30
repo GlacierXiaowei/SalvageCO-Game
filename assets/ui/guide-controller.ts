@@ -3,7 +3,6 @@ import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
 import { COMBAT, ITEMS, QUALITY_COLORS, RULES, type ContainerKind, type ItemId } from '../../src/data/config.ts';
 import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
-import { quoteEquipmentSale, type EquipmentSaleFilter } from '../../src/logic/equipment-bay.ts';
 import type { publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
@@ -20,7 +19,7 @@ import {
 } from './registry.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
 import { platformStore, type SaveStore } from './save-store.ts';
-import { createEquipmentPageState, renderEquipmentPage, type EquipmentPageActions } from './equipment-pages.ts';
+import { clearEquipmentDraft, createEquipmentPageState, renderEquipmentPage, syncEquipmentTransactions, type EquipmentPageActions } from './equipment-pages.ts';
 import { renderCockpitPage, renderContractBoard, renderDivePrep } from './contract-pages.ts';
 import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
@@ -97,8 +96,6 @@ type ModalSpec =
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'abort-confirm' }
-  | { readonly kind: 'equipment-filter' }
-  | { readonly kind: 'equipment-sale'; readonly quote: ReturnType<typeof quoteEquipmentSale> }
   | { readonly kind: 'esc-menu' };
 
 interface ModalEntry {
@@ -250,22 +247,6 @@ export async function createGuideUi(
       }
       if (action === 'open-equipment') {
         void switchSpatialRoute('hub', 'equipment', 'forward');
-        return;
-      }
-      if (action === 'equipment-filter-option' && top?.spec.kind === 'equipment-filter') {
-        const key = data.filterKind as keyof EquipmentSaleFilter;
-        const value = data.filterValue!;
-        if (key === 'category') equipmentPage.saleFilter.category = value as EquipmentSaleFilter['category'];
-        if (key === 'quality') equipmentPage.saleFilter.quality = value as EquipmentSaleFilter['quality'];
-        for (const option of top.panel.querySelectorAll<HTMLElement>('[data-filter-kind="' + key + '"]')) {
-          option.setAttribute('aria-pressed', String(option.dataset.filterValue === value));
-        }
-        render();
-        return;
-      }
-      if (action === 'equipment-sale-confirm' && top?.spec.kind === 'equipment-sale') {
-        post({ action: 'equipment-sell', keys: top.spec.quote.keys });
-        popModal(top);
         return;
       }
       if (action === 'open-contracts') {
@@ -882,46 +863,9 @@ export async function createGuideUi(
     }
   }
 
-  function equipmentFilterModal() {
-    const { root, body } = popPanel(uiCtx, {
-      theme: 'light', shadow: 'cyan', tier: 'modal', title: '出售筛选', className: 'equipment-filter-modal',
-    });
-    root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-label', '出售筛选');
-    const groups = [
-      { name: '类型', key: 'category', options: { all: '全部', weapon: '武器', item: '道具', loot: '战利品' } },
-      { name: '品质', key: 'quality', options: { all: '全部', white: '普通', blue: '精良', purple: '稀有', gold: '贵重', red: '极品' } },
-    ] as const;
-    for (const group of groups) {
-      const field = el('fieldset', 'equipment-filter-group');
-      const choices = el('div', 'equipment-filter-options');
-      for (const [value, label] of Object.entries(group.options)) {
-        const choice = popButton(uiCtx, { label, tier: 'xs', variant: 'default', action: 'equipment-filter-option',
-          dataset: { filterKind: group.key, filterValue: value } });
-        choice.setAttribute('aria-pressed', String(equipmentPage.saleFilter[group.key] === value));
-        choices.append(choice);
-      }
-      field.append(el('legend', '', group.name), choices);
-      body.append(field);
-    }
-    const footer = el('footer', 'pop-confirm-footer');
-    footer.append(popButton(uiCtx, { label: '确认', tier: 'm', variant: 'primary', shadow: 'yellow',
-      action: 'close-modal', className: 'pop-modal-confirm-btn' }));
-    body.append(footer);
-    return root;
-  }
 
   function buildModalPanel(modal: ModalSpec): HTMLElement {
     switch (modal.kind) {
-      case 'equipment-filter':
-        return equipmentFilterModal();
-      case 'equipment-sale':
-        return popConfirmModal(uiCtx, {
-          title: '一键出售', subtitle: 'CONFIRM', heading: '确认出售？',
-          message: String(modal.quote.count) + ' 件　¥ ' + money(modal.quote.total),
-          confirmAction: 'equipment-sale-confirm', cancelAction: 'close-modal',
-        });
       case 'settings':
       case 'new':
       case 'exit':
@@ -1032,15 +976,17 @@ export async function createGuideUi(
         badgeText: `${hp}/${hpMax}`,
       }));
     });
-    rebuild('dive-tools', `${s.tool}|${s.spears}|${s.kits}`, parent => {
-      COMBAT.tools.forEach((tool, idx) => {
-        const count = tool === 'harpoon' ? s.spears : tool === 'repair' ? s.kits : null;
+    rebuild('dive-tools', JSON.stringify([s.loadout, s.activeSlot, s.tool, s.spears, s.kits]), parent => {
+      const tools = s.loadout ?? COMBAT.tools.map(tool => ({ id: tool, icon: tool, name: ZH.tools[tool] }));
+      tools.forEach((item, idx) => {
+        const count = item?.id === 'harpoon' ? s.spears : !s.loadout && item?.id === 'repair' ? s.kits : null;
         parent.append(popSquareSlot(uiCtx, {
           size: 'hud',
           theme: 'dark',
-          iconSrc: TOOL_ICONS[tool],
+          iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
+          label: item?.name,
           keycap: String(idx + 1),
-          selected: s.tool === tool,
+          selected: s.loadout ? idx === s.activeSlot : s.tool === item?.id,
           countText: count !== null ? String(count) : undefined,
         }));
       });
@@ -1762,6 +1708,7 @@ export async function createGuideUi(
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
     if (!loading && latestState && s.screen !== latestState.screen) clearModalStack();
     latestState = s;
+    syncEquipmentTransactions(equipmentPage, s.company.equipment);
     checkLoadingReady?.();
     if (!spatialBusy && pendingOfferId !== null && basePage === 'contracts') {
       if (s.selectedOfferId === pendingOfferId) {
@@ -1854,6 +1801,7 @@ export async function createGuideUi(
         }
       }
     }
+    if (!base || basePage !== 'equipment') clearEquipmentDraft(equipmentPage);
     if (base && basePage === 'equipment' && s) {
       const bay = s.company.equipment;
       const actions: EquipmentPageActions = {
@@ -1862,17 +1810,14 @@ export async function createGuideUi(
         upgrade: id => post({ action: 'equipment-upgrade', id }),
         repair: id => post({ action: 'equipment-repair', id }),
         autoRepair: enabled => post({ action: 'equipment-auto-repair', enabled }),
-        buy: ids => post({ action: 'equipment-buy', ids }),
-        carry: (key, carried) => post({ action: 'equipment-carry', key, carried }),
-        sell: key => post({ action: 'equipment-sell', keys: [key] }),
+        buy: pending => post({ action: 'equipment-buy', pending }),
+        equip: key => post({ action: 'equipment-equip', key }),
+        unequip: slotIndex => post({ action: 'equipment-unequip', slotIndex }),
+        move: (fromIndex, toIndex) => post({ action: 'equipment-move', fromIndex, toIndex }),
+        sell: keys => post({ action: 'equipment-sell', keys }),
         sort: () => post({ action: 'equipment-sort' }),
-        openFilter: () => pushModal({ kind: 'equipment-filter' }),
-        openSale: () => {
-          const quote = quoteEquipmentSale(bay.stock, equipmentPage.saleFilter);
-          if (quote.count > 0) pushModal({ kind: 'equipment-sale', quote });
-        },
       };
-      const { bagScroll: _, ...selection } = equipmentPage;
+      const { bagScroll: _, moving: __, purchase: ___, ...selection } = equipmentPage;
       rebuild('equipment', JSON.stringify([selection, bay]), parent => {
         parent.append(renderEquipmentPage(uiCtx, bay, equipmentPage, actions));
       });

@@ -2,8 +2,9 @@ import { CONTRACTS, type ContractId, type UpgradeId } from '../data/config.ts';
 import { createDive, type Dive } from './dive.ts';
 import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgradeValue, type Company, type Settlement } from './economy.ts';
 import { loseAll } from './inventory.ts';
-import { buyEquipmentProducts, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipmentLimits, repairAllEquipment,
-  repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems, setEquipmentCarried, sortEquipmentStock, upgradeEquipment,
+import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipFromBagToCarried, equipmentLimits,
+  keepOwnedRepairSlots, moveCarriedSlot, repairAllEquipment, repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems,
+  sortEquipmentStock, unequipCarriedSlot, upgradeEquipment,
   type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { generateContractBoard, highestBoardTier, type ContractOffer } from './contract-board.ts';
 
@@ -85,14 +86,15 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     if (spent) session.launchRepair = { spent, durability };
   }
   session.seed += 1;
-  const kits = !warehouseLoot || company.equipment.carried.includes(REPAIR_KIT_KEY) ? company.kits : 0;
+  const loadout = warehouseLoot ? company.equipment.carried : undefined;
+  const kits = loadout ? loadout.filter(key => key === REPAIR_KIT_KEY).length : company.kits;
   const limits = equipmentLimits(company);
   // The legacy contract entry keeps the original upgrade stats for existing callers.
   if (!warehouseLoot) {
     limits.capacityKg = upgradeValue(company, 'capacity');
     limits.maxDurability = upgradeValue(company, 'suit');
   }
-  session.dive = createDive(session.seed, { contract, kits, ...limits });
+  session.dive = createDive(session.seed, { contract, kits, loadout, ...limits });
   // 带上的修复器先出库，回来时把没用完的还回去。
   company.kits -= session.dive.combat.kits;
   session.settlement = null;
@@ -122,7 +124,7 @@ export function finishDive(session: Session): Settlement | null {
   session.launchRepair = null;
   // 道具栏不属于战利品背包，紧急救援也不丢（GDD §7.3）。
   session.company.kits += session.dive.combat.kits;
-  if (!session.company.kits) session.company.equipment.carried = session.company.equipment.carried.filter(key => key !== REPAIR_KIT_KEY);
+  session.company.equipment.carried = session.dive.loadout ?? keepOwnedRepairSlots(session.company.equipment.carried, session.company.kits);
   session.dive.combat.kits = 0;
   session.screen = 'result';
   return session.settlement;
@@ -173,7 +175,7 @@ export function purchaseUpgrade(session: Session, id: UpgradeId): boolean {
 }
 export function purchaseKit(session: Session): boolean {
   if (session.screen !== 'base' || !buyKit(session.company)) return false;
-  setEquipmentCarried(session.company, REPAIR_KIT_KEY, true);
+  equipFromBagToCarried(session.company, REPAIR_KIT_KEY);
   return true;
 }
 
@@ -181,7 +183,7 @@ export function purchaseKit(session: Session): boolean {
 export function applyEquipmentCommand(session: Session, message: Record<string, unknown>): void {
   if (session.screen !== 'base') return;
   const c = session.company;
-  const { action, id, ids, key, keys, carried, enabled } = message;
+  const { action, id, pending, key, keys, fromIndex, toIndex, slotIndex, enabled } = message;
   switch (action) {
     case 'equipment-upgrade':
       if (typeof id === 'string' && Object.hasOwn(EQUIPMENT_LEVELS, id)) upgradeEquipment(c, id as EquipmentId);
@@ -194,10 +196,16 @@ export function applyEquipmentCommand(session: Session, message: Record<string, 
       if (typeof enabled === 'boolean') c.equipment.autoRepair = enabled;
       break;
     case 'equipment-buy':
-      if (Array.isArray(ids) && ids.every(id => typeof id === 'string')) buyEquipmentProducts(c, ids);
+      if (Array.isArray(pending) && pending.every(id => id === null || typeof id === 'string')) buyEquipmentIntoCarried(c, pending);
       break;
-    case 'equipment-carry':
-      if (typeof key === 'string' && typeof carried === 'boolean') setEquipmentCarried(c, key, carried);
+    case 'equipment-equip':
+      if (typeof key === 'string') equipFromBagToCarried(c, key);
+      break;
+    case 'equipment-unequip':
+      if (typeof slotIndex === 'number') unequipCarriedSlot(c, slotIndex);
+      break;
+    case 'equipment-move':
+      if (typeof fromIndex === 'number' && typeof toIndex === 'number') moveCarriedSlot(c, fromIndex, toIndex);
       break;
     case 'equipment-sell':
       if (Array.isArray(keys) && keys.every(key => typeof key === 'string')) sellEquipmentItems(c, keys);

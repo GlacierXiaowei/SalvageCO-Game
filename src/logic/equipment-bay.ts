@@ -43,6 +43,9 @@ const products = new Map(SHOP_PRODUCTS.map(p => [p.id, p]));
 const fixedProducts = SHOP_PRODUCTS.slice(0, 2);
 export const REPAIR_KIT_KEY = 'product:repair';
 const productKey = (id: string) => 'product:' + id;
+const fixedKey = (id: string) => 'fixed:' + id;
+export type CarriedSlot = string | null;
+export const emptyCarriedSlots = (): CarriedSlot[] => Array<CarriedSlot>(CARRY_MAX).fill(null);
 export type EquipmentLoot = { key: string; id: ItemId; antique: boolean; value: number };
 
 export type EquipmentBay = {
@@ -50,14 +53,19 @@ export type EquipmentBay = {
   durability: Record<RepairableEquipmentId, number>;
   autoRepair: boolean;
   owned: Record<string, number>;
-  carried: string[];
+  carried: CarriedSlot[];
   loot: EquipmentLoot[];
 };
 
-export const createEquipmentBay = (kits = 0, upgrades: Record<UpgradeId, number> = { suit: 0, capacity: 0 }): EquipmentBay => ({
-  levels: { suit: upgrades.suit + 1, helmet: 1, backpack: upgrades.capacity + 1, oxygen: 1 }, durability: { ...EQUIPMENT_DURABILITY }, autoRepair: false,
-  owned: {}, carried: kits ? [REPAIR_KIT_KEY] : [], loot: [],
-});
+export function createEquipmentBay(kits = 0, upgrades: Record<UpgradeId, number> = { suit: 0, capacity: 0 }): EquipmentBay {
+  const carried = emptyCarriedSlots();
+  fixedProducts.forEach(({ id }, index) => { carried[index] = fixedKey(id); });
+  carried.fill(REPAIR_KIT_KEY, fixedProducts.length, fixedProducts.length + kits);
+  return {
+    levels: { suit: upgrades.suit + 1, helmet: 1, backpack: upgrades.capacity + 1, oxygen: 1 },
+    durability: { ...EQUIPMENT_DURABILITY }, autoRepair: false, owned: {}, carried, loot: [],
+  };
+}
 
 export function equipmentLevel(company: Company, id: EquipmentId): number {
   const level = company.equipment.levels[id];
@@ -134,14 +142,38 @@ export function buyEquipmentProducts(c: Company, ids: readonly string[]): boolea
   return true;
 }
 
-export function setEquipmentCarried(c: Company, key: string, carried: boolean): boolean {
-  const entry = equipmentStock(c).find(entry => entry.key === key);
-  if (!entry || entry.fixed || entry.category === 'loot') return false;
-  const loadout = c.equipment.carried;
-  if (carried === entry.carried) return false;
-  if (carried && loadout.length + fixedProducts.length >= CARRY_MAX) return false;
-  c.equipment.carried = carried ? [...loadout, key] : loadout.filter(slot => slot !== key);
+export function buyEquipmentIntoCarried(c: Company, pending: readonly CarriedSlot[]): boolean {
+  if (pending.length !== CARRY_MAX || pending.some((id, i) => id !== null && c.equipment.carried[i] !== null)) return false;
+  if (!buyEquipmentProducts(c, pending.filter(id => id !== null))) return false;
+  pending.forEach((id, i) => { if (id !== null) c.equipment.carried[i] = productKey(id); });
   return true;
+}
+
+const validSlot = (i: number) => Number.isInteger(i) && i >= 0 && i < CARRY_MAX;
+export function moveCarriedSlot(c: Company, fromIndex: number, toIndex: number): boolean {
+  const { carried } = c.equipment;
+  if (!validSlot(fromIndex) || !validSlot(toIndex) || fromIndex === toIndex || carried[fromIndex] === null) return false;
+  [carried[fromIndex], carried[toIndex]] = [carried[toIndex], carried[fromIndex]];
+  return true;
+}
+
+const countCarried = (carried: readonly CarriedSlot[], key: string) => carried.filter(slot => slot === key).length;
+export function equipFromBagToCarried(c: Company, key: string): boolean {
+  const { carried } = c.equipment;
+  const index = carried.indexOf(null);
+  if (index === -1 || !equipmentStock(c).some(item => item.key === key && item.category !== 'loot')) return false;
+  carried[index] = key;
+  return true;
+}
+
+export function unequipCarriedSlot(c: Company, slotIndex: number): boolean {
+  if (!validSlot(slotIndex) || c.equipment.carried[slotIndex] === null) return false;
+  c.equipment.carried[slotIndex] = null;
+  return true;
+}
+
+export function keepOwnedRepairSlots(carried: readonly CarriedSlot[], kits: number): CarriedSlot[] {
+  return carried.map(key => key === REPAIR_KIT_KEY && kits-- <= 0 ? null : key);
 }
 
 export function warehouseEquipmentLoot(c: Company, seed: number, items: readonly SoldItem[]): void {
@@ -151,14 +183,6 @@ export function warehouseEquipmentLoot(c: Company, seed: number, items: readonly
 export function sortEquipmentStock(c: Company): void {
   const qualityOrder: readonly Quality[] = ['red', 'gold', 'purple', 'blue', 'white'];
   c.equipment.loot.sort((a, b) => qualityOrder.indexOf(ITEMS[a.id].quality) - qualityOrder.indexOf(ITEMS[b.id].quality) || b.value - a.value);
-}
-
-export type EquipmentSaleFilter = { category: 'all' | ProductCategory | 'loot'; quality: 'all' | Quality };
-export function quoteEquipmentSale(stock: readonly EquipmentStockView[], filter: EquipmentSaleFilter) {
-  const candidates = stock.filter(entry => entry.price !== null
-    && (filter.category === 'all' || filter.category === entry.category)
-    && (filter.quality === 'all' || filter.quality === entry.quality));
-  return { keys: candidates.map(entry => entry.key), count: candidates.length, total: candidates.reduce((total, entry) => total + entry.price!, 0) };
 }
 
 export function sellEquipmentItems(c: Company, keys: readonly string[]): number {
@@ -174,32 +198,35 @@ export function sellEquipmentItems(c: Company, keys: readonly string[]): number 
   return total;
 }
 
-export type EquipmentStockView = {
-  key: string; id: string; name: string; category: ProductCategory | 'loot'; icon: string; quality: Quality | null;
-  price: number | null; carried: boolean; fixed: boolean; count: number;
-};
+export type EquipmentToolView = Omit<EquipmentProduct, 'price'> & { key: string };
+export type EquipmentStockView = EquipmentToolView |
+  { key: string; id: ItemId; name: string; category: 'loot'; icon: string; quality: Quality; price: number };
 export type EquipmentGearView = {
   id: EquipmentId; level: number; maxLevel: number; current: EquipmentLevel; next: EquipmentLevel | null;
   durability: number | null; durabilityMax: number | null; repairCost: number;
 };
 export type EquipmentBayView = {
   money: number; autoRepair: boolean; repairCost: number; gear: EquipmentGearView[];
-  stock: EquipmentStockView[]; carried: EquipmentStockView[]; carryMax: number;
+  stock: EquipmentStockView[]; carried: (EquipmentToolView | null)[]; carryMax: number; kitStock: number;
 };
 
+const toolView = ({ id, name, category, icon }: EquipmentProduct, key: string): EquipmentToolView => ({ id, name, category, icon, key });
+
+export function carriedToolView(key: string): EquipmentToolView {
+  return toolView(products.get(key.slice(key.indexOf(':') + 1))!, key);
+}
+
 function equipmentStock(c: Company): EquipmentStockView[] {
-  const carried = new Set(c.equipment.carried);
-  const stockProduct = ({ id, name, category, icon }: EquipmentProduct, fixed: boolean, count: number): EquipmentStockView => {
-    const key = fixed ? 'fixed:' + id : productKey(id);
-    return { key, id, name, category, icon, count, price: null, quality: null, carried: fixed || carried.has(key), fixed };
-  };
-  const owned = SHOP_PRODUCTS.flatMap(p => {
-    const count = p.id === 'repair' ? c.kits : c.equipment.owned[p.id];
-    return count ? [stockProduct(p, false, count)] : [];
+  const { owned, carried } = c.equipment;
+  const fixed = fixedProducts.filter(p => !carried.includes(fixedKey(p.id))).map(p => toolView(p, fixedKey(p.id)));
+  const uncarried = SHOP_PRODUCTS.flatMap(p => {
+    const key = productKey(p.id);
+    const count = p.id === 'repair' ? c.kits : (owned[p.id] ?? 0);
+    return Array.from({ length: count - countCarried(carried, key) }, () => toolView(p, key));
   });
-  return [...fixedProducts.map(p => stockProduct(p, true, 1)), ...owned, ...c.equipment.loot.map(
+  return [...fixed, ...uncarried, ...c.equipment.loot.map(
     ({ key, id, antique, value }): EquipmentStockView => ({ key, id, name: itemName({ id, antique }),
-      category: 'loot', icon: id, price: value, quality: ITEMS[id].quality, count: 1, carried: false, fixed: false }))];
+      category: 'loot', icon: id, price: value, quality: ITEMS[id].quality }))];
 }
 
 export function equipmentView(c: Company): EquipmentBayView {
@@ -212,9 +239,9 @@ export function equipmentView(c: Company): EquipmentBayView {
       durability: id === 'backpack' ? null : repairExempt(c, id) ? EQUIPMENT_DURABILITY[id] : c.equipment.durability[id],
       durabilityMax, repairCost: id === 'backpack' ? 0 : missingDurability(c, id) * REPAIR_POINT_PRICE };
   });
-  const stock = equipmentStock(c);
-  return { money: c.money, autoRepair: c.equipment.autoRepair, gear, stock, carried: stock.filter(entry => entry.carried),
-    carryMax: CARRY_MAX, repairCost: gear.reduce((total, entry) => total + entry.repairCost, 0) };
+  return { money: c.money, autoRepair: c.equipment.autoRepair, gear, stock: equipmentStock(c),
+    carried: c.equipment.carried.map(key => key === null ? null : carriedToolView(key)),
+    carryMax: CARRY_MAX, kitStock: c.kits, repairCost: gear.reduce((total, entry) => total + entry.repairCost, 0) };
 }
 
 export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<UpgradeId, number>): EquipmentBay | null {
@@ -241,10 +268,19 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     if (id === 'repair' || !products.has(id) || !whole(count, 1)) return null;
     owned[id] = count;
   }
-  const allowable = new Set(Object.keys(owned).map(productKey));
-  if (kits) allowable.add(REPAIR_KIT_KEY);
-  if (new Set(raw.carried).size !== raw.carried.length || raw.carried.length > CARRY_MAX - fixedProducts.length
-    || !raw.carried.every(key => allowable.has(key))) return null;
+  if (raw.carried.length > CARRY_MAX) return null;
+  const available = new Map(Object.entries(owned).map(([id, count]) => [productKey(id), count]));
+  available.set(REPAIR_KIT_KEY, kits);
+  for (const { id } of fixedProducts) available.set(fixedKey(id), 1);
+  const carried = emptyCarriedSlots();
+  for (const [index, key] of raw.carried.entries()) {
+    if (key === null) continue;
+    if (typeof key !== 'string') return null;
+    const count = available.get(key);
+    if (!count) return null;
+    available.set(key, count - 1);
+    carried[index] = key;
+  }
   const loot: EquipmentLoot[] = [];
   const keys = new Set<string>();
   for (const value of raw.loot) {
@@ -254,5 +290,5 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     keys.add(value.key);
     loot.push({ key: value.key, id: value.id as ItemId, antique: value.antique, value: value.value });
   }
-  return { levels, durability, autoRepair: raw.autoRepair, owned, carried: [...raw.carried], loot };
+  return { levels, durability, autoRepair: raw.autoRepair, owned, carried, loot };
 }

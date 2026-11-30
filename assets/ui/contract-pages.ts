@@ -374,8 +374,7 @@ function prepTools(ctx: UiFactoryContext, company: CompanyProjection): HTMLEleme
   for (let i = 0; i < carryMax; i++) {
     const item = carried[i];
     const tone = i < carryMax / 2 ? 'carried' : 'reserve';
-    slots.append(item ? prepSlot(ctx, tone, TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS], item.name,
-      item.count > 1 ? String(item.count) : undefined) : prepSlot(ctx, tone));
+    slots.append(item ? prepSlot(ctx, tone, TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS], item.name) : prepSlot(ctx, tone));
   }
   return prepPanel(ctx, slots, 'tools', '武器和道具');
 }
