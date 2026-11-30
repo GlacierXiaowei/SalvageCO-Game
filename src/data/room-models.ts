@@ -4019,6 +4019,32 @@ function glassChip(p:RoomParts,x0:number,x1:number,z:number,y:number,w:number,h:
   });
 }
 
+// A pane fractured back to the rebate. Each column ends at the actual broken
+// contour, so its thin collision leaves exactly the same hole as its mesh.
+export type Fracture = readonly (readonly [fraction:number,depth:number])[];
+export function remainingPane(p:RoomParts,axis:'x'|'z',face:number,left:number,right:number,
+  rail:number,hangs:boolean,profile:Fracture) {
+  const span=right-left,columns=Math.ceil(span/(2*U));
+  let segment=0;
+  for(let i=0;i<columns;i++){
+    const t=(i+.5)/columns;
+    while(t>profile[segment+1][0])segment++;
+    const [t0,h0]=profile[segment],[t1,h1]=profile[segment+1];
+    const depth=snap(h0+(h1-h0)*(t-t0)/(t1-t0));
+    if(depth<=0)continue;
+    const a=snap(left+span*i/columns),b=snap(left+span*(i+1)/columns);
+    const low=hangs?rail-depth:rail,high=hangs?rail:rail+depth;
+    const part=(y:number,top:number,material:string,solid:boolean)=>{
+      const min:V3=axis==='x'?[face,y,a]:[a,y,face];
+      const max:V3=axis==='x'?[face+2*U,top,b]:[b,top,face+2*U];
+      p.block(min,max,material,solid);
+    };
+    part(low,high,'frost-ice',true);
+    // Fresh, milky facets trace only the free fracture edge on both faces.
+    part(hangs?low:high-U,hangs?low+U:high,'med-white',false);
+  }
+}
+
 // Both bulkheads share one cut. Only the stair side supplies the frame and shards.
 const STAIR_WINDOW = { mid:0,width:3.5,sill:.4375,top:3.625,open:true,raw:true };
 function stairWindow(p:RoomParts,face:number) {
@@ -4028,15 +4054,17 @@ function stairWindow(p:RoomParts,face:number) {
     p.block([x,y,-half],[face,y+bar,half],'door-frame',true);
   for(const z of [-half,-.625,.5,half-bar])
     p.block([x,sill+bar,z],[face,top-bar,z+bar],'marine-steel',true);
-  // Step each surviving shard down voxel by voxel, keeping its collision on the glass.
+  const lower:Fracture[]=[
+    [[0,1.7],[.18,1.42],[.3,.78],[.42,1.02],[.64,.39],[.86,.12],[1,0]],
+    [[0,.22],[.18,.34],[.32,.74],[.46,.52],[.68,1.06],[.76,.81],[1,1.58]],
+    [[0,1.36],[.17,1.12],[.25,1.22],[.47,.48],[.66,.34],[.8,0],[1,0]],
+  ];
   for(const [pane,left] of [-half+bar,-.5,.625].entries()){
-    for(const [start,rows,step,atHead] of [[2,6,-1,1],[14,7,1,0],[26,6,-1,1]]){
-      for(let i=0;i<rows;i++){
-        const z=left+(start+i)*U, depth=(step<0?rows-i:i+1)*U;
-        const y=atHead?top-bar-depth:sill+bar;
-        p.block([face-3*U,y,z],[face-2*U,y+depth,z+U],(i+pane)%4===0?'med-glass':'med-white',true);
-      }
-    }
+    const right=left+1;
+    remainingPane(p,'x',face-4*U,left,right,sill+bar,false,lower[pane]);
+    const topLip:Fracture=[[0,.72],[.10,.46],[.15,.14],[.36,.18],[.62,0],[.85,.08],[.92,.12],[1,.46]];
+    const lip=pane===1?topLip.map(([t,h])=>[1-t,h] as const).reverse():topLip;
+    remainingPane(p,'x',face-4*U,left,right,top-bar,true,lip);
   }
 }
 

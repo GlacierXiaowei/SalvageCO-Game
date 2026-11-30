@@ -1,4 +1,4 @@
-import { RoomParts, buildRoom, corridorEnd, LADDER_LANDING } from './room-models.ts';
+import { RoomParts, buildRoom, corridorEnd, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
 import { B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { beam, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -166,16 +166,19 @@ function b1Grate(p:RoomParts,id:B1JunctionId){
     p.block([left,-.1875,z],[right,-.09375,z+.0625],'door-frame');
   for(const x of [left,right-.0625])p.block([x,-.09375,front],[x+.0625,0,back],'marine-steel',false);
   // Rails run along the drop and stop at the adjacent walking strips.
-  const rail=(x0:number,z0:number,x1:number,z1:number)=>{
+  const rail=(x0:number,z0:number,x1:number,z1:number,shareLastPost=false)=>{
     const count=Math.ceil(Math.hypot(x1-x0,z1-z0)/1.75);
-    for(let i=0;i<=count;i++){
+    for(let i=0;i<=(shareLastPost?count-1:count);i++){
       const x=x0+(x1-x0)*i/count,z=z0+(z1-z0)*i/count;
       p.block([x-.03125,0,z-.03125],[x+.03125,.9375,z+.03125],'door-frame');
     }
     for(const [y,color] of [[.4375,'wall-rib'],[.90625,'marine-steel']] as const)
       p.bar([x0,y,z0],[x1,y,z1],.03125,color,true);
   };
-  if(id==='cargoLanding')rail(right-.0625,front+.125,right-.0625,back-.125);
+  if(id==='cargoLanding'){
+    rail(right-.0625,front+.125,right-.0625,back-.125);
+    rail(left+.0625,front+.125,right-.0625,front+.125,true);
+  }
   else {
     const z=id==='engineCatwalk'?back-.09375:front+.09375;
     rail(id==='cargoCatwalkWest'?left+2.125:left+.125,z,right-.125,z);
@@ -221,15 +224,31 @@ function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:nu
   for(const s of [-1,1]){
     const a=s<0?left:right-jamb;
     piece(a,a+jamb,sill+edge,head-edge,0,.21875,'marine-steel');
-    // Only the rim retains glass. The fractured edge steps down in narrow
-    // voxel strips with individual solids; there is no pane across the opening.
-    const count=Math.min(6,Math.floor((right-left)*2));
-    for(let i=0;i<count;i++){
-      const b=s<0?left+jamb+i*.0625:right-jamb-(i+1)*.0625;
-      const shard=(count-i+(i%3===1?2:0))*.0625;
-      piece(b,b+.0625,head-edge-shard,head-edge,.0625,.09375,'med-white');
-      if(i%3!==2)piece(b,b+.0625,sill+edge,sill+edge+shard*.5,.0625,.09375,'med-glass');
-    }
+  }
+  const axis=side==='bow'?'x':'z',glass=face+.0625,start=left+jamb,end=right-jamb;
+  if(side==='bow'){
+    // The panorama keeps a broad fractured sheet across the transom. Deep
+    // tongues lie between the swimming lanes, with smaller remnants on the sill.
+    remainingPane(p,axis,glass,start,end,head-edge,true,[
+      [0,1.03],[.025,.61],[.08,.37],[.14,.48],[.18,.16],[.227,1.04],
+      [.25,.73],[.28,.87],[.35,.25],[.42,.48],[.48,.17],[.54,0],[.61,.31],
+      [.67,.97],[.72,.62],[.75,.71],[.82,.22],[.88,.35],[.94,.22],[1,1.22],
+    ]);
+    remainingPane(p,axis,glass,start,end,sill+edge,false,[
+      [0,.65],[.035,.2],[.10,.28],[.17,0],[.23,0],[.28,.47],[.33,.28],
+      [.40,.22],[.47,0],[.63,.12],[.70,.42],[.75,.17],[.83,0],[.90,.13],[.97,.24],[1,.67],
+    ]);
+  }else{
+    // Opposite corners survived in the two tall sidelights beside the door.
+    const headProfile:Fracture=[
+      [0,.78],[.12,.50],[.3,.34],[.44,.49],[.64,.21],[.78,.3],[1,.07],
+    ];
+    const sillProfile:Fracture=[
+      [0,.06],[.18,.14],[.36,.08],[.57,.25],[.70,.16],[.84,.23],[1,.35],
+    ];
+    const mirror=(profile:typeof headProfile)=>left<0?profile:profile.map(([t,h])=>[1-t,h] as const).reverse();
+    remainingPane(p,axis,glass,start,end,head-edge,true,mirror(headProfile));
+    remainingPane(p,axis,glass,start,end,sill+edge,false,mirror(sillProfile));
   }
   return {mid:(left+right)/2,width:right-left,sill,top:head,open:true,raw:true};
 }
@@ -345,10 +364,24 @@ export function makePart(spec:Spec,shaftRise?:number) {
   // The 8 m rooms own their upper bulkheads. Carry each B1 opening through
   // the underlying steel, ribs and their collision on the cargo/engine side.
   if(spec.variant){
-    if(id==='RM-L01'&&side==='bow')fitOpening(p,[-8,3.625,-.5],[-7.25,7.75,2.5]);
+    // The first hold's ceiling already reaches the outer wall line. Its mesh
+    // owns the soffit above each cut; a second face here flickers in raking light.
+    if(id==='RM-L01'&&side==='bow')fitOpening(p,[-8,3.625,-.5],[-7.25,8,2.5]);
     if((id==='RM-L01'&&side==='stern')||(id==='RM-L02'&&(side==='bow'||side==='stern'))){
       const x=side==='bow'?-8:7.25;
-      fitOpening(p,[x,3.625,4],[x+.75,7.75,6]);
+      fitOpening(p,[x,3.625,4],[x+.75,id==='RM-L01'?8:7.75,6]);
+      if(id==='RM-L02'){
+        // The end wall owns the 4U roof rebate. Return only its plate here:
+        // the usual inner flange would overlap the adjoining ceiling panel.
+        const inner=side==='bow'?-7.875:7.25;
+        fitOpening(p,[inner,7.75,4],[inner+.625,8,6]);
+      }
+    }
+    // The breach hold omits the last 4U of its longitudinal skins wherever
+    // an end wall takes the corner. At catwalk height that end wall is gone.
+    if(id==='RM-L02'&&side==='starboard'){
+      for(const x of [-8,7.875])
+        p.block([x,3.625,5.875],[x+.125,7.75,6],'wall-top');
     }
     if(id==='RM-L01'&&side==='starboard')fitOpening(p,[-3,3.625,5.25],[-1,6.625,6]);
     if(id==='RM-L02'&&side==='starboard')fitOpening(p,[-2,3.625,5.25],[2,7.75,6]);

@@ -260,7 +260,7 @@ export const B1_JUNCTIONS = {
   b1StairLobby: b1Site(20,28,-6,-3,[['starboard',24],['port',24],['stern',-4.5,3]]),
   crewLounge: b1Site(20,28,-8,-6,[['starboard',24]]),
   engineCatwalk: b1Site(28,44,-6,-3,[['bow',-4.5,3],['stern',-4.5,3]]),
-  engineTurn: b1Site(44,48,-6,-3,[['bow',-4.5,3],['starboard',47]]),
+  engineTurn: b1Site(44,49.5,-6,-3,[['bow',-4.5,3],['starboard',47]]),
   engineControl: b1Site(44,50,-3,4,[['port',47]]),
   cargoPipeBand: b1Site(-30,2,-8.5,-7.5,[]),
   northPipeBand: b1Site(2,19.5,-8.5,-6,[]),

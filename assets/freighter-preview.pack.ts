@@ -34,7 +34,11 @@ const rotate=(p:V3,t:number):V3=>{
 };
 const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number;
-  plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean};
+  plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number};
+export function doorCenterOffset(half:number,angle:number,hingeDepth:number,flip=false):V3 {
+  const sin=Math.sin(angle),cos=Math.cos(angle);
+  return [hingeDepth*(1-cos)+half*sin,0,(flip?-1:1)*(hingeDepth*sin+half*(cos-1))];
+}
 type View={eye:V3; look:V3};
 const modelIds=Object.keys(ROOM_MODULES) as RoomModuleId[];
 
@@ -425,10 +429,14 @@ export function shipLayout(seed:number) {
           outside:false,parts:()=>labReducer(true)});
       }
       const leaf=inspectionDoor(Math.floor(holdRandom((seed+ordinal)^0x9bd3)()*INSPECTION_DOOR_KEYS.length),fullWidth);
-      // Each B2 leaf opens into the cabin or hold. The remaining stair door opens into the north passage.
+      // The tally door swings out past 90 degrees to keep the catwalk clear.
       const cabin=[room,peer].find(r=>r?.module==='RM-S01'||r?.junction &&
         ['anchorLocker','paintLocker','damageControl','tallyOffice','washroom','crewLounge','engineControl'].includes(r.junction));
-      const inward=room.deck==='B1'?cabin:room.deck==='B2'
+      const tallyDoor=cabin?.junction==='tallyOffice';
+      const b1SwingRoom=tallyDoor
+        ? [room,peer].find(r=>r?.junction==='cargoCatwalkEast')
+        : cabin;
+      const inward=room.deck==='B1'?b1SwingRoom:room.deck==='B2'
         ? [room,peer].find(r=>r?.module==='RM-L02') ?? [room,peer].find(r=>r?.module.startsWith('RM'))
         : undefined;
       const reverse=inward===room || (!inward && door.peer==='catwalk') ||
@@ -437,9 +445,11 @@ export function shipLayout(seed:number) {
       const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
       // Recess the hinge barrel into the cabin at the two tight passage returns.
       const recessed=cabin?.junction==='anchorLocker'||cabin?.junction==='engineControl';
-      const leafPos=recessed?add(door.pos,rotate([.0625,0,0],leafTurns)):door.pos;
+      const mountDepth=tallyDoor?.1875:recessed?.0625:0;
+      const leafPos=add(door.pos,rotate([mountDepth,0,0],leafTurns));
       const flipHinge=recessed||[room,peer].some(r=>r?.module==='RM-L03');
-      pieces.push({key:leaf.model.id,pos:leafPos,turns:leafTurns,flipHinge,parts:()=>leaf,outside:false,opened:false});
+      pieces.push({key:leaf.model.id,pos:leafPos,turns:leafTurns,flipHinge,
+        openAngle:tallyDoor?5*Math.PI/6:undefined,hingeDepth:tallyDoor?1/32:0,parts:()=>leaf,outside:false,opened:false});
     }
   }
   const rooms=ship.rooms;
@@ -522,6 +532,14 @@ export function shipLayout(seed:number) {
     b2StairSign:{eye:[23.3,-34.56,-1.6],look:[20.1,-34.15,-1.73]},
     b1Control:{eye:[47.91,-30.34,1.16],look:[41.25,-30.35,.3]},
     b1Engine:{eye:[41.05,-29.3,-4.58],look:[47.22,-30.33,-2.76]},
+    b1BowSeam:{eye:[-28.17,-30.45,.35],look:[-30.5,-28.25,0]},
+    b1LandingRail:{eye:[-29.13,-30.26,-3.53],look:[-29,-31.4,-1.4]},
+    b1TallyFront:{eye:[-5.79,-29.83,2.15],look:[-6,-30.21,5]},
+    b1CargoEastSeam:{eye:[2.26,-29.89,3.34],look:[2,-29.80,1.5]},
+    b1CargoMidSeam:{eye:[-13.32,-29.57,1.97],look:[-14.1,-29,4.94]},
+    b1StairGlazing:{eye:[25.16,-29.69,-2.41],look:[28,-30.2,0]},
+    b1ControlGlazing:{eye:[39.78,-29.57,-.46],look:[44,-30.04,.42]},
+    b1ControlTurn:{eye:[44.6,-29.1,-4.7],look:[49,-31.09,-4.45]},
     beamPair:{eye:[6.96,-35.63,-.61],look:[3.45,-33.32,1.25]},
     wallJoint:{eye:[18.14,-33.94,2.73],look:[20.45,-33.94,5.95]},
     engineCrown:{eye:[33,-29.79,-4.96],look:[36.4,-28.9,.7]},
@@ -607,8 +625,10 @@ export const preview:Plugin.Object<Config>={
         const mesh=(await assetsApi.load(assetsApi.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
         if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
         const half=p.key.endsWith('-b')?1:.8125;
-        const pivot=p.opened?add(p.pos,rotate([half,0,p.flipHinge?half:-half],p.turns)):p.pos;
-        const entities:EntityHandle[]=[],parts=p.parts(),yaw=(p.yaw??-p.turns*Math.PI/2)+(p.opened?(p.flipHinge?-1:1)*Math.PI/2:0);
+        const openAngle=p.opened?p.openAngle??Math.PI/2:0;
+        const hingeSign=p.flipHinge?-1:1;
+        const pivot=add(p.pos,rotate(doorCenterOffset(half,openAngle,p.hingeDepth??0,p.flipHinge),p.turns));
+        const entities:EntityHandle[]=[],parts=p.parts(),yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*openAngle;
         const quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
         const position=(v:V3)=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
           pivot[1]+v[1],pivot[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
@@ -690,8 +710,13 @@ export const preview:Plugin.Object<Config>={
           if(nearby){
             const dx=player.position[0]-originX-nearby.pos[0],dz=player.position[2]-nearby.pos[2];
             const [across,,along]=rotate([dx,0,dz],(4-nearby.turns)%4),half=nearby.key.endsWith('-b')?1:.8125;
+            const angle=nearby.openAngle??Math.PI/2;
+            const fromHinge=(nearby.flipHinge?-along:along)+half;
+            const hingeDepth=nearby.hingeDepth??0;
+            const alongLeaf=(across-hingeDepth)*Math.sin(angle)+fromHinge*Math.cos(angle);
+            const acrossLeaf=(across-hingeDepth)*Math.cos(angle)-fromHinge*Math.sin(angle)+hingeDepth;
             const occupied=nearby.opened?Math.abs(across)<.45&&Math.abs(along)<half+.4:
-              Math.abs(along+(nearby.flipHinge?-half:half))<.45&&across>-.4&&across<2*half+.4;
+              Math.abs(acrossLeaf)<.45&&alongLeaf>-.4&&alongLeaf<2*half+.4;
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }

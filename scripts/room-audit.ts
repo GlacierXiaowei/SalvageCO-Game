@@ -455,7 +455,7 @@ process.exitCode=issues.length?1:0;
 type ShipAuditBox={min:V3;max:V3;part:number};
 type ShipHit={check:string;a:string;b:string;count:number;worldM:V3};
 async function auditShip(seed:number){
-  const {shipLayout}=await import('../assets/freighter-preview.pack.ts');
+  const {shipLayout,doorCenterOffset}=await import('../assets/freighter-preview.pack.ts');
   const {SHIP_SHELLS,SHAFTS}=await import('../src/data/room-modules.ts');
   const {ship,pieces}=shipLayout(seed);
   const directory=fileURLToPath(new URL('../../artifacts/room-audit-ship/',import.meta.url));
@@ -632,7 +632,7 @@ async function auditShip(seed:number){
     [-37,-30,1.5,7.5],[-30,-28,-1.5,3],[-30,-14,3,5],[-14,2,3,5],[-28,-20,5,8.5],[-8,-4,5,8.5],
     [2,8,1.5,5],[2,20,-1.5,1.5],[2,8,-5.5,-1.5],[8,14,-5.5,-1.5],[14,20,-5.5,-1.5],
     [8,14,1.5,5.5],[14,20,1.5,5.5],[2,8,5,8.5],[20,28,-3,3],[20,28,-6,-3],[20,28,-8,-6],
-    [28,44,-6,-3],[44,48,-6,-3],[44,50,-3,4],[-30,2,-8.5,-7.5],[2,19.5,-8.5,-6],[8.5,19.5,6,8.5],
+    [28,44,-6,-3],[44,49.5,-6,-3],[44,50,-3,4],[-30,2,-8.5,-7.5],[2,19.5,-8.5,-6],[8.5,19.5,6,8.5],
   ];
   for(const [x0,x1,z0,z1] of b1Plan){
     const center=pos((x0+x1)/2,midDeck,(z0+z1)/2);
@@ -691,9 +691,43 @@ async function auditShip(seed:number){
       if(![...near(wall)].some(b=>fixed(b.part)))record('B2-closed-wall',name,'gap',wall.min);
     }
   }
+  let tallyWalkwayClearanceM=0;
   for(const [index,p] of pieces.entries())if(p.opened!==undefined){
     const half=p.key.endsWith('-b')?1:.8125;
     const query={min:pos(p.pos[0]-2,p.pos[1]+.03125,p.pos[2]-2),max:pos(p.pos[0]+2,p.pos[1]+2.15,p.pos[2]+2)};
+    if(p.openAngle!==undefined){
+      const obstacles=[...near(query)].filter(b=>fixed(b.part)).map(b=>{
+        const mid=b.min.map((v,i)=>(v+b.max[i])/2-p.pos[i]) as Vec;
+        const r=b.min.map((v,i)=>(b.max[i]-v)/2);
+        return {part:b.part,center:turn(mid,(4-p.turns)%4),rx:p.turns%2?r[2]:r[0],ry:r[1],rz:p.turns%2?r[0]:r[2]};
+      });
+      const leaf=p.parts().solids.map(b=>({
+        center:b.min.map((v,i)=>(v+b.max[i])/2),radius:b.min.map((v,i)=>(b.max[i]-v)/2),
+      }));
+      let minZ=Infinity;
+      const samples=Math.ceil(p.openAngle/(Math.PI/1440));
+      for(let k=0;k<=samples;k++){
+        const angle=p.openAngle*k/samples,s=Math.sin(angle),c=Math.cos(angle),ac=Math.abs(c),as=Math.abs(s);
+        const [px,,pz]=doorCenterOffset(half,angle,p.hingeDepth??0,p.flipHinge);
+        for(const {center:[x,y,z],radius:[rx,ry,rz]} of leaf){
+          const cx=px+x*c+z*s,cz=pz-x*s+z*c;
+          if(k===samples)minZ=Math.min(minZ,p.pos[2]+turn([cx,0,cz],p.turns)[2]-(p.turns%2?rx*ac+rz*as:rx*as+rz*ac));
+          for(const b of obstacles){
+            const dx=b.center[0]-cx,dz=b.center[2]-cz;
+            if(Math.abs(b.center[1]-y)>=ry+b.ry-1e-7||Math.abs(dx)>=b.rx+rx*ac+rz*as-1e-7||
+              Math.abs(dz)>=b.rz+rx*as+rz*ac-1e-7||Math.abs(dx*c-dz*s)>=rx+b.rx*ac+b.rz*as-1e-7||
+              Math.abs(dx*s+dz*c)>=rz+b.rx*as+b.rz*ac-1e-7)continue;
+            record('door-swing',label(index),label(b.part),p.pos);
+          }
+        }
+      }
+      const rail={min:pos(-8,midDeck+.35,3),max:pos(-4,midDeck+1,3.5)};
+      const railEdge=Math.max(...[...near(rail)].filter(b=>pieces[b.part].key.includes('join-cargocatwalkeast')).map(b=>b.max[2]));
+      tallyWalkwayClearanceM=minZ-railEdge;
+      if(!Number.isFinite(tallyWalkwayClearanceM)||tallyWalkwayClearanceM<.70)
+        record('open-door-walkway','tally office','required 0.70 m',p.pos);
+      continue;
+    }
     for(const b of near(query)){
       if(!fixed(b.part)||owner[b.part]<0&&!pieces[b.part].outside&&!/container|lamp|chest/.test(pieces[b.part].key))continue;
       // Test the actual leaf around its hinge at intervals of 1 degree. The
@@ -701,11 +735,13 @@ async function auditShip(seed:number){
       const c=turn(pos((b.min[0]+b.max[0])/2-p.pos[0],0,(b.min[2]+b.max[2])/2-p.pos[2]),(4-p.turns)%4);
       const dx=(b.max[0]-b.min[0])/2,dz=(b.max[2]-b.min[2])/2;
       const rx=p.turns%2?dz:dx,rz=p.turns%2?dx:dz;
-      for(let degree=1;degree<=90;degree++){
+      const openDegrees=Math.round((p.openAngle??Math.PI/2)*180/Math.PI);
+      for(let degree=1;degree<=openDegrees;degree++){
         const ang=degree*Math.PI/180,s=Math.sin(ang),co=Math.cos(ang);
+        const cosWidth=Math.abs(co);
         const lx=half*s,lz=-half+half*co,xx=c[0]-lx,zz=(p.flipHinge?-c[2]:c[2])-lz;
-        if(Math.abs(xx)>=rx+half*s+.0625*co||Math.abs(zz)>=rz+half*co+.0625*s||
-          Math.abs(xx*s+zz*co)>=half+rx*s+rz*co||Math.abs(xx*co-zz*s)>=.0625+rx*co+rz*s)continue;
+        if(Math.abs(xx)>=rx+half*s+.0625*cosWidth||Math.abs(zz)>=rz+half*cosWidth+.0625*s||
+          Math.abs(xx*s+zz*co)>=half+rx*s+rz*cosWidth||Math.abs(xx*co-zz*s)>=.0625+rx*cosWidth+rz*s)continue;
         record('door-swing',label(index),label(b.part),b.min);break;
       }
     }
@@ -713,7 +749,7 @@ async function auditShip(seed:number){
   const findings=[...hits.values()];
   for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings,deck==='B1');
   const report={seed,roomCount:ship.rooms.length,b2Footprints:b2.length,b1Footprints:b1.length,
-    floorPlates:[...markedLandings],riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
+    floorPlates:[...markedLandings],tallyWalkwayClearanceM,riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
     solidCount:boxes.length,hardConflicts:findings.length,findings};
   writeFileSync(directory+seed+'.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,directory}));
