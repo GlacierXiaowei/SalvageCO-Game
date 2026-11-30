@@ -157,6 +157,36 @@ const breakRows:readonly (readonly [number,number,number,number])[]=[
   [4.25,4.5625,2.1875,5.4375],[4.5625,4.8125,3.375,4.6875],
 ];
 
+// Keep the rolled T-section up to the impact. Across the shoulder of the dent its
+// web buckles and the flange settles into the plate under the container's belly.
+function hatchRib(p:RoomParts,x:number,start:number,end:number,broken:boolean){
+  const fullHeight=ribTop-skinY, flange=2*U, halfWidth=3*U;
+  function section(z0:number,z1:number,height:number,tip:boolean){
+    const top=skinY+height;
+    if(height>flange)
+      p.block([x-U,skinY,z0],[x+U,top-flange,z1],tip?'oxidized-steel':'door-frame');
+    p.block([x-halfWidth,Math.max(skinY-U,top-flange),z0],[x+halfWidth,top,z1],
+      tip?'oxidized-steel':iron,height>0);
+  }
+  if(!broken){section(start,end,fullHeight,false);return;}
+
+  let run=start, previousHeight=-1, previousTip=false;
+  for(let z=start;z<end;z+=U){
+    // Measure in the cargo's bearing plane, including the width of the flange.
+    const across=x-tiltedAt[0], along=(z+U/2-tiltedAt[2])/cp;
+    const distance=Math.max(Math.abs(across*cy+along*sy)-3,
+      Math.abs(-across*sy+along*cy)-1.25)-halfWidth-4*U;
+    const t=Math.max(0,Math.min(1,distance/.75));
+    const height=snap(fullHeight*t*t*(3-2*t));
+    const tip=(start> -5.4375 && z<start+2*U) || (end<5.4375 && z>=end-2*U);
+    if(height!==previousHeight || tip!==previousTip){
+      if(z>run) section(run,z,previousHeight,previousTip);
+      run=z;previousHeight=height;previousTip=tip;
+    }
+  }
+  section(run,end,previousHeight,previousTip);
+}
+
 function hatchPlate(bay:number,broken:boolean){
   const p=new RoomParts(broken?`l0-hatch-torn-${bay}`:'l0-hatch-panel');
   const x0=broken?-7.5+bay*2.5:-1.25, x1=x0+2.5;
@@ -175,12 +205,6 @@ function hatchPlate(bay:number,broken:boolean){
       const finish=Math.min(b,x1-U);
       if(finish>a) p.block([a,skinY-U,z0],[finish,skinY,z1],'wall-rib',!broken);
       if(broken){
-        // Carry the intact rib finish into the pressed sheet, flush at the bearing surface.
-        for(const wx of ribCenters){
-          const left=Math.max(a,wx-.09375), right=Math.min(b,wx+.09375);
-          if(right>left) p.block([left,skinY-U,Math.max(z0,-5.4375)],
-            [right,skinY,Math.min(z1,5.4375)],iron,false);
-        }
         // Leave the dark steel core visible below the oxidized lip.
         for(const [edge,neighbor] of [[z0,z0-U/2],[z1,z1+U/2]]){
           const gap=breakRows.find(r=>neighbor>=r[0] && neighbor<r[1]);
@@ -206,10 +230,8 @@ function hatchPlate(bay:number,broken:boolean){
         if(broken){
           p.block([wx-U,plateBottom-.1875,z0],[wx+U,plateBottom,z1],'door-frame');
           p.block([wx-.09375,plateBottom-.25,z0],[wx+.09375,plateBottom-.1875,z1],iron);
-        }else{
-          p.block([wx-U,skinY,z0],[wx+U,ribTop-2*U,z1],'door-frame');
-          p.block([wx-.09375,ribTop-2*U,z0],[wx+.09375,ribTop,z1],iron);
         }
+        hatchRib(p,wx,z0,z1,broken);
         start=undefined;
       }
     }
