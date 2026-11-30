@@ -200,7 +200,10 @@ export const FIXED_SITES: Readonly<Record<Deck, readonly FixedSite[]>> = {
     ['CON-02',24,-5], ['CON-01',28,-5], ['CON-01',32,-5], ['CON-01',36,-5],
     ['CON-01',40,-5], ['CON-02',44,-5], ['RM-M04',44,1,1],
   ],
-  B1: [['RM-S01',24,-5,3], ['CON-02',-6,7]],
+  B1: [
+    ['RM-S01',5,-3.5,3], ['RM-S01',11,-3.5,3], ['RM-S01',17,-3.5,3],
+    ['RM-S01',11,3.5,1], ['RM-S01',17,3.5,1],
+  ],
   B2: [
     ['RM-S02',-35,3.5,1], ['RM-S05',-32,-3.5,3],
     ['RM-L01',-22,-1], ['RM-L02',-6,-1], ['RM-M03',6,4], ['RM-S04',12,4], ['RM-L03',36,0],
@@ -229,7 +232,48 @@ export const B2_JUNCTIONS = {
   portGallery: junction(24,-4.5,8,3,[['starboard',0], ['stern',0]]),
   starboardGallery: junction(24,4.5,8,3,[['bow',0,'A','clear',3], ['stern',0]]),
 };
-export type JunctionId = keyof typeof B2_JUNCTIONS;
+// qEbU8 coordinates: boundaries and aperture centers are world metres.
+// A third entry on an opening denotes its full clear span (no door leaf).
+type PlanOpening = readonly [Side, number, number?];
+function b1Site(x0:number, x1:number, z0:number, z1:number, openings:readonly PlanOpening[]) {
+  const x=(x0+x1)/2, z=(z0+z1)/2;
+  return junction(x,z,x1-x0,z1-z0,openings.map(([side,center,clearWidth]) => [
+    side, center-(side==='bow'||side==='stern'?z:x), 'A', clearWidth===undefined?undefined:'clear', clearWidth,
+  ]));
+}
+export const B1_JUNCTIONS = {
+  anchorLocker: b1Site(-48,-42,-3.5,3.5,[['port',-45]]),
+  b1ForeCorridor: b1Site(-38,-30,-1.5,1.5,[['bow',0,1.8],['stern',0,3],['port',-36.5,3],['starboard',-33.5]]),
+  anchorBypass: b1Site(-46,-35,-6.5,-3.5,[['starboard',-45],['starboard',-36.5,3]]),
+  anchorTurn: b1Site(-38,-35,-3.5,-1.5,[['port',-36.5,3],['starboard',-36.5,3]]),
+  paintLocker: b1Site(-37,-30,1.5,7.5,[['port',-33.5]]),
+  cargoLanding: b1Site(-30,-28,-1.5,3,[['bow',0,3],['starboard',-29,2]]),
+  cargoCatwalkWest: b1Site(-30,-14,3,5,[['port',-29,2],['stern',4,2],['starboard',-24]]),
+  cargoCatwalkEast: b1Site(-14,2,3,5,[['bow',4,2],['stern',4,2],['starboard',-6]]),
+  damageControl: b1Site(-28,-20,5,8.5,[['port',-24]]),
+  tallyOffice: b1Site(-8,-4,5,8.5,[['port',-6]]),
+  cargoTurn: b1Site(2,8,1.5,5,[['bow',4,2],['port',5,6],['starboard',5]]),
+  b1CentralCorridor: b1Site(2,20,-1.5,1.5,[
+    ['port',5],['port',11],['port',17],['starboard',5,6],['starboard',11],['starboard',17],['stern',0],
+  ]),
+  washroom: b1Site(2,8,5,8.5,[['port',5]]),
+  b1StairLobby: b1Site(20,28,-6,-3,[['starboard',24],['port',24],['stern',-4.5,3]]),
+  crewLounge: b1Site(20,28,-8,-6,[['starboard',24]]),
+  engineCatwalk: b1Site(28,44,-6,-3,[['bow',-4.5,3],['stern',-4.5,3]]),
+  engineTurn: b1Site(44,48,-6,-3,[['bow',-4.5,3],['starboard',47]]),
+  engineControl: b1Site(44,50,-3,4,[['port',47]]),
+  cargoPipeBand: b1Site(-30,2,-8.5,-7.5,[]),
+  northPipeBand: b1Site(2,19.5,-8.5,-6,[]),
+  southPipeBand: b1Site(8.5,19.5,6,8.5,[]),
+};
+export type B1JunctionId = keyof typeof B1_JUNCTIONS;
+export type B2JunctionId = keyof typeof B2_JUNCTIONS;
+export type JunctionId = B1JunctionId | B2JunctionId;
+
+// These platforms live inside the specified 8 m room envelope on its upper storey.
+export const UPPER_PLATFORM_HOST: Readonly<Partial<Record<JunctionId,RoomModuleId>>> = {
+  cargoLanding:'RM-L01', cargoCatwalkWest:'RM-L01', cargoCatwalkEast:'RM-L02', engineCatwalk:'RM-L03',
+};
 
 // V5 is an exhaust sightline, never a navigable landing.
 export const BREACH_HOLD_X = [-6] as const;

@@ -9,7 +9,19 @@ const dark='wall-skirt', steel='door-frame', blue='wall-mid';
 const unit=1/32;
 const quantize=(v:number)=>Math.round(v/unit)*unit;
 const impactEdge=CARGO_DECK_BREAKS.filter(([,,front])=>front===-6);
+// qEbU8 hull offsets in 1/32 m voxels, at quarter-metre stations from the two stems.
+const b1BowOffsets=[35,48,68,83,95,106,116,125,133,141,148,154,161,166,172,177,182,187,192,196,201,205,209,213,
+  216,220,223,226,230,233,235,238,241,244,246,249,251,253,255,257,259,261,263,265,267,268,270,271,273,274,275,277,
+  278,279,280,281,282,283,283,284,285,285,286,286,287,287,287,288];
+const b1SternOffsets=[35,71,100,122,139,155,168,180,190,200,209,217,225,232,238,244,249,254,259,263,267,270,274,
+  276,279,281,283,284,286,287,287,288];
 export function breadth(x:number,length:number,beam:number) {
+  if(length===SHIP_SHELLS.B1.halfX && beam===SHIP_SHELLS.B1.halfZ){
+    const offsets=x<0?b1BowOffsets:b1SternOffsets;
+    const at=Math.min(offsets.length-1,Math.max(0,(length-Math.abs(x))*4));
+    const lo=Math.floor(at), fraction=at-lo;
+    return Math.round(offsets[lo]*(1-fraction)+offsets[Math.ceil(at)]*fraction)*unit;
+  }
   const run=x<0?Math.min(20,length*.34):8;
   const t=Math.max(0,(Math.abs(x)-length+run)/run);
   const curved=quantize(beam*Math.sqrt(Math.max(.015,1-t*t)));

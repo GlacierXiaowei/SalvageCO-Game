@@ -20,8 +20,9 @@ export interface Decal {
 /** 确定性的伪随机数（0–1）。 */
 const hash = (n: number) => { const s = Math.sin(n * 91.7 + 47.3) * 43758.5453; return s - Math.floor(s); };
 
-/** 3×5 的像素数字，每行三位，1 为有笔画。 */
-const DIGITS: Record<string, string[]> = {
+/** 楼层牌的 3×5 像素字形。 */
+const GLYPHS: Record<string, string[]> = {
+  'B': ['110', '101', '110', '101', '110'],
   '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'],
   '2': ['111', '001', '111', '100', '111'], '3': ['111', '001', '111', '001', '111'],
   '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'],
@@ -65,7 +66,7 @@ function deckPlate(id: string, text: string): Decal {
       return ((x + y) >> 1) % 2 === 0 ? 'hazard' : 'glove';
     const cx = Math.floor((x - left) / scale), cy = Math.floor((y - top) / scale);
     const glyph = Math.floor(cx / 4), col = cx % 4;
-    if (x >= left && cy >= 0 && cy < 5 && glyph < text.length && col < 3 && DIGITS[text[glyph]][cy][col] === '1') return 'white';
+    if (x >= left && cy >= 0 && cy < 5 && glyph < text.length && col < 3 && GLYPHS[text[glyph]][cy][col] === '1') return 'white';
     return 'paint-navy';
   } };
 }
@@ -119,6 +120,8 @@ export const DECALS: readonly Decal[] = [
   rustStreak('rust-rivet-2', 5, 16, 17),
   algae('algae-base', 96, 14, 5),
   deckPlate('plate-03', '03'),
+  deckPlate('deck-b1', 'B1'),
+  deckPlate('deck-b2', 'B2'),
   warningSign('warning'),
   // 沉船里各舱门口的号牌。
   ...['01', '02', '04', '05', '06', '07', '08', '09', '10'].map(text => deckPlate(`plate-${text}`, text)),

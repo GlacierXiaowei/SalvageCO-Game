@@ -7,8 +7,8 @@ import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, Sk
 import { Name, Transform } from '@forgeax/engine/scene';
 import { ok } from '@forgeax/engine/types';
 import { assembleShip } from '../src/logic/ship-assembler.ts';
-import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
-import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
+import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, B1_JUNCTIONS, type B1JunctionId, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
+import { b1LampSites, ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
 import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
@@ -397,7 +397,7 @@ export function shipLayout(seed:number) {
       if(door.state!=='open'||door.passage==='clear')continue;
       const peer=Array.isArray(door.peer)?ship.rooms[door.peer[0]]:undefined;
       if(Array.isArray(door.peer)&&door.peer[0]<=i)continue;
-      if(peer && !room.module.startsWith('RM') && !peer.module.startsWith('RM') &&
+      if(room.deck!=='B1' && peer && !room.module.startsWith('RM') && !peer.module.startsWith('RM') &&
         !['CON-03','CON-04'].includes(room.module) && !['CON-03','CON-04'].includes(peer.module))continue;
       const ordinal=doorNumber++, turns=door.normal[0]===0?1:0;
       const sill=add(door.pos,[0,-.125,0]);
@@ -408,7 +408,7 @@ export function shipLayout(seed:number) {
       const frame=room.deck==='B2'
         ? {...beamDoorFrame(fullWidth),pos:sill,turns,outside:false}
         : sharedFramePiece(style,sill,turns,fullWidth);
-      if(door.peer==='deck'){
+      if(door.peer==='deck' && room.deck==='L0'){
         const generate=frame.parts;
         frame.parts=()=>{
           const p=generate();
@@ -426,15 +426,20 @@ export function shipLayout(seed:number) {
       }
       const leaf=inspectionDoor(Math.floor(holdRandom((seed+ordinal)^0x9bd3)()*INSPECTION_DOOR_KEYS.length),fullWidth);
       // Each B2 leaf opens into the cabin or hold. The remaining stair door opens into the north passage.
-      const inward=room.deck==='B2'
+      const cabin=[room,peer].find(r=>r?.module==='RM-S01'||r?.junction &&
+        ['anchorLocker','paintLocker','damageControl','tallyOffice','washroom','crewLounge','engineControl'].includes(r.junction));
+      const inward=room.deck==='B1'?cabin:room.deck==='B2'
         ? [room,peer].find(r=>r?.module==='RM-L02') ?? [room,peer].find(r=>r?.module.startsWith('RM'))
         : undefined;
       const reverse=inward===room || (!inward && door.peer==='catwalk') ||
         (!inward && peer?.module==='CON-03');
       const swing=reverse?door.normal.map(n=>-n):door.normal;
       const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
-      const flipHinge=[room,peer].some(r=>r?.module==='RM-L03');
-      pieces.push({key:leaf.model.id,pos:door.pos,turns:leafTurns,flipHinge,parts:()=>leaf,outside:false,opened:false});
+      // Recess the hinge barrel into the cabin at the two tight passage returns.
+      const recessed=cabin?.junction==='anchorLocker'||cabin?.junction==='engineControl';
+      const leafPos=recessed?add(door.pos,rotate([.0625,0,0],leafTurns)):door.pos;
+      const flipHinge=recessed||[room,peer].some(r=>r?.module==='RM-L03');
+      pieces.push({key:leaf.model.id,pos:leafPos,turns:leafTurns,flipHinge,parts:()=>leaf,outside:false,opened:false});
     }
   }
   const rooms=ship.rooms;
@@ -464,11 +469,18 @@ export function shipLayout(seed:number) {
       pieces.push({key:prop.model.id,pos:add(pos,rotate([slot.x,0,slot.z],turns)),
         turns:(turns+slot.turns)%4,parts:()=>prop,outside:false});
     }
+    if(room.junction && Object.hasOwn(B1_JUNCTIONS,room.junction)){
+      const rng=holdRandom(seed+index);
+      for(const site of b1LampSites(room.junction as B1JunctionId)){
+        const lamp=buildCeilingLamp(rng()<.33);
+        pieces.push({key:lamp.model.id,pos:add(pos,site),turns:0,outside:false,parts:()=>lamp});
+      }
+    }
     if(id==='CON-02'||id==='CON-04')continue;
     const rng=holdRandom(seed+index);
     const large=id.startsWith('RM-L');
     const sites:V3[]=large?[-4,4].flatMap(x=>[-2.75,2.75].map(z=>[x,7.75,z] as V3)):
-      [[id==='CON-03'?-3:id==='CON-01'?.625:.75,room.deck==='B2'?3.75:id==='CON-03'?3.25:id==='CON-01'?2.8125:ROOM_MODULES[id].size[1],0]];
+      [[id==='CON-03'?-3:id==='CON-01'?.625:.75,room.deck==='B2'||room.deck==='B1'?3.75:id==='CON-03'?3.25:id==='CON-01'?2.8125:ROOM_MODULES[id].size[1],0]];
     for(const site of sites){
       const lamp=buildCeilingLamp(id!=='CON-01'&&rng()<.35);
       pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,outside:false,parts:()=>lamp});
@@ -498,6 +510,18 @@ export function shipLayout(seed:number) {
     {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
   );
   const stations:Record<string,View>={
+    b1Ladder:{eye:[-38.35,-30.58,.68],look:[-40.05,-31.88,-1.49]},
+    b2Ladder:{eye:[-38.34,-34.59,.71],look:[-40.21,-34.03,-1.52]},
+    b1Dorm:{eye:[6.38,-30.48,-2.05],look:[4.82,-30.6,-4.68]},
+    b1Hall:{eye:[3.02,-31.44,-.44],look:[16,-30.05,.66]},
+    b1Beams:{eye:[12.2,-30.91,-.33],look:[15.3,-28.33,1.18]},
+    b1Grate:{eye:[-23,-29.06,3.99],look:[-28.67,-32.05,2.55]},
+    b1Tally:{eye:[-6.86,-30.51,3.40],look:[-5.68,-30.37,6.63]},
+    b1Stair:{eye:[26.82,-29.12,0],look:[34.18,-29.12,0]},
+    b1StairSign:{eye:[23.3,-30.56,-1.6],look:[20.1,-30.15,-1.73]},
+    b2StairSign:{eye:[23.3,-34.56,-1.6],look:[20.1,-34.15,-1.73]},
+    b1Control:{eye:[47.91,-30.34,1.16],look:[41.25,-30.35,.3]},
+    b1Engine:{eye:[41.05,-29.3,-4.58],look:[47.22,-30.33,-2.76]},
     beamPair:{eye:[6.96,-35.63,-.61],look:[3.45,-33.32,1.25]},
     wallJoint:{eye:[18.14,-33.94,2.73],look:[20.45,-33.94,5.95]},
     engineCrown:{eye:[33,-29.79,-4.96],look:[36.4,-28.9,.7]},

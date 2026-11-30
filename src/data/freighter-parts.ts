@@ -1,6 +1,7 @@
-import { RoomParts, buildRoom, corridorEnd } from './room-models.ts';
-import { B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
-import { beam, precisionCeiling, precisionDeck, precisionWall, fittedFrame, type DeckGrid } from './room-kit.ts';
+import { RoomParts, buildRoom, corridorEnd, LADDER_LANDING } from './room-models.ts';
+import { B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
+import { beam, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
+import type { V3 } from './voxel-shapes.ts';
 import { onWall } from './decals.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 
@@ -18,9 +19,10 @@ export function partKey({id,side,sockets,mask,shaftX,doorStyles,variant,hatch,ca
   if(junction)return `con-02/join-${junction.toLowerCase()}`;
   const profile=side==='interior'?'':sockets.map(s=>`${s.type}${offset(s)}`).join('');
   const frames=doorStyles?`-frames-${doorStyles.join('')}`:'';
-  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}${hatch?'-hatch':''}${cap?`-${cap}`:''}${frames}${variant?`-${variant}`:''}${wear?`-wear${wear}`:''}${hydrant?'-hydrant':''}${passage?`-${passage}`:''}${grid?'-b2':''}`;
+  const deck=grid?.thickness===.125?(side==='interior'?`-b1-${grid.x}-${grid.z}-r${grid.turns}`:'-b1'):grid?'-b2':'';
+  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}${hatch?'-hatch':''}${cap?`-${cap}`:''}${frames}${variant?`-${variant}`:''}${wear?`-wear${wear}`:''}${hydrant?'-hydrant':''}${passage?`-${passage}`:''}${deck}`;
 }
-function builtJunction(id:JunctionId){
+function builtJunction(id:B2JunctionId){
   const site=B2_JUNCTIONS[id],p=new RoomParts('CON-02');
   const hx=site.size[0]/2,hz=site.size[2]/2,ceiling=3.75;
   const grid={x:site.x,z:site.z,turns:0};
@@ -118,6 +120,170 @@ function builtJunction(id:JunctionId){
   return p;
 }
 
+const b1Roof=3.75;
+const isB1Junction=(id:JunctionId):id is B1JunctionId=>Object.hasOwn(B1_JUNCTIONS,id);
+
+// Each transverse frame runs between physical bulkheads. The three connected
+// bow bays and the central corner share long frames at their open interfaces.
+function b1Frames(id:B1JunctionId):number[]{
+  const site=B1_JUNCTIONS[id], x=site.x, hx=site.size[0]/2;
+  switch(id){
+    case 'anchorBypass': return [-44,-40,-36.5].map(at=>at-x);
+    case 'b1ForeCorridor': return [-36.5,-32].map(at=>at-x);
+    case 'anchorTurn': return [-36.5-x];
+    case 'b1CentralCorridor': return [3.5,7,9,13.5,15,18.75].map(at=>at-x);
+    case 'cargoTurn': return [3.5-x,7-x];
+    default: {
+      const count=Math.max(2,Math.round(hx/1.75));
+      return Array.from({length:count},(_,i)=>Math.round((-hx+(i+.5)*2*hx/count)*32)/32);
+    }
+  }
+}
+const gratedB1=(id:B1JunctionId)=>id==='cargoLanding'||id==='cargoCatwalkWest'||id==='cargoCatwalkEast'||id==='engineCatwalk';
+export function b1LampSites(id:B1JunctionId):V3[]{
+  if(gratedB1(id)||id.endsWith('PipeBand'))return [];
+  const frames=b1Frames(id),sites:V3[]=[];
+  for(let n=1;n<frames.length;n++)
+    if(frames[n]-frames[n-1]>=1.75)sites.push([(frames[n]+frames[n-1])/2,b1Roof,0]);
+  // The bow connector is a slice of the full-width frame above the open return.
+  if(id==='anchorTurn')sites.push([.71875,b1Roof,0]);
+  return sites;
+}
+
+function b1Grate(p:RoomParts,id:B1JunctionId){
+  const site=B1_JUNCTIONS[id], hx=site.size[0]/2,hz=site.size[2]/2;
+  const left=-hx,right=hx,front=-hz,back=hz;
+  // All slats register in ship coordinates, including the 3 m west landing.
+  const alongZ=id==='cargoLanding', start=alongZ?front:left,limit=alongZ?back:right;
+  const origin=alongZ?site.z:site.x;
+  for(let w=Math.floor((start+origin)*4)/4;w<limit+origin;w+=.25){
+    const a=Math.max(start,w-origin), b=Math.min(limit,w-origin+.09375);
+    if(b>a)p.block(alongZ?[left,-.09375,a]:[a,-.09375,front],alongZ?[right,0,b]:[b,0,back],'worn-steel',false);
+  }
+  // The swimmer is wider than the slots; the running surface is one envelope.
+  p.solids.push({min:[left,-.09375,front],max:[right,0,back]});
+  for(const z of [front,(front+back)/2-.03125,back-.0625])
+    p.block([left,-.1875,z],[right,-.09375,z+.0625],'door-frame');
+  for(const x of [left,right-.0625])p.block([x,-.09375,front],[x+.0625,0,back],'marine-steel',false);
+  // Rails run along the drop and stop at the adjacent walking strips.
+  const rail=(x0:number,z0:number,x1:number,z1:number)=>{
+    const count=Math.ceil(Math.hypot(x1-x0,z1-z0)/1.75);
+    for(let i=0;i<=count;i++){
+      const x=x0+(x1-x0)*i/count,z=z0+(z1-z0)*i/count;
+      p.block([x-.03125,0,z-.03125],[x+.03125,.9375,z+.03125],'door-frame');
+    }
+    for(const [y,color] of [[.4375,'wall-rib'],[.90625,'marine-steel']] as const)
+      p.bar([x0,y,z0],[x1,y,z1],.03125,color,true);
+  };
+  if(id==='cargoLanding')rail(right-.0625,front+.125,right-.0625,back-.125);
+  else {
+    const z=id==='engineCatwalk'?back-.09375:front+.09375;
+    rail(id==='cargoCatwalkWest'?left+2.125:left+.125,z,right-.125,z);
+  }
+  // Butt the steel against the upper hold's finished wall face. Keep full-
+  // depth tongues only in its actual openings, where they meet the next FFL.
+  const wall=.21875;
+  if(id==='cargoLanding')fitOpening(p,[left,-.25,.75],[left+wall,1,back]);
+  if(id==='cargoCatwalkWest'){
+    fitOpening(p,[left,-.25,front],[left+wall,1,back]);
+    for(const [a,b] of [[left,-3],[-1,right]])
+      fitOpening(p,[a,-.25,back-wall],[b,1,back]);
+  }
+  if(id==='cargoCatwalkEast')for(const [a,b] of [[left,-2],[2,right]])
+    fitOpening(p,[a,-.25,back-wall],[b,1,back]);
+  if(id==='engineCatwalk')fitOpening(p,[left,-.25,front],[right,1,front+wall]);
+}
+
+function b1PipeBand(p:RoomParts,id:B1JunctionId){
+  const site=B1_JUNCTIONS[id],hx=site.size[0]/2,hz=site.size[2]/2;
+  const sign=site.z>0?-1:1, inner=sign*hz;
+  // The watertight casing seals the full utility bay. Pipes sit in a shallow
+  // service recess on its inboard side, flush with the specified footprint.
+  const face=inner-sign*.4375,outer=-inner;
+  p.block([-hx,-.125,Math.min(face,outer)],[hx,3.875,Math.max(face,outer)],'wall-mid');
+  for(const [y,r,color] of [[.75,.125,'galvanized-pipe'],[1.5,.15625,'copper-pipe'],[2.375,.1875,'galvanized-pipe']] as const){
+    const z=face+sign*(r+.03125);
+    p.drum(0,[0,y,z],r,hx,color,true);
+    for(let x=-hx+.5;x<hx-.125;x+=2.5)p.drum(0,[x,y,z],r+.03125,.0625,'door-frame',true);
+  }
+  for(const x of [-hx,hx-.125])p.block([x,-.125,-hz],[x+.125,3.875,hz],'door-frame');
+}
+
+type B1Opening=Parameters<typeof precisionWall>[5][number];
+function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:number):B1Opening{
+  const sill=.71875,head=3.1875,edge=.125;
+  // Narrow sidelights share the adjacent steel door jamb and corner post.
+  const jamb=right-left<1?.0625:edge;
+  const piece=(a:number,b:number,y:number,t:number,d0:number,d1:number,color:string)=>
+    p.block(side==='bow'?[face+d0,y,a]:[a,y,face+d0],side==='bow'?[face+d1,t,b]:[b,t,face+d1],color);
+  piece(left,right,sill,sill+edge,0,.21875,'door-frame');
+  piece(left,right,head-edge,head,0,.21875,'door-frame');
+  for(const s of [-1,1]){
+    const a=s<0?left:right-jamb;
+    piece(a,a+jamb,sill+edge,head-edge,0,.21875,'marine-steel');
+    // Only the rim retains glass. The fractured edge steps down in narrow
+    // voxel strips with individual solids; there is no pane across the opening.
+    const count=Math.min(6,Math.floor((right-left)*2));
+    for(let i=0;i<count;i++){
+      const b=s<0?left+jamb+i*.0625:right-jamb-(i+1)*.0625;
+      const shard=(count-i+(i%3===1?2:0))*.0625;
+      piece(b,b+.0625,head-edge-shard,head-edge,.0625,.09375,'med-white');
+      if(i%3!==2)piece(b,b+.0625,sill+edge,sill+edge+shard*.5,.0625,.09375,'med-glass');
+    }
+  }
+  return {mid:(left+right)/2,width:right-left,sill,top:head,open:true,raw:true};
+}
+
+function buildB1Junction(id:B1JunctionId){
+  const site=B1_JUNCTIONS[id],p=new RoomParts('CON-02'),hx=site.size[0]/2,hz=site.size[2]/2;
+  if(gratedB1(id)){b1Grate(p,id);return p;}
+  if(id.endsWith('PipeBand')){b1PipeBand(p,id);return p;}
+  const bays=Math.max(1,Math.round(hx/3.5));
+  for(let n=0;n<bays;n++){
+    const start=Math.round((-hx+2*hx*n/bays)*32)/32,end=Math.round((-hx+2*hx*(n+1)/bays)*32)/32;
+    const mid=(start+end)/2,grid={x:site.x+mid,z:site.z,turns:0,thickness:.125};
+    const seed=(Math.imul(Math.round(grid.x*32),73)^Math.imul(Math.round(grid.z*32),193))>>>0;
+    p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
+  }
+  const frames=b1Frames(id);
+  // The roof plate meets the next deck's upper lamina at +3.875.
+  precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{topY:3.875,noLamp:true,noServices:true,beamStations:[]});
+  for(const x of frames){
+    let north=site.z-hz,south=site.z+hz;
+    if(site.x+x===-36.5){
+      if(id==='b1ForeCorridor'||id==='anchorTurn')continue;
+      if(id==='anchorBypass')south=1.5;
+    }
+    if(site.x+x===3.5||site.x+x===7){
+      if(id==='cargoTurn')continue;
+      if(id==='b1CentralCorridor')south=5;
+    }
+    p.translated([0,0,(north+south)/2-site.z],q=>beam(q,x,b1Roof,(south-north)/2,0,.125,0,undefined,true));
+  }
+  for(const side of sides){
+    const end=side==='bow'||side==='stern',half=end?hz:hx;
+    const face=(side==='bow'||side==='port'?-1:1)*(end?hx:hz);
+    const openings:B1Opening[]=site.sockets.filter(s=>s.side===side).map(s=>{
+      const [width,height]=SOCKET_SIZES[s.type];
+      return {mid:offset(s),width:s.width??(2*Math.round(width*16)+10)/32,sill:0,
+        top:s.width!==undefined&&s.width>=2?b1Roof:(Math.round((s.pos[1]+height)*32)+5)/32,open:true,raw:true};
+    });
+    if(openings.some(d=>d.width>=2*half&&d.top===b1Roof))continue;
+    if(id==='engineControl'&&side==='bow')openings.push(b1Window(p,side,face,-half+.25,half-.25));
+    if(id==='tallyOffice'&&side==='port'){
+      openings.push(b1Window(p,side,face,-half+.125,-.96875),b1Window(p,side,face,.96875,half-.125));
+    }
+    const returns=([-hx,hx] as const).map((_,n)=>{
+      const endSide=n===0?'bow':'stern';
+      return !site.sockets.some(s=>s.side===endSide&&s.width!==undefined&&
+        Math.abs(offset(s)-(side==='port'?-hz:hz))<=s.width/2);
+    }) as [boolean,boolean];
+    precisionWall(p,side,face,half,b1Roof,openings,false,0,undefined,undefined,end?[]:frames,returns);
+    p.precisionPatina(side,face,half,openings);
+  }
+  return p;
+}
+
 function fitOpening(p:RoomParts,lo:[number,number,number],hi:[number,number,number]){
   p.carve(lo,hi);
   p.solids=p.solids.flatMap(b=>{
@@ -132,12 +298,13 @@ function fitOpening(p:RoomParts,lo:[number,number,number],hi:[number,number,numb
 }
 export function makePart(spec:Spec,shaftRise?:number) {
   const {id,side,sockets,mask}=spec;
-  if(spec.junction)return builtJunction(spec.junction);
+  if(spec.junction)return isB1Junction(spec.junction)?buildB1Junction(spec.junction):builtJunction(spec.junction);
   const states=Object.fromEntries(sockets.map((s,i)=>[`${s.side}:${offset(s)}`,mask&(1<<i)?'open' as const:'sealed' as const]));
   if(spec.hatch){
-    const p=new RoomParts('hatch'), r=1.09375;
+    const p=new RoomParts('hatch'), {wellEdge:r,halfGap,front}=LADDER_LANDING;
     // The north ladder lands through the same deck notch as B1. Its weather house exits east.
-    for(const [x,z,a,b] of [[-2,-2,-r,2],[r,-2,2,2],[-r,-2,r,-1.875],[-r,r,r,2]])
+    for(const [x,z,a,b] of [[-2,-2,-r,2],[r,-2,2,2],[-r,-2,r,-1.875],[-r,r,r,2],
+      [-r,-1.875,-halfGap,front],[halfGap,-1.875,r,front]])
       p.block([x,-.125,z],[a,0,b],'deck-plate-b');
     for(const [x,z,a,b] of [[-2,-2,-1.875,2],[-1.875,-2,1.875,-1.875],[-1.875,1.875,1.875,2],
       [1.875,-2,2,-.90625],[1.875,.90625,2,2]])
@@ -165,19 +332,38 @@ export function makePart(spec:Spec,shaftRise?:number) {
     return p;
   }
   const p=buildRoom(id,states,sockets,side,spec.shaftX,undefined,spec.wear,spec.doorStyles,shaftRise,spec.variant,spec.hydrant,spec.grid);
+  if(side==='interior'&&spec.variant){
+    if(id==='CON-04')
+      p.decals.push(onWall(spec.cap==='floor'?'deck-b2':'deck-b1','+x',-1.875,0,1.875));
+    if(id==='CON-03'&&spec.grid)
+      p.decals.push(onWall(spec.variant==='bottom'?'deck-b2':'deck-b1','+x',-3.875,-2.1875,1.875));
+  }
   // The full-width B/B leaves swing into the breach hold. Trim the low growth
   // in front of its two jambs without touching the wall skin or cargo fittings.
   if(id==='RM-L02'&&spec.variant&&side==='bow')
     for(const z of [-4,4])fitOpening(p,[-7.78125,0,z-1.25],[-7.5,.6875,z+1.25]);
-  if(id==='RM-L02'&&spec.variant&&side==='starboard')
-    fitOpening(p,[-.96875,4.125,5.625],[.96875,6.46875,6]);
+  // The 8 m rooms own their upper bulkheads. Carry each B1 opening through
+  // the underlying steel, ribs and their collision on the cargo/engine side.
+  if(spec.variant){
+    if(id==='RM-L01'&&side==='bow')fitOpening(p,[-8,3.625,-.5],[-7.25,7.75,2.5]);
+    if((id==='RM-L01'&&side==='stern')||(id==='RM-L02'&&(side==='bow'||side==='stern'))){
+      const x=side==='bow'?-8:7.25;
+      fitOpening(p,[x,3.625,4],[x+.75,7.75,6]);
+    }
+    if(id==='RM-L01'&&side==='starboard')fitOpening(p,[-3,3.625,5.25],[-1,6.625,6]);
+    if(id==='RM-L02'&&side==='starboard')fitOpening(p,[-2,3.625,5.25],[2,7.75,6]);
+    if(id==='RM-L03'){
+      if(side==='bow')fitOpening(p,[-8,3.625,-6],[-7.25,7.75,-3]);
+      if(side==='stern')fitOpening(p,[7.25,3.625,-6],[8,7.75,4]);
+    }
+  }
   if(spec.variant){
     // The upper landing owns the 4U deck sheet. Reserve that thickness in
     // the lower wall/ceiling, but keep the outgoing stairs inside the well.
     const top=id.startsWith('RM-L')?8:4, lip=top-.125;
     const stairs=id==='CON-03'&&side==='interior'&&spec.variant!=='top';
     const shaft=id==='CON-04'&&side==='interior';
-    const minY=shaft?(spec.cap==='floor'?-.5:-.125):stairs&&!spec.grid?-.125:-Infinity;
+    const minY=shaft?(spec.cap==='floor'?-.5:-.125):stairs&&spec.variant!=='bottom'?-.125:-Infinity;
     const openFlight=(x:number,z:number)=>x>=-2.15625&&x<2.25&&z>=-.875&&z<.875;
     const prior=p.model.clip;
     p.model.clip=v=>v[1]>=minY&&
@@ -264,7 +450,8 @@ export function placedSpecs(room:PlacedRoom,rooms:readonly PlacedRoom[]=[room]):
     const mask=chosen.reduce((m,s,i)=>m|(room.doors[sockets.indexOf(s)].state==='open'?1<<i:0),0);
     const variant:Spec['variant']=id!=='CON-03'?'ship':room.deck==='B2'?'bottom':room.deck==='L+2'?'top':'middle';
     const cap=id==='CON-04'&&side==='interior'?(room.deck==='B2'?'floor' as const:undefined):undefined;
-    const grid=room.deck==='B2'?{x:room.pos[0],z:room.pos[2],turns:room.turns}:undefined;
+    const location={x:room.pos[0],z:room.pos[2],turns:room.turns};
+    const grid=room.deck==='B2'?location:room.deck==='B1'&&id!=='CON-04'?{...location,thickness:.125}:undefined;
     const wallVariant=id==='CON-03'&&side==='stern'&&room.deck!=='B1'?'ship':variant;
     const spec:Spec=shipGeometry({id,side,sockets:chosen,mask,variant:wallVariant,cap,hatch,grid});
     if(id==='CON-02' && mask===0 && side!=='interior'){

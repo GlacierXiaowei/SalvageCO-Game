@@ -1,6 +1,6 @@
 import { CONTRACT_ORDER, CONTRACTS, type ContractId, type Quality } from '../data/config.ts';
 import {
-  B2_JUNCTIONS, type JunctionId, FIXED_SITES, BOARDING, BREACH_CATWALK, fixedRoomSockets, MAX_RETURN_METERS, ROOM_MODULES,
+  B1_JUNCTIONS, B2_JUNCTIONS, UPPER_PLATFORM_HOST, type JunctionId, FIXED_SITES, BOARDING, BREACH_CATWALK, fixedRoomSockets, MAX_RETURN_METERS, ROOM_MODULES,
   SHAFTS, SHIP_CHEST_CAP, SHIP_SHELLS, SUBMARINE,
   type ChestSlot, type Deck, type Range, type RoomModuleId, type ShaftId, type Socket,
 } from '../data/room-modules.ts';
@@ -96,6 +96,7 @@ function fits(room: PlacedRoom, rooms: readonly PlacedRoom[]): boolean {
   if (room.pos[0] - room.size[0]/2 < minX || room.pos[0] + room.size[0]/2 > maxX ||
       Math.abs(room.pos[2]) + room.size[2]/2 > halfZ) return false;
   return !rooms.some(other =>
+    !(room.junction && UPPER_PLATFORM_HOST[room.junction] === other.module && other.deck === 'B2') &&
     Math.abs(room.pos[0] - other.pos[0]) < (room.size[0] + other.size[0]) / 2 &&
     Math.abs(room.pos[2] - other.pos[2]) < (room.size[2] + other.size[2]) / 2 &&
     room.pos[1] < other.pos[1] + other.size[1] && other.pos[1] < room.pos[1] + room.size[1]);
@@ -138,16 +139,17 @@ function layout() {
   for (const deck of DECKS) {
     for (const [module, x, z, turns] of FIXED_SITES[deck]) fixed(module, deck, x, z, turns);
   }
-  for (const [key, site] of Object.entries(B2_JUNCTIONS)) {
-    const room = makeRoom('CON-02','B2',[site.x,SHIP_SHELLS.B2.floor,site.z],0,site.size,site.sockets);
-    room.junction = key as JunctionId;
-    place(rooms,room);
+  for (const [deck, sites] of [['B2', B2_JUNCTIONS], ['B1', B1_JUNCTIONS]] as const) {
+    for (const [key, site] of Object.entries(sites)) {
+      const room = makeRoom('CON-02',deck,[site.x,SHIP_SHELLS[deck].floor,site.z],0,site.size,site.sockets);
+      room.junction = key as JunctionId;
+      place(rooms,room);
+    }
   }
   const breachRoom = rooms.findIndex(room => room.module === 'RM-L02');
   const catwalkPos = world(rooms[breachRoom], BREACH_CATWALK.pos);
-  const catwalkRoom = rooms.findIndex(room => room.deck === 'B1' && room.doors.some(door => samePoint(door.pos, catwalkPos)));
+  const catwalkRoom = rooms.findIndex(room => room.junction === 'cargoCatwalkEast');
   const catwalkDoor = rooms[catwalkRoom].doors.findIndex(door => samePoint(door.pos, catwalkPos));
-  Object.assign(rooms[catwalkRoom].doors[catwalkDoor], { state: 'open', peer: 'catwalk' });
   const catwalk: AssembledShip['catwalk'] = {
     room: breachRoom, door: [catwalkRoom, catwalkDoor], pos: catwalkPos, size: BREACH_CATWALK.size,
   };
@@ -156,7 +158,7 @@ function layout() {
     for (const [deck, index] of stops) {
       for (const [d, door] of rooms[index].doors.entries()) {
         if (door.peer !== undefined) continue;
-        // B1 and above use their future landing doors. Both L0 shafts already open onto the exterior deck.
+        // Unbuilt upper decks use landing placeholders. L0 shafts open onto the exterior deck.
         const exterior = deck === 'L0' && (shaft === 'V6' || door.normal[0] === -1);
         Object.assign(door, { state: 'open', peer: exterior ? 'deck' : 'landing' });
         if (exterior) portals.push([index, d]);
@@ -236,11 +238,14 @@ function navigation(
     link(id, approach);
     link(approach, deckLane);
   }
-  const upperAccess = perimeter(rooms[catwalk.room], SHIP_SHELLS.B1.floor + SWIM_Y);
-  upperAccess(doors[catwalk.door[0]][catwalk.door[1]]);
-  const upperBreach = node([breach[0], SHIP_SHELLS.B1.floor + SWIM_Y, breach[2] + 1]);
+  // Swim over the inner rail before descending. A straight line from the
+  // tally doorway to the lower deck would go through the steel grating.
+  const upperY = SHIP_SHELLS.B1.floor + 2;
+  const innerRail = node([breach[0], upperY, B1_JUNCTIONS.cargoCatwalkEast.z - 1]);
+  access[catwalk.door[0]](innerRail);
+  const upperBreach = node([breach[0], upperY, breach[2] + 1]);
   const lowerBreach = node([breach[0], breach[1], breach[2] + 1]);
-  upperAccess(upperBreach);
+  link(innerRail,upperBreach);
   access[catwalk.room](lowerBreach);
   link(upperBreach,lowerBreach);
   for (const [shaft, stops] of landings) {

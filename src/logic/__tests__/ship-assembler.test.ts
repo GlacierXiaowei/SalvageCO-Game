@@ -56,6 +56,40 @@ describe('assembleShip', () => {
     const turn = rooms.find(r => r.junction === 'southTurn')!;
     expect(turn.doors.map(d => [d.width,d.passage,d.state])).toEqual([[6,'clear','open'],[3,'clear','open']]);
   });
+
+  it('connects all five B1 dorms and follows the upper cargo and engine walkways through the drawn openings', () => {
+    const { rooms } = assembleShip(42, 'A');
+    const b1 = rooms.filter(r => r.deck === 'B1');
+    const dorms = b1.filter(r => r.module === 'RM-S01');
+    expect(dorms.map(r => [r.pos[0],r.pos[2],r.doors[0].pos[2]])).toEqual([
+      [5,-3.5,-1.5],[11,-3.5,-1.5],[17,-3.5,-1.5],[11,3.5,1.5],[17,3.5,1.5],
+    ]);
+    const room = (name:string) => b1.find(r => (r.junction ?? r.module) === name)!;
+    const path = (from:string, to:string, x:number, z:number) => {
+      const door = room(from).doors.find(d => d.pos[0]===x && d.pos[2]===z);
+      expect(door).toMatchObject({state:'open',peer:[rooms.indexOf(room(to)),expect.any(Number)]});
+    };
+    path('anchorLocker','anchorBypass',-45,-3.5);
+    path('anchorBypass','anchorTurn',-36.5,-3.5);
+    path('anchorTurn','b1ForeCorridor',-36.5,-1.5);
+    path('paintLocker','b1ForeCorridor',-33.5,1.5);
+    path('CON-04','b1ForeCorridor',-38,0);
+    path('b1ForeCorridor','cargoLanding',-30,0);
+    path('cargoLanding','cargoCatwalkWest',-29,3);
+    path('cargoCatwalkWest','cargoCatwalkEast',-14,4);
+    path('damageControl','cargoCatwalkWest',-24,5);
+    path('tallyOffice','cargoCatwalkEast',-6,5);
+    path('cargoCatwalkEast','cargoTurn',2,4);
+    path('washroom','cargoTurn',5,5);
+    path('cargoTurn','b1CentralCorridor',5,1.5);
+    path('b1CentralCorridor','CON-03',20,0);
+    path('CON-03','b1StairLobby',24,-3);
+    path('crewLounge','b1StairLobby',24,-6);
+    path('b1StairLobby','engineCatwalk',28,-4.5);
+    path('engineCatwalk','engineTurn',44,-4.5);
+    path('engineTurn','engineControl',47,-3);
+    expect(b1.flatMap(r=>r.doors).every(d=>d.state==='open' && Array.isArray(d.peer))).toBe(true);
+  });
   it('reproduces the entire ship from a seed and contract', () => {
     expect(assembleShip(101, 'A')).toEqual(assembleShip(101, 'A'));
     expect(assembleShip(101 + 2 ** 32, 'A').rooms).toEqual(assembleShip(101, 'A').rooms);
@@ -80,13 +114,16 @@ describe('assembleShip', () => {
     const [landing, landingDoor] = ship.catwalk.door;
     expect(ship.rooms[ship.catwalk.room].module).toBe('RM-L02');
     expect(ship.rooms[landing].deck).toBe('B1');
-    expect(ship.rooms[landing].doors[landingDoor]).toMatchObject({ state: 'open', peer: 'catwalk', pos: ship.catwalk.pos });
+    expect(ship.rooms[landing].doors[landingDoor]).toMatchObject({
+      state:'open', peer:[ship.rooms.findIndex(r=>r.junction==='tallyOffice'),0], pos:ship.catwalk.pos,
+    });
     for (const [deck, x, z] of [['B1', 24, 0], ['B2', -40, 0]]) {
       const room = ship.rooms.find(r => r.deck === deck && r.pos[0] === x && r.pos[2] === z);
       expect(room?.doors.some(door => door.state === 'open')).toBe(true);
     }
     expect(ship.rooms.filter(room => room.module === 'RM-L03').map(room => room.pos)).toEqual([[36, -36, 0]]);
     expect(ship.breach[2]).toBe(-7);
+    const platformOccupancy:string[] = [];
     for (const [i, room] of ship.rooms.entries()) {
       const [minX,maxX,floor,halfZ] = shells[room.deck];
       expect(room.pos[0]-room.size[0]/2).toBeGreaterThanOrEqual(minX);
@@ -97,7 +134,7 @@ describe('assembleShip', () => {
         const overlap = [0, 2].every(axis =>
           Math.abs(room.pos[axis] - other.pos[axis]) < (room.size[axis] + other.size[axis]) / 2)
           && room.pos[1] < other.pos[1] + other.size[1] && other.pos[1] < room.pos[1] + room.size[1];
-        if (overlap) throw new Error(`${room.module} at ${room.pos} overlaps ${other.module} at ${other.pos}`);
+        if (overlap) platformOccupancy.push([room.junction ?? room.module,other.junction ?? other.module].sort().join('/'));
       }
       for (const [j, door] of room.doors.entries()) {
         expect(door.state).toBe(door.peer === undefined || door.passage === 'blocked' ? 'sealed' : 'open');
@@ -111,6 +148,9 @@ describe('assembleShip', () => {
         expect(peer.normal).toEqual(door.normal.map(n => n === 0 ? 0 : -n));
       }
     }
+    expect(platformOccupancy.sort()).toEqual([
+      'RM-L01/cargoCatwalkWest','RM-L01/cargoLanding','RM-L02/cargoCatwalkEast','RM-L03/engineCatwalk',
+    ]);
   });
 
   it.each(CONTRACT_ORDER)('respects the %s contract quotas and proves all box return routes', rank => {

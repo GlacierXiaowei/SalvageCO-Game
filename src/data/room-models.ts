@@ -1079,7 +1079,7 @@ function mess(p:RoomParts,hx:number,hz:number) {
   place(furniture,along,[-.55,1.48,2.80],[.94,2.18,2.94],[0,lift,dz-2*U],crewBoard,true);
 }
 
-function cargo(p: RoomParts, shaftX?:number, ship=false) {
+function inspectionCargoGallery(p: RoomParts, shaftX?:number) {
   // Upper cantilever steel grate catwalk (3U wall setback clears 4m hull ribs; shaftX opening stays clear).
   const outerX = 7.875 - 3 * U, outerZ = 5.875 - 3 * U, innerX = 5.6875, innerZ = 3.6875;
   const grate = (left: number, right: number, front: number, back: number, alongX: boolean) => {
@@ -1122,8 +1122,7 @@ function cargo(p: RoomParts, shaftX?:number, ship=false) {
     }
   }
   // West (bow) strip with SW ladder hatch [-7.25..-6.16 x 4.45..outerZ] cut cleanly all the way to the wall.
-  if(ship)grate(-outerX,-innerX,-outerZ,outerZ,false);
-  else {
+
   grate(-outerX, -innerX, -outerZ, 4.45, false);
   grate(-outerX, -7.25, 4.45, outerZ, false);
   grate(-6.16, -innerX, 4.45, outerZ, false);
@@ -1131,7 +1130,6 @@ function cargo(p: RoomParts, shaftX?:number, ship=false) {
   p.block([-7.25, 3.29, 4.45], [-6.16, 3.50, 4.5125], dark, true);
   p.block([-7.25, 3.29, 4.45], [-7.1875, 3.50, outerZ], dark, true);
   p.block([-6.2225, 3.29, 4.45], [-6.16, 3.50, outerZ], dark, true);
-  }
   // East (stern) strip with ragged torn grating, jagged oxidized tips, and snapped under-beams across [-2.0..0.75].
   grate(innerX, outerX, -outerZ, -2.0, false);
   grate(innerX, outerX, .75, outerZ, false);
@@ -1191,6 +1189,10 @@ function cargo(p: RoomParts, shaftX?:number, ship=false) {
   p.bar([outerX, 2.57, 0], [7.08, 3.03, 0], .07, steel, true);
   p.bar([7.08, 3.03, 0], [6.88, 2.94, .04], .055, 'oxidized-steel', true);
 
+}
+
+function cargo(p: RoomParts, shaftX?:number, ship=false) {
+  if(!ship)inspectionCargoGallery(p,shaftX);
   // Five-layer side-resting yellow forklift (central trench landmark; all sub-assemblies solid, >=2 m aisles clear).
   // 1) Chamfered chassis, underbelly axle frame, and cast-iron counterweight with carved ventilation louvers & tow pin.
   p.cbox([-1.35, .06, -.70], [.86, 1.48, .34], 2 * U, 'safety-yellow', true);
@@ -1815,8 +1817,11 @@ function shaftWallLanding(p:RoomParts,side:Side){
   }
 }
 
+// The north ladder's outside rail is 13U off centre. Leave one voxel to the landing.
+export const LADDER_LANDING = { halfGap:14*U, front:-.75, wellEdge:1.09375 } as const;
 function shaftInterior(p:RoomParts,rise:number,ship=false){
-  const edge=1.09375,limit=1.875,accessHalf=16*U;
+  const edge=LADDER_LANDING.wellEdge,limit=1.875,accessHalf=ship?LADDER_LANDING.halfGap:16*U;
+  const front=ship?LADDER_LANDING.front:-edge;
   const returnOffset=rise-4;
   const ringCollision=(center:V3,radius:number,tube:number)=>{
     for(let i=0;i<12;i++){
@@ -1836,13 +1841,13 @@ function shaftInterior(p:RoomParts,rise:number,ship=false){
   };
   p.auditMark?.('base','landing-grate');
   // Stop the grate at the skin and leave a sleeve through its rim for the scale.
-  grate(-limit,-accessHalf,-limit,-edge);grate(accessHalf,limit,-limit,-edge);
+  grate(-limit,-accessHalf,-limit,front);grate(accessHalf,limit,-limit,front);
   // Band the cut grating in its original footprint, including the thin cross bars
   // at the ladder notch. Its existing deck collider already covers these edges.
   for(const [x0,x1] of [[-limit,-accessHalf],[accessHalf,limit]]){
     const lip=x1<0?x1-U:x0;
-    p.block([lip,-.125,-limit],[lip+U,0,-edge],'marine-steel',false);
-    for(const z of [-limit,-edge-U])
+    p.block([lip,-.125,-limit],[lip+U,0,front],'marine-steel',false);
+    for(const z of [-limit,front-U])
       p.block([x0,-.125,z],[x1,0,z+U],'marine-steel',false);
   }
   // South landing service sleeves continue through the upper deck. The grating and
@@ -1855,12 +1860,12 @@ function shaftInterior(p:RoomParts,rise:number,ship=false){
     if(slot){grate(x0,x1,edge,slot[2]);grate(x0,x1,slot[3],limit);}
     else grate(x0,x1,edge,limit);
   }
-  grate(-limit,-edge,-edge,edge);grate(edge,limit,-edge,edge);
+  grate(-limit,-edge,front,edge);grate(edge,limit,front,edge);
   for(const s of [-1,1])for(const side of [0,2] as const){
     p.auditMark?.('beam',`landing-channel-${side}-${s}`);
+    const ladderSide=side===2&&s===-1;
     const f=fitting(p,side===0?s*edge:0,side===2?s*edge:0,side===0?s:0,side===2?s:0);
     const half=side===0?edge:edge+.125;
-    const ladderSide=side===2&&s===-1;
     const spans=ladderSide?[[-half,-accessHalf],[accessHalf,half]]:[[-half,half]];
     for(const [lo,hi] of spans){
       f.plate(lo,hi,-.1875,-.0625,0,.0625,'door-leaf',true);
@@ -1897,7 +1902,7 @@ function shaftInterior(p:RoomParts,rise:number,ship=false){
   // The 16U post centers leave slightly over 0.95 m between the inside rail faces.
   for(const s of [-1,1]){
     rails(s*.53125,edge+.0625,s*(edge+.06),edge+.0625);
-    rails(s*(accessHalf+2*U),-edge-.0625,s*(edge+.06),-edge-.0625);
+    if(!ship)rails(s*(accessHalf+2*U),-edge-.0625,s*(edge+.06),-edge-.0625);
     for(const end of [-1,1])rails(s*(edge+.06),end*.8125,s*(edge+.06),end*(edge-.09375));
   }
   p.auditMark?.('facility','ladder');
@@ -4014,6 +4019,27 @@ function glassChip(p:RoomParts,x0:number,x1:number,z:number,y:number,w:number,h:
   });
 }
 
+// Both bulkheads share one cut. Only the stair side supplies the frame and shards.
+const STAIR_WINDOW = { mid:0,width:3.5,sill:.4375,top:3.625,open:true,raw:true };
+function stairWindow(p:RoomParts,face:number) {
+  const {sill,top,width}=STAIR_WINDOW, half=width/2, bar=4*U;
+  const x=face-6*U;
+  for(const y of [sill,top-bar])
+    p.block([x,y,-half],[face,y+bar,half],'door-frame',true);
+  for(const z of [-half,-.625,.5,half-bar])
+    p.block([x,sill+bar,z],[face,top-bar,z+bar],'marine-steel',true);
+  // Step each surviving shard down voxel by voxel, keeping its collision on the glass.
+  for(const [pane,left] of [-half+bar,-.5,.625].entries()){
+    for(const [start,rows,step,atHead] of [[2,6,-1,1],[14,7,1,0],[26,6,-1,1]]){
+      for(let i=0;i<rows;i++){
+        const z=left+(start+i)*U, depth=(step<0?rows-i:i+1)*U;
+        const y=atHead?top-bar-depth:sill+bar;
+        p.block([face-3*U,y,z],[face-2*U,y+depth,z+U],(i+pane)%4===0?'med-glass':'med-white',true);
+      }
+    }
+  }
+}
+
 // Wall stations are local metres along each wall. The two cabin side ribs meet
 // their overhead beam. End-wall stations leave full bays for fixtures and doors.
 const finaleStations={
@@ -4092,9 +4118,13 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
     }).filter(d=>part==='full'||d.open);
     if(part!=='full' && id==='RM-L02' && side==='starboard')
       doors.push({mid:0,width:1.6,sill:4.125,top:shipVariant?6.34375:height,open:true,raw:true});
-    if(stairsHall && shipVariant==='middle' && side==='stern')
-      doors.push({mid:0,width:3.5,sill:0,top:1.65625,open:true,raw:true});
-    if(id==='RM-L03' && side==='bow'){
+    if(stairsHall && shipVariant==='middle' && side==='stern'){
+      doors.push(STAIR_WINDOW);
+      stairWindow(p,hx);
+    }
+    if(id==='RM-L03' && side==='bow' && shipVariant){
+      doors.push({...STAIR_WINDOW,sill:4+STAIR_WINDOW.sill,top:4+STAIR_WINDOW.top});
+    }else if(id==='RM-L03' && side==='bow'){
       doors.push({mid:0,width:3.5,sill:3.7,top:5.65,open:true});
       p.block([-hx,3.7,-1.75],[-hx+.125,5.65,1.75],'marine-glass',false);
       glassChip(p,-hx,-hx+.125,-1.48,5.45,.26,.48);
@@ -4214,7 +4244,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else if(id==='RM-M01')mess(p,hx,hz);
   else if(id==='RM-L02'){
     cargo(p,shaftX,!!shipVariant);
-    if(shipVariant)breachStair(p);
+
   }
   else if(id==='CON-03'){
     if(shipVariant==='top')stairOpeningRail(p);
@@ -4222,6 +4252,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   }
   else if(shaft&&grid)shaftLadder(p,shaftRise,true,true);
   else if(shaft)shaftInterior(p,shaftRise,!!shipVariant);
+  else if(id==='RM-L01' && shipVariant)return p; // Its B1 grating is installed with the deck.
   else if(id==='RM-S04')electrical(p,!!grid);
   else ({'RM-S01':quarters,
     'CON-02':junction,'RM-S02':rigging,'RM-S03':sickbay,
@@ -4246,43 +4277,6 @@ export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
   {id:'RM-M01',offset:[-6,0,0],doors:{'bow:0':'open','stern:0':'open'}},
   {id:'RM-L02',offset:[-18,0,-4],doors:{'stern:4':'open'}},
 ];
-
-// Located within the open cargo-side half wall, independent of the reusable B socket.
-// Recess the steel above the catwalk steps. Cut both the voxels and their
-// colliders so the lintel height is usable all the way through the return.
-function cutRoomBox(p:RoomParts,min:V3,max:V3) {
-  p.carve(min,max);
-  p.solids=p.solids.flatMap(solid=>{
-    const low=solid.min.map((v,i)=>Math.max(v,min[i])) as [number,number,number];
-    const high=solid.max.map((v,i)=>Math.min(v,max[i])) as [number,number,number];
-    if(low.some((v,i)=>v>=high[i]))return [solid];
-    const left=[...solid.min] as [number,number,number],right=[...solid.max] as [number,number,number];
-    const pieces:RoomSolid[]=[];
-    for(const i of [0,1,2]){
-      if(left[i]<low[i]){
-        const end=[...right] as [number,number,number];end[i]=low[i];
-        pieces.push({min:[...left],max:end});left[i]=low[i];
-      }
-      if(right[i]>high[i]){
-        const start=[...left] as [number,number,number];start[i]=high[i];
-        pieces.push({min:start,max:[...right]});right[i]=high[i];
-      }
-    }
-    return pieces;
-  });
-}
-
-function breachStair(p:RoomParts) {
-  cutRoomBox(p,[-.8125,5.625,4.25],[.8125,6.34375,5.875]);
-  for(let i=0;i<3;i++){
-    const z=4.625+i*.375,top=3.5+(i+1)*.1875;
-    p.block([-.8125,3.5,z],[.8125,top,z+.375],'deck-plate-a');
-    p.block([-.8125,top-U,z],[.8125,top,z+2*U],'safety-yellow',false);
-    for(const x of [-.5,-.25,0,.25,.5])
-      p.block([x,top-U,z+.125],[x+2*U,top,z+.25],'deck-tread',false);
-  }
-  p.block([-.8125,3.5,5.75],[.8125,4.125,5.78125],steel);
-}
 
 function stairOpeningRail(p:RoomParts){
   const x0=snap(-2.16),x1=snap(2.24),z0=snap(-.88),z1=snap(.88);

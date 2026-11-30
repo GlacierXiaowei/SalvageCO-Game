@@ -461,6 +461,7 @@ async function auditShip(seed:number){
   const directory=fileURLToPath(new URL('../../artifacts/room-audit-ship/',import.meta.url));
   mkdirSync(directory,{recursive:true});
   const boxes:ShipAuditBox[]=[],bins=new Map<string,number[]>(),hits=new Map<string,ShipHit>();
+  const markedLandings=new Set<string>();
   const owner=pieces.map(piece=>ship.rooms.findIndex(r=>r.pos.every((v,i)=>v===piece.pos[i])&&piece.key.startsWith(r.module.toLowerCase()+'/')));
   const label=(i:number)=>pieces[i].key+'@'+pieces[i].pos.join(',');
   const record=(check:string,a:string,b:string,worldM:V3)=>{
@@ -511,12 +512,16 @@ async function auditShip(seed:number){
       for(const {pos:c,size} of p.plates)insert(pos(c[0]-size[0]/2,c[1]-size[1]/2,c[2]-size[2]/2),
         pos(c[0]+size[0]/2,c[1]+size[1]/2,c[2]+size[2]/2));
     }else{
+      const instance=p.parts();
       let src=geom.get(p.key);
-      if(!src){src=p.parts();geom.set(p.key,src);}
-      for(const sign of src.decals){
+      if(!src){src=instance;geom.set(p.key,src);}
+      // The same frame mesh can carry a different sign at each doorway.
+      for(const sign of instance.decals){
         const world=add(p.pos,turn(sign.pos,p.turns));
-        if(/exit/i.test(sign.decal)&&world[1]>=SHIP_SHELLS.B2.floor&&world[1]<SHIP_SHELLS.B1.floor)
-          record('B2-internal-exit-sign',label(index),sign.decal,world);
+        if(/exit/i.test(sign.decal)&&world[1]>=SHIP_SHELLS.B2.floor&&world[1]<SHIP_SHELLS.L0.floor)
+          record((world[1]<SHIP_SHELLS.B1.floor?'B2':'B1')+'-internal-exit-sign',label(index),sign.decal,world);
+        const room=ship.rooms[owner[index]];
+        if(room && sign.decal==='deck-'+room.deck.toLowerCase())markedLandings.add(room.module+'/'+room.deck);
       }
       if(owner[index]>=0){
         const [a,b]=modelBounds(src.model),u=src.model.unit;
@@ -564,6 +569,16 @@ async function auditShip(seed:number){
   const fixed=(i:number)=>pieces[i].opened===undefined;
   for(const [name,s] of Object.entries(SHAFTS))for(const deck of s.decks){
     const y=SHIP_SHELLS[deck].floor;
+    if(name!=='V5'&&(deck==='B1'||deck==='B2')&&!markedLandings.has((name==='V6'?'CON-04':'CON-03')+'/'+deck))
+      record('floor-plate',name,deck,pos(s.x,y+1.875,s.z));
+    if(name==='V6'&&(deck==='B1'||deck==='B2')){
+      for(const side of [-1,1]){
+        const x=s.x+side*.56,z=s.z-1.33;
+        const landing={min:pos(x-u,y-u,z-u),max:pos(x+u,y,z+u)};
+        if(![...near(landing)].some(b=>fixed(b.part)))record('ladder-landing',name+' '+deck,'unsupported',landing.min);
+        probe('ladder-step-off',name+' '+deck,pos(x-.13,y+.0625,z-.12),pos(x+.13,y+1.85,z+.12),fixed);
+      }
+    }
     if(s.kind==='stairs'&&deck!=='L+2'){
       for(let f=0;f<2;f++)for(let n=0;n<10;n++){
         const x=s.x+(f?2.24-(n+.5)*.32:-.96+(n+.5)*.32),z=s.z+(f?0:1.62);
@@ -571,7 +586,7 @@ async function auditShip(seed:number){
         probe('stair-headroom',name+' '+deck+' '+f+'/'+n,pos(x-.12,y+step+.01,z-.16),pos(x+.12,y+step+2,z+.16),fixed);
       }
     }else if(s.kind==='ladder'&&deck!=='B2'){
-      probe('ladder-aperture',name+' '+deck,pos(s.x-.32,y-.25,s.z-.32),pos(s.x+.32,y+.875,s.z+.32),fixed);
+      probe('ladder-aperture',name+' '+deck,pos(s.x-.35,y-.25,s.z-1.50),pos(s.x+.35,y+.875,s.z-.80),fixed);
     }else if(name==='V5'&&y>=SHIP_SHELLS.L0.floor){
       probe('exhaust-aperture',name+' '+deck,pos(s.x-2,y-.125,s.z-2),pos(s.x+2,y+.06,s.z+2),fixed);
       probe('exhaust-throat',name,pos(s.x-.25,y-1.5,s.z-.25),pos(s.x+.25,y+.06,s.z+.25),fixed);
@@ -610,6 +625,57 @@ async function auditShip(seed:number){
     const dx=acrossX?.20:.43,dz=acrossX?.43:.20;
     probe('B2-door-clearance',x+','+z,pos(x-dx,floor+.25,z-dz),pos(x+dx,floor+1.85,z+dz),fixed);
   }
+  const midDeck=SHIP_SHELLS.B1.floor;
+  const b1=ship.rooms.filter(r=>r.deck==='B1');
+  const b1Plan=[
+    [-48,-42,-3.5,3.5],[-42,-38,-2,2],[-38,-30,-1.5,1.5],[-46,-35,-6.5,-3.5],[-38,-35,-3.5,-1.5],
+    [-37,-30,1.5,7.5],[-30,-28,-1.5,3],[-30,-14,3,5],[-14,2,3,5],[-28,-20,5,8.5],[-8,-4,5,8.5],
+    [2,8,1.5,5],[2,20,-1.5,1.5],[2,8,-5.5,-1.5],[8,14,-5.5,-1.5],[14,20,-5.5,-1.5],
+    [8,14,1.5,5.5],[14,20,1.5,5.5],[2,8,5,8.5],[20,28,-3,3],[20,28,-6,-3],[20,28,-8,-6],
+    [28,44,-6,-3],[44,48,-6,-3],[44,50,-3,4],[-30,2,-8.5,-7.5],[2,19.5,-8.5,-6],[8.5,19.5,6,8.5],
+  ];
+  for(const [x0,x1,z0,z1] of b1Plan){
+    const center=pos((x0+x1)/2,midDeck,(z0+z1)/2);
+    if(!b1.some(r=>r.pos.every((v,i)=>v===center[i])&&r.size[0]===x1-x0&&r.size[2]===z1-z0))
+      record('qEbU8-footprint','B1','missing '+[x0,x1,z0,z1],center);
+  }
+  if(b1.length!==b1Plan.length)record('qEbU8-room-count','B1',String(b1.length),pos(0,midDeck,0));
+  for(const [i,room] of ship.rooms.entries())if(room.deck==='B1'){
+    for(const door of room.doors){
+      if(!Array.isArray(door.peer)||door.peer[0]<i)continue;
+      const [x,,z]=door.pos,acrossX=door.normal[0]!==0;
+      const dx=acrossX?.25:.43,dz=acrossX?.43:.25;
+      probe('B1-door-clearance',x+','+z,pos(x-dx,midDeck+.25,z-dz),pos(x+dx,midDeck+1.85,z+dz),fixed);
+    }
+  }
+  const lanes=[
+    ['bow corridor',-37.8,-29.75,-.35,.35],['anchor bypass',-45.1,-36.25,-5.35,-4.65],
+    ['bypass turn',-36.85,-36.15,-4.8,-1.2],['cargo landing',-29.35,-28.65,0,4.32],
+    ['cargo catwalk',-29,4.8,3.65,4.35],['cargo turn',4.65,5.35,-.35,4],
+    ['central corridor',2.5,19.8,-.35,.35],['forward engine walkway',23.8,47,-4.85,-4.15],
+  ] as const;
+  for(const [name,x0,x1,z0,z1] of lanes)
+    probe('B1-through-route',name,pos(x0,midDeck+.55,z0),pos(x1,midDeck+1.75,z1),fixed);
+  for(const z of [-1.125,0,1.125])
+    probe('swim-window','V4 east '+z,pos(26.8,-29.45,z-.35),pos(29.2,-28.71,z+.35),fixed);
+  for(const x of [-7.42,-4.58])
+    probe('swim-window','tally office '+x,pos(x-.27,midDeck+1.15,4.45),pos(x+.27,midDeck+2.5,5.5),fixed);
+  for(const z of [-2,0,3])
+    probe('swim-window','engine control '+z,pos(43.4,midDeck+1.15,z-.35),pos(44.6,midDeck+2.5,z+.35),fixed);
+  // Check the two runs at regular intervals, including both sides of every module seam.
+  for(const [name,x0,x1,z] of [['cargo',-29.75,1.75,4],['engine',28.25,43.75,-4.5]] as const){
+    for(let x=x0;x<=x1;x+=.5){
+      const sample={min:pos(x-u,midDeck-u,z-u),max:pos(x+u,midDeck,z+u)};
+      if(![...near(sample)].some(b=>fixed(b.part)))record('walkway-support',name,'missing grating',sample.min);
+    }
+  }
+  for(const [name,x0,x1,z] of [['cargo pipes',-30,2,-8.25],['north pipes',2,19.5,-7.5],
+    ['south pipes',8.5,19.5,7.5]] as const){
+    for(let x=x0+.25;x<x1;x+=.5)for(const y of [.5,2,3.5]){
+      const sample={min:pos(x-u,midDeck+y-u,z-u),max:pos(x+u,midDeck+y+u,z+u)};
+      if(![...near(sample)].some(b=>fixed(b.part)))record('pipe-band',name,'unsealed',sample.min);
+    }
+  }
   for(const [name,x0,x1,z0,z1] of [
     ['bow corridor',-37.8,-30.2,-.35,.35],['west corridor',2.2,19.8,-.55,.05],
     ['open south turn',14.25,19.75,.75,1.25],['south passage',19.75,27.8,4.15,4.85],
@@ -645,16 +711,17 @@ async function auditShip(seed:number){
     }
   }
   const findings=[...hits.values()];
-  for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings);
-  const report={seed,roomCount:ship.rooms.length,b2Footprints:b2.length,riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
+  for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings,deck==='B1');
+  const report={seed,roomCount:ship.rooms.length,b2Footprints:b2.length,b1Footprints:b1.length,
+    floorPlates:[...markedLandings],riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
     solidCount:boxes.length,hardConflicts:findings.length,findings};
   writeFileSync(directory+seed+'.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,directory}));
   return findings.length;
 }
 
-function writeShipCT(file:string,floor:number,boxes:ShipAuditBox[],owner:number[],pieces:{outside:boolean}[],hits:ShipHit[]){
-  const scale=14,width=120*scale,height=48*scale,stride=width*3+1,data=Buffer.alloc(stride*height);
+function writeShipCT(file:string,floor:number,boxes:ShipAuditBox[],owner:number[],pieces:{outside:boolean}[],hits:ShipHit[],b1:boolean){
+  const scale=14,width=120*scale,planHeight=48*scale,height=planHeight+(b1?24*scale:0),stride=width*3+1,data=Buffer.alloc(stride*height);
   const rect=(x0:number,z0:number,x1:number,z1:number,color:number)=>{
     for(let y=Math.max(0,Math.floor(z0));y<Math.min(height,Math.ceil(z1));y++){
       let n=y*stride+1+3*Math.max(0,Math.floor(x0));
@@ -675,6 +742,28 @@ function writeShipCT(file:string,floor:number,boxes:ShipAuditBox[],owner:number[
       const x=(60+hit.worldM[0])*scale,z=offset+hit.worldM[2]*scale;rect(x-2,z-2,x+2,z+2,0xff398a);
     }
   }
-  rect(0,height/2-1,width,height/2+1,0x6c9caa);
+  rect(0,planHeight/2-1,width,planHeight/2+1,0x6c9caa);
+  // B1 longitudinal sections cross both cargo holds and the engine room, from B2 to L0.
+  if(b1)for(const [index,z] of [0,4].entries()){
+    const panelTop=planHeight+index*12*scale,yMin=floor-4.5,yMax=floor+5;
+    for(const b of boxes){
+      if(b.min[2]>z||b.max[2]<=z||b.max[1]<=yMin||b.min[1]>=yMax)continue;
+      const color=pieces[b.part].outside?0x648ba5:owner[b.part]>=0?0xbbd2cd:0xe9a541;
+      rect((60+b.min[0])*scale,panelTop+(yMax-Math.min(b.max[1],yMax))*scale,
+        (60+b.max[0])*scale,panelTop+(yMax-Math.max(b.min[1],yMin))*scale,color);
+    }
+    const title='X/Y  Z='+z+' M   B2 / B1';
+    for(const [letter,c] of [...title].entries()){
+      const glyph=ctFont[c];
+      if(glyph)for(let row=0;row<7;row++){
+        const bits=parseInt(glyph[row],32);
+        for(let bit=0;bit<5;bit++)if(bits&(16>>bit)){
+          const x=14+letter*12+bit*2,y=panelTop+10*scale+row*2;
+          rect(x,y,x+2,y+2,0xaec2c9);
+        }
+      }
+    }
+    rect(0,panelTop,width,panelTop+1,0x6c9caa);
+  }
   writePng(file,width,height,data);
 }

@@ -252,7 +252,13 @@ const chartPits:Pit[]=[[-2.40,-.95,.88,.72],[2.46,.15,.86,.82],[1.25,1.45,.92,.7
 const freightPits:Pit[]=[[-4.8,-.25,1.4,.83],[.22,2.65,.85,1.45],[4.32,4.18,1.37,.87],[-3.64,-4.32,1.46,.93]];
 const breachPits:Pit[]=[[-5.4,1.65,1.35,.88],[.85,3.35,1.45,.85],[5.25,1.95,1.25,.84],[-4.95,-2.05,1.15,.82]];
 const enginePits:Pit[]=[[-5.94,.77,.92,1.43],[.24,-4.13,1.5,.97],[2.73,3.89,1.34,.85],[6.34,3.38,.82,.95]];
-export type DeckGrid = { x:number; z:number; turns:number };
+export type DeckGrid = { x:number; z:number; turns:number; thickness?:number };
+
+function pitBank(x:number,z:number,w:number,d:number,a:number,b:number){
+  const u=(a-x)/(w/2),v=(b-z)/(d/2);
+  return Math.hypot(u+.13*Math.sin(v*3+x),v-.19*u)+.10*Math.sin(4*u+3*v+x)+.06*Math.cos(7*v-3*u);
+}
+const pitDepth=(bank:number)=>bank>1?0:bank>.73?1:bank>.43?2:3;
 
 // Transform voxel centers, not minimum corners: quarter turns reverse one or both cell edges.
 function plateFinish(x:number,z:number,grid?:DeckGrid){
@@ -272,7 +278,7 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
   pits:readonly Pit[]=corridor?corridorPits:p.model.id==='CON-03'?stairsPits:p.model.id==='RM-M02'?freezerPits:p.model.id==='RM-M03'?workshopPits:p.model.id==='RM-M04'?chartPits:messPits,
   hole?:readonly [number,number,number,number],grid?:DeckGrid) {
   p.auditMark?.('base','deck plate');
-  const bottom=grid?-.5:-4*U;
+  const bottom=grid ? -(grid.thickness ?? .5) : -4*U;
   if(hole){
     const [x0,x1,z0,z1]=hole;
     for(const [x,z,a,b] of [[-hx,-hz,x0,hz],[x1,-hz,hx,hz],[x0,-hz,x1,z0],[x0,z1,x1,hz]]){
@@ -315,10 +321,8 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
           (a<-1.28 && b+U>1.86) || (a<-3.37 && b<-1.15) || (a+U>3.42 && b+U>-.70 && b<.70)))return;
         if(p.model.id==='RM-L03' && ((a+U>4.75 && a<5.85) ||
           (a+U>-5 && a<3.15 && b+U>-2.35 && b<2.35)))return;
-        const u=(a-x)/(w/2),v=(b-z)/(d/2);
-        const bank=Math.hypot(u+.13*Math.sin(v*3+x),v-.19*u)+.10*Math.sin(4*u+3*v+x)+.06*Math.cos(7*v-3*u);
-        if(bank>1)return;
-        const depth=bank>.73?1:bank>.43?2:3;
+        const bank=pitBank(x,z,w,d,a,b),depth=pitDepth(bank);
+        if(!depth)return;
         if(y>=-depth*U)return null;
         if(y===-(depth+1)*U)return bank<.46?'grime':bank<.73?'oxidized-steel':'worn-steel';
       }});
@@ -326,6 +330,41 @@ export function precisionDeck(p:RoomParts,hx:number,hz:number,corridor:boolean,
 }
 
 export type DeckBreak=readonly [left:number,right:number,front:number,back:number,drop:number];
+
+// Reuse the weathered pit profile and merge its equal-height collision runs.
+export function recessedDeckBay(p:RoomParts,hx:number,hz:number,grid:DeckGrid,seed:number){
+  const w=Math.min(.5625,snap(hx-.8125)), d=Math.min(.375,snap(hz-.8125));
+  const x=snap((seed%5-2)*Math.min(.375,(hx-w-.78125)/2));
+  const z=snap(((seed>>>3)%3-1)*Math.min(.25,hz-d-.78125));
+  const hole=[x-w,x+w,z-d,z+d] as const;
+  precisionDeck(p,hx,hz,true,[],hole,grid);
+  const [left,right,front,back]=hole, base=-(grid.thickness ?? .125);
+  const depthAt=(a:number,b:number)=>pitDepth(pitBank(x,z,2*w,2*d,a,b));
+  let previous=new Map<string,{min:V3;max:V3}>();
+  for(let row=front;row<back;row+=U){
+    const next=new Map<string,{min:V3;max:V3}>();
+    for(let a=left;a<right;){
+      const depth=depthAt(a,row),top=-depth*U;
+      let end=a+U;
+      while(end<right&&depthAt(end,row)===depth)end+=U;
+      const key=`${a},${end},${depth}`;
+      const box=previous.get(key);
+      if(box){box.max=[end,top,row+U];next.set(key,box);}
+      else{
+        const solid={min:[a,base,row] as V3,max:[end,top,row+U] as V3};
+        p.solids.push(solid);next.set(key,solid);
+      }
+      a=end;
+    }
+    previous=next;
+  }
+  p.model.shapes.push({kind:'pattern',min:[left,base,front],max:[right-U,-U,back-U],materialAt([a,y,b]){
+    const depth=depthAt(a,b);
+    if(y>=-depth*U)return;
+    if(!depth&&y===-U)return plateFinish(a,b,grid)??'deck-seam';
+    return depth===3?'grime':depth===2?'oxidized-steel':depth===1?'worn-steel':'deck-seam';
+  }});
+}
 export function heavyDeck(p:RoomParts,hx:number,hz:number,breaks?:readonly DeckBreak[],grid?:DeckGrid) {
   if(!breaks){
     precisionDeck(p,hx,hz,false,p.model.id==='RM-L01'?freightPits:enginePits,undefined,grid);
