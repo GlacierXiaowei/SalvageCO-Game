@@ -10,6 +10,7 @@ import { assembleShip, type PlacedRoom } from '../src/logic/ship-assembler.ts';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, SHIP_SHELLS, ROOM_MODULES, SHAFTS, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
+import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
 import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { lightColor } from '../src/data/palette.ts';
@@ -525,7 +526,7 @@ export const preview:Plugin.Object<Config>={
       const breach=q.get('room-lab')==='2.5c';
       const mediumLab=q.get('room-lab')==='2.5d', smallLab=q.get('room-lab')==='2.5e';
       const finale=q.get('room-lab')==='2.5f';
-      const preset=inspection||heavy||breach||mediumLab||smallLab||finale;
+      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||q.get('room-lab')==='l0';
       const text=q.get('seed');
       if(q.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -622,9 +623,11 @@ export const preview:Plugin.Object<Config>={
         }
         if(!active){
           if(player.roomLabSearch) ({query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch));
-          arrangement??=finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);active=true;player.roomLabSeed=seed;
+          const deckGallery=query.get('room-lab')==='l0';
+          arrangement??=deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
-          if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
+          if (deckGallery) jump(Math.max(0,arrangement.stationIds!.indexOf(query.get('station')??'containers')));
+          else if (inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
           else if(!preset&&query.has('station')&&arrangement.stationIds!.includes(query.get('station')!))
             jump(arrangement.viewIds!.length+9+arrangement.stationIds!.indexOf(query.get('station')!));
           else jump(requested===null||preset?0:arrangement.viewIds!.indexOf(requested as RoomModuleId)+1);
@@ -656,7 +659,7 @@ export const preview:Plugin.Object<Config>={
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }
-        const range=(p:Piece)=>heavy||breach||mediumLab||smallLab||finale?48:p.outside?(exterior?160:47):p.key.startsWith('rm-l')?48:21;
+        const range=(p:Piece)=>query.get('room-lab')==='l0'?35:heavy||breach||mediumLab||smallLab||finale?48:p.outside?(exterior?160:47):p.key.startsWith('rm-l')?48:21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];
@@ -675,6 +678,7 @@ export const preview:Plugin.Object<Config>={
 };
 export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,plugins:true,build(){
   const meshes:Record<string,{$asset:string}>={};
+  for(const key of Object.keys(l0DeckModels)) meshes[key]={$asset:ref('topsides',`mesh/${key}`)};
   for(const id of modelIds)for(const spec of [...roomSpecs(id),...shipSpecs(id)]){
     const key=partKey(spec);meshes[key]={$asset:ref(groupOf(id),`mesh/${key}`)};
   }

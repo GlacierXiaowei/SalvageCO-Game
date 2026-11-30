@@ -6,6 +6,8 @@ import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 import { SEAM_OVERLAP, voxelMeshAsset } from './voxels.pack.ts';
 import { hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
+import { l0DeckModels } from '../src/data/l0-deck-assets.ts';
+import { transformL0CargoMesh } from '../src/data/l0-cargo.ts';
 import { ROOM_GROUPS, roomSpecs, shipSpecs, makePart, partKey, type placedSpecs } from '../src/data/freighter-parts.ts';
 import type { V3, VoxelModel } from '../src/data/voxel-shapes.ts';
 import { fittedFrame } from '../src/data/room-kit.ts';
@@ -153,6 +155,7 @@ export function* freightProps(){
 }
 
 export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Generator<[string,VoxelModel]> {
+  if(group==='topsides')for(const [key,build] of Object.entries(l0DeckModels)) yield [key,build().model];
   for(const prop of sharedDoorMeshes(group))yield [prop.key,prop.parts().model];
   if(group==='freight')for(const model of freightProps())yield [model.id,model];
   if(group==='small')for(const id of smallLabIds)for(const {side} of ROOM_MODULES[id].sockets)
@@ -173,7 +176,8 @@ export function freighterPack(group:keyof typeof ROOM_GROUPS|HullGroup) {
     build(){
       const out:Record<string,MeshAsset>={};
       for(const [key,model] of freighterModels(group)){
-        const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
+        const geometry=meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP);
+        const mesh=voxelMeshAsset(transformL0CargoMesh(key,geometry));
         if(!mesh.ok) return mesh;
         out[`mesh/${key}`]=mesh.value;
       }
