@@ -306,21 +306,22 @@ export function lanceBody(): VoxelModel {
     taper([0,0,23],[0,0,32],2.9,3.6,'machine-graphite'),
     barrel(2,[0,0,31],3.7,1.0,'brass'),
     taper([0,0,32],[0,0,38],3.2,1.2,alloy),
-    // 前端矛颈插座
-    taper([0,0,-59],[0,0,-64],2.85,2.35,alloy),
+    // 前端矛颈插座（严格止于 z = -62，与 z = -63 起的 lanceTip 无缝衔接、零重叠穿模）
+    barrel(2,[0,0,-61],2.45,1.2,alloy),
   ]);
 }
 export const LANCE_TIP_AT: V3=metres(0,0,-63);
 export function lanceTip(): VoxelModel {
-  // 宽厚双翼倒刺合金矛头（护手紧贴插座 z: 0..-2.5，倒刺在 z <= -5.0 利落收尾，零穿模）
+  // 宽厚双翼倒刺合金矛头（护手紧贴插座 z: 0..-2，倒刺在 z <= -5 利落收尾，与矛杆零重叠）
   const shapes: Shape[]=[
-    barrel(2,[0,0,-0.4],2.5,1.2,'machine-graphite'),
-    barrel(2,[0,0,-1.8],2.75,0.65,'brass'),
+    barrel(2,[0,0,0],2.5,0.48,'machine-graphite'),
+    barrel(2,[0,0,-1.5],2.7,0.95,'machine-graphite'),
     // 护手横翼（严格留在 z: -2.45 .. -0.6）
-    plate([-4.4,-1.1,-2.45],[4.4,1.1,-0.6],.4,'machine-graphite'),
-    plate([-5.1,-.65,-2.15],[5.1,.65,-0.95],.3,'brass'),
+    plate([-4.6,-1.1,-2.45],[4.6,1.1,-0.6],.4,'machine-graphite'),
+    plate([-5.2,-.65,-2.05],[5.2,.65,-1.05],.3,'brass'),
+    barrel(2,[0,0,-2.0],2.75,0.45,'brass'),
     // 护手与矛刃之间的锻钢承接颈
-    barrel(2,[0,0,-3.8],2.0,1.5,'machine-graphite'),
+    barrel(2,[0,0,-3.8],2.0,1.4,'machine-graphite'),
     // 宽厚矛体与中脊层次
     taper([0,0,-4.5],[0,0,-27],3.6,.55,alloy),
     taper([0,0,-4.0],[0,0,-24.5],2.2,.55,'machine-graphite'),
