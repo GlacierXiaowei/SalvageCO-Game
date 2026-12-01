@@ -159,3 +159,9 @@
     top: 0;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-expand-btn.profile-details-expand .pop-btn-icon {
+    transition: none;
+  }
+}

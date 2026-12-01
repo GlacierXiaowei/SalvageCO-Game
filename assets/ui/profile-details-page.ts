@@ -5,7 +5,8 @@ import { popBackButton, popButton, popExpandButton, popPanel } from './component
 import { createUiFactoryContext, el, iconImg, type UiFactoryContext } from './pop-plate.ts';
 import { dialog, halftone, numberText, yen } from './profile-rewards-page.ts';
 import { ITEM_ICONS, UI_ICONS } from './registry.ts';
-import { COLORS, PROFILE_DETAILS_LAYOUT as L, PROFILE_DETAILS_QUALITY as QUALITIES } from './tokens.ts';
+import { COLORS, MOTION, PROFILE_DETAILS_LAYOUT as L, PROFILE_DETAILS_QUALITY as QUALITIES } from './tokens.ts';
+import { cancelTweens, tweenFrames } from './tween.ts';
 
 type DetailsContext = ReturnType<typeof createUiFactoryContext>;
 type Tab = 'overview' | 'history';
@@ -23,6 +24,45 @@ const cssName = (name: string) => 'profile-details-' + name;
 const twoDigits = (value: number) => String(value).padStart(2, '0');
 const duration = (seconds: number) => `${twoDigits(Math.floor(seconds / 60))}:${twoDigits(Math.floor(seconds) % 60)}`;
 const count = (number: number, unit: string) => `${numberText(number)} ${unit}`;
+const canAnimate = (node: HTMLElement) =>
+  node.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true
+  && typeof node.animate === 'function';
+
+function clearSlideStyles(node: HTMLElement): void {
+  node.style.removeProperty('margin-top');
+  node.style.removeProperty('margin-bottom');
+  node.style.removeProperty('opacity');
+}
+
+function slideFadeIn(
+  node: HTMLElement,
+  channel: string,
+  offsetY: number,
+  durationMs: number,
+  easing: string,
+  delay = 0,
+  balanceBottom = false,
+): void {
+  cancelTweens(node, channel);
+  clearSlideStyles(node);
+  if (!canAnimate(node)) return;
+  const props = balanceBottom ? ['margin-top', 'margin-bottom', 'opacity'] : ['margin-top', 'opacity'];
+  const from: Keyframe = balanceBottom
+    ? { marginTop: `${offsetY}px`, marginBottom: `${-offsetY}px`, opacity: '0', easing }
+    : { marginTop: `${offsetY}px`, opacity: '0', easing };
+  const to: Keyframe = balanceBottom
+    ? { marginTop: '0px', marginBottom: '0px', opacity: '1' }
+    : { marginTop: '0px', opacity: '1' };
+  const handle = tweenFrames(node, props, [from, to], {
+    channel,
+    duration: durationMs,
+    delay,
+    end: to as Record<string, string>,
+  });
+  void handle.finished.then(completed => {
+    if (completed && node.isConnected) clearSlideStyles(node);
+  });
+}
 
 function dateTime(timestamp: number) {
   const date = new Date(timestamp);
@@ -184,16 +224,20 @@ function historyCard(ctx: UiFactoryContext, record: DiveHistoryRecord, expanded:
   header.append(stamp, location, time, net, status, button);
   const body = el(ctx, 'div', cssName('expanded'));
   body.hidden = !expanded.has(record.id);
-  body.append(
-    tileGroup(ctx, '击败怪物', record.defeatedMonsters.map(({ kind, count }) => {
-      const { label, icon } = Object.hasOwn(MONSTERS, kind) ? MONSTERS[kind] : UNKNOWN_MONSTER;
-      return historyTile(ctx, icon, label, `${label} ×${numberText(count)}`);
-    })),
-    tileGroup(ctx, '带回物品', record.items.map(({ id, value }) => historyTile(ctx, ITEM_ICONS[id], ZH.names[id], yen(value), ITEMS[id].quality))),
-  );
+  const monsterGroup = tileGroup(ctx, '击败怪物', record.defeatedMonsters.map(({ kind, count }) => {
+    const { label, icon } = Object.hasOwn(MONSTERS, kind) ? MONSTERS[kind] : UNKNOWN_MONSTER;
+    return historyTile(ctx, icon, label, `${label} ×${numberText(count)}`);
+  }));
+  const itemGroup = tileGroup(ctx, '带回物品', record.items.map(({ id, value }) => historyTile(ctx, ITEM_ICONS[id], ZH.names[id], yen(value), ITEMS[id].quality)));
+  const groups = [monsterGroup, itemGroup];
+  body.append(monsterGroup, itemGroup);
   root.addEventListener('click', event => {
     if (body.contains(event.target as Node)) return;
     const open = body.hidden === true;
+    for (const group of groups) {
+      cancelTweens(group, 'details-expand');
+      clearSlideStyles(group);
+    }
     body.hidden = !open;
     if (open) expanded.add(record.id);
     else expanded.delete(record.id);
@@ -202,6 +246,12 @@ function historyCard(ctx: UiFactoryContext, record: DiveHistoryRecord, expanded:
     ctx.refresh(button);
     ctx.refresh(root);
     refreshScrollbar();
+    if (open) {
+      const { duration: revealMs, offsetY, easing } = MOTION.detailsExpandReveal;
+      for (const group of groups) {
+        slideFadeIn(group, 'details-expand', -offsetY, revealMs, easing, 0, true);
+      }
+    }
   });
   content.append(header, body);
   return root;
@@ -292,7 +342,21 @@ export function renderProfileDetails(ctx: DetailsContext, profile: DiverProfileV
     });
   }
 
+  let currentTab: Tab | null = null;
   function select(tab: Tab) {
+    if (tab === currentTab) return;
+    const animateSwitch = currentTab !== null;
+    currentTab = tab;
+    for (const child of overview.root.children) {
+      cancelTweens(child as HTMLElement, 'details-tab');
+      clearSlideStyles(child as HTMLElement);
+    }
+    cancelTweens(historyPanel, 'details-tab');
+    clearSlideStyles(historyPanel);
+    cancelTweens(seasonGroup, 'details-season');
+    delete seasonGroup.dataset.leaving;
+    clearSlideStyles(seasonGroup);
+
     overview.root.hidden = tab !== 'overview';
     season.hidden = seasonGroup.hidden = overview.root.hidden;
     historyPanel.hidden = tab !== 'history';
@@ -308,6 +372,33 @@ export function renderProfileDetails(ctx: DetailsContext, profile: DiverProfileV
       button.classList.toggle('pop-shadow--cyan', !active);
       ctx.refresh(button);
     }
+    if (!animateSwitch) return;
+    const { duration: tabMs, offsetY: tabOffsetY, staggerStepMs, easing: tabEasing } = MOTION.detailsTabEnter;
+    if (tab === 'overview') {
+      const columns = Array.from(overview.root.children) as HTMLElement[];
+      columns.forEach((col, index) => {
+        slideFadeIn(col, 'details-tab', tabOffsetY, tabMs, tabEasing, index * staggerStepMs, true);
+      });
+      slideFadeIn(seasonGroup, 'details-season', MOTION.detailsSeasonEnter.offsetY, MOTION.detailsSeasonEnter.duration, MOTION.detailsSeasonEnter.easing);
+      return;
+    }
+    slideFadeIn(historyPanel, 'details-tab', tabOffsetY, tabMs, tabEasing);
+    if (!canAnimate(seasonGroup)) return;
+    seasonGroup.dataset.leaving = 'true';
+    const leaveEnd = { marginTop: `${MOTION.detailsSeasonLeave.offsetY}px`, opacity: '0' };
+    const leave = tweenFrames(seasonGroup, ['margin-top', 'opacity'], [
+      { marginTop: '0px', opacity: '1', easing: MOTION.detailsSeasonLeave.easing },
+      leaveEnd,
+    ], {
+      channel: 'details-season',
+      duration: MOTION.detailsSeasonLeave.duration,
+      end: leaveEnd,
+    });
+    void leave.finished.then(completed => {
+      if (!completed || !seasonGroup.isConnected) return;
+      delete seasonGroup.dataset.leaving;
+      clearSlideStyles(seasonGroup);
+    });
   }
 
   body.append(tabBar, seasonGroup, overview.root, historyPanel);
@@ -325,6 +416,9 @@ export function renderProfileDetails(ctx: DetailsContext, profile: DiverProfileV
     const retained = new Set(records.map(row => row.id));
     for (const id of expanded) if (!retained.has(id)) expanded.delete(id);
     const top = history.scrollTop;
+    for (const group of history.querySelectorAll<HTMLElement>('.profile-details-tile-group')) {
+      cancelTweens(group, 'details-expand');
+    }
     ctx.release(history);
     history.replaceChildren(...(records.length
       ? records.map(row => historyCard(ctx, row, expanded, refreshScrollbar))

@@ -4,7 +4,7 @@ import { HUB_CSS_VARIABLES, HUB_MOTION } from './tokens/hub.ts';
 import { CONTRACT_CSS_VARIABLES, CONTRACT_MOTION } from './tokens/contracts.ts';
 import { EQUIPMENT_CSS_VARIABLES, EQUIPMENT_MOTION } from './tokens/equipment.ts';
 import { PROFILE_CSS_VARIABLES, PROFILE_MOTION } from './tokens/profile.ts';
-import { PROFILE_DETAILS_CSS_VARIABLES } from './tokens/profile-details.ts';
+import { PROFILE_DETAILS_CSS_VARIABLES, PROFILE_DETAILS_MOTION } from './tokens/profile-details.ts';
 
 export {
   STAGE, COLORS, LOADING_THEMES, STROKES, OFFSETS,
@@ -24,6 +24,7 @@ export const MOTION = {
   ...CONTRACT_MOTION,
   ...EQUIPMENT_MOTION,
   ...PROFILE_MOTION,
+  ...PROFILE_DETAILS_MOTION,
 } as const;
 
 function mergeCssVariables(...groups: Readonly<Record<string, string>>[]): Readonly<Record<string, string>> {

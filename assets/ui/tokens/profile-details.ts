@@ -1,3 +1,30 @@
+import { settleEasing } from './base.ts';
+
+export const PROFILE_DETAILS_MOTION = {
+  detailsTabEnter: {
+    duration: 165,
+    offsetY: 8,
+    staggerStepMs: 28,
+    easing: settleEasing,
+  },
+  detailsSeasonEnter: {
+    duration: 150,
+    offsetY: 6,
+    easing: settleEasing,
+  },
+  detailsSeasonLeave: {
+    duration: 115,
+    offsetY: -6,
+    easing: 'ease-out',
+  },
+  detailsExpandArrowMs: 170,
+  detailsExpandReveal: {
+    duration: 165,
+    offsetY: 8,
+    easing: settleEasing,
+  },
+} as const;
+
 // Pencil career data: nlMQx, Z2dJJ, EnntN.
 export const PROFILE_DETAILS_LAYOUT = {
   'header-wedge-top': 216, 'header-wedge-bottom': 180, 'subtitle-x': 236, 'header-right': 42,
@@ -17,7 +44,7 @@ export const PROFILE_DETAILS_LAYOUT = {
   'wide-number-font': 34, 'small-number-font': 26, 'duration-font': 36,
   'row-number-font': 18, 'quality-number-font': 16,
   'history-y': 170, 'history-h': 608, 'history-card-w': 1244, 'history-row-h': 84, 'history-gap': 16,
-  'history-row-inset': 24, 'history-scroll-inset': 3, 'history-scroll-gap': 17,
+  'history-row-inset': 24, 'history-scroll-inset': 3, 'history-scroll-bottom': 8, 'history-scroll-gap': 17,
   'scroll-track-w': 18, 'scroll-track-h': 590, 'scroll-thumb-inset': 4, 'scroll-thumb-min': 36,
   'stamp-size': 52, 'stamp-left': 19, 'stamp-top': 15, 'stamp-font': 32, 'stamp-long-font': 25,
   'history-location-x': 98, 'history-location-y': 14, 'history-location-font': 19, 'history-time-y': 46,
@@ -49,4 +76,12 @@ export const PROFILE_DETAILS_QUALITY = {
 export const PROFILE_DETAILS_CSS_VARIABLES = {
   ...Object.fromEntries(Object.entries(PROFILE_DETAILS_LAYOUT).map(([key, value]) => ['--fx-details-' + key, value + 'px'])),
   ...Object.fromEntries(Object.entries(PROFILE_DETAILS_COLORS).map(([key, value]) => ['--fx-details-color-' + key, value])),
+  '--fx-details-tab-enter-time': `${PROFILE_DETAILS_MOTION.detailsTabEnter.duration}ms`,
+  '--fx-details-tab-enter-offset': `${PROFILE_DETAILS_MOTION.detailsTabEnter.offsetY}px`,
+  '--fx-details-tab-stagger-step': `${PROFILE_DETAILS_MOTION.detailsTabEnter.staggerStepMs}ms`,
+  '--fx-details-season-enter-time': `${PROFILE_DETAILS_MOTION.detailsSeasonEnter.duration}ms`,
+  '--fx-details-season-leave-time': `${PROFILE_DETAILS_MOTION.detailsSeasonLeave.duration}ms`,
+  '--fx-details-expand-arrow-time': `${PROFILE_DETAILS_MOTION.detailsExpandArrowMs}ms`,
+  '--fx-details-expand-reveal-time': `${PROFILE_DETAILS_MOTION.detailsExpandReveal.duration}ms`,
+  '--fx-details-expand-reveal-offset': `${PROFILE_DETAILS_MOTION.detailsExpandReveal.offsetY}px`,
 };

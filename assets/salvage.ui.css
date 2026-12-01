@@ -646,6 +646,7 @@
   --fx-details-history-gap: 16px;
   --fx-details-history-row-inset: 24px;
   --fx-details-history-scroll-inset: 3px;
+  --fx-details-history-scroll-bottom: 8px;
   --fx-details-history-scroll-gap: 17px;
   --fx-details-scroll-track-w: 18px;
   --fx-details-scroll-track-h: 590px;
@@ -685,6 +686,14 @@
   --fx-details-color-merit-label: #15803D;
   --fx-details-color-positive: #16A34A;
   --fx-details-color-rescue-row: #FFF1F2;
+  --fx-details-tab-enter-time: 165ms;
+  --fx-details-tab-enter-offset: 8px;
+  --fx-details-tab-stagger-step: 28ms;
+  --fx-details-season-enter-time: 150ms;
+  --fx-details-season-leave-time: 115ms;
+  --fx-details-expand-arrow-time: 170ms;
+  --fx-details-expand-reveal-time: 165ms;
+  --fx-details-expand-reveal-offset: 8px;
 }
 
 :host {
@@ -4843,6 +4852,11 @@ button.pop-slot {
 .profile-details-panel :is(.profile-details-season-group, .profile-details-overview, .profile-details-history-panel, .profile-details-expanded, .profile-details-scroll-track)[hidden] {
   display: none;
 }
+.profile-details-panel .profile-details-season-group[data-leaving="true"],
+.profile-details-panel .profile-details-season-group[data-leaving="true"] > .profile-details-season[hidden] {
+  display: inline-flex !important;
+  pointer-events: none;
+}
 .profile-details-tabs,
 .profile-details-season-group {
   position: absolute;
@@ -5072,7 +5086,7 @@ button.pop-slot {
   display: flex;
   flex-direction: column;
   gap: var(--fx-details-history-gap);
-  padding: var(--fx-details-history-scroll-inset) var(--fx-details-history-scroll-gap) var(--fx-details-history-scroll-inset) var(--fx-details-history-scroll-inset);
+  padding: var(--fx-details-history-scroll-inset) var(--fx-details-history-scroll-gap) var(--fx-details-history-scroll-bottom) var(--fx-details-history-scroll-inset);
   overflow: hidden auto;
   color: var(--fx-color-ink);
 }
@@ -5164,8 +5178,12 @@ button.pop-slot {
   right: var(--fx-details-expand-right);
   top: var(--fx-details-expand-y);
 }
+.pop-expand-btn.profile-details-expand .pop-btn-icon {
+  transition: transform var(--fx-details-expand-arrow-time) var(--fx-modal-settle-ease);
+}
 .profile-details-expand.is-expanded {
   --fx-btn-bg: var(--fx-color-hazard-yellow);
+  --fx-btn-shadow-bg: var(--fx-color-hazard-yellow);
 }
 .profile-details-expanded {
   position: relative;
@@ -5905,5 +5923,11 @@ button.pop-slot {
   .profile-cover-menu-item:active:not(:disabled) {
     left: 0;
     top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-expand-btn.profile-details-expand .pop-btn-icon {
+    transition: none;
   }
 }

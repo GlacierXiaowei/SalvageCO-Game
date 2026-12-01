@@ -7,6 +7,11 @@
 .profile-details-panel :is(.profile-details-season-group, .profile-details-overview, .profile-details-history-panel, .profile-details-expanded, .profile-details-scroll-track)[hidden] {
   display: none;
 }
+.profile-details-panel .profile-details-season-group[data-leaving="true"],
+.profile-details-panel .profile-details-season-group[data-leaving="true"] > .profile-details-season[hidden] {
+  display: inline-flex !important;
+  pointer-events: none;
+}
 .profile-details-tabs,
 .profile-details-season-group {
   position: absolute;
@@ -236,7 +241,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--fx-details-history-gap);
-  padding: var(--fx-details-history-scroll-inset) var(--fx-details-history-scroll-gap) var(--fx-details-history-scroll-inset) var(--fx-details-history-scroll-inset);
+  padding: var(--fx-details-history-scroll-inset) var(--fx-details-history-scroll-gap) var(--fx-details-history-scroll-bottom) var(--fx-details-history-scroll-inset);
   overflow: hidden auto;
   color: var(--fx-color-ink);
 }
@@ -328,8 +333,12 @@
   right: var(--fx-details-expand-right);
   top: var(--fx-details-expand-y);
 }
+.pop-expand-btn.profile-details-expand .pop-btn-icon {
+  transition: transform var(--fx-details-expand-arrow-time) var(--fx-modal-settle-ease);
+}
 .profile-details-expand.is-expanded {
   --fx-btn-bg: var(--fx-color-hazard-yellow);
+  --fx-btn-shadow-bg: var(--fx-color-hazard-yellow);
 }
 .profile-details-expanded {
   position: relative;
