@@ -8,11 +8,18 @@
 
   <div class="pop-stage" data-slot="stage">
     <div class="combat-lab-overlay" hidden>
-      <div class="reticle"></div>
-      <div class="focus">
-        <div class="target" data-combat-label></div>
-        <div class="open-bar"><div class="open-fill"></div></div>
-        <div class="message" data-combat-hit></div>
+      <div class="reticle combat-lab-reticle"></div>
+      <div class="combat-spear-bar" data-combat-spear-bar hidden>
+        <div class="combat-spear-fill" data-combat-spear-fill></div>
+      </div>
+      <div class="combat-hit" data-combat-hit></div>
+      <div class="combat-action-hud" data-combat-action hidden>
+        <div class="combat-action-label" data-combat-label></div>
+        <div class="combat-action-bar">
+          <div class="combat-action-track">
+            <div class="combat-action-fill" data-combat-fill></div>
+          </div>
+        </div>
       </div>
     </div>
     <section class="route-screen" data-slot="start-screen" hidden></section>

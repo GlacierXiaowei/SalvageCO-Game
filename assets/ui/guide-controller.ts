@@ -207,10 +207,12 @@ export async function createGuideUi(
 
   const shadow = mounted.host.shadowRoot!;
   const combatOverlay=shadow.querySelector<HTMLElement>('.combat-lab-overlay')!;
+  const combatSpearBar=combatOverlay.querySelector<HTMLElement>('[data-combat-spear-bar]')!;
+  const combatSpearFill=combatOverlay.querySelector<HTMLElement>('[data-combat-spear-fill]')!;
+  const combatAction=combatOverlay.querySelector<HTMLElement>('[data-combat-action]')!;
   const combatLabel=combatOverlay.querySelector<HTMLElement>('[data-combat-label]')!;
+  const combatFill=combatOverlay.querySelector<HTMLElement>('[data-combat-fill]')!;
   const combatHit=combatOverlay.querySelector<HTMLElement>('[data-combat-hit]')!;
-  const combatBar=combatOverlay.querySelector<HTMLElement>('.open-bar')!;
-  const combatFill=combatBar.querySelector<HTMLElement>('.open-fill')!;
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
   const rawSearch = win.location.search;
@@ -793,9 +795,14 @@ export async function createGuideUi(
     combatOverlay.hidden=!combat;
     slot('lab-location').classList.toggle('combat',!!combat);
     if(combat) {
-      combatLabel.textContent=combat.label;
-      combatBar.hidden=!combat.label;
-      combatFill.style.width=(combat.progress*100)+'%';
+      combatSpearBar.hidden=!combat.spear.active;
+      combatSpearFill.style.width=(combat.spear.progress*100)+'%';
+      combatAction.hidden=!combat.bar;
+      if(combat.bar) {
+        combatLabel.textContent=combat.bar.label;
+        combatFill.style.width=(combat.bar.progress*100)+'%';
+        combatFill.classList.toggle('is-white',combat.bar.tone==='white');
+      }
       combatHit.textContent=combat.hit;
       text('lab-location',combat.status+'\n1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位　N '+(s!.nightVision?'夜视':'头灯'));
     } else if (s?.roomLab) {

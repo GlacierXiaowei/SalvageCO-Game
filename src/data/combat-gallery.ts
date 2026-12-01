@@ -51,7 +51,26 @@ function dummy() {
   return p;
 }
 
-export const COMBAT_SCENERY = [bench(),bulkhead(),lintel(),dummy()];
+function dummyShield() {
+  // 护盾靶专用实体体素铁甲护板（外包覆盖木桩躯干与靶面，无穿模；破盾时整体移除露出木桩）
+  const p=new RoomParts('combat-armour');
+  // 正面主重装甲（避开靶盘最大 z = 0.292，从 z = 0.30 起）
+  p.cbox([-.40,-.36,.30],[.40,.54,.38],.04,'worn-steel');
+  p.block([-.42,-.24,.36],[.42,-.14,.41],'platinum-deep',false);
+  p.block([-.42,.32,.36],[.42,.42,.41],'platinum-deep',false);
+  p.block([-.07,-.14,.36],[.07,.32,.40],'platinum-deep',false);
+  // 两侧包翼侧护板
+  for (const s of [-1,1]) {
+    p.cbox([s*.36,-.32,-.14],[s*.44,.48,.35],.03,'oxidized-steel');
+    p.block([s*.38,-.22,.02],[s*.45,.38,.18],'platinum-deep',false);
+    for (const y of [-.19,.37]) p.drum(2,[s*.28,y,.41],.035,.02,'marine-brass');
+  }
+  // 背部横向固定钢箍
+  p.block([-.40,.04,-.26],[.40,.18,-.21],'platinum-deep',false);
+  return p;
+}
+
+export const COMBAT_SCENERY = [bench(),bulkhead(),lintel(),dummy(),dummyShield()];
 const [table,wall,header] = COMBAT_SCENERY;
 const blocks: {parts:RoomParts;pos:V3}[] = [];
 const place = (parts:RoomParts,x:number,z:number) => blocks.push({parts,pos:[x,floor,z]});
@@ -67,8 +86,8 @@ for(const [x,,z] of stations) place(table,x,z);
 // Grip offsets in half-voxels (1/128 m), measured against the assembled
 // silhouettes including the exposed blade, dart and needle. The mat snaps to 33/32 m.
 const exhibitGrips: readonly V3[]=[
-  [9,7,-20],[31,9,0],[33,7,-5],[21,13,-9],
-  [30,17,-14],[0,5,0],[16,7,-5],[6,5,0],
+  [10,8,-28],[51,19,0],[35,10,-5],[20,14,-8],
+  [42,21,-16],[0,5,0],[23,11,-7],[6,7,0],
 ];
 
 const platform = {pos:[0,floor-.125,-6] as V3, size:[17,.25,25] as V3};

@@ -1048,8 +1048,104 @@ button.pop-slot {
   background: var(--fx-color-hazard-yellow);
 }
 
-.combat-lab-overlay { pointer-events: none; }
-.combat-lab-overlay .open-bar { width: 8rem; height: .5rem; border-width: 1px; }
+.combat-lab-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.combat-lab-overlay .combat-lab-reticle {
+  width: 60px;
+  height: 4px;
+  margin: -2px 0 0 -30px;
+}
+
+.combat-lab-overlay .combat-lab-reticle::before,
+.combat-lab-overlay .combat-lab-reticle::after {
+  width: 22px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.combat-spear-bar {
+  position: absolute;
+  left: 50%;
+  top: 554px;
+  width: 60px;
+  height: 6px;
+  transform: translateX(-50%);
+  background: #334155;
+}
+
+.combat-spear-bar[hidden],
+.combat-action-hud[hidden] {
+  display: none;
+}
+
+.combat-spear-fill {
+  width: 0;
+  height: 100%;
+  background: var(--fx-color-white);
+}
+
+.combat-hit {
+  position: absolute;
+  left: 50%;
+  top: 576px;
+  transform: translateX(-50%);
+  color: var(--fx-color-hazard-yellow);
+  font-size: 16px;
+  font-weight: 900;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.combat-action-hud {
+  position: absolute;
+  left: 50%;
+  top: 816px;
+  width: 440px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.combat-action-label {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 23px;
+  color: var(--fx-color-white);
+  text-shadow: 0 2px 0 rgba(11, 22, 34, 0.72);
+}
+
+.combat-action-bar {
+  width: 440px;
+  height: 28px;
+  padding: 2px;
+  box-sizing: border-box;
+  background: #94A3B8;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+.combat-action-track {
+  width: 100%;
+  height: 100%;
+  background: #1E293B;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+}
+
+.combat-action-fill {
+  width: 0;
+  height: 100%;
+  background: #FACC15;
+}
+
+.combat-action-fill.is-white {
+  background: #FFFFFF;
+}
+
 .lab-location.combat { white-space: pre-line; }
 
 .focus {

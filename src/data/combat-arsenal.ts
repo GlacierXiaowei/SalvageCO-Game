@@ -8,7 +8,7 @@ export const LAB_NAMES = {
 
 export const ARSENAL = {
   crowbar: { damage: 8, range: 2.4, cooldown: 0.4, comboWindow: 0.82, finisherRecovery: 0.12 },
-  lance: { damage: 20, multiplier: 1.5, range: 3.2, cooldown: 0.7, windup: 0.8, stamina: 25, travelTime: 0.21 },
+  lance: { damage: 20, multiplier: 1.5, range: 3.2, minRush: 0.8, cooldown: 0.7, chargeDelay: 0.15, windup: 0.8, stamina: 25, travelTime: 0.21 },
   harpoon: { damage: 30, range: 18, dropAfter: 14, capacity: 12, clip: 3, cooldown: 0.3, reload: 1.4, speed: 25, drop: 28 },
   shotgun: { damage: 60, range: 6, capacity: 18, cooldown: 1.1, spread: 0.37, impulse: 8.5, recoil: 0.13 },
   saw: { damage: 9, range: 2.4, interval: 0.25, breakTime: 1, seconds: 24, heatTime: 4 },

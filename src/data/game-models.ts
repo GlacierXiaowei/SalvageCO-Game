@@ -4,7 +4,7 @@
 import type { ContainerKind, ItemId, Quality, Tool } from './config.ts';
 import { CONTAINER_SIZE } from './ship.ts';
 import { ITEM_MODELS } from './item-models.ts';
-import { GOLD_CHEST, angler, boat, harpoonGun, ornateChest, diverGauntlet, supportGauntlet, salvageCrowbar,
+import { GOLD_CHEST, angler, boat, harpoonGun, ornateChest, diverGauntlet, salvageCrowbar,
   lanceBody, lanceTip, LANCE_TIP_AT, salvageDart, twinBody, twinPump, PUMP_AT, cutterBody,
   cutterBlade, BLADE_AT, pulseMine, injectorBody, injectorNeedle, injectorSerum, NEEDLE_AT,
   SERUM_AT, panoramaOptics } from './voxel-samples.ts';
@@ -430,8 +430,8 @@ const completeInjector={...injector,id:'repair-kit',shapes:[
   ...injectorSerum(SERUM_AT[1]/fine,SERUM_AT[2]/fine).shapes,
 ]};
 export function toolModel(tool: Tool, loaded: boolean): ToolModel {
-  if (tool==='crowbar') return {model:crowbar,tilt:-.68,scale:.83};
-  if (tool==='harpoon') return {model:loaded?harpoonLoaded:harpoonEmpty,tilt:.05,scale:.78};
+  if (tool==='crowbar') return {model:crowbar,tilt:-.68,scale:1};
+  if (tool==='harpoon') return {model:loaded?harpoonLoaded:harpoonEmpty,tilt:.05,scale:.85};
   return {model:completeInjector,tilt:.07,scale:1};
 }
 export const toolMeshId=(tool:Tool,loaded:boolean):string=>toolModel(tool,loaded).model.id;
@@ -468,9 +468,11 @@ export interface LabToolPart {
 export interface LabToolModel {
   key: string;
   emptyKey?: string;
-  support?: V3;
-  tilt: number;
-  scale: number;
+  /** 第一人称右下角持握基准位姿（相机空间位置 + 偏航/俯仰/横滚角），手持与工作台统一为 1:1 真实尺寸。 */
+  pos: V3;
+  yaw: number;
+  pitch: number;
+  roll: number;
   parts: readonly LabToolPart[];
 }
 
@@ -481,16 +483,15 @@ const register = (model:VoxelModel) => {
   return key;
 };
 const part = (role:LabToolPart['role'],model:VoxelModel,at:V3):LabToolPart => ({role,key:register(model),at});
-export const LAB_SUPPORT_HAND=register(supportGauntlet());
 export const LAB_MODELS: readonly LabToolModel[]=[
-  {key:toolMeshKey('crowbar',true),tilt:-.68,scale:.83,parts:[]},
-  {key:register(lanceBody()),tilt:.085,scale:.66,parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
-  {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),tilt:.05,scale:.78,parts:[]},
-  {key:register(twinBody()),tilt:.065,scale:.93,support:[0,0,-.3125],parts:[part('pump',twinPump(),PUMP_AT)]},
-  {key:register(cutterBody()),tilt:.025,scale:.9,support:[-.04,.21875,-.1875],parts:[part('blade',cutterBlade(),BLADE_AT)]},
-  {key:register(pulseMine()),tilt:-.15,scale:1,parts:[]},
-  {key:register(injector),tilt:.07,scale:1,parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
-  {key:register(panoramaOptics()),tilt:0,scale:1,parts:[]},
+  {key:toolMeshKey('crowbar',true),pos:[.40,-.44,-.52],yaw:-.25,pitch:-.52,roll:.48,parts:[]},
+  {key:register(lanceBody()),pos:[.44,-.35,-.45],yaw:-.30,pitch:.22,roll:-.30,parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
+  {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),pos:[.35,-.29,-.52],yaw:-.15,pitch:.06,roll:-.10,parts:[]},
+  {key:register(twinBody()),pos:[.38,-.31,-.50],yaw:-.18,pitch:.08,roll:-.12,parts:[part('pump',twinPump(),PUMP_AT)]},
+  {key:register(cutterBody()),pos:[.42,-.36,-.48],yaw:-.22,pitch:.05,roll:-.16,parts:[part('blade',cutterBlade(),BLADE_AT)]},
+  {key:register(pulseMine()),pos:[.34,-.28,-.50],yaw:-.20,pitch:.18,roll:-.12,parts:[]},
+  {key:register(injector),pos:[.35,-.29,-.48],yaw:-.32,pitch:.20,roll:.26,parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
+  {key:register(panoramaOptics()),pos:[.34,-.28,-.50],yaw:-.18,pitch:.06,roll:0,parts:[]},
 ];
 export const LAB_MESH_KEYS: readonly string[]=[
   HAND_MESH,SPEAR_MESH,toolMeshKey('crowbar',true),toolMeshKey('harpoon',true),toolMeshKey('harpoon',false),...Object.keys(labAssets)
