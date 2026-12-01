@@ -358,6 +358,27 @@ export function l0LampSites(id:L0JunctionId):V3[]{
   return bays.map(x=>[x-site.x,3.75,0]);
 }
 
+// Two walls on opposite sides of a room boundary stop at the same plan vertex.
+// Close the outside turn in the room that owns the missing quadrant.
+const l0OutsideCorners: Partial<Record<L0JunctionId, readonly (readonly [number, number, 1 | -1])[]>> = {
+  l0NorthHall: [[20, -3, -1], [28, -5, -1]],
+  l0NorthMerge: [[34, -5, 1]],
+  l0Lounge: [[38, -2, 1]],
+};
+
+function closeL0OutsideCorner(p:RoomParts, x:number, z:number, direction:1|-1){
+  // Cell heights and depths match the adjoining precisionWall finish.
+  const bands = [
+    [0, 7, 6, 'wall-skirt'], [7, 9, 4, 'wall-mid-gray-4'],
+    [9, 13, 4, 'wall-mid-gray-2'], [13, 39, 4, 'wall-mid'],
+    [39, 42, 6, 'door-frame'], [42, 120, 4, 'wall-top'],
+  ] as const;
+  for(const [bottom, top, cells, paint] of bands){
+    const depth=cells/32, edge=x+direction*depth;
+    p.block([Math.min(x,edge),bottom/32,z-depth],[Math.max(x,edge),top/32,z],paint);
+  }
+}
+
 function buildL0Junction(id:L0JunctionId){
   const site=L0_JUNCTIONS[id],p=new RoomParts('CON-02'),hx=site.size[0]/2,hz=site.size[2]/2;
   if(id==='l0V5'){
@@ -400,6 +421,8 @@ function buildL0Junction(id:L0JunctionId){
     precisionWall(p,side,face,half,3.75,openings,false,0,undefined,undefined,end?[]:frames,returns);
     p.precisionPatina(side,face,half,openings);
   }
+  for(const [x,z,direction] of l0OutsideCorners[id] ?? [])
+    closeL0OutsideCorner(p,x-site.x,z-site.z,direction);
   if(id==='l0Entrance'){
     p.cbox([-hx+.125,2.59,-.60],[-hx+.1875,2.97,.60],1/32,'enamel-cream',true);
     p.decals.push(onWall('lab-exit','+x',-hx+.1875,0,2.78));

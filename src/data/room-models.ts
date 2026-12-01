@@ -3518,7 +3518,6 @@ export function buildL0TeaLounge(p:RoomParts){
       p.cbox([x-.0625,0,z-.0625],[x+.0625,.47,z+.0625],U,'door-frame',true);
       p.drum(1,[x,U,z],.09375,U,'marine-brass',true);
     }
-    p.block([cx-.78,.25,-1.53],[cx+.78,.31,-1.47],'door-frame',true);
   }
   p.translated([2,0,1.34375],loungeWaterDispenser);
   // West-facing cabinet: separate door surround, recessed shelves and coin return.
