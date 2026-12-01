@@ -637,13 +637,35 @@ async function auditShip(seed:number){
   // The companionway's second EXIT is built out of enamel letter voxels in the accepted 2A mesh.
   const hut=pieces.filter(p=>p.key==='l0-v6-companionway' && p.pos.every((v,i)=>v===[-40,deckY,0][i]));
   if(hut.length!==1)record('L0-companionway','V6','missing integral doorway and EXIT',pos(-40,deckY,0));
+  // Probe the assembled floor at cell centres, and a diver-sized column down into B1.
+  for(let ix=-63;ix<64;ix++)for(let iz=-63;iz<64;iz++){
+    const x=-40+(ix+.5)*u,z=(iz+.5)*u;
+    const opening=ix>=-24 && ix<24 && iz>=-57 && iz< -11;
+    const patch={min:pos(x-.005,deckY-.02,z-.005),max:pos(x+.005,deckY,z+.005)};
+    const floor=[...near(patch)].some(b=>pieces[b.part].key==='l0-v6-companionway');
+    if(floor===opening)record('L0-V6-floor','V6',opening?'blocked hatch':'missing deck',patch.min);
+  }
+  probe('L0-V6-dive','north ladder',pos(-40.35,-31.875,-1.49),pos(-39.65,-26.05,-.79),fixed);
   for(const [name,x,z,acrossX] of [
     ['V6 east',-38,0,1],['pump east',-39,-6,1],['main entrance',16,0,1],['V4 west',20,0,1],
     ['V4 north',24,-3,0],['cold south',31,3,0],['kitchen west',20,5.5,1],['kitchen east',34,5.5,1],
     ['mess west',38,4,1],['mess north',44,0,0],
   ] as const){
     const dx=acrossX?.32:.4,dz=acrossX?.4:.32;
-    probe('L0-door-clearance',name,pos(x-dx,deckY+.32,z-dz),pos(x+dx,deckY+1.9,z+dz),fixed);
+    const path={min:pos(x-dx,deckY+.32,z-dz),max:pos(x+dx,deckY+1.9,z+dz)};
+    probe('L0-door-clearance',name,path.min,path.max,fixed);
+    if(name==='V6 east')continue; // Integral open doorway.
+    const matches=pieces.filter(p=>p.opened!==undefined && p.pos[0]===x && p.pos[2]===z && p.pos[1]===deckY+.125);
+    if(matches.length!==1)record('L0-door-mount',name,'expected one flush leaf',path.min);
+    for(const leaf of matches){
+      const half=leaf.key.endsWith('-b')?1:.8125;
+      const pivot=add(leaf.pos,turn(doorCenterOffset(half,Math.PI/2,leaf.hingeDepth??0,leaf.flipHinge),leaf.turns));
+      const yaw=(leaf.turns+(leaf.flipHinge?1:3))%4;
+      for(const b of leaf.parts().solids){
+        const a=add(pivot,turn(b.min,yaw)),c=add(pivot,turn(b.max,yaw));
+        if(intersect(path,{min:lo(a,c),max:hi(a,c)}))record('L0-open-door-clearance',name,leaf.key,path.min);
+      }
+    }
   }
   for(const [name,x0,x1,z0,z1] of [
     ['boarding rail',-23.97,-16.03,-11.45,-10.75],['starboard lane',-31,14,5.6,6.5],
@@ -654,14 +676,15 @@ async function auditShip(seed:number){
   probe('L0-through-route','cross lane over hatch',pos(-16.5,deckY+1.25,-7.4),pos(-14.5,deckY+2.75,7.4),fixed);
   probe('L0-dive-shaft','4.5 m to breach hold',pos(-4.8125,-35,1.96875),pos(-.3125,-17,2.96875),fixed);
   const slots=[
-    ['A2',-29,-5.5,3],['A3',-29,-3,4],['A4',-29,-.5,3],['A6',-29,2,3],['A5',-29,7.5,2],
-    ['B2',-23,-5.5,3],['B3',-23,-3,4],['B4',-23,-.5,3],['B6',-23,2,3],['B5',-23,7.5,2],
-    ['C1',-13.5,-10,2],['C6',-13,-6,3],['C2',-13,-3.5,3],['C3',-13,-1,4],['C4',-13,1.5,3],['C5',-14,7.5,2],
+    ['A2',-29,-5.5,3],['A3',-29,-3,3],['A4',-29,-.5,3],['A6',-29,2,3],['A5',-29,7.5,2],
+    ['B2',-23,-5.5,3],['B3',-23,-3,3],['B4',-23,-.5,3],['B6',-23,2,3],['B5',-23,7.5,2],
+    ['C1',-13.5,-10,2],['C6',-13,-6,3],['C2',-13,-3.5,3],['C3',-13,-1,3],['C4',-13,1.5,3],['C5',-14,7.5,2],
     ['D1',-7.5,-10,2],['D5',-8,7.5,2],['E1',2,-10,2],['E2',2,-7.5,3],['E6',2,7.5,2],
-    ['F1',8,-8.5,2],['F2',8,-6,3],['F5',8,-3.5,3],['F3',8,-1,4],['F4',8,1.5,3],['F6',8,7.5,2],
+    ['F1',8,-8.5,2],['F2',8,-6,2],['F5',8,-3.5,1],['F3',8,-1,2],['F4',8,1.5,2],['F6',8,7.5,2],
   ] as const;
   const freight=pieces.filter(p=>p.key.startsWith('l0-freight-'));
-  const candidates=new Set(['B2','B4','C1','C3','D5','F3']);
+  const special=new Set(['B2','C1','D5','D1']);
+  let inward=0,highest=-Infinity,fClearance=Infinity;
   let accessible=0;
   for(const [id,left,north,layers] of slots){
     const x=left+3,z=north+1.25;
@@ -676,15 +699,32 @@ async function auditShip(seed:number){
       // None of the hatch's raised ribs may enter the container floor.
       probe('L0-ribs-through-box',id,pos(x-2.99,y+.005,z-1.18),pos(x+2.99,y+.20,z+1.18),
         i=>pieces[i].key.startsWith('l0-hatch-')||pieces[i].key.startsWith('l0-coaming-'));
+      const roof=y+Math.max(...box.parts().solids.map(b=>b.max[1]));
+      highest=Math.max(highest,roof);
+      if(id.startsWith('F'))fClearance=Math.min(fClearance,-20-roof);
+      if(roof>=-18.3 || id.startsWith('F') && -20-roof<2.8)
+        record('L0-bridge-clearance',id,box.key,pos(x,roof,z));
       if(box.key.endsWith('-closed'))continue;
-      if(!candidates.has(id))record('L0-fixed-freight',id,box.key,box.pos);
-      accessible++;
+      const inside=box.key.endsWith('-inward-open');
+      if(inside)inward++;
+      if(box!==stack[0] || !inside && !special.has(id))record('L0-fixed-freight',id,box.key,box.pos);
+
       const endDoor=box.key.endsWith('-open');
-      const a=add(box.pos,turn(endDoor?pos(-1,.8,-.28):pos(-.28,.8,-.45),box.turns));
-      const b=add(box.pos,turn(endDoor?pos(3.6,1.7,.28):pos(.28,1.7,1.85),box.turns));
-      probe('L0-freight-entry',id+' '+label(index),lo(a,b),hi(a,b),fixed);
+      const a=add(box.pos,turn(endDoor?pos(-1,.5,-.36):pos(-.28,.8,-.45),box.turns));
+      const b=add(box.pos,turn(endDoor?pos(4.4,1.9,.36):pos(.28,1.7,1.85),box.turns));
+      const path={min:lo(a,b),max:hi(a,b)};
+      if([...near(path)].some(b=>fixed(b.part)))probe('L0-freight-entry',id+' '+label(index),path.min,path.max,fixed);
+      else accessible++;
+      // Any protruding leaf or torn spur must clear adjacent cargo and the ship.
+      for(const solid of box.parts().solids){
+        if(solid.min[0]>=-3 && solid.max[0]<=3 && solid.min[2]>=-1.25 && solid.max[2]<=1.25)continue;
+        const l=add(box.pos,turn(solid.min,box.turns)),h=add(box.pos,turn(solid.max,box.turns));
+        if(inside)record('L0-inward-envelope',id,box.key,l);
+        probe('L0-freight-protrusion',id,lo(l,h),hi(l,h),i=>i!==index && fixed(i));
+      }
     }
   }
+  if(accessible<10 || inward<10)record('L0-swimmable-quota','ground tier',String(accessible),pos(0,deckY,0));
   if(freight.length!==slots.reduce((sum,row)=>sum+row[3],0))
     record('L0-freight-count','OEcxM',String(freight.length),pos(0,deckY,0));
   const midDeck=SHIP_SHELLS.B1.floor;
@@ -757,7 +797,10 @@ async function auditShip(seed:number){
   for(const [index,p] of pieces.entries())if(p.opened!==undefined){
     const half=p.key.endsWith('-b')?1:.8125;
     const query={min:pos(p.pos[0]-2,p.pos[1]+.03125,p.pos[2]-2),max:pos(p.pos[0]+2,p.pos[1]+2.15,p.pos[2]+2)};
-    if(p.openAngle!==undefined){
+    const l0Door=p.pos[1]===deckY+.125;
+    if(l0Door && !pieces.some(f=>f.key.startsWith('l0-door-frame') && f.pos[0]===p.pos[0] && f.pos[2]===p.pos[2] && f.pos[1]===deckY))
+      record('L0-door-mount',label(index),'frame centre',p.pos);
+    if(p.openAngle!==undefined || l0Door){
       const obstacles=[...near(query)].filter(b=>fixed(b.part)).map(b=>{
         const mid=b.min.map((v,i)=>(v+b.max[i])/2-p.pos[i]) as Vec;
         const r=b.min.map((v,i)=>(b.max[i]-v)/2);
@@ -767,9 +810,10 @@ async function auditShip(seed:number){
         center:b.min.map((v,i)=>(v+b.max[i])/2),radius:b.min.map((v,i)=>(b.max[i]-v)/2),
       }));
       let minZ=Infinity;
-      const samples=Math.ceil(p.openAngle/(Math.PI/1440));
+      const sweep=p.openAngle??Math.PI/2;
+      const samples=Math.ceil(sweep/(Math.PI/1440));
       for(let k=0;k<=samples;k++){
-        const angle=p.openAngle*k/samples,s=Math.sin(angle),c=Math.cos(angle),ac=Math.abs(c),as=Math.abs(s);
+        const angle=sweep*k/samples,s=Math.sin(angle),c=Math.cos(angle),ac=Math.abs(c),as=Math.abs(s);
         const [px,,pz]=doorCenterOffset(half,angle,p.hingeDepth??0,p.flipHinge);
         for(const {center:[x,y,z],radius:[rx,ry,rz]} of leaf){
           const cx=px+x*c+z*s,cz=pz-x*s+z*c;
@@ -783,6 +827,7 @@ async function auditShip(seed:number){
           }
         }
       }
+      if(l0Door)continue;
       const rail={min:pos(-8,midDeck+.35,3),max:pos(-4,midDeck+1,3.5)};
       const railEdge=Math.max(...[...near(rail)].filter(b=>pieces[b.part].key.includes('join-cargocatwalkeast')).map(b=>b.max[2]));
       tallyWalkwayClearanceM=minZ-railEdge;
@@ -811,7 +856,7 @@ async function auditShip(seed:number){
   const findings=[...hits.values()];
   for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings,deck==='B1');
   const report={seed,roomCount:ship.rooms.length,b2Footprints:b2.length,b1Footprints:b1.length,
-    l0Stacks:slots.length,l0Containers:freight.length,l0Swimmable:accessible,floorPlates:[...markedLandings],tallyWalkwayClearanceM,riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
+    l0Stacks:slots.length,l0Containers:freight.length,l0Swimmable:accessible,l0Inward:inward,l0HighestRoof:highest,l0FMinimumClearance:fClearance,floorPlates:[...markedLandings],tallyWalkwayClearanceM,riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
     solidCount:boxes.length,hardConflicts:findings.length,findings};
   writeFileSync(directory+seed+'.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,directory}));

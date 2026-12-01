@@ -1,5 +1,5 @@
 import { bowModels } from './l0-bow.ts';
-import { cargoModels, L0_FREIGHT_HEIGHT, L0_HATCH_BEARING, l0FreightSlots, l0HatchPlacement, mountedFreight } from './l0-cargo.ts';
+import { cargoModels, inwardFreightSlots, L0_FREIGHT_HEIGHT, L0_HATCH_BEARING, l0FreightSlots, l0HatchPlacement, mountedFreight } from './l0-cargo.ts';
 import { riggingModels } from './l0-rigging.ts';
 import { RoomParts } from './room-models.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -45,11 +45,12 @@ export function l0ShipDeck(seed:number):DisplayPiece[] {
   mount('l0-crane-1',[-33,deck,-1],3);
   mount('l0-crane-2',[4,deck,-1]);
   for(const side of ['north','south'])mount('l0-bridge-'+side,[7.5,deck,0]);
+  const inward=inwardFreightSlots(seed);
   for(const [index,site] of l0FreightSlots.entries()){
     const x=site.x+3,z=site.z+1.25;
     const base=deck+(site.hatch?L0_HATCH_BEARING:0);
     if(site.hatch) mount('l0-hatch-bearers',[x,base-.125,z]);
-    for(const [tier,{key,turns}] of mountedFreight(seed,site,index).entries()){
+    for(const [tier,{key,turns}] of mountedFreight(seed,site,index,inward).entries()){
       const box=mount(key,[x,base+tier*L0_FREIGHT_HEIGHT,z],turns);
       box.slot=site.id;
       box.tier=tier;

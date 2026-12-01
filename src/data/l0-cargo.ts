@@ -8,20 +8,11 @@ const height = 83 * U; // 2.59 m ISO envelope on the 1/32 m grid.
 export const L0_FREIGHT_HEIGHT = height;
 const paints = {blue:'cargo-blue', coral:'retro-coral', green:'switchboard-jade', ochre:'safety-yellow'} as const;
 type Color = keyof typeof paints;
-type State = 'closed' | 'open' | 'ruptured';
+type State = 'closed' | 'open' | 'inward-open' | 'ruptured';
 const colors = Object.keys(paints) as Color[];
-const states:State[] = ['closed','open','ruptured'];
+const states:State[] = ['closed','open','inward-open','ruptured'];
 const dark = 'wall-skirt', iron = 'worn-steel', bright = 'marine-steel';
 export const l0FreightKey = (color:Color,state:State) => `l0-freight-${color}-${state}`;
-
-/** The layout owns state probabilities. Stable slot IDs keep neighbouring boxes independent. */
-export function rollL0Freight(seed:number, slot:number, probabilities:{open:number; ruptured:number}) {
-  const rng = holdRandom(seed ^ Math.imul(slot + 1, 0x9e3779b1));
-  const color = colors[Math.floor(rng() * colors.length)];
-  const roll = rng();
-  const state:State = roll < probabilities.open ? 'open' : roll < probabilities.open + probabilities.ruptured ? 'ruptured' : 'closed';
-  return {color,state,key:l0FreightKey(color,state)};
-}
 
 // A wave of torn corrugations. The central six bays share a full-height swim opening.
 const sideTears:readonly [number,number][] = [
@@ -61,18 +52,18 @@ function sideWall(p:RoomParts, sign:number, paint:string, ruptured:boolean) {
     (x,y)=>x<-.14 || Math.abs(y)<U || (x>-.07 && (Math.abs(x) < U || x>.13)), 'enamel-cream');
 }
 
-function door(p:RoomParts, sign:number, open:boolean, paint:string, stowed:boolean){
-  const degrees=stowed?(sign>0?173:177):open?(sign>0?111:102):0;
+function door(p:RoomParts, sign:number, state:State, paint:string){
+  const inward=state==='inward-open', open=inward || state==='open';
+  const degrees=inward ? -86 : open ? (sign>0?111:102) : 0;
   const angle=degrees*Math.PI/180, sin=Math.sin(angle), cos=Math.cos(angle);
-  // On the ship the leaves lie almost flat against the next stack's end face. Extended
-  // knuckles leave space behind the stowed leaf for its original handles and locking bars.
-  const hingeX=stowed?3.25:2.81;
-  if(stowed)for(const y of [.35,.98,1.62,2.16]){
-    const z=sign*1.109375;
-    p.cbox([2.8125,y-.0625,z-.0625],[hingeX+.03125,y+.0625,z+.0625],U,iron,true);
-  }
+  const hingeX=2.8125;
   // The locking rods remain on the outside face when the leaves swing past 90°.
-  const point=(along:number,y:number,out=0):V3=>[hingeX+sin*along+out*cos,y,sign*(1.109375-cos*along+out*sin)];
+  const point=(along:number,y:number,out=0):V3=>[hingeX+sin*along+out*cos,y,sign*((inward?.96875:1.109375)-cos*along+out*sin)];
+  if(inward)for(const y of [.35,.98,1.62,2.16]){
+    const z=sign*.96875;
+    p.block([hingeX-.0625,y-.0625,Math.min(z,sign*1.125)],
+      [hingeX+.0625,y+.0625,Math.max(z,sign*1.125)],iron);
+  }
   const leaf=1.09375, count=open?14:1;
   for(let i=0;i<count;i++){
     const corners=[point(i*leaf/count,0),point((i+1)*leaf/count,0),
@@ -91,8 +82,8 @@ function door(p:RoomParts, sign:number, open:boolean, paint:string, stowed:boole
   }
 }
 
-function freight(color:Color,state:State,stowed=false){
-  const p=new RoomParts(stowed?`l0-freight-${color}-stowed-open`:l0FreightKey(color,state)), paint=paints[color];
+function freight(color:Color,state:State){
+  const p=new RoomParts(l0FreightKey(color,state)), paint=paints[color];
   const edge=2.8125;
   for(const x of [-2.75,0,2.75]) p.cbox([x-.12,0,-1.125],[x+.12,.09375,1.125],U,dark,true);
   p.block([-edge,.0625,-1.125],[edge,.1875,1.125],dark);
@@ -119,7 +110,7 @@ function freight(color:Color,state:State,stowed=false){
   }
   p.block([-2.9375,.1875,-1.10],[-2.84375,height-.1875,1.10],paint);
   for(const z of [-.86,-.52,-.18,.16,.50,.84]) p.cbox([-2.984,.25,z],[-2.9375,2.335,z+.16],U,paint,true);
-  for(const side of [-1,1]) door(p,side,state==='open',paint,stowed);
+  for(const side of [-1,1]) door(p,side,state,paint);
   if(state==='closed'){
     // Closed cargo is solid to a diver. Three independent bays reserve its concealed interior.
     for(let i=0;i<3;i++) p.solids.push({min:[-2.84375+i*1.875,.21875,-1.09375],max:[-.96875+i*1.875,height-.15625,1.09375]});
@@ -410,7 +401,6 @@ cargoModels['l0-hatch-bearers']=()=>{
   return p;
 };
 for(const color of colors)for(const state of states) cargoModels[l0FreightKey(color,state)]=()=>freight(color,state);
-for(const color of colors) cargoModels[`l0-freight-${color}-stowed-open`]=()=>freight(color,'open',true);
 for(const side of sides) cargoModels[`l0-coaming-${side}`]=()=>coaming(side);
 cargoModels['l0-hatch-panel']=()=>hatchPlate(0,false);
 for(let bay=2;bay<6;bay++) cargoModels[`l0-hatch-torn-${bay}`]=()=>hatchPlate(bay,true);
@@ -429,34 +419,49 @@ export function l0HatchPlacement(n:1|2):Placement[] {
   return parts;
 }
 
-type Slot = {id:string; x:number; z:number; layers:number; hatch:0|1|2; candidate:boolean};
-const slot=(id:string,x:number,z:number,layers:number,hatch:0|1|2=0,candidate=false):Slot=>
-  ({id,x,z,layers,hatch,candidate});
-// Coordinates specify the minimum X and Z edges of each 6 × 2.5 m footprint.
+type Entry = 'west' | 'east' | 'out-west' | 'out-east' | 'tear-north' | 'blocked';
+type Slot = {id:string; x:number; z:number; layers:number; hatch:0|1|2; entry:Entry};
+const slot=(id:string,x:number,z:number,layers:number,hatch:0|1|2,entry:Entry):Slot=>
+  ({id,x,z,layers,hatch,entry});
+
+// Minimum X/Z corners. The entry faces the clear aisle at the foot of each stack.
 export const l0FreightSlots: readonly Slot[] = [
-  slot('A2',-29,-5.5,3,1), slot('A3',-29,-3,4,1), slot('A4',-29,-.5,3,1),
-  slot('A6',-29,2,3,1), slot('A5',-29,7.5,2),
-  slot('B2',-23,-5.5,3,1,true), slot('B3',-23,-3,4,1), slot('B4',-23,-.5,3,1,true),
-  slot('B6',-23,2,3,1), slot('B5',-23,7.5,2),
-  slot('C1',-13.5,-10,2,0,true), slot('C6',-13,-6,3,2), slot('C2',-13,-3.5,3,2),
-  slot('C3',-13,-1,4,2,true), slot('C4',-13,1.5,3,2), slot('C5',-14,7.5,2),
-  slot('D1',-7.5,-10,2), slot('D5',-8,7.5,2,0,true),
-  slot('E1',2,-10,2), slot('E2',2,-7.5,3), slot('E6',2,7.5,2),
-  slot('F1',8,-8.5,2), slot('F2',8,-6,3), slot('F5',8,-3.5,3),
-  slot('F3',8,-1,4,0,true), slot('F4',8,1.5,3), slot('F6',8,7.5,2),
+  slot('A2',-29,-5.5,3,1,'west'), slot('A3',-29,-3,3,1,'west'), slot('A4',-29,-.5,3,1,'west'),
+  slot('A6',-29,2,3,1,'west'), slot('A5',-29,7.5,2,0,'west'),
+  slot('B2',-23,-5.5,3,1,'tear-north'), slot('B3',-23,-3,3,1,'east'), slot('B4',-23,-.5,3,1,'east'),
+  slot('B6',-23,2,3,1,'east'), slot('B5',-23,7.5,2,0,'east'),
+  slot('C1',-13.5,-10,2,0,'out-west'), slot('C6',-13,-6,3,2,'west'), slot('C2',-13,-3.5,3,2,'west'),
+  slot('C3',-13,-1,3,2,'west'), slot('C4',-13,1.5,3,2,'west'), slot('C5',-14,7.5,2,0,'west'),
+  slot('D1',-7.5,-10,2,0,'out-east'), slot('D5',-8,7.5,2,0,'tear-north'),
+  slot('E1',2,-10,2,0,'west'), slot('E2',2,-7.5,3,0,'blocked'), slot('E6',2,7.5,2,0,'west'),
+  slot('F1',8,-8.5,2,0,'east'), slot('F2',8,-6,2,0,'east'), slot('F5',8,-3.5,1,0,'east'),
+  slot('F3',8,-1,2,0,'east'), slot('F4',8,1.5,2,0,'east'), slot('F6',8,7.5,2,0,'east'),
 ];
 
-export function mountedFreight(seed:number, site:Slot, index:number) {
-  const endOnly=site.id==='B4';
-  const roll=rollL0Freight(seed,index,endOnly?{open:.5,ruptured:0}:{open:1/3,ruptured:1/3});
-  const torn=roll.state==='ruptured';
-  // The long sides of C3/F3 are boxed in below their top tier. B4 has only an exposed end.
-  const activeTier=torn && (site.id==='C3' || site.id==='F3') ? site.layers-1 : 0;
-  return Array.from({length:site.layers},(_,tier)=>{
-    const active=site.candidate && tier===activeTier;
-    const key=active ? (roll.state==='open' ? `l0-freight-${roll.color}-stowed-open` : roll.key)
-      : l0FreightKey(colors[(index+3*tier+Math.floor(index/5))%colors.length],'closed');
-    const turns=active && ((site.id==='C1' && !torn) || (torn && (site.id==='B2'||site.id==='D5'))) ? 2 : 0;
-    return {key,turns};
-  });
+// Sample without replacement: each eligible slot has the same chance, and every dive meets the quota.
+export function inwardFreightSlots(seed:number){
+  const pool=l0FreightSlots.filter(site=>site.entry==='east'||site.entry==='west');
+  const rng=holdRandom(seed ^ 0x30c5);
+  const count=Math.round(pool.length*.70);
+  for(let i=0;i<count;i++){
+    const j=i+Math.floor(rng()*(pool.length-i));
+    [pool[i],pool[j]]=[pool[j],pool[i]];
+  }
+  return new Set(pool.slice(0,count).map(site=>site.id));
+}
+
+export function mountedFreight(seed:number, site:Slot, index:number, inward:ReadonlySet<string>){
+  const rng=holdRandom(seed ^ Math.imul(index+1,0x9e3779b1));
+  const groundColor=colors[Math.floor(rng()*colors.length)];
+  let ground:State='closed';
+  if(inward.has(site.id))ground='inward-open';
+  else if(rng()<2/3){
+    if(site.entry==='tear-north')ground='ruptured';
+    if(site.entry==='out-west'||site.entry==='out-east')ground='open';
+  }
+  const reverse=site.entry==='west'||site.entry==='out-west'||site.entry==='tear-north';
+  return Array.from({length:site.layers},(_,tier)=>({
+    key:tier===0?l0FreightKey(groundColor,ground):l0FreightKey(colors[(index+3*tier+Math.floor(index/5))%colors.length],'closed'),
+    turns:tier===0 && reverse ? 2 : 0,
+  }));
 }

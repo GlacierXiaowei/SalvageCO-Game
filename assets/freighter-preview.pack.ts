@@ -405,7 +405,9 @@ export function shipLayout(seed:number) {
       const controlDoor=room.junction==='engineControl'||peer?.junction==='engineControl';
       const tallyDoor=room.junction==='tallyOffice'||peer?.junction==='tallyOffice';
       // Flush jambs keep the ribs and the tally office's broken panes clear.
-      const frame=room.deck==='B2'||room.deck==='L0'||controlDoor||tallyDoor
+      const deckFrame=fullWidth?'l0-door-frame-b':'l0-door-frame-a';
+      const frame=room.deck==='L0'?{key:deckFrame,parts:l0DeckModels[deckFrame],pos:sill,turns,outside:false}
+        : room.deck==='B2'||controlDoor||tallyDoor
         ? {...beamDoorFrame(fullWidth),pos:sill,turns,outside:false}
         : sharedFramePiece(style,sill,turns,fullWidth);
       pieces.push(frame);
@@ -430,13 +432,14 @@ export function shipLayout(seed:number) {
         (!inward && peer?.module==='CON-03');
       const swing=reverse?door.normal.map(n=>-n):door.normal;
       const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
+      if(room.deck==='L0')frame.turns=leafTurns;
       // Recess the hinge barrel into the cabin at the two tight passage returns.
       const recessed=cabin?.junction==='anchorLocker'||controlDoor;
-      const mountDepth=room.deck==='L0'?.3125:tallyDoor||controlDoor?.1875:recessed?.0625:0;
+      const mountDepth=tallyDoor||controlDoor?.1875:recessed?.0625:0;
       const leafPos=add(door.pos,rotate([mountDepth,0,0],leafTurns));
       const flipHinge=recessed||[room,peer].some(r=>r?.module==='RM-L03');
       pieces.push({key:leaf.model.id,pos:leafPos,turns:leafTurns,flipHinge,
-        openAngle:tallyDoor?5*Math.PI/6:undefined,hingeDepth:tallyDoor?1/32:0,parts:()=>leaf,outside:false,opened:false});
+        openAngle:tallyDoor?5*Math.PI/6:undefined,hingeDepth:room.deck==='L0'?.0625:tallyDoor?1/32:0,parts:()=>leaf,outside:false,opened:false});
     }
   }
   const rooms=ship.rooms;
@@ -455,7 +458,7 @@ export function shipLayout(seed:number) {
     const piece={key:partKey(spec),parts:()=>makePart(spec)};
     const turns=room.turns;
     pieces.push({...piece,pos:room.pos,turns,outside:false});
-    if(!room.junction&&spec.side==='interior'&&!spec.hatch&&(id==='CON-02'||id==='CON-04'))
+    if(!room.junction&&spec.side==='interior'&&(id==='CON-02'||id==='CON-04'))
       mountPassageLamp(pieces,id,room.pos,turns,holdRandom((seed+index)^0x462ae)()<.35);
   }
   for(const [index,room] of ship.rooms.entries()){

@@ -1,4 +1,4 @@
-import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, corridorEnd, ENGINE_SERVICE_NORTH, LADDER_LANDING, remainingPane, type Fracture } from './room-models.ts';
+import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, corridorEnd, ENGINE_SERVICE_NORTH, remainingPane, type Fracture } from './room-models.ts';
 import { L0_JUNCTIONS, B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, fixedRoomSize, type L0JunctionId, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { beam, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -12,15 +12,15 @@ export const ROOM_GROUPS = {
   freight:['RM-L01'], breach:['RM-L02'], engine:['RM-L03'],
 } as const satisfies Record<string,readonly RoomModuleId[]>;
 type Spec = {l0?:boolean; grid?:DeckGrid; id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number; shaftX?:number;
-  junction?:JunctionId; wear?:number; hydrant?:boolean; passage?:'open'|'portal'|'mouth'; hatch?:boolean; cap?:'floor'; variant?: import("./room-models.ts").ShipVariant; doorStyles?:readonly [number,number]};
+  junction?:JunctionId; wear?:number; hydrant?:boolean; passage?:'open'|'portal'|'mouth'; cap?:'floor'; variant?: import("./room-models.ts").ShipVariant; doorStyles?:readonly [number,number]};
 const sides=['bow','stern','port','starboard'] as const;
 const offset=(s:Socket)=>s.pos[s.normal[0]===0?0:2];
-export function partKey({id,side,sockets,mask,shaftX,doorStyles,variant,hatch,cap,wear,hydrant,passage,junction,grid,l0}:Spec) {
+export function partKey({id,side,sockets,mask,shaftX,doorStyles,variant,cap,wear,hydrant,passage,junction,grid,l0}:Spec) {
   if(junction)return `con-02/join-${junction.toLowerCase()}`;
   const profile=side==='interior'?'':sockets.map(s=>`${s.type}${offset(s)}`).join('');
   const frames=doorStyles?`-frames-${doorStyles.join('')}`:'';
   const deck=l0?'-l0':grid?.thickness===.125?(side==='interior'?`-b1-${grid.x}-${grid.z}-r${grid.turns}`:'-b1'):grid?'-b2':'';
-  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}${hatch?'-hatch':''}${cap?`-${cap}`:''}${frames}${variant?`-${variant}`:''}${wear?`-wear${wear}`:''}${hydrant?'-hydrant':''}${passage?`-${passage}`:''}${deck}`;
+  return `${id.toLowerCase()}/${side}-${mask}${profile.toLowerCase()}${shaftX===undefined?'':shaftX<0?'-west':'-east'}${cap?`-${cap}`:''}${frames}${variant?`-${variant}`:''}${wear?`-wear${wear}`:''}${hydrant?'-hydrant':''}${passage?`-${passage}`:''}${deck}`;
 }
 function builtJunction(id:B2JunctionId){
   const site=B2_JUNCTIONS[id],p=new RoomParts('CON-02');
@@ -416,14 +416,6 @@ export function makePart(spec:Spec,shaftRise?:number) {
     return isB1Junction(spec.junction)?buildB1Junction(spec.junction):builtJunction(spec.junction as B2JunctionId);
   }
   const states=Object.fromEntries(sockets.map((s,i)=>[`${s.side}:${offset(s)}`,mask&(1<<i)?'open' as const:'sealed' as const]));
-  if(spec.hatch){
-    const p=new RoomParts('hatch'), {wellEdge:r,halfGap,front}=LADDER_LANDING;
-    // The north ladder lands through the same deck notch as B1. Its weather house exits east.
-    for(const [x,z,a,b] of [[-2,-2,-r,2],[r,-2,2,2],[-r,-2,r,-1.875],[-r,r,r,2],
-      [-r,-1.875,-halfGap,front],[halfGap,-1.875,r,front]])
-      p.block([x,-.125,z],[a,0,b],'deck-plate-b');
-    return p;
-  }
   if(spec.passage==='mouth'){
     // The hub has a 4 m envelope; return both flanks onto the corridor's 3.25 m shell.
     const p=new RoomParts(id), sign=side==='bow'||side==='port'?-1:1;
@@ -574,8 +566,9 @@ export function placedSpecs(room:PlacedRoom,rooms:readonly PlacedRoom[]=[room]):
     return {...s,type:d.type,pos:[x,d.pos[1]-room.pos[1],z],
       ...(room.deck==='L0'&&s.width===2&&s.passage!=='clear'?{type:'B' as const,width:2.3125}:{})};
   });
-  const hatch=id==='CON-04'&&room.deck==='L0'&&room.pos[2]<20;
-  return (hatch?['interior'] as const:['interior',...sides] as const).map(side=>{
+  // The weather house owns its deck plate as well as its walls.
+  if(id==='CON-04'&&room.deck==='L0'&&room.pos[2]<20)return [];
+  return (['interior',...sides] as const).map(side=>{
     const chosen=sockets.filter(s=>side==='interior'?id==='CON-01'&&s.normal[2]!==0:s.side===side);
     const mask=chosen.reduce((m,s,i)=>m|(room.doors[sockets.indexOf(s)].state==='open'?1<<i:0),0);
     const variant:Spec['variant']=id!=='CON-03'?'ship':room.deck==='B2'?'bottom':room.deck==='L+2'?'top':'middle';
@@ -583,7 +576,7 @@ export function placedSpecs(room:PlacedRoom,rooms:readonly PlacedRoom[]=[room]):
     const location={x:room.pos[0],z:room.pos[2],turns:room.turns};
     const grid=room.deck==='B2'?location:(room.deck==='B1'||room.deck==='L0')&&id!=='CON-04'?{...location,thickness:.125}:undefined;
     const wallVariant=id==='CON-03'&&side==='stern'&&room.deck!=='B1'?'ship':variant;
-    const spec:Spec=shipGeometry({id,side,sockets:chosen,mask,variant:wallVariant,cap,hatch,grid,l0:room.deck==='L0'});
+    const spec:Spec=shipGeometry({id,side,sockets:chosen,mask,variant:wallVariant,cap,grid,l0:room.deck==='L0'});
     if(id==='CON-02' && mask===0 && side!=='interior'){
       const firstBlind=room.doors.findIndex(d=>d.state==='sealed');
       if(firstBlind>=0 && sockets[firstBlind].side===side)spec.hydrant=true;

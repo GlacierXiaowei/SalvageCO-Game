@@ -54,9 +54,32 @@ function studs(p: RoomParts, xs: number[], zs: number[], y: number) {
   for (const x of xs) for (const z of zs) drum(p, 1, [x,y,z], 1.8, 1, zinc);
 }
 
+// The latch needs one cell of running clearance. On the hinge side the web
+// meets the leaf at its forward corner, which is also the runtime pivot.
+function deckDoorFrame(wide:boolean){
+  const p=new RoomParts(wide?'l0-door-frame-b':'l0-door-frame-a');
+  const half=wide?32:26, head=wide?78:74;
+  for(const [back,front,inset,outer] of [[-4,-3,0,5],[-3,3,2,3],[3,4,0,5]]){
+    plate(p,[back,0,-half-outer],[front,head,-half-inset],frame);
+    plate(p,[back,0,half+Math.max(1,inset)],[front,head,half+outer],frame);
+    plate(p,[back,head+inset,-half-5],[front,head+outer,half+5],frame);
+  }
+  for(const y of [14,38,62])
+    plate(p,[0,y,-half-2],[2,y+5,-half],zinc);
+  return p;
+}
+
 function companionway() {
   const p = new RoomParts('l0-v6-companionway');
-  // Welded coaming follows all four walls and leaves the shaft open below.
+  // Four butt-jointed plates leave a 48 × 46 cell well under the north-wall ladder.
+  for(const [x,z,a,b] of [[-64,-64,-24,64],[24,-64,64,64],[-24,-64,24,-57],[-24,-11,24,64]])
+    plate(p,[x,-4,z],[a,0,b],'deck-plate-b');
+  for(const [x,z,a,b] of [[-26,-59,-24,-9],[24,-59,26,-9],[-24,-59,24,-57],[-24,-11,24,-9]]){
+    plate(p,[x,0,z],[a,3,b],rim);
+    plate(p,[x,3,z],[a,4,b],yellow);
+  }
+  for(let x=-22;x<22;x+=6)
+    plate(p,[x,0,-8],[x+3,1,-5],shadow);
   for (const [lo, hi] of [
     [[-64,0,-64],[-59,84,64]], [[-59,0,-64],[59,84,-59]],
     [[-59,0,59],[59,84,64]], [[59,0,-64],[64,84,-27]],
@@ -70,7 +93,9 @@ function companionway() {
     for (const x of [-55,0,55]) plate(p,[x-2,4,z0],[x+2,83,z1],rim);
     const z = sign*28;
     plate(p,[57,0,z-2],[64,76,z+2],frame);
-    plate(p,[-59,0,sign<0?-59:53],[59,4,sign<0?-53:59],shadow);
+    if(sign>0)plate(p,[-59,0,53],[59,4,59],shadow);
+    else for(const [x0,x1] of [[-59,-26],[26,59]])
+      plate(p,[x0,0,-59],[x1,4,-53],shadow);
   }
   plate(p,[57,0,-26],[64,4,26],frame);
   plate(p,[57,74,-30],[64,78,30],frame);
@@ -391,6 +416,8 @@ function sternBitts(){
 export const bowModels: Record<string, () => RoomParts> = {
   'l0-bow-stairs':bowStairs, 'l0-wave-wall':waveWall, 'l0-stern-bitts':sternBitts,
   ...Object.fromEntries([2.25,6,4.25].map(span=>['l0-step-'+span,()=>forecastleStep(span)])),
+  'l0-door-frame-a':()=>deckDoorFrame(false),
+  'l0-door-frame-b':()=>deckDoorFrame(true),
   'l0-v6-companionway': companionway,
   'l0-foremast': foremast,
   'l0-windlass-port': () => windlass(-1),
