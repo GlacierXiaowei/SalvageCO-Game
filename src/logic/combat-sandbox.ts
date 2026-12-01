@@ -226,9 +226,12 @@ function shootShotgun(s: CombatSandbox,dir: Point): void {
     const to=add(t.pos,s.position,-1), distance=length(to), depth=dot(to,dir);
     if(depth<0 || distance>A.shotgun.range) continue;
     const cross=length(add(to,dir,-depth));
-    if(cross>Math.min(t.size[0],t.size[2])/2+depth*A.shotgun.spread || wallTime(s,s.position,to)<=1) continue;
-    const falloff=Math.max(0,1-Math.max(0,distance-1)/(A.shotgun.range-1));
-    // Hard range cap at 4.2 m; outside 4.2 m it has no effect.
+    const halfWidth=Math.min(t.size[0],t.size[2])/2;
+    if(cross>halfWidth+A.shotgun.nearRadius+depth*A.shotgun.spread || wallTime(s,s.position,to)<=1) continue;
+    const falloff=distance<=A.shotgun.fullRange
+      ? 1
+      : Math.max(0,1-(distance-A.shotgun.fullRange)/(A.shotgun.range-A.shotgun.fullRange));
+    // Hard range cap at 4.2 m; full 60 damage within 1.8 m, linearly decaying to 0.15 at 4.2 m.
     const intensity=0.15+0.85*falloff;
     strike(s,t,A.shotgun.damage*intensity,dir);
     if(t.movable) t.velocity=add(t.velocity,add(dir,UP,0.16),A.shotgun.impulse*intensity);

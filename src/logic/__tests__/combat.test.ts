@@ -187,3 +187,44 @@ describe('repair kit', () => {
     expect(c.kits).toBe(COMBAT.repairKit.carryMax - 1);
   });
 });
+
+import { ARSENAL } from '../../data/combat-arsenal.ts';
+import { createCombatSandbox, stepCombatSandbox, type CombatLabInput, type CombatLayout } from '../combat-sandbox.ts';
+
+const idleLabInput = (overrides: Partial<CombatLabInput> = {}): CombatLabInput => ({
+  forward: 0, right: 0, up: 0, sprint: false,
+  yaw: 0, pitch: 0, held: false, pressed: false, released: false,
+  dash: false, reload: false, recover: false, reset: false, hurt: false,
+  ...overrides,
+});
+
+describe('combat sandbox arsenal tuning', () => {
+  it('gives the hydraulic saw 64 seconds of total durability', () => {
+    const layout: CombatLayout = { spawn: [0, 0, 0], solids: [], targets: [] };
+    const s = createCombatSandbox(layout);
+    expect(ARSENAL.saw.seconds).toBe(64);
+    expect(s.sawSeconds).toBe(64);
+  });
+
+  it('uses a truncated cone (frustum) and 1.8 m full-damage sweet spot for the pneumatic shotgun', () => {
+    const shootAt = (x: number, z: number) => {
+      const layout: CombatLayout = {
+        spawn: [0, 0, 0],
+        solids: [],
+        targets: [{ id: 'dummy', pos: [x, 0, -z], size: [0.72, 1.8, 0.72], shield: false, movable: true }],
+      };
+      const s = createCombatSandbox(layout);
+      stepCombatSandbox(s, idleLabInput({ slot: 4, pressed: true }), 0.016);
+      return { hp: s.targets[0].hp, damage: s.targets[0].maxHp - s.targets[0].hp };
+    };
+
+    // Close off-center inside frustum nearRadius (0.40) + halfWidth (0.36) + depth*0.32 -> full 60 damage within 1.8 m.
+    expect(shootAt(0.75, 1.0).damage).toBeCloseTo(60, 4);
+    expect(shootAt(0, 1.8).damage).toBeCloseTo(60, 4);
+    // Midpoint between 1.8 m and 4.2 m (3.0 m): falloff = 0.5 -> intensity = 0.575 -> 34.5 damage.
+    expect(shootAt(0, 3.0).damage).toBeCloseTo(60 * (0.15 + 0.85 * 0.5), 4);
+    // Hard range cap at 4.2 m: 4.2 m gets 15% (9 dmg), 4.25 m misses completely.
+    expect(shootAt(0, 4.2).damage).toBeCloseTo(60 * 0.15, 4);
+    expect(shootAt(0, 4.25).damage).toBe(0);
+  });
+});

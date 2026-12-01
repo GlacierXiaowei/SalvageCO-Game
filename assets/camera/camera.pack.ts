@@ -27,6 +27,7 @@ export const camera: Plugin = {
     let lampScale = 1;
     let currentFov: number = TUNING.cameraFov;
     let appliedFov: number = TUNING.cameraFov;
+    let lastFocusMode: 'saw' | 'charge' | null = null;
     let lastMs = performance.now();
     const rayOffsets: readonly [number, number][] = [[0, 0], [0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]];
     const sampleWallDistance = (eye: readonly number[], yaw: number, pitch: number): number => {
@@ -87,18 +88,26 @@ export const camera: Plugin = {
           // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
           if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
-          // 动态视角 FOV：减速（开锯/钢矛蓄力）收窄至 64.5°，Shift 加速拉宽至 74.5°
-          const baseFov = TUNING.cameraFov, slowFov = 64.5, fastFov = 74.5;
+          // 动态视角 FOV：彻底取消 Shift 拉伸（恒定 70°），仅钢矛蓄力与电锯开锯触发约 20%（70° → 56°）快节奏聚焦
+          const baseFov: number = TUNING.cameraFov, focusFov = baseFov * 0.8;
           const cue = player.fovCue;
+          let targetFov: number = baseFov;
+          let tau = lastFocusMode === 'charge' ? 0.08 : 0.09;
           if (cue?.mode === 'charge') {
-            const chargeFov = baseFov - (baseFov - slowFov) * Math.min(1, Math.max(0, cue.charge));
-            if (currentFov > baseFov + 0.05) currentFov += (chargeFov - currentFov) * (1 - Math.exp(-dt / 0.12));
-            else currentFov = chargeFov;
-          } else {
-            const targetFov = cue?.mode === 'saw' ? slowFov : cue?.mode === 'sprint' ? fastFov : baseFov;
-            const tau = cue?.mode === 'saw' ? 0.15 : 0.45;
-            currentFov += (targetFov - currentFov) * (1 - Math.exp(-dt / tau));
-            if (Math.abs(targetFov - currentFov) < 0.005) currentFov = targetFov;
+            lastFocusMode = 'charge';
+            const c = Math.min(1, Math.max(0, cue.charge));
+            const eased = 1 - Math.pow(1 - c, 2.4);
+            targetFov = baseFov - (baseFov - focusFov) * eased;
+            tau = 0.045;
+          } else if (cue?.mode === 'saw') {
+            lastFocusMode = 'saw';
+            targetFov = focusFov;
+            tau = 0.06;
+          }
+          currentFov += (targetFov - currentFov) * (1 - Math.exp(-dt / tau));
+          if (Math.abs(targetFov - currentFov) < 0.01) {
+            currentFov = targetFov;
+            if (targetFov === baseFov) lastFocusMode = null;
           }
           if (hasLens && Math.abs(currentFov - appliedFov) > 1e-4) {
             appliedFov = currentFov;

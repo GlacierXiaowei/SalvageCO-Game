@@ -14,7 +14,7 @@ export const STATIONS: Station[] = [
   { id: 'dock', pos: at([4.2, 1.1, 0.5]) },
 ];
 /** 潜水员球心高度：地面 + 碰撞球半径 + 一点余量。面朝公告板所在的北墙。 */
-export const HUB_SPAWN: Point = at([0, 0.4, 3.5]);
+export const HUB_SPAWN: Point = at([0, 0.53, 3.5]);
 
 /** solid：有碰撞。visible：画成一个纯色方盒（只有水面用）；其余的画面都在体素网格里（hub-model.ts）。 */
 export interface HubSolid extends Solid { solid: boolean; visible: boolean }

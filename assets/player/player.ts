@@ -264,15 +264,11 @@ const player: Plugin = {
               released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
               reset:labEdges.reset.consume(), recover:fLatch.consume(), reload:reloadLatch.consume(), slot:labSlot},dt);
             labSlot=undefined;
-            const labMoving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
-            const labSprint = frame.sprint && labMoving && !lab.exhausted && lab.stamina > 0 && !lab.rush;
-            state.fovCue = lab.tool === 'lance' && lab.charging
+            state.fovCue = lab.tool === 'lance' && lab.charging && (!lab.exhausted || lab.charge >= 1 - 1e-4)
               ? { mode: 'charge', charge: lab.charge }
               : lab.sawing
                 ? { mode: 'saw', charge: 0 }
-                : labSprint
-                  ? { mode: 'sprint', charge: 0 }
-                  : { mode: 'normal', charge: 0 };
+                : { mode: 'normal', charge: 0 };
             teleport(lab.position);
             for (const t of lab.targets) {
               const body=targetBodies.get(t.id);
@@ -289,8 +285,7 @@ const player: Plugin = {
             return;
           }
           if (freePreview()) {
-            const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
-            state.fovCue = { mode: frame.sprint && moving ? 'sprint' : 'normal', charge: 0 };
+            state.fovCue = { mode: 'normal', charge: 0 };
             const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt, state.capacityKg);
             pw.moveAndSlide(entity, vec3.create(...delta));
             state.position = readPosition();
@@ -310,7 +305,7 @@ const player: Plugin = {
             const attack = attackLatch.consume();
             if (attack || tool) toolUsed = true;
             sprinting = sprint && moving;
-            state.fovCue = { mode: sprinting ? 'sprint' : 'normal', charge: 0 };
+            state.fovCue = { mode: 'normal', charge: 0 };
             stepDive(state, dt, state.position, target, frame.interact, pressed, {
               takeAll, sprinting, attack, reload: reloadLatch.consume(), tool, yaw: state.yaw, pitch: state.pitch,
             });
