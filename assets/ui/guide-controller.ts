@@ -11,7 +11,7 @@ import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import {
   createUiFactoryContext, popBackButton, popButton, popCashCapsule, popCloseButton, popConfirmModal, popExpandButton,
   popFilterButton, popKeycap, popPagerButton, popPanel, popPotentialEntry, popProgressBar,
-  popSidebarTab, popSquareSlot, popTopTimer, popUnfinishedModal,
+  popSidebarTab, popSquareSlot, popTopTimer, popUnfinishedModal, vectorPath,
 } from './components.ts';
 import {
   ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, LOADING_PATTERNS, PLACEHOLDERS,
@@ -22,7 +22,7 @@ import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
-import { LOADING_THEMES, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { COLORS, LOADING_THEMES, STROKES, applyDesignTokens, chamferPolygonPath, computeStageScale, type LoadingThemeId } from './tokens.ts';
 
 type State = ReturnType<typeof publicSession> & {
   channel: string;
@@ -211,7 +211,7 @@ export async function createGuideUi(
   const combatSpearFill=combatOverlay.querySelector<HTMLElement>('[data-combat-spear-fill]')!;
   const combatAction=combatOverlay.querySelector<HTMLElement>('[data-combat-action]')!;
   const combatLabel=combatOverlay.querySelector<HTMLElement>('[data-combat-label]')!;
-  const combatFill=combatOverlay.querySelector<HTMLElement>('[data-combat-fill]')!;
+  const combatBar=combatOverlay.querySelector<HTMLElement>('[data-combat-bar]')!;
   const combatHit=combatOverlay.querySelector<HTMLElement>('[data-combat-hit]')!;
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
@@ -228,6 +228,25 @@ export async function createGuideUi(
     return resolved.ok ? resolved.value : reference;
   };
   const uiCtx = createUiFactoryContext(doc, resolveUrl);
+  let combatBarRatio = 0;
+  let combatBarColor: string = COLORS.hazardYellow;
+  let lastCombatBarKey = '';
+  uiCtx.draw(combatBar, (w, h) => {
+    const outline = chamferPolygonPath(w, h, 7);
+    const pad = 5;
+    const fillH = h - pad * 2;
+    const fillWidth = (w - pad * 2 - 4) * combatBarRatio;
+    const tip = Math.min(8, fillWidth / 2);
+    const cut = Math.min(4, fillWidth - tip, fillH);
+    const fill = fillWidth > 0 ? vectorPath(
+      `M${pad} ${pad} h${fillWidth} l${-tip} ${fillH} H${pad + cut} l${-cut} ${-cut} Z`,
+      combatBarColor,
+    ) : '';
+    return {
+      stroke: STROKES.detail,
+      markup: vectorPath(outline, COLORS.darkTrack, COLORS.darkCooldownStroke, STROKES.detail) + fill,
+    };
+  });
 
   const slots = new Map<SlotName, HTMLElement>();
   const slot = (name: SlotName): HTMLElement => {
@@ -800,8 +819,15 @@ export async function createGuideUi(
       combatAction.hidden=!combat.bar;
       if(combat.bar) {
         combatLabel.textContent=combat.bar.label;
-        combatFill.style.width=(combat.bar.progress*100)+'%';
-        combatFill.classList.toggle('is-white',combat.bar.tone==='white');
+        combatBarRatio=Math.max(0,Math.min(1,combat.bar.progress));
+        combatBarColor=combat.bar.tone==='white'?COLORS.white:COLORS.hazardYellow;
+        const barKey=`${combatBarRatio.toFixed(4)}|${combatBarColor}`;
+        if(barKey!==lastCombatBarKey){
+          lastCombatBarKey=barKey;
+          uiCtx.refresh(combatBar);
+        }
+      } else {
+        lastCombatBarKey='';
       }
       combatHit.textContent=combat.hit;
       text('lab-location',combat.status+'\n1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位　N '+(s!.nightVision?'夜视':'头灯'));

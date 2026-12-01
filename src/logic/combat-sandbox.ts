@@ -361,7 +361,7 @@ export function combatHud(s: CombatSandbox) {
   let bar: {label:string;progress:number;tone:'yellow'|'white'} | null=null;
   if(s.tool==='saw') {
     if(s.sawing) bar={label:'电锯发动中',progress:1-s.sawHeat,tone:'yellow'};
-    else if(s.sawHeat>0 || s.overheated) bar={label:'电锯回充中',progress:1-s.sawHeat,tone:'white'};
+    else if(s.sawHeat>0 || s.overheated) bar={label:'电锯冷却中',progress:1-s.sawHeat,tone:'white'};
   }
   if(s.reloadLeft>0) bar={label:'鱼叉装填中',progress:1-s.reloadLeft/A.harpoon.reload,tone:'white'};
   if(s.repairing) bar={label:'便携修复中',progress:s.repairTime/A.repair.time,tone:'white'};

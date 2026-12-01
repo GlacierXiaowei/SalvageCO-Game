@@ -1121,29 +1121,10 @@ button.pop-slot {
 }
 
 .combat-action-bar {
+  position: relative;
   width: 440px;
   height: 28px;
-  padding: 2px;
-  box-sizing: border-box;
-  background: #94A3B8;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-}
-
-.combat-action-track {
-  width: 100%;
-  height: 100%;
-  background: #1E293B;
-  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
-}
-
-.combat-action-fill {
-  width: 0;
-  height: 100%;
-  background: #FACC15;
-}
-
-.combat-action-fill.is-white {
-  background: #FFFFFF;
+  flex-shrink: 0;
 }
 
 .lab-location.combat { white-space: pre-line; }
