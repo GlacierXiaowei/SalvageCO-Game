@@ -24,19 +24,27 @@ const srgb = (hex: number): Point => {
   };
   return [ch(16), ch(8), ch(0)];
 };
-// 水下工业硬边像素色板（线性 RGB）
-const BUBBLE_BRIGHT: Point = srgb(0xEBF8FC);
-const BUBBLE_COLD: Point = srgb(0xD8EEF5);
-const CAVITATION: Point = srgb(0x8CC0D2);
-const CAVITATION_DEEP: Point = srgb(0x5E9AB0);
-const SPARK_ORANGE: Point = srgb(0xFFB84D);
-const SPARK_YELLOW: Point = srgb(0xFFE194);
-const IRON_SCRAP: Point = srgb(0x48525A);
+const srgbBoost = (hex: number, boost = 1): Point => {
+  const [r, g, b] = srgb(hex);
+  return [r * boost, g * boost, b * boost];
+};
+// 高饱和提纯色板（线性 RGB 乘系数抗水雾发灰；零灰白/暗青/暗铁渣）
+const SKY_BLUE: Point = srgbBoost(0x2ECBFF, 1.38);
+const ELECTRIC_CYAN: Point = srgbBoost(0x6CE5FF, 1.34);
+const ICE_CORE: Point = srgbBoost(0xD6FAFF, 1.26);
+const HIT_FLASH_BLUE: Point = [1.55, 2.15, 2.45];
+// 加法高亮火花（HDR 线性 RGB）
+const SPARK_GOLD: Point = [2.4, 2.0, 0.55];
+const SPARK_HOT_ORANGE: Point = [2.6, 1.35, 0.20];
+const SPARK_WHITE_CORE: Point = [2.8, 2.6, 1.4];
+// 破盾体素碎甲辅色
 const ARMOR_BRONZE: Point = srgb(0xB89146);
 const ARMOR_RUST: Point = srgb(0x69594D);
-const MINT_BUBBLE: Point = srgb(0x54FFB0);
-const MINT_PALE: Point = srgb(0xA4FFD5);
+// 便携修复器纯净亮翠绿
+const HEAL_EMERALD: Point = srgbBoost(0x14F05C, 1.32);
+const HEAL_BRIGHT: Point = srgbBoost(0x42FF7A, 1.30);
 const add = (a: Point,b: Point,k=1): Vec => [a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+const dot = (a: Point, b: Point) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 const clamp = (v: number) => Math.min(1,Math.max(0,v));
 const qx = (angle: number): Quat => [Math.sin(angle/2),0,0,Math.cos(angle/2)];
 const qy = (angle: number): Quat => [0,Math.sin(angle/2),0,Math.cos(angle/2)];
@@ -297,6 +305,10 @@ interface Particle {
   size0: number; size1: number;
   drag: number; buoyancy: number; wobble: number; phase: number;
   r: number; g: number; b: number; alpha: number; fadeExp: number;
+  hasSwirl: boolean;
+  cx: number; cy: number; cz: number;
+  ax: number; ay: number; az: number;
+  omega: number;
 }
 interface SpawnOpts {
   life: number;
@@ -308,6 +320,9 @@ interface SpawnOpts {
   wobble?: number;
   alpha?: number;
   fadeExp?: number;
+  swirlCenter?: Point;
+  swirlAxis?: Point;
+  swirlOmega?: number;
 }
 interface ArmorShard {
   entity: EntityHandle;
@@ -319,7 +334,8 @@ interface ArmorShard {
   sx: number; sy: number; sz: number;
   age: number; life: number;
 }
-const CAPACITY = 640;
+const CAPACITY = 1200;
+const SPARK_CAPACITY = 512;
 const SHARD_CAPACITY = 16;
 const RESOURCE = 'salvage/combat-lab';
 
@@ -349,7 +365,7 @@ export const combatLabView: Plugin.Object<{}> = {
           const mat=async (id:string) => keep((await registry.load(assetGuid(PACKAGE_IDS.materials,'material/'+id),'material')).unwrap());
           const vox:Mat[]=[];
           for(const k of VOXEL_SURFACE_ORDER)vox.push(await mat('voxel-'+k));
-          const effectSource=await mat('lab-hardware'), droplets=await mat('lab-droplets');
+          const effectSource=await mat('lab-hardware'), droplets=await mat('lab-droplets'), sparksMat=await mat('lab-sparks');
           const shardMats: readonly Mat[] = [
             await mat('lab-shard-steel'),
             await mat('lab-shard-rust'),
@@ -390,29 +406,144 @@ export const combatLabView: Plugin.Object<{}> = {
           const missiles=new Map<number,EntityHandle>();
           const projTrack=new Map<number,{pos:Vec;flying:boolean;mineTimer:number}>();
 
-          // 固定容量硬边像素块粒子池（零每帧 GC）
-          const pool: Particle[] = Array.from({ length: CAPACITY }, () => ({
-            px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0,
-            age: 0, life: 1, size0: 0.03, size1: 0.01,
-            drag: 3, buoyancy: 0.8, wobble: 0, phase: 0,
-            r: 1, g: 1, b: 1, alpha: 0.9, fadeExp: 1,
-          }));
-          let aliveCount = 0, overwriteCursor = 0, used = 0;
           const origin = world.getResource<CombatSandbox>(RESOURCE).layout.spawn;
           const floorY = origin[1] - 1.25;
-          const positions = new Float32Array(CAPACITY * 3);
-          const colors = new Float32Array(CAPACITY * 4);
-          const sizes = new Float32Array(CAPACITY * 2);
-          const particleGeometry = createMeshBuilder({
-            attributes: { position: positions, color: colors, uv1: sizes },
-            submeshes: [{ topology: 'point-list' }],
-          }).build().unwrap();
-          const particleMesh = keep(registry.create(particleGeometry).unwrap());
-          const cloud = entity('lab-water-particles', particleMesh, [droplets], origin);
-          world.addComponent(cloud, {
-            component: Points,
-            data: { size: 1, sizeUnits: PointSizeUnitsValue.world, shape: PointShapeValue.square },
-          }).unwrap();
+          function createParticleCloud(name: string, material: Mat, capacity: number) {
+            const pool: Particle[] = Array.from({ length: capacity }, () => ({
+              px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0,
+              age: 0, life: 1, size0: 0.05, size1: 0.02,
+              drag: 3, buoyancy: 0.8, wobble: 0, phase: 0,
+              r: 1, g: 1, b: 1, alpha: 0.94, fadeExp: 1,
+              hasSwirl: false, cx: 0, cy: 0, cz: 0, ax: 0, ay: 0, az: 1, omega: 0,
+            }));
+            let aliveCount = 0, overwriteCursor = 0, used = 0;
+            const positions = new Float32Array(capacity * 3);
+            const colors = new Float32Array(capacity * 4);
+            const sizes = new Float32Array(capacity * 2);
+            const geometry = createMeshBuilder({
+              attributes: { position: positions, color: colors, uv1: sizes },
+              submeshes: [{ topology: 'point-list' }],
+            }).build().unwrap();
+            const mesh = keep(registry.create(geometry).unwrap());
+            const cloudEntity = entity(name, mesh, [material], origin);
+            world.addComponent(cloudEntity, {
+              component: Points,
+              data: { size: 1, sizeUnits: PointSizeUnitsValue.world, shape: PointShapeValue.square },
+            }).unwrap();
+
+            function spawn(pos: Point, vel: Point, opts: SpawnOpts): void {
+              let p: Particle;
+              if (aliveCount < capacity) {
+                p = pool[aliveCount++];
+              } else {
+                p = pool[overwriteCursor];
+                overwriteCursor = (overwriteCursor + 1) % capacity;
+              }
+              p.px = pos[0]; p.py = pos[1]; p.pz = pos[2];
+              p.vx = vel[0]; p.vy = vel[1]; p.vz = vel[2];
+              p.age = 0;
+              p.life = opts.life;
+              p.size0 = opts.size0;
+              p.size1 = opts.size1 ?? opts.size0 * 0.52;
+              p.drag = opts.drag ?? 3.5;
+              p.buoyancy = opts.buoyancy ?? 0.85;
+              p.wobble = opts.wobble ?? 0;
+              p.phase = Math.random() * Math.PI * 2;
+              p.r = opts.color[0]; p.g = opts.color[1]; p.b = opts.color[2];
+              p.alpha = opts.alpha ?? 0.94;
+              p.fadeExp = opts.fadeExp ?? 1.0;
+              if (opts.swirlCenter && opts.swirlAxis && opts.swirlOmega) {
+                const axis = norm(opts.swirlAxis);
+                p.hasSwirl = true;
+                p.cx = opts.swirlCenter[0]; p.cy = opts.swirlCenter[1]; p.cz = opts.swirlCenter[2];
+                p.ax = axis[0]; p.ay = axis[1]; p.az = axis[2];
+                p.omega = opts.swirlOmega;
+              } else {
+                p.hasSwirl = false;
+                p.omega = 0;
+              }
+            }
+
+            function step(dt: number): void {
+              if (!used && !aliveCount) return;
+              for (let i = aliveCount - 1; i >= 0; i--) {
+                const p = pool[i];
+                p.age += dt;
+                if (p.age >= p.life) {
+                  aliveCount--;
+                  if (i !== aliveCount) {
+                    pool[i] = pool[aliveCount];
+                    pool[aliveCount] = p;
+                  }
+                  continue;
+                }
+                const damp = Math.exp(-p.drag * dt);
+                p.vx *= damp; p.vy *= damp; p.vz *= damp;
+                p.vy += p.buoyancy * dt;
+                p.px += p.vx * dt; p.py += p.vy * dt; p.pz += p.vz * dt;
+                if (p.hasSwirl && p.omega !== 0) {
+                  const theta = p.omega * dt;
+                  const c = Math.cos(theta), sn = Math.sin(theta), oneMinusC = 1 - c;
+                  const ax = p.ax, ay = p.ay, az = p.az;
+                  const rx = p.px - p.cx, ry = p.py - p.cy, rz = p.pz - p.cz;
+                  const dotP = ax * rx + ay * ry + az * rz;
+                  const crx = ay * rz - az * ry, cry = az * rx - ax * rz, crz = ax * ry - ay * rx;
+                  p.px = p.cx + rx * c + crx * sn + ax * dotP * oneMinusC;
+                  p.py = p.cy + ry * c + cry * sn + ay * dotP * oneMinusC;
+                  p.pz = p.cz + rz * c + crz * sn + az * dotP * oneMinusC;
+                  const vx = p.vx, vy = p.vy, vz = p.vz;
+                  const dotV = ax * vx + ay * vy + az * vz;
+                  const cvx = ay * vz - az * vy, cvy = az * vx - ax * vz, cvz = ax * vy - ay * vx;
+                  p.vx = vx * c + cvx * sn + ax * dotV * oneMinusC;
+                  p.vy = vy * c + cvy * sn + ay * dotV * oneMinusC;
+                  p.vz = vz * c + cvz * sn + az * dotV * oneMinusC;
+                }
+                if (p.wobble > 0) {
+                  p.px += Math.sin(p.age * 7.2 + p.phase) * p.wobble * dt;
+                  p.pz += Math.cos(p.age * 6.1 + p.phase) * p.wobble * dt;
+                }
+                if (p.py < floorY + 0.04) {
+                  p.py = floorY + 0.04;
+                  if (p.vy < 0) { p.vy *= -0.18; p.vx *= 0.82; p.vz *= 0.82; }
+                }
+              }
+              for (let i = 0; i < aliveCount; i++) {
+                const p = pool[i];
+                const u = clamp(p.age / p.life);
+                const a = p.alpha * Math.pow(1 - u, p.fadeExp);
+                const i3 = i * 3, i4 = i * 4, i2 = i * 2;
+                positions[i3] = p.px - origin[0];
+                positions[i3 + 1] = p.py - origin[1];
+                positions[i3 + 2] = p.pz - origin[2];
+                colors[i4] = p.r; colors[i4 + 1] = p.g; colors[i4 + 2] = p.b; colors[i4 + 3] = a;
+                sizes[i2] = lerp(p.size0, p.size1, u);
+                sizes[i2 + 1] = 0;
+              }
+              const n = Math.max(used, aliveCount);
+              if (aliveCount < n) {
+                colors.fill(0, aliveCount * 4, n * 4);
+                sizes.fill(0, aliveCount * 2, n * 2);
+              }
+              registry.writeRange(mesh, [
+                { attribute: 'position', first: 0, values: positions.subarray(0, n * 3) },
+                { attribute: 'color', first: 0, values: colors.subarray(0, n * 4) },
+                { attribute: 'uv1', first: 0, values: sizes.subarray(0, n * 2) },
+              ]).unwrap();
+              used = aliveCount;
+            }
+
+            return { spawn, step };
+          }
+
+          // 固定容量硬边像素块粒子池（主水花气泡云 + 独立加法高亮火花云）
+          const waterCloud = createParticleCloud('lab-water-particles', droplets, CAPACITY);
+          const sparkCloud = createParticleCloud('lab-spark-particles', sparksMat, SPARK_CAPACITY);
+          const spawnParticle = waterCloud.spawn;
+          const spawnSpark = sparkCloud.spawn;
+          const stepParticles = (dt: number) => {
+            waterCloud.step(dt);
+            sparkCloud.step(dt);
+          };
 
           // 破盾专用 3D 实体体素碎甲片对象池（16 块旋转硬边钢/锈铁/青铜板片）
           const hiddenPos: Point = [origin[0], floorY - 50, origin[2]];
@@ -427,80 +558,6 @@ export const combatLabView: Plugin.Object<{}> = {
             };
           });
           let shardCursor = 0;
-
-          function spawnParticle(pos: Point, vel: Point, opts: SpawnOpts): void {
-            let p: Particle;
-            if (aliveCount < CAPACITY) {
-              p = pool[aliveCount++];
-            } else {
-              p = pool[overwriteCursor];
-              overwriteCursor = (overwriteCursor + 1) % CAPACITY;
-            }
-            p.px = pos[0]; p.py = pos[1]; p.pz = pos[2];
-            p.vx = vel[0]; p.vy = vel[1]; p.vz = vel[2];
-            p.age = 0;
-            p.life = opts.life;
-            p.size0 = opts.size0;
-            p.size1 = opts.size1 ?? opts.size0 * 0.55;
-            p.drag = opts.drag ?? 3.5;
-            p.buoyancy = opts.buoyancy ?? 0.85;
-            p.wobble = opts.wobble ?? 0;
-            p.phase = Math.random() * Math.PI * 2;
-            p.r = opts.color[0]; p.g = opts.color[1]; p.b = opts.color[2];
-            p.alpha = opts.alpha ?? 0.9;
-            p.fadeExp = opts.fadeExp ?? 1.0;
-          }
-
-          function stepParticles(dt: number): void {
-            if (!used && !aliveCount) return;
-            for (let i = aliveCount - 1; i >= 0; i--) {
-              const p = pool[i];
-              p.age += dt;
-              if (p.age >= p.life) {
-                aliveCount--;
-                if (i !== aliveCount) {
-                  pool[i] = pool[aliveCount];
-                  pool[aliveCount] = p;
-                }
-                continue;
-              }
-              const damp = Math.exp(-p.drag * dt);
-              p.vx *= damp; p.vy *= damp; p.vz *= damp;
-              p.vy += p.buoyancy * dt;
-              p.px += p.vx * dt; p.py += p.vy * dt; p.pz += p.vz * dt;
-              if (p.wobble > 0) {
-                p.px += Math.sin(p.age * 7.2 + p.phase) * p.wobble * dt;
-                p.pz += Math.cos(p.age * 6.1 + p.phase) * p.wobble * dt;
-              }
-              if (p.py < floorY + 0.04) {
-                p.py = floorY + 0.04;
-                if (p.vy < 0) { p.vy *= -0.18; p.vx *= 0.82; p.vz *= 0.82; }
-              }
-            }
-            for (let i = 0; i < aliveCount; i++) {
-              const p = pool[i];
-              const u = clamp(p.age / p.life);
-              const a = p.alpha * Math.pow(1 - u, p.fadeExp);
-              const i3 = i * 3, i4 = i * 4, i2 = i * 2;
-              positions[i3] = p.px - origin[0];
-              positions[i3 + 1] = p.py - origin[1];
-              positions[i3 + 2] = p.pz - origin[2];
-              colors[i4] = p.r; colors[i4 + 1] = p.g; colors[i4 + 2] = p.b; colors[i4 + 3] = a;
-              sizes[i2] = lerp(p.size0, p.size1, u);
-              sizes[i2 + 1] = 0;
-            }
-            const n = Math.max(used, aliveCount);
-            if (aliveCount < n) {
-              colors.fill(0, aliveCount * 4, n * 4);
-              sizes.fill(0, aliveCount * 2, n * 2);
-            }
-            registry.writeRange(particleMesh, [
-              { attribute: 'position', first: 0, values: positions.subarray(0, n * 3) },
-              { attribute: 'color', first: 0, values: colors.subarray(0, n * 4) },
-              { attribute: 'uv1', first: 0, values: sizes.subarray(0, n * 2) },
-            ]).unwrap();
-            used = aliveCount;
-          }
 
           function stepShards(dt: number): void {
             for (const sh of shards) {
@@ -536,91 +593,92 @@ export const combatLabView: Plugin.Object<{}> = {
           const weaponDirToWorld = (localDir: Vec): Vec =>
             norm(rotateVec(frameCamQuat, rotateVec(blends.lastQuat, localDir)));
 
-          // 1. E 键「突飞猛进」外围一圈圈水花泡泡（半径 0.65~1.05m，完全避开中央准星）
+          // 1. E 键「突飞猛进」绕朝向轴旋转的亮蓝水环（半径 0.68~1.05m，避开中央准星）
           let dashActive = false, dashRingTimer = 0, dashRingIdx = 0;
           function emitDashRing(camPos: Point, dir: Point, ringIdx: number): void {
             const { r, u } = basisOf(dir);
-            const center = add(camPos, dir, 1.48);
-            const count = 18;
-            const angleOffset = ringIdx * 0.22;
-            const baseRadius = 0.68 + (ringIdx % 2) * 0.09;
+            const center = add(camPos, dir, 1.55);
+            const count = 24;
+            const angleOffset = ringIdx * 0.24;
+            const baseRadius = 0.68 + (ringIdx % 2) * 0.08;
             for (let i = 0; i < count; i++) {
-              const a = (i / count) * Math.PI * 2 + angleOffset + sprinkle() * 0.09;
-              const rad = Math.min(1.05, Math.max(0.65, baseRadius + Math.random() * 0.28));
+              const a = (i / count) * Math.PI * 2 + angleOffset + sprinkle() * 0.08;
+              const rad = Math.min(1.05, Math.max(0.68, baseRadius + Math.random() * 0.28));
               const ca = Math.cos(a), sa = Math.sin(a);
               const radial: Vec = [r[0] * ca + u[0] * sa, r[1] * ca + u[1] * sa, r[2] * ca + u[2] * sa];
-              const p: Vec = add(add(center, radial, rad), dir, sprinkle() * 0.10);
-              const backSpeed = randRange(2.6, 4.4);
-              const outSpeed = randRange(0.45, 0.95);
+              const p: Vec = add(add(center, radial, rad), dir, sprinkle() * 0.08);
+              const backSpeed = randRange(2.4, 4.0);
+              const outSpeed = randRange(0.45, 0.90);
               const vel: Vec = [
                 -dir[0] * backSpeed + radial[0] * outSpeed,
-                -dir[1] * backSpeed + radial[1] * outSpeed + randRange(0.2, 0.5),
+                -dir[1] * backSpeed + radial[1] * outSpeed,
                 -dir[2] * backSpeed + radial[2] * outSpeed,
               ];
               const roll = Math.random();
-              const color = roll < 0.22 ? BUBBLE_BRIGHT : roll < 0.72 ? BUBBLE_COLD : CAVITATION;
+              const color = roll < 0.14 ? ICE_CORE : roll < 0.56 ? ELECTRIC_CYAN : SKY_BLUE;
               spawnParticle(p, vel, {
-                life: randRange(0.38, 0.64),
-                size0: randRange(0.032, 0.056),
-                size1: randRange(0.016, 0.030),
-                color, drag: 3.2, buoyancy: 0.95, wobble: 0.14, alpha: 0.86, fadeExp: 1.15,
+                life: randRange(0.38, 0.62),
+                size0: randRange(0.055, 0.095),
+                size1: randRange(0.028, 0.048),
+                color, drag: 2.6, buoyancy: 0.22, wobble: 0, alpha: 0.95, fadeExp: 1.05,
+                swirlCenter: center, swirlAxis: dir, swirlOmega: randRange(5.2, 7.2),
               });
             }
           }
 
-          // 2. 水下气动喷子「截顶圆锥（圆台）」爆裂特效
+          // 2. 水下气动喷子「截顶圆锥（圆台）」爆裂特效（8.0m 射程匹配 + 强力命中冲击）
           function emitShotgunBlast(dir: Point): void {
             const { r, u } = basisOf(dir);
             const mL = weaponToWorld([-0.052, 0.144, -0.62]);
             const mR = weaponToWorld([0.052, 0.144, -0.62]);
             const muzzle = lerpV3(mL, mR, 0.5);
-            // A) 双枪口宽面高密度冷白像素气泡簇
-            for (let i = 0; i < 30; i++) {
+            // A) 双枪口宽面大块纯净亮蓝气泡簇
+            for (let i = 0; i < 34; i++) {
               const a = Math.random() * Math.PI * 2;
-              const rad = randRange(0.04, 0.36);
-              const fwd = randRange(0.05, 0.42);
+              const rad = randRange(0.05, 0.38);
+              const fwd = randRange(0.06, 0.48);
               const radial: Vec = [r[0] * Math.cos(a) + u[0] * Math.sin(a), r[1] * Math.cos(a) + u[1] * Math.sin(a), r[2] * Math.cos(a) + u[2] * Math.sin(a)];
               const originPt = i % 2 === 0 ? mL : mR;
               const p = add(add(originPt, dir, fwd), radial, rad);
-              const spd = randRange(2.4, 5.8);
-              const out = randRange(0.6, 1.8);
+              const spd = randRange(4.0, 8.2);
+              const out = randRange(0.7, 1.9);
               const vel: Vec = [
                 dir[0] * spd + radial[0] * out,
-                dir[1] * spd + radial[1] * out + randRange(0.1, 0.4),
+                dir[1] * spd + radial[1] * out + randRange(0.1, 0.35),
                 dir[2] * spd + radial[2] * out,
               ];
-              const color = i % 3 === 0 ? BUBBLE_BRIGHT : i % 3 === 1 ? BUBBLE_COLD : CAVITATION;
+              const color = i % 6 === 0 ? ICE_CORE : i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE;
               spawnParticle(p, vel, {
-                life: randRange(0.32, 0.62),
-                size0: randRange(0.036, 0.068),
-                size1: randRange(0.018, 0.036),
-                color, drag: 5.4, buoyancy: 1.0, wobble: 0.14, alpha: 0.90, fadeExp: 1.0,
+                life: randRange(0.32, 0.58),
+                size0: randRange(0.060, 0.110),
+                size1: randRange(0.030, 0.055),
+                color, drag: 3.4, buoyancy: 0.85, wobble: 0.12, alpha: 0.96, fadeExp: 0.95,
               });
             }
-            // B) 8 条按圆台截面（nearRadius=0.40, spread=0.32）向前疾射的空化气泡尾线，延伸至 ~4.0m
-            const rays = 8;
-            const depths = [0.55, 1.32, 2.15, 3.00, 3.88];
+            // B) 10 条高速亮蓝空化水束（深度覆盖 0.6m → 7.8m，匹配 8.0m 判定）
+            const rays = 10;
+            const depths = [0.60, 1.45, 2.35, 3.30, 4.30, 5.35, 6.40, 7.35];
             for (let k = 0; k < rays; k++) {
-              const baseAngle = (k / rays) * Math.PI * 2 + sprinkle() * 0.14;
-              const ringFrac = k % 2 === 0 ? 0.86 : 0.54;
+              const baseAngle = (k / rays) * Math.PI * 2 + sprinkle() * 0.12;
+              const ringFrac = k % 2 === 0 ? 0.90 : 0.54;
               const ca = Math.cos(baseAngle), sa = Math.sin(baseAngle);
               const radial: Vec = [r[0] * ca + u[0] * sa, r[1] * ca + u[1] * sa, r[2] * ca + u[2] * sa];
               for (let step = 0; step < depths.length; step++) {
-                const depth = depths[step] + sprinkle() * 0.12;
-                const frustumR = (ARSENAL.shotgun.nearRadius * 0.72 + depth * ARSENAL.shotgun.spread * 0.75) * ringFrac;
+                const depth = depths[step] + sprinkle() * 0.15;
+                const frustumR = (ARSENAL.shotgun.nearRadius * 0.78 + depth * ARSENAL.shotgun.spread * 0.85) * ringFrac;
                 const p = add(add(muzzle, dir, depth), radial, frustumR);
-                const spd = randRange(3.2, 5.8) * (1 - step * 0.10);
+                const spd = randRange(10.5, 14.5) * (1 - step * 0.09);
                 const vel: Vec = [
-                  dir[0] * spd + radial[0] * (spd * ARSENAL.shotgun.spread * 0.7),
-                  dir[1] * spd + radial[1] * (spd * ARSENAL.shotgun.spread * 0.7),
-                  dir[2] * spd + radial[2] * (spd * ARSENAL.shotgun.spread * 0.7),
+                  dir[0] * spd + radial[0] * (spd * ARSENAL.shotgun.spread * 0.78),
+                  dir[1] * spd + radial[1] * (spd * ARSENAL.shotgun.spread * 0.78),
+                  dir[2] * spd + radial[2] * (spd * ARSENAL.shotgun.spread * 0.78),
                 ];
                 spawnParticle(p, vel, {
-                  life: randRange(0.22, 0.44) + step * 0.03,
-                  size0: randRange(0.032, 0.056) * (1 + step * 0.06),
-                  size1: randRange(0.014, 0.026),
-                  color: step < 2 ? BUBBLE_COLD : CAVITATION,
-                  drag: 6.2, buoyancy: 0.85, wobble: 0.12, alpha: 0.84, fadeExp: 1.25,
+                  life: randRange(0.24, 0.42) + step * 0.025,
+                  size0: randRange(0.056, 0.098) * (1 + step * 0.04),
+                  size1: randRange(0.026, 0.048),
+                  color: step < 2 ? ICE_CORE : step % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                  drag: 2.35, buoyancy: 0.75, wobble: 0.10, alpha: 0.94, fadeExp: 1.05,
                 });
               }
             }
@@ -628,180 +686,229 @@ export const combatLabView: Plugin.Object<{}> = {
 
           function emitShotgunHitSplash(targetPos: Point, dir: Point): void {
             const { r, u } = basisOf(dir);
-            for (let i = 0; i < 22; i++) {
+            const front = add(targetPos, dir, -0.38);
+            // A) 52 颗大块纯净亮蓝冲击水花
+            for (let i = 0; i < 52; i++) {
               const a = Math.random() * Math.PI * 2;
               const radial: Vec = [r[0] * Math.cos(a) + u[0] * Math.sin(a), r[1] * Math.cos(a) + u[1] * Math.sin(a), r[2] * Math.cos(a) + u[2] * Math.sin(a)];
               const p: Vec = [
-                targetPos[0] + sprinkle() * 0.36 - dir[0] * 0.18,
-                targetPos[1] + sprinkle() * 0.56,
-                targetPos[2] + sprinkle() * 0.36 - dir[2] * 0.18,
+                targetPos[0] + sprinkle() * 0.40 - dir[0] * 0.22,
+                targetPos[1] + sprinkle() * 0.62,
+                targetPos[2] + sprinkle() * 0.40 - dir[2] * 0.22,
               ];
-              const fwd = randRange(1.8, 4.6), out = randRange(1.2, 2.8);
+              const fwd = randRange(2.2, 5.4), out = randRange(1.6, 3.8);
               const vel: Vec = [
                 dir[0] * fwd + radial[0] * out,
                 dir[1] * fwd + radial[1] * out + randRange(0.2, 0.9),
                 dir[2] * fwd + radial[2] * out,
               ];
               spawnParticle(p, vel, {
-                life: randRange(0.38, 0.70),
-                size0: randRange(0.036, 0.068),
-                size1: randRange(0.016, 0.032),
-                color: i % 3 === 0 ? BUBBLE_BRIGHT : i % 3 === 1 ? BUBBLE_COLD : CAVITATION,
-                drag: 4.2, buoyancy: 0.92, wobble: 0.16, alpha: 0.88, fadeExp: 1.05,
+                life: randRange(0.40, 0.72),
+                size0: randRange(0.068, 0.125),
+                size1: randRange(0.032, 0.060),
+                color: i % 5 === 0 ? ICE_CORE : i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 3.6, buoyancy: 0.90, wobble: 0.14, alpha: 0.96, fadeExp: 0.95,
+              });
+            }
+            // B) 目标身前炸开一圈击退冲击环
+            for (let i = 0; i < 18; i++) {
+              const a = (i / 18) * Math.PI * 2 + sprinkle() * 0.10;
+              const ca = Math.cos(a), sa = Math.sin(a);
+              const radial: Vec = [r[0] * ca + u[0] * sa, r[1] * ca + u[1] * sa, r[2] * ca + u[2] * sa];
+              const p = add(front, radial, randRange(0.20, 0.34));
+              const outSpd = randRange(3.8, 5.6);
+              spawnParticle(p, [
+                radial[0] * outSpd - dir[0] * randRange(0.4, 1.0),
+                radial[1] * outSpd - dir[1] * randRange(0.4, 1.0),
+                radial[2] * outSpd - dir[2] * randRange(0.4, 1.0),
+              ], {
+                life: randRange(0.26, 0.44),
+                size0: randRange(0.075, 0.115),
+                size1: randRange(0.036, 0.056),
+                color: i % 3 === 0 ? ICE_CORE : ELECTRIC_CYAN,
+                drag: 3.2, buoyancy: 0.55, wobble: 0.06, alpha: 0.98, fadeExp: 0.85,
+              });
+            }
+            // C) 高亮击中闪烁水块
+            for (let i = 0; i < 10; i++) {
+              const rd = randDir();
+              spawnParticle(add(front, rd, 0.12), [
+                rd[0] * randRange(1.2, 2.8) - dir[0] * 0.8,
+                rd[1] * randRange(1.2, 2.8),
+                rd[2] * randRange(1.2, 2.8) - dir[2] * 0.8,
+              ], {
+                life: randRange(0.14, 0.24),
+                size0: randRange(0.095, 0.145),
+                size1: randRange(0.045, 0.075),
+                color: HIT_FLASH_BLUE,
+                drag: 4.0, buoyancy: 0.4, alpha: 1.0, fadeExp: 0.72,
               });
             }
           }
 
-          // 3. 深海鱼叉枪枪口压缩气团 & 命中金属水花
+          // 3. 深海鱼叉枪枪口压缩气团 & 命中高亮火花水花
           function emitHarpoonMuzzle(dir: Point): void {
             const { r, u } = basisOf(dir);
             const muzzle = weaponToWorld([0, 0.135, -0.60]);
-            for (let i = 0; i < 18; i++) {
-              const a = (i / 18) * Math.PI * 2 + sprinkle() * 0.2;
+            for (let i = 0; i < 20; i++) {
+              const a = (i / 20) * Math.PI * 2 + sprinkle() * 0.18;
               const radial: Vec = [r[0] * Math.cos(a) + u[0] * Math.sin(a), r[1] * Math.cos(a) + u[1] * Math.sin(a), r[2] * Math.cos(a) + u[2] * Math.sin(a)];
-              const jet = i < 6;
-              const p = add(add(muzzle, dir, jet ? randRange(0.04, 0.22) : 0.04), radial, randRange(0.02, 0.10));
-              const fwd = jet ? randRange(2.8, 4.6) : randRange(0.6, 1.8);
-              const out = jet ? randRange(0.2, 0.6) : randRange(1.2, 2.5);
+              const jet = i < 7;
+              const p = add(add(muzzle, dir, jet ? randRange(0.04, 0.24) : 0.04), radial, randRange(0.02, 0.10));
+              const fwd = jet ? randRange(3.2, 5.2) : randRange(0.8, 2.0);
+              const out = jet ? randRange(0.25, 0.65) : randRange(1.3, 2.6);
               spawnParticle(p, [dir[0] * fwd + radial[0] * out, dir[1] * fwd + radial[1] * out, dir[2] * fwd + radial[2] * out], {
                 life: randRange(0.28, 0.54),
-                size0: randRange(0.024, 0.048),
-                size1: randRange(0.012, 0.024),
-                color: i % 3 === 0 ? BUBBLE_BRIGHT : i % 2 === 0 ? BUBBLE_COLD : CAVITATION,
-                drag: 5.8, buoyancy: 0.95, wobble: 0.12, alpha: 0.86, fadeExp: 1.1,
+                size0: randRange(0.034, 0.058),
+                size1: randRange(0.016, 0.030),
+                color: i % 5 === 0 ? ICE_CORE : i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 5.0, buoyancy: 0.90, wobble: 0.10, alpha: 0.94, fadeExp: 1.0,
               });
             }
           }
 
           function emitHarpoonImpact(pos: Point, dir: Point): void {
-            for (let i = 0; i < 8; i++) {
+            for (let i = 0; i < 14; i++) {
               const rd = randDir();
               const vel: Vec = [
-                -dir[0] * randRange(1.2, 3.0) + rd[0] * randRange(1.4, 2.8),
-                -dir[1] * randRange(1.0, 2.4) + rd[1] * randRange(1.2, 2.6) + 0.4,
-                -dir[2] * randRange(1.2, 3.0) + rd[2] * randRange(1.4, 2.8),
+                -dir[0] * randRange(1.4, 3.4) + rd[0] * randRange(1.6, 3.2),
+                -dir[1] * randRange(1.2, 2.6) + rd[1] * randRange(1.4, 2.8) + 0.45,
+                -dir[2] * randRange(1.4, 3.4) + rd[2] * randRange(1.6, 3.2),
               ];
-              spawnParticle(pos, vel, {
-                life: randRange(0.12, 0.20),
-                size0: randRange(0.020, 0.032),
-                size1: 0.008,
-                color: i % 2 === 0 ? SPARK_YELLOW : SPARK_ORANGE,
-                drag: 3.8, buoyancy: -2.4, alpha: 0.95, fadeExp: 0.85,
+              spawnSpark(pos, vel, {
+                life: randRange(0.16, 0.26),
+                size0: randRange(0.042, 0.072),
+                size1: 0.014,
+                color: i < 3 ? SPARK_WHITE_CORE : i % 2 === 0 ? SPARK_GOLD : SPARK_HOT_ORANGE,
+                drag: 3.4, buoyancy: -2.2, alpha: 1.0, fadeExp: 0.78,
               });
             }
-            for (let i = 0; i < 11; i++) {
+            for (let i = 0; i < 16; i++) {
               const rd = randDir();
               spawnParticle(add(pos, rd, 0.06), [
-                -dir[0] * randRange(0.6, 1.8) + rd[0] * randRange(0.8, 2.0),
-                rd[1] * randRange(0.8, 1.8) + 0.3,
-                -dir[2] * randRange(0.6, 1.8) + rd[2] * randRange(0.8, 2.0),
+                -dir[0] * randRange(0.8, 2.0) + rd[0] * randRange(0.9, 2.2),
+                rd[1] * randRange(0.8, 1.9) + 0.3,
+                -dir[2] * randRange(0.8, 2.0) + rd[2] * randRange(0.9, 2.2),
               ], {
-                life: randRange(0.32, 0.56),
-                size0: randRange(0.022, 0.040),
-                size1: randRange(0.012, 0.022),
-                color: i % 2 === 0 ? BUBBLE_COLD : CAVITATION,
-                drag: 4.5, buoyancy: 0.90, wobble: 0.12, alpha: 0.84,
+                life: randRange(0.32, 0.58),
+                size0: randRange(0.036, 0.058),
+                size1: randRange(0.018, 0.030),
+                color: i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 4.0, buoyancy: 0.90, wobble: 0.12, alpha: 0.94,
               });
             }
           }
 
-          // 4. 深海液压破拆锯锯切接触火星 + 暗铁碎屑
+          // 4. 深海液压破拆锯锯切接触大亮火花（触发点强制回撤防穿模，彻底删除暗铁渣）
           function emitSawHitSparks(camPos: Point, targetPos: Point, dir: Point): void {
-            const hitPt = surfacePoint(camPos, targetPos, dir);
+            const front = surfacePoint(camPos, targetPos, dir);
+            const frontAlong = dot(add(front, camPos, -1), dir);
+            const pulled = add(front, dir, -0.30);
+            const along = dot(add(pulled, camPos, -1), dir);
+            const maxAlong = Math.min(1.15, Math.max(0.32, frontAlong - 0.08));
+            const minAlong = Math.min(0.55, maxAlong);
+            const clampedAlong = Math.min(maxAlong, Math.max(minAlong, along));
+            const hitPt = add(pulled, dir, clampedAlong - along);
             const { r, u } = basisOf(dir);
-            // 沿锯盘切线向侧下方/侧上方高速迸射极短促橙黄火星（0.12~0.22s）
-            for (let i = 0; i < 11; i++) {
+            // 加法火花云：28 颗大颗粒 HDR 高亮金黄/炽橙/白热芯火花
+            for (let i = 0; i < 28; i++) {
               const side = i % 2 === 0 ? 1 : -1;
               const tang: Vec = [
-                -dir[0] * randRange(1.2, 2.6) + r[0] * (side * randRange(1.2, 3.0)) + u[0] * randRange(-2.4, 2.6),
-                -dir[1] * randRange(1.2, 2.6) + r[1] * (side * randRange(1.2, 3.0)) + u[1] * randRange(-2.4, 2.6),
-                -dir[2] * randRange(1.2, 2.6) + r[2] * (side * randRange(1.2, 3.0)) + u[2] * randRange(-2.4, 2.6),
+                -dir[0] * randRange(1.0, 2.4) + r[0] * (side * randRange(1.8, 4.2)) + u[0] * randRange(-2.8, 3.2),
+                -dir[1] * randRange(1.0, 2.4) + r[1] * (side * randRange(1.8, 4.2)) + u[1] * randRange(-2.8, 3.2),
+                -dir[2] * randRange(1.0, 2.4) + r[2] * (side * randRange(1.8, 4.2)) + u[2] * randRange(-2.8, 3.2),
               ];
-              spawnParticle(add(hitPt, [sprinkle() * 0.05, sprinkle() * 0.05, sprinkle() * 0.05]), tang, {
-                life: randRange(0.12, 0.22),
-                size0: randRange(0.024, 0.038),
-                size1: 0.008,
-                color: i < 4 ? SPARK_YELLOW : SPARK_ORANGE,
-                drag: 4.0, buoyancy: -2.8, alpha: 0.98, fadeExp: 0.75,
+              const color = i < 7 ? SPARK_WHITE_CORE : i < 18 ? SPARK_GOLD : SPARK_HOT_ORANGE;
+              spawnSpark(add(hitPt, [sprinkle() * 0.04, sprinkle() * 0.04, sprinkle() * 0.04]), tang, {
+                life: randRange(0.18, 0.32),
+                size0: randRange(0.050, 0.095),
+                size1: randRange(0.014, 0.026),
+                color, drag: 3.2, buoyancy: -2.2, alpha: 1.0, fadeExp: 0.70,
               });
             }
-            // 暗铁碎屑（下沉）
-            for (let i = 0; i < 5; i++) {
-              const rd = randDir();
+            // 亮蓝切向水花
+            for (let i = 0; i < 10; i++) {
+              const side = i % 2 === 0 ? 1 : -1;
               spawnParticle(hitPt, [
-                -dir[0] * randRange(0.8, 1.8) + rd[0] * randRange(0.9, 2.2),
-                rd[1] * randRange(0.4, 1.5) + 0.3,
-                -dir[2] * randRange(0.8, 1.8) + rd[2] * randRange(0.9, 2.2),
+                -dir[0] * randRange(0.6, 1.4) + r[0] * (side * randRange(1.0, 2.2)) + u[0] * randRange(-1.2, 1.8),
+                -dir[1] * randRange(0.6, 1.4) + r[1] * (side * randRange(1.0, 2.2)) + u[1] * randRange(-1.2, 1.8) + 0.35,
+                -dir[2] * randRange(0.6, 1.4) + r[2] * (side * randRange(1.0, 2.2)) + u[2] * randRange(-1.2, 1.8),
               ], {
-                life: randRange(0.26, 0.46),
-                size0: randRange(0.024, 0.036),
-                size1: 0.016,
-                color: IRON_SCRAP,
-                drag: 3.0, buoyancy: -5.6, alpha: 0.95, fadeExp: 1.2,
-              });
-            }
-            // 少量空化微泡
-            for (let i = 0; i < 4; i++) {
-              const rd = randDir();
-              spawnParticle(hitPt, [rd[0] * 1.1, rd[1] * 1.0 + 0.5, rd[2] * 1.1], {
-                life: randRange(0.24, 0.42),
-                size0: randRange(0.018, 0.030),
-                color: BUBBLE_COLD, drag: 4.8, buoyancy: 0.95, alpha: 0.78,
+                life: randRange(0.26, 0.44),
+                size0: randRange(0.036, 0.062),
+                size1: randRange(0.018, 0.030),
+                color: i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 4.2, buoyancy: 0.90, alpha: 0.94,
               });
             }
           }
 
-          // 5. 震荡水雷纯「硬边像素气泡云」爆炸（半径契合 3.3m，无透明球罩、无火焰）
+          // 5. 震荡水雷纯净亮蓝水下爆裂（3.3m 冲击波环 + 亮蓝核心团 + 上浮气泡柱）
           function emitMineBubbleCloud(center: Point): void {
-            // 第一层：致密冷白核心（大块翻滚上浮）
+            // 第一层：瞬间向外撑开的亮蓝冲击波环（契合 3.3m 半径）
+            for (let i = 0; i < 40; i++) {
+              const a = (i / 40) * Math.PI * 2 + sprinkle() * 0.08;
+              const ca = Math.cos(a), sa = Math.sin(a);
+              const startR = randRange(0.35, 0.55);
+              const p: Vec = [center[0] + ca * startR, Math.max(floorY + 0.12, center[1] + sprinkle() * 0.18), center[2] + sa * startR];
+              const spd = randRange(9.2, 11.2);
+              spawnParticle(p, [ca * spd, randRange(0.1, 0.6), sa * spd], {
+                life: randRange(0.48, 0.72),
+                size0: randRange(0.18, 0.30),
+                size1: randRange(0.09, 0.16),
+                color: i % 3 === 0 ? ICE_CORE : ELECTRIC_CYAN,
+                drag: 3.0, buoyancy: 0.70, wobble: 0.18, alpha: 0.96, fadeExp: 1.05,
+              });
+            }
             for (let i = 0; i < 32; i++) {
               const d = randDir();
-              const startR = randRange(0.08, 0.58);
-              const p: Vec = [center[0] + d[0] * startR, Math.max(floorY + 0.08, center[1] + d[1] * startR), center[2] + d[2] * startR];
-              const spd = randRange(3.0, 5.6);
-              const vy = p[1] <= floorY + 0.25 && d[1] < 0 ? Math.abs(d[1]) * spd * 0.6 : d[1] * spd;
-              spawnParticle(p, [d[0] * spd, vy + randRange(0.3, 0.8), d[2] * spd], {
-                life: randRange(0.85, 1.35),
-                size0: randRange(0.15, 0.25),
-                size1: randRange(0.09, 0.16),
-                color: i % 3 === 0 ? BUBBLE_BRIGHT : BUBBLE_COLD,
-                drag: 2.55, buoyancy: 1.20, wobble: 0.22, alpha: 0.92, fadeExp: 1.15,
-              });
-            }
-            // 第二层：中层青白空化翻涌云体（扩散至 ~2.6m）
-            for (let i = 0; i < 46; i++) {
-              const d = randDir();
-              const startR = randRange(0.22, 0.85);
-              const p: Vec = [center[0] + d[0] * startR, Math.max(floorY + 0.08, center[1] + d[1] * startR), center[2] + d[2] * startR];
-              const spd = randRange(5.4, 8.6);
+              const startR = randRange(0.28, 0.75);
+              const p: Vec = [center[0] + d[0] * startR, Math.max(floorY + 0.10, center[1] + d[1] * startR), center[2] + d[2] * startR];
+              const spd = randRange(7.8, 10.6);
               const vy = p[1] <= floorY + 0.25 && d[1] < 0 ? Math.abs(d[1]) * spd * 0.45 : d[1] * spd;
-              spawnParticle(p, [d[0] * spd, vy + randRange(0.2, 0.6), d[2] * spd], {
-                life: randRange(0.72, 1.22),
-                size0: randRange(0.10, 0.19),
-                size1: randRange(0.06, 0.12),
-                color: i % 2 === 0 ? BUBBLE_COLD : CAVITATION,
-                drag: 2.85, buoyancy: 0.95, wobble: 0.30, alpha: 0.86, fadeExp: 1.25,
+              spawnParticle(p, [d[0] * spd, vy + 0.2, d[2] * spd], {
+                life: randRange(0.50, 0.80),
+                size0: randRange(0.18, 0.28),
+                size1: randRange(0.08, 0.15),
+                color: i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 3.1, buoyancy: 0.85, wobble: 0.22, alpha: 0.94, fadeExp: 1.1,
               });
             }
-            // 第三层：外缘 3.3m 冲击水花环与细碎升腾微泡
-            for (let i = 0; i < 38; i++) {
+            // 第二层：中心浓密翻滚的高饱和亮天蓝 + 亮白芯核心气泡团
+            for (let i = 0; i < 42; i++) {
               const d = randDir();
-              const startR = randRange(0.35, 0.95);
-              const p: Vec = [center[0] + d[0] * startR, Math.max(floorY + 0.08, center[1] + d[1] * startR), center[2] + d[2] * startR];
-              const spd = randRange(8.4, 11.0);
-              const vy = p[1] <= floorY + 0.25 && d[1] < 0 ? Math.abs(d[1]) * spd * 0.35 : d[1] * spd;
-              const roll = Math.random();
-              const color = roll < 0.45 ? CAVITATION : roll < 0.78 ? CAVITATION_DEEP : BUBBLE_COLD;
-              spawnParticle(p, [d[0] * spd, vy + 0.2, d[2] * spd], {
-                life: randRange(0.55, 1.00),
-                size0: randRange(0.055, 0.110),
-                size1: randRange(0.028, 0.055),
-                color, drag: 3.35, buoyancy: 0.75, wobble: 0.34, alpha: 0.82, fadeExp: 1.35,
+              const startR = randRange(0.06, 0.55);
+              const p: Vec = [center[0] + d[0] * startR, Math.max(floorY + 0.10, center[1] + d[1] * startR), center[2] + d[2] * startR];
+              const spd = randRange(2.4, 5.0);
+              const vy = p[1] <= floorY + 0.25 && d[1] < 0 ? Math.abs(d[1]) * spd * 0.65 : d[1] * spd;
+              spawnParticle(p, [d[0] * spd, vy + randRange(0.5, 1.2), d[2] * spd], {
+                life: randRange(0.85, 1.35),
+                size0: randRange(0.22, 0.36),
+                size1: randRange(0.14, 0.24),
+                color: i % 4 === 0 ? ICE_CORE : i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 2.4, buoyancy: 2.4, wobble: 0.28, alpha: 0.98, fadeExp: 1.0,
+              });
+            }
+            // 第三层：持续上浮的粗颗粒亮蓝气泡柱
+            for (let i = 0; i < 44; i++) {
+              const a = Math.random() * Math.PI * 2;
+              const rad = randRange(0.18, 1.10);
+              const p: Vec = [
+                center[0] + Math.cos(a) * rad,
+                Math.max(floorY + 0.10, center[1] + randRange(-0.15, 0.65)),
+                center[2] + Math.sin(a) * rad,
+              ];
+              spawnParticle(p, [Math.cos(a) * randRange(0.3, 1.1), randRange(1.8, 4.2), Math.sin(a) * randRange(0.3, 1.1)], {
+                life: randRange(1.10, 1.75),
+                size0: randRange(0.10, 0.18),
+                size1: randRange(0.06, 0.12),
+                color: i % 3 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 1.9, buoyancy: 2.8, wobble: 0.36, alpha: 0.94, fadeExp: 1.15,
               });
             }
           }
 
-          // 6. 护盾击碎：14 块带重力下沉的实体体素碎甲片 + 碎铁像素 + 一圈破甲气泡
+          // 6. 护盾击碎：14 块带重力下沉的实体体素碎甲片 + 碎甲像素 + 亮蓝破甲水泡 + 金属火花
           function emitShieldBreak(center: Point): void {
             const count = 14;
             for (let i = 0; i < count; i++) {
@@ -831,7 +938,6 @@ export const combatLabView: Plugin.Object<{}> = {
               sh.life = randRange(1.25, 1.75);
               transform(sh.entity, [sh.px, sh.py, sh.pz], eulerQuat(sh.rx, sh.ry, sh.rz), [sh.sx, sh.sy, sh.sz]);
             }
-            // 高对比青铜/锈铁细碎像素块（重沉）
             for (let i = 0; i < 14; i++) {
               const d = randDir();
               spawnParticle([center[0] + d[0] * 0.35, center[1] + randRange(-0.25, 0.45), center[2] + d[2] * 0.35], [
@@ -840,84 +946,97 @@ export const combatLabView: Plugin.Object<{}> = {
                 d[2] * randRange(2.2, 4.4),
               ], {
                 life: randRange(0.45, 0.78),
-                size0: randRange(0.032, 0.052),
-                size1: 0.018,
+                size0: randRange(0.045, 0.075),
+                size1: 0.025,
                 color: i % 2 === 0 ? ARMOR_BRONZE : ARMOR_RUST,
-                drag: 2.6, buoyancy: -4.6, alpha: 0.95, fadeExp: 1.2,
+                drag: 2.6, buoyancy: -4.6, alpha: 0.96, fadeExp: 1.2,
               });
             }
-            // 一圈破甲水泡
-            for (let i = 0; i < 22; i++) {
-              const a = (i / 22) * Math.PI * 2 + sprinkle() * 0.15;
+            for (let i = 0; i < 14; i++) {
+              const d = randDir();
+              spawnSpark([center[0] + d[0] * 0.35, center[1] + randRange(-0.2, 0.4), center[2] + d[2] * 0.35], [
+                d[0] * randRange(2.2, 4.6),
+                randRange(0.6, 2.4),
+                d[2] * randRange(2.2, 4.6),
+              ], {
+                life: randRange(0.18, 0.30),
+                size0: randRange(0.048, 0.082),
+                size1: 0.015,
+                color: i < 4 ? SPARK_WHITE_CORE : i % 2 === 0 ? SPARK_GOLD : SPARK_HOT_ORANGE,
+                drag: 3.4, buoyancy: -2.0, alpha: 1.0, fadeExp: 0.75,
+              });
+            }
+            for (let i = 0; i < 24; i++) {
+              const a = (i / 24) * Math.PI * 2 + sprinkle() * 0.15;
               const ca = Math.cos(a), sa = Math.sin(a);
-              const spd = randRange(2.2, 4.0);
+              const spd = randRange(2.4, 4.4);
               spawnParticle([center[0] + ca * 0.40, center[1] + randRange(-0.18, 0.36), center[2] + sa * 0.40], [
                 ca * spd, randRange(0.2, 1.1), sa * spd,
               ], {
                 life: randRange(0.45, 0.78),
-                size0: randRange(0.034, 0.058),
-                size1: randRange(0.016, 0.028),
-                color: i % 3 === 0 ? BUBBLE_BRIGHT : i % 2 === 0 ? BUBBLE_COLD : CAVITATION,
-                drag: 3.8, buoyancy: 1.0, wobble: 0.16, alpha: 0.88,
+                size0: randRange(0.055, 0.095),
+                size1: randRange(0.026, 0.046),
+                color: i % 4 === 0 ? ICE_CORE : i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 3.4, buoyancy: 1.0, wobble: 0.14, alpha: 0.95,
               });
             }
           }
 
           function emitMeleeHit(camPos: Point, targetPos: Point, dir: Point): void {
             const hitPt = surfacePoint(camPos, targetPos, dir);
-            for (let i = 0; i < 6; i++) {
+            for (let i = 0; i < 12; i++) {
               const rd = randDir();
               spawnParticle(hitPt, [
-                -dir[0] * randRange(0.6, 1.6) + rd[0] * randRange(0.7, 1.8),
-                rd[1] * randRange(0.6, 1.6) + 0.3,
-                -dir[2] * randRange(0.6, 1.6) + rd[2] * randRange(0.7, 1.8),
+                -dir[0] * randRange(0.8, 1.9) + rd[0] * randRange(0.9, 2.0),
+                rd[1] * randRange(0.7, 1.8) + 0.3,
+                -dir[2] * randRange(0.8, 1.9) + rd[2] * randRange(0.9, 2.0),
               ], {
-                life: randRange(0.28, 0.48),
-                size0: randRange(0.022, 0.038),
-                size1: 0.012,
-                color: i % 2 === 0 ? BUBBLE_COLD : CAVITATION,
-                drag: 4.5, buoyancy: 0.85, wobble: 0.10, alpha: 0.82,
+                life: randRange(0.30, 0.50),
+                size0: randRange(0.034, 0.055),
+                size1: 0.018,
+                color: i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 4.0, buoyancy: 0.85, wobble: 0.10, alpha: 0.94,
               });
             }
-            for (let i = 0; i < 5; i++) {
+            for (let i = 0; i < 12; i++) {
               const rd = randDir();
-              spawnParticle(hitPt, [
-                -dir[0] * randRange(1.0, 2.2) + rd[0] * randRange(1.2, 2.4),
-                rd[1] * randRange(1.0, 2.2) + 0.3,
-                -dir[2] * randRange(1.0, 2.2) + rd[2] * randRange(1.2, 2.4),
+              spawnSpark(hitPt, [
+                -dir[0] * randRange(1.2, 2.6) + rd[0] * randRange(1.4, 2.8),
+                rd[1] * randRange(1.2, 2.4) + 0.35,
+                -dir[2] * randRange(1.2, 2.6) + rd[2] * randRange(1.4, 2.8),
               ], {
-                life: randRange(0.12, 0.19),
-                size0: randRange(0.020, 0.030),
-                size1: 0.008,
-                color: i % 2 === 0 ? SPARK_YELLOW : SPARK_ORANGE,
-                drag: 4.0, buoyancy: -2.2, alpha: 0.94, fadeExp: 0.85,
+                life: randRange(0.14, 0.24),
+                size0: randRange(0.040, 0.068),
+                size1: 0.012,
+                color: i < 3 ? SPARK_WHITE_CORE : i % 2 === 0 ? SPARK_GOLD : SPARK_HOT_ORANGE,
+                drag: 3.6, buoyancy: -2.0, alpha: 1.0, fadeExp: 0.78,
               });
             }
           }
 
           function emitHealComplete(center: Point): void {
-            for (let i = 0; i < 26; i++) {
-              const a = (i / 26) * Math.PI * 2 + sprinkle() * 0.16;
-              const rad = randRange(0.58, 0.96);
+            for (let i = 0; i < 42; i++) {
+              const a = (i / 42) * Math.PI * 2 + sprinkle() * 0.16;
+              const rad = randRange(0.54, 0.98);
               const p: Vec = [
                 center[0] + Math.cos(a) * rad,
-                center[1] + randRange(-0.38, 0.06),
+                center[1] + randRange(-0.42, 0.12),
                 center[2] + Math.sin(a) * rad,
               ];
-              spawnParticle(p, [Math.cos(a) * 0.28, randRange(0.65, 1.25), Math.sin(a) * 0.28], {
-                life: randRange(0.75, 1.25),
-                size0: randRange(0.022, 0.038),
-                size1: randRange(0.012, 0.022),
-                color: i % 3 === 0 ? MINT_PALE : MINT_BUBBLE,
-                drag: 2.2, buoyancy: 0.65, wobble: 0.16, alpha: 0.84, fadeExp: 1.15,
+              spawnParticle(p, [Math.cos(a) * 0.32, randRange(0.75, 1.45), Math.sin(a) * 0.32], {
+                life: randRange(0.80, 1.30),
+                size0: randRange(0.038, 0.058),
+                size1: randRange(0.020, 0.034),
+                color: i % 3 === 0 ? HEAL_BRIGHT : HEAL_EMERALD,
+                drag: 2.1, buoyancy: 0.85, wobble: 0.16, alpha: 0.98, fadeExp: 1.0,
               });
             }
           }
 
-          // 持续发射器计时（电锯水花、撬棍/钢矛轨迹微泡、修复器读条微泡）
-          let sawSprayTimer = 0, meleeTrailTimer = 0, repairBubbleTimer = 0;
+          // 持续发射器计时（电锯水花与火花、撬棍/钢矛轨迹微泡、修复器读条微泡）
+          let sawSprayTimer = 0, sawSparkTimer = 0, meleeTrailTimer = 0, repairBubbleTimer = 0;
           function stepContinuousVfx(s: CombatSandbox, dt: number): void {
-            // 1. E 键「突飞猛进」一圈圈水花泡泡
+            // 1. E 键「突飞猛进」旋转亮蓝水环
             if (s.rush?.kind === 'dash') {
               if (!dashActive) {
                 dashActive = true;
@@ -936,34 +1055,54 @@ export const combatLabView: Plugin.Object<{}> = {
               dashRingTimer = 0;
             }
 
-            // 2. 液压破拆锯运转切向水花微泡
+            // 2. 液压破拆锯空转：纯净亮蓝切向水花 + 高亮金黄摩擦火花
             if (s.sawing) {
+              const edgeA = weaponToWorld([0, 0.109 - 0.17, -0.516 - 0.19]);
+              const edgeB = weaponToWorld([0, 0.109 + 0.15, -0.516 - 0.21]);
+              const tangA = weaponDirToWorld([sprinkle() * 0.25, 0.62, 0.78]);
+              const tangB = weaponDirToWorld([sprinkle() * 0.25, -0.56, 0.82]);
               sawSprayTimer -= dt;
               if (sawSprayTimer <= 0) {
-                sawSprayTimer = 0.026;
-                const edgeA = weaponToWorld([0, 0.109 - 0.17, -0.516 - 0.19]);
-                const edgeB = weaponToWorld([0, 0.109 + 0.15, -0.516 - 0.21]);
-                const tangA = weaponDirToWorld([sprinkle() * 0.25, 0.62, 0.78]);
-                const tangB = weaponDirToWorld([sprinkle() * 0.25, -0.56, 0.82]);
-                const spdA = randRange(1.9, 3.4), spdB = randRange(1.7, 3.1);
+                sawSprayTimer = 0.024;
+                const spdA = randRange(2.1, 3.6), spdB = randRange(1.9, 3.3);
                 spawnParticle(edgeA, [tangA[0] * spdA, tangA[1] * spdA, tangA[2] * spdA], {
-                  life: randRange(0.20, 0.38),
-                  size0: randRange(0.015, 0.025),
-                  size1: 0.009,
-                  color: BUBBLE_COLD, drag: 5.5, buoyancy: 0.72, wobble: 0.08, alpha: 0.80,
+                  life: randRange(0.22, 0.40),
+                  size0: randRange(0.032, 0.052),
+                  size1: 0.016,
+                  color: ELECTRIC_CYAN, drag: 4.8, buoyancy: 0.72, wobble: 0.08, alpha: 0.94,
                 });
                 spawnParticle(edgeB, [tangB[0] * spdB, tangB[1] * spdB, tangB[2] * spdB], {
-                  life: randRange(0.20, 0.36),
-                  size0: randRange(0.014, 0.024),
-                  size1: 0.009,
-                  color: CAVITATION, drag: 5.5, buoyancy: 0.68, wobble: 0.08, alpha: 0.76,
+                  life: randRange(0.22, 0.38),
+                  size0: randRange(0.032, 0.050),
+                  size1: 0.016,
+                  color: SKY_BLUE, drag: 4.8, buoyancy: 0.68, wobble: 0.08, alpha: 0.92,
+                });
+              }
+              sawSparkTimer -= dt;
+              if (sawSparkTimer <= 0) {
+                sawSparkTimer = 0.042;
+                const spSpdA = randRange(2.2, 3.8), spSpdB = randRange(2.0, 3.5);
+                spawnSpark(edgeA, [tangA[0] * spSpdA, tangA[1] * spSpdA, tangA[2] * spSpdA], {
+                  life: randRange(0.12, 0.20),
+                  size0: randRange(0.038, 0.062),
+                  size1: 0.012,
+                  color: Math.random() < 0.25 ? SPARK_WHITE_CORE : SPARK_GOLD,
+                  drag: 3.4, buoyancy: -1.6, alpha: 0.98, fadeExp: 0.78,
+                });
+                spawnSpark(edgeB, [tangB[0] * spSpdB, tangB[1] * spSpdB, tangB[2] * spSpdB], {
+                  life: randRange(0.12, 0.20),
+                  size0: randRange(0.038, 0.060),
+                  size1: 0.012,
+                  color: Math.random() < 0.5 ? SPARK_GOLD : SPARK_HOT_ORANGE,
+                  drag: 3.4, buoyancy: -1.6, alpha: 0.96, fadeExp: 0.78,
                 });
               }
             } else {
               sawSprayTimer = 0;
+              sawSparkTimer = 0;
             }
 
-            // 3. 近战克制水流微泡（撬棍挥击 / 钢矛刺击 / 钢矛蓄力细窄水泡线）
+            // 3. 近战水流微泡（撬棍挥击 / 钢矛刺击 / 钢矛蓄力突刺，纯净亮蓝 + 放大颗粒）
             const age = s.time - s.actionAt;
             const crowbarSweep = s.tool === 'crowbar' && age >= 0.07 && age <= 0.22;
             const lanceStab = s.tool === 'lance' && blends.lanceMode === 'stab' && age >= 0.05 && age <= 0.19;
@@ -976,37 +1115,36 @@ export const combatLabView: Plugin.Object<{}> = {
                   const claw = weaponToWorld([0, 0.74, -0.14]);
                   for (let i = 0; i < 2; i++) {
                     spawnParticle(add(claw, [sprinkle() * 0.04, sprinkle() * 0.04, sprinkle() * 0.04]), [
-                      sprinkle() * 0.45, randRange(0.15, 0.45), sprinkle() * 0.45,
+                      sprinkle() * 0.50, randRange(0.18, 0.50), sprinkle() * 0.50,
                     ], {
                       life: randRange(0.24, 0.42),
-                      size0: randRange(0.014, 0.023),
-                      size1: 0.009,
-                      color: i === 0 ? BUBBLE_COLD : CAVITATION,
-                      drag: 4.8, buoyancy: 0.65, wobble: 0.08, alpha: 0.74,
+                      size0: randRange(0.030, 0.050),
+                      size1: 0.016,
+                      color: i === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                      drag: 4.5, buoyancy: 0.68, wobble: 0.08, alpha: 0.92,
                     });
                   }
                 } else if (lanceStab) {
                   const spearTip = weaponToWorld([0, 0, -1.24]);
                   for (let i = 0; i < 2; i++) {
                     spawnParticle(add(spearTip, [sprinkle() * 0.03, sprinkle() * 0.03, sprinkle() * 0.03]), [
-                      frameForward[0] * 0.6 + sprinkle() * 0.3,
-                      frameForward[1] * 0.6 + randRange(0.1, 0.35),
-                      frameForward[2] * 0.6 + sprinkle() * 0.3,
+                      frameForward[0] * 0.65 + sprinkle() * 0.35,
+                      frameForward[1] * 0.65 + randRange(0.12, 0.38),
+                      frameForward[2] * 0.65 + sprinkle() * 0.35,
                     ], {
-                      life: randRange(0.24, 0.42),
-                      size0: randRange(0.015, 0.024),
-                      size1: 0.009,
-                      color: i === 0 ? BUBBLE_COLD : CAVITATION,
-                      drag: 5.0, buoyancy: 0.65, wobble: 0.08, alpha: 0.76,
+                      life: randRange(0.24, 0.44),
+                      size0: randRange(0.032, 0.052),
+                      size1: 0.016,
+                      color: i === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                      drag: 4.6, buoyancy: 0.68, wobble: 0.08, alpha: 0.92,
                     });
                   }
                 } else if (lanceThrust && s.rush) {
-                  // 钢矛蓄力突刺：细窄水泡线，量级与半径远克制于 E 技能大泡泡环
                   const spearTip = weaponToWorld([0, 0, -1.18]);
                   const { r, u } = basisOf(s.rush.dir);
                   for (let i = 0; i < 3; i++) {
                     const a = Math.random() * Math.PI * 2;
-                    const rad = randRange(0.05, 0.16);
+                    const rad = randRange(0.06, 0.18);
                     const off: Vec = [r[0] * Math.cos(a) * rad + u[0] * Math.sin(a) * rad, r[1] * Math.cos(a) * rad + u[1] * Math.sin(a) * rad, r[2] * Math.cos(a) * rad + u[2] * Math.sin(a) * rad];
                     spawnParticle(add(spearTip, off), [
                       -s.rush.dir[0] * randRange(1.4, 2.5) + off[0] * 1.4,
@@ -1014,10 +1152,10 @@ export const combatLabView: Plugin.Object<{}> = {
                       -s.rush.dir[2] * randRange(1.4, 2.5) + off[2] * 1.4,
                     ], {
                       life: randRange(0.28, 0.48),
-                      size0: randRange(0.016, 0.028),
-                      size1: 0.010,
-                      color: i === 0 ? BUBBLE_BRIGHT : i === 1 ? BUBBLE_COLD : CAVITATION,
-                      drag: 4.2, buoyancy: 0.72, wobble: 0.10, alpha: 0.76,
+                      size0: randRange(0.034, 0.055),
+                      size1: 0.018,
+                      color: i === 0 ? ICE_CORE : i === 1 ? ELECTRIC_CYAN : SKY_BLUE,
+                      drag: 4.0, buoyancy: 0.72, wobble: 0.10, alpha: 0.94,
                     });
                   }
                 }
@@ -1026,32 +1164,36 @@ export const combatLabView: Plugin.Object<{}> = {
               meleeTrailTimer = 0;
             }
 
-            // 4. 便携修复器读条中：针管与身周柔和升起细腻薄荷绿像素微泡（不糊屏）
+            // 4. 便携修复器读条中：针管与身周加密升腾纯净亮翠绿方块群
             if (s.tool === 'repair' && s.repairing) {
               repairBubbleTimer -= dt;
               if (repairBubbleTimer <= 0) {
-                repairBubbleTimer = 0.085;
+                repairBubbleTimer = 0.045;
                 const needlePt = weaponToWorld([0, 0.102, -0.44]);
-                spawnParticle(add(needlePt, [sprinkle() * 0.03, sprinkle() * 0.03, sprinkle() * 0.03]), [
-                  sprinkle() * 0.14, randRange(0.32, 0.58), sprinkle() * 0.14,
-                ], {
-                  life: randRange(0.65, 1.00),
-                  size0: randRange(0.014, 0.022),
-                  size1: 0.009,
-                  color: Math.random() < 0.35 ? MINT_PALE : MINT_BUBBLE,
-                  drag: 2.5, buoyancy: 0.50, wobble: 0.12, alpha: 0.68, fadeExp: 1.2,
-                });
-                const a = Math.random() * Math.PI * 2;
-                const rad = randRange(0.48, 0.78);
-                spawnParticle([frameCamPos[0] + Math.cos(a) * rad, frameCamPos[1] - randRange(0.28, 0.46), frameCamPos[2] + Math.sin(a) * rad], [
-                  sprinkle() * 0.10, randRange(0.36, 0.65), sprinkle() * 0.10,
-                ], {
-                  life: randRange(0.75, 1.15),
-                  size0: randRange(0.016, 0.026),
-                  size1: 0.010,
-                  color: MINT_BUBBLE,
-                  drag: 2.4, buoyancy: 0.55, wobble: 0.14, alpha: 0.62, fadeExp: 1.25,
-                });
+                for (let k = 0; k < 2; k++) {
+                  spawnParticle(add(needlePt, [sprinkle() * 0.04, sprinkle() * 0.04, sprinkle() * 0.04]), [
+                    sprinkle() * 0.18, randRange(0.38, 0.68), sprinkle() * 0.18,
+                  ], {
+                    life: randRange(0.70, 1.08),
+                    size0: randRange(0.034, 0.050),
+                    size1: 0.018,
+                    color: k === 0 ? HEAL_BRIGHT : HEAL_EMERALD,
+                    drag: 2.4, buoyancy: 0.58, wobble: 0.12, alpha: 0.96, fadeExp: 1.05,
+                  });
+                }
+                for (let k = 0; k < 2; k++) {
+                  const a = Math.random() * Math.PI * 2;
+                  const rad = randRange(0.45, 0.80);
+                  spawnParticle([frameCamPos[0] + Math.cos(a) * rad, frameCamPos[1] - randRange(0.28, 0.48), frameCamPos[2] + Math.sin(a) * rad], [
+                    sprinkle() * 0.12, randRange(0.42, 0.76), sprinkle() * 0.12,
+                  ], {
+                    life: randRange(0.78, 1.20),
+                    size0: randRange(0.036, 0.056),
+                    size1: 0.020,
+                    color: k === 0 ? HEAL_EMERALD : HEAL_BRIGHT,
+                    drag: 2.3, buoyancy: 0.64, wobble: 0.14, alpha: 0.96, fadeExp: 1.05,
+                  });
+                }
               }
             } else {
               repairBubbleTimer = 0;
@@ -1164,10 +1306,10 @@ export const combatLabView: Plugin.Object<{}> = {
                       -p.dir[2] * randRange(0.4, 1.1) + sprinkle() * 0.35,
                     ], {
                       life: randRange(0.46, 0.80),
-                      size0: randRange(0.016, 0.028),
-                      size1: 0.010,
-                      color: k === 1 ? BUBBLE_COLD : CAVITATION,
-                      drag: 5.6, buoyancy: 0.80, wobble: 0.14, alpha: 0.80,
+                      size0: randRange(0.030, 0.052),
+                      size1: 0.016,
+                      color: k === 1 ? ELECTRIC_CYAN : SKY_BLUE,
+                      drag: 4.8, buoyancy: 0.80, wobble: 0.12, alpha: 0.92,
                     });
                   }
                 } else if (prev?.flying) {
@@ -1183,10 +1325,10 @@ export const combatLabView: Plugin.Object<{}> = {
                       sprinkle() * 0.25, randRange(0.18, 0.45), sprinkle() * 0.25,
                     ], {
                       life: randRange(0.55, 0.95),
-                      size0: randRange(0.018, 0.030),
-                      size1: 0.012,
-                      color: k === 0 ? BUBBLE_COLD : CAVITATION,
-                      drag: 3.2, buoyancy: 0.85, wobble: 0.15, alpha: 0.78,
+                      size0: randRange(0.032, 0.052),
+                      size1: 0.018,
+                      color: k === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                      drag: 3.0, buoyancy: 0.85, wobble: 0.14, alpha: 0.92,
                     });
                   }
                 }

@@ -192,11 +192,10 @@ function stepProjectiles(s: CombatSandbox,dt: number): void {
     const gravity=harpoon?A.harpoon.drop:A.mine.drop;
     let d=add(add(ZERO,p.velocity,dt),UP,-0.5*gravity*falling*falling);
     p.velocity=add(p.velocity,UP,-gravity*falling);
-    if (harpoon && length(d)>A.harpoon.range-p.travelled) d=add(ZERO,unit(d),A.harpoon.range-p.travelled);
     const hit=firstTarget(s,p.pos,d,harpoon?ZERO:[0.13,0.13,0.13]);
     const moved=Math.min(1,hit.time);
     p.pos=add(p.pos,d,moved); p.dir=unit(p.velocity); p.travelled+=length(d)*moved;
-    if (hit.time<=1 || (harpoon?p.travelled>=A.harpoon.range-1e-8:p.age>=A.mine.fuse)) {
+    if (hit.time<=1 || (harpoon ? (p.age>=6 || p.travelled>=60) : p.age>=A.mine.fuse)) {
       p.flying=false;
       if (!harpoon) blast(s,p.pos);
       else if (hit.target) {
@@ -231,7 +230,7 @@ function shootShotgun(s: CombatSandbox,dir: Point): void {
     const falloff=distance<=A.shotgun.fullRange
       ? 1
       : Math.max(0,1-(distance-A.shotgun.fullRange)/(A.shotgun.range-A.shotgun.fullRange));
-    // Hard range cap at 4.2 m; full 60 damage within 1.8 m, linearly decaying to 0.15 at 4.2 m.
+    // Hard range cap at 8.0 m; full 60 damage within 2.2 m, linearly decaying to 0.15 at 8.0 m.
     const intensity=0.15+0.85*falloff;
     strike(s,t,A.shotgun.damage*intensity,dir);
     if(t.movable) t.velocity=add(t.velocity,add(dir,UP,0.16),A.shotgun.impulse*intensity);

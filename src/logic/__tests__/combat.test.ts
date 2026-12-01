@@ -206,7 +206,7 @@ describe('combat sandbox arsenal tuning', () => {
     expect(s.sawSeconds).toBe(64);
   });
 
-  it('uses a truncated cone (frustum) and 1.8 m full-damage sweet spot for the pneumatic shotgun', () => {
+  it('uses a truncated cone (frustum) and 2.2 m full-damage sweet spot up to 8.0 m for the pneumatic shotgun', () => {
     const shootAt = (x: number, z: number) => {
       const layout: CombatLayout = {
         spawn: [0, 0, 0],
@@ -218,13 +218,54 @@ describe('combat sandbox arsenal tuning', () => {
       return { hp: s.targets[0].hp, damage: s.targets[0].maxHp - s.targets[0].hp };
     };
 
-    // Close off-center inside frustum nearRadius (0.40) + halfWidth (0.36) + depth*0.32 -> full 60 damage within 1.8 m.
+    // Close off-center inside frustum nearRadius (0.40) + halfWidth (0.36) + depth*0.24 -> full 60 damage within 2.2 m.
     expect(shootAt(0.75, 1.0).damage).toBeCloseTo(60, 4);
-    expect(shootAt(0, 1.8).damage).toBeCloseTo(60, 4);
-    // Midpoint between 1.8 m and 4.2 m (3.0 m): falloff = 0.5 -> intensity = 0.575 -> 34.5 damage.
-    expect(shootAt(0, 3.0).damage).toBeCloseTo(60 * (0.15 + 0.85 * 0.5), 4);
-    // Hard range cap at 4.2 m: 4.2 m gets 15% (9 dmg), 4.25 m misses completely.
-    expect(shootAt(0, 4.2).damage).toBeCloseTo(60 * 0.15, 4);
-    expect(shootAt(0, 4.25).damage).toBe(0);
+    expect(shootAt(0, 2.2).damage).toBeCloseTo(60, 4);
+    // Midpoint between 2.2 m and 8.0 m (5.1 m): falloff = 0.5 -> intensity = 0.575 -> 34.5 damage.
+    expect(shootAt(0, 5.1).damage).toBeCloseTo(60 * (0.15 + 0.85 * 0.5), 4);
+    // Hard range cap at 8.0 m: 8.0 m gets 15% (9 dmg), 8.05 m misses completely.
+    expect(shootAt(0, 8.0).damage).toBeCloseTo(60 * 0.15, 4);
+    expect(shootAt(0, 8.05).damage).toBe(0);
+  });
+
+  it('keeps lance charging state and scaled range when stamina depletes mid-charge', () => {
+    expect(ARSENAL.lance.range).toBe(2.45);
+    expect(ARSENAL.lance.minRush).toBe(0.62);
+    const layout: CombatLayout = { spawn: [0, 0, 0], solids: [], targets: [] };
+    const s = createCombatSandbox(layout);
+    s.stamina = 10;
+    stepCombatSandbox(s, idleLabInput({ slot: 2, pressed: true, held: true }), 0.016);
+    for (let i = 0; i < 60; i++) {
+      stepCombatSandbox(s, idleLabInput({ held: true }), 0.016);
+    }
+    expect(s.stamina).toBe(0);
+    expect(s.exhausted).toBe(true);
+    expect(s.charging).toBe(true);
+    expect(s.charge).toBeCloseTo(10 / ARSENAL.lance.stamina, 4);
+    expect(s.charge).toBeLessThan(1);
+  });
+
+  it('flies the harpoon straight for dropAfter and curves down until hitting the floor instead of hovering mid-air', () => {
+    const layout: CombatLayout = {
+      spawn: [0, 0, 0],
+      solids: [{ min: [-30, -1.25, -50], max: [30, -1.0, 30] }],
+      targets: [],
+    };
+    const s = createCombatSandbox(layout);
+    stepCombatSandbox(s, idleLabInput({ slot: 3, pressed: true }), 0.016);
+    for (let i = 0; i < 40; i++) {
+      stepCombatSandbox(s, idleLabInput(), 0.016);
+    }
+    const p = s.projectiles[0];
+    // Past 12.6 m (old range cap), still flying and dropping smoothly under gravity
+    expect(p.travelled).toBeGreaterThan(12.6);
+    expect(p.flying).toBe(true);
+    expect(p.pos[1]).toBeLessThan(0);
+    // Continues flying until hitting the floor at y = -1.0
+    for (let i = 0; i < 60 && p.flying; i++) {
+      stepCombatSandbox(s, idleLabInput(), 0.016);
+    }
+    expect(p.flying).toBe(false);
+    expect(p.pos[1]).toBeCloseTo(-1.0, 2);
   });
 });

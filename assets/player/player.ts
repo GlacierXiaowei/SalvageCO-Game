@@ -264,7 +264,7 @@ const player: Plugin = {
               released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
               reset:labEdges.reset.consume(), recover:fLatch.consume(), reload:reloadLatch.consume(), slot:labSlot},dt);
             labSlot=undefined;
-            state.fovCue = lab.tool === 'lance' && lab.charging && (!lab.exhausted || lab.charge >= 1 - 1e-4)
+            state.fovCue = lab.tool === 'lance' && lab.charging
               ? { mode: 'charge', charge: lab.charge }
               : lab.sawing
                 ? { mode: 'saw', charge: 0 }

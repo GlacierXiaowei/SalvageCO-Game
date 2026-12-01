@@ -15,6 +15,13 @@ const waterBlend = {
     alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
   },
 } as const;
+const sparkBlend = {
+  depthWriteEnabled: false, cullMode: 'none',
+  blend: {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one', operation: 'add' },
+    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+  },
+} as const;
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.materials, name: 'Salvage / Plain surfaces',
   build: () => ok({
@@ -35,6 +42,7 @@ export default definePack({
       surfaceModule: 'salvage_lab::pressure_shell', queue: RenderQueue.Transparent, renderState: waterBlend,
       parameters: [{ name: 'effectKind', type: 'f32' }], values: { effectKind: 0 } }),
     'material/lab-droplets': Materials.unlit([1, 1, 1, 1], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-sparks': Materials.unlit([1, 1, 1, 1], { queue: RenderQueue.Transparent, renderState: sparkBlend }),
     'material/lab-shard-steel': Materials.lambert({ baseColor: [0.141, 0.184, 0.198, 1] }),
     'material/lab-shard-rust': Materials.lambert({ baseColor: [0.080, 0.065, 0.053, 1] }),
     'material/lab-shard-brass': Materials.lambert({ baseColor: [0.397, 0.231, 0.044, 1] }),
