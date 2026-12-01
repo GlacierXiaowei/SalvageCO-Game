@@ -295,6 +295,10 @@ describe('diver profile', () => {
   it('edits one field at a time, rejects invalid updates, and preserves valid profile data on reload', () => {
     const session = createSession(32);
     applyProfileCommand(session, { action: 'profile-update', nickname: '  阿潜  ' });
+    applyProfileCommand(session, { action: 'profile-update', signature: '海'.repeat(64) });
+    expect(profile(session).signature).toBe('海'.repeat(64));
+    applyProfileCommand(session, { action: 'profile-update', signature: '海'.repeat(65) });
+    expect(profile(session).signature).toBe('海'.repeat(64));
     applyProfileCommand(session, { action: 'profile-update', signature: '  水下见  ' });
     applyProfileCommand(session, { action: 'profile-update', avatarId: 2 });
     applyProfileCommand(session, { action: 'profile-update', nickname: '  ' });

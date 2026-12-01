@@ -27,7 +27,7 @@ export const DIVER_LEVELS: readonly DiverLevel[] = [
 
 export const DIVER_AVATAR_IDS: readonly number[] = [0, 1, 2];
 export const DIVER_NICKNAME_MAX = 12;
-export const DIVER_SIGNATURE_MAX = 40;
+export const DIVER_SIGNATURE_MAX = 64;
 
 export type ContainerStatKey = 'crate' | 'locker' | 'copper' | 'gold' | 'platinum' | 'safe' | 'ruby';
 
