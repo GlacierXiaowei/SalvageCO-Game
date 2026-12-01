@@ -14,6 +14,7 @@ export interface Socket {
   acceptsWide?: true;
   width?: number;
   passage?: 'clear' | 'blocked';
+  exterior?: true;
 }
 export interface ChestSlot {
   pos: Point;
@@ -189,6 +190,7 @@ export function fixedRoomSize(module: RoomModuleId, deck: Deck): Point {
 export function fixedRoomSockets(module: RoomModuleId, deck: Deck): readonly Socket[] {
   const size = fixedRoomSize(module, deck);
   if (deck === 'L0' && module === 'RM-M01') return [socket('bow',size), {...socket('port',size),width:2}];
+  if (deck === 'L+1' && module === 'RM-S03') return [socket('bow',size), {...socket('stern',size),exterior:true}];
   if (module === 'CON-04') return [{ ...socket('stern', size), width: 1.8, passage: 'clear' }];
   if (module === 'CON-03') return deck === 'L+2' ? doors(size, 'port') : doors(size, 'bow', 'port');
   if (deck === 'B2') {
@@ -205,7 +207,8 @@ export function fixedRoomSockets(module: RoomModuleId, deck: Deck): readonly Soc
 
 type FixedSite = readonly [RoomModuleId, number, number, (0 | 1 | 2 | 3)?];
 export const FIXED_SITES: Readonly<Record<Deck, readonly FixedSite[]>> = {
-  'L+2': [], 'L+1': [],
+  'L+2': [['RM-M04',31,2,1]],
+  'L+1': [['RM-S01',31,0,1], ['RM-S01',46,3], ['RM-S03',44,-3]],
   L0: [
     ['RM-M02',31,-1,3], ['RM-M01',44,4],
   ],
@@ -219,11 +222,11 @@ export const FIXED_SITES: Readonly<Record<Deck, readonly FixedSite[]>> = {
   ],
 };
 
-type Opening = readonly [side: Side, offset: number, type?: SocketType, passage?: Socket['passage'], width?: number];
+type Opening = readonly [side: Side, offset: number, type?: SocketType, passage?: Socket['passage'], width?: number, exterior?: true];
 function junction(x: number, z: number, length: number, width: number, openings: readonly Opening[]) {
   const size: Point = [length, 4, width];
-  const sockets = openings.map(([side, offset, type, passage, width]): Socket =>
-    ({ ...socket(side, size, offset, type), passage, width }));
+  const sockets = openings.map(([side, offset, type, passage, width, exterior]): Socket =>
+    ({ ...socket(side, size, offset, type), passage, width, exterior }));
   return { x, z, size, sockets };
 }
 export const B2_JUNCTIONS = {
@@ -243,11 +246,12 @@ export const B2_JUNCTIONS = {
 };
 // Plan boundaries and aperture centers are in world metres. A width alone
 // denotes an open span; a doorway with a nonstandard width is marked 'door'.
-type PlanOpening = readonly [Side, number, number?, 'door'?];
+type PlanOpening = readonly [Side, number, number?, ('door'|'exit')?];
 function planSite(x0:number, x1:number, z0:number, z1:number, openings:readonly PlanOpening[]) {
   const x=(x0+x1)/2, z=(z0+z1)/2;
   return junction(x,z,x1-x0,z1-z0,openings.map(([side,center,width,leaf]) => [
     side, center-(side==='bow'||side==='stern'?z:x), 'A', width!==undefined && !leaf?'clear':undefined, width,
+    leaf==='exit' ? true : undefined,
   ]));
 }
 export const B1_JUNCTIONS = {
@@ -290,7 +294,27 @@ export const L0_JUNCTIONS = {
   l0Lounge: planSite(38,50,-8,0,[['bow',-5,6],['starboard',44,2,'door']]),
 };
 export type L0JunctionId = keyof typeof L0_JUNCTIONS;
-export type JunctionId = B1JunctionId | B2JunctionId | L0JunctionId;
+export const L1_JUNCTIONS = {
+  l1Foyer: planSite(18,20,-6,6,[['stern',-4.5,3],['stern',0],['stern',4.5,3]]),
+  l1NorthStair: planSite(20,28,-6,-3,[['bow',-4.5,3],['starboard',24],['stern',-4.5,3]]),
+  l1NorthShaft: planSite(28,38,-6,-2,[['bow',-4.5,3],['port',31,2,'exit'],['starboard',31],['stern',-4,4]]),
+  l1Southwest: planSite(20,28,3,6,[['bow',4.5,3],['stern',4.5]]),
+  l1Cross: planSite(38,40,-6,0,[['bow',-4,4],['stern',-3],['starboard',39,2]]),
+  l1Muster: planSite(38,44,0,6,[['port',39,2],['bow',4],['stern',3],['starboard',41,2,'exit']]),
+  l1Briefing: planSite(28,38,2,6,[['bow',4.5],['stern',4]]),
+  l1V5: planSite(34,38,-2,2,[]),
+};
+export const L2_JUNCTIONS = {
+  l2Bridge: planSite(14,20,-6,6,[['port',17,2,'exit'],['starboard',17,2,'exit'],['stern',-4.5,3],['stern',4.5]]),
+  l2NorthStair: planSite(20,28,-6,-3,[['bow',-4.5,3],['starboard',24],['stern',-4.5,3]]),
+  l2NorthChart: planSite(28,34,-6,-2,[['bow',-4.5,3],['starboard',31],['stern',-4,1.6,'exit']]),
+  l2Radio: planSite(20,28,3,6,[['bow',4.5]]),
+};
+export type L1JunctionId = keyof typeof L1_JUNCTIONS;
+export type L2JunctionId = keyof typeof L2_JUNCTIONS;
+export const UPPER_JUNCTIONS = {...L1_JUNCTIONS, ...L2_JUNCTIONS};
+export type UpperJunctionId = keyof typeof UPPER_JUNCTIONS;
+export type JunctionId = B1JunctionId | B2JunctionId | L0JunctionId | UpperJunctionId;
 
 // These platforms live inside the specified 8 m room envelope on its upper storey.
 export const UPPER_PLATFORM_HOST: Readonly<Partial<Record<JunctionId,RoomModuleId>>> = {

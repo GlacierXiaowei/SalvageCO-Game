@@ -463,6 +463,7 @@ async function auditShip(seed:number){
   const boxes:ShipAuditBox[]=[],bins=new Map<string,number[]>(),hits=new Map<string,ShipHit>();
   const markedLandings=new Set<string>();
   const l0ExitSigns:V3[]=[];
+  const upperExits:{world:V3;normal:V3}[]=[];
   const owner=pieces.map(piece=>ship.rooms.findIndex(r=>r.pos.every((v,i)=>v===piece.pos[i])&&piece.key.startsWith(r.module.toLowerCase()+'/')));
   const label=(i:number)=>pieces[i].key+'@'+pieces[i].pos.join(',');
   const record=(check:string,a:string,b:string,worldM:V3)=>{
@@ -528,7 +529,10 @@ async function auditShip(seed:number){
         }
         if(p.key==='l0-v6-companionway' && sign.decal==='deck-l0')markedLandings.add('CON-04/L0');
         const room=ship.rooms[owner[index]];
-        if(room && sign.decal==='deck-'+room.deck.toLowerCase())markedLandings.add(room.module+'/'+room.deck);
+        if(room && sign.decal==='deck-'+room.deck.toLowerCase().replace('+',''))markedLandings.add(room.module+'/'+room.deck);
+        if(/exit/i.test(sign.decal)&&world[1]>=-24){
+          upperExits.push({world,normal:turn([-Math.sin(sign.yaw),0,-Math.cos(sign.yaw)],p.turns)});
+        }
       }
       if(owner[index]>=0){
         const [a,b]=modelBounds(src.model),u=src.model.unit;
@@ -576,7 +580,7 @@ async function auditShip(seed:number){
   const fixed=(i:number)=>pieces[i].opened===undefined;
   for(const [name,s] of Object.entries(SHAFTS))for(const deck of s.decks){
     const y=SHIP_SHELLS[deck].floor;
-    if(name!=='V5'&&(deck==='B1'||deck==='B2'||deck==='L0')&&!markedLandings.has((name==='V6'?'CON-04':'CON-03')+'/'+deck))
+    if(name!=='V5'&&!markedLandings.has((name==='V6'?'CON-04':'CON-03')+'/'+deck))
       record('floor-plate',name,deck,pos(s.x,y+1.875,s.z));
     if(name==='V6'&&(deck==='B1'||deck==='B2')){
       for(const side of [-1,1]){
@@ -633,6 +637,42 @@ async function auditShip(seed:number){
     probe('B2-door-clearance',x+','+z,pos(x-dx,floor+.25,z-dz),pos(x+dx,floor+1.85,z+dz),fixed);
   }
   const deckY=SHIP_SHELLS.L0.floor;
+  // Independent transcription of the two approved plan boards (x0,x1,z0,z1).
+  const upperPlans={
+    'L+1':[[18,20,-6,6],[20,28,-6,-3],[28,38,-6,-2],[20,28,3,6],[38,40,-6,0],[38,44,0,6],
+      [28,38,2,6],[20,28,-3,3],[34,38,-2,2],[28,34,-2,2],[44,48,0,6],[40,48,-6,0]],
+    'L+2':[[14,20,-6,6],[20,28,-6,-3],[28,34,-6,-2],[20,28,3,6],[20,28,-3,3],[28,34,-2,6]],
+  };
+  for(const deck of ['L+1','L+2'] as const){
+    const y=SHIP_SHELLS[deck].floor, rooms=ship.rooms.filter(r=>r.deck===deck);
+    for(const [x0,x1,z0,z1] of upperPlans[deck]){
+      const center=pos((x0+x1)/2,y,(z0+z1)/2);
+      if(!rooms.some(r=>r.pos.every((v,k)=>v===center[k])&&r.size[0]===x1-x0&&r.size[2]===z1-z0&&r.size[1]===4))
+        record('upper-footprint',deck,'missing '+[x0,x1,z0,z1],center);
+    }
+    if(rooms.length!==upperPlans[deck].length)record('upper-room-count',deck,String(rooms.length),pos(24,y,0));
+    for(const r of rooms)for(const d of r.doors){
+      if(d.state!=='open'||d.passage==='clear')continue;
+      const [x,,z]=d.pos,dx=d.normal[0]?.25:.36,dz=d.normal[2]?.25:.36;
+      probe('upper-door-clearance',deck+' '+x+','+z,pos(x-dx,y+.32,z-dz),pos(x+dx,y+1.9,z+dz),fixed);
+      if(pieces.filter(p=>p.opened!==undefined&&p.pos[1]===y+.125&&p.pos[0]===x&&p.pos[2]===z).length!==1)
+        record('upper-door-leaf',deck,r.module,d.pos);
+    }
+  }
+  for(const [x,y,z,nx,nz] of [[31,-24,-6,0,1],[41,-24,6,0,-1],[48,-24,-3,-1,0],
+    [17,-20,-6,0,1],[17,-20,6,0,-1],[34,-20,-4,-1,0]]){
+    const matches=upperExits.filter(({world:[px,py,pz],normal})=>{
+      const depth=(px-x)*nx+(pz-z)*nz;
+      return Math.abs((px-x)*nz-(pz-z)*nx)<.04&&depth>0&&depth<.6&&py>y+2.3&&py<y+3.2&&normal[0]*nx+normal[2]*nz>.99;
+    });
+    if(matches.length!==1)record('upper-exit-facing',y+' '+x+','+z,String(matches.length),pos(x,y+2.65,z));
+  }
+  if(upperExits.length!==6)record('upper-exit-count','upper decks',String(upperExits.length),pos(24,-20,0));
+  probe('bridge-swim-window','sea to wheelhouse',pos(12.75,-18.75,-.34),pos(15.75,-17.55,.34),fixed);
+  for(const [name,y,x0,x1,z0,z1] of [
+    ['L1 west lobby',-24,18.8,19.2,-4.55,4.55],['L1 north',-24,19,39.15,-4.7,-4.3],
+    ['L1 cross',-24,38.85,39.15,-4.55,2.8],['L2 open north',-20,18,32.9,-4.7,-4.3],
+  ] as const)probe('upper-through-route',name,pos(x0,y+.55,z0),pos(x1,y+1.75,z1),fixed);
   if(l0ExitSigns.length!==1)record('L0-exit-count','tail entrance',String(l0ExitSigns.length),pos(16,deckY+2.75,0));
   // The companionway's second EXIT is built out of enamel letter voxels in the accepted 2A mesh.
   const hut=pieces.filter(p=>p.key==='l0-v6-companionway' && p.pos.every((v,i)=>v===[-40,deckY,0][i]));
@@ -797,10 +837,10 @@ async function auditShip(seed:number){
   for(const [index,p] of pieces.entries())if(p.opened!==undefined){
     const half=p.key.endsWith('-b')?1:.8125;
     const query={min:pos(p.pos[0]-2,p.pos[1]+.03125,p.pos[2]-2),max:pos(p.pos[0]+2,p.pos[1]+2.15,p.pos[2]+2)};
-    const l0Door=p.pos[1]===deckY+.125;
-    if(l0Door && !pieces.some(f=>f.key.startsWith('l0-door-frame') && f.pos[0]===p.pos[0] && f.pos[2]===p.pos[2] && f.pos[1]===deckY))
-      record('L0-door-mount',label(index),'frame centre',p.pos);
-    if(p.openAngle!==undefined || l0Door){
+    const deckFrame=p.pos[1]>=deckY+.125;
+    if(deckFrame && !pieces.some(f=>f.key.startsWith('l0-door-frame') && f.pos[0]===p.pos[0] && f.pos[2]===p.pos[2] && f.pos[1]===p.pos[1]-.125))
+      record('deck-door-mount',label(index),'frame centre',p.pos);
+    if(p.openAngle!==undefined || deckFrame){
       const obstacles=[...near(query)].filter(b=>fixed(b.part)).map(b=>{
         const mid=b.min.map((v,i)=>(v+b.max[i])/2-p.pos[i]) as Vec;
         const r=b.min.map((v,i)=>(b.max[i]-v)/2);
@@ -827,7 +867,7 @@ async function auditShip(seed:number){
           }
         }
       }
-      if(l0Door)continue;
+      if(deckFrame)continue;
       const rail={min:pos(-8,midDeck+.35,3),max:pos(-4,midDeck+1,3.5)};
       const railEdge=Math.max(...[...near(rail)].filter(b=>pieces[b.part].key.includes('join-cargocatwalkeast')).map(b=>b.max[2]));
       tallyWalkwayClearanceM=minZ-railEdge;
@@ -857,7 +897,7 @@ async function auditShip(seed:number){
   for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings,deck==='B1');
   const report={seed,roomCount:ship.rooms.length,b2Footprints:b2.length,b1Footprints:b1.length,
     l0Stacks:slots.length,l0Containers:freight.length,l0Swimmable:accessible,l0Inward:inward,l0HighestRoof:highest,l0FMinimumClearance:fClearance,floorPlates:[...markedLandings],tallyWalkwayClearanceM,riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
-    solidCount:boxes.length,hardConflicts:findings.length,findings};
+    upperExitSigns:upperExits,solidCount:boxes.length,hardConflicts:findings.length,findings};
   writeFileSync(directory+seed+'.json',JSON.stringify(report,null,2));
   console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,directory}));
   return findings.length;

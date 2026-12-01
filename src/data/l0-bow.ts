@@ -138,16 +138,21 @@ function foremast() {
   p.lathe(pt(0,4,0),13*U,11*U,y=>(11-5*y/(13*U))*U,rim,true);
   drum(p,1,[0,61,0],6,45,'wall-top');
   for (const y of [19,66,102]) drum(p,1,[0,y,0],7,1.5,frame);
+  // A three-metre topmast carries the bent spar and both yard lights above
+  // the three-high cargo stacks on the bridge's line of sight.
+  const topmast=96;
+  drum(p,1,[0,106+topmast/2,0],6,topmast/2,'wall-top');
+  for(const y of [106,154,198])drum(p,1,[0,y,0],7,1.5,frame);
   // The upper spar is kinked 45° from vertical along the +X/+Z diagonal.
-  const spar = (s: number): V3 => [s/Math.SQRT2,106+s,s/Math.SQRT2];
+  const spar = (s: number): V3 => [s/Math.SQRT2,106+topmast+s,s/Math.SQRT2];
   for (let i=0;i<8;i++) {
     p.spike(pt(...spar(i*9)),pt(...spar((i+1)*9)),(6-i*.35)*U,(6-(i+1)*.35)*U,i===0?oxide:'wall-top',true);
   }
   for (const x of [-6,6]) {
-    tube(p,[x,10,-8],[x,101,-8],1.15,zinc);
-    for (const y of [27,61,95]) tube(p,[x,y,-8],[x*.6,y,-3],1.3,frame);
+    tube(p,[x,10,-8],[x,101+topmast,-8],1.15,zinc);
+    for (const y of [27,61,95,129,163,197]) tube(p,[x,y,-8],[x*.6,y,-3],1.3,frame);
   }
-  for (let y=14;y<102;y+=10) tube(p,[-6,y,-8],[6,y,-8],1.05,rim);
+  for (let y=14;y<102+topmast;y+=10) tube(p,[-6,y,-8],[6,y,-8],1.05,rim);
   const [cx,cy,cz] = spar(48);
   tube(p,[cx,cy,cz-28],[cx,cy,cz+28],2.2,frame);
   for (const s of [-1,1]) {

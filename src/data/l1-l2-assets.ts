@@ -1,0 +1,240 @@
+import { RoomParts } from './room-models.ts';
+import { SHIP_SHELLS } from './room-modules.ts';
+import type { HullPiece } from './freighter-model.ts';
+import type { V3 } from './voxel-shapes.ts';
+
+const U=1/32;
+const steel='door-frame', rim='wall-rib', foot='wall-skirt', enamel='enamel-cream';
+
+// The toe board, two rails and stanchions each carry their own narrow collider.
+function guard(p:RoomParts,x1:number,z1:number,x2:number,z2:number) {
+  const length=Math.hypot(x2-x1,z2-z1), alongX=x2!==x1;
+  const a=Math.min(x1,x2),b=Math.max(x1,x2),c=Math.min(z1,z2),d=Math.max(z1,z2);
+  p.block([a-(alongX?0:U),0,c-(alongX?U:0)],[b+(alongX?0:U),.1875,d+(alongX?U:0)],'cargo-blue');
+  for(const y of [.5625,1.0625])p.bar([x1,y,z1],[x2,y,z2],y===.5625?U:1.5*U,'galvanized-pipe',true);
+  const bays=Math.ceil(length/2);
+  for(let n=0;n<=bays;n++){
+    const x=x1+(x2-x1)*n/bays,z=z1+(z2-z1)*n/bays;
+    p.block([x-2*U,.1875,z-2*U],[x+2*U,1.0625,z+2*U],rim);
+    p.block([x-3*U,0,z-3*U],[x+3*U,.1875,z+3*U],steel);
+  }
+}
+
+function bridgeWindow(p:RoomParts) {
+  // Return the inner baseboard into the side walls. The coaming and mullions
+  // stop at the ceiling and do not own any of the upper deck plate.
+  const z=5.875;
+  p.block([0,0,-z+2*U],[.1875,7*U,z-2*U],foot);
+  p.block([0,7*U,-z],[.1875,1,z],'wall-mid');
+  p.block([0,1,-z],[.25,1.125,z],steel);
+  p.block([0,3.5625,-z],[.1875,3.75,z],'wall-top');
+  p.block([0,3.4375,-z],[.21875,3.5625,z],steel);
+  for(const center of [-5.8125,-3.5,-1.125,1.25,3.625,5.8125]){
+    // End jambs butt against the two courses of wider side-wall trim.
+    const bands=Math.abs(center)>5?[[1.125,1.22,z],[1.22,1.31,z-2*U],[1.31,3.4375,z]]:[[1.125,3.4375,z]];
+    for(const [bottom,top,edge] of bands){
+      p.block([0,bottom,Math.max(-edge,center-.0625)],[.1875,top,Math.min(edge,center+.0625)],steel);
+      p.block([.0625,bottom,Math.max(-edge,center-.09375)],[.125,top,Math.min(edge,center+.09375)],rim);
+    }
+  }
+  for(const [n,center] of [-4.625,-2.3125,.0625,2.4375,4.75].entries()){
+    // Laminated glass teeth stay in their gasket. Collision follows each
+    // stepped shard, leaving a swimmer-sized middle opening in every bay.
+    for(const [j,offset] of [-.8125,-.625,.6875,.875].entries()){
+      const width=.15625, height=(3+(n*5+j*3)%10)*U, bottom=(j+n)%3===0;
+      const base=bottom?1.125:3.4375;
+      for(let h=0;h<height/U;h++){
+        const widthAt=Math.ceil((1-h*U/height)*width/U)*U;
+        const y=bottom?base+h*U:base-(h+1)*U;
+        p.block([.0625,y,center+offset],[.125,y+U,center+offset+widthAt],h%5===0?'med-white':'frost-ice');
+      }
+    }
+  }
+}
+
+function davitBoat(p:RoomParts,side:number) {
+  // Twelve hull stations taper in plan as well as in section. Collision for
+  // each chine stops at the inside of the gunwale, keeping the cockpit open.
+  for(let bay=0;bay<12;bay++){
+    const x=-3+bay*.5, end=Math.min(bay,11-bay);
+    const width=[.1875,.50,.71875,.875,.96875,1][end];
+    const keel=[.40625,.21875,.125,.0625,0,0][end];
+    const bottom=width*.47;
+    p.block([x,keel,-bottom],[x+.5,keel+.1875,bottom],'oxide-red-primer');
+    for(const s of [-1,1]){
+      for(let step=0;step<4;step++){
+        const narrow=bottom+(width-bottom)*step/4;
+        const wide=bottom+(width-bottom)*(step+1)/4;
+        const inside=Math.max(.03125,narrow-.09375);
+        const y=keel+.15625+step*(.8125-keel)/4;
+        p.block([x,y,Math.min(s*inside,s*wide)],[x+.5,y+(.8125-keel)/4,Math.max(s*inside,s*wide)],
+          step===2?'enamel-cream':'med-coral');
+      }
+      p.block([x,.96875,Math.min(s*(width-.125),s*width)],[x+.5,1.0625,Math.max(s*(width-.125),s*width)],foot);
+    }
+    if(bay===0||bay===11)p.block([x,.5625,-width],[x+.5,.96875,width],'med-coral');
+    if([2,5,8,10].includes(bay))p.cbox([x,.65625,-width+.0625],[x+.1875,.75,width-.0625],U,'bench-ash',true);
+  }
+  for(const x of [-2.375,2.375]){
+    const inboard=-side*.9375,lift=-side*.25;
+    p.block([x-.125,0,inboard-.0625],[x+.125,.1875,inboard+.0625],foot);
+    p.bar([x,.09375,inboard],[x,1.9375,inboard],.09375,steel,true);
+    p.bar([x,1.875,inboard],[x,2.3125,lift],.09375,enamel,true);
+    p.bar([x,1.25,inboard],[x,2.125,lift],.0625,steel,true);
+    p.drum(0,[x,2.1875,lift],.125,.125,'marine-brass',true);
+    p.bar([x,2.1875,lift],[x,.8125,lift],U,'rubber-carbon',true);
+    p.block([x-.125,.75,lift-.09375],[x+.125,.875,lift+.09375],'worn-steel');
+  }
+}
+
+function lookout(p:RoomParts) {
+  p.cbox([-.5,0,-.75],[.5,.1875,.75],.09375,steel,true);
+  p.lathe([0,.1875,0],.75,.34375,h=>.21875+.125*(1-h/.75),'cargo-blue',true);
+  p.drum(1,[0,.96875,0],.34375,.0625,'marine-brass',true);
+  p.rbox([-.25,1.03125,-.1875],[.25,1.34375,.1875],.0625,enamel,true);
+  for(const z of [-.09375,.09375])p.drum(0,[-.25,1.25,z],.09375,.125,foot,true);
+}
+
+function wingKnees(p:RoomParts,side:number) {
+  const inside=-side*2.5;
+  for(const x of [-1.875,0,1.875]){
+    // A cantilever web deepens toward the deckhouse. At the shell it
+    // turns into a riveted shoe under the deck.
+    for(let i=0;i<10;i++){
+      const z0=inside+side*i*.5,z1=z0+side*.5;
+      const y=-.25-(10-i)*.0625;
+      p.block([x-.0625,y,Math.min(z0,z1)],[x+.0625,-.25,Math.max(z0,z1)],steel);
+      p.block([x-.125,y-.0625,Math.min(z0,z1)],[x+.125,y,Math.max(z0,z1)],rim);
+    }
+  }
+}
+
+function funnel(p:RoomParts) {
+  // The clear shaft reaches the weather deck. The uptake then steps in
+  // above its coaming, inside the 4 m envelope shared with the bridge.
+  // Flanged feet rest on the radar deck on its three exposed sides. The
+  // bridge bulkhead meets the fourth side at X=34, underneath the rim.
+  for(const side of [-1,1]){
+    const a=side*2,b=side*2.125;
+    p.block([-2,0,Math.min(a,b)],[2,.25,Math.max(a,b)],steel);
+  }
+  p.block([2,0,-2],[2.125,.25,2],steel);
+  for(const [lo,hi,depth,paint] of [[.125,.375,.25,steel],[.375,2.25,.1875,'oxide-red-primer'],
+    [2.25,3.5,.1875,'cargo-blue'],[3.5,4.1875,.21875,foot],[4.1875,4.375,.3125,steel]] as const){
+    for(const s of [-1,1]){
+      const a=Math.min(s*2,s*(2-depth)), b=Math.max(s*2,s*(2-depth));
+      p.block([a,lo,-2],[b,hi,2],paint);
+      p.block([-2+depth,lo,a],[2-depth,hi,b],paint);
+    }
+  }
+  // Keeping all the strengthening strips on the uptake face prevents them
+  // intersecting the adjacent bridge bulkhead at X=34.
+  for(const s of [-1,1])for(const x of [-1.625,-.75,.75,1.625]){
+    const a=s*1.96875,b=s*1.8125;
+    p.block([x-.0625,.375,Math.min(a,b)],[x+.0625,4.1875,Math.max(a,b)],rim);
+  }
+  for(const side of [-1,1]){
+    const z=side*2;
+    p.relief([-.625,2.46875,z-(side>0?U:0)],[.625,3.28125,z+(side<0?U:0)],[0,1],
+      (u,v)=>Math.abs(Math.abs(u)*.625+v-.125)<.0625||
+        Math.abs(u)<.0625&&v>0||v<-.15625&&v>-.25&&Math.abs(u)<.34375,enamel);
+  }
+  for(const z of [-1.3125,-.875,-.4375,0,.4375,.875,1.3125])
+    p.block([-1.6875,4.1875,z-.03125],[1.6875,4.28125,z+.03125],foot);
+}
+
+function radarBase(p:RoomParts) {
+  p.cbox([-1,0,-1],[1,.1875,1],.125,steel,true);
+  p.cbox([-.6875,.1875,-.6875],[.6875,1.0625,.6875],.125,'wall-mid',true);
+  for(const x of [-.8125,.8125])for(const z of [-.8125,.8125])
+    p.drum(1,[x,.21875,z],.09375,.03125,'marine-brass');
+  p.lathe([0,1.0625,0],.6875,.5,h=>h<.125||h>.5?.5:.34375,foot,true);
+}
+
+function radarScanner(p:RoomParts) {
+  p.drum(1,[0,.125,0],.40625,.125,rim,true);
+  for(const s of [-1,1]){
+    p.bar([s*.1875,.1875,0],[s*.6875,.6875,0],.09375,steel,true);
+    p.rbox([s<0?-1.625:0,.6875,-.1875],[s<0?0:1.625,.96875,.1875],.09375,enamel,true);
+  }
+  for(let i=-6;i<7;i++)
+    p.block([i*.21875,.75,-.21875],[i*.21875+.0625,.90625,-.1875],'cargo-blue',false);
+}
+
+function signalMast(p:RoomParts) {
+  p.cbox([-.75,0,-.75],[.75,.1875,.75],.125,steel,true);
+  const splay=(y:number)=>.5625-y*.08125;
+  for(const x of [-1,1])for(const z of [-1,1]){
+    p.spike([x*splay(.1875),.1875,z*splay(.1875)],[x*splay(4.75),4.75,z*splay(4.75)],.09375,.0625,'wall-rib',true);
+    for(let tier=0;tier<4;tier++){
+      const low=.375+tier, high=low+1;
+      const a=splay(low),b=splay(high);
+      const end:V3=x*z>0?[-x*b,high,z*b]:[x*b,high,-z*b];
+      p.bar([x*a,low,z*a],end,.046875,steel,true);
+    }
+  }
+  p.block([-.3125,4.5,-.3125],[.3125,4.75,.3125],'cargo-blue');
+  p.spike([0,4.75,0],[0,6.25,0],.09375,.03125,rim,true);
+  p.bar([0,4.9375,-1.375],[0,4.9375,1.375],.0625,enamel,true);
+  for(const s of [-1,1])p.bar([0,4.5,s*.1875],[0,4.9375,s*1.125],.03125,steel,true);
+}
+
+export function upperHullPieces():HullPiece[] {
+  const result:HullPiece[]=[];
+  const l1=SHIP_SHELLS['L+1'].floor,l2=SHIP_SHELLS['L+2'].floor;
+  function place(key:string,pos:V3,draw:(p:RoomParts)=>void) {
+    const parts=new RoomParts(key);
+    draw(parts);
+    result.push({key,pos,group:'topsides',parts});
+  }
+  for(const s of [-1,1]){
+    const side=s<0?'port':'starboard';
+    place('l1-side-rail-'+side,[33,l1,s*7.90625],p=>guard(p,-16.90625,0,16.90625,0));
+    place('l1-boat-'+side,[43,l1,s*9],p=>davitBoat(p,s));
+    place('l2-wing-'+side,[17,l2,s*8.5],p=>{
+      const outer=s*2.40625,inner=-s*2.40625;
+      guard(p,-2.90625,outer,2.90625,outer);
+      for(const x of [-2.90625,2.90625])guard(p,x,inner,x,outer);
+      wingKnees(p,s);
+    });
+    place('l2-lookout-'+side,[15,l2,s*9.25],lookout);
+    place('l2-radar-rail-'+side,[40,l2,s*5.90625],p=>guard(p,-5.90625,0,5.90625,0));
+  }
+  for(const [side,x] of [['bow',16.09375],['stern',49.90625]] as const)
+    place('l1-cross-rail-'+side,[x,l1,0],p=>guard(p,0,-7.90625,0,7.90625));
+  place('l2-aft-rail',[45.90625,l2,0],p=>guard(p,0,-5.90625,0,5.90625));
+  place('l2-panorama',[14,l2,0],bridgeWindow);
+  place('l2-fore-girders',[15,l2,0],p=>{
+    // The walk on L+1 is open to the sky here. Continue the underside up
+    // to X=18, where the officers' deckhouse ceiling takes over.
+    p.block([-1,-.25,-6],[3,-.125,6],'deck-plate-b');
+    for(const z of [-5.75,-3.75,-1.75,.25,2.25,4.25,5.75]){
+      for(let i=0;i<4;i++){
+        const x=-1+i*.5,y=-.25-(i+1)*U;
+        p.block([x,y,z-U],[x+.5,-.25,z+U],steel);
+        p.block([x,y-U,z-.09375],[x+.5,y,z+.09375],rim);
+      }
+    }
+  });
+  place('l2-funnel',[36,l2,0],funnel);
+  place('l2-radar-base',[42.5,l2,-3],radarBase);
+  place('l2-radar-scanner',[42.5,l2+1.75,-3],radarScanner);
+  place('l2-signal-mast',[42.25,l2,2.75],signalMast);
+  // Lower room ceilings own the first four cells. These outer plates finish
+  // the 0.25 m slab and are exposed on the compass deck and aft roof strip.
+  place('l1-aft-roof',[47,l2,0],p=>p.block([-1,-.125,-6],[1,0,6],'deck-plate-b'));
+  for(let i=0;i<5;i++)place('l2-compass-'+i,[16+i*4,l2+4,0],p=>{
+    p.block([-2,-.125,-6],[2,0,6],i%2?'deck-plate-a':'deck-plate-b');
+    for(const s of [-1,1]){
+      const a=s*5.875,b=s*6;
+      p.block([-2,0,Math.min(a,b)],[2,.34375,Math.max(a,b)],'cargo-blue');
+      p.block([-2,.34375,Math.min(a,b)],[2,.40625,Math.max(a,b)],rim);
+    }
+    if(i===0||i===4){
+      const a=i===0?-2:1.875;
+      p.block([a,0,-5.875],[a+.125,.34375,5.875],'cargo-blue');
+      p.block([a,.34375,-5.875],[a+.125,.40625,5.875],rim);
+    }
+  });
+  return result;
+}

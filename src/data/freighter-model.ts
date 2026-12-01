@@ -1,3 +1,4 @@
+import { upperHullPieces } from './l1-l2-assets.ts';
 import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES, type Deck } from './room-modules.ts';
 import type { PlacedRoom } from '../logic/ship-assembler.ts';
@@ -95,7 +96,8 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
     let previous='',start=0;
     let active:{pos:V3;size:V3}[]=[];
     for(let x=minX;x<maxX;x+=.25){
-      const width=upper?halfZ:breadth(x+.125,halfX,halfZ)+.03125;
+      // Only the two bridge wings project to the ship's full beam.
+      const width=deck==='L+2' && x>=20?6:upper?halfZ:breadth(x+.125,halfX,halfZ)+.03125;
       const y=floor+(deck==='L0'&&x< -45?2:0);
       const cuts=occupied.filter(r=>roof(r)>=y && Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
         .map(r=>[r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2,roof(r)===y?.125:0]);
@@ -130,40 +132,6 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
   return plates;
 }
 
-function deckhouse(level:number,center:number,hx:number) {
-  const p=new RoomParts(`house-${level}`), hz=6;
-  const h=4,glass='marine-glass';
-  for(const side of [-1,1]){
-    const z=side<0?-hz:hz-.18;
-    p.block([-hx,0,z],[hx,1.08,z+.18],'wall-mid');
-    p.block([-hx,1.08,z],[hx,h,z+.18],'wall-top');
-    for(let x=-hx+.7;x<hx-1;x+=2.15)
-      p.block([x,1.25,z-.04],[x+1.4,2.13,z+.22],glass);
-  }
-  if(level===1) {
-    p.block([-hx,0,-hz],[-hx+.22,h,hz],'wall-top');
-    for(let z=-hz+.4;z<hz-1;z+=1.65)
-      p.block([-hx-.09,1.16,z],[-hx,2.51,z+1.36],glass);
-  } else {
-    // The bridge's smashed front windows keep the central span swimmable.
-    p.block([-hx,0,-hz],[-hx+.20,.75,hz],'wall-mid');
-    p.block([-hx,3.5,-hz],[-hx+.20,h,hz],'wall-top');
-    for(const z of [-4.5,-1.5,1.5,4.5])
-      p.block([-hx,.75,z],[-hx+.20,3.5,z+.125],steel);
-  }
-  p.block([hx-.19,0,-hz],[hx,h,hz],'wall-top');
-  // The next deck owns the intermediate ceiling, including its stair/exhaust cuts.
-  if(level===1)
-    p.block([SHIP_SHELLS['L+2'].maxX-center,h,-hz],[hx,h+.25,hz],'deck-plate-b');
-  if(level===2){
-    const vent=SHAFTS.V5, dx=vent.x-center, rx=vent.footprint[0]/2,rz=vent.footprint[1]/2;
-    for(const [x0,x1,z0,z1] of [[-hx,dx-rx,-hz,hz],[dx+rx,hx,-hz,hz],
-      [dx-rx,dx+rx,-hz,-rz],[dx-rx,dx+rx,rz,hz]])
-      p.block([x0,h,z0],[x1,h+.25,z1],'deck-plate-b');
-  }
-  return p;
-}
-
 function sub() {
   const p=new RoomParts('submarine');
   for(let i=0;i<24;i++) {
@@ -188,19 +156,7 @@ export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
     for(let x=-halfX;x<halfX;x+=4) place(`${deck.toLowerCase()}-${x<0?'n':'p'}${Math.abs(x)}${deck!=='L0'&&BREACH_HOLD_X.some(cx=>x<cx+4.5&&x+4>cx-4.5)?`-breach${breachX<0?'w':'e'}`:''}`,
       x< -20?'bow':x<20?'mid':'stern',hullStrip(deck,x,breachX),[x,floor,0]);
   }
-  for(const [i,deck] of (['L+1','L+2'] as const).entries()) {
-    const shell=SHIP_SHELLS[deck];
-    const {minX,maxX}=shell, center=(minX+maxX)/2;
-    place(`house-${i+1}`,'topsides',deckhouse(i+1,center,(maxX-minX)/2),[center,shell.floor,0]);
-  }
-  const funnel=new RoomParts('funnel');
-  const vent=SHAFTS.V5, rx=vent.footprint[0]/2,rz=vent.footprint[1]/2;
-  for(const [y,top,lip,color] of [[0,3,.25,'paint-red'],[3,4,.375,dark]] as const){
-    for(const [x0,x1,z0,z1] of [[-rx-lip,-rx,-rz-lip,rz+lip],[rx,rx+lip,-rz-lip,rz+lip],
-      [-rx,rx,-rz-lip,-rz],[-rx,rx,rz,rz+lip]])
-      funnel.block([x0,y,z0],[x1,top,z1],color);
-  }
-  place('funnel','topsides',funnel,[vent.x,SHIP_SHELLS['L+2'].floor+4.25,vent.z]);
+  out.push(...upperHullPieces());
   for(const [key,width,height] of [['a',1.6,2.2],['b',...SOCKET_SIZES.B]] as const){
     const door=new RoomParts('door');
     door.block([-.0625,0,-width/2],[.0625,height,width/2],'door-leaf');

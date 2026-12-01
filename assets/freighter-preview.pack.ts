@@ -8,7 +8,8 @@ import { Name, Transform } from '@forgeax/engine/scene';
 import { ok } from '@forgeax/engine/types';
 import { assembleShip } from '../src/logic/ship-assembler.ts';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, B1_JUNCTIONS, L0_JUNCTIONS, type L0JunctionId, type B1JunctionId, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
-import { b1LampSites, l0LampSites, ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
+import { b1LampSites, l0LampSites, upperLampSites, ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
+import { L1_JUNCTIONS, L2_JUNCTIONS, type L1JunctionId, type L2JunctionId } from '../src/data/room-modules.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { l0DeckGallery, l0DeckModels, l0ShipDeck } from '../src/data/l0-deck-assets.ts';
 import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
@@ -401,12 +402,14 @@ export function shipLayout(seed:number) {
       const style=Math.floor(holdRandom((seed+ordinal)^0xad75)()*FRAME_COUNT);
       const wide=door.type==='B';
       const peerWide=Array.isArray(door.peer)&&ship.rooms[door.peer[0]].doors[door.peer[1]].type==='B';
-      const fullWidth=wide&&peerWide || room.deck==='L0'&&door.width===2;
+      const upper=room.deck==='L+1'||room.deck==='L+2';
+      const deckFrameDoor=upper||room.deck==='L0';
+      const fullWidth=wide&&peerWide || deckFrameDoor&&door.width===2;
       const controlDoor=room.junction==='engineControl'||peer?.junction==='engineControl';
       const tallyDoor=room.junction==='tallyOffice'||peer?.junction==='tallyOffice';
       // Flush jambs keep the ribs and the tally office's broken panes clear.
       const deckFrame=fullWidth?'l0-door-frame-b':'l0-door-frame-a';
-      const frame=room.deck==='L0'?{key:deckFrame,parts:l0DeckModels[deckFrame],pos:sill,turns,outside:false}
+      const frame=deckFrameDoor?{key:deckFrame,parts:l0DeckModels[deckFrame],pos:sill,turns,outside:false}
         : room.deck==='B2'||controlDoor||tallyDoor
         ? {...beamDoorFrame(fullWidth),pos:sill,turns,outside:false}
         : sharedFramePiece(style,sill,turns,fullWidth);
@@ -425,21 +428,30 @@ export function shipLayout(seed:number) {
       const b1SwingRoom=tallyDoor
         ? [room,peer].find(r=>r?.junction==='cargoCatwalkEast')
         : cabin;
-      const inward=room.junction==='l0Entrance'&&door.peer==='deck'?room:room.deck==='B1'?b1SwingRoom:room.deck==='B2'
+      const inward=upper?(door.peer==='deck'?room:[room,peer].find(r=>r?.module.startsWith('RM')||r?.junction==='l1Briefing'||r?.junction==='l2Radio')):
+        room.junction==='l0Entrance'&&door.peer==='deck'?room:room.deck==='B1'?b1SwingRoom:room.deck==='B2'
         ? [room,peer].find(r=>r?.module==='RM-L02') ?? [room,peer].find(r=>r?.module.startsWith('RM'))
         : undefined;
       const reverse=inward===room || (!inward && door.peer==='catwalk') ||
         (!inward && peer?.module==='CON-03');
       const swing=reverse?door.normal.map(n=>-n):door.normal;
       const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
-      if(room.deck==='L0')frame.turns=leafTurns;
+      if(deckFrameDoor)frame.turns=leafTurns;
+      if(upper&&door.peer==='deck'){
+        // +X is the inward swing direction in the frame's local coordinates.
+        frame.parts=()=>{
+          const parts=l0DeckModels[deckFrame]();
+          parts.decals.push(onWall('lab-exit-intact','+x',.25,0,fullWidth?2.75:2.625));
+          return parts;
+        };
+      }
       // Recess the hinge barrel into the cabin at the two tight passage returns.
       const recessed=cabin?.junction==='anchorLocker'||controlDoor;
       const mountDepth=tallyDoor||controlDoor?.1875:recessed?.0625:0;
       const leafPos=add(door.pos,rotate([mountDepth,0,0],leafTurns));
       const flipHinge=recessed||[room,peer].some(r=>r?.module==='RM-L03');
       pieces.push({key:leaf.model.id,pos:leafPos,turns:leafTurns,flipHinge,
-        openAngle:tallyDoor?5*Math.PI/6:undefined,hingeDepth:room.deck==='L0'?.0625:tallyDoor?1/32:0,parts:()=>leaf,outside:false,opened:false});
+        openAngle:tallyDoor?5*Math.PI/6:undefined,hingeDepth:deckFrameDoor?.0625:tallyDoor?1/32:0,parts:()=>leaf,outside:false,opened:false});
     }
   }
   const rooms=ship.rooms;
@@ -476,6 +488,15 @@ export function shipLayout(seed:number) {
         pieces.push({key:lamp.model.id,pos:add(pos,site),turns:0,outside:false,parts:()=>lamp});
       }
     }
+    if(room.junction && (Object.hasOwn(L1_JUNCTIONS,room.junction)||Object.hasOwn(L2_JUNCTIONS,room.junction))){
+      const rng=holdRandom(seed+index);
+      const turns=room.junction==='l1Foyer'||room.junction==='l1Cross'?1:0;
+      for(const site of upperLampSites(room.junction as L1JunctionId|L2JunctionId)){
+        const lamp=buildCeilingLamp(rng()<.33);
+        pieces.push({key:lamp.model.id,pos:add(pos,site),turns,outside:false,parts:()=>lamp});
+      }
+      continue;
+    }
     if(room.junction && Object.hasOwn(B1_JUNCTIONS,room.junction)){
       const rng=holdRandom(seed+index);
       for(const site of b1LampSites(room.junction as B1JunctionId)){
@@ -487,7 +508,7 @@ export function shipLayout(seed:number) {
     const rng=holdRandom(seed+index);
     const large=id.startsWith('RM-L');
     const sites:V3[]=id==='RM-L02'?[[-4,7.75,-2.75],[-4,7.75,2.75],[0,7.75,-4.875],[4,7.75,-4.875]]:large?[-4,4].flatMap(x=>[-2.75,2.75].map(z=>[x,7.75,z] as V3)):
-      [[id==='CON-03'?-3:id==='CON-01'?.625:.75,room.deck==='B2'||room.deck==='B1'||room.deck==='L0'?3.75:id==='CON-03'?3.25:id==='CON-01'?2.8125:ROOM_MODULES[id].size[1],0]];
+      [[id==='CON-03'?-3:id==='CON-01'?.625:.75,3.75,0]];
     for(const site of sites){
       const lamp=buildCeilingLamp(id!=='CON-01'&&rng()<.35);
       pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,outside:false,parts:()=>lamp});
@@ -576,6 +597,33 @@ export function shipLayout(seed:number) {
     l0Stair:{eye:[25.4,-26.3,-1.4],look:[20.5,-26.05,-2.1]},
     l0V5:{eye:[36,-23,0],look:[36,-31,.45]},
     l0V6:{eye:[-40.6,-26.65,-.4],look:[-38,-25.65,0]},
+    l1Stair:{eye:[23.4,-22.5,-1.35],look:[20.15,-22.05,-2.2]},
+    l1PortExit:{eye:[30.4,-22.4,-3.75],look:[31,-21.55,-6]},
+    l1BoatExit:{eye:[40.3,-22.4,3.65],look:[41,-21.55,6]},
+    l1MedicExit:{eye:[45.8,-22.4,-3.1],look:[48,-21.55,-3]},
+    l2Stair:{eye:[23.4,-18.5,-1.35],look:[20.15,-18.05,-2.2]},
+    l2PortExit:{eye:[17.7,-18.4,-3.65],look:[17,-17.55,-6]},
+    l2WingExit:{eye:[16.4,-18.4,3.65],look:[17,-17.55,6]},
+    l2RadarExit:{eye:[31.6,-18.4,-4.4],look:[34,-17.55,-4]},
+    l2Window:{eye:[18.8,-18.25,.75],look:[-32,-22,0]},
+    l2Foredeck:{eye:[-18,-5,-39],look:[27,-19,0]},
+    l2Overhead:{eye:[18,46,1],look:[16,-25,0]},
+    l1StairCornerWest:{eye:[25.2,-22.4,-4.3],look:[28,-22.35,-3]},
+    l1StairCornerEast:{eye:[30.8,-22.4,-3.65],look:[27.9,-22.35,-2.8]},
+    l1FoyerNorth:{eye:[19,-22.4,-1],look:[20,-22.35,-3]},
+    l1NorthFoyer:{eye:[22,-22.4,-4.65],look:[20,-22.35,-3]},
+    l1FoyerSouth:{eye:[19,-22.4,.9],look:[20,-22.35,3]},
+    l1SouthFoyer:{eye:[22,-22.4,4.6],look:[20,-22.35,3]},
+    l1NorthWell:{eye:[35.4,-22.4,-3.5],look:[38,-22.35,-2]},
+    l1CrossWell:{eye:[39.2,-22.4,-.5],look:[38,-22.35,-2]},
+    l1CrossMedic:{eye:[39,-22.4,-2.3],look:[40,-22.35,0]},
+    l1MusterMedic:{eye:[42.5,-22.4,1.5],look:[40,-22.35,0]},
+    l1CrossBrief:{eye:[39.2,-22.4,-.4],look:[38,-22.35,2]},
+    l1MusterBrief:{eye:[39.4,-22.4,4.6],look:[38,-22.35,2]},
+    l2BridgeNorth:{eye:[18,-18.4,-1.5],look:[20,-18.35,-3]},
+    l2NorthBridge:{eye:[22.6,-18.4,-4.3],look:[20,-18.35,-3]},
+    l2StairCornerWest:{eye:[25.2,-18.4,-4.3],look:[28,-18.35,-3]},
+    l2StairCornerEast:{eye:[30.8,-18.4,-3.65],look:[27.9,-18.35,-2.8]},
     cargo:{eye:[-8.27,-31.43,-.60],look:[-14,-34.6,-1.3]},
     breach:{eye:[-4.1,-33.7,-2.85],look:[-6.8,-34.3,-7.7]},
     workshop:{eye:[3.0,-34.5,2.95],look:[7,-34.65,2.50]},
@@ -725,7 +773,9 @@ export const preview:Plugin.Object<Config>={
         }
         for(let i=0;i<(preset?6:5);i++)
           if(input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
-        const exterior=player.position[1]>-17;
+        const shipX=player.position[0]-originX, y=player.position[1];
+        const bridgeLookout=!preset&&y>-19.0&&y<-16&&shipX>=13.5&&shipX<=20&&Math.abs(player.position[2])<=11;
+        const exterior=y>-17||bridgeLookout;
         const air=airAt('dive',player.position[1],player.nightVision);
         world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
         world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
@@ -754,7 +804,7 @@ export const preview:Plugin.Object<Config>={
             if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
           }
         }
-        const range=(p:Piece)=>query.get('room-lab')==='l0'?35:heavy||breach||mediumLab||smallLab||finale?48:(p.outside||exterior&&p.pos[1]===SHIP_SHELLS.L0.floor)?(exterior?160:47):p.key.startsWith('rm-l')?48:21;
+        const range=(p:Piece)=>query.get('room-lab')==='l0'?35:heavy||breach||mediumLab||smallLab||finale?48:(p.outside||exterior&&p.pos[1]>=SHIP_SHELLS.L0.floor)?(exterior?160:47):p.key.startsWith('rm-l')?48:21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];

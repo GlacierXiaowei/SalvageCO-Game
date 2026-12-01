@@ -3482,6 +3482,41 @@ export function buildCrewLoungeFurniture(p:RoomParts) {
   loungeWaterDispenser(p);
 }
 
+/** Long side-deck bench, measured from its forward, inboard corner. */
+export function officerBench(p:RoomParts){
+  for(const x of [.25,2.25,4.25]){
+    p.cbox([x-.09375,0,.03125],[x+.09375,.0625,.25],U,'door-frame',true);
+    p.block([x-.0625,.0625,.125],[x+.0625,.4375,.21875],'marine-steel');
+    p.bar([x,.1875,.1875],[x,.40625,.03125],U,'wall-rib',true);
+  }
+  for(const z of [0,.15625]){
+    p.cbox([0,.4375,z],[4.5,.53125,z+.125],U,'table-oak',true);
+    for(const x of [.25,2.25,4.25])p.drum(1,[x,.53125,z+.0625],U,U/2,'worn-steel',false);
+  }
+  for(const x of [.25,2.25,4.25])p.block([x-U,.5,.25],[x+U,.875,.28125],'marine-steel');
+  p.cbox([0,.6875,.21875],[4.5,.84375,.25],U,'wood-walnut',true);
+}
+
+/** Shallow open emergency locker. Vests face east into the muster area. */
+export function lifejacketLocker(p:RoomParts){
+  p.cbox([0,0,0],[.25,.125,1.5],U,'wall-skirt',true);
+  p.block([0,.125,0],[U,1.90625,1.5],'marine-steel');
+  for(const z of [0,1.4375])p.block([U,.125,z],[.25,1.90625,z+.0625],'door-frame');
+  p.cbox([0,1.90625,0],[.28125,2.03125,1.5],U,'enamel-cream',true);
+  p.block([U,.40625,.0625],[.25,.46875,1.4375],'marine-steel');
+  for(const z of [.3125,.75,1.1875]){
+    p.bar([.0625,1.78125,z],[.15625,1.78125,z],U,'marine-brass',true);
+    for(const side of [-1,1]){
+      const edge=z+side*.09375;
+      p.rbox([.09375,.9375,edge-.0625],[.21875,1.625,edge+.0625],U,'retro-coral',true);
+      p.bar([.15625,1.5625,edge],[.125,1.75,z],U,'retro-coral',true);
+      p.block([.21875,1.4375,edge-.0625],[.25,1.5,edge+.0625],'enamel-cream');
+    }
+    p.block([.1875,1.0625,z-.15625],[.25,1.125,z+.15625],'wall-skirt');
+    p.block([.25,1.0625,z-U],[.28125,1.125,z+U],'marine-brass');
+  }
+}
+
 function loungeWaterDispenser(p:RoomParts){
   // The cream enamel and coral fascia follow the mess's drinks cabinet.
   // Four panels leave the west-facing cup recess open in both mesh and collision.
