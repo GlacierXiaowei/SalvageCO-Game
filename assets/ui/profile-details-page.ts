@@ -246,6 +246,7 @@ function historyScroll(ctx: UiFactoryContext) {
 
 export function renderProfileDetails(ctx: DetailsContext, profile: DiverProfileView): HTMLElement {
   const back = popBackButton(ctx, { label: '返回档案', action: 'profile-back' });
+  back.classList.add('profile-reward-back');
   const { root, body } = popPanel(ctx, {
     title: '详细数据', subtitle: 'CAREER DATA', headerAction: back,
     className: 'profile-panel profile-details-panel', decorate: halftone,
