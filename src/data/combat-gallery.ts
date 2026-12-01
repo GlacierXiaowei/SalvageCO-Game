@@ -103,8 +103,8 @@ export const COMBAT_LAYOUT = {
     })))
   ],
   targets:[target('近靶 A',0,.35),target('近靶 B',0,-.60),target('近靶 C',-.83,-.14),
-    target('近靶 D',.86,-.55),target('护盾靶',2.8,.15,true),target('14 m 靶',5.9,-12,false,false),
-    target('18 m 靶',6.95,-16,false,false)]
+    target('近靶 D',.86,-.55),target('护盾靶',2.8,.15,true),target('9.8 m 靶',5.9,-7.8,false,false),
+    target('12.6 m 靶',6.95,-10.6,false,false)]
 };
 
 export function combatGallery() {

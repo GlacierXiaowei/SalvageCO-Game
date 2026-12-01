@@ -90,60 +90,39 @@ interface PoseBlends {
   fromQuat: Quat;
 }
 
-const CROWBAR_TRACKS: readonly (readonly PoseKey[])[] = [
-  // 第 1 段：右上方起势 → 前上方扫过准星 → 左下落位（0.40s 落位结束硬后摇）→ 舒缓回正（0.40..0.94s 可打断衔接）
-  [
-    { t: 0.00, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 },
-    { t: 0.11, off: [0.06, 0.12, 0.04], dyaw: 0.14, dpitch: 0.38, droll: -0.20, ease: 'inOut' },
-    { t: 0.25, off: [-0.14, 0.14, -0.44], dyaw: -0.28, dpitch: 0.08, droll: 0.35, ease: 'out' },
-    { t: 0.37, off: [-0.34, -0.04, -0.34], dyaw: -0.62, dpitch: -0.18, droll: 0.65, ease: 'out' },
-    { t: 0.40, off: [-0.34, -0.04, -0.34], dyaw: -0.62, dpitch: -0.18, droll: 0.65 },
-    { t: 0.94, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
-  ],
-  // 第 2 段：顺势由左下反手引棍 → 横扫准星区（XOY 平面大步前探）→ 右侧收势（0.40s）→ 舒缓回正（0.40..0.94s）
-  [
-    { t: 0.00, off: [-0.36, 0.02, -0.22], dyaw: -0.62, dpitch: 0.18, droll: 0.92 },
-    { t: 0.11, off: [-0.36, 0.02, -0.22], dyaw: -0.62, dpitch: 0.18, droll: 0.92, ease: 'inOut' },
-    { t: 0.25, off: [-0.10, 0.10, -0.46], dyaw: 0.02, dpitch: 0.10, droll: -0.05, ease: 'out' },
-    { t: 0.37, off: [0.16, -0.02, -0.32], dyaw: 0.56, dpitch: 0.02, droll: -0.82, ease: 'out' },
-    { t: 0.40, off: [0.16, -0.02, -0.32], dyaw: 0.56, dpitch: 0.02, droll: -0.82 },
-    { t: 0.94, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
-  ],
-  // 第 3 段：高位提棍重劈 → 猛力前探贯下 → 低位落势（0.52s 落位）→ 舒缓回正（0.52..1.12s）
-  [
-    { t: 0.00, off: [-0.08, 0.28, -0.04], dyaw: 0.08, dpitch: 0.92, droll: -0.28 },
-    { t: 0.17, off: [-0.08, 0.28, -0.04], dyaw: 0.08, dpitch: 0.92, droll: -0.28, ease: 'inOut' },
-    { t: 0.34, off: [-0.14, 0.08, -0.48], dyaw: -0.14, dpitch: -0.02, droll: -0.22, ease: 'out' },
-    { t: 0.46, off: [-0.20, -0.14, -0.40], dyaw: -0.22, dpitch: -0.38, droll: -0.18, ease: 'out' },
-    { t: 0.52, off: [-0.20, -0.14, -0.40], dyaw: -0.22, dpitch: -0.38, droll: -0.18 },
-    { t: 1.12, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
-  ],
+const CROWBAR_SWING_TRACK: readonly PoseKey[] = [
+  // 单段利落挥击：右上方起势（0.08s）→ 猛力前扫过准星命中峰值（0.15s 对齐 hitDelay）→ 左下收势（0.23s）→ 顺滑回正（0.40s）
+  { t: 0.00, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 },
+  { t: 0.08, off: [0.05, 0.14, 0.06], dyaw: 0.16, dpitch: 0.42, droll: -0.22, ease: 'inOut' },
+  { t: 0.15, off: [-0.26, 0.06, -0.34], dyaw: -0.36, dpitch: -0.14, droll: 0.56, ease: 'out' },
+  { t: 0.23, off: [-0.34, -0.08, -0.22], dyaw: -0.52, dpitch: -0.34, droll: 0.72, ease: 'out' },
+  { t: 0.40, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
 ];
 
 const LANCE_STAB_TRACK: readonly PoseKey[] = [
-  // 单击：小幅侧身引矛 → 向前上方贯穿突刺（展露矛头与长杆侧面）→ 稳健回收
+  // 单击直刺：向中偏右靠拢并扳正（最终合角 0,0,0）→ 0.14s 刺至最前峰值（对齐 stabDelay）→ 稳健回右下待机位
   { t: 0.00, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 },
-  { t: 0.12, off: [0.04, -0.04, 0.12], dyaw: 0.08, dpitch: -0.05, droll: -0.14, ease: 'inOut' },
-  { t: 0.28, off: [-0.22, 0.10, -0.48], dyaw: -0.24, dpitch: 0.08, droll: 0.22, ease: 'out' },
-  { t: 0.36, off: [-0.22, 0.10, -0.48], dyaw: -0.24, dpitch: 0.08, droll: 0.22 },
-  { t: 0.64, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+  { t: 0.06, off: [-0.14, 0.08, 0.14], dyaw: 0.24, dpitch: -0.05, droll: 0.20, ease: 'inOut' },
+  { t: 0.14, off: [-0.21, 0.17, -0.52], dyaw: 0.28, dpitch: -0.06, droll: 0.24, ease: 'out' },
+  { t: 0.24, off: [-0.21, 0.17, -0.50], dyaw: 0.28, dpitch: -0.06, droll: 0.24 },
+  { t: 0.56, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
 ];
 
 const LANCE_THRUST_TRACK: readonly PoseKey[] = [
-  // 蓄力松手：从后拉蓄势直接猛烈向前上方贯出 → 稳健回收
-  { t: 0.00, off: [0.03, -0.09, 0.28], dyaw: -0.22, dpitch: -0.04, droll: 0.26 },
-  { t: 0.11, off: [-0.24, 0.12, -0.58], dyaw: -0.26, dpitch: 0.09, droll: 0.24, ease: 'out' },
-  { t: 0.27, off: [-0.24, 0.12, -0.58], dyaw: -0.26, dpitch: 0.09, droll: 0.24 },
+  // 蓄力突刺：矛身拉至中偏右（x ≈ 0.11）彻底扳正朝前（合角 0,0,0）笔直贯出 → 冲刺保持 → 平滑回到右下斜握
+  { t: 0.00, off: [-0.20, 0.13, 0.28], dyaw: 0.28, dpitch: -0.06, droll: 0.24 },
+  { t: 0.08, off: [-0.21, 0.18, -0.60], dyaw: 0.28, dpitch: -0.06, droll: 0.24, ease: 'out' },
+  { t: 0.28, off: [-0.21, 0.18, -0.58], dyaw: 0.28, dpitch: -0.06, droll: 0.24 },
   { t: 0.58, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
 ];
 
 const MINE_THROW_TRACK: readonly PoseKey[] = [
-  // 水雷：干脆后拉抬手 → 向前上方甩臂抛投 → 下沉抓新雷回位
+  // 水雷：后拉蓄势（0.06s）→ 向前甩出释放帧（0.14s，相机空间 [+0.18, -0.08, -0.58] 对齐 launch）→ 空手停顿（0.14..0.26s）→ 右下方抬起新雷归位（0.26..0.50s）
   { t: 0.00, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 },
-  { t: 0.09, off: [0.06, 0.09, 0.14], dyaw: 0.06, dpitch: 0.42, droll: -0.18, ease: 'inOut' },
-  { t: 0.20, off: [-0.14, 0.16, -0.34], dyaw: -0.12, dpitch: -0.28, droll: 0.24, ease: 'out' },
-  { t: 0.29, off: [-0.08, -0.26, -0.10], dyaw: -0.06, dpitch: -0.20, droll: 0.10, ease: 'inOut' },
-  { t: 0.44, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+  { t: 0.06, off: [0.06, 0.07, 0.13], dyaw: 0.08, dpitch: 0.34, droll: -0.16, ease: 'inOut' },
+  { t: 0.14, off: [-0.12, 0.24, -0.08], dyaw: -0.10, dpitch: -0.22, droll: 0.18, ease: 'out' },
+  { t: 0.26, off: [0.06, -0.40, 0.06], dyaw: 0.06, dpitch: -0.36, droll: -0.08 },
+  { t: 0.50, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
 ];
 
 function weaponPose(s: CombatSandbox, blends: PoseBlends) {
@@ -156,14 +135,10 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
 
   switch (s.tool) {
     case 'crowbar': {
-      if (s.combo >= 1 && s.combo <= 3) {
-        const track = CROWBAR_TRACKS[s.combo - 1];
-        if (age >= 0 && age < track[track.length - 1].t) {
-          const p = evalTrack(age, track);
-          x += p.off[0]; y += p.off[1]; z += p.off[2];
-          yaw += p.dyaw; pitch += p.dpitch; roll += p.droll;
-          trackBlendT = s.combo === 3 ? 0.16 : 0.11;
-        }
+      if (age >= 0 && age < CROWBAR_SWING_TRACK[CROWBAR_SWING_TRACK.length - 1].t) {
+        const p = evalTrack(age, CROWBAR_SWING_TRACK);
+        x += p.off[0]; y += p.off[1]; z += p.off[2];
+        yaw += p.dyaw; pitch += p.dpitch; roll += p.droll;
       }
       break;
     }
@@ -171,23 +146,23 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
       if (s.charging) {
         const k = inOut(clamp(s.charge));
         const trem = s.charge > 0.3 ? Math.sin(t * 58) * 0.002 * s.charge : 0;
-        x += 0.03 * k + trem;
-        y += -0.03 - 0.06 * k;
-        z += 0.08 + 0.20 * k;
-        yaw += -0.08 - 0.14 * k;
-        pitch += -0.04 * k;
-        roll += 0.10 + 0.16 * k;
+        x += -0.06 - 0.14 * k + trem;
+        y += 0.04 + 0.09 * k;
+        z += 0.08 + 0.22 * k;
+        yaw += 0.10 + 0.18 * k;
+        pitch += -0.02 - 0.04 * k;
+        roll += 0.09 + 0.15 * k;
       } else if (s.lanceHeld) {
         const ready = inOut(s.lanceHoldTime / ARSENAL.lance.chargeDelay);
-        y -= 0.03 * ready; z += 0.08 * ready;
-        yaw -= 0.08 * ready; roll += 0.10 * ready;
+        x -= 0.06 * ready; y += 0.04 * ready; z += 0.08 * ready;
+        yaw += 0.10 * ready; pitch -= 0.02 * ready; roll += 0.09 * ready;
       } else {
         const track = blends.lanceMode === 'thrust' ? LANCE_THRUST_TRACK : LANCE_STAB_TRACK;
         if (age >= 0 && age < track[track.length - 1].t) {
           const p = evalTrack(age, track);
           x += p.off[0]; y += p.off[1]; z += p.off[2];
           yaw += p.dyaw; pitch += p.dpitch; roll += p.droll;
-          trackBlendT = blends.lanceMode === 'thrust' ? 0.09 : 0;
+          trackBlendT = blends.lanceMode === 'thrust' ? 0.07 : 0.05;
         }
       }
       break;
@@ -206,6 +181,19 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
       const kick = kickCurve(age, 0.045, 0.24);
       z += 0.13 * kick; pitch += 0.44 * kick; roll += 0.12 * kick;
       x += 0.008 * kick * Math.sin(age * 85);
+      if (s.reloadLeft > 0) {
+        const p = 1 - s.reloadLeft / ARSENAL.shotgun.reload;
+        const dip = p < 0.18 ? inOut(p / 0.18) : p > 0.80 ? inOut((1 - p) / 0.20) : 1;
+        const loadPulse =
+          (p >= 0.26 && p <= 0.42 ? Math.sin(((p - 0.26) / 0.16) * Math.PI) : 0) +
+          (p >= 0.48 && p <= 0.64 ? Math.sin(((p - 0.48) / 0.16) * Math.PI) : 0);
+        x -= 0.04 * dip;
+        y -= 0.16 * dip - 0.022 * loadPulse;
+        z += 0.05 * dip;
+        yaw -= 0.16 * dip;
+        pitch -= 0.46 * dip - 0.07 * loadPulse;
+        roll += 0.58 * dip;
+      }
       break;
     }
     case 'saw': {
@@ -390,17 +378,19 @@ export const combatLabView: Plugin.Object<{}> = {
 
             const pose=weaponPose(s,blends);transform(hand,pose.pos,pose.quat);
             blends.lastPos = pose.pos; blends.lastQuat = pose.quat;
-            const hideMine = s.tool === 'mine' && (
-              (s.mines === 0 && (s.actionAt < 0 || age >= 0.20)) ||
-              (s.mines > 0 && age >= 0.20 && age < 0.29)
+            const throwingMine = s.pendingStrike?.kind === 'mine';
+            const hideMine = s.tool === 'mine' && !throwingMine && (
+              s.mines === 0 || (s.actionAt >= 0 && age >= ARSENAL.mine.throwDelay - 1e-6 && age < ARSENAL.mine.throwDelay + 0.12)
             );
             transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [1, 1, 1]);
             if(s.sawing)spin=(spin+dt*58)%(2*Math.PI);
             for(const p of parts){
               let pos=p.at,rot=IDENTITY;
               if(p.role==='pump'){
-                const rack=kickCurve(age-0.20,0.09,0.42);
-                pos=add(pos,[0,0,0.095],rack);
+                const shotRack=kickCurve(age-0.20,0.09,0.42);
+                const reloadP=s.tool==='shotgun'&&s.reloadLeft>0?1-s.reloadLeft/ARSENAL.shotgun.reload:-1;
+                const reloadRack=reloadP>=0.74&&reloadP<0.96?kickCurve((reloadP-0.74)/0.22,0.35,1):0;
+                pos=add(pos,[0,0,0.095],Math.max(shotRack,reloadRack));
               }
               if(p.role==='needle'&&s.repairing)pos=add(pos,[0,0,-0.045],clamp((s.repairTime-0.14)/0.22));
               if(p.role==='blade')rot=qx(spin);
@@ -439,7 +429,6 @@ export const combatLabView: Plugin.Object<{}> = {
               let e=missiles.get(p.id);
               if(e===undefined){
                 e=entity('lab-flight-'+p.kind,meshes.get(p.kind==='mine'?LAB_MODELS[5].key:SPEAR_MESH)!,vox,p.pos);
-                if(p.kind==='harpoon')glowLamp(e,[0,0,0.20],'med-mint',0.32,1.0);
                 missiles.set(p.id,e);
               }
               transform(e,p.pos,p.kind==='mine'?product(orient(p.dir),qx(p.age*1.8)):orient(p.dir));

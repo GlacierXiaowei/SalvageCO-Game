@@ -484,7 +484,7 @@ const register = (model:VoxelModel) => {
 };
 const part = (role:LabToolPart['role'],model:VoxelModel,at:V3):LabToolPart => ({role,key:register(model),at});
 export const LAB_MODELS: readonly LabToolModel[]=[
-  {key:toolMeshKey('crowbar',true),pos:[.28,-.48,-.46],yaw:-.26,pitch:-1.08,roll:.46,parts:[]},
+  {key:toolMeshKey('crowbar',true),pos:[.46,-.48,-.46],yaw:-.08,pitch:-1.04,roll:.16,parts:[]},
   {key:register(lanceBody()),pos:[.32,-.36,-.64],yaw:-.28,pitch:.06,roll:-.24,parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
   {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),pos:[.31,-.33,-.52],yaw:-.16,pitch:.03,roll:-.10,parts:[]},
   {key:register(twinBody()),pos:[.32,-.34,-.50],yaw:-.18,pitch:.04,roll:-.12,parts:[part('pump',twinPump(),PUMP_AT)]},

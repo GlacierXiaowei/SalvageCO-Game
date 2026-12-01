@@ -312,23 +312,25 @@ export function lanceBody(): VoxelModel {
 }
 export const LANCE_TIP_AT: V3=metres(0,0,-63);
 export function lanceTip(): VoxelModel {
-  // 宽厚双翼倒刺合金矛头（护手横翼 + 锻钢中脊 + 亮钢双翼刃锋）
+  // 宽厚双翼倒刺合金矛头（护手紧贴插座 z: 0..-2.5，倒刺在 z <= -5.0 利落收尾，零穿模）
   const shapes: Shape[]=[
-    barrel(2,[0,0,0],2.5,1.6,'machine-graphite'),
-    barrel(2,[0,0,-2],2.7,.7,'brass'),
-    // 护手横翼
-    plate([-4.6,-1.2,-3.5],[4.6,1.2,-1.2],.45,'machine-graphite'),
-    plate([-5.4,-.7,-3.0],[5.4,.7,-1.6],.3,'brass'),
+    barrel(2,[0,0,-0.4],2.5,1.2,'machine-graphite'),
+    barrel(2,[0,0,-1.8],2.75,0.65,'brass'),
+    // 护手横翼（严格留在 z: -2.45 .. -0.6）
+    plate([-4.4,-1.1,-2.45],[4.4,1.1,-0.6],.4,'machine-graphite'),
+    plate([-5.1,-.65,-2.15],[5.1,.65,-0.95],.3,'brass'),
+    // 护手与矛刃之间的锻钢承接颈
+    barrel(2,[0,0,-3.8],2.0,1.5,'machine-graphite'),
     // 宽厚矛体与中脊层次
-    taper([0,0,-3],[0,0,-26],3.8,.55,alloy),
-    taper([0,0,-2],[0,0,-24],2.4,.55,'machine-graphite'),
-    plate([-.8,-2.0,-18],[.8,2.0,-3],.4,alloy),
+    taper([0,0,-4.5],[0,0,-27],3.6,.55,alloy),
+    taper([0,0,-4.0],[0,0,-24.5],2.2,.55,'machine-graphite'),
+    plate([-.8,-1.9,-19],[.8,1.9,-4.5],.4,alloy),
   ];
   for(const s of [-1,1]) shapes.push(
-    taper([s*1.2,0,-23],[s*7.4,0,-5.5],1.5,.5,'platinum'),
-    taper([0,0,-17],[s*6.8,0,-6],2.3,.7,alloy),
-    taper([s*6.8,0,-6.5],[s*5.0,0,1.5],1.5,.55,'platinum'),
-    taper([0,0,-9],[s*5.0,0,1.2],1.7,.65,alloy),
+    taper([s*1.2,0,-24.5],[s*7.2,0,-9.5],1.45,.5,'platinum'),
+    taper([0,0,-19],[s*6.6,0,-10],2.2,.7,alloy),
+    taper([s*7.2,0,-9.8],[s*5.6,0,-5.5],1.45,.5,'platinum'),
+    taper([0,0,-12.5],[s*5.5,0,-6.0],1.65,.6,alloy),
   );
   return gridModel('whaler-tip',shapes);
 }
@@ -340,7 +342,8 @@ function dartShapes(y: number, z: number): Shape[] {
     barrel(2,[0,y,z-12],1.1,5,alloy),
     taper([0,y,z-22],[0,y,z-30.5],1.8,.5,'platinum'),
     barrel(2,[0,y,z+14],1.25,1.2,'brass'),
-    barrel(2,[0,y,z+18],1.25,2.6,'marker'),
+    barrel(2,[0,y,z+18],1.2,2.2,'med-mint'),
+    barrel(2,[0,y,z+20.4],1.25,0.6,'brass'),
   ];
   for(const s of [-1,1]) shapes.push(
     taper([0,y,z-24],[s*3.1,y,z-19],1.1,.5,'platinum'),
@@ -349,7 +352,7 @@ function dartShapes(y: number, z: number): Shape[] {
   return shapes;
 }
 export function salvageDart(): VoxelModel {
-  return {...gridModel('spear',dartShapes(0,0)), lights:[{at:metres(0,2,19),color:'marker',intensity:.08,range:.8}]};
+  return gridModel('spear',dartShapes(0,0));
 }
 
 export function harpoonGun(loaded=true, id='harpoon'): VoxelModel {
@@ -396,7 +399,7 @@ export function harpoonGun(loaded=true, id='harpoon'): VoxelModel {
   ];
   for(const side of [-1,1]) for(const z of [-6,0,5]) shapes.push(barrel(0,[side*3.25,6.2,z],.75,.45,'brass'));
   if(loaded) shapes.push(...dartShapes(8.6,-24));
-  return {...gridModel(id,shapes),lights:loaded?[{at:metres(0,9.5,-5),color:'marker',intensity:.08,range:.8}]:[]};
+  return gridModel(id,shapes);
 }
 
 export const PUMP_AT: V3=metres(0,1.8,-24);
