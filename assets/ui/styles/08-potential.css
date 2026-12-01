@@ -20,7 +20,7 @@
 
 .potential-info {
   position: absolute;
-  top: var(--fx-potential-info-top);
+  top: var(--fx-board-help-top);
   right: var(--fx-board-margin);
   width: var(--fx-potential-info-width);
   --fx-btn-font: var(--fx-font-size-body);

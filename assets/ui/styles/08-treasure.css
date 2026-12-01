@@ -15,8 +15,8 @@
 }
 
 .treasure-info {
-  left: var(--fx-treasure-info-left);
-  top: var(--fx-treasure-info-top);
+  right: var(--fx-board-margin);
+  top: var(--fx-board-help-top);
   width: var(--fx-treasure-info-width);
   --fx-btn-height: var(--fx-treasure-info-height);
   --fx-btn-font: var(--fx-font-size-body);

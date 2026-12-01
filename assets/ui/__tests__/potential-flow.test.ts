@@ -169,7 +169,9 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   await vi.waitFor(() => expect(v.session.company.potential.swimmerLevel).toBe(1), { interval: 5 });
   expect(v.session.company.money).toBe(moneyAfterUnlock);
   v.click('potential-upgrade');
-  expect(v.query('[data-modal-kind="potential-feedback"]').textContent).toContain('升级后须保留 ≥ ¥ 300,000 现金');
+  const feedback = v.query('[data-modal-kind="potential-feedback"]');
+  expect(feedback.textContent).toContain('资金不足');
+  expect(feedback.textContent).toContain('需要满足升级扣费后，持有现金超过30万');
   expect(v.query('[data-modal-kind="potential-feedback"] .pop-close-btn')).toBeNull();
   expect(v.session.company.money).toBe(moneyAfterUnlock);
   v.key('Escape');

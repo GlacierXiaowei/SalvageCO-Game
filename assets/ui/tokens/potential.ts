@@ -1,5 +1,5 @@
 const layout = {
-  'title-x': 298, 'code-x': 458, 'info-top': 108, 'info-width': 120, 'info-height': 44, 'info-cut': 8,
+  'title-x': 298, 'code-x': 458, 'info-width': 120, 'info-height': 44, 'info-cut': 8,
   'node-width': 320, 'node-height': 104, 'node-left': 404, 'node-right': 1196,
   'node-first-y': 210, 'node-step': 145, 'node-focus-left': 72, 'node-focus-right': 124,
   'node-focus-first-y': 200, 'node-focus-step': 160,

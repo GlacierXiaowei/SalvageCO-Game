@@ -122,6 +122,7 @@
   --fx-hub-ticker-tips-time: 44000ms;
   --fx-board-bar-height: 84px;
   --fx-board-margin: 44px;
+  --fx-board-help-top: 108px;
   --fx-board-back-top: 11px;
   --fx-board-title-x: 298px;
   --fx-board-title-top: 14px;
@@ -696,8 +697,6 @@
   --fx-details-expand-reveal-offset: 8px;
   --fx-treasure-title-left: 266px;
   --fx-treasure-code-left: 430px;
-  --fx-treasure-info-left: 44px;
-  --fx-treasure-info-top: 108px;
   --fx-treasure-info-width: 120px;
   --fx-treasure-info-height: 44px;
   --fx-treasure-flat-cut: 8px;
@@ -850,7 +849,6 @@
   --fx-treasure-easing: cubic-bezier(0.22, 1, 0.36, 1);
   --fx-potential-title-x: 298px;
   --fx-potential-code-x: 458px;
-  --fx-potential-info-top: 108px;
   --fx-potential-info-width: 120px;
   --fx-potential-info-height: 44px;
   --fx-potential-info-cut: 8px;
@@ -6059,7 +6057,7 @@ button.pop-slot {
 
 .potential-info {
   position: absolute;
-  top: var(--fx-potential-info-top);
+  top: var(--fx-board-help-top);
   right: var(--fx-board-margin);
   width: var(--fx-potential-info-width);
   --fx-btn-font: var(--fx-font-size-body);
@@ -6468,8 +6466,8 @@ button.pop-slot {
 }
 
 .treasure-info {
-  left: var(--fx-treasure-info-left);
-  top: var(--fx-treasure-info-top);
+  right: var(--fx-board-margin);
+  top: var(--fx-board-help-top);
   width: var(--fx-treasure-info-width);
   --fx-btn-height: var(--fx-treasure-info-height);
   --fx-btn-font: var(--fx-font-size-body);

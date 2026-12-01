@@ -23,7 +23,7 @@ export const TREASURE_MOTION = {
 // Pencil mkLND, ENFcc, W9v9w coordinates on the 1920 × 1080 stage.
 export const TREASURE_LAYOUT = {
   'title-left': 266, 'code-left': 430,
-  'info-left': 44, 'info-top': 108, 'info-width': 120, 'info-height': 44, 'flat-cut': 8,
+  'info-width': 120, 'info-height': 44, 'flat-cut': 8,
   'screen-x': 752, 'screen-y': 240, 'screen-width': 416, 'screen-height': 274,
   'crt-scan-start': 8, 'crt-scan-end': 10, 'crt-scan-pitch': 12,
   'crt-label-x': 20, 'crt-label-y': 14, 'crt-tracking': 2,

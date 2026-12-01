@@ -16,10 +16,11 @@ export const CONTRACT_MOTION = {
   diveFrameTimeoutMs: 4000,
 } as const;
 
-/** Pencil C1DDa and XsrzJ stage coordinates. */
+/** Shared screen header and Pencil C1DDa / XsrzJ stage coordinates. */
 export const CONTRACT_LAYOUT = {
   'board-bar-height': 84,
   'board-margin': 44,
+  'board-help-top': 108,
   'board-back-top': 11,
   'board-title-x': 298,
   'board-title-top': 14,

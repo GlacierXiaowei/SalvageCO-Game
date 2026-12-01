@@ -118,8 +118,8 @@ export function renderPotentialFeedback(ctx: UiFactoryContext, result: Potential
   const funds = result.reason === 'insufficient-funds';
   const root = popConfirmModal(ctx, {
     title: '核心潜能',
-    heading: funds ? '现金不足' : '升级后须保留 ≥ ' + potentialMoney(RESERVE_FLOOR) + ' 现金',
-    message: funds ? '本次费用 ' + potentialMoney(result.cost) : '升级前须持有 ' + potentialMoney(result.minRequired),
+    heading: funds ? '现金不足' : '资金不足',
+    message: funds ? '本次费用 ' + potentialMoney(result.cost) : '需要满足升级扣费后，持有现金超过30万',
     showCancel: false, confirmAction: 'close-modal', cancelAction: 'close-modal',
   });
   root.dataset.modalKind = 'potential-feedback';
