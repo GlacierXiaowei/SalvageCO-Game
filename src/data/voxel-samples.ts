@@ -288,31 +288,47 @@ export function salvageCrowbar(): VoxelModel {
 }
 
 export function lanceBody(): VoxelModel {
-  // 长柄捕鲸钢矛（紫装 · 4 色）：platinum-deep 长杆 + enamel-purple 护套 + rubber-carbon 握把 + steel-bright 节箍
+  // 长柄捕鲸钢矛（紫装 · 真兵器冷金属质感）：machine-graphite 锻钢主杆 + worn-steel 加强套筒 + steel-bright 节箍 + brass 锁环 + rubber-carbon 双段握把
   return gridModel('whaler',[
-    // 显著加长的冷钢主杆（z: +24 到 -62，总长约 1.34 m，配合矛头总长 ~1.65 m）
-    barrel(2,[0,0,-19],1.8,43,deepSteel),
-    barrel(2,[0,0,-22],2.05,11,'enamel-purple'),
-    // 前后防滑橡胶握把
-    barrel(2,[0,0,0],2.35,8.2,rubber),
-    barrel(2,[0,0,-37],2.35,5.2,rubber),
-    // 干净的钢制强化节箍与配重尾锥
-    ...[-61,-43,-31,9].map(z=>barrel(2,[0,0,z],2.25,1.0,alloy)),
-    taper([0,0,24],[0,0,34],2.4,3.1,deepSteel),
-    barrel(2,[0,0,24],2.65,1.1,alloy),
-    taper([0,0,-60],[0,0,-64],2.5,1.9,alloy),
+    // 加粗锻钢主杆（z: +32 到 -62）
+    barrel(2,[0,0,-17],2.2,42,'machine-graphite'),
+    barrel(2,[0,0,-24],2.45,13,'worn-steel'),
+    // 前后防滑橡胶握把（带刻槽层次）
+    barrel(2,[0,0,0],2.75,8.5,rubber),
+    ...[-4,0,4].map(z=>loop(2,[0,0,z],2.8,.35,null)),
+    barrel(2,[0,0,-40],2.75,5.5,rubber),
+    loop(2,[0,0,-40],2.8,.35,null),
+    // 锻钢强化节箍与暗黄铜机械锁环
+    ...[-59,-46,-34,10].map(z=>barrel(2,[0,0,z],2.65,1.0,alloy)),
+    ...[-57,-11,12].map(z=>barrel(2,[0,0,z],2.75,.75,'brass')),
+    // 重金属配重尾锥
+    barrel(2,[0,0,22],2.85,1.3,alloy),
+    taper([0,0,23],[0,0,32],2.9,3.6,'machine-graphite'),
+    barrel(2,[0,0,31],3.7,1.0,'brass'),
+    taper([0,0,32],[0,0,38],3.2,1.2,alloy),
+    // 前端矛颈插座
+    taper([0,0,-59],[0,0,-64],2.85,2.35,alloy),
   ]);
 }
 export const LANCE_TIP_AT: V3=metres(0,0,-63);
 export function lanceTip(): VoxelModel {
-  // 宽大醒目的捕鲸双翼倒刺矛头
-  const shapes=[
-    taper([0,0,2],[0,0,-22],3.2,.6,alloy),
-    plate([-1.4,-1.4,-8],[1.4,1.4,1],.5,'enamel-purple'),
+  // 宽厚双翼倒刺合金矛头（护手横翼 + 锻钢中脊 + 亮钢双翼刃锋）
+  const shapes: Shape[]=[
+    barrel(2,[0,0,0],2.5,1.6,'machine-graphite'),
+    barrel(2,[0,0,-2],2.7,.7,'brass'),
+    // 护手横翼
+    plate([-4.6,-1.2,-3.5],[4.6,1.2,-1.2],.45,'machine-graphite'),
+    plate([-5.4,-.7,-3.0],[5.4,.7,-1.6],.3,'brass'),
+    // 宽厚矛体与中脊层次
+    taper([0,0,-3],[0,0,-26],3.8,.55,alloy),
+    taper([0,0,-2],[0,0,-24],2.4,.55,'machine-graphite'),
+    plate([-.8,-2.0,-18],[.8,2.0,-3],.4,alloy),
   ];
   for(const s of [-1,1]) shapes.push(
-    taper([0,0,-14],[s*6.4,0,-1],2.0,.6,alloy),
-    taper([0,0,-5.5],[s*4.2,0,3.8],1.45,.55,alloy),
+    taper([s*1.2,0,-23],[s*7.4,0,-5.5],1.5,.5,'platinum'),
+    taper([0,0,-17],[s*6.8,0,-6],2.3,.7,alloy),
+    taper([s*6.8,0,-6.5],[s*5.0,0,1.5],1.5,.55,'platinum'),
+    taper([0,0,-9],[s*5.0,0,1.2],1.7,.65,alloy),
   );
   return gridModel('whaler-tip',shapes);
 }
@@ -320,13 +336,15 @@ export function lanceTip(): VoxelModel {
 // Shared drawing for the gun's visible dart and the recoverable flying dart.
 function dartShapes(y: number, z: number): Shape[] {
   const shapes=[
-    barrel(2,[0,y,z],.92,23,alloy),
-    taper([0,y,z-22],[0,y,z-29.5],1.65,.55,alloy),
-    barrel(2,[0,y,z+18],1.25,3.2,'marker'),
+    barrel(2,[0,y,z],.95,23,'machine-graphite'),
+    barrel(2,[0,y,z-12],1.1,5,alloy),
+    taper([0,y,z-22],[0,y,z-30.5],1.8,.5,'platinum'),
+    barrel(2,[0,y,z+14],1.25,1.2,'brass'),
+    barrel(2,[0,y,z+18],1.25,2.6,'marker'),
   ];
   for(const s of [-1,1]) shapes.push(
-    taper([0,y,z-24],[s*2.9,y,z-19.5],1.05,.5,alloy),
-    link([0,y,z+14],[s*1.9,y,z+20.5],.65,'enamel-purple'),
+    taper([0,y,z-24],[s*3.1,y,z-19],1.1,.5,'platinum'),
+    link([0,y,z+13],[s*2.0,y,z+19.5],.65,alloy),
   );
   return shapes;
 }
@@ -335,68 +353,101 @@ export function salvageDart(): VoxelModel {
 }
 
 export function harpoonGun(loaded=true, id='harpoon'): VoxelModel {
-  // 深海鱼叉枪（紫装 · 4 主色 + 装填绿标）：platinum-deep 导轨 + enamel-purple 机匣 + rubber-carbon 托握 + steel-bright 气缸与叉箭
+  // 深海鱼叉枪（紫装 · 写实海事潜射重型气动/机械弩枪）：machine-graphite 厚重冷钢机匣 + platinum/steel-bright 双层导轨 + brass 高压蓄气筒 + wood-mid 胡桃木枪托 + rubber-carbon 握垫
   const shapes: Shape[] = [
-    pad([-2,-5,-1.8],[2,4,2],.9,rubber),
-    plate([-2.8,3.2,-8],[2.8,8.2,7],1.1,'enamel-purple'),
-    link([0,5.5,6.5],[0,7.5,18],2.5,rubber),
-    link([0,2.5,6.5],[0,3,18],1.2,rubber),
-    plate([-2,1,17],[2,10,20],1.0,rubber),
-    // 上导轨筒与下压气缸（分离高度不穿模）
-    barrel(2,[0,5.6,-21],2.55,14,deepSteel),
-    barrel(2,[0,2.1,-18],2.75,10,'enamel-purple'),
-    ...[-28,-14,-9].map(z=>barrel(2,[0,2.1,z],3.0,.9,alloy)),
-    plate([-2.9,5,-36],[2.9,8.2,-32],.9,deepSteel),
-    link([-2.1,8.2,-34],[-2.1,8.2,-6.5],.75,alloy),
-    link([2.1,8.2,-34],[2.1,8.2,-6.5],.75,alloy),
-    plate([-1.25,6.1,-35.5],[1.25,8.9,-3.5],.25,null),
+    // 黑胶握把与胡桃木护片
+    pad([-2.1,-5.5,-1.8],[2.1,4.2,2.2],.9,rubber),
+    plate([-2.2,-3.5,-1.0],[2.2,2.0,1.4],.3,'wood-mid'),
+    // 厚重冷钢机匣与上护罩
+    plate([-3.2,3.2,-10.5],[3.2,8.8,7.5],1.0,'machine-graphite'),
+    plate([-2.7,7.2,-9.5],[2.7,9.6,6.8],.7,'worn-steel'),
+    plate([-3.4,4.5,-8.0],[3.4,7.0,4.0],.3,deepSteel),
+    // 硬朗胡桃木枪托与重胶托底
+    link([0,6.4,7.0],[0,7.2,18.5],2.3,'wood-mid'),
+    link([0,2.6,7.0],[0,2.2,18.0],1.25,'machine-graphite'),
+    plate([-2.3,1.5,17.2],[2.3,8.8,17.8],.3,'brass'),
+    plate([-2.2,.5,17.5],[2.2,9.6,20.5],.9,rubber),
+    // 双层高对比冷钢导轨与中央镂空滑槽
+    plate([-2.6,4.6,-37],[2.6,6.8,-10],.6,'machine-graphite'),
+    barrel(2,[0,5.4,-23],2.2,13.5,'worn-steel'),
+    link([-2.2,8.4,-36.5],[-2.2,8.4,-9.5],.85,'platinum'),
+    link([2.2,8.4,-36.5],[2.2,8.4,-9.5],.85,'platinum'),
+    ...[-35,-24,-13].map(z=>plate([-3.1,5.2,z-1.4],[3.1,8.2,z+1.4],.6,'machine-graphite')),
+    plate([-1.15,6.4,-36.5],[1.15,9.2,-5.0],.25,null),
+    // 高压黄铜蓄气筒、前端气阀与三道固定环
+    barrel(2,[0,2.0,-20],2.85,11.5,'brass'),
+    taper([0,2.0,-31.5],[0,2.0,-34.5],2.7,1.4,alloy),
+    ...[-29,-20,-11].map(z=>barrel(2,[0,2.0,z],3.25,.95,'machine-graphite')),
+    // 机械照门（后）与护翼准星（前）
+    plate([-2.2,9.4,3.2],[2.2,11.2,5.6],.35,'machine-graphite'),
+    plate([-.8,10.1,3.0],[.8,11.6,5.8],.2,null),
+    plate([-1.6,10.8,4.1],[-1.0,11.7,4.7],.2,'platinum'),
+    plate([1.0,10.8,4.1],[1.6,11.7,4.7],.2,'platinum'),
+    plate([-2.4,8.8,-36.2],[-1.6,11.4,-34.2],.25,'machine-graphite'),
+    plate([1.6,8.8,-36.2],[2.4,11.4,-34.2],.25,'machine-graphite'),
+    plate([-.35,8.8,-35.6],[.35,11.1,-34.6],.15,'brass'),
+    // 左侧置拉机柄（第一人称清晰可见）
+    link([-3.0,6.8,-4.0],[-5.2,6.8,-3.5],.7,alloy),
+    barrel(0,[-5.4,6.8,-3.3],1.15,.85,rubber),
     // 扳机护弓
-    link([0,3,-2],[0,-1,-3],.72,alloy),
-    link([0,-2,-1],[0,-2,-6.5],.70,alloy),
-    link([0,-2,-6.5],[0,4,-8],.70,alloy),
+    link([0,3.2,-2.0],[0,-1.0,-3.0],.7,alloy),
+    link([0,-2.0,-1.0],[0,-2.0,-6.8],.72,'machine-graphite'),
+    link([0,-2.0,-6.8],[0,3.8,-8.2],.72,'machine-graphite'),
   ];
-  for(const side of [-1,1]) for(const z of [-6,0,5]) shapes.push(barrel(0,[side*2.85,6,z],.8,.5,alloy));
-  if(loaded) shapes.push(...dartShapes(8.1,-24));
-  return {...gridModel(id,shapes),lights:loaded?[{at:metres(0,9,-5),color:'marker',intensity:.08,range:.8}]:[]};
+  for(const side of [-1,1]) for(const z of [-6,0,5]) shapes.push(barrel(0,[side*3.25,6.2,z],.75,.45,'brass'));
+  if(loaded) shapes.push(...dartShapes(8.6,-24));
+  return {...gridModel(id,shapes),lights:loaded?[{at:metres(0,9.5,-5),color:'marker',intensity:.08,range:.8}]:[]};
 }
 
-export const PUMP_AT: V3=metres(0,2.2,-20);
+export const PUMP_AT: V3=metres(0,1.8,-24);
 export function twinPump(): VoxelModel {
-  // 严格限定泵筒上缘 y=4.1 < 双管下缘 y=4.8，彻底消除穿模
-  return gridModel('twin-pump',[
-    pad([-4.3,-1.8,-5],[4.3,1.8,5],1.1,rubber),
-    ...[-3.6,-1.2,1.2,3.6].map(z=>plate([-4.5,-2.1,z-.42],[4.5,1.9,z+.42],.35,'safety-yellow')),
-  ]);
+  // U 形外包滑动泵筒（滑槽外翼位于 |x|>=2.55，下方主体 y_body<=3.65 < 导轨底缘 4.0，静止与拉栓全程零穿模）
+  const shapes: Shape[]=[
+    pad([-5.2,-2.3,-5.6],[5.2,1.7,5.6],1.1,rubber),
+    ...[-4.0,0,4.0].map(z=>plate([-5.45,-2.55,z-.55],[5.45,1.85,z+.55],.4,'safety-yellow')),
+  ];
+  for(const s of [-1,1]) {
+    const x0=s>0?2.6:-5.2, x1=s>0?5.2:-2.6;
+    const tx0=s>0?2.55:-5.45, tx1=s>0?5.45:-2.55;
+    shapes.push(plate([x0,1.4,-5.4],[x1,3.5,5.4],.5,rubber));
+    for(const z of [-4.0,0,4.0]) shapes.push(plate([tx0,1.5,z-.55],[tx1,3.6,z+.55],.35,'safety-yellow'));
+  }
+  return gridModel('twin-pump',shapes);
 }
 export function twinBody(): VoxelModel {
-  // 水下气动喷子（金装 · 4 色）：safety-yellow 机匣 + platinum-deep 双管尾座 + steel-bright 枪口导杆 + rubber-carbon 握托
+  // 水下气动喷子（金装 · 加粗重型双管与厚重机匣）：safety-yellow 机匣 + platinum-deep 粗双管 + steel-bright 上移中置导轨 + rubber-carbon 握托
   const shapes: Shape[]=[
-    pad([-2,-5,-1],[2,5,2.5],1,rubber),
-    plate([-4.8,4.2,-11],[4.8,11,6],1.5,'safety-yellow'),
-    plate([-4.6,4.2,4.5],[4.6,10.2,8.5],1.1,deepSteel),
-    link([0,5,7.5],[0,3,14.5],2.6,rubber),
-    plate([-2.9,1,13.5],[2.9,8,16.5],.95,rubber),
-    // 下气动储气缸（位于双管下方、泵筒内侧导轨后方）
-    barrel(2,[0,2.2,-8],3.0,7.5,deepSteel),
-    barrel(2,[0,2.2,-14.5],3.2,.95,alloy),
-    // 简化工业压力指示视窗
-    barrel(1,[0,11.5,-3.5],3.1,1.0,deepSteel),
-    barrel(1,[0,12.5,-3.5],2.2,.4,'safety-yellow'),
+    pad([-2.4,-5.2,-1.2],[2.4,4.5,2.8],1.1,rubber),
+    plate([-5.6,3.8,-11.5],[5.6,12.8,6.5],1.6,'safety-yellow'),
+    plate([-5.2,3.8,4.5],[5.2,11.8,9.2],1.2,deepSteel),
+    link([0,5.2,7.5],[0,3.0,15.2],2.9,rubber),
+    plate([-3.2,.5,14.0],[3.2,8.8,17.4],1.0,rubber),
+    // 上移中置导轨（x: -1.7..1.7, y: 4.0..6.2）与前端枪口箍（z: -36.5..-32.2），与泵筒行程 [-29.6..-12.3] 全程零交叉
+    plate([-1.7,4.0,-35.5],[1.7,6.2,-11.0],.45,alloy),
+    plate([-4.8,4.0,-36.5],[4.8,7.4,-32.2],.8,'machine-graphite'),
+    // 顶部散热肋条与准星
+    plate([-1.8,11.4,-37.5],[1.8,13.4,-9.0],.5,'machine-graphite'),
+    plate([-.7,13.2,-37.2],[.7,14.4,-35.6],.25,'safety-yellow'),
+    // 后置下气动储气缸（严格停在 z=-11.3 以内，不侵占泵筒拉栓区）
+    barrel(2,[0,1.6,-6.5],2.95,4.8,deepSteel),
+    barrel(2,[0,1.6,-10.5],3.25,.9,alloy),
+    // 工业压力指示视窗
+    barrel(1,[0,13.2,-3.5],3.3,1.0,deepSteel),
+    barrel(1,[0,14.2,-3.5],2.4,.45,'safety-yellow'),
     // 扳机护弓
-    link([0,-2,-1],[0,-2,-5],.78,alloy),
-    link([0,-2,-5],[0,4.2,-6],.78,alloy),
+    link([0,-2.0,-1.0],[0,-2.0,-5.5],.82,alloy),
+    link([0,-2.0,-5.5],[0,3.9,-6.6],.82,alloy),
   ];
-  for(const x of [-2.8,2.8]) {
+  for(const x of [-3.3,3.3]) {
     shapes.push(
-      barrel(2,[x,7.6,-22],2.75,13,deepSteel),
-      barrel(2,[x,7.6,-35],3.1,1.9,alloy),
-      barrel(2,[x,7.6,-37],2.0,1.85,null),
-      link([x,2.2,-12],[x,2.2,-33],.85,alloy),
+      barrel(2,[x,9.2,-22.5],3.25,14.5,deepSteel),
+      barrel(2,[x,9.2,-36.5],3.65,2.2,alloy),
+      barrel(2,[x,9.2,-38.0],2.15,2.0,null),
     );
   }
   for(const side of [-1,1]) {
-    for(const z of [-9.5,-6.5,-3.5]) shapes.push(plate([side*4.8-.35,6.2,z-.45],[side*4.8+.35,8.2,z+.45],.2,rubber));
-    shapes.push(barrel(0,[side*4.8,7.2,2.5],.95,.65,alloy));
+    for(const z of [-9.5,-6.5,-3.5]) shapes.push(plate([side*5.6-.4,6.4,z-.5],[side*5.6+.4,9.0,z+.5],.25,rubber));
+    shapes.push(barrel(0,[side*5.6,7.8,2.8],1.05,.7,alloy));
   }
   return gridModel('twin',shapes);
 }

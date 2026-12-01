@@ -26,6 +26,7 @@ export interface CombatSandbox {
   layout: CombatLayout; time: number; position: Point; tool: LabTool; switchedAt: number; actionAt: number; combo: number;
   cooldown: number; lanceHeld: boolean; lanceHoldTime: number; charging: boolean; charge: number; stamina: number; staminaIdle: number; exhausted: boolean;
   loaded: number; reserve: number; reloadLeft: number; shells: number; sawSeconds: number; sawHeat: number;
+  sawRunTime: number; sawBilled: number;
   overheated: boolean; sawing: boolean; sawTarget: Target | null; contact: number; tick: number; mines: number; kits: number;
   repairTime: number; repairing: boolean; hp: number; charges: number; recharging: number; rush: Rush | null;
   targets: Target[]; projectiles: Projectile[]; events: LabEvent[]; serial: number; lastHit: {target: Target; damage: number} | null;
@@ -45,7 +46,7 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     layout, time: 0, position: layout.spawn, tool:'crowbar', switchedAt:0, actionAt:-10, combo:0,
     cooldown:0, lanceHeld:false, lanceHoldTime:0, charging:false, charge:0, stamina:STAMINA.max, staminaIdle:0, exhausted:false,
     loaded:A.harpoon.clip, reserve:A.harpoon.capacity-A.harpoon.clip, reloadLeft:0, shells:A.shotgun.capacity,
-    sawSeconds:A.saw.seconds, sawHeat:0, overheated:false, sawing:false, sawTarget:null, contact:0, tick:0,
+    sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTarget:null, contact:0, tick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max,
     charges:A.dash.initial, recharging:0, rush:null, projectiles:[], events:[], serial:0, lastHit:null,
     targets:layout.targets.map(t=>{const hp=t.shield?85:160; return {...t,hp,maxHp:hp,hurt:0,slow:0,velocity:ZERO};}),
@@ -143,8 +144,28 @@ function reload(s: CombatSandbox): void {
   if (s.tool==='harpoon' && s.reserve>0 && s.loaded<A.harpoon.clip && s.reloadLeft===0) s.reloadLeft=A.harpoon.reload;
 }
 function launch(s: CombatSandbox,kind: Projectile['kind'],dir: Point): void {
-  const velocity=kind==='harpoon'?add(ZERO,dir,A.harpoon.speed):add(add(ZERO,dir,A.mine.speed),UP,1.1);
-  s.projectiles.push({id:++s.serial,kind,pos:s.position,dir,velocity,flying:true,age:0,travelled:0,target:null,offset:ZERO});
+  if (kind==='harpoon') {
+    const velocity=add(ZERO,dir,A.harpoon.speed);
+    s.projectiles.push({id:++s.serial,kind,pos:s.position,dir,velocity,flying:true,age:0,travelled:0,target:null,offset:ZERO});
+    return;
+  }
+  // 震荡水雷：从相机前下方安全偏高偏右位置生成（避免贴地穿模），初速度带明显上抛弧线
+  const hx=-dir[2], hz=dir[0], hlen=Math.hypot(hx,hz);
+  const right: Point=hlen>1e-4?[hx/hlen,0,hz/hlen]:[1,0,0];
+  const camUp: Point=[
+    right[1]*dir[2]-right[2]*dir[1],
+    right[2]*dir[0]-right[0]*dir[2],
+    right[0]*dir[1]-right[1]*dir[0],
+  ];
+  const offset: Point=[
+    dir[0]*0.42+right[0]*0.18-camUp[0]*0.05,
+    dir[1]*0.42+right[1]*0.18-camUp[1]*0.05,
+    dir[2]*0.42+right[2]*0.18-camUp[2]*0.05,
+  ];
+  const clear=wallTime(s,s.position,offset,[0.13,0.13,0.13]);
+  const spawn=clear>=1?add(s.position,offset):advance(s.position,offset,clear);
+  const velocity=add(add(ZERO,dir,A.mine.speed),UP,A.mine.lift);
+  s.projectiles.push({id:++s.serial,kind,pos:spawn,dir:unit(velocity),velocity,flying:true,age:0,travelled:0,target:null,offset:ZERO});
 }
 function blast(s: CombatSandbox,p: Point): void {
   effect(s,'blast',p,UP);
@@ -243,11 +264,22 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
   if(!s.sawing) {
     s.sawHeat=remaining(s.sawHeat,dt/A.saw.heatTime);
     if(s.sawHeat===0) s.overheated=false;
-    s.sawTarget=null; s.contact=0; s.tick=0; return;
+    s.sawTarget=null; s.contact=0; s.tick=0; s.sawRunTime=0; s.sawBilled=0; return;
   }
-  const used=Math.min(dt,s.sawSeconds,(1-s.sawHeat)*A.saw.heatTime);
-  s.sawSeconds=remaining(s.sawSeconds,used);
+  const used=Math.min(dt,(1-s.sawHeat)*A.saw.heatTime);
   s.sawHeat=Math.min(1,s.sawHeat+used/A.saw.heatTime);
+  s.sawRunTime+=used;
+  // 阶梯免扣耐久：<0.2s 松手不扣；满 0.2s 立即扣 0.2s；之后每满 0.1s 扣 0.1s，未满余量松手舍弃
+  if(s.sawRunTime+1e-8>=A.saw.interval) {
+    const extra=Math.floor((s.sawRunTime-A.saw.interval+1e-8)/A.saw.stepSize);
+    const targetBilled=A.saw.interval+extra*A.saw.stepSize;
+    const billDelta=Math.max(0,targetBilled-s.sawBilled);
+    if(billDelta>0) {
+      const spent=Math.min(s.sawSeconds,billDelta);
+      s.sawSeconds=Math.round(Math.max(0,s.sawSeconds-spent)*10)/10;
+      s.sawBilled=targetBilled;
+    }
+  }
   const {target}=firstTarget(s,s.position,add(ZERO,dir,A.saw.range),[0.09,0.09,0.09]);
   if(target!==s.sawTarget) {s.sawTarget=target; s.contact=0; s.tick=0;}
   if(target) {
@@ -258,8 +290,12 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
       strike(s,target,A.saw.damage,dir); effect(s,'sawHit',target.pos,dir);
     }
   }
-  if(s.sawHeat>=1-1e-8) {s.sawHeat=1; s.overheated=true; s.sawing=false; s.sawTarget=null; s.contact=0; s.tick=0;}
-  if(s.sawSeconds===0) s.sawing=false;
+  if(s.sawHeat>=1-1e-8) {
+    s.sawHeat=1; s.overheated=true; s.sawing=false; s.sawTarget=null; s.contact=0; s.tick=0; s.sawRunTime=0; s.sawBilled=0;
+  }
+  if(s.sawSeconds===0) {
+    s.sawing=false; s.sawTarget=null; s.contact=0; s.tick=0; s.sawRunTime=0; s.sawBilled=0;
+  }
 }
 function refillTimers(s: CombatSandbox, dt: number): void {
   s.cooldown=remaining(s.cooldown,dt);
@@ -315,6 +351,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
   if(i.slot!==undefined && LAB_TOOLS[i.slot-1]!==s.tool) {
     s.tool=LAB_TOOLS[i.slot-1]; s.switchedAt=s.time; s.actionAt=-10; s.combo=0;
     s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0; s.reloadLeft=0;
+    s.sawing=false; s.sawRunTime=0; s.sawBilled=0;
   }
   const dir:Point=[Math.sin(i.yaw)*Math.cos(i.pitch),Math.sin(i.pitch),-Math.cos(i.yaw)*Math.cos(i.pitch)];
   if(i.recover) recover(s,dir);
@@ -335,8 +372,13 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
     if(!s.charging || s.charge<=1e-4) stabLance(s,dir);
     else startRush(s,'thrust',dir);
   }
+  const sawingNow=s.tool==='saw' && i.held && !s.rush && s.sawSeconds>0 && !s.overheated;
   if(s.rush) stepRush(s,s.rush,dt);
-  else if(moving) s.position=slide(s,s.position,swimDelta(i.yaw,i.pitch,{...i,sprint:sprinting},0,dt),body);
+  else if(moving) {
+    const moveScale=(sawingNow || s.charging)?A.saw.moveScale:1;
+    const delta=add(ZERO,swimDelta(i.yaw,i.pitch,{...i,sprint:sprinting},0,dt),moveScale);
+    s.position=slide(s,s.position,delta,body);
+  }
   stepSaw(s,dir,i.held,dt);
   if(s.repairing) {
     if(moving || s.rush) {s.repairing=false; s.repairTime=0;}

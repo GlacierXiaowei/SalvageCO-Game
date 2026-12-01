@@ -6,6 +6,11 @@ import type { V3 } from '../logic/movement.ts';
 import type { Dive } from '../logic/dive.ts';
 import type { Session } from '../logic/session.ts';
 import type { SoundReport } from '../logic/sound-cues.ts';
+/** 相机动态视角提示状态（供 camera.pack 读取并平滑插值 FOV）。 */
+export interface FovCue {
+  readonly mode: 'normal' | 'sprint' | 'saw' | 'charge';
+  readonly charge: number;
+}
 /** 潜水状态平铺在本对象上（它同时就是 session.dive），显示层直接读取。 */
 export interface SalvagePlayer extends Dive {
   entity: EntityHandle;
@@ -16,6 +21,8 @@ export interface SalvagePlayer extends Dive {
   bagOpen: boolean;
   pointerLocked: boolean;
   message: string;
+  /** 动态视野状态。 */
+  fovCue?: FovCue;
   /** 大厅里准星对准、且够得着的设施。 */
   station: StationId | null;
   /** 月池控制台拒绝下水的原因（没接合同 / 付不起）；几秒后清掉。 */

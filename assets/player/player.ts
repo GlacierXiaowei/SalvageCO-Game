@@ -124,6 +124,7 @@ const player: Plugin = {
     const state: SalvagePlayer = Object.assign(session.dive, {
       entity, yaw: 0, pitch: 0,
       position: HUB_SPAWN as readonly [number, number, number], bagOpen: false, pointerLocked: false, message: '',
+      fovCue: { mode: 'normal', charge: 0 } as SalvagePlayer['fovCue'],
       station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null,
       roomLab: false, roomLabSeed: 0, roomLabSearch:globalThis.location?.search, nightVision: initialNv, session, begin,
     });
@@ -263,6 +264,15 @@ const player: Plugin = {
               released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
               reset:labEdges.reset.consume(), recover:fLatch.consume(), reload:reloadLatch.consume(), slot:labSlot},dt);
             labSlot=undefined;
+            const labMoving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
+            const labSprint = frame.sprint && labMoving && !lab.exhausted && lab.stamina > 0 && !lab.rush;
+            state.fovCue = lab.tool === 'lance' && lab.charging
+              ? { mode: 'charge', charge: lab.charge }
+              : lab.sawing
+                ? { mode: 'saw', charge: 0 }
+                : labSprint
+                  ? { mode: 'sprint', charge: 0 }
+                  : { mode: 'normal', charge: 0 };
             teleport(lab.position);
             for (const t of lab.targets) {
               const body=targetBodies.get(t.id);
@@ -279,6 +289,8 @@ const player: Plugin = {
             return;
           }
           if (freePreview()) {
+            const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
+            state.fovCue = { mode: frame.sprint && moving ? 'sprint' : 'normal', charge: 0 };
             const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt, state.capacityKg);
             pw.moveAndSlide(entity, vec3.create(...delta));
             state.position = readPosition();
@@ -298,12 +310,14 @@ const player: Plugin = {
             const attack = attackLatch.consume();
             if (attack || tool) toolUsed = true;
             sprinting = sprint && moving;
+            state.fovCue = { mode: sprinting ? 'sprint' : 'normal', charge: 0 };
             stepDive(state, dt, state.position, target, frame.interact, pressed, {
               takeAll, sprinting, attack, reload: reloadLatch.consume(), tool, yaw: state.yaw, pitch: state.pitch,
             });
             if (reveal(session.explored, state.position)) hudAge = TUNING.hudInterval;
             if (finishDive(session)) { state.bagOpen = false; pauseOpen = false; syncGate(); hudAge = TUNING.hudInterval; }
           } else {
+            state.fovCue = { mode: 'normal', charge: 0 };
             state.station = null;
             drain();
           }

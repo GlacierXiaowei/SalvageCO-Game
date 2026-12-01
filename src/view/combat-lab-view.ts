@@ -28,16 +28,48 @@ const orient = (dir:Point) => facingQuat(Math.atan2(dir[0],-dir[2]),Math.asin(Ma
 const sprinkle = () => Math.random()*2-1;
 const outExpo = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - 2 ** (-10 * t));
 const inOut = (t: number) => { const c = clamp(t); return c * c * (3 - 2 * c); };
-
-function strikeShape(age: number, wind: number, hit: number, hold: number, end: number) {
-  if (age < 0 || age >= end) return { back: 0, strike: 0 };
-  if (age < wind) return { back: inOut(age / wind), strike: 0 };
-  if (age < hit) {
-    const k = outExpo((age - wind) / (hit - wind));
-    return { back: 1 - k, strike: k };
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerpV3 = (a: Vec, b: Vec, t: number): Vec => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+function slerpQuat(a: Quat, b: Quat, t: number): Quat {
+  let dot = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3];
+  const target: Quat = dot < 0 ? [-b[0], -b[1], -b[2], -b[3]] : [...b];
+  if (dot < 0) dot = -dot;
+  if (dot > 0.9995) {
+    const res: Quat = [lerp(a[0],target[0],t), lerp(a[1],target[1],t), lerp(a[2],target[2],t), lerp(a[3],target[3],t)];
+    const len = Math.hypot(...res) || 1;
+    return [res[0]/len, res[1]/len, res[2]/len, res[3]/len];
   }
-  if (age < hold) return { back: 0, strike: 1 };
-  return { back: 0, strike: 1 - inOut((age - hold) / (end - hold)) };
+  const theta0 = Math.acos(Math.min(1, dot)), theta = theta0 * t, sin0 = Math.sin(theta0);
+  const s0 = Math.sin(theta0 - theta) / sin0, s1 = Math.sin(theta) / sin0;
+  return [a[0]*s0 + target[0]*s1, a[1]*s0 + target[1]*s1, a[2]*s0 + target[2]*s1, a[3]*s0 + target[3]*s1];
+}
+
+interface PoseKey {
+  t: number;
+  off: Vec;
+  dyaw: number;
+  dpitch: number;
+  droll: number;
+  ease?: 'inOut' | 'out';
+}
+
+function evalTrack(age: number, keys: readonly PoseKey[]): PoseKey {
+  if (age < 0 || age >= keys[keys.length - 1].t) return { t: age, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 };
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (age <= b.t) {
+      const span = Math.max(1e-5, b.t - a.t), u = clamp((age - a.t) / span);
+      const k = b.ease === 'out' ? outExpo(u) : inOut(u);
+      return {
+        t: age,
+        off: lerpV3(a.off, b.off, k),
+        dyaw: lerp(a.dyaw, b.dyaw, k),
+        dpitch: lerp(a.dpitch, b.dpitch, k),
+        droll: lerp(a.droll, b.droll, k),
+      };
+    }
+  }
+  return { t: age, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 };
 }
 
 function kickCurve(age: number, rise: number, end: number) {
@@ -50,7 +82,69 @@ interface PoseBlends {
   saw: number;
   repair: number;
   lanceMode: 'stab' | 'thrust';
+  lastTool: string;
+  lastActionAt: number;
+  lastPos: Vec;
+  lastQuat: Quat;
+  fromPos: Vec;
+  fromQuat: Quat;
 }
+
+const CROWBAR_TRACKS: readonly (readonly PoseKey[])[] = [
+  // 第 1 段：右上方起势 → 前上方扫过准星 → 左下落位（0.40s 落位结束硬后摇）→ 舒缓回正（0.40..0.94s 可打断衔接）
+  [
+    { t: 0.00, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 },
+    { t: 0.11, off: [0.06, 0.12, 0.04], dyaw: 0.14, dpitch: 0.38, droll: -0.20, ease: 'inOut' },
+    { t: 0.25, off: [-0.14, 0.14, -0.44], dyaw: -0.28, dpitch: 0.08, droll: 0.35, ease: 'out' },
+    { t: 0.37, off: [-0.34, -0.04, -0.34], dyaw: -0.62, dpitch: -0.18, droll: 0.65, ease: 'out' },
+    { t: 0.40, off: [-0.34, -0.04, -0.34], dyaw: -0.62, dpitch: -0.18, droll: 0.65 },
+    { t: 0.94, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+  ],
+  // 第 2 段：顺势由左下反手引棍 → 横扫准星区（XOY 平面大步前探）→ 右侧收势（0.40s）→ 舒缓回正（0.40..0.94s）
+  [
+    { t: 0.00, off: [-0.36, 0.02, -0.22], dyaw: -0.62, dpitch: 0.18, droll: 0.92 },
+    { t: 0.11, off: [-0.36, 0.02, -0.22], dyaw: -0.62, dpitch: 0.18, droll: 0.92, ease: 'inOut' },
+    { t: 0.25, off: [-0.10, 0.10, -0.46], dyaw: 0.02, dpitch: 0.10, droll: -0.05, ease: 'out' },
+    { t: 0.37, off: [0.16, -0.02, -0.32], dyaw: 0.56, dpitch: 0.02, droll: -0.82, ease: 'out' },
+    { t: 0.40, off: [0.16, -0.02, -0.32], dyaw: 0.56, dpitch: 0.02, droll: -0.82 },
+    { t: 0.94, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+  ],
+  // 第 3 段：高位提棍重劈 → 猛力前探贯下 → 低位落势（0.52s 落位）→ 舒缓回正（0.52..1.12s）
+  [
+    { t: 0.00, off: [-0.08, 0.28, -0.04], dyaw: 0.08, dpitch: 0.92, droll: -0.28 },
+    { t: 0.17, off: [-0.08, 0.28, -0.04], dyaw: 0.08, dpitch: 0.92, droll: -0.28, ease: 'inOut' },
+    { t: 0.34, off: [-0.14, 0.08, -0.48], dyaw: -0.14, dpitch: -0.02, droll: -0.22, ease: 'out' },
+    { t: 0.46, off: [-0.20, -0.14, -0.40], dyaw: -0.22, dpitch: -0.38, droll: -0.18, ease: 'out' },
+    { t: 0.52, off: [-0.20, -0.14, -0.40], dyaw: -0.22, dpitch: -0.38, droll: -0.18 },
+    { t: 1.12, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+  ],
+];
+
+const LANCE_STAB_TRACK: readonly PoseKey[] = [
+  // 单击：小幅侧身引矛 → 向前上方贯穿突刺（展露矛头与长杆侧面）→ 稳健回收
+  { t: 0.00, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 },
+  { t: 0.12, off: [0.04, -0.04, 0.12], dyaw: 0.08, dpitch: -0.05, droll: -0.14, ease: 'inOut' },
+  { t: 0.28, off: [-0.22, 0.10, -0.48], dyaw: -0.24, dpitch: 0.08, droll: 0.22, ease: 'out' },
+  { t: 0.36, off: [-0.22, 0.10, -0.48], dyaw: -0.24, dpitch: 0.08, droll: 0.22 },
+  { t: 0.64, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+];
+
+const LANCE_THRUST_TRACK: readonly PoseKey[] = [
+  // 蓄力松手：从后拉蓄势直接猛烈向前上方贯出 → 稳健回收
+  { t: 0.00, off: [0.03, -0.09, 0.28], dyaw: -0.22, dpitch: -0.04, droll: 0.26 },
+  { t: 0.11, off: [-0.24, 0.12, -0.58], dyaw: -0.26, dpitch: 0.09, droll: 0.24, ease: 'out' },
+  { t: 0.27, off: [-0.24, 0.12, -0.58], dyaw: -0.26, dpitch: 0.09, droll: 0.24 },
+  { t: 0.58, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+];
+
+const MINE_THROW_TRACK: readonly PoseKey[] = [
+  // 水雷：干脆后拉抬手 → 向前上方甩臂抛投 → 下沉抓新雷回位
+  { t: 0.00, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0 },
+  { t: 0.09, off: [0.06, 0.09, 0.14], dyaw: 0.06, dpitch: 0.42, droll: -0.18, ease: 'inOut' },
+  { t: 0.20, off: [-0.14, 0.16, -0.34], dyaw: -0.12, dpitch: -0.28, droll: 0.24, ease: 'out' },
+  { t: 0.29, off: [-0.08, -0.26, -0.10], dyaw: -0.06, dpitch: -0.20, droll: 0.10, ease: 'inOut' },
+  { t: 0.44, off: [0, 0, 0], dyaw: 0, dpitch: 0, droll: 0, ease: 'inOut' },
+];
 
 function weaponPose(s: CombatSandbox, blends: PoseBlends) {
   const model = LAB_MODELS[LAB_TOOLS.indexOf(s.tool)];
@@ -58,41 +152,43 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
   const lift = (1 - clamp((t - s.switchedAt) / 0.24)) ** 2;
   let x = 0, y = Math.sin(t * 1.65) * 0.004 - lift * 0.14, z = 0;
   let yaw = model.yaw, pitch = model.pitch - lift * 0.42, roll = model.roll + Math.sin(t * 1.1) * 0.008;
+  let trackBlendT = 0;
 
   switch (s.tool) {
     case 'crowbar': {
-      if (s.combo === 1) {
-        const { back, strike } = strikeShape(age, 0.04, 0.11, 0.15, 0.35);
-        x += 0.06 * back - 0.28 * strike; y += 0.08 * back - 0.14 * strike; z += 0.03 * back - 0.15 * strike;
-        yaw -= 0.32 * strike; pitch += 0.26 * back - 0.78 * strike; roll += -0.22 * back + 0.62 * strike;
-      } else if (s.combo === 2) {
-        const { back, strike } = strikeShape(age, 0.045, 0.12, 0.16, 0.37);
-        x += -0.24 * back + 0.16 * strike; y += -0.06 * back + 0.02 * strike; z -= 0.13 * strike;
-        yaw += -0.42 * back + 0.58 * strike; pitch -= 0.25 * strike; roll += 0.75 * back - 0.68 * strike;
-      } else if (s.combo === 3) {
-        const { back, strike } = strikeShape(age, 0.095, 0.17, 0.24, 0.48);
-        x += -0.08 * back - 0.16 * strike; y += 0.20 * back - 0.18 * strike; z += 0.07 * back - 0.18 * strike;
-        yaw -= 0.18 * strike; pitch += 0.62 * back - 1.05 * strike; roll += 0.12 * back + 0.24 * strike;
+      if (s.combo >= 1 && s.combo <= 3) {
+        const track = CROWBAR_TRACKS[s.combo - 1];
+        if (age >= 0 && age < track[track.length - 1].t) {
+          const p = evalTrack(age, track);
+          x += p.off[0]; y += p.off[1]; z += p.off[2];
+          yaw += p.dyaw; pitch += p.dpitch; roll += p.droll;
+          trackBlendT = s.combo === 3 ? 0.16 : 0.11;
+        }
       }
       break;
     }
     case 'lance': {
       if (s.charging) {
-        const k = outExpo(clamp(s.charge * 1.2 + 0.12));
-        x -= 0.08 * k - Math.sin(t * 62) * 0.0025 * s.charge;
-        y -= 0.04 * k; z += 0.16 * k;
-        yaw -= 0.14 * k; pitch -= 0.14 * k; roll += 0.12 * k;
+        const k = inOut(clamp(s.charge));
+        const trem = s.charge > 0.3 ? Math.sin(t * 58) * 0.002 * s.charge : 0;
+        x += 0.03 * k + trem;
+        y += -0.03 - 0.06 * k;
+        z += 0.08 + 0.20 * k;
+        yaw += -0.08 - 0.14 * k;
+        pitch += -0.04 * k;
+        roll += 0.10 + 0.16 * k;
       } else if (s.lanceHeld) {
         const ready = inOut(s.lanceHoldTime / ARSENAL.lance.chargeDelay);
-        z += 0.04 * ready; yaw -= 0.06 * ready;
-      } else if (blends.lanceMode === 'thrust') {
-        const { back, strike } = strikeShape(age, 0.001, 0.08, 0.22, 0.45);
-        x -= 0.08 * back + 0.18 * strike; y += 0.04 * strike; z += 0.16 * back - 0.46 * strike;
-        yaw -= 0.14 * back + 0.26 * strike; pitch -= 0.14 * back + 0.18 * strike; roll += 0.18 * strike;
+        y -= 0.03 * ready; z += 0.08 * ready;
+        yaw -= 0.08 * ready; roll += 0.10 * ready;
       } else {
-        const { back, strike } = strikeShape(age, 0.035, 0.10, 0.14, 0.32);
-        x -= 0.14 * strike; y += 0.03 * strike; z += 0.07 * back - 0.32 * strike;
-        yaw -= 0.10 * back + 0.22 * strike; pitch -= 0.16 * strike; roll += 0.12 * strike;
+        const track = blends.lanceMode === 'thrust' ? LANCE_THRUST_TRACK : LANCE_STAB_TRACK;
+        if (age >= 0 && age < track[track.length - 1].t) {
+          const p = evalTrack(age, track);
+          x += p.off[0]; y += p.off[1]; z += p.off[2];
+          yaw += p.dyaw; pitch += p.dpitch; roll += p.droll;
+          trackBlendT = blends.lanceMode === 'thrust' ? 0.09 : 0;
+        }
       }
       break;
     }
@@ -115,32 +211,45 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
     case 'saw': {
       const k = blends.saw;
       const amp = s.sawTarget ? 0.0055 : 0.0028;
-      x += -0.24 * k + (s.sawing ? amp * Math.sin(t * 88) : 0);
-      y += 0.16 * k + (s.sawing ? amp * Math.cos(t * 76) : 0);
-      z += -0.14 * k;
-      yaw += 0.17 * k; pitch -= 0.03 * k; roll += 0.12 * k;
+      // 开锯时向视野中前延伸并略侧转，展示锯盘与锯身侧面轮廓
+      x += -0.14 * k + (s.sawing ? amp * Math.sin(t * 88) : 0);
+      y += 0.22 * k + (s.sawing ? amp * Math.cos(t * 76) : 0);
+      z += -0.30 * k;
+      yaw += -0.24 * k; pitch += 0.16 * k; roll += 0.28 * k;
       if (!s.sawing && s.overheated) {
         y -= 0.06 * s.sawHeat; pitch -= 0.22 * s.sawHeat;
       }
       break;
     }
     case 'mine': {
-      const { back, strike } = strikeShape(age, 0.075, 0.16, 0.20, 0.42);
-      x -= 0.10 * strike; y += 0.06 * back - 0.06 * strike; z += 0.08 * back - 0.22 * strike;
-      pitch += 0.48 * back - 0.58 * strike; roll -= 0.28 * strike;
+      if (age >= 0 && age < MINE_THROW_TRACK[MINE_THROW_TRACK.length - 1].t) {
+        const p = evalTrack(age, MINE_THROW_TRACK);
+        x += p.off[0]; y += p.off[1]; z += p.off[2];
+        yaw += p.dyaw; pitch += p.dpitch; roll += p.droll;
+      }
       break;
     }
     case 'repair': {
       const k = blends.repair;
-      x -= 0.11 * k; y += 0.03 * k + (s.repairing ? Math.sin(t * 6.5) * 0.004 * k : 0); z -= 0.10 * k;
-      yaw -= 0.14 * k; pitch += 0.18 * k; roll -= 0.10 * k;
+      const plunge = s.repairing ? clamp((s.repairTime - 0.28) / 0.24) : 0;
+      const pulse = s.repairing ? Math.sin(t * 5.2) * 0.004 * k : 0;
+      // 翻转针筒让针头明确朝向玩家自身左前臂方向扎入（严禁朝前方空气乱戳）
+      x += -0.07 * k - 0.035 * plunge;
+      y += 0.11 * k - 0.015 * plunge + pulse;
+      z += -0.04 * k + 0.025 * plunge;
+      yaw += -1.85 * k;
+      pitch += -0.42 * k;
+      roll += 0.12 * k;
       break;
     }
   }
-  return {
-    pos: add(model.pos, [x, y, z]),
-    quat: product(facingQuat(yaw, pitch), qz(roll)),
-  };
+  const targetPos = add(model.pos, [x, y, z]);
+  const targetQuat = product(facingQuat(yaw, pitch), qz(roll));
+  if (trackBlendT > 0 && age >= 0 && age < trackBlendT) {
+    const a = inOut(age / trackBlendT);
+    return { pos: lerpV3(blends.fromPos, targetPos, a), quat: slerpQuat(blends.fromQuat, targetQuat, a) };
+  }
+  return { pos: targetPos, quat: targetQuat };
 }
 
 interface Droplet { p:Vec; velocity:Vec; age:number; life:number; radius:number; color:Point }
@@ -198,7 +307,12 @@ export const combatLabView: Plugin.Object<{}> = {
             {component:ChildOf,data:{parent:camera}}).unwrap();
           roots.add(hand);
           let tool:EntityHandle|undefined, shown='',bodyKey='', spin=0, lastEvent=0;
-          const blends: PoseBlends = { saw: 0, repair: 0, lanceMode: 'stab' };
+          const initQuat = product(facingQuat(LAB_MODELS[0].yaw, LAB_MODELS[0].pitch), qz(LAB_MODELS[0].roll));
+          const blends: PoseBlends = {
+            saw: 0, repair: 0, lanceMode: 'stab', lastTool: '', lastActionAt: -10,
+            lastPos: [...LAB_MODELS[0].pos], lastQuat: initQuat,
+            fromPos: [...LAB_MODELS[0].pos], fromQuat: initQuat,
+          };
           const parts: {entity:EntityHandle;at:Point;role:string}[]=[];
           const targetViews=new Map<string,{body:EntityHandle;shell?:EntityHandle;flashing:boolean;bar:EntityHandle}>();
           const missiles=new Map<number,EntityHandle>();
@@ -255,8 +369,19 @@ export const combatLabView: Plugin.Object<{}> = {
                 parts.push({entity:e,at:part.at,role:part.role});
               }
               shown=s.tool;bodyKey=key;blends.saw=0;blends.repair=0;
-            } else if(bodyKey!==key){
-              world.set(tool!,MeshFilter,{assetHandle:meshes.get(key)!}).unwrap();bodyKey=key;
+              const restQuat = product(facingQuat(model.yaw, model.pitch), qz(model.roll));
+              blends.lastTool = s.tool; blends.lastActionAt = s.actionAt;
+              blends.lastPos = [...model.pos]; blends.lastQuat = restQuat;
+              blends.fromPos = [...model.pos]; blends.fromQuat = restQuat;
+            } else {
+              if(bodyKey!==key){
+                world.set(tool!,MeshFilter,{assetHandle:meshes.get(key)!}).unwrap();bodyKey=key;
+              }
+              if(s.actionAt !== blends.lastActionAt) {
+                blends.fromPos = [...blends.lastPos];
+                blends.fromQuat = [...blends.lastQuat];
+                blends.lastActionAt = s.actionAt;
+              }
             }
             const sawTarget = s.sawing ? 1 : 0;
             blends.saw += (sawTarget - blends.saw) * (1 - Math.exp(-(sawTarget > blends.saw ? 16 : 10) * dt));
@@ -264,6 +389,12 @@ export const combatLabView: Plugin.Object<{}> = {
             blends.repair += (repTarget - blends.repair) * (1 - Math.exp(-(repTarget > blends.repair ? 12 : 9) * dt));
 
             const pose=weaponPose(s,blends);transform(hand,pose.pos,pose.quat);
+            blends.lastPos = pose.pos; blends.lastQuat = pose.quat;
+            const hideMine = s.tool === 'mine' && (
+              (s.mines === 0 && (s.actionAt < 0 || age >= 0.20)) ||
+              (s.mines > 0 && age >= 0.20 && age < 0.29)
+            );
+            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [1, 1, 1]);
             if(s.sawing)spin=(spin+dt*58)%(2*Math.PI);
             for(const p of parts){
               let pos=p.at,rot=IDENTITY;
@@ -271,7 +402,7 @@ export const combatLabView: Plugin.Object<{}> = {
                 const rack=kickCurve(age-0.20,0.09,0.42);
                 pos=add(pos,[0,0,0.095],rack);
               }
-              if(p.role==='needle'&&s.repairing)pos=add(pos,[0,0,-0.055],clamp(s.repairTime/0.16));
+              if(p.role==='needle'&&s.repairing)pos=add(pos,[0,0,-0.045],clamp((s.repairTime-0.14)/0.22));
               if(p.role==='blade')rot=qx(spin);
               transform(p.entity,pos,rot);
             }

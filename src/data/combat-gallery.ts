@@ -86,7 +86,7 @@ for(const [x,,z] of stations) place(table,x,z);
 // Grip offsets in half-voxels (1/128 m), measured against the assembled
 // silhouettes including the exposed blade, dart and needle. The mat snaps to 33/32 m.
 const exhibitGrips: readonly V3[]=[
-  [10,8,-28],[51,19,0],[35,10,-5],[20,14,-8],
+  [10,8,-28],[52,20,0],[35,15,-5],[20,16,-8],
   [42,21,-16],[0,5,0],[23,11,-7],[6,7,0],
 ];
 

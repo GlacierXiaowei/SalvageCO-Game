@@ -6,7 +6,7 @@ import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
-import { HEADLAMP, HUB, RENDER } from '../../src/data/config.ts';
+import { HEADLAMP, HUB, RENDER, TUNING } from '../../src/data/config.ts';
 import { SHIP } from '../../src/data/ship.ts';
 import { airAt, forwardOf, headlampScale, stepSmooth } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
@@ -25,6 +25,8 @@ export const camera: Plugin = {
     let applied = '';
     let lampBase = 0;
     let lampScale = 1;
+    let currentFov: number = TUNING.cameraFov;
+    let appliedFov: number = TUNING.cameraFov;
     let lastMs = performance.now();
     const rayOffsets: readonly [number, number][] = [[0, 0], [0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]];
     const sampleWallDistance = (eye: readonly number[], yaw: number, pitch: number): number => {
@@ -77,11 +79,31 @@ export const camera: Plugin = {
         name: 'salvage-camera', after: [FixedUpdate, 'salvage-input'], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
           applyEffects(true);
+          const nowMs = performance.now();
+          const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
+          lastMs = nowMs;
           const matrix = readPresentationWorldMatrix(world, player.entity);
           const p = matrix ? [matrix[12], matrix[13], matrix[14]] : [...player.position];
           // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
           if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
+          // 动态视角 FOV：减速（开锯/钢矛蓄力）收窄至 64.5°，Shift 加速拉宽至 74.5°
+          const baseFov = TUNING.cameraFov, slowFov = 64.5, fastFov = 74.5;
+          const cue = player.fovCue;
+          if (cue?.mode === 'charge') {
+            const chargeFov = baseFov - (baseFov - slowFov) * Math.min(1, Math.max(0, cue.charge));
+            if (currentFov > baseFov + 0.05) currentFov += (chargeFov - currentFov) * (1 - Math.exp(-dt / 0.12));
+            else currentFov = chargeFov;
+          } else {
+            const targetFov = cue?.mode === 'saw' ? slowFov : cue?.mode === 'sprint' ? fastFov : baseFov;
+            const tau = cue?.mode === 'saw' ? 0.15 : 0.45;
+            currentFov += (targetFov - currentFov) * (1 - Math.exp(-dt / tau));
+            if (Math.abs(targetFov - currentFov) < 0.005) currentFov = targetFov;
+          }
+          if (hasLens && Math.abs(currentFov - appliedFov) > 1e-4) {
+            appliedFov = currentFov;
+            world.set(camera, Camera, { fov: currentFov * Math.PI / 180 }).unwrap();
+          }
           const { yaw, pitch } = player;
           const forward = forwardOf(yaw, pitch);
           const target = [p[0] + forward[0], p[1] + forward[1], p[2] + forward[2]];
@@ -89,9 +111,6 @@ export const camera: Plugin = {
           world.set(camera, Transform, { pos: p, quat: Array.from(rotation) }).unwrap();
           // 头灯在视线下方，沿自己的光轴后移，使光锥仍从眼前展开，并按前方墙距平滑调光。
           if (lamp !== undefined) {
-            const nowMs = performance.now();
-            const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
-            lastMs = nowMs;
             const back = HEADLAMP.setback;
             const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
             world.set(lamp, Transform, { pos: [p[0] - direction[0] * back, p[1] - direction[1] * back, p[2] - direction[2] * back] }).unwrap();

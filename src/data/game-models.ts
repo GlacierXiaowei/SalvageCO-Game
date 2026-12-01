@@ -484,14 +484,14 @@ const register = (model:VoxelModel) => {
 };
 const part = (role:LabToolPart['role'],model:VoxelModel,at:V3):LabToolPart => ({role,key:register(model),at});
 export const LAB_MODELS: readonly LabToolModel[]=[
-  {key:toolMeshKey('crowbar',true),pos:[.40,-.44,-.52],yaw:-.25,pitch:-.52,roll:.48,parts:[]},
-  {key:register(lanceBody()),pos:[.44,-.35,-.45],yaw:-.30,pitch:.22,roll:-.30,parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
-  {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),pos:[.35,-.29,-.52],yaw:-.15,pitch:.06,roll:-.10,parts:[]},
-  {key:register(twinBody()),pos:[.38,-.31,-.50],yaw:-.18,pitch:.08,roll:-.12,parts:[part('pump',twinPump(),PUMP_AT)]},
-  {key:register(cutterBody()),pos:[.42,-.36,-.48],yaw:-.22,pitch:.05,roll:-.16,parts:[part('blade',cutterBlade(),BLADE_AT)]},
-  {key:register(pulseMine()),pos:[.34,-.28,-.50],yaw:-.20,pitch:.18,roll:-.12,parts:[]},
-  {key:register(injector),pos:[.35,-.29,-.48],yaw:-.32,pitch:.20,roll:.26,parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
-  {key:register(panoramaOptics()),pos:[.34,-.28,-.50],yaw:-.18,pitch:.06,roll:0,parts:[]},
+  {key:toolMeshKey('crowbar',true),pos:[.28,-.48,-.46],yaw:-.26,pitch:-1.08,roll:.46,parts:[]},
+  {key:register(lanceBody()),pos:[.32,-.36,-.64],yaw:-.28,pitch:.06,roll:-.24,parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
+  {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),pos:[.31,-.33,-.52],yaw:-.16,pitch:.03,roll:-.10,parts:[]},
+  {key:register(twinBody()),pos:[.32,-.34,-.50],yaw:-.18,pitch:.04,roll:-.12,parts:[part('pump',twinPump(),PUMP_AT)]},
+  {key:register(cutterBody()),pos:[.28,-.50,-.52],yaw:-.26,pitch:-.20,roll:-.16,parts:[part('blade',cutterBlade(),BLADE_AT)]},
+  {key:register(pulseMine()),pos:[.30,-.32,-.50],yaw:-.20,pitch:.12,roll:-.12,parts:[]},
+  {key:register(injector),pos:[.31,-.33,-.48],yaw:-.30,pitch:.14,roll:.24,parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
+  {key:register(panoramaOptics()),pos:[.30,-.32,-.50],yaw:-.18,pitch:.04,roll:0,parts:[]},
 ];
 export const LAB_MESH_KEYS: readonly string[]=[
   HAND_MESH,SPEAR_MESH,toolMeshKey('crowbar',true),toolMeshKey('harpoon',true),toolMeshKey('harpoon',false),...Object.keys(labAssets)
