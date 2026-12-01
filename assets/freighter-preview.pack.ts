@@ -12,6 +12,7 @@ import { b1LampSites, l0LampSites, upperLampSites, ROOM_GROUPS, makePart, partKe
 import { L1_JUNCTIONS, L2_JUNCTIONS, type L1JunctionId, type L2JunctionId } from '../src/data/room-modules.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { l0DeckGallery, l0DeckModels, l0ShipDeck } from '../src/data/l0-deck-assets.ts';
+import { beamSillKey } from '../src/data/l0-bow.ts';
 import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { lightColor } from '../src/data/palette.ts';
@@ -414,6 +415,10 @@ export function shipLayout(seed:number) {
         ? {...beamDoorFrame(fullWidth),pos:sill,turns,outside:false}
         : sharedFramePiece(style,sill,turns,fullWidth);
       pieces.push(frame);
+      const sillKey=beamSillKey(fullWidth,tallyDoor||controlDoor);
+      const beamSill=frame.key.startsWith('beam-doorway-')
+        ? {key:sillKey,parts:l0DeckModels[sillKey],pos:sill,turns,outside:false}:undefined;
+      if(beamSill)pieces.push(beamSill);
       if((room.module==='CON-03'&&peer?.junction==='westCorridor')||
          (room.junction==='westCorridor'&&peer?.module==='CON-03'))continue;
       if(wide!==peerWide && door.peer!=='deck'){
@@ -437,6 +442,7 @@ export function shipLayout(seed:number) {
       const swing=reverse?door.normal.map(n=>-n):door.normal;
       const leafTurns=swing[0]>0?0:swing[0]<0?2:swing[2]>0?1:3;
       if(deckFrameDoor)frame.turns=leafTurns;
+      if(beamSill)beamSill.turns=leafTurns;
       if(upper&&door.peer==='deck'){
         // +X is the inward swing direction in the frame's local coordinates.
         frame.parts=()=>{

@@ -59,13 +59,26 @@ function studs(p: RoomParts, xs: number[], zs: number[], y: number) {
 function deckDoorFrame(wide:boolean){
   const p=new RoomParts(wide?'l0-door-frame-b':'l0-door-frame-a');
   const half=wide?32:26, head=wide?78:74;
+  plate(p,[-4,0,-half-5],[4,4,half+5],'marine-steel');
   for(const [back,front,inset,outer] of [[-4,-3,0,5],[-3,3,2,3],[3,4,0,5]]){
-    plate(p,[back,0,-half-outer],[front,head,-half-inset],frame);
-    plate(p,[back,0,half+Math.max(1,inset)],[front,head,half+outer],frame);
+    plate(p,[back,4,-half-outer],[front,head,-half-inset],frame);
+    plate(p,[back,4,half+Math.max(1,inset)],[front,head,half+outer],frame);
     plate(p,[back,head+inset,-half-5],[front,head+outer,half+5],frame);
   }
   for(const y of [14,38,62])
     plate(p,[0,y,-half-2],[2,y+5,-half],zinc);
+  return p;
+}
+
+export const beamSillKey=(wide:boolean,recessed:boolean)=>
+  `beam-sill-${wide?'b':'a'}${recessed?'-recessed':''}`;
+function beamSill(wide:boolean,recessed:boolean){
+  const p=new RoomParts(beamSillKey(wide,recessed));
+  const half=wide?32:26;
+  // The side tabs meet the recessed webs between the jamb flanges.
+  plate(p,[-4,0,-half],[recessed?8:4,4,half],'marine-steel');
+  plate(p,[-3,0,-half-2],[3,4,-half],'marine-steel');
+  plate(p,[-3,0,half],[3,4,half+2],'marine-steel');
   return p;
 }
 
@@ -423,6 +436,8 @@ export const bowModels: Record<string, () => RoomParts> = {
   ...Object.fromEntries([2.25,6,4.25].map(span=>['l0-step-'+span,()=>forecastleStep(span)])),
   'l0-door-frame-a':()=>deckDoorFrame(false),
   'l0-door-frame-b':()=>deckDoorFrame(true),
+  ...Object.fromEntries([false,true].flatMap(wide=>[false,true].map(recessed=>
+    [beamSillKey(wide,recessed),()=>beamSill(wide,recessed)]))),
   'l0-v6-companionway': companionway,
   'l0-foremast': foremast,
   'l0-windlass-port': () => windlass(-1),

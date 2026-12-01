@@ -1,6 +1,6 @@
 import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, officerBench, lifejacketLocker, corridorEnd, ENGINE_SERVICE_NORTH, remainingPane, type Fracture } from './room-models.ts';
 import { UPPER_JUNCTIONS, type UpperJunctionId, L0_JUNCTIONS, B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, fixedRoomSize, type L0JunctionId, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
-import { beam, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
+import { beam, frameWear, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
 import { onWall } from './decals.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
@@ -35,7 +35,7 @@ function builtJunction(id:B2JunctionId){
       foreCorridor: [-36.5, -33.5], westCorridor: [3.25, 8.5, 13.5],
       southTurn: [], portGallery: [21.75, 25.75], starboardGallery: [21.75, 25.75],
     }[id].map(x => x - site.x);
-    precisionCeiling(p, hx, hz, ceiling, () => {}, 0, {
+    precisionCeiling(p, hx, hz, ceiling, () => {}, frameWear(id,site.x,site.z,'ceiling'), {
       topY: 3.875, noLamp: true, noServices: true, beamStations: stations,
     });
     const acrossTurn = 18.75 - site.x;
@@ -43,7 +43,7 @@ function builtJunction(id:B2JunctionId){
       const north = site.z - hz;
       const south = B2_JUNCTIONS.southTurn.z + B2_JUNCTIONS.southTurn.size[2] / 2;
       p.translated([0, 0, (north + south)/2 - site.z], span => {
-        beam(span, acrossTurn, ceiling, (south - north)/2, 0, 4/32, 0, undefined, true);
+        beam(span, acrossTurn, ceiling, (south - north)/2, frameWear(id,site.x,(north+south)/2,'ceiling'), 4/32, 0, undefined, true);
       });
     }
 
@@ -76,7 +76,8 @@ function builtJunction(id:B2JunctionId){
       p.translated([0,0,centerShift], wall => {
         // At the open turn there is no transverse wall to fill the usual corner rebate.
         const returns: [boolean, boolean] = [id !== 'starboardGallery', id !== 'southTurn'];
-        precisionWall(wall, side, face, half, ceiling, openings, false, 0, undefined, undefined, ribs, returns);
+        const wear=frameWear(id,site.x+(end?face:0),site.z+centerShift+(end?0:face),side);
+        precisionWall(wall, side, face, half, ceiling, openings, false, wear, undefined, undefined, ribs, returns);
         wall.precisionPatina(side, face, half, openings);
       });
     }
@@ -306,7 +307,8 @@ function buildB1Junction(id:B1JunctionId){
       if(id==='cargoTurn')continue;
       if(id==='b1CentralCorridor')south=5;
     }
-    p.translated([0,0,(north+south)/2-site.z],q=>beam(q,x,b1Roof,(south-north)/2,0,.125,0,undefined,true));
+    const midZ=(north+south)/2;
+    p.translated([0,0,midZ-site.z],q=>beam(q,x,b1Roof,(south-north)/2,frameWear(id,site.x,midZ,'ceiling'),.125,0,undefined,true));
   }
   for(const side of sides){
     const end=side==='bow'||side==='stern',half=end?hz:hx;
@@ -326,7 +328,8 @@ function buildB1Junction(id:B1JunctionId){
       return !site.sockets.some(s=>s.side===endSide&&s.width!==undefined&&
         Math.abs(offset(s)-(side==='port'?-hz:hz))<=s.width/2);
     }) as [boolean,boolean];
-    precisionWall(p,side,face,half,b1Roof,openings,false,0,undefined,undefined,end?[]:frames,returns);
+    const wear=frameWear(id,site.x+(end?face:0),site.z+(end?0:face),side);
+    precisionWall(p,side,face,half,b1Roof,openings,false,wear,undefined,undefined,end?[]:frames,returns);
     p.precisionPatina(side,face,half,openings);
   }
   if(id==='crewLounge')buildCrewLoungeFurniture(p);
@@ -401,11 +404,12 @@ function buildL0Junction(id:L0JunctionId){
     p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
   }
   precisionCeiling(p,hx,hz,3.75,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,noServices:true,beamStations:[]});
+  const roofWear=frameWear(id,site.x,site.z,'ceiling');
   for(const x of frames){
     // At X=18 the north hall, entrance and service link form one open bay.
     if(site.x+x===18){
-      if(id==='l0Entrance')beam(p,x,3.75,8,0,.125,0,undefined,true);
-    }else beam(p,x,3.75,hz,0,.125,0,undefined,true);
+      if(id==='l0Entrance')beam(p,x,3.75,8,roofWear,.125,0,undefined,true);
+    }else beam(p,x,3.75,hz,roofWear,.125,0,undefined,true);
   }
   for(const side of sides){
     const end=side==='bow'||side==='stern',half=end?hz:hx;
@@ -419,7 +423,8 @@ function buildL0Junction(id:L0JunctionId){
     const returns=([-hx,hx] as const).map((_,i)=>!site.sockets.some(s=>
       s.side===(i?'stern':'bow')&&s.passage==='clear'&&Math.abs(offset(s)-(side==='port'?-hz:hz))<=s.width!/2
     )) as [boolean,boolean];
-    precisionWall(p,side,face,half,3.75,openings,false,0,undefined,undefined,end?[]:frames,returns);
+    const wear=frameWear(id,site.x+(end?face:0),site.z+(end?0:face),side);
+    precisionWall(p,side,face,half,3.75,openings,false,wear,undefined,undefined,end?[]:frames,returns);
     p.precisionPatina(side,face,half,openings);
   }
   for(const [x,z,direction] of l0OutsideCorners[id] ?? [])
@@ -481,8 +486,8 @@ function buildUpperJunction(id:UpperJunctionId){
   for(const x of frames){
     if(id==='l1Cross')continue;
     if(id==='l1Muster'&&x+site.x===39)
-      p.translated([0,0,-site.z],q=>beam(q,x,roof,6,0,.125,0,undefined,true));
-    else beam(p,x,roof,hz,0,.125,0,undefined,true);
+      p.translated([0,0,-site.z],q=>beam(q,x,roof,6,frameWear(id,site.x,0,'ceiling'),.125,0,undefined,true));
+    else beam(p,x,roof,hz,frameWear(id,site.x,site.z,'ceiling'),.125,0,undefined,true);
   }
   for(const side of sides){
     if(id==='l2Bridge'&&side==='bow')continue; // Sill, jambs and fractured panes belong to the exterior.
@@ -498,7 +503,8 @@ function buildUpperJunction(id:UpperJunctionId){
       !(id==='l2Bridge'&&!i)&&!site.sockets.some(s=>s.side===(i?'stern':'bow')&&
         s.passage==='clear'&&Math.abs(offset(s)-(side==='port'?-hz:hz))<=s.width!/2)
     ) as [boolean,boolean];
-    precisionWall(p,side,face,half,roof,openings,false,0,undefined,undefined,end?[]:frames,returns);
+    const wear=frameWear(id,site.x+(end?face:0),site.z+(end?0:face),side);
+    precisionWall(p,side,face,half,roof,openings,false,wear,undefined,undefined,end?[]:frames,returns);
     p.precisionPatina(side,face,half,openings);
   }
   for(const [x,z,sx,sz] of upperCorners[id]??[])closeOutsideCorner(p,x-site.x,z-site.z,sx,sz);

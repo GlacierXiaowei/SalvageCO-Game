@@ -1,4 +1,4 @@
-import { RoomParts } from './room-models.ts';
+import { remainingPane, RoomParts, type Fracture } from './room-models.ts';
 import { SHIP_SHELLS } from './room-modules.ts';
 import type { HullPiece } from './freighter-model.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -29,7 +29,8 @@ function bridgeWindow(p:RoomParts) {
   p.block([0,1,-z],[.25,1.125,z],steel);
   p.block([0,3.5625,-z],[.1875,3.75,z],'wall-top');
   p.block([0,3.4375,-z],[.21875,3.5625,z],steel);
-  for(const center of [-5.8125,-3.5,-1.125,1.25,3.625,5.8125]){
+  const jambs=[-5.8125,-3.5,-1.125,1.25,3.625,5.8125];
+  for(const center of jambs){
     // End jambs butt against the two courses of wider side-wall trim.
     const bands=Math.abs(center)>5?[[1.125,1.22,z],[1.22,1.31,z-2*U],[1.31,3.4375,z]]:[[1.125,3.4375,z]];
     for(const [bottom,top,edge] of bands){
@@ -37,18 +38,36 @@ function bridgeWindow(p:RoomParts) {
       p.block([.0625,bottom,Math.max(-edge,center-.09375)],[.125,top,Math.min(edge,center+.09375)],rim);
     }
   }
-  for(const [n,center] of [-4.625,-2.3125,.0625,2.4375,4.75].entries()){
-    // Laminated glass teeth stay in their gasket. Collision follows each
-    // stepped shard, leaving a swimmer-sized middle opening in every bay.
-    for(const [j,offset] of [-.8125,-.625,.6875,.875].entries()){
-      const width=.15625, height=(3+(n*5+j*3)%10)*U, bottom=(j+n)%3===0;
-      const base=bottom?1.125:3.4375;
-      for(let h=0;h<height/U;h++){
-        const widthAt=Math.ceil((1-h*U/height)*width/U)*U;
-        const y=bottom?base+h*U:base-(h+1)*U;
-        p.block([.0625,y,center+offset],[.125,y+U,center+offset+widthAt],h%5===0?'med-white':'frost-ice');
-      }
+  const sill=1.125,head=3.4375,face=2*U;
+  // Port light: laminated sheet still held on all four sides. The branching
+  // stress lines recolour the glass cells without changing its thickness.
+  p.block([face,sill,jambs[0]+3*U],[face+2*U,head,jambs[1]-3*U],'frost-ice');
+  const cracks=[
+    [[1.125,-5.34],[1.64,-5.12],[2.03,-5.19],[2.46,-4.91],[2.77,-4.94],[3.43,-4.47]],
+    [[2.46,-4.91],[2.55,-4.64],[2.49,-4.42],[2.71,-4.18]],
+    [[2.03,-5.19],[2.14,-5.41],[2.37,-5.58]],
+  ];
+  for(const line of cracks){
+    for(let i=1;i<line.length;i++){
+      const [y0,z0]=line[i-1],[y1,z1]=line[i];
+      p.bar([face+U,y0,z0],[face+U,y1,z1],U,'med-white');
     }
+  }
+  // The diagonal sheet is seated on the sill. The three other lights retain
+  // opposing corners and one full-height jamb sliver around their swim lanes.
+  const profiles: {sill:Fracture;head?:Fracture}[]=[
+    {sill:[[0,2.3125],[.21,2.3125],[.34,2.03],[.49,1.91],[.55,1.59],[.64,1.72],[.81,1.02],[.90,.93],[1,.49]]},
+    {sill:[[0,1.55],[.10,1.13],[.16,1.22],[.26,.37],[.30,.0625],[.46,0],[.56,.0625],[.66,0],[1,0]],
+     head:[[0,0],[.48,0],[.63,.22],[.73,.16],[.87,.69],[1,1.06]]},
+    {sill:[[0,0],[.20,0],[.32,.15],[.43,.08],[.67,.43],[.74,.33],[.82,.82],[.87,.73],[1,1.31]],
+     head:[[0,1.81],[.09,1.53],[.14,.98],[.19,1.09],[.27,.43],[.49,.32],[.63,.19],[.74,0],[1,0]]},
+    {sill:[[0,2.3125],[.075,2.3125],[.12,1.23],[.16,1.31],[.24,.41],[.39,.36],[.55,.22],[.62,.33],[.79,0],[1,0]],
+     head:[[0,0],[.52,0],[.68,.29],[.76,.18],[.90,.57],[1,.89]]},
+  ];
+  for(const [i,profile] of profiles.entries()){
+    const left=jambs[i+1]+3*U,right=jambs[i+2]-3*U;
+    remainingPane(p,'x',face,left,right,sill,false,profile.sill);
+    if(profile.head)remainingPane(p,'x',face,left,right,head,true,profile.head);
   }
 }
 
