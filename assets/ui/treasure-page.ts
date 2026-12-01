@@ -6,7 +6,7 @@ import { popBackButton, popButton, popConfirmModal, popCashCapsule, popPanel, ty
 import { el, iconImg, vectorPath } from './pop-plate.ts';
 import { TOOL_ICONS, UI_ICONS } from './registry.ts';
 import {
-  CHAMFERS, COLORS, CONTRACT_ART, STROKES, TREASURE_LAYOUT, TREASURE_PIXELS, chamferPolygonPath,
+  CHAMFERS, COLORS, CONTRACT_ART, STROKES, TREASURE_LAYOUT, TREASURE_MOTION, TREASURE_PIXELS, chamferPolygonPath,
 } from './tokens.ts';
 
 const skinIcons = { ...TOOL_ICONS, ...UI_ICONS };
@@ -50,15 +50,18 @@ function treasureReels(ctx: UiFactoryContext): HTMLElement {
   const screen = el(ctx, 'div', 'treasure-reels');
   screen.setAttribute('aria-hidden', 'true');
   const row = el(ctx, 'div', 'treasure-reel-row');
-  const reelOrder = [
-    ['chest', 'ticket', 'gem', 'chest'],
-    ['chest', 'gem', 'ticket', 'chest'],
-    ['chest', 'ticket', 'gem', 'chest'],
+  const reelPatterns = [
+    ['chest', 'ticket', 'gem'],
+    ['chest', 'gem', 'ticket'],
+    ['chest', 'ticket', 'gem'],
   ] as const;
-  for (const order of reelOrder) {
+  for (const pattern of reelPatterns) {
     const window = el(ctx, 'div', 'treasure-reel');
     const track = el(ctx, 'div', 'treasure-reel-track');
-    track.append(...order.map(symbol => reelSymbol(ctx, symbol)));
+    for (let cycle = 0; cycle < TREASURE_MOTION.reelCycles; cycle++) {
+      track.append(...pattern.map(symbol => reelSymbol(ctx, symbol)));
+    }
+    track.append(reelSymbol(ctx, pattern[0]));
     window.append(track);
     row.append(window);
   }

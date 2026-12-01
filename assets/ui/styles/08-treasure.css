@@ -99,7 +99,7 @@
 .treasure-pixels .is-lit { background: var(--fx-color-treasure-crt-ink); }
 
 .treasure-reels[data-rolling="true"] .treasure-reel-track {
-  animation: treasure-reel-scroll var(--fx-treasure-reel-time) ease-out both;
+  animation: treasure-reel-scroll var(--fx-treasure-reel-time) var(--fx-treasure-reel-easing) both;
 }
 
 .treasure-reels[data-rolling="true"] .treasure-reel:nth-child(2) .treasure-reel-track {
@@ -111,7 +111,7 @@
 }
 
 @keyframes treasure-reel-scroll {
-  to { transform: translateY(calc(-3 * var(--fx-treasure-reel-height))); }
+  to { transform: translateY(calc(-1 * var(--fx-treasure-reel-steps) * var(--fx-treasure-reel-height))); }
 }
 
 .treasure-crt-footer {
@@ -137,27 +137,36 @@
 
 .treasure-draw--single {
   left: var(--fx-treasure-draw-left);
-  --fx-treasure-price-x: var(--fx-treasure-draw-price-x);
 }
 
 .treasure-draw--ten {
   right: var(--fx-treasure-draw-right);
-  --fx-treasure-price-x: var(--fx-treasure-draw-price-ten-x);
 }
 
-.treasure-draw .pop-btn-label {
-  position: absolute;
-  left: var(--fx-treasure-draw-label-x);
-  top: var(--fx-treasure-draw-label-y);
+.treasure-draw .pop-btn-face {
+  height: var(--fx-treasure-draw-height);
+}
+
+.treasure-draw .pop-btn-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fx-treasure-draw-gap);
+  height: 100%;
+  padding: 0 var(--fx-treasure-draw-pad-x);
+}
+
+.treasure-draw .pop-btn-label,
+.treasure-draw-price {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .treasure-draw-price {
-  position: absolute;
-  left: var(--fx-treasure-price-x);
-  top: var(--fx-treasure-draw-price-y);
   font-family: var(--fx-font-ui-condensed);
   font-size: var(--fx-treasure-draw-price-font);
-  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ENFcc — 五条规则说明 */
@@ -258,6 +267,30 @@
   color: var(--fx-color-white);
   pointer-events: auto;
   cursor: pointer;
+  animation: treasure-overlay-enter var(--fx-treasure-overlay-enter-time) ease-out both;
+}
+
+.treasure-overlay[data-closing="true"] {
+  cursor: default;
+  animation: treasure-overlay-exit var(--fx-treasure-exit-time) var(--fx-treasure-exit-easing) forwards;
+}
+
+.treasure-overlay[data-closing="true"] .treasure-rewards {
+  animation: treasure-rewards-exit var(--fx-treasure-exit-time) var(--fx-treasure-exit-easing) forwards;
+}
+
+@keyframes treasure-overlay-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes treasure-overlay-exit {
+  to { opacity: 0; }
+}
+
+@keyframes treasure-rewards-exit {
+  from { opacity: 1; margin-top: 0px; }
+  to { opacity: 0; margin-top: var(--fx-treasure-exit-offset); }
 }
 
 .treasure-rewards {
@@ -289,8 +322,8 @@
 }
 
 @keyframes treasure-reward-enter {
-  from { opacity: 0; top: var(--fx-treasure-reveal-offset); }
-  to { opacity: 1; top: 0; }
+  from { opacity: 0; margin-top: var(--fx-treasure-reveal-offset); }
+  to { opacity: 1; margin-top: 0px; }
 }
 
 .treasure-reward-art {
@@ -327,6 +360,48 @@
   background: var(--fx-reward-core);
   filter: blur(var(--fx-reward-inner-blur));
   opacity: var(--fx-reward-inner-alpha);
+}
+
+.treasure-reward:not([hidden]) .treasure-outer-glow {
+  animation: treasure-glow-enter var(--fx-treasure-reveal-time) var(--fx-treasure-easing) both;
+}
+
+.treasure-reward:not([hidden]) .treasure-inner-glow {
+  animation: treasure-inner-glow-enter var(--fx-treasure-reveal-time) var(--fx-treasure-easing) both;
+}
+
+.treasure-reward--gold:not([hidden]) .treasure-outer-glow,
+.treasure-reward--red:not([hidden]) .treasure-outer-glow {
+  animation:
+    treasure-glow-enter var(--fx-treasure-reveal-time) var(--fx-treasure-easing) both,
+    treasure-glow-pulse var(--fx-treasure-glow-pulse-time) ease-in-out var(--fx-treasure-reveal-time) infinite alternate;
+}
+
+.treasure-reward--gold:not([hidden]) .treasure-inner-glow,
+.treasure-reward--red:not([hidden]) .treasure-inner-glow {
+  animation:
+    treasure-inner-glow-enter var(--fx-treasure-reveal-time) var(--fx-treasure-easing) both,
+    treasure-inner-glow-pulse var(--fx-treasure-glow-pulse-time) ease-in-out var(--fx-treasure-reveal-time) infinite alternate;
+}
+
+@keyframes treasure-glow-enter {
+  from { opacity: 0; transform: scale(0.72); }
+  to { opacity: var(--fx-reward-outer-alpha); transform: scale(1); }
+}
+
+@keyframes treasure-inner-glow-enter {
+  from { opacity: 0; transform: scale(0.65); }
+  to { opacity: var(--fx-reward-inner-alpha); transform: scale(1); }
+}
+
+@keyframes treasure-glow-pulse {
+  from { transform: scale(1); }
+  to { transform: scale(var(--fx-reward-pulse-scale, 1.08)); }
+}
+
+@keyframes treasure-inner-glow-pulse {
+  from { transform: scale(1); }
+  to { transform: scale(var(--fx-reward-inner-pulse-scale, 1.12)); }
 }
 
 .treasure-reward--white {
@@ -371,6 +446,8 @@
   --fx-reward-inner-blur: var(--fx-treasure-gold-inner-blur);
   --fx-reward-outer-alpha: var(--fx-treasure-gold-outer-alpha);
   --fx-reward-inner-alpha: var(--fx-treasure-gold-inner-alpha);
+  --fx-reward-pulse-scale: 1.08;
+  --fx-reward-inner-pulse-scale: 1.12;
 }
 
 .treasure-reward--red {
@@ -382,6 +459,8 @@
   --fx-reward-inner-blur: var(--fx-treasure-red-inner-blur);
   --fx-reward-outer-alpha: var(--fx-treasure-red-outer-alpha);
   --fx-reward-inner-alpha: var(--fx-treasure-red-inner-alpha);
+  --fx-reward-pulse-scale: 1.14;
+  --fx-reward-inner-pulse-scale: 1.18;
 }
 
 .treasure-prize-icon {
@@ -444,6 +523,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .treasure-overlay,
+  .treasure-overlay[data-closing="true"],
+  .treasure-overlay[data-closing="true"] .treasure-rewards,
   .treasure-reels[data-rolling="true"] .treasure-reel-track,
-  .treasure-reward:not([hidden]) { animation: none; }
+  .treasure-reward:not([hidden]),
+  .treasure-reward:not([hidden]) .treasure-outer-glow,
+  .treasure-reward:not([hidden]) .treasure-inner-glow {
+    animation: none;
+  }
 }

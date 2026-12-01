@@ -5,7 +5,7 @@ import { publicSession } from '../../../src/logic/projection.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { applyTreasureCommand, createSession } from '../../../src/logic/session.ts';
 import { createGuideUi } from '../guide-controller.ts';
-import { STAGE } from '../tokens.ts';
+import { STAGE, TREASURE_MOTION } from '../tokens.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -16,17 +16,20 @@ let ui: Awaited<ReturnType<typeof createGuideUi>> | undefined;
 afterEach(() => {
   ui?.dispose();
   ui = undefined;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-async function mount() {
+async function mount(reduced = true) {
   const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = view.document;
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
-    location: { search: '' }, performance, matchMedia: () => ({ matches: true }),
+    location: { search: '' }, performance, matchMedia: () => ({ matches: reduced }),
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
     cancelAnimationFrame: clearTimeout,
+    setTimeout,
+    clearTimeout,
   }) });
   Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -138,4 +141,61 @@ it('settles one and ten draws, locks repeat clicks and does not replay a batch a
   v.click('open-treasure');
   await v.wait(() => expect(v.slot('treasure').hidden).toBe(false));
   expect(v.rewards()).toHaveLength(0);
+});
+
+it('plays staged reel spin, two-step reward reveal, exit transition and ESC cancellation', async () => {
+  vi.useFakeTimers();
+  const v = await mount(false);
+  v.session.company.money = 2_000_000;
+  v.send();
+  v.click('open-treasure');
+  await vi.advanceTimersByTimeAsync(50);
+  expect(v.slot('treasure').hidden).toBe(false);
+
+  const reels = v.slot('treasure').querySelector<HTMLElement>('.treasure-reels')!;
+  const singleBtn = v.slot('treasure').querySelector<HTMLButtonElement>('.treasure-draw--single')!;
+  expect(reels.querySelectorAll('.treasure-reel-frame')).toHaveLength((TREASURE_MOTION.reelCycles * 3 + 1) * 3);
+
+  v.click('treasure-draw-ten');
+  await vi.advanceTimersByTimeAsync(10);
+  expect(reels.dataset.rolling).toBe('true');
+  expect(singleBtn.disabled).toBe(true);
+
+  await vi.advanceTimersByTimeAsync(TREASURE_MOTION.spinMs - 60);
+  expect(reels.dataset.rolling).toBe('true');
+  expect(v.rewards()).toHaveLength(0);
+
+  await vi.advanceTimersByTimeAsync(60);
+  expect(reels.dataset.rolling).toBe('false');
+  expect(v.rewards()).toHaveLength(10);
+  expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(0);
+
+  await vi.advanceTimersByTimeAsync(TREASURE_MOTION.revealLeadMs);
+  expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(TREASURE_MOTION.revealMs);
+  expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(2);
+
+  v.click('treasure-continue');
+  expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(10);
+  const overlay = v.slot('treasure').querySelector<HTMLElement>('.treasure-overlay')!;
+  expect(overlay.dataset.closing).toBeUndefined();
+
+  v.click('treasure-continue');
+  expect(overlay.dataset.closing).toBe('true');
+  expect(singleBtn.disabled).toBe(true);
+  v.click('treasure-continue');
+
+  await vi.advanceTimersByTimeAsync(TREASURE_MOTION.overlayExitMs + 40);
+  expect(v.slot('treasure').querySelector('.treasure-overlay')).toBeNull();
+  expect(singleBtn.disabled).toBe(false);
+
+  v.click('treasure-draw-single');
+  await vi.advanceTimersByTimeAsync(TREASURE_MOTION.spinMs + TREASURE_MOTION.revealLeadMs + 10);
+  expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(1);
+  v.click('treasure-continue');
+  expect(v.slot('treasure').querySelector<HTMLElement>('.treasure-overlay')?.dataset.closing).toBe('true');
+  v.esc();
+  await vi.advanceTimersByTimeAsync(50);
+  expect(v.slot('treasure').querySelector('.treasure-overlay')).toBeNull();
+  expect(v.slot('hub').hidden).toBe(false);
 });
