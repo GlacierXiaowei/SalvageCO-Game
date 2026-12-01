@@ -28,7 +28,7 @@ function skillIcon(ctx: UiFactoryContext, locked = false, large = false) {
     const height = large ? L['detail-bolt-h'] : locked ? L['lock-h'] : L['bolt-h'];
     const glyph = locked ? vectorPath(POTENTIAL_ART.lock, 'none', ink, POTENTIAL_ART.lockStroke) : vectorPath(POTENTIAL_ART.bolt, ink);
     const art = '<svg x="' + (w - width) / 2 + '" y="' + (h - height) / 2 + '" width="' + width +
-      '" height="' + height + '" viewBox="' + (locked ? '0 0 24 24' : '0 0 30 32') + '">' + glyph + '</svg>';
+      '" height="' + height + '" viewBox="' + (locked ? '0 0 24 24' : POTENTIAL_ART.boltViewBox) + '">' + glyph + '</svg>';
     return plateFace(chamferPolygonPath(w, h, large ? CHAMFERS.m : CHAMFERS.s), fill, COLORS.ink, STROKES.control, art);
   });
   return box;

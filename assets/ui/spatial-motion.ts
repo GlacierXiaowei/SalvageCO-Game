@@ -53,8 +53,9 @@ function routeSlideSpecs(route: SpatialRoute, phase: 'enter' | 'leave', directio
     return [
       { selector: '.potential-header', prop: 'margin-top', delta: MOTION.routeHeaderOffset },
       { selector: '.potential-info', prop: 'margin-top', delta: MOTION.routeHeaderOffset },
-      { selector: '.potential-nodes', prop: 'margin-top', delta: -MOTION.routeHeaderOffset },
-      { selector: '.potential-detail', prop: 'margin-top', delta: -MOTION.routeHeaderOffset },
+      { selector: '.potential-node-position:nth-child(odd)', prop: 'margin-left', delta: -MOTION.routeSideOffset },
+      { selector: '.potential-node-position:nth-child(even)', prop: 'margin-left', delta: MOTION.routeSideOffset },
+      { selector: '.potential-detail', prop: 'margin-left', delta: MOTION.routeSideOffset },
     ];
   }
   if (route === 'treasure') {
@@ -107,10 +108,10 @@ export function createRouteMotion(
   function clearRouteInlineStyles(route: SpatialRoute): void {
     const container = slot(route);
     for (const spec of routeSlideSpecs(route, 'enter', 'forward')) {
-      const el = container.querySelector<HTMLElement>(spec.selector);
-      if (!el) continue;
-      el.style.removeProperty(spec.prop);
-      el.style.removeProperty('opacity');
+      for (const el of container.querySelectorAll<HTMLElement>(spec.selector)) {
+        el.style.removeProperty(spec.prop);
+        el.style.removeProperty('opacity');
+      }
     }
     if (route === 'contracts') clearContractTrackInlineStyles();
   }
@@ -123,13 +124,11 @@ export function createRouteMotion(
   }
 
   function animateRouteSlideSpec(
-    container: HTMLElement,
+    el: HTMLElement,
     spec: RouteSlideSpec,
     phase: 'enter' | 'leave',
     fromCurrent: boolean,
-  ): { el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle } | null {
-    const el = container.querySelector<HTMLElement>(spec.selector);
-    if (!el) return null;
+  ): { el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle } {
     if (!fromCurrent) {
       el.style.removeProperty(spec.prop);
       el.style.removeProperty('opacity');
@@ -171,9 +170,10 @@ export function createRouteMotion(
     fromCurrent = phase === 'leave',
   ): Promise<boolean> {
     if (reducedMotion()) return true;
-    const container = slot('contracts');
-    const entry = animateRouteSlideSpec(container, buildContractTrackRollSpec(phase, direction), phase, fromCurrent);
-    if (!entry) return true;
+    const spec = buildContractTrackRollSpec(phase, direction);
+    const track = slot('contracts').querySelector<HTMLElement>(spec.selector);
+    if (!track) return true;
+    const entry = animateRouteSlideSpec(track, spec, phase, fromCurrent);
     activeTrackRollHandle = entry.handle;
     const completed = await entry.handle.finished;
     if (activeTrackRollHandle === entry.handle) activeTrackRollHandle = null;
@@ -194,10 +194,11 @@ export function createRouteMotion(
     const specs = routeSlideSpecs(route, phase, direction);
     const handles: Array<{ el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle }> = [];
     for (const spec of specs) {
-      const entry = animateRouteSlideSpec(container, spec, phase, fromCurrent);
-      if (!entry) continue;
-      handles.push(entry);
-      activeSpatialHandles.add(entry);
+      for (const el of container.querySelectorAll<HTMLElement>(spec.selector)) {
+        const entry = animateRouteSlideSpec(el, spec, phase, fromCurrent);
+        handles.push(entry);
+        activeSpatialHandles.add(entry);
+      }
     }
     if (phase === 'enter') container.style.removeProperty('visibility');
     const trackRoll = route === 'contracts'

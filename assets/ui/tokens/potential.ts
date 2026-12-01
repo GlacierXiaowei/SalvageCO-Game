@@ -1,5 +1,5 @@
 const layout = {
-  'title-x': 298, 'code-x': 458, 'info-width': 120, 'info-height': 44, 'info-cut': 8,
+  'title-x': 266, 'code-x': 430, 'info-width': 120, 'info-height': 44, 'info-cut': 8,
   'node-width': 320, 'node-height': 104, 'node-left': 404, 'node-right': 1196,
   'node-first-y': 210, 'node-step': 145, 'node-focus-left': 72, 'node-focus-right': 124,
   'node-focus-first-y': 200, 'node-focus-step': 160,
@@ -30,6 +30,7 @@ export const POTENTIAL_LAYOUT = layout;
 
 export const POTENTIAL_ART = {
   bolt: 'M17 2l-12 16h9l-2 12 13-17h-9z',
+  boltViewBox: '5 2 20 28',
   lock: 'M7 11v-4a5 5 0 0 1 10 0v4m-12 0h14v10h-14z',
   badgeCut: 6,
   lockStroke: 2,

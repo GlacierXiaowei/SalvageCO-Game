@@ -124,10 +124,10 @@
   --fx-board-margin: 44px;
   --fx-board-help-top: 108px;
   --fx-board-back-top: 11px;
-  --fx-board-title-x: 298px;
+  --fx-board-title-x: 266px;
   --fx-board-title-top: 14px;
   --fx-board-title-font: 36px;
-  --fx-board-code-x: 458px;
+  --fx-board-code-x: 430px;
   --fx-board-code-top: 26px;
   --fx-board-code-font: 24px;
   --fx-board-code-tracking: 2.5px;
@@ -847,8 +847,8 @@
   --fx-treasure-exit-offset: 14px;
   --fx-treasure-exit-easing: cubic-bezier(0.36, 0, 0.78, 0.55);
   --fx-treasure-easing: cubic-bezier(0.22, 1, 0.36, 1);
-  --fx-potential-title-x: 298px;
-  --fx-potential-code-x: 458px;
+  --fx-potential-title-x: 266px;
+  --fx-potential-code-x: 430px;
   --fx-potential-info-width: 120px;
   --fx-potential-info-height: 44px;
   --fx-potential-info-cut: 8px;
