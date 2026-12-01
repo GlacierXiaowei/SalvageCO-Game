@@ -1,3 +1,4 @@
+import { DIVE_HUD_CSS_VARIABLES } from './tokens/dive-hud.ts';
 // Public entry point for UI design tokens and their CSS custom properties.
 import { BASE_CSS_VARIABLES, BASE_MOTION } from './tokens/base.ts';
 import { HUB_CSS_VARIABLES, HUB_MOTION } from './tokens/hub.ts';
@@ -22,6 +23,8 @@ export { PROFILE_DETAILS_LAYOUT, PROFILE_DETAILS_QUALITY } from './tokens/profil
 export { POTENTIAL_ART, POTENTIAL_LAYOUT } from './tokens/potential.ts';
 export { TREASURE_LAYOUT, TREASURE_MOTION, TREASURE_PIXELS } from './tokens/treasure.ts';
 
+export { DIVE_HUD, DIVE_COLORS, DIVE_PICKUP_QUALITY } from './tokens/dive-hud.ts';
+
 export const MOTION = {
   ...BASE_MOTION,
   ...HUB_MOTION,
@@ -44,7 +47,7 @@ function mergeCssVariables(...groups: Readonly<Record<string, string>>[]): Reado
 
 export const UI_CSS_VARIABLES = mergeCssVariables(
   BASE_CSS_VARIABLES, HUB_CSS_VARIABLES, CONTRACT_CSS_VARIABLES, EQUIPMENT_CSS_VARIABLES, PROFILE_CSS_VARIABLES,
-  PROFILE_DETAILS_CSS_VARIABLES, TREASURE_CSS_VARIABLES, POTENTIAL_CSS_VARIABLES,
+  PROFILE_DETAILS_CSS_VARIABLES, TREASURE_CSS_VARIABLES, POTENTIAL_CSS_VARIABLES, DIVE_HUD_CSS_VARIABLES,
 );
 
 /** 注入单点 CSS 变量到 UI host（确保 TS Token 与 CSS 运行时严格同源）。 */

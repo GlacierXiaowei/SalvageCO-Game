@@ -2,7 +2,7 @@ import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, t
 import type { Dive } from './dive.ts';
 import { contractMerit, diverProfileView } from './diver-profile.ts';
 import { canTake, isUnlocked, upgradePrice, upgradeValue } from './economy.ts';
-import { carriedToolView, equipmentView } from './equipment-bay.ts';
+import { carriedToolView, equipmentLimits, equipmentView } from './equipment-bay.ts';
 import { bagKg, bagValue } from './inventory.ts';
 import { faceValue, type Loot } from './loot.ts';
 import type { Session } from './session.ts';
@@ -28,6 +28,7 @@ export function publicDive(dive: Dive) {
       taken: { ...dive.notice.taken, price: faceValue(dive.notice.taken) } } : null,
     // 道具栏状态。怪物的位置和诱饵不在这里：鮟鱇靠的就是玩家看不出它是怪（GDD §12.4）。
     tool: dive.combat.tool, loaded: dive.combat.loaded, reloading: dive.combat.reload > 0, spears: dive.combat.spears,
+    harpoonReloadRatio: dive.combat.loaded ? 1 : dive.combat.reload > 0 ? 1 - dive.combat.reload / COMBAT.harpoon.reload : 0,
     kits: dive.combat.kits, hits: dive.combat.hits, activeSlot: dive.activeSlot,
     loadout: dive.loadout?.map(key => key === null ? null : carriedToolView(key)) ?? null,
     bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),
@@ -61,11 +62,13 @@ export function publicSession(session: Session) {
   const s = session.settlement;
   const treasure = session.company.treasure;
   const batch = session.lastTreasureBatch;
+  const lightMax = equipmentLimits(session.company).lightSeconds;
   return {
     screen: session.screen, panel: session.panel, selected: session.contract, company: publicCompany(session),
     board: session.board.map(offer => ({ ...offer, layers: [...offer.layers], outputs: [...offer.outputs] })),
     selectedOfferId: session.selectedOfferId, refreshTickets: session.company.refreshTickets,
     potential: { ...session.company.potential },
+    lightRatio: lightMax === Infinity ? 1 : Math.min(1, session.dive.lightSeconds / lightMax),
     treasure: { totalDraws: treasure.totalDraws, ownedSkinCount: treasure.ownedSkins.length, totalSkinCount: TREASURE_SKINS.length,
       lastBatch: batch ? { ...batch, rewards: batch.rewards.map(reward => ({ ...reward })) } : null },
     // 结算时才揭晓古董的真实价值。

@@ -965,6 +965,165 @@
   --fx-potential-bg-y: -27.777778%;
   --fx-potential-bg-scale: 1.65;
   --fx-potential-action-tracking: 1px;
+  --fx-dive-timer-x: 840px;
+  --fx-dive-timer-y: 20px;
+  --fx-dive-timer-width: 240px;
+  --fx-dive-timer-height: 64px;
+  --fx-dive-timer-clock-x: 10px;
+  --fx-dive-timer-clock-y: 10px;
+  --fx-dive-timer-clock-width: 144px;
+  --fx-dive-timer-clock-height: 46px;
+  --fx-dive-timer-clock-font: 38px;
+  --fx-dive-bubbles-x: 176px;
+  --fx-dive-bubbles-y: 14px;
+  --fx-dive-bubbles-width: 46px;
+  --fx-dive-bubbles-height: 42px;
+  --fx-dive-cash-x: 860px;
+  --fx-dive-cash-y: 94px;
+  --fx-dive-cash-width: 200px;
+  --fx-dive-cash-height: 48px;
+  --fx-dive-cash-sign-x: 20px;
+  --fx-dive-cash-sign-y: 5px;
+  --fx-dive-cash-sign-font: 30px;
+  --fx-dive-cash-amount-x: 52px;
+  --fx-dive-cash-amount-y: 4px;
+  --fx-dive-cash-amount-width: 128px;
+  --fx-dive-cash-amount-font: 31px;
+  --fx-dive-health-x: 740px;
+  --fx-dive-health-y: 929px;
+  --fx-dive-health-width: 440px;
+  --fx-dive-health-height: 30px;
+  --fx-dive-meter-inset: 5px;
+  --fx-dive-badge-x: 364px;
+  --fx-dive-badge-y: 7px;
+  --fx-dive-badge-width: 66px;
+  --fx-dive-badge-height: 16px;
+  --fx-dive-badge-font: 13px;
+  --fx-dive-map-x: 94px;
+  --fx-dive-map-y: 52px;
+  --fx-dive-map-size: 248px;
+  --fx-dive-map-padding: 14px;
+  --fx-dive-map-player-size: 16px;
+  --fx-dive-map-chest-size: 12px;
+  --fx-dive-map-legend-x: 170px;
+  --fx-dive-map-legend-y: 210px;
+  --fx-dive-map-legend-width: 70px;
+  --fx-dive-map-legend-height: 32px;
+  --fx-dive-map-legend-key: 24px;
+  --fx-dive-map-legend-gap: 6px;
+  --fx-dive-coach-y: 154px;
+  --fx-dive-stamina-x: 324px;
+  --fx-dive-stamina-y: 472px;
+  --fx-dive-stamina-width: 28px;
+  --fx-dive-stamina-height: 136px;
+  --fx-dive-slot-y: 972px;
+  --fx-dive-slot-size: 72px;
+  --fx-dive-slot-gap: 14px;
+  --fx-dive-tool-x: 795px;
+  --fx-dive-potential-x: 94px;
+  --fx-dive-light-x: 1668px;
+  --fx-dive-bag-x: 1754px;
+  --fx-dive-slot-icon: 36px;
+  --fx-dive-wing-icon: 42px;
+  --fx-dive-potential-icon: 32px;
+  --fx-dive-slot-key-top: 4px;
+  --fx-dive-slot-key-right: 10px;
+  --fx-dive-slot-key-font: 13px;
+  --fx-dive-slot-bar-x: 7px;
+  --fx-dive-slot-bar-y: 60px;
+  --fx-dive-slot-bar-height: 6px;
+  --fx-dive-slot-bar-width: 58px;
+  --fx-dive-count-y: 38px;
+  --fx-dive-count-height: 19px;
+  --fx-dive-count-padding: 5px;
+  --fx-dive-count-radius: 3px;
+  --fx-dive-count-font: 14px;
+  --fx-dive-wing-key-width: 32px;
+  --fx-dive-wing-key-height: 24px;
+  --fx-dive-wing-key-gap: 4px;
+  --fx-dive-wing-key-font: 16px;
+  --fx-dive-warning-x: 620px;
+  --fx-dive-warning-y: 930px;
+  --fx-dive-warning-width: 108px;
+  --fx-dive-warning-height: 28px;
+  --fx-dive-warning-font: 15px;
+  --fx-dive-warning-gap: 5px;
+  --fx-dive-status-x: 780px;
+  --fx-dive-status-y: 893px;
+  --fx-dive-status-width: 360px;
+  --fx-dive-status-gap: 10px;
+  --fx-dive-overweight-width: 60px;
+  --fx-dive-ammo-width: 78px;
+  --fx-dive-reticle-x: 930px;
+  --fx-dive-reticle-y: 538px;
+  --fx-dive-reticle-width: 60px;
+  --fx-dive-reticle-height: 4px;
+  --fx-dive-reticle-leg: 22px;
+  --fx-dive-charge-y: 554px;
+  --fx-dive-charge-height: 6px;
+  --fx-dive-action-x: 650px;
+  --fx-dive-action-y: 524px;
+  --fx-dive-action-height: 32px;
+  --fx-dive-action-key: 30px;
+  --fx-dive-action-gap: 8px;
+  --fx-dive-action-font: 20px;
+  --fx-dive-opening-label-y: 742px;
+  --fx-dive-opening-meter-y: 772px;
+  --fx-dive-tool-label-y: 816px;
+  --fx-dive-tool-meter-y: 845px;
+  --fx-dive-meter-height: 28px;
+  --fx-dive-meter-label-height: 26px;
+  --fx-dive-meter-label-font: 18px;
+  --fx-dive-pickup-x: 1328px;
+  --fx-dive-pickup-y: 340px;
+  --fx-dive-pickup-width: 344px;
+  --fx-dive-pickup-top: 14px;
+  --fx-dive-pickup-bottom: 16px;
+  --fx-dive-pickup-padding: 12px;
+  --fx-dive-row-width: 320px;
+  --fx-dive-row-height: 64px;
+  --fx-dive-row-gap: 10px;
+  --fx-dive-row-icon-x: 10px;
+  --fx-dive-row-icon-y: 10px;
+  --fx-dive-row-icon-size: 44px;
+  --fx-dive-row-copy-x: 64px;
+  --fx-dive-row-name-y: 10px;
+  --fx-dive-row-meta-y: 36px;
+  --fx-dive-row-name-font: 16px;
+  --fx-dive-row-meta-font: 15px;
+  --fx-dive-row-key-x: 284px;
+  --fx-dive-row-key-y: 18px;
+  --fx-dive-row-key-size: 26px;
+  --fx-dive-replacement-x: 204px;
+  --fx-dive-replacement-width: 72px;
+  --fx-dive-replacement-font: 12px;
+  --fx-dive-take-all-width: 144px;
+  --fx-dive-take-all-height: 40px;
+  --fx-dive-take-all-gap: 18px;
+  --fx-dive-take-all-right: 4px;
+  --fx-dive-take-all-key-width: 30px;
+  --fx-dive-take-all-font: 16px;
+  --fx-dive-exit-size: 52px;
+  --fx-dive-exit-inset-x: 70px;
+  --fx-dive-exit-inset-y: 55px;
+  --fx-dive-health-cut: 7px;
+  --fx-dive-fill-tip: 10px;
+  --fx-dive-fill-heel: 4px;
+  --fx-dive-color-map: #0B141EE6;
+  --fx-dive-color-map-room: #7C644D;
+  --fx-dive-color-map-aisle: #4B5E73;
+  --fx-dive-color-stamina-track: #CBD5E166;
+  --fx-dive-color-badge: #171B28C2;
+  --fx-dive-color-count: #171B28E6;
+  --fx-dive-color-reticle: #FFFFFFCC;
+  --fx-dive-color-slot-track: #334155;
+  --fx-dive-color-pickup-row: #1D2436;
+  --fx-dive-color-pickup-stroke: #2E3A54;
+  --fx-dive-color-pickup-icon: #0F172A;
+  --fx-dive-color-replacement-text: #E2E8F0;
+  --fx-dive-oxygen-pulse: 1s;
+  --fx-dive-opening-push: 100ms;
+  --fx-dive-row-stroke: 2px;
 }
 
 :host {
@@ -5806,40 +5965,6 @@ button.pop-slot {
   inset: 0;
 }
 
-.dive-top {
-  position: absolute;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.dive-esc {
-  position: absolute;
-  top: 24px;
-  right: 40px;
-}
-
-.dive-bottom {
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.dive-tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .hurt {
   position: absolute;
   inset: 0;
@@ -5866,89 +5991,6 @@ button.pop-slot {
 
 .hit.on {
   opacity: 1;
-}
-
-.reticle {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 34px;
-  height: 12px;
-  margin: -6px 0 0 -17px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.reticle::before,
-.reticle::after {
-  content: "";
-  width: 10px;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.reticle.hot::before,
-.reticle.hot::after {
-  background: var(--fx-color-hazard-yellow);
-}
-
-.focus {
-  position: absolute;
-  left: 50%;
-  top: calc(50% + 26px);
-  width: 480px;
-  transform: translateX(-50%);
-  text-align: center;
-  color: var(--fx-color-white);
-}
-
-.target {
-  font-size: 20px;
-  font-weight: 900;
-}
-
-.target .meta {
-  display: block;
-  font-size: 14px;
-  color: var(--fx-color-dark-text-muted);
-}
-
-.open-bar {
-  width: 440px;
-  height: 14px;
-  margin: 12px auto 0;
-  background: var(--fx-color-dark-track);
-  border: 3px solid var(--fx-color-ink);
-}
-
-.open-fill {
-  width: 0;
-  height: 100%;
-  background: var(--fx-color-hazard-yellow);
-}
-
-.actions {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.act {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  background: rgba(23, 27, 40, 0.85);
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.message {
-  margin-top: 8px;
-  color: var(--fx-color-hazard-yellow);
-  font-weight: 900;
 }
 
 .dive-inventory {
@@ -5990,7 +6032,7 @@ button.pop-slot {
 
 .coach {
   position: absolute;
-  top: 24px;
+  top: var(--fx-dive-coach-y);
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;
@@ -6033,6 +6075,359 @@ button.pop-slot {
   font-weight: 900;
   font-size: 18px;
   pointer-events: none;
+}
+
+/* UI-T9: common dark kit and underwater HUD on the 1920 × 1080 stage. */
+.pop-dive-cash,
+.pop-timer,
+.pop-progress--health,
+.dive-meter,
+.dive-pickup-row,
+.dive-take-all {
+  position: relative;
+}
+
+.pop-timer { width: var(--fx-dive-timer-width); height: var(--fx-dive-timer-height); }
+.pop-timer .pop-timer-clock {
+  position: absolute;
+  left: var(--fx-dive-timer-clock-x);
+  top: var(--fx-dive-timer-clock-y);
+  width: var(--fx-dive-timer-clock-width);
+  height: var(--fx-dive-timer-clock-height);
+  font-size: var(--fx-dive-timer-clock-font);
+  letter-spacing: normal;
+}
+.pop-timer .pop-timer-o2 {
+  position: absolute;
+  left: var(--fx-dive-bubbles-x);
+  top: var(--fx-dive-bubbles-y);
+  width: var(--fx-dive-bubbles-width);
+  height: var(--fx-dive-bubbles-height);
+}
+.pop-timer-o2-icon { width: 100%; height: 100%; }
+.pop-timer.is-low .pop-timer-clock {
+  animation: dive-oxygen-pulse var(--fx-dive-oxygen-pulse) ease-in-out infinite;
+}
+@keyframes dive-oxygen-pulse {
+  50% { opacity: .64; }
+}
+
+.pop-dive-cash {
+  width: var(--fx-dive-cash-width);
+  height: var(--fx-dive-cash-height);
+  font-family: var(--fx-font-ui-condensed);
+  font-weight: 900;
+  line-height: 1.2;
+}
+.pop-dive-cash-sign {
+  position: absolute;
+  left: var(--fx-dive-cash-sign-x);
+  top: var(--fx-dive-cash-sign-y);
+  font-size: var(--fx-dive-cash-sign-font);
+  color: var(--fx-color-hazard-yellow);
+}
+.pop-dive-cash-amount {
+  position: absolute;
+  left: var(--fx-dive-cash-amount-x);
+  top: var(--fx-dive-cash-amount-y);
+  width: var(--fx-dive-cash-amount-width);
+  text-align: right;
+  font-size: var(--fx-dive-cash-amount-font);
+  color: var(--fx-color-white);
+}
+
+.pop-progress--health {
+  width: var(--fx-dive-health-width);
+  height: var(--fx-dive-health-height);
+}
+.pop-health-track, .dive-meter-track {
+  position: absolute;
+  inset: var(--fx-dive-meter-inset);
+}
+.pop-health-fill, .dive-meter-fill {
+  height: 100%;
+  background: var(--fx-color-white);
+}
+.pop-health-fill[data-full="false"], .dive-meter-track .dive-meter-fill {
+  clip-path: polygon(0 0, 100% 0, max(0px, calc(100% - var(--fx-dive-fill-tip))) 100%,
+    min(50%, var(--fx-dive-fill-heel)) 100%, 0 calc(100% - var(--fx-dive-fill-heel)));
+}
+.pop-progress--health[data-fill-tone="magenta"] .pop-health-fill { background: var(--fx-color-accent-magenta); }
+.pop-progress--health .pop-progress-badge {
+  left: var(--fx-dive-badge-x);
+  top: var(--fx-dive-badge-y);
+  width: var(--fx-dive-badge-width);
+  height: var(--fx-dive-badge-height);
+  font-size: var(--fx-dive-badge-font);
+  background: var(--fx-dive-color-badge);
+  clip-path: polygon(0 0, calc(100% - var(--fx-dive-badge-cut)) 0, 100% var(--fx-dive-badge-cut),
+    100% 100%, var(--fx-dive-badge-cut) 100%, 0 calc(100% - var(--fx-dive-badge-cut)));
+}
+
+.pop-slot--hud.pop-slot--dive {
+  width: var(--fx-dive-slot-size);
+  height: var(--fx-dive-slot-size);
+  border: 0;
+  background: transparent;
+}
+.pop-slot--dive .pop-slot-icon {
+  position: relative;
+  width: var(--fx-dive-slot-icon);
+  height: var(--fx-dive-slot-icon);
+}
+.pop-slot--dive .pop-slot-key {
+  top: var(--fx-dive-slot-key-top);
+  right: var(--fx-dive-slot-key-right);
+  font-size: var(--fx-dive-slot-key-font);
+  color: var(--fx-color-dark-cooldown-stroke);
+}
+.pop-slot--dive.is-selected .pop-slot-key { color: var(--fx-color-hazard-yellow); }
+.pop-slot--dive .pop-slot-count {
+  top: var(--fx-dive-count-y);
+  right: var(--fx-dive-slot-bar-x);
+  bottom: auto;
+  display: flex;
+  align-items: center;
+  height: var(--fx-dive-count-height);
+  padding: 0 var(--fx-dive-count-padding);
+  color: var(--fx-color-hazard-yellow);
+  background: var(--fx-dive-color-count);
+  border-radius: var(--fx-dive-count-radius);
+  font-size: var(--fx-dive-count-font);
+}
+.pop-slot--dive .pop-slot-bar {
+  left: var(--fx-dive-slot-bar-x);
+  top: var(--fx-dive-slot-bar-y);
+  width: var(--fx-dive-slot-bar-width);
+  height: var(--fx-dive-slot-bar-height);
+  background: var(--fx-dive-color-slot-track);
+}
+.pop-slot--dive .pop-slot-bar-fill { background: var(--fx-color-white); }
+
+.dive-timer, .dive-cash, .dive-minimap, .dive-exit-arrow, .dive-stamina,
+.dive-health, .dive-tools, .dive-wing, .dive-status, .dive-low-durability,
+.reticle, .dive-charge, .dive-action, .dive-meter-label,
+.dive-open .dive-meter, .dive-tool-progress .dive-meter, .dive-pickup { position: absolute; }
+.dive-timer { left: var(--fx-dive-timer-x); top: var(--fx-dive-timer-y); }
+.dive-cash { left: var(--fx-dive-cash-x); top: var(--fx-dive-cash-y); }
+.dive-health { left: var(--fx-dive-health-x); top: var(--fx-dive-health-y); }
+.dive-tools, .dive-wing { top: var(--fx-dive-slot-y); display: flex; }
+.dive-tools { left: var(--fx-dive-tool-x); gap: var(--fx-dive-slot-gap); }
+.dive-wing {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--fx-dive-wing-key-gap);
+}
+.dive-wing--potential { left: var(--fx-dive-potential-x); }
+.dive-wing--light { left: var(--fx-dive-light-x); }
+.dive-wing--bag { left: var(--fx-dive-bag-x); }
+.dive-wing .pop-slot-icon { width: var(--fx-dive-wing-icon); height: var(--fx-dive-wing-icon); }
+.dive-wing--potential .pop-slot-icon { width: var(--fx-dive-potential-icon); height: var(--fx-dive-potential-icon); }
+.pop-slot-icon--tinted { mask-size: contain; mask-position: center; mask-repeat: no-repeat; }
+.dive-wing .pop-keycap {
+  width: var(--fx-dive-wing-key-width);
+  min-width: 0;
+  height: var(--fx-dive-wing-key-height);
+  padding: 0;
+  font-size: var(--fx-dive-wing-key-font);
+}
+.dive-low-durability { left: var(--fx-dive-warning-x); top: var(--fx-dive-warning-y); }
+.dive-status {
+  left: var(--fx-dive-status-x);
+  top: var(--fx-dive-status-y);
+  width: var(--fx-dive-status-width);
+  justify-content: center;
+  gap: var(--fx-dive-status-gap);
+  display: flex;
+}
+.dive-warning {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  align-items: center;
+  gap: var(--fx-dive-warning-gap);
+  height: var(--fx-dive-warning-height);
+  color: var(--fx-color-ink);
+  font-size: var(--fx-dive-warning-font);
+  font-weight: 900;
+}
+.dive-warning .pop-vector { z-index: -1; }
+.dive-warning { isolation: isolate; }
+.dive-warning--durability { width: var(--fx-dive-warning-width); display: flex; justify-content: center; }
+.dive-warning--weight { width: var(--fx-dive-overweight-width); }
+.dive-warning--ammo { width: var(--fx-dive-ammo-width); }
+.dive-warning-mark { font-family: var(--fx-font-ui-condensed); font-size: var(--fx-dive-meter-label-font); }
+
+.dive-minimap {
+  left: var(--fx-dive-map-x);
+  top: var(--fx-dive-map-y);
+  width: var(--fx-dive-map-size);
+  height: var(--fx-dive-map-size);
+}
+.dive-map-content, .dive-map-regions { position: absolute; inset: 0; }
+.dive-map-room, .dive-map-player, .dive-map-chest { position: absolute; }
+.dive-map-room { background: var(--fx-dive-color-map-room); }
+.dive-map-room[data-aisle="true"] { background: var(--fx-dive-color-map-aisle); }
+.dive-map-player { width: var(--fx-dive-map-player-size); height: var(--fx-dive-map-player-size); }
+.dive-map-chest {
+  width: var(--fx-dive-map-chest-size);
+  height: var(--fx-dive-map-chest-size);
+  transform: translate(-50%, -50%);
+}
+.dive-map-legend {
+  position: absolute;
+  left: var(--fx-dive-map-legend-x);
+  top: var(--fx-dive-map-legend-y);
+  width: var(--fx-dive-map-legend-width);
+  height: var(--fx-dive-map-legend-height);
+  background: var(--fx-color-ink);
+  color: var(--fx-color-dark-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fx-dive-map-legend-gap);
+  font: 800 var(--fx-dive-row-meta-font) var(--fx-font-ui-condensed);
+}
+.dive-map-legend .pop-keycap { width: var(--fx-dive-map-legend-key); height: var(--fx-dive-map-legend-key); }
+.dive-exit-arrow { width: var(--fx-dive-exit-size); height: var(--fx-dive-exit-size); }
+.dive-stamina {
+  left: var(--fx-dive-stamina-x);
+  top: var(--fx-dive-stamina-y);
+  width: var(--fx-dive-stamina-width);
+  height: var(--fx-dive-stamina-height);
+  color: var(--fx-color-hazard-yellow);
+}
+.dive-stamina svg { display: block; width: 100%; height: 100%; }
+.dive-stamina[data-flow="recovering"] { color: var(--fx-color-white); }
+
+.reticle {
+  left: var(--fx-dive-reticle-x);
+  top: var(--fx-dive-reticle-y);
+  width: var(--fx-dive-reticle-width);
+  height: var(--fx-dive-reticle-height);
+  display: flex;
+  justify-content: space-between;
+}
+.reticle::before, .reticle::after {
+  content: "";
+  width: var(--fx-dive-reticle-leg);
+  height: 100%;
+  background: var(--fx-dive-color-reticle);
+}
+.dive-charge {
+  left: var(--fx-dive-reticle-x);
+  top: var(--fx-dive-charge-y);
+  width: var(--fx-dive-reticle-width);
+  height: var(--fx-dive-charge-height);
+  background: var(--fx-dive-color-slot-track);
+}
+.dive-action {
+  left: var(--fx-dive-action-x);
+  top: var(--fx-dive-action-y);
+  height: var(--fx-dive-action-height);
+  display: flex;
+  align-items: center;
+  gap: var(--fx-dive-action-gap);
+  color: var(--fx-color-white);
+  font-size: var(--fx-dive-action-font);
+  font-weight: 900;
+}
+.dive-action .pop-keycap { width: var(--fx-dive-action-key); height: var(--fx-dive-action-key); }
+.dive-meter-label {
+  left: var(--fx-dive-health-x);
+  width: var(--fx-dive-health-width);
+  height: var(--fx-dive-meter-label-height);
+  color: var(--fx-color-white);
+  font-size: var(--fx-dive-meter-label-font);
+  font-weight: 900;
+  text-align: center;
+}
+.dive-open .dive-meter-label { top: var(--fx-dive-opening-label-y); }
+.dive-tool-progress .dive-meter-label { top: var(--fx-dive-tool-label-y); }
+.dive-open .dive-meter { top: var(--fx-dive-opening-meter-y); }
+.dive-tool-progress .dive-meter { top: var(--fx-dive-tool-meter-y); }
+.dive-meter {
+  left: var(--fx-dive-health-x);
+  width: var(--fx-dive-health-width);
+  height: var(--fx-dive-meter-height);
+}
+.dive-meter-fill { width: 0; }
+.dive-meter:not(.pop-progress) .dive-meter-fill { background: var(--fx-color-hazard-yellow); }
+.dive-tool-progress.is-recovering .dive-meter-fill { background: var(--fx-color-white); }
+.dive-open.is-opening .dive-meter-fill { transition: width var(--fx-dive-opening-push) ease-out; }
+
+.dive-pickup {
+  left: var(--fx-dive-pickup-x);
+  top: var(--fx-dive-pickup-y);
+  width: var(--fx-dive-pickup-width);
+  padding: var(--fx-dive-pickup-top) var(--fx-dive-pickup-padding) var(--fx-dive-pickup-bottom);
+}
+.dive-pickup-rows { display: grid; gap: var(--fx-dive-row-gap); }
+.dive-pickup-row { width: var(--fx-dive-row-width); height: var(--fx-dive-row-height); }
+.dive-pickup-icon {
+  position: absolute;
+  left: var(--fx-dive-row-icon-x);
+  top: var(--fx-dive-row-icon-y);
+  width: var(--fx-dive-row-icon-size);
+  height: var(--fx-dive-row-icon-size);
+  border: var(--fx-dive-row-stroke) solid;
+  background: var(--fx-dive-color-pickup-icon);
+  object-fit: contain;
+}
+.dive-pickup-name, .dive-pickup-meta {
+  position: absolute;
+  left: var(--fx-dive-row-copy-x);
+  line-height: 1.2;
+}
+.dive-pickup-name { top: var(--fx-dive-row-name-y); font-size: var(--fx-dive-row-name-font); font-weight: 900; }
+.dive-pickup-meta {
+  top: var(--fx-dive-row-meta-y);
+  color: var(--fx-color-white);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-dive-row-meta-font);
+  font-weight: 800;
+  white-space: pre;
+}
+.dive-pickup-row .pop-keycap, .dive-replacement {
+  position: absolute;
+  top: var(--fx-dive-row-key-y);
+  height: var(--fx-dive-row-key-size);
+}
+.dive-pickup-row .pop-keycap { left: var(--fx-dive-row-key-x); width: var(--fx-dive-row-key-size); }
+.dive-replacement {
+  left: var(--fx-dive-replacement-x);
+  width: var(--fx-dive-replacement-width);
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  color: var(--fx-dive-color-replacement-text);
+  font-size: var(--fx-dive-replacement-font);
+  font-weight: 800;
+}
+.dive-replacement .pop-vector { z-index: -1; }
+.dive-take-all {
+  margin: var(--fx-dive-take-all-gap) var(--fx-dive-take-all-right) 0 auto;
+  width: var(--fx-dive-take-all-width);
+  height: var(--fx-dive-take-all-height);
+  padding: 0 var(--fx-dive-pickup-top);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--fx-color-ink);
+  font-size: var(--fx-dive-take-all-font);
+  font-weight: 900;
+}
+.dive-take-all > span, .dive-take-all .pop-keycap { position: relative; }
+.dive-take-all .pop-keycap { width: var(--fx-dive-take-all-key-width); height: var(--fx-dive-row-key-size); }
+.dive-action .pop-keycap, .dive-pickup-row .pop-keycap, .dive-map-legend .pop-keycap, .dive-take-all .pop-keycap {
+  min-width: 0;
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-timer.is-low .pop-timer-clock { animation: none; }
+  .dive-open.is-opening .dive-meter-fill { transition: none; }
 }
 
 /* M1DFv / ocCdm / zymKP */

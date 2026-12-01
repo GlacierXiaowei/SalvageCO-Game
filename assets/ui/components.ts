@@ -1,8 +1,8 @@
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
-import { CHAMFERS, COLORS, OFFSETS, STROKES, UI_TIERS, type UiTier } from './tokens.ts';
+import { CHAMFERS, COLORS, DIVE_HUD as hud, OFFSETS, STROKES, UI_TIERS, type UiTier } from './tokens.ts';
 import {
   chamferPolygonPath, drawButtonPlate, drawMeritPlate, drawPanelPlate, drawProgressPlate, drawThemedPlate,
-  drawTimerPlate, el, iconImg, plateFace, vectorPath as pathSvg, type Painter, type UiFactoryContext,
+  drawTimerPlate, drawDivePlate, el, iconImg, plateFace, vectorPath as pathSvg, type Painter, type UiFactoryContext,
 } from './pop-plate.ts';
 
 export { createUiFactoryContext, vectorPath, type UiFactoryContext } from './pop-plate.ts';
@@ -142,6 +142,18 @@ export function popCashCapsule(ctx: UiFactoryContext, amountText: string, classN
   return root;
 }
 
+export function popDivePlate(ctx: UiFactoryContext, node: HTMLElement, cut: number, fill: string,
+  stroke: string = COLORS.darkStroke, strokeWidth: number = hud.plateStroke): HTMLElement {
+  drawDivePlate(ctx, node, cut, fill, stroke, strokeWidth);
+  return node;
+}
+
+export function popDiveCash(ctx: UiFactoryContext, amount: string): HTMLElement {
+  const root = popDivePlate(ctx, el(ctx, 'div', 'pop-dive-cash'), hud.cashCut, COLORS.darkControl);
+  root.append(el(ctx, 'span', 'pop-dive-cash-sign', '¥'), el(ctx, 'span', 'pop-dive-cash-amount', amount));
+  return root;
+}
+
 export interface PopProgressBarOptions {
   readonly variant: 'loading' | 'health';
   readonly ratio: number;
@@ -163,7 +175,19 @@ export function popProgressBar(ctx: UiFactoryContext, opts: PopProgressBarOption
     `pop-progress pop-progress--${opts.variant}${opts.className ? ` ${opts.className}` : ''}`,
   );
 
-  const plate = drawProgressPlate(ctx, root, opts.variant === 'loading', tone, clamped);
+  if (opts.variant === 'health') {
+    popDivePlate(ctx, root, hud.healthCut, COLORS.darkTrack, COLORS.darkCooldownStroke);
+    root.dataset.fillTone = tone;
+    const track = el(ctx, 'div', 'pop-health-track');
+    const fill = el(ctx, 'div', 'pop-health-fill');
+    fill.style.width = `${clamped * 100}%`;
+    fill.dataset.full = String(clamped === 1);
+    track.append(fill);
+    const badge = el(ctx, 'div', 'pop-progress-badge', opts.badgeText);
+    root.append(track, badge);
+    return root;
+  }
+  const plate = drawProgressPlate(ctx, root, tone, clamped);
   plate.append(el(ctx, 'div', 'pop-progress-badge', opts.badgeText));
   return root;
 }
@@ -192,13 +216,21 @@ export function popMeritProgress(
 
 /** 水下顶部时间框（cI3BL：240×64 左黑右黄斜切拼接，含双泡泡 O2 图标，无错位）。 */
 export function popTopTimer(ctx: UiFactoryContext, timeText: string, lowOxygen = false): HTMLElement {
-  const root = el(ctx, 'div', `pop-timer${lowOxygen ? ' is-low' : ''}`);
+  const root = el(ctx, 'div', 'pop-timer');
   drawTimerPlate(ctx, root);
   const clock = el(ctx, 'span', 'pop-timer-clock', timeText);
   const o2 = el(ctx, 'div', 'pop-timer-o2');
   o2.append(iconImg(ctx, UI_ICONS.o2Bubbles, 'pop-timer-o2-icon', 'O2'));
   root.append(clock, o2);
+  updateTopTimer(root, timeText, lowOxygen);
   return root;
+}
+
+export function updateTopTimer(root: HTMLElement, timeText: string, lowOxygen: boolean): void {
+  const clock = root.querySelector('.pop-timer-clock')!;
+  if (clock.textContent !== timeText) clock.textContent = timeText;
+  root.dataset.lowOxygen = String(lowOxygen);
+  root.classList.toggle('is-low', lowOxygen);
 }
 
 export interface PopSquareSlotOptions {
@@ -210,6 +242,8 @@ export interface PopSquareSlotOptions {
   readonly keycap?: string;
   readonly selected?: boolean;
   readonly durabilityRatio?: number;
+  readonly hudFace?: 'wing' | 'ready';
+  readonly iconTint?: string;
   readonly action?: string;
   readonly dataset?: Record<string, string>;
 }
@@ -226,11 +260,23 @@ export function popSquareSlot(ctx: UiFactoryContext, opts: PopSquareSlotOptions 
   );
   if (tag === 'button') {
     (node as HTMLButtonElement).type = 'button';
-    attachDataset(node, opts.action, opts.dataset);
     if (opts.label) node.setAttribute('aria-label', opts.label);
   }
+  attachDataset(node, opts.action, opts.dataset);
+  if (size === 'hud' && theme === 'dark') {
+    const wing = opts.hudFace !== undefined;
+    node.classList.add('pop-slot--dive');
+    popDivePlate(ctx, node, hud.slotCut, opts.hudFace === 'ready' ? COLORS.hazardYellow : COLORS.ink,
+      wing ? COLORS.darkCooldownStroke : opts.selected ? COLORS.hazardYellow : COLORS.darkStroke);
+  }
   if (opts.iconSrc) {
-    node.append(iconImg(ctx, opts.iconSrc, 'pop-slot-icon', opts.label ?? ''));
+    if (opts.iconTint) {
+      const icon = el(ctx, 'span', 'pop-slot-icon pop-slot-icon--tinted');
+      icon.style.maskImage = `url("${ctx.resolveUrl(opts.iconSrc)}")`;
+      icon.style.backgroundColor = opts.iconTint;
+      if (opts.label) icon.setAttribute('aria-label', opts.label);
+      node.append(icon);
+    } else node.append(iconImg(ctx, opts.iconSrc, 'pop-slot-icon', opts.label ?? ''));
   }
   if (opts.keycap) {
     node.append(el(ctx, 'span', 'pop-slot-key', opts.keycap));

@@ -105,6 +105,7 @@ async function mount(reducedMotion = true) {
     session.screen = screen;
     port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
+      position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
     } }));
   };
   const finishTransition = async () => {

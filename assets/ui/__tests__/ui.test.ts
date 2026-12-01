@@ -88,6 +88,9 @@ it('keeps the slot list and the authored HTML in step, with no duplicates on eit
   expect(new Set(authored).size, 'duplicate data-slot in HTML').toBe(authored.length);
   expect(new Set(SLOT_NAMES).size, 'duplicate name in SLOT_NAMES').toBe(SLOT_NAMES.length);
   expect([...authored].sort()).toEqual([...SLOT_NAMES].sort());
+  expect(authored).toContain('dive-minimap');
+  expect(authored).toContain('dive-pickup');
+  expect(authored).not.toContain('dive-esc');
 });
 
 it('authors the UI within the engine UI profile: no inline svg/styles/handlers and no unsupported CSS', async () => {

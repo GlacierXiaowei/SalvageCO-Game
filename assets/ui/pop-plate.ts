@@ -1,5 +1,5 @@
 import type { ResourceResolver } from './registry.ts';
-import { CHAMFERS, COLORS, OFFSETS, PROFILE_COLORS, STROKES, UI_TIERS, chamferPolygonPath, type UiTier } from './tokens.ts';
+import { CHAMFERS, COLORS, DIVE_HUD as hud, OFFSETS, PROFILE_COLORS, STROKES, UI_TIERS, chamferPolygonPath, type UiTier } from './tokens.ts';
 
 export { chamferPolygonPath } from './tokens.ts';
 
@@ -170,38 +170,32 @@ export function drawButtonPlate(
     (w, h) => wedgeColor ? pathSvg(`M${w - 52} 0 H${w} V${h} H${w - 66} Z`, wedgeColor) : '');
 }
 
+export function drawDivePlate(ctx: UiFactoryContext, root: HTMLElement, cut: number, fill: string, stroke: string, strokeWidth: number) {
+  ctx.draw(root, (w, h) => plateFace(chamferPolygonPath(w, h, cut), fill, stroke, strokeWidth));
+}
+
 export function drawProgressPlate(
-  ctx: UiFactoryContext, root: HTMLElement, loading: boolean, tone: 'yellow' | 'cyan' | 'white' | 'magenta', clamped: number,
+  ctx: UiFactoryContext, root: HTMLElement, tone: 'yellow' | 'cyan' | 'white' | 'magenta', clamped: number,
 ): HTMLElement {
   const colors = { yellow: COLORS.hazardYellow, cyan: COLORS.accentCyan, white: COLORS.white, magenta: COLORS.accentMagenta };
-  const outline = (w: number, h: number) => chamferPolygonPath(w, h, loading ? CHAMFERS.l : CHAMFERS.xs);
-  const face: Painter<VectorArtwork> = (w, h) => {
-    const stroke = loading ? STROKES.panel : STROKES.detail;
-    const pad = loading ? 12 : 5;
-    const badgeX = w - (loading ? 156 : 73);
-    const badgeY = loading ? 12 : 4;
-    const badgeH = h - 2 * badgeY;
-    const fillWidth = (badgeX - pad - (loading ? 16 : 10)) * clamped;
+  const outline = (w: number, h: number) => chamferPolygonPath(w, h, CHAMFERS.l);
+  return ctx.drawLayered(root, OFFSETS.l, (w, h) => {
+    const pad = 12;
+    const badgeX = w - 156;
+    const fillWidth = (badgeX - pad - 16) * clamped;
     const fillH = h - pad * 2;
-    const tip = Math.min(loading ? 22 : 8, fillWidth / 2);
-    const cut = Math.min(loading ? 11 : 4, fillWidth - tip, fillH);
+    const tip = Math.min(22, fillWidth / 2);
+    const cut = Math.min(11, fillWidth - tip, fillH);
     const fill = fillWidth > 0 ? pathSvg(
-      `M${pad} ${pad} h${fillWidth} l${-tip} ${fillH} H${pad + cut} l${-cut} ${-cut} Z`,
-      colors[tone],
+      `M${pad} ${pad} h${fillWidth} l${-tip} ${fillH} H${pad + cut} l${-cut} ${-cut} Z`, colors[tone],
     ) : '';
-    return plateFace(outline(w, h), loading ? COLORS.white : COLORS.darkTrack,
-      loading ? COLORS.ink : COLORS.darkCooldownStroke, stroke,
-      fill + `<g transform="translate(${badgeX} ${badgeY})">${pathSvg(chamferPolygonPath(loading ? 138 : 68, badgeH, loading ? 10 : 5), COLORS.ink)}</g>`,
-    );
-  };
-  if (loading) {
-    return ctx.drawLayered(root, OFFSETS.l, (w, h, style) => ({
-      face: face(w, h, style),
+    const badge = pathSvg(chamferPolygonPath(138, fillH, 10), COLORS.ink);
+    return {
+      face: plateFace(outline(w, h), COLORS.white, COLORS.ink, STROKES.panel,
+        fill + `<g transform="translate(${badgeX} ${pad})">${badge}</g>`),
       shadow: plateShadow(outline(w, h), COLORS.accentCyan, STROKES.shadowL),
-    }));
-  }
-  ctx.draw(root, face);
-  return root;
+    };
+  });
 }
 
 export function drawMeritPlate(ctx: UiFactoryContext, root: HTMLElement, compact: boolean) {
@@ -214,13 +208,9 @@ export function drawMeritPlate(ctx: UiFactoryContext, root: HTMLElement, compact
 
 export function drawTimerPlate(ctx: UiFactoryContext, root: HTMLElement) {
   ctx.draw(root, (w, h) => {
-    const outline = chamferPolygonPath(w, h, 10);
-    return {
-      stroke: STROKES.control,
-      markup: pathSvg(outline, COLORS.ink) +
-        pathSvg(`M${w - 70} 0 H${w - 10} L${w} 10 V${h} H${w - 88} Z`, COLORS.hazardYellow) +
-        pathSvg(outline, 'none', COLORS.ink, STROKES.control),
-    };
+    const outline = chamferPolygonPath(w, h, hud.timerCut);
+    const wedge = pathSvg(`M${w - hud.timerWedgeTop} 0 H${w} V${h} H${w - hud.timerWedgeBottom} Z`, COLORS.hazardYellow);
+    return plateFace(outline, COLORS.darkControl, COLORS.darkStroke, hud.plateStroke, wedge);
   });
 }
 

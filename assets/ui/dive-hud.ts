@@ -1,96 +1,204 @@
-import { COMBAT, ITEMS, QUALITY_COLORS, RULES, type ContainerKind, type ItemId } from '../../src/data/config.ts';
-import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
-import { popTopTimer, popCashCapsule, popProgressBar, popSquareSlot, popButton, popKeycap, popPanel } from './components.ts';
-import { TOOL_ICONS, ITEM_ICONS, PLACEHOLDERS } from './registry.ts';
+import { COMBAT, ITEMS, RULES, TUNING, type ItemId } from '../../src/data/config.ts';
+import { shipSolids, type Point } from '../../src/data/ship.ts';
+import { ZH, itemName, money } from '../../src/data/zh.ts';
+import { SURGE_SPEC } from '../../src/logic/core-potential.ts';
+import { distance, segmentBlocked } from '../../src/logic/navigation.ts';
+import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
+  popButton, popKeycap, popPanel, vectorPath } from './components.ts';
+import { createDiveMinimap } from './dive-minimap.ts';
+import { iconImg } from './pop-plate.ts';
+import { TOOL_ICONS, ITEM_ICONS, PLACEHOLDERS, UI_ICONS } from './registry.ts';
+import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY } from './tokens.ts';
 import type { State, GuideView } from './guide-view.ts';
 
 type DiveHudDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'rebuild' | 'text' | 'width' | 'el'>;
-export function createDiveHud({ uiCtx, slot, show, rebuild, text, width, el }: DiveHudDeps) {
-  function renderDive(s: State, firstPerson: boolean) {
-    const seconds = Math.ceil(s.oxygen);
-    const low = seconds <= RULES.warningSeconds;
-    const clockText = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    rebuild('dive-timer', `${clockText}|${low}`, parent => {
-      parent.append(popTopTimer(uiCtx, clockText, low));
+const toolsFallback = COMBAT.tools.map(id => ({ id, icon: id, name: ZH.tools[id] }));
+const solids = shipSolids();
+const twoDigits = (n: number) => String(n).padStart(2, '0');
+
+export function createDiveHud(deps: DiveHudDeps) {
+  const { uiCtx, slot, show, rebuild, text, width, el } = deps;
+  const renderMinimap = createDiveMinimap(deps);
+  for (const name of ['open-bar', 'dive-tool-progress'] as const) {
+    const meter = slot(name).querySelector<HTMLElement>('.dive-meter')!;
+    popDivePlate(uiCtx, meter, hud.healthCut, COLORS.darkTrack, COLORS.darkCooldownStroke);
+  }
+  const timer = popTopTimer(uiCtx, '');
+  slot('dive-timer').append(timer);
+  let lastStamina: number | undefined;
+  let staminaFlow: 'draining' | 'recovering' = 'draining';
+
+  const stamina = slot('dive-stamina');
+  const svg = uiCtx.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${hud.staminaWidth} ${hud.staminaHeight}`);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = vectorPath(hud.staminaPath, 'none', COLORS.darkStroke, hud.staminaTrack + hud.staminaStroke)
+    + vectorPath(hud.staminaPath, 'none', DIVE_COLORS.staminaTrack, hud.staminaTrack)
+    + vectorPath(hud.staminaPath, 'none', 'currentColor', hud.staminaFill);
+  const staminaOutline = svg.firstElementChild!;
+  const staminaFill = svg.lastElementChild as SVGPathElement;
+  staminaFill.setAttribute('pathLength', '1');
+  stamina.append(svg);
+
+  function renderStamina(s: State) {
+    if (lastStamina !== undefined && s.stamina !== lastStamina) {
+      staminaFlow = s.stamina < lastStamina ? 'draining' : 'recovering';
+    }
+    const visible = s.stamina < s.staminaMax - hud.staminaEpsilon;
+    if (!visible) staminaFlow = 'draining';
+    lastStamina = s.stamina;
+    show('dive-stamina', visible);
+    if (!visible) return;
+    const ratio = s.stamina / s.staminaMax;
+    stamina.dataset.flow = staminaFlow;
+    stamina.dataset.exhausted = String(s.exhausted);
+    staminaOutline.setAttribute('stroke', s.exhausted ? COLORS.accentMagenta : COLORS.darkStroke);
+    stamina.setAttribute('role', 'meter');
+    stamina.setAttribute('aria-label', s.exhausted ? '体力耗竭' : '体力');
+    stamina.setAttribute('aria-valuemax', String(s.staminaMax));
+    stamina.setAttribute('aria-valuenow', String(Math.round(s.stamina)));
+    staminaFill.setAttribute('stroke-dasharray', `${ratio} 1`);
+    staminaFill.setAttribute('stroke-dashoffset', String(ratio - 1));
+  }
+
+  function warning(label: string, className: string): HTMLElement {
+    return popDivePlate(uiCtx, el('div', 'dive-warning ' + className, label),
+      hud.warningCut, COLORS.hazardYellow, COLORS.ink);
+  }
+
+  const lowDurability = slot('dive-low-durability');
+  const alarm = warning('', 'dive-warning--durability');
+  alarm.append(el('span', 'dive-warning-mark', '!'), uiCtx.doc.createTextNode(' 低耐久'));
+  lowDurability.append(alarm);
+
+  const addWing = (name: 'dive-potential' | 'dive-light' | 'dive-bag', key: string, renderKey: string,
+    opts: Parameters<typeof popSquareSlot>[1]) => rebuild(name, renderKey, parent => {
+    parent.append(popSquareSlot(uiCtx, { hudFace: 'wing', ...opts }), popKeycap(uiCtx, key));
+  });
+
+  function renderBottom(s: State) {
+    const ratio = s.durability / s.maxDurability;
+    const low = ratio <= hud.lowDurability;
+    rebuild('dive-health', `${s.durability}|${s.maxDurability}`, parent => {
+      parent.append(popProgressBar(uiCtx, { variant: 'health', ratio,
+        badgeText: `${Math.ceil(s.durability)}/${Math.ceil(s.maxDurability)}` }));
     });
-    rebuild('dive-cash', String(s.value), parent => {
-      parent.append(popCashCapsule(uiCtx, money(s.value)));
-    });
-    const hp = Math.ceil(s.durability);
-    const hpMax = Math.ceil(s.maxDurability);
-    rebuild('dive-health', `${hp}|${hpMax}`, parent => {
-      parent.append(popProgressBar(uiCtx, {
-        variant: 'health',
-        ratio: hpMax > 0 ? hp / hpMax : 0,
-        badgeText: `${hp}/${hpMax}`,
-      }));
-    });
-    rebuild('dive-tools', JSON.stringify([s.loadout, s.activeSlot, s.tool, s.spears, s.kits]), parent => {
-      const tools = s.loadout ?? COMBAT.tools.map(tool => ({ id: tool, icon: tool, name: ZH.tools[tool] }));
-      tools.forEach((item, idx) => {
-        const count = item?.id === 'harpoon' ? s.spears : !s.loadout && item?.id === 'repair' ? s.kits : null;
-        parent.append(popSquareSlot(uiCtx, {
-          size: 'hud',
-          theme: 'dark',
-          iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
-          label: item?.name,
-          keycap: String(idx + 1),
-          selected: s.loadout ? idx === s.activeSlot : s.tool === item?.id,
-          countText: count !== null ? String(count) : undefined,
-        }));
-      });
-    });
-    rebuild('dive-esc', 'esc-btn', parent => {
-      parent.append(popButton(uiCtx, {
-        label: '菜单',
-        tier: 's',
-        variant: 'dark-default',
-        keycap: 'ESC',
-        action: 'open-esc',
-      }));
+    show('dive-low-durability', low);
+
+    const loadout = s.loadout ?? toolsFallback;
+    const selected = s.loadout ? s.activeSlot : toolsFallback.findIndex(item => item.id === s.tool);
+    const overweight = s.kg > s.capacityKg;
+    const emptyHarpoon = loadout[selected]?.id === 'harpoon' && s.spears === 0;
+    rebuild('dive-status', `${overweight}|${emptyHarpoon}`, parent => {
+      if (overweight) parent.append(warning('超重', 'dive-warning--weight'));
+      if (emptyHarpoon) parent.append(warning('无子弹', 'dive-warning--ammo'));
     });
 
-    // 准星下交互提示
-    let title = '', meta = '', color = '', note = '', progress: number | null = null;
-    let keys: KeyHint[] = [];
-    if (firstPerson) {
-      const target = s.target;
-      const item = target?.type === 'item' ? s.ground.find(i => i.uid === target.id) : undefined;
-      const c = target?.type === 'container' ? s.containers.find(x => x.id === target.id) : undefined;
-      if (item) {
-        title = itemName(item);
-        color = QUALITY_COLORS[ITEMS[item.id].quality];
-        meta = `${short(item.price)}  ${item.kg} kg`;
-        keys = [['F', ZH.actions.pickup], ['G', ZH.actions.takeAll]];
-        if (s.full) note = ZH.full;
-      } else if (c) {
-        title = ZH.containers[c.kind as ContainerKind];
-        if (c.opening.done) meta = ZH.opened;
-        else {
-          keys = [['F', c.kind === 'locker' || c.kind === 'small' ? ZH.actions.open : ZH.actions.hold]];
-          if (c.opening.started) progress = c.opening.progress;
-        }
-      } else if (target?.type === 'boat') {
-        keys = [['F', ZH.actions.extract]];
+    rebuild('dive-tools', JSON.stringify([loadout.slice(0, hud.toolSlots), selected, s.spears, s.kits, s.harpoonReloadRatio]), parent => {
+      for (let i = 0; i < hud.toolSlots; i++) {
+        const item = loadout[i];
+        const count = item?.id === 'harpoon' ? `${s.spears}/${COMBAT.harpoon.spears}`
+          : item?.id === 'repair' ? `×${s.kits}` : undefined;
+        parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
+          iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
+          label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
+          iconTint: i === selected ? COLORS.hazardYellow : COLORS.white,
+          durabilityRatio: item?.id === 'harpoon' ? s.harpoonReloadRatio : undefined }));
       }
+    });
+
+    const equipped = s.potential.equippedActive === 'surge';
+    const charges = s.surgeCharges ?? SURGE_SPEC.startingCharges;
+    addWing('dive-potential', SURGE_SPEC.key, `${equipped}|${charges}`, {
+      hudFace: equipped && charges > 0 ? 'ready' : 'wing',
+      iconSrc: equipped ? UI_ICONS.potentialSkillBolt : undefined, label: '突飞猛进',
+      iconTint: charges > 0 ? COLORS.ink : COLORS.darkCooldownStroke,
+      countText: equipped ? `${charges}/${SURGE_SPEC.maxCharges}` : undefined,
+      durabilityRatio: equipped ? charges / SURGE_SPEC.maxCharges : undefined,
+    });
+    const activeNv = !!s.nightVision;
+    addWing('dive-light', 'N', `${activeNv}`, {
+      iconSrc: TOOL_ICONS.helmetLight, label: activeNv ? '夜视仪' : '头灯',
+      iconTint: activeNv ? COLORS.accentCyan : COLORS.white,
+      durabilityRatio: 1, dataset: { nightVision: String(activeNv) },
+    });
+    const lightFill = slot('dive-light').querySelector<HTMLElement>('.pop-slot-bar-fill')!;
+    const lightWidth = `${s.lightRatio * 100}%`;
+    if (lightFill.style.width !== lightWidth) lightFill.style.width = lightWidth;
+    addWing('dive-bag', 'I', String(s.bag.items.length), {
+      iconSrc: UI_ICONS.backpack, label: '背包', countText: `${s.bag.items.length}/${RULES.slots}`,
+    });
+  }
+
+  function pickupRow(item: State['ground'][number], selected: boolean, full: boolean) {
+    const quality = DIVE_PICKUP_QUALITY[ITEMS[item.id].quality];
+    const row = popDivePlate(uiCtx, el('div', 'dive-pickup-row'), hud.rowCut,
+      selected ? COLORS.darkControl : DIVE_COLORS.pickupRow, selected ? COLORS.hazardYellow : DIVE_COLORS.pickupStroke, hud.rowStroke);
+    row.dataset.selected = String(selected);
+    const icon = iconImg(uiCtx, ITEM_ICONS[item.id], 'dive-pickup-icon');
+    icon.style.borderColor = quality;
+    const name = el('span', 'dive-pickup-name', itemName(item));
+    name.style.color = quality;
+    row.append(icon, name, el('span', 'dive-pickup-meta', `¥ ${money(item.price)}  ${item.kg} kg`));
+    if (selected) {
+      if (full) row.append(popDivePlate(uiCtx, el('span', 'dive-replacement', '自动替换'),
+        hud.replacementCut, DIVE_COLORS.slotTrack, COLORS.ink, hud.rowStroke));
+      row.append(popKeycap(uiCtx, 'F', 'yellow'));
     }
-    rebuild('target', `${title}|${meta}|${color}`, parent => {
-      parent.textContent = title;
-      parent.style.color = color;
-      if (meta) parent.append(el('span', 'meta', meta));
+    return row;
+  }
+
+  function renderInteraction(s: State) {
+    const target = s.target;
+    const found = target?.type === 'container' ? s.containers.find(c => c.id === target.id) : undefined;
+    const label = target?.type === 'boat' ? '撤离' : found && !found.opening.done ? '打开' : '';
+    show('actions', !!label);
+    rebuild('actions', label, parent => {
+      if (label) parent.append(popKeycap(uiCtx, 'F', 'yellow'), el('span', '', label));
     });
-    rebuild('actions', keys.map(k => k.join(':')).join(','), parent => {
-      for (const [key, label] of keys) {
-        const chip = el('span', 'act');
-        chip.append(popKeycap(uiCtx, key, 'yellow'));
-        if (label) chip.append(el('span', '', label));
-        parent.append(chip);
-      }
+    const opened = found?.opening;
+    const opening = !!opened?.started && !opened.done;
+    show('open-bar', opening);
+    slot('open-bar').classList.toggle('is-opening', opening);
+    width('open-fill', opening ? opened.progress : 0);
+    show('dive-charge', s.spearCharge !== undefined);
+    width('dive-charge-fill', s.spearCharge ?? 0);
+    const tool = s.diveToolProgress;
+    show('dive-tool-progress', tool !== undefined);
+    slot('dive-tool-progress').classList.toggle('is-recovering', tool?.recovering === true);
+    text('dive-tool-label', tool?.label ?? '');
+    width('dive-tool-fill', tool?.ratio ?? 0);
+
+    const targetItem = target?.type === 'item' ? target.id : null;
+    const position = s.position as unknown as Point;
+    const nearby = s.ground.filter(item => item.uid === targetItem
+      || (distance(item.pos as unknown as Point, position) <= TUNING.interactDistance
+        && !segmentBlocked(position, item.pos as unknown as Point, solids)));
+    const visible = nearby.slice(0, hud.pickupRows);
+    const aimed = nearby.find(item => item.uid === targetItem);
+    if (aimed && !visible.includes(aimed)) visible[visible.length - 1] = aimed;
+    const selected = aimed?.uid;
+    const full = s.full || s.bag.items.length >= RULES.slots;
+    show('dive-pickup', visible.length > 0);
+    rebuild('dive-pickup', JSON.stringify([visible, selected, full]), parent => {
+      if (!visible.length) return;
+      popDivePlate(uiCtx, parent, hud.pickupCut, COLORS.ink);
+      const rows = el('div', 'dive-pickup-rows');
+      rows.append(...visible.map(item => pickupRow(item, item.uid === selected, full)));
+      const all = popDivePlate(uiCtx, el('div', 'dive-take-all'), hud.rowCut, COLORS.hazardYellow, COLORS.ink);
+      all.append(el('span', '', '全部拾取'), popKeycap(uiCtx, 'G'));
+      parent.append(rows, all);
     });
-    show('open-bar', progress !== null);
-    width('open-fill', progress ?? 0);
-    text('message', note);
-    slot('reticle').classList.toggle('hot', keys.length > 0);
+  }
+
+  function renderDive(s: State, firstPerson: boolean) {
+    const seconds = Math.max(0, Math.ceil(s.oxygen));
+    updateTopTimer(timer, `${twoDigits(Math.floor(seconds / 60))}:${twoDigits(seconds % 60)}`, s.oxygen <= RULES.warningSeconds);
+    rebuild('dive-cash', String(s.value), parent => parent.append(popDiveCash(uiCtx, money(s.value))));
+    renderBottom(s);
+    renderStamina(s);
+    renderMinimap(s);
+    if (firstPerson) renderInteraction(s);
   }
 
   function renderInventory(s: State) {
@@ -154,6 +262,7 @@ export function createDiveHud({ uiCtx, slot, show, rebuild, text, width, el }: D
     const resultScreen = s?.screen === 'result' && s.sceneMode === 'none';
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
+    show('focus', firstPerson);
     show('prompt', !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen));
     text('prompt', s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单'
       : dive && s?.enteredWater ? `${ZH.resume}  ${ZH.bagRunning}` : ZH.resume);
@@ -175,7 +284,11 @@ export function createDiveHud({ uiCtx, slot, show, rebuild, text, width, el }: D
       renderDive(s, firstPerson);
       if (s.bagOpen) renderInventory(s);
     }
-    else if (resultScreen && s) renderResult(s);
+    else {
+      lastStamina = undefined;
+      staminaFlow = 'draining';
+      if (resultScreen && s) renderResult(s);
+    }
   }
 
   return { renderHud };

@@ -4,40 +4,6 @@
   inset: 0;
 }
 
-.dive-top {
-  position: absolute;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.dive-esc {
-  position: absolute;
-  top: 24px;
-  right: 40px;
-}
-
-.dive-bottom {
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.dive-tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .hurt {
   position: absolute;
   inset: 0;
@@ -64,89 +30,6 @@
 
 .hit.on {
   opacity: 1;
-}
-
-.reticle {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 34px;
-  height: 12px;
-  margin: -6px 0 0 -17px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.reticle::before,
-.reticle::after {
-  content: "";
-  width: 10px;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.reticle.hot::before,
-.reticle.hot::after {
-  background: var(--fx-color-hazard-yellow);
-}
-
-.focus {
-  position: absolute;
-  left: 50%;
-  top: calc(50% + 26px);
-  width: 480px;
-  transform: translateX(-50%);
-  text-align: center;
-  color: var(--fx-color-white);
-}
-
-.target {
-  font-size: 20px;
-  font-weight: 900;
-}
-
-.target .meta {
-  display: block;
-  font-size: 14px;
-  color: var(--fx-color-dark-text-muted);
-}
-
-.open-bar {
-  width: 440px;
-  height: 14px;
-  margin: 12px auto 0;
-  background: var(--fx-color-dark-track);
-  border: 3px solid var(--fx-color-ink);
-}
-
-.open-fill {
-  width: 0;
-  height: 100%;
-  background: var(--fx-color-hazard-yellow);
-}
-
-.actions {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.act {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  background: rgba(23, 27, 40, 0.85);
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.message {
-  margin-top: 8px;
-  color: var(--fx-color-hazard-yellow);
-  font-weight: 900;
 }
 
 .dive-inventory {
@@ -188,7 +71,7 @@
 
 .coach {
   position: absolute;
-  top: 24px;
+  top: var(--fx-dive-coach-y);
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;
