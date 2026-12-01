@@ -82,7 +82,7 @@ export function createModalStack(
     element.append(scrim, panel);
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
     tweenTo(scrim, { opacity: 0 }, { duration: 0 });
-    for (const name of ['start-screen', 'hub', 'contracts', 'treasure', 'prep', 'dive', 'result', 'showcase'] as const) {
+    for (const name of ['start-screen', 'hub', 'contracts', 'treasure', 'potential', 'prep', 'dive', 'result', 'showcase'] as const) {
       popMotion.resetScope(slot(name), false);
     }
     if (previous) popMotion.resetScope(previous.panel);
@@ -294,7 +294,7 @@ export function createModalStack(
     const background = modalVisible || showShowcase || deps.loading;
     const start = deps.basePage === 'start' && (!deps.latestState || deps.latestState.screen === 'base');
     if (!deps.deferRouteRender) show('start-screen', start && !showShowcase && !hiddenFor3dPreview);
-    for (const name of ['start-screen', 'hub', 'contracts', 'equipment', 'treasure', 'prep', 'cockpit', 'dive', 'result'] as const) {
+    for (const name of ['start-screen', 'hub', 'contracts', 'equipment', 'treasure', 'potential', 'prep', 'cockpit', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }
@@ -371,6 +371,16 @@ export function createModalStack(
     }
     if (action === 'open-profile' && deps.basePage === 'hub') {
       pushModal({ kind: 'diver-profile' });
+      return true;
+    }
+    if (top?.spec.kind === 'potential-details') {
+      if (action === 'potential-tab-levels' || action === 'potential-tab-skill') {
+        const selected = action === 'potential-tab-levels' ? 'levels' : 'skill';
+        for (const page of top.panel.querySelectorAll<HTMLElement>('[data-potential-tab]')) {
+          page.hidden = page.dataset.potentialTab !== selected;
+          if (!page.hidden) page.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+        }
+      }
       return true;
     }
     if (top?.spec.kind === 'diver-profile') {

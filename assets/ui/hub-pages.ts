@@ -264,7 +264,7 @@ const DOCK_CARDS = {
 function dockCard(ctx: UiFactoryContext, key: keyof typeof DOCK_CARDS) {
   const card = DOCK_CARDS[key];
   const button = control(ctx, `hub-entrance hub-dock-card hub-dock-card--${key}`,
-    key === 'treasure' ? 'open-treasure' : 'unfinished', card.label);
+    key === 'treasure' ? 'open-treasure' : 'open-potential', card.label);
   const face = ctx.drawPlate(button, 'm', {
     outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.l, 0),
     fill: card.fill, border: card.strokeColor, shadow: COLORS.accentCyan,

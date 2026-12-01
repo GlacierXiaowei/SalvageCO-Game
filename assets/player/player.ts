@@ -17,7 +17,7 @@ import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
-import { abortDive, acceptContract, applyEquipmentCommand, applyProfileCommand, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
+import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand, applyProfileCommand, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
   recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
@@ -200,6 +200,10 @@ const player: Plugin = {
         if (data?.channel !== 'salvage/ui') return;
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
         else if (data.action === 'refresh-board') refreshBoard(session);
+        else if (data.action === 'potential-upgrade' || data.action === 'potential-equip') {
+          const result = applyPotentialCommand(session, data);
+          if (result?.ok === false) host.port?.postMessage({ channel: 'salvage/potential-rejected', result });
+        }
         else if (data.action === 'treasure-draw') {
           const result = applyTreasureCommand(session, data);
           if (result?.ok === false) host.port?.postMessage({ channel: 'salvage/treasure-rejected', code: result.code });

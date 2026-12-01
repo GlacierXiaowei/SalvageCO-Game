@@ -10,6 +10,8 @@ import { renderStartOverlay } from './start-pages.ts';
 import { MOTION, OFFSETS } from './tokens.ts';
 import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
 
+import type { PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
+import { renderPotentialDetails, renderPotentialFeedback, renderPotentialInfo } from './potential-modals.ts';
 import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
 import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts';
 
@@ -19,6 +21,8 @@ export type ModalSpec =
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
+  | { readonly kind: 'potential-info' | 'potential-details' }
+  | { readonly kind: 'potential-feedback'; readonly result: PotentialUpgradeRejection }
   | { readonly kind: 'treasure-info' }
   | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount }
   | { readonly kind: 'abort-confirm' }
@@ -278,6 +282,12 @@ export function createModalContent(
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
         });
+      case 'potential-info':
+        return renderPotentialInfo(uiCtx);
+      case 'potential-details':
+        return renderPotentialDetails(uiCtx, latestState!.potential.swimmerLevel);
+      case 'potential-feedback':
+        return renderPotentialFeedback(uiCtx, modal.result);
       case 'treasure-info':
         return renderTreasureInfo(uiCtx);
       case 'treasure-threshold':

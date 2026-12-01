@@ -8,6 +8,7 @@ import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipF
   type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { generateContractBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
+import { toggleEquipPotential, upgradeCorePotential, type PotentialUpgradeResult } from './core-potential.ts';
 import { drawTreasure, type TreasureBatch, type TreasureDrawResult } from './treasure-gacha.ts';
 
 /** 核心循环（GDD §三）：作业平台大厅 → 选合同下潜 → 回船结算 → 回大厅。 */
@@ -209,6 +210,17 @@ export function applyTreasureCommand(session: Session, message: Record<string, u
   const result = drawTreasure(session.company, count);
   if (result.ok) session.lastTreasureBatch = result.batch;
   return result;
+}
+
+export function applyPotentialCommand(session: Session, message: Record<string, unknown>): PotentialUpgradeResult | null {
+  const { action, id } = message;
+  if (session.screen !== 'base' || id !== 'swimmer') return null;
+  if (action === 'potential-upgrade') {
+    if (message.fromLevel !== undefined && message.fromLevel !== session.company.potential.swimmerLevel) return null;
+    return upgradeCorePotential(session.company, id);
+  }
+  if (action === 'potential-equip') toggleEquipPotential(session.company.potential, id);
+  return null;
 }
 
 /** 整顿装备只接受基地阶段的 UI 命令。 */

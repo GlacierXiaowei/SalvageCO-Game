@@ -237,7 +237,7 @@ export async function createGuideUi(
       renderLocalModals();
     } else if (diving) {
       openPause();
-    } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment' || basePage === 'treasure') {
+    } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment' || basePage === 'treasure' || basePage === 'potential') {
       backFromContractPage();
     } else if (basePage === 'hub') {
       pushModal({ kind: 'hub-menu' });
@@ -298,10 +298,13 @@ export async function createGuideUi(
         contracts: BG_PLATES.contractBoard,
         equipment: BG_PLATES.equipmentBay,
         treasure: BG_PLATES.treasureSlot,
+        potential: BG_PLATES.corePotential,
         prep: BG_PLATES.divePrep,
         cockpit: BG_PLATES.cockpitTransition,
       }[basePage];
-    applyBgPlate(slot('bg-layer'), image, plate, resolveUrl);
+    const background = slot('bg-layer');
+    applyBgPlate(background, image, plate, resolveUrl);
+    if (plate !== BG_PLATES.corePotential) delete background.dataset.potentialFocused;
     const hideCanvas = !launching3d && !wantGallery && !wantRoomLab &&
       plate !== null && plate.mode === 'image' &&
       (!s || (!s.gallery && !s.roomLab && s.sceneMode === 'none'));
@@ -312,6 +315,10 @@ export async function createGuideUi(
   const receive = (event: MessageEvent) => {
     if (event.data?.channel === 'salvage/treasure-rejected') {
       router.rejectTreasure(event.data.code);
+      return;
+    }
+    if (event.data?.channel === 'salvage/potential-rejected') {
+      router.rejectPotential(event.data.result);
       return;
     }
     const s = event.data as State | undefined;
@@ -355,7 +362,7 @@ export async function createGuideUi(
       renderLocalModals();
       syncCanvasVisibility(doc, true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
-      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
+      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'potential', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
         show(name, false);
       }
       show('prompt', !!(s?.roomLab || s?.gallery) && !s.pointerLocked);
@@ -385,11 +392,13 @@ export async function createGuideUi(
 
     router.renderContracts(base, s);
     router.renderTreasure(base, s);
+    router.renderPotential(base, s);
     equipment.renderEquipment(base, s);
     if (base && basePage === 'prep' && s) {
       const offer = s.board.find(candidate => candidate.id === s.selectedOfferId)!;
-      rebuild('prep', JSON.stringify([offer.id, s.company.equipment.gear, s.company.equipment.carried]),
-        parent => parent.append(renderDivePrep(uiCtx, offer, s.company)));
+      const surgeEquipped = s.potential.equippedActive === 'surge';
+      rebuild('prep', JSON.stringify([offer.id, s.company.equipment.gear, s.company.equipment.carried, surgeEquipped]),
+        parent => parent.append(renderDivePrep(uiCtx, offer, s.company, surgeEquipped)));
     }
     if (base && basePage === 'cockpit') {
       rebuild('cockpit', 'cockpit', parent => parent.append(renderCockpitPage(uiCtx)));

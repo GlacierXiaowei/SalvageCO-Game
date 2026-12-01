@@ -463,7 +463,11 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(slot('prep').hidden).toBe(false), { interval: 5 });
   expect(shadow.querySelector('.prep-panel--gear')?.getAttribute('data-ui-action')).toBe('prep-open-gear');
   expect(shadow.querySelector('.prep-panel--tools')?.getAttribute('data-ui-action')).toBe('prep-open-tools');
-  expect(shadow.querySelector('.pop-potential-entry')?.getAttribute('data-ui-action')).toBe('unfinished');
+  expect(shadow.querySelector('.pop-potential-entry')?.getAttribute('data-ui-action')).toBe('prep-open-potential');
+  shadow.querySelector<HTMLElement>('[data-ui-action="prep-open-potential"]')!.click();
+  await vi.waitFor(() => expect(slot('potential').hidden).toBe(false), { interval: 5 });
+  doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
+  await vi.waitFor(() => expect(slot('prep').hidden).toBe(false), { interval: 5 });
 
   shadow.querySelector<HTMLElement>('[data-ui-action="prep-open-gear"]')!.click();
   await vi.waitFor(() => expect(slot('equipment').hidden).toBe(false), { interval: 5 });

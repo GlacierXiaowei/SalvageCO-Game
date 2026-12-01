@@ -1,0 +1,320 @@
+/* M1DFv / ocCdm / zymKP */
+.bg-layer[data-potential-focused],
+.potential-page { overflow: clip; }
+
+.bg-layer[data-potential-focused] .bg-image {
+  transform-origin: left top;
+  transition: transform var(--fx-potential-focus-time) var(--fx-potential-focus-ease);
+}
+
+.bg-layer[data-potential-focused="true"] .bg-image {
+  transform: translate(var(--fx-potential-bg-x), var(--fx-potential-bg-y)) scale(var(--fx-potential-bg-scale));
+}
+
+.potential-page,
+.potential-nodes { position: absolute; inset: 0; }
+.potential-header { z-index: 1; }
+.potential-header .contracts-heading { left: var(--fx-potential-title-x); }
+.potential-header .contracts-code { left: var(--fx-potential-code-x); letter-spacing: normal; }
+.potential-header .potential-cash { right: var(--fx-board-margin); }
+
+.potential-info {
+  position: absolute;
+  top: var(--fx-potential-info-top);
+  right: var(--fx-board-margin);
+  width: var(--fx-potential-info-width);
+  --fx-btn-font: var(--fx-font-size-body);
+  --fx-btn-height: var(--fx-potential-info-height);
+  --fx-btn-chamfer: var(--fx-potential-info-cut);
+  z-index: 1;
+}
+
+.potential-page[data-focused="true"] > .potential-info { visibility: hidden; }
+
+.potential-node-position {
+  --node-x: var(--fx-potential-node-left);
+  --node-y: var(--fx-potential-node-first-y);
+  --node-step: var(--fx-potential-node-step);
+  --wire-width: var(--fx-potential-wire-width);
+  --wire-left: var(--fx-potential-node-width);
+  --wire-color: var(--fx-color-accent-cyan);
+  --anchor-color: var(--fx-color-hazard-yellow);
+  --anchor-left: calc(var(--wire-left) + var(--wire-width) - var(--fx-potential-anchor-overlap));
+  position: absolute;
+  left: var(--node-x);
+  top: calc(var(--node-y) + var(--node-index) * var(--node-step));
+  transition: left var(--fx-potential-focus-time) var(--fx-potential-focus-ease),
+    top var(--fx-potential-focus-time) var(--fx-potential-focus-ease);
+}
+
+.potential-node-position:nth-child(1) { --node-index: 0; }
+.potential-node-position:nth-child(2) { --node-index: 1; }
+.potential-node-position:nth-child(3) { --node-index: 2; }
+.potential-node-position:nth-child(4) { --node-index: 3; }
+
+.potential-node-position:not(:first-child) {
+  --wire-color: var(--fx-potential-locked-wire);
+  --anchor-color: var(--fx-potential-locked-anchor);
+}
+
+.potential-node-position:nth-child(even) {
+  --node-x: var(--fx-potential-node-right);
+  --wire-left: calc(0px - var(--wire-width));
+  --anchor-left: calc(var(--wire-left) - var(--fx-potential-anchor-overlap));
+}
+
+.potential-page[data-focused="true"] .potential-node-position {
+  --node-x: var(--fx-potential-node-focus-left);
+  --node-y: var(--fx-potential-node-focus-first-y);
+  --node-step: var(--fx-potential-node-focus-step);
+  --wire-width: var(--fx-potential-wire-focus-left);
+  --wire-left: var(--fx-potential-node-width);
+  --anchor-left: calc(var(--wire-left) + var(--wire-width) - var(--fx-potential-anchor-overlap));
+}
+
+.potential-page[data-focused="true"] .potential-node-position:nth-child(even) {
+  --node-x: var(--fx-potential-node-focus-right);
+  --wire-width: var(--fx-potential-wire-focus-right);
+}
+
+.potential-wire,
+.potential-anchor { position: absolute; display: block; }
+.potential-wire {
+  left: var(--wire-left);
+  top: var(--fx-potential-wire-y);
+  width: var(--wire-width);
+  height: var(--fx-potential-wire-height);
+  background: var(--wire-color);
+}
+.potential-anchor {
+  left: var(--anchor-left);
+  top: var(--fx-potential-anchor-y);
+  width: var(--fx-potential-anchor-size);
+  height: var(--fx-potential-anchor-size);
+  border: var(--fx-stroke-detail) solid var(--fx-color-ink);
+  border-radius: 50%;
+  background: var(--anchor-color);
+}
+
+.potential-node {
+  --potential-icon-fill: var(--fx-color-hazard-yellow);
+  --potential-icon-ink: var(--fx-color-ink);
+  --fx-btn-height: var(--fx-potential-node-height);
+  --fx-btn-font: var(--fx-potential-node-font);
+  width: var(--fx-potential-node-width);
+}
+
+.potential-node[aria-pressed="true"] {
+  --fx-btn-bg: var(--fx-color-hazard-yellow);
+  --fx-btn-shadow-bg: var(--fx-color-hazard-yellow);
+  --potential-icon-fill: var(--fx-color-ink);
+  --potential-icon-ink: var(--fx-color-hazard-yellow);
+}
+
+.potential-node--locked:disabled {
+  --fx-btn-bg: var(--fx-potential-locked-bg);
+  --fx-btn-fg: var(--fx-color-dark-cooldown-stroke);
+  --fx-btn-shadow-bg: var(--fx-color-ink);
+  --potential-icon-fill: var(--fx-color-ink);
+  --potential-icon-ink: var(--fx-color-dark-cooldown-stroke);
+  opacity: 1;
+}
+
+.potential-node .pop-btn-content { position: static; padding: 0; }
+.potential-node .pop-btn-label,
+.potential-node-subtitle,
+.potential-node-badge,
+.potential-icon { position: absolute; }
+
+.potential-node .pop-btn-label {
+  left: var(--fx-potential-node-name-x);
+  top: var(--fx-potential-node-name-y);
+  line-height: 1.45;
+}
+
+.potential-node--locked .pop-btn-label { top: var(--fx-potential-locked-name-y); }
+
+.potential-node-subtitle {
+  left: var(--fx-potential-node-name-x);
+  top: var(--fx-potential-locked-sub-y);
+  color: var(--fx-color-hazard-yellow);
+  font-size: var(--fx-font-size-body);
+  font-weight: 800;
+}
+
+.potential-node-badge {
+  left: var(--fx-potential-badge-x);
+  top: var(--fx-potential-badge-y);
+  width: var(--fx-potential-badge-w);
+  height: var(--fx-potential-badge-h);
+  display: grid;
+  place-items: center;
+  color: var(--fx-color-accent-cyan);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-potential-badge-font);
+  line-height: 1;
+}
+
+.potential-node-badge > span { position: relative; }
+.potential-node--locked .potential-node-badge {
+  top: var(--fx-potential-locked-badge-y);
+  color: var(--fx-color-hazard-yellow);
+}
+
+.potential-icon {
+  left: var(--fx-potential-icon-x);
+  top: var(--fx-potential-icon-y);
+  width: var(--fx-potential-icon-size);
+  height: var(--fx-potential-icon-size);
+}
+
+.potential-detail {
+  position: absolute;
+  left: 100%;
+  top: var(--fx-potential-detail-y);
+  opacity: 0;
+  visibility: hidden;
+  transition: left var(--fx-potential-focus-time) var(--fx-potential-focus-ease),
+    opacity var(--fx-potential-focus-time) ease,
+    visibility var(--fx-potential-focus-time);
+}
+
+.potential-page[data-focused="true"] .potential-detail {
+  left: var(--fx-potential-detail-x);
+  opacity: 1;
+  visibility: visible;
+}
+
+.potential-detail-panel {
+  width: var(--fx-potential-detail-w);
+  height: var(--fx-potential-detail-h);
+  --fx-panel-header-height: 0px;
+}
+
+.potential-detail-panel .pop-panel-header { display: none; }
+.potential-detail-panel .pop-panel-body { position: absolute; inset: 0; padding: 0; }
+
+.potential-icon--large {
+  --potential-icon-fill: var(--fx-color-ink);
+  --potential-icon-ink: var(--fx-color-hazard-yellow);
+  left: var(--fx-potential-detail-pad);
+  top: var(--fx-potential-detail-icon-y);
+  width: var(--fx-potential-detail-icon-size);
+  height: var(--fx-potential-detail-icon-size);
+}
+
+.potential-detail-title,
+.potential-detail-level,
+.potential-progress-label,
+.potential-effect-title,
+.potential-effect-copy { position: absolute; margin: 0; }
+
+.potential-detail-title,
+.potential-detail-level { left: var(--fx-potential-detail-title-x); font-weight: 900; }
+.potential-detail-title { top: var(--fx-potential-detail-title-y); font-size: var(--fx-potential-detail-title-font); }
+.potential-detail-level {
+  top: var(--fx-potential-detail-level-y);
+  font: 900 var(--fx-font-size-title-lg)/1.2 var(--fx-font-ui-condensed);
+}
+
+.potential-more {
+  position: absolute;
+  left: var(--fx-potential-detail-more-x);
+  top: var(--fx-potential-detail-more-y);
+  width: var(--fx-potential-detail-more-w);
+  --fx-btn-height: var(--fx-potential-detail-more-h);
+}
+
+.potential-progress-label {
+  left: var(--fx-potential-detail-pad);
+  top: var(--fx-potential-progress-label-y);
+  font-size: var(--fx-potential-effect-title-font);
+  font-weight: 800;
+  white-space: pre;
+}
+
+.potential-progress {
+  position: absolute;
+  left: var(--fx-potential-detail-pad);
+  top: var(--fx-potential-progress-y);
+  width: var(--fx-potential-progress-w);
+  height: var(--fx-potential-progress-h);
+  padding: var(--fx-potential-progress-pad);
+  box-shadow: inset 0 0 0 var(--fx-stroke-control-sm) var(--fx-color-ink);
+  background: var(--fx-potential-track);
+}
+
+.potential-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--fx-color-hazard-yellow);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--fx-potential-progress-tip)) 100%, 0 100%);
+}
+.potential-progress[aria-valuenow="5"] .potential-progress-fill { clip-path: none; }
+
+.potential-effect {
+  --potential-effect-fill: var(--fx-potential-effect-bg);
+  position: absolute;
+  left: var(--fx-potential-detail-pad);
+  top: var(--fx-potential-effect-now-y);
+  width: var(--fx-potential-effect-w);
+  height: var(--fx-potential-effect-h);
+}
+.potential-effect--next {
+  --potential-effect-fill: var(--fx-color-hazard-yellow);
+  top: var(--fx-potential-effect-next-y);
+}
+
+.potential-effect-title,
+.potential-effect-copy { left: var(--fx-potential-effect-inset); }
+.potential-effect-title {
+  top: var(--fx-potential-effect-title-y);
+  color: var(--fx-potential-effect-label);
+  font-size: var(--fx-potential-effect-title-font);
+  font-weight: 900;
+}
+.potential-effect--next .potential-effect-title { color: var(--fx-color-ink); }
+.potential-effect-copy {
+  top: var(--fx-potential-effect-copy-y);
+  font-size: var(--fx-potential-effect-font);
+  font-weight: 800;
+  white-space: pre;
+}
+.potential-effect-copy > p { height: var(--fx-potential-effect-line); margin: 0; }
+
+.potential-upgrade,
+.potential-equip {
+  position: absolute;
+  left: 0;
+  width: var(--fx-potential-action-w);
+  --fx-btn-height: var(--fx-potential-action-h);
+  --fx-btn-chamfer: var(--fx-potential-action-cut);
+}
+
+.potential-upgrade {
+  top: var(--fx-potential-upgrade-y);
+  --fx-btn-font: var(--fx-potential-upgrade-font);
+}
+.potential-upgrade:not(:disabled) .pop-btn-content {
+  justify-content: space-between;
+  padding: 0 var(--fx-potential-action-pad);
+}
+.potential-upgrade-cost {
+  font: 900 var(--fx-potential-detail-action-font)/1.2 var(--fx-font-ui-condensed);
+  letter-spacing: var(--fx-potential-action-tracking);
+}
+.potential-equip { top: var(--fx-potential-equip-y); }
+
+.potential-upgrade:disabled,
+.potential-equip:disabled {
+  --fx-btn-bg: var(--fx-potential-locked-anchor);
+  --fx-btn-fg: var(--fx-color-dark-cooldown-stroke);
+  --fx-btn-shadow-bg: var(--fx-color-ink);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-layer[data-potential-focused] .bg-image,
+  .potential-node-position,
+  .potential-detail { transition: none; }
+}

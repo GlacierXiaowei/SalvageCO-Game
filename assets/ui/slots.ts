@@ -15,6 +15,7 @@ export const SLOT_NAMES = [
   'contracts',
   'equipment',
   'treasure',
+  'potential',
   'prep',
   'cockpit',
   // 水下 HUD 底座

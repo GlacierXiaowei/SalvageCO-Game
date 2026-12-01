@@ -8,6 +8,7 @@ import { sampleCubicBezier } from './pop-motion.ts';
 import { LOADING_STATUSES } from './registry.ts';
 import { createRouteMotion, type RouteDirection, type SpatialRoute } from './spatial-motion.ts';
 import { COLORS, MOTION } from './tokens.ts';
+import { createPotentialFlow } from './potential-flow.ts';
 import { createTreasureFlow } from './treasure-flow.ts';
 
 export function syncCanvasVisibility(doc: Document, visible: boolean): void {
@@ -65,6 +66,7 @@ export function createSpatialRouter(
   let spatialFrom: SpatialRoute | null = null;
   let spatialTarget: SpatialRoute | null = null;
   const treasure = createTreasureFlow(view, deps);
+  const potential = createPotentialFlow(view, deps);
   type ReturnSourceRoute = 'hub' | 'prep';
   type SharedSubPage = 'equipment' | 'potential';
   const subPageReturnRoute: Record<SharedSubPage, ReturnSourceRoute> = {
@@ -77,9 +79,9 @@ export function createSpatialRouter(
   } = createRouteMotion(view, () => deps.disposed, runId => runId === spatialRouteRunId);
 
   const reversingHubEnter = (action: string) => spatialBusy && spatialTarget === 'hub' && deps.basePage === 'hub'
-    && (action === 'open-equipment' || action === 'open-contracts' || action === 'open-treasure');
+    && (action === 'open-equipment' || action === 'open-contracts' || action === 'open-treasure' || action === 'open-potential');
   const reversingPrepEnter = (action: string) => spatialBusy && spatialTarget === 'prep' && deps.basePage === 'prep'
-    && (action === 'prep-open-gear' || action === 'prep-open-tools');
+    && (action === 'prep-open-gear' || action === 'prep-open-tools' || action === 'prep-open-potential');
 
   function allowsAction(action: string): boolean {
     return !spatialBusy || action === 'contract-back' || reversingHubEnter(action) || reversingPrepEnter(action);
@@ -114,7 +116,16 @@ export function createSpatialRouter(
       void switchSpatialRoute('hub', 'treasure', 'forward');
       return true;
     }
-    if (treasure.handleAction(action)) return true;
+    if (action === 'open-potential' || action === 'prep-open-potential') {
+      const source = action === 'open-potential' ? 'hub' : 'prep';
+      if (deps.basePage !== source) return true;
+      if (reversingHubEnter(action) || reversingPrepEnter(action)) cancelSpatialTransition();
+      potential.reset();
+      subPageReturnRoute.potential = source;
+      void switchSpatialRoute(source, 'potential', 'forward');
+      return true;
+    }
+    if (treasure.handleAction(action) || potential.handleAction(action)) return true;
     if (action === 'contract-back') {
       backFromContractPage();
       return true;
@@ -320,20 +331,18 @@ export function createSpatialRouter(
   function backFromContractPage() {
     if (transitionQueue.isBusy()) return;
     cancelContractRefresh();
-    const equipmentBackTarget = subPageReturnRoute.equipment;
+    if (deps.basePage === 'potential' && potential.handleBack()) return;
     if (spatialBusy) {
       if (spatialTarget === 'hub') return;
-      if (spatialTarget === 'prep' && spatialFrom === 'equipment' && deps.basePage === 'equipment') return;
+      if (spatialTarget === 'prep' && spatialFrom === deps.basePage
+        && (spatialFrom === 'equipment' || spatialFrom === 'potential')) return;
       if (spatialTarget === 'contracts' && spatialFrom === 'prep' && deps.basePage === 'prep') return;
       const interruptedTarget = spatialTarget;
       const currentBase = deps.basePage;
       cancelSpatialTransition();
-      if (interruptedTarget === 'equipment') {
-        if (currentBase === 'equipment') {
-          void switchSpatialRoute('equipment', equipmentBackTarget, 'backward');
-        } else {
-          void switchSpatialRoute(equipmentBackTarget, equipmentBackTarget, 'backward');
-        }
+      if (interruptedTarget === 'equipment' || interruptedTarget === 'potential') {
+        const source = subPageReturnRoute[interruptedTarget];
+        void switchSpatialRoute(currentBase === interruptedTarget ? interruptedTarget : source, source, 'backward');
         return;
       }
       if (interruptedTarget === 'prep') {
@@ -355,8 +364,8 @@ export function createSpatialRouter(
       return;
     }
     pendingOfferId = null;
-    if (deps.basePage === 'equipment') {
-      void switchSpatialRoute('equipment', equipmentBackTarget, 'backward');
+    if (deps.basePage === 'equipment' || deps.basePage === 'potential') {
+      void switchSpatialRoute(deps.basePage, subPageReturnRoute[deps.basePage], 'backward');
     } else if (deps.basePage === 'prep') {
       void switchSpatialRoute('prep', 'contracts', 'backward');
     } else if (deps.basePage === 'contracts' || deps.basePage === 'treasure') {
@@ -505,6 +514,7 @@ export function createSpatialRouter(
   return {
     allowsAction, handleAction, backFromContractPage, receive, renderContracts,
     renderTreasure: treasure.render, cancelTreasure: treasure.cancel, rejectTreasure: treasure.reject,
+    renderPotential: potential.render, rejectPotential: potential.reject,
     get spatialBusy() { return spatialBusy; },
     get spatialTarget() { return spatialTarget; },
     cancelContractRefresh, cancelSpatialTransition, clearRouteInlineStyles,

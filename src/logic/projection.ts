@@ -65,6 +65,7 @@ export function publicSession(session: Session) {
     screen: session.screen, panel: session.panel, selected: session.contract, company: publicCompany(session),
     board: session.board.map(offer => ({ ...offer, layers: [...offer.layers], outputs: [...offer.outputs] })),
     selectedOfferId: session.selectedOfferId, refreshTickets: session.company.refreshTickets,
+    potential: { ...session.company.potential },
     treasure: { totalDraws: treasure.totalDraws, ownedSkinCount: treasure.ownedSkins.length, totalSkinCount: TREASURE_SKINS.length,
       lastBatch: batch ? { ...batch, rewards: batch.rewards.map(reward => ({ ...reward })) } : null },
     // 结算时才揭晓古董的真实价值。

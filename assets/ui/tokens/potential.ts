@@ -1,0 +1,52 @@
+const layout = {
+  'title-x': 298, 'code-x': 458, 'info-top': 108, 'info-width': 120, 'info-height': 44, 'info-cut': 8,
+  'node-width': 320, 'node-height': 104, 'node-left': 404, 'node-right': 1196,
+  'node-first-y': 210, 'node-step': 145, 'node-focus-left': 72, 'node-focus-right': 124,
+  'node-focus-first-y': 200, 'node-focus-step': 160,
+  'wire-width': 170, 'wire-focus-left': 228, 'wire-focus-right': 176, 'wire-y': 50, 'wire-height': 4,
+  'anchor-y': 43, 'anchor-size': 18, 'anchor-overlap': 10, 'icon-x': 16, 'icon-y': 18,
+  'icon-size': 68, 'bolt-w': 30, 'bolt-h': 36, 'lock-w': 28, 'lock-h': 32,
+  'node-name-x': 100, 'node-name-y': 36, 'locked-name-y': 20, 'locked-sub-y': 58,
+  'badge-x': 232, 'badge-y': 38, 'locked-badge-y': 18, 'badge-w': 70, 'badge-h': 28,
+  'detail-x': 1400, 'detail-y': 124, 'detail-w': 464, 'detail-h': 662,
+  'detail-pad': 32, 'detail-icon-y': 28, 'detail-icon-size': 100, 'detail-bolt-w': 56, 'detail-bolt-h': 64,
+  'detail-title-x': 152, 'detail-title-y': 30, 'detail-level-y': 78,
+  'detail-more-x': 356, 'detail-more-y': 28, 'detail-more-w': 76, 'detail-more-h': 36,
+  'progress-label-y': 146, 'progress-y': 178, 'progress-w': 400, 'progress-h': 24,
+  'progress-pad': 3.5, 'progress-tip': 10,
+  'effect-now-y': 222, 'effect-next-y': 428, 'effect-w': 400, 'effect-h': 186,
+  'effect-cut': 12, 'effect-inset': 22, 'effect-title-y': 16, 'effect-copy-y': 52, 'effect-line': 38,
+  'detail-dot-x': 376, 'detail-dot-y': 618, 'detail-dot-size': 4.5, 'detail-dot-dx': 12, 'detail-dot-dy': 10,
+  'upgrade-y': 690, 'equip-y': 784, 'action-w': 466, 'action-h': 72, 'action-pad': 28, 'action-cut': 12,
+  'node-font': 24, 'badge-font': 17, 'detail-title-font': 32, 'effect-title-font': 18, 'effect-font': 19,
+  'upgrade-font': 26, 'detail-action-font': 32, 'modal-rules-y': 120, 'modal-skill-y': 168,
+  'modal-tabs-y': 100, 'modal-tab-width': 132, 'modal-tab-height': 40, 'modal-tab-gap': 18,
+  'modal-level-y': 160, 'modal-level-gap': 10, 'modal-level-col-gap': 16,
+  'modal-level-tag-w': 92, 'modal-level-cost-w': 158, 'modal-level-row-h': 52,
+  'modal-level-font': 18, 'modal-level-line': 26, 'modal-skill-font': 20, 'modal-skill-line': 29,
+  'modal-rule-gap': 24, 'modal-tag-cut': 8,
+} as const;
+export const POTENTIAL_LAYOUT = layout;
+
+export const POTENTIAL_ART = {
+  bolt: 'M17 2l-12 16h9l-2 12 13-17h-9z',
+  lock: 'M7 11v-4a5 5 0 0 1 10 0v4m-12 0h14v10h-14z',
+  badgeCut: 6,
+  lockStroke: 2,
+} as const;
+
+export const POTENTIAL_CSS_VARIABLES = {
+  ...Object.fromEntries(Object.entries(layout).map(([key, value]) => ['--fx-potential-' + key, value + 'px'])),
+  '--fx-potential-locked-bg': '#222A3D',
+  '--fx-potential-locked-wire': '#64748B',
+  '--fx-potential-locked-anchor': '#334155',
+  '--fx-potential-track': '#E2E8F0',
+  '--fx-potential-effect-bg': '#F8FAFC',
+  '--fx-potential-effect-label': '#171B28B8',
+  '--fx-potential-focus-time': '360ms',
+  '--fx-potential-focus-ease': 'cubic-bezier(0.18, 0.9, 0.32, 1)',
+  '--fx-potential-bg-x': '-50%',
+  '--fx-potential-bg-y': '-27.777778%',
+  '--fx-potential-bg-scale': '1.65',
+  '--fx-potential-action-tracking': '1px',
+} as const;

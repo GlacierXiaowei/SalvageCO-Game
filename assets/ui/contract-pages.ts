@@ -396,13 +396,13 @@ function prepSummary(ctx: UiFactoryContext, offer: ContractOffer): HTMLElement {
 }
 
 /** Pencil XsrzJ. BG_PLATES.divePrep is applied by the route controller. */
-export function renderDivePrep(ctx: UiFactoryContext, offer: ContractOffer, company: CompanyProjection): HTMLElement {
+export function renderDivePrep(ctx: UiFactoryContext, offer: ContractOffer, company: CompanyProjection, surgeEquipped: boolean): HTMLElement {
   const page = node(ctx, 'main', 'prep-page');
   page.setAttribute('aria-label', '出击整备台');
   const back = popBackButton(ctx, { action: 'contract-back' });
   back.classList.add('contract-back');
   back.setAttribute('aria-label', '返回合同公告板');
-  const skill = popPotentialEntry(ctx, '未装备潜能', 'unfinished', { equipped: false });
+  const skill = popPotentialEntry(ctx, surgeEquipped ? '突飞猛进' : '未装备潜能', 'prep-open-potential', { equipped: surgeEquipped });
   skill.dataset.feature = '未装备潜能';
   page.append(back, prepEquipment(ctx, company), prepTools(ctx, company), skill, prepSummary(ctx, offer), primaryAction(ctx, 'depart'));
   return page;
