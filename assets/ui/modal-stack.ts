@@ -82,7 +82,7 @@ export function createModalStack(
     element.append(scrim, panel);
     tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
     tweenTo(scrim, { opacity: 0 }, { duration: 0 });
-    for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'dive', 'result', 'showcase'] as const) {
+    for (const name of ['start-screen', 'hub', 'contracts', 'treasure', 'prep', 'dive', 'result', 'showcase'] as const) {
       popMotion.resetScope(slot(name), false);
     }
     if (previous) popMotion.resetScope(previous.panel);
@@ -294,7 +294,7 @@ export function createModalStack(
     const background = modalVisible || showShowcase || deps.loading;
     const start = deps.basePage === 'start' && (!deps.latestState || deps.latestState.screen === 'base');
     if (!deps.deferRouteRender) show('start-screen', start && !showShowcase && !hiddenFor3dPreview);
-    for (const name of ['start-screen', 'hub', 'contracts', 'equipment', 'prep', 'cockpit', 'dive', 'result'] as const) {
+    for (const name of ['start-screen', 'hub', 'contracts', 'equipment', 'treasure', 'prep', 'cockpit', 'dive', 'result'] as const) {
       const screen = slot(name);
       if (screen.inert !== background) screen.inert = background;
     }

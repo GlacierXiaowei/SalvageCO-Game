@@ -10,12 +10,17 @@ import { renderStartOverlay } from './start-pages.ts';
 import { MOTION, OFFSETS } from './tokens.ts';
 import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
 
+import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
+import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts';
+
 type ProfileField = 'nickname' | 'signature' | 'avatarId';
 export type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
+  | { readonly kind: 'treasure-info' }
+  | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount }
   | { readonly kind: 'abort-confirm' }
   | { readonly kind: 'diver-profile' }
   | { readonly kind: 'profile-rewards' }
@@ -273,6 +278,10 @@ export function createModalContent(
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
         });
+      case 'treasure-info':
+        return renderTreasureInfo(uiCtx);
+      case 'treasure-threshold':
+        return renderTreasureThreshold(uiCtx, modal.count);
       case 'contract-feedback': {
         const { reason } = modal;
         const title = reason === 'tickets' ? '刷新合同' : reason === 'scene' ? '下潜失败' : '签署合同';

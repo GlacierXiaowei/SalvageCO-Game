@@ -237,7 +237,7 @@ export async function createGuideUi(
       renderLocalModals();
     } else if (diving) {
       openPause();
-    } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment') {
+    } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment' || basePage === 'treasure') {
       backFromContractPage();
     } else if (basePage === 'hub') {
       pushModal({ kind: 'hub-menu' });
@@ -297,6 +297,7 @@ export async function createGuideUi(
         hub: BG_PLATES.salvageHub,
         contracts: BG_PLATES.contractBoard,
         equipment: BG_PLATES.equipmentBay,
+        treasure: BG_PLATES.treasureSlot,
         prep: BG_PLATES.divePrep,
         cockpit: BG_PLATES.cockpitTransition,
       }[basePage];
@@ -309,6 +310,10 @@ export async function createGuideUi(
   }
 
   const receive = (event: MessageEvent) => {
+    if (event.data?.channel === 'salvage/treasure-rejected') {
+      router.rejectTreasure(event.data.code);
+      return;
+    }
     const s = event.data as State | undefined;
     if (s?.channel !== 'salvage/state') return;
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
@@ -345,11 +350,12 @@ export async function createGuideUi(
 
     if (previewRequestPending || s?.gallery || s?.roomLab) {
       diving = false;
+      router.cancelTreasure();
       clearModalStack();
       renderLocalModals();
       syncCanvasVisibility(doc, true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
-      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
+      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
         show(name, false);
       }
       show('prompt', !!(s?.roomLab || s?.gallery) && !s.pointerLocked);
@@ -378,6 +384,7 @@ export async function createGuideUi(
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 
     router.renderContracts(base, s);
+    router.renderTreasure(base, s);
     equipment.renderEquipment(base, s);
     if (base && basePage === 'prep' && s) {
       const offer = s.board.find(candidate => candidate.id === s.selectedOfferId)!;
@@ -410,6 +417,7 @@ export async function createGuideUi(
       disposed = true;
       win.removeEventListener('keydown', blockTransitionKey, true);
       router.cancelContractRefresh();
+      router.cancelTreasure();
       router.cancelSpatialTransition();
       equipment.cancelEquipmentTweens();
       loadingFlow.cancelSweeps();

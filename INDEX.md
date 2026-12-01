@@ -18,6 +18,7 @@
 | S12 肉鸽 | 设计阶段 | 见系统清单 |
 | S13 大厅、设施与月池 | [2D 大厅与预览](#界面frontend-根)、[玩家插件](assets/player/player.ts)、旧 3D 大厅的[设施数据](src/data/hub.ts)、[交互规则](src/logic/hub.ts)与[模型](src/data/hub-model.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[大厅规则测试](src/logic/__tests__/hub.test.ts) |
 | S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[样式分片](assets/ui/styles/)、[Token 分域](assets/ui/tokens/)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
+| UI-T7 深海秘宝 | [抽奖与保底](src/logic/treasure-gacha.ts)、[抽奖机](assets/ui/treasure-page.ts)、[Token](assets/ui/tokens/treasure.ts)、[样式](assets/ui/styles/08-treasure.css) | [抽奖与存档测试](src/logic/__tests__/treasure-gacha.test.ts)、[界面流程测试](assets/ui/__tests__/treasure-flow.test.ts) |
 | S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[播放](src/view/sound-view.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
 

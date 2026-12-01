@@ -17,7 +17,7 @@ import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
-import { abortDive, acceptContract, applyEquipmentCommand, applyProfileCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
+import { abortDive, acceptContract, applyEquipmentCommand, applyProfileCommand, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
   recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
@@ -200,6 +200,10 @@ const player: Plugin = {
         if (data?.channel !== 'salvage/ui') return;
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
         else if (data.action === 'refresh-board') refreshBoard(session);
+        else if (data.action === 'treasure-draw') {
+          const result = applyTreasureCommand(session, data);
+          if (result?.ok === false) host.port?.postMessage({ channel: 'salvage/treasure-rejected', code: result.code });
+        }
         else if (data.action === 'select-offer' && typeof data.offerId === 'string') {
           alert = selectOffer(session, data.offerId) ? null : { code: 'cannotAfford', left: TUNING.noticeSeconds };
         } else if (data.action === 'launch') {

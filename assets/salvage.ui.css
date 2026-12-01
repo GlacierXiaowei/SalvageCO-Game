@@ -694,6 +694,156 @@
   --fx-details-expand-arrow-time: 170ms;
   --fx-details-expand-reveal-time: 165ms;
   --fx-details-expand-reveal-offset: 8px;
+  --fx-treasure-title-left: 266px;
+  --fx-treasure-code-left: 430px;
+  --fx-treasure-info-left: 44px;
+  --fx-treasure-info-top: 108px;
+  --fx-treasure-info-width: 120px;
+  --fx-treasure-info-height: 44px;
+  --fx-treasure-flat-cut: 8px;
+  --fx-treasure-screen-x: 752px;
+  --fx-treasure-screen-y: 240px;
+  --fx-treasure-screen-width: 416px;
+  --fx-treasure-screen-height: 274px;
+  --fx-treasure-crt-scan-start: 8px;
+  --fx-treasure-crt-scan-end: 10px;
+  --fx-treasure-crt-scan-pitch: 12px;
+  --fx-treasure-crt-label-x: 20px;
+  --fx-treasure-crt-label-y: 14px;
+  --fx-treasure-crt-tracking: 2px;
+  --fx-treasure-crt-rule-x: 18px;
+  --fx-treasure-crt-rule-y: 42px;
+  --fx-treasure-crt-rule-width: 380px;
+  --fx-treasure-reel-row-x: 28px;
+  --fx-treasure-reel-row-y: 66px;
+  --fx-treasure-reel-width: 112px;
+  --fx-treasure-reel-height: 120px;
+  --fx-treasure-reel-gap: 12px;
+  --fx-treasure-pixel-size: 8px;
+  --fx-treasure-pixel-art-size: 64px;
+  --fx-treasure-crt-footer-x: 28px;
+  --fx-treasure-crt-footer-y: 208px;
+  --fx-treasure-crt-footer-width: 360px;
+  --fx-treasure-crt-footer-height: 42px;
+  --fx-treasure-draw-left: 148px;
+  --fx-treasure-draw-right: 157px;
+  --fx-treasure-draw-top: 910px;
+  --fx-treasure-draw-width: 340px;
+  --fx-treasure-draw-height: 86px;
+  --fx-treasure-draw-label-x: 36px;
+  --fx-treasure-draw-label-y: 24px;
+  --fx-treasure-draw-label-font: 26px;
+  --fx-treasure-draw-price-x: 158px;
+  --fx-treasure-draw-price-ten-x: 150px;
+  --fx-treasure-draw-price-y: 22px;
+  --fx-treasure-draw-price-font: 32px;
+  --fx-treasure-modal-width: 920px;
+  --fx-treasure-modal-height: 620px;
+  --fx-treasure-modal-header: 78px;
+  --fx-treasure-modal-wedge-top: 224px;
+  --fx-treasure-modal-wedge-bottom: 196px;
+  --fx-treasure-modal-title-x: 28px;
+  --fx-treasure-modal-title-y: 16px;
+  --fx-treasure-modal-subtitle-x: 244px;
+  --fx-treasure-modal-subtitle-y: 26px;
+  --fx-treasure-modal-close-x: 839px;
+  --fx-treasure-modal-close-y: 11px;
+  --fx-treasure-modal-body-x: 40px;
+  --fx-treasure-modal-body-y: 116px;
+  --fx-treasure-modal-body-w: 840px;
+  --fx-treasure-modal-tag-w: 124px;
+  --fx-treasure-modal-tag-h: 42px;
+  --fx-treasure-modal-tag-font: 18px;
+  --fx-treasure-modal-row-gap: 20px;
+  --fx-treasure-modal-pity-h: 66px;
+  --fx-treasure-modal-copy-gap: 20px;
+  --fx-treasure-modal-copy-line: 32px;
+  --fx-treasure-modal-confirm-x: 658px;
+  --fx-treasure-modal-confirm-y: 516px;
+  --fx-treasure-modal-dot-x: 40px;
+  --fx-treasure-modal-dot-y: 532px;
+  --fx-treasure-modal-dot-size: 5px;
+  --fx-treasure-modal-dot-step-x: 16px;
+  --fx-treasure-modal-dot-step-y: 14px;
+  --fx-treasure-modal-dot-stagger: 8px;
+  --fx-treasure-reward-grid-left: 260px;
+  --fx-treasure-reward-grid-top: 247px;
+  --fx-treasure-reward-grid-width: 1400px;
+  --fx-treasure-reward-column-width: 220px;
+  --fx-treasure-reward-row-height: 230px;
+  --fx-treasure-reward-column-gap: 60px;
+  --fx-treasure-reward-row-gap: 56px;
+  --fx-treasure-reward-single-top: 425px;
+  --fx-treasure-reward-art: 170px;
+  --fx-treasure-reward-icon: 108px;
+  --fx-treasure-reward-ticket-width: 56px;
+  --fx-treasure-reward-ticket-height: 42px;
+  --fx-treasure-reward-skin-icon: 64px;
+  --fx-treasure-reward-yen-font: 64px;
+  --fx-treasure-reward-caption-top: 188px;
+  --fx-treasure-reward-caption-height: 36px;
+  --fx-treasure-reward-converted-font: 17px;
+  --fx-treasure-continue-left: 842px;
+  --fx-treasure-continue-top: 928px;
+  --fx-treasure-continue-width: 236px;
+  --fx-treasure-continue-height: 52px;
+  --fx-treasure-continue-font: 18px;
+  --fx-color-treasure-crt-body: #4B6B24;
+  --fx-color-treasure-crt-border: #18280A;
+  --fx-color-treasure-crt-ink: #0F2A0E;
+  --fx-color-treasure-crt-window: #7FA63E;
+  --fx-color-treasure-crt-text: #9EE046;
+  --fx-color-treasure-crt-scan: #18280A24;
+  --fx-color-treasure-rarity-purple: #B85CFF;
+  --fx-color-treasure-rarity-red: #FF334B;
+  --fx-color-treasure-chest-gold-light: #FFF1A4;
+  --fx-color-treasure-purple-core: #DFACFF;
+  --fx-color-treasure-red-core: #FF8FA3;
+  --fx-treasure-white-color: #FFFFFF;
+  --fx-treasure-white-core: #FFFFFF;
+  --fx-treasure-white-outer: 152px;
+  --fx-treasure-white-inner: 96px;
+  --fx-treasure-white-outer-blur: 36px;
+  --fx-treasure-white-inner-blur: 16px;
+  --fx-treasure-white-outer-alpha: 0.5;
+  --fx-treasure-white-inner-alpha: 0.7;
+  --fx-treasure-blue-color: #28D8DE;
+  --fx-treasure-blue-core: #28D8DE;
+  --fx-treasure-blue-outer: 160px;
+  --fx-treasure-blue-inner: 100px;
+  --fx-treasure-blue-outer-blur: 36px;
+  --fx-treasure-blue-inner-blur: 16px;
+  --fx-treasure-blue-outer-alpha: 0.9;
+  --fx-treasure-blue-inner-alpha: 0.95;
+  --fx-treasure-purple-color: #B85CFF;
+  --fx-treasure-purple-core: #DFACFF;
+  --fx-treasure-purple-outer: 170px;
+  --fx-treasure-purple-inner: 108px;
+  --fx-treasure-purple-outer-blur: 40px;
+  --fx-treasure-purple-inner-blur: 18px;
+  --fx-treasure-purple-outer-alpha: 0.95;
+  --fx-treasure-purple-inner-alpha: 1;
+  --fx-treasure-gold-color: #FFD348;
+  --fx-treasure-gold-core: #FFF1A4;
+  --fx-treasure-gold-outer: 184px;
+  --fx-treasure-gold-inner: 114px;
+  --fx-treasure-gold-outer-blur: 44px;
+  --fx-treasure-gold-inner-blur: 20px;
+  --fx-treasure-gold-outer-alpha: 1;
+  --fx-treasure-gold-inner-alpha: 1;
+  --fx-treasure-red-color: #FF334B;
+  --fx-treasure-red-core: #FF8FA3;
+  --fx-treasure-red-outer: 196px;
+  --fx-treasure-red-inner: 120px;
+  --fx-treasure-red-outer-blur: 48px;
+  --fx-treasure-red-inner-blur: 22px;
+  --fx-treasure-red-outer-alpha: 1;
+  --fx-treasure-red-inner-alpha: 1;
+  --fx-treasure-reel-time: 540ms;
+  --fx-treasure-reel-stagger: 60ms;
+  --fx-treasure-reveal-time: 170ms;
+  --fx-treasure-reveal-offset: 10px;
+  --fx-treasure-easing: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :host {
@@ -5762,6 +5912,456 @@ button.pop-slot {
   font-weight: 900;
   font-size: 18px;
   pointer-events: none;
+}
+
+
+/* mkLND — 深海秘宝主屏 */
+.treasure-page {
+  position: absolute;
+  inset: 0;
+}
+
+.treasure-header .contracts-heading { left: var(--fx-treasure-title-left); }
+.treasure-header .contracts-code { left: var(--fx-treasure-code-left); }
+
+.treasure-info,
+.treasure-continue {
+  --fx-btn-chamfer: var(--fx-treasure-flat-cut);
+  position: absolute;
+}
+
+.treasure-info {
+  left: var(--fx-treasure-info-left);
+  top: var(--fx-treasure-info-top);
+  width: var(--fx-treasure-info-width);
+  --fx-btn-height: var(--fx-treasure-info-height);
+  --fx-btn-font: var(--fx-font-size-body);
+}
+
+.treasure-reels {
+  position: absolute;
+  left: var(--fx-treasure-screen-x);
+  top: var(--fx-treasure-screen-y);
+  width: var(--fx-treasure-screen-width);
+  height: var(--fx-treasure-screen-height);
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    transparent 0 var(--fx-treasure-crt-scan-start),
+    var(--fx-color-treasure-crt-scan) var(--fx-treasure-crt-scan-start) var(--fx-treasure-crt-scan-end),
+    transparent var(--fx-treasure-crt-scan-end) var(--fx-treasure-crt-scan-pitch)
+  ) var(--fx-color-treasure-crt-body);
+  box-shadow: inset 0 0 0 var(--fx-stroke-control) var(--fx-color-treasure-crt-border);
+  color: var(--fx-color-treasure-crt-ink);
+  font-family: var(--fx-font-ui-condensed);
+  font-weight: 900;
+  letter-spacing: var(--fx-treasure-crt-tracking);
+  line-height: 1.2;
+}
+
+.treasure-crt-label {
+  position: absolute;
+  left: var(--fx-treasure-crt-label-x);
+  top: var(--fx-treasure-crt-label-y);
+  font-size: var(--fx-font-size-body);
+  white-space: pre;
+}
+
+.treasure-crt-rule {
+  position: absolute;
+  left: var(--fx-treasure-crt-rule-x);
+  top: var(--fx-treasure-crt-rule-y);
+  width: var(--fx-treasure-crt-rule-width);
+  height: var(--fx-stroke-control);
+  background: var(--fx-color-treasure-crt-ink);
+}
+
+.treasure-reel-row {
+  position: absolute;
+  display: flex;
+  left: var(--fx-treasure-reel-row-x);
+  top: var(--fx-treasure-reel-row-y);
+  gap: var(--fx-treasure-reel-gap);
+}
+
+.treasure-reel {
+  position: relative;
+  overflow: hidden;
+  width: var(--fx-treasure-reel-width);
+  height: var(--fx-treasure-reel-height);
+  background: var(--fx-color-treasure-crt-window);
+}
+
+.treasure-reel::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  box-shadow: inset 0 0 0 var(--fx-stroke-card) var(--fx-color-treasure-crt-ink);
+}
+
+.treasure-reel-frame {
+  display: grid;
+  place-items: center;
+  height: var(--fx-treasure-reel-height);
+}
+
+.treasure-pixels {
+  display: grid;
+  grid-template-columns: repeat(8, var(--fx-treasure-pixel-size));
+  grid-auto-rows: var(--fx-treasure-pixel-size);
+  width: var(--fx-treasure-pixel-art-size);
+  height: var(--fx-treasure-pixel-art-size);
+}
+
+.treasure-pixels .is-lit { background: var(--fx-color-treasure-crt-ink); }
+
+.treasure-reels[data-rolling="true"] .treasure-reel-track {
+  animation: treasure-reel-scroll var(--fx-treasure-reel-time) ease-out both;
+}
+
+.treasure-reels[data-rolling="true"] .treasure-reel:nth-child(2) .treasure-reel-track {
+  animation-delay: var(--fx-treasure-reel-stagger);
+}
+
+.treasure-reels[data-rolling="true"] .treasure-reel:nth-child(3) .treasure-reel-track {
+  animation-delay: calc(var(--fx-treasure-reel-stagger) * 2);
+}
+
+@keyframes treasure-reel-scroll {
+  to { transform: translateY(calc(-3 * var(--fx-treasure-reel-height))); }
+}
+
+.treasure-crt-footer {
+  position: absolute;
+  left: var(--fx-treasure-crt-footer-x);
+  top: var(--fx-treasure-crt-footer-y);
+  width: var(--fx-treasure-crt-footer-width);
+  height: var(--fx-treasure-crt-footer-height);
+  display: grid;
+  place-items: center;
+  background: var(--fx-color-treasure-crt-ink);
+  color: var(--fx-color-treasure-crt-text);
+  font-size: var(--fx-font-size-section);
+}
+
+.treasure-draw {
+  position: absolute;
+  top: var(--fx-treasure-draw-top);
+  width: var(--fx-treasure-draw-width);
+  --fx-btn-height: var(--fx-treasure-draw-height);
+  --fx-btn-font: var(--fx-treasure-draw-label-font);
+}
+
+.treasure-draw--single {
+  left: var(--fx-treasure-draw-left);
+  --fx-treasure-price-x: var(--fx-treasure-draw-price-x);
+}
+
+.treasure-draw--ten {
+  right: var(--fx-treasure-draw-right);
+  --fx-treasure-price-x: var(--fx-treasure-draw-price-ten-x);
+}
+
+.treasure-draw .pop-btn-label {
+  position: absolute;
+  left: var(--fx-treasure-draw-label-x);
+  top: var(--fx-treasure-draw-label-y);
+}
+
+.treasure-draw-price {
+  position: absolute;
+  left: var(--fx-treasure-price-x);
+  top: var(--fx-treasure-draw-price-y);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-treasure-draw-price-font);
+  line-height: 1.2;
+}
+
+/* ENFcc — 五条规则说明 */
+.treasure-info-panel {
+  width: var(--fx-treasure-modal-width);
+  height: var(--fx-treasure-modal-height);
+  --fx-panel-header-height: var(--fx-treasure-modal-header);
+  --fx-panel-chamfer: var(--fx-chamfer-l);
+  --fx-panel-shadow-stroke: var(--fx-stroke-panel);
+}
+
+.treasure-info-panel .pop-panel-title,
+.treasure-info-panel .pop-panel-subtitle,
+.treasure-info-panel .pop-panel-header-actions {
+  position: absolute;
+}
+
+.treasure-info-panel .pop-panel-title {
+  top: var(--fx-treasure-modal-title-y);
+  left: var(--fx-treasure-modal-title-x);
+  color: var(--fx-color-ink);
+  line-height: 1.4;
+}
+
+.treasure-info-panel .pop-panel-subtitle {
+  top: var(--fx-treasure-modal-subtitle-y);
+  left: var(--fx-treasure-modal-subtitle-x);
+  font-weight: 800;
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+
+.treasure-info-panel .pop-panel-header-actions {
+  top: var(--fx-treasure-modal-close-y);
+  left: var(--fx-treasure-modal-close-x);
+}
+
+.treasure-info-panel .pop-panel-body {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.treasure-rules {
+  position: absolute;
+  left: var(--fx-treasure-modal-body-x);
+  top: var(--fx-treasure-modal-body-y);
+  width: var(--fx-treasure-modal-body-w);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-treasure-modal-row-gap);
+  margin: 0;
+}
+
+.treasure-rule-row {
+  height: var(--fx-treasure-modal-tag-h);
+  display: flex;
+  gap: var(--fx-treasure-modal-copy-gap);
+}
+
+.treasure-rule-row:nth-child(3) { height: var(--fx-treasure-modal-pity-h); }
+
+.treasure-rule-label {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--fx-treasure-modal-tag-w);
+  height: var(--fx-treasure-modal-tag-h);
+  color: var(--fx-color-hazard-yellow);
+  font-size: var(--fx-treasure-modal-tag-font);
+  font-weight: 800;
+}
+
+.treasure-rule-label > span { position: relative; }
+
+.treasure-rule-copy {
+  align-self: center;
+  margin: 0;
+  font-size: var(--fx-font-size-section);
+  font-weight: 700;
+  line-height: var(--fx-treasure-modal-copy-line);
+  white-space: pre;
+}
+
+.treasure-info-confirm {
+  position: absolute;
+  top: var(--fx-treasure-modal-confirm-y);
+  left: var(--fx-treasure-modal-confirm-x);
+}
+
+/* W9v9w — 奖品浮层 */
+.treasure-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--fx-color-scrim-dark);
+  color: var(--fx-color-white);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.treasure-rewards {
+  position: absolute;
+  left: var(--fx-treasure-reward-grid-left);
+  top: var(--fx-treasure-reward-grid-top);
+  width: var(--fx-treasure-reward-grid-width);
+  display: grid;
+  grid-template-columns: repeat(5, var(--fx-treasure-reward-column-width));
+  grid-auto-rows: var(--fx-treasure-reward-row-height);
+  column-gap: var(--fx-treasure-reward-column-gap);
+  row-gap: var(--fx-treasure-reward-row-gap);
+  justify-content: center;
+}
+
+.treasure-rewards--single {
+  top: var(--fx-treasure-reward-single-top);
+  grid-template-columns: var(--fx-treasure-reward-column-width);
+}
+
+.treasure-reward {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+
+.treasure-reward:not([hidden]) {
+  animation: treasure-reward-enter var(--fx-treasure-reveal-time) var(--fx-treasure-easing) both;
+}
+
+@keyframes treasure-reward-enter {
+  from { opacity: 0; top: var(--fx-treasure-reveal-offset); }
+  to { opacity: 1; top: 0; }
+}
+
+.treasure-reward-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: var(--fx-treasure-reward-art);
+  width: var(--fx-treasure-reward-art);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.treasure-outer-glow,
+.treasure-inner-glow,
+.treasure-prize-icon {
+  grid-area: 1 / 1;
+}
+
+.treasure-outer-glow,
+.treasure-inner-glow {
+  border-radius: 50%;
+}
+
+.treasure-outer-glow {
+  width: var(--fx-reward-outer);
+  height: var(--fx-reward-outer);
+  background: var(--fx-reward-ink);
+  filter: blur(var(--fx-reward-outer-blur));
+  opacity: var(--fx-reward-outer-alpha);
+}
+
+.treasure-inner-glow {
+  width: var(--fx-reward-inner);
+  height: var(--fx-reward-inner);
+  background: var(--fx-reward-core);
+  filter: blur(var(--fx-reward-inner-blur));
+  opacity: var(--fx-reward-inner-alpha);
+}
+
+.treasure-reward--white {
+  --fx-reward-ink: var(--fx-treasure-white-color);
+  --fx-reward-core: var(--fx-treasure-white-core);
+  --fx-reward-outer: var(--fx-treasure-white-outer);
+  --fx-reward-inner: var(--fx-treasure-white-inner);
+  --fx-reward-outer-blur: var(--fx-treasure-white-outer-blur);
+  --fx-reward-inner-blur: var(--fx-treasure-white-inner-blur);
+  --fx-reward-outer-alpha: var(--fx-treasure-white-outer-alpha);
+  --fx-reward-inner-alpha: var(--fx-treasure-white-inner-alpha);
+}
+
+.treasure-reward--blue {
+  --fx-reward-ink: var(--fx-treasure-blue-color);
+  --fx-reward-core: var(--fx-treasure-blue-core);
+  --fx-reward-outer: var(--fx-treasure-blue-outer);
+  --fx-reward-inner: var(--fx-treasure-blue-inner);
+  --fx-reward-outer-blur: var(--fx-treasure-blue-outer-blur);
+  --fx-reward-inner-blur: var(--fx-treasure-blue-inner-blur);
+  --fx-reward-outer-alpha: var(--fx-treasure-blue-outer-alpha);
+  --fx-reward-inner-alpha: var(--fx-treasure-blue-inner-alpha);
+}
+
+.treasure-reward--purple {
+  --fx-reward-ink: var(--fx-treasure-purple-color);
+  --fx-reward-core: var(--fx-treasure-purple-core);
+  --fx-reward-outer: var(--fx-treasure-purple-outer);
+  --fx-reward-inner: var(--fx-treasure-purple-inner);
+  --fx-reward-outer-blur: var(--fx-treasure-purple-outer-blur);
+  --fx-reward-inner-blur: var(--fx-treasure-purple-inner-blur);
+  --fx-reward-outer-alpha: var(--fx-treasure-purple-outer-alpha);
+  --fx-reward-inner-alpha: var(--fx-treasure-purple-inner-alpha);
+}
+
+.treasure-reward--gold {
+  --fx-reward-ink: var(--fx-treasure-gold-color);
+  --fx-reward-core: var(--fx-treasure-gold-core);
+  --fx-reward-outer: var(--fx-treasure-gold-outer);
+  --fx-reward-inner: var(--fx-treasure-gold-inner);
+  --fx-reward-outer-blur: var(--fx-treasure-gold-outer-blur);
+  --fx-reward-inner-blur: var(--fx-treasure-gold-inner-blur);
+  --fx-reward-outer-alpha: var(--fx-treasure-gold-outer-alpha);
+  --fx-reward-inner-alpha: var(--fx-treasure-gold-inner-alpha);
+}
+
+.treasure-reward--red {
+  --fx-reward-ink: var(--fx-treasure-red-color);
+  --fx-reward-core: var(--fx-treasure-red-core);
+  --fx-reward-outer: var(--fx-treasure-red-outer);
+  --fx-reward-inner: var(--fx-treasure-red-inner);
+  --fx-reward-outer-blur: var(--fx-treasure-red-outer-blur);
+  --fx-reward-inner-blur: var(--fx-treasure-red-inner-blur);
+  --fx-reward-outer-alpha: var(--fx-treasure-red-outer-alpha);
+  --fx-reward-inner-alpha: var(--fx-treasure-red-inner-alpha);
+}
+
+.treasure-prize-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--fx-treasure-reward-icon);
+  height: var(--fx-treasure-reward-icon);
+}
+
+.treasure-prize-icon > :not(.pop-vector) { position: relative; }
+
+.treasure-prize-yen {
+  color: var(--fx-color-ink);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-treasure-reward-yen-font);
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.treasure-prize-ticket {
+  width: var(--fx-treasure-reward-ticket-width);
+  height: var(--fx-treasure-reward-ticket-height);
+  object-fit: contain;
+}
+
+.treasure-prize-glyph {
+  width: var(--fx-treasure-reward-skin-icon);
+  height: var(--fx-treasure-reward-skin-icon);
+  background: var(--fx-reward-ink);
+}
+
+.treasure-reward-caption {
+  position: absolute;
+  top: var(--fx-treasure-reward-caption-top);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--fx-treasure-reward-caption-height);
+  font-size: var(--fx-font-size-section);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.treasure-reward-caption--cash {
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-font-size-title-lg);
+  font-weight: 900;
+}
+
+.treasure-reward-caption--converted { font-size: var(--fx-treasure-reward-converted-font); }
+
+.treasure-continue {
+  left: var(--fx-treasure-continue-left);
+  top: var(--fx-treasure-continue-top);
+  width: var(--fx-treasure-continue-width);
+  --fx-btn-height: var(--fx-treasure-continue-height);
+  --fx-btn-font: var(--fx-treasure-continue-font);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .treasure-reels[data-rolling="true"] .treasure-reel-track,
+  .treasure-reward:not([hidden]) { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

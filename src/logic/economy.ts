@@ -4,6 +4,7 @@ import type { Dive } from './dive.ts';
 import { contractMerit, recordDiverSettlement, type DiverProfile } from './diver-profile.ts';
 import { faceValue, trueValue } from './loot.ts';
 import { createEquipmentBay, warehouseEquipmentLoot, wearEquipment, type EquipmentBay } from './equipment-bay.ts';
+import { createTreasureState, type TreasureState } from './treasure-gacha.ts';
 
 /** 公司账本：跨局保留。没有结局，也没有失败结局（GDD §4.7）。 */
 export interface Company {
@@ -14,12 +15,14 @@ export interface Company {
   kits: number;
   refreshTickets: number;
   equipment: EquipmentBay;
+  treasure: TreasureState;
   profile?: DiverProfile;
 }
 export const INITIAL_REFRESH_TICKETS = 3;
 
 export const createCompany = (): Company => ({ money: ECONOMY.startMoney, loan: ECONOMY.loan, sold: 0, dives: 0,
-  upgrades: { capacity: 0, suit: 0 }, kits: 0, refreshTickets: INITIAL_REFRESH_TICKETS, equipment: createEquipmentBay() });
+  upgrades: { capacity: 0, suit: 0 }, kits: 0, refreshTickets: INITIAL_REFRESH_TICKETS, equipment: createEquipmentBay(),
+  treasure: createTreasureState() });
 
 export const upgradeValue = (company: Company, id: UpgradeId): number => UPGRADES[id].levels[company.upgrades[id]];
 /** 下一档的价格；已满级返回 null。 */

@@ -8,6 +8,7 @@ import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipF
   type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { generateContractBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
+import { drawTreasure, type TreasureBatch, type TreasureDrawResult } from './treasure-gacha.ts';
 
 /** 核心循环（GDD §三）：作业平台大厅 → 选合同下潜 → 回船结算 → 回大厅。 */
 export type Screen = 'base' | 'dive' | 'result';
@@ -23,6 +24,7 @@ export interface Session {
   board: ContractOffer[];
   boardSeed: number;
   selectedOfferId: string | null;
+  lastTreasureBatch: TreasureBatch | null;
   diveFee: number;
   diveLocation: string | undefined;
   diveDeepestMeters: number | null;
@@ -35,7 +37,7 @@ export interface Session {
 export function createSession(seed: number): Session {
   // 大厅阶段也保留一局占位潜水，显示层始终有可读的场景状态；它不会被结算。
   return { company: { ...createCompany(), profile: createDiverProfile() }, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, seed,
-    panel: null, contract: null, board: generateContractBoard(seed, 'C'), boardSeed: seed, selectedOfferId: null,
+    panel: null, contract: null, board: generateContractBoard(seed, 'C'), boardSeed: seed, selectedOfferId: null, lastTreasureBatch: null,
     diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: [] };
 }
 
@@ -199,6 +201,14 @@ export function applyProfileCommand(session: Session, message: Record<string, un
   if (session.screen !== 'base') return;
   if (message.action === 'profile-update') updateDiverProfile(session.company.profile, message);
   else if (message.action === 'profile-claim') claimDiverReward(session.company, message.level);
+}
+
+export function applyTreasureCommand(session: Session, message: Record<string, unknown>): TreasureDrawResult | null {
+  const { action, count } = message;
+  if (session.screen !== 'base' || action !== 'treasure-draw' || (count !== 1 && count !== 10)) return null;
+  const result = drawTreasure(session.company, count);
+  if (result.ok) session.lastTreasureBatch = result.batch;
+  return result;
 }
 
 /** 整顿装备只接受基地阶段的 UI 命令。 */

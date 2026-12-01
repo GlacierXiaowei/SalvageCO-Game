@@ -1,4 +1,5 @@
 import type { SaveData } from '../../src/logic/save.ts';
+import { TREASURE_DRAW_OPTIONS, type TreasureBatch, type TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
 import type { SingleFlightQueue } from './action-queue.ts';
 import { renderContractBoard } from './contract-pages.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
@@ -7,7 +8,8 @@ import type { ModalSpec } from './modal-stack.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
 import { LOADING_STATUSES } from './registry.ts';
 import { createRouteMotion, type RouteDirection, type SpatialRoute } from './spatial-motion.ts';
-import { COLORS, MOTION } from './tokens.ts';
+import { COLORS, MOTION, TREASURE_MOTION } from './tokens.ts';
+import { renderTreasureOverlay, renderTreasurePage, updateTreasurePage } from './treasure-page.ts';
 
 export function syncCanvasVisibility(doc: Document, visible: boolean): void {
   const canvas = doc.querySelector<HTMLElement>('#app-shell > canvas#app');
@@ -63,6 +65,12 @@ export function createSpatialRouter(
   let spatialBusy = false;
   let spatialFrom: SpatialRoute | null = null;
   let spatialTarget: SpatialRoute | null = null;
+  let treasurePage: HTMLElement | null = null;
+  let treasureRequest: { previousBatchId: number | undefined; count: TreasureDrawCount; sequence: number } | null = null;
+  let treasureRolling = false;
+  let treasureBatch: TreasureBatch | null = null;
+  let treasureOverlay: HTMLElement | null = null;
+  let treasureTimer: number | undefined;
   type ReturnSourceRoute = 'hub' | 'prep';
   type SharedSubPage = 'equipment' | 'potential';
   const subPageReturnRoute: Record<SharedSubPage, ReturnSourceRoute> = {
@@ -75,7 +83,7 @@ export function createSpatialRouter(
   } = createRouteMotion(view, () => deps.disposed, runId => runId === spatialRouteRunId);
 
   const reversingHubEnter = (action: string) => spatialBusy && spatialTarget === 'hub' && deps.basePage === 'hub'
-    && (action === 'open-equipment' || action === 'open-contracts');
+    && (action === 'open-equipment' || action === 'open-contracts' || action === 'open-treasure');
   const reversingPrepEnter = (action: string) => spatialBusy && spatialTarget === 'prep' && deps.basePage === 'prep'
     && (action === 'prep-open-gear' || action === 'prep-open-tools');
 
@@ -105,6 +113,23 @@ export function createSpatialRouter(
         void playArrowSweep(slot('hub').querySelector<HTMLElement>('.hub-contract-arrows > .pop-vector'));
       }
       void switchSpatialRoute('hub', 'contracts', 'forward');
+      return true;
+    }
+    if (action === 'open-treasure') {
+      if (reversingHubEnter(action)) cancelSpatialTransition();
+      void switchSpatialRoute('hub', 'treasure', 'forward');
+      return true;
+    }
+    if (deps.basePage === 'treasure' && action === 'treasure-info') {
+      if (!treasureRolling && !treasureOverlay) pushModal({ kind: 'treasure-info' });
+      return true;
+    }
+    if (deps.basePage === 'treasure' && (action === 'treasure-draw-single' || action === 'treasure-draw-ten')) {
+      startTreasureDraw(action === 'treasure-draw-single' ? 1 : 10);
+      return true;
+    }
+    if (action === 'treasure-continue') {
+      continueTreasureReveal();
       return true;
     }
     if (action === 'contract-back') {
@@ -212,6 +237,10 @@ export function createSpatialRouter(
   function switchSpatialRoute(from: SpatialRoute, to: SpatialRoute, direction: RouteDirection): Promise<void> | void {
     if (deps.disposed || deps.basePage !== from) return;
     cancelContractRefresh();
+    if (from === 'treasure' && to !== 'treasure') {
+      cancelTreasure();
+      renderTreasure(true, deps.latestState);
+    }
     if (reducedMotion()) {
       deps.basePage = to;
       render();
@@ -332,9 +361,9 @@ export function createSpatialRouter(
         }
         return;
       }
-      if (interruptedTarget === 'contracts') {
-        if (currentBase === 'contracts') {
-          void switchSpatialRoute('contracts', 'hub', 'backward');
+      if (interruptedTarget === 'contracts' || interruptedTarget === 'treasure') {
+        if (currentBase === interruptedTarget) {
+          void switchSpatialRoute(interruptedTarget, 'hub', 'backward');
         } else {
           void switchSpatialRoute('hub', 'hub', 'backward');
         }
@@ -347,8 +376,13 @@ export function createSpatialRouter(
       void switchSpatialRoute('equipment', equipmentBackTarget, 'backward');
     } else if (deps.basePage === 'prep') {
       void switchSpatialRoute('prep', 'contracts', 'backward');
-    } else if (deps.basePage === 'contracts') {
-      void switchSpatialRoute('contracts', 'hub', 'backward');
+    } else if (deps.basePage === 'contracts' || deps.basePage === 'treasure') {
+      if (deps.basePage === 'treasure' && treasureOverlay) {
+        cancelTreasure();
+        render();
+      } else {
+        void switchSpatialRoute(deps.basePage, 'hub', 'backward');
+      }
     }
   }
 
@@ -429,6 +463,19 @@ export function createSpatialRouter(
   }
 
   function receive(s: State) {
+    if (treasureRequest) {
+      const batch = s.treasure.lastBatch;
+      if (s.newGameSequence !== treasureRequest.sequence || s.screen !== 'base') {
+        treasureRequest = null;
+        cancelTreasure();
+      } else if (batch && batch.batchId !== treasureRequest.previousBatchId && batch.count === treasureRequest.count) {
+        treasureRequest = null;
+        if (treasureRolling) {
+          treasureBatch = batch;
+          if (treasureTimer === undefined) showTreasureRewards();
+        }
+      }
+    }
     if (!spatialBusy && pendingOfferId !== null && deps.basePage === 'contracts') {
       if (s.selectedOfferId === pendingOfferId) {
         pendingOfferId = null;
@@ -437,6 +484,103 @@ export function createSpatialRouter(
         pendingOfferId = null;
         pushModal({ kind: 'contract-feedback', reason: 'funds' });
       }
+    }
+  }
+
+  function renderTreasure(base: boolean, s: State | null) {
+    const visible = base && deps.basePage === 'treasure' && !!s;
+    const container = slot('treasure');
+    container.hidden = !visible;
+    if (!visible) {
+      cancelTreasure();
+      return;
+    }
+    if (!treasurePage) {
+      treasurePage = renderTreasurePage(uiCtx, s.company.money, s.refreshTickets);
+      container.append(treasurePage);
+    }
+    treasurePage.inert = !!treasureOverlay;
+    updateTreasurePage(treasurePage, s.company.money, s.refreshTickets,
+      !!treasureRequest || treasureRolling || !!treasureOverlay, treasureRolling);
+  }
+
+  function clearTreasureTimer() {
+    if (treasureTimer !== undefined) win.clearTimeout(treasureTimer);
+    treasureTimer = undefined;
+  }
+
+  function cancelTreasure() {
+    clearTreasureTimer();
+    treasureRolling = false;
+    treasureBatch = null;
+    if (treasureOverlay) {
+      uiCtx.release(treasureOverlay);
+      treasureOverlay.remove();
+      treasureOverlay = null;
+    }
+    if (treasurePage) treasurePage.inert = false;
+  }
+
+  function startTreasureDraw(count: TreasureDrawCount) {
+    const s = deps.latestState!;
+    if (treasureRequest || treasureRolling || treasureOverlay || s.screen !== 'base') return;
+    if (s.company.money < TREASURE_DRAW_OPTIONS[count].threshold) {
+      pushModal({ kind: 'treasure-threshold', count });
+      return;
+    }
+    treasureRequest = { previousBatchId: s.treasure.lastBatch?.batchId, count, sequence: s.newGameSequence };
+    treasureRolling = true;
+    if (!reducedMotion()) {
+      treasureTimer = win.setTimeout(() => {
+        treasureTimer = undefined;
+        showTreasureRewards();
+      }, TREASURE_MOTION.spinMs);
+    }
+    render();
+    post({ action: 'treasure-draw', count });
+  }
+
+  function rejectTreasure(code: unknown) {
+    if (!treasureRequest || code !== TREASURE_DRAW_OPTIONS[treasureRequest.count].failure) return;
+    const { count } = treasureRequest;
+    const showFeedback = treasureRolling;
+    treasureRequest = null;
+    cancelTreasure();
+    if (showFeedback) pushModal({ kind: 'treasure-threshold', count });
+    render();
+  }
+
+  function showTreasureRewards() {
+    if (!treasureBatch) return;
+    treasureRolling = false;
+    const overlay = renderTreasureOverlay(uiCtx, treasureBatch);
+    treasureBatch = null;
+    treasureOverlay = overlay;
+    slot('treasure').append(overlay);
+    const rewards = Array.from(overlay.querySelectorAll<HTMLElement>('[data-treasure-reward]'));
+    if (reducedMotion()) {
+      for (const reward of rewards) reward.hidden = false;
+    } else {
+      let next = 0;
+      const reveal = () => {
+        treasureTimer = undefined;
+        rewards[next++].hidden = false;
+        if (next < rewards.length) treasureTimer = win.setTimeout(reveal, TREASURE_MOTION.revealMs);
+      };
+      reveal();
+    }
+    render();
+  }
+
+  function continueTreasureReveal() {
+    if (!treasureOverlay) return;
+    const hiddenRewards = treasureOverlay.querySelectorAll<HTMLElement>('[data-treasure-reward][hidden]');
+    if (hiddenRewards.length) {
+      clearTreasureTimer();
+      for (const reward of hiddenRewards) reward.hidden = false;
+    } else {
+      cancelTreasure();
+      render();
     }
   }
 
@@ -489,7 +633,7 @@ export function createSpatialRouter(
   }
 
   return {
-    allowsAction, handleAction, backFromContractPage, receive, renderContracts,
+    allowsAction, handleAction, backFromContractPage, receive, renderContracts, renderTreasure, cancelTreasure, rejectTreasure,
     get spatialBusy() { return spatialBusy; },
     get spatialTarget() { return spatialTarget; },
     cancelContractRefresh, cancelSpatialTransition, clearRouteInlineStyles,

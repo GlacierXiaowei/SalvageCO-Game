@@ -2,7 +2,7 @@ import type { GuideView } from './guide-view.ts';
 import { MOTION } from './tokens.ts';
 import { tweenFrames, type TweenHandle } from './tween.ts';
 
-export type SpatialRoute = 'hub' | 'contracts' | 'prep' | 'equipment';
+export type SpatialRoute = 'hub' | 'contracts' | 'prep' | 'equipment' | 'treasure';
 export type RouteDirection = 'forward' | 'backward';
 interface RouteSlideSpec {
   readonly selector: string;
@@ -47,6 +47,15 @@ function routeSlideSpecs(route: SpatialRoute, phase: 'enter' | 'leave', directio
       { selector: '.contracts-actions', prop: 'margin-top', delta: 180 },
       { selector: '.contracts-pager--prev', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },
       { selector: '.contracts-pager--next', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },
+    ];
+  }
+  if (route === 'treasure') {
+    return [
+      { selector: '.treasure-header', prop: 'margin-top', delta: MOTION.routeHeaderOffset },
+      { selector: '.treasure-info', prop: 'margin-top', delta: MOTION.routeHeaderOffset },
+      { selector: '.treasure-reels', prop: 'opacity' },
+      { selector: '.treasure-draw--single', prop: 'margin-top', delta: MOTION.routeSideOffset },
+      { selector: '.treasure-draw--ten', prop: 'margin-top', delta: MOTION.routeSideOffset },
     ];
   }
   return [

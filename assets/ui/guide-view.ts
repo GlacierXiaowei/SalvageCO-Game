@@ -11,7 +11,7 @@ import type { SlotName } from './slots.ts';
 import { computeStageScale, MOTION } from './tokens.ts';
 import { tweenFrames } from './tween.ts';
 
-export type BasePage = 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment';
+export type BasePage = 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment' | 'treasure';
 export type State = ReturnType<typeof publicSession> & {
   channel: string;
   position: number[];
