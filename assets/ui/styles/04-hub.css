@@ -377,7 +377,6 @@
 }
 
 .hub-menu-title,
-.hub-menu-code,
 .hub-menu-heading .pop-close-btn {
   position: absolute;
 }
@@ -388,17 +387,6 @@
   font-size: 32px;
   line-height: 46px;
   font-weight: 900;
-}
-
-.hub-menu-code {
-  left: 174px;
-  top: 26px;
-  font-family: var(--fx-font-ui-condensed);
-  font-size: var(--fx-font-size-sub-en);
-  line-height: 24px;
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  color: var(--fx-color-accent-cyan);
 }
 
 .hub-menu-heading .pop-close-btn {

@@ -175,10 +175,7 @@ function modal(ctx: UiFactoryContext, kind: StartOverlay) {
     },
   });
   const header = element(ctx, 'header', 'start-dialog-heading');
-  header.append(
-    element(ctx, 'h2', 'start-dialog-title', title),
-    element(ctx, 'span', 'start-dialog-english start-condensed', isSettings ? 'SETTINGS' : isExit ? 'EXIT' : 'NEW GAME'),
-  );
+  header.append(element(ctx, 'h2', 'start-dialog-title', title));
   face.append(header);
   return { panel, face };
 }

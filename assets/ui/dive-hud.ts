@@ -273,7 +273,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     rebuild('result-card', key, parent => {
       const ok = r.outcome === 'success';
       const title = ok ? ZH.success : r.failure === 'breach' ? '装备密封破损' : '氧气耗尽';
-      const sub = ok ? 'EXTRACTION COMPLETE' : 'EMERGENCY RESCUE';
+      const sub = ok ? 'EXTRACTION COMPLETE' : undefined;
       const { root, body } = popPanel(uiCtx, {
         theme: 'light',
         shadow: 'cyan',

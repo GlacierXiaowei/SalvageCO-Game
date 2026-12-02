@@ -15,7 +15,6 @@
 .potential-nodes { position: absolute; inset: 0; }
 .potential-header { z-index: 1; }
 .potential-header .contracts-heading { left: var(--fx-potential-title-x); }
-.potential-header .contracts-code { left: var(--fx-potential-code-x); letter-spacing: normal; }
 .potential-header .potential-cash { right: var(--fx-board-margin); }
 
 .potential-info {

@@ -29,7 +29,6 @@ function treasureHeader(ctx: UiFactoryContext, money: number, tickets: number): 
   header.append(
     back,
     el(ctx, 'h1', 'contracts-heading', '深海秘宝'),
-    el(ctx, 'span', 'contracts-code', 'DEEP TREASURE'),
     popCashCapsule(ctx, money.toLocaleString('en-US'), 'contracts-cash'),
     ticket,
   );
@@ -194,7 +193,7 @@ function rulePanelHalftone(): string {
 
 export function renderTreasureInfo(ctx: UiFactoryContext): HTMLElement {
   const { root, body } = popPanel(ctx, {
-    title: '抽奖说明', subtitle: 'PROBABILITY & RULES',
+    title: '抽奖说明',
     className: 'treasure-info-panel', closeAction: 'close-modal',
     headerWedge: [TREASURE_LAYOUT['modal-wedge-top'], TREASURE_LAYOUT['modal-wedge-bottom']],
     decorate: rulePanelHalftone,

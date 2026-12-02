@@ -17,9 +17,9 @@ function modalDots() {
   }).join('')).join('');
 }
 
-function modalFrame(ctx: UiFactoryContext, kind: 'info' | 'details', title: string, subtitle: string) {
+function modalFrame(ctx: UiFactoryContext, kind: 'info' | 'details', title: string) {
   const { root, body } = popPanel(ctx, {
-    title, subtitle, className: 'treasure-info-panel potential-modal', closeAction: 'close-modal',
+    title, className: 'treasure-info-panel potential-modal', closeAction: 'close-modal',
     headerWedge: [TREASURE_LAYOUT['modal-wedge-top'], TREASURE_LAYOUT['modal-wedge-bottom']], decorate: modalDots,
   });
   root.dataset.modalKind = 'potential-' + kind;
@@ -48,7 +48,7 @@ function ruleRow(ctx: UiFactoryContext, title: string, copy: string, alert = fal
 }
 
 export function renderPotentialInfo(ctx: UiFactoryContext) {
-  const { root, body } = modalFrame(ctx, 'info', '潜能说明', 'POTENTIAL RULES');
+  const { root, body } = modalFrame(ctx, 'info', '潜能说明');
   const rules = el(ctx, 'dl', 'potential-rules');
   rules.append(
     ruleRow(ctx, '潜能机制', '所有已解锁潜能的被动效果永久常驻激活\n主动技能需要手动携带后才可在下潜中触发'),
@@ -92,7 +92,7 @@ function skillDetails(ctx: UiFactoryContext, level: number) {
 }
 
 export function renderPotentialDetails(ctx: UiFactoryContext, level: number) {
-  const { root, body } = modalFrame(ctx, 'details', '游泳健将', 'POTENTIAL DETAILS');
+  const { root, body } = modalFrame(ctx, 'details', '游泳健将');
   for (const tab of ['levels', 'skill'] as const) {
     const page = el(ctx, 'div', 'potential-tab-page');
     page.dataset.potentialTab = tab;

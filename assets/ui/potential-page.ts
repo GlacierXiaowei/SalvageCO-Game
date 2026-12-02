@@ -13,7 +13,7 @@ function header(ctx: UiFactoryContext, money: number) {
   const root = el(ctx, 'header', 'contracts-header potential-header');
   const back = popBackButton(ctx, { action: 'contract-back' });
   back.classList.add('contract-back');
-  root.append(back, el(ctx, 'h1', 'contracts-heading', '核心潜能'), el(ctx, 'span', 'contracts-code', 'CORE POTENTIAL'),
+  root.append(back, el(ctx, 'h1', 'contracts-heading', '核心潜能'),
     popCashCapsule(ctx, money.toLocaleString('en-US'), 'contracts-cash potential-cash'));
   return root;
 }

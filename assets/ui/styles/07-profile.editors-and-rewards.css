@@ -2,14 +2,11 @@
   --fx-panel-header-height: var(--fx-profile-editor-bar-h);
   --fx-panel-shadow-stroke: var(--fx-stroke-shadow-m);
   --fx-profile-local-heading-x: var(--fx-profile-editor-heading-x);
-  --fx-profile-local-subtitle-x: var(--fx-profile-editor-sub-x);
-  --fx-profile-local-subtitle-font: var(--fx-font-size-sub-en);
 }
 .profile-editor .pop-panel-title { font-size: var(--fx-font-size-title-lg); }
 .profile-editor--nickname { width: var(--fx-profile-edit-nick-w); height: var(--fx-profile-edit-nick-h); }
 .profile-editor--signature { width: var(--fx-profile-edit-sign-w); height: var(--fx-profile-edit-sign-h); }
 .profile-editor--avatarId {
-  --fx-profile-local-subtitle-x: calc(var(--fx-profile-editor-sub-x) + var(--fx-profile-reward-card-inset));
   width: var(--fx-profile-edit-avatar-w);
   height: var(--fx-profile-edit-avatar-h);
 }
@@ -147,7 +144,6 @@
 .profile-avatar-state { position: relative; }
 
 /* 等级与奖励 */
-.profile-rewards-panel { --fx-profile-local-subtitle-x: var(--fx-profile-reward-sub-x); }
 .profile-reward-back.pop-back-btn { width: var(--fx-profile-reward-back-w); }
 .profile-rewards-progress-card {
   position: absolute;

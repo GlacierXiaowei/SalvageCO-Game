@@ -1,6 +1,3 @@
-.profile-details-panel {
-  --fx-profile-local-subtitle-x: var(--fx-details-subtitle-x);
-}
 .profile-details-panel .pop-panel-header {
   padding-right: var(--fx-details-header-right);
 }

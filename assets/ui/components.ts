@@ -533,7 +533,6 @@ export function popUnfinishedModal(
   return popConfirmModal(ctx, {
     theme: opts.theme ?? 'light',
     title: base.title,
-    subtitle: base.subtitle,
     heading,
     message: base.body,
     confirmLabel: '确认',

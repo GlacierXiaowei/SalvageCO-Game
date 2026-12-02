@@ -2083,10 +2083,6 @@ button.pop-slot {
   font-size: 36px;
 }
 
-.pop-confirm-modal:not(.pop-panel--dark) .pop-panel-subtitle {
-  font-size: 21px;
-}
-
 .pop-confirm-content {
   display: flex;
   align-items: flex-start;
@@ -2778,7 +2774,6 @@ button.pop-slot {
 .start-new-english,
 .start-settings-icon,
 .start-dialog-title,
-.start-dialog-english,
 .start-dialog-message,
 .start-dialog-detail,
 .start-cancel-label,
@@ -3031,29 +3026,11 @@ button.pop-slot {
   line-height: 52px;
 }
 
-.start-dialog-english {
-  top: 28px;
-  left: 250px;
-  color: var(--fx-color-accent-cyan);
-  font-size: 21px;
-  letter-spacing: 2.5px;
-}
-
-.start-dialog--exit .start-dialog-english {
-  left: 282px;
-}
-
 .start-dialog--settings .start-dialog-title {
   top: 19px;
   left: 136px;
   font-size: var(--fx-font-size-title-xl);
   line-height: 49px;
-}
-
-.start-dialog--settings .start-dialog-english {
-  top: 31px;
-  left: 222px;
-  font-size: var(--fx-font-size-section);
 }
 
 .start-dialog-warning {
@@ -3713,7 +3690,6 @@ button.pop-slot {
 }
 
 .hub-menu-title,
-.hub-menu-code,
 .hub-menu-heading .pop-close-btn {
   position: absolute;
 }
@@ -3724,17 +3700,6 @@ button.pop-slot {
   font-size: 32px;
   line-height: 46px;
   font-weight: 900;
-}
-
-.hub-menu-code {
-  left: 174px;
-  top: 26px;
-  font-family: var(--fx-font-ui-condensed);
-  font-size: var(--fx-font-size-sub-en);
-  line-height: 24px;
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  color: var(--fx-color-accent-cyan);
 }
 
 .hub-menu-heading .pop-close-btn {
@@ -3893,7 +3858,6 @@ button.pop-slot {
 }
 
 .contracts-heading,
-.contracts-code,
 .contracts-cash,
 .contracts-tickets {
   position: absolute;
@@ -3906,21 +3870,12 @@ button.pop-slot {
   font-weight: 900;
 }
 
-.contracts-code,
 .contracts-ticket-count,
 .contract-stamp,
 .contract-earnings-value,
 .contract-fee-value {
   font-family: var(--fx-font-ui-condensed);
   font-weight: 900;
-}
-
-.contracts-code {
-  left: var(--fx-board-code-x);
-  top: var(--fx-board-code-top);
-  color: var(--fx-color-accent-cyan);
-  font-size: var(--fx-board-code-font);
-  letter-spacing: var(--fx-board-code-tracking);
 }
 
 .contracts-cash,
@@ -4480,7 +4435,6 @@ button.pop-slot {
 /* Pencil hwfRb / wrk2s / xKEmV, positioned on the shared 1920 × 1080 stage. */
 .equipment-page { position: absolute; inset: 0; color: var(--fx-color-ink); }
 .equipment-header .contracts-heading { left: var(--fx-eq-heading-x); }
-.equipment-header .contracts-code { left: var(--fx-eq-code-x); }
 .equipment-header .contracts-cash { right: var(--fx-board-margin); }
 .equipment-nav, .equipment-left, .equipment-right { position: absolute; top: var(--fx-eq-content-top); }
 .equipment-nav {
@@ -4869,9 +4823,7 @@ button.pop-slot {
 /* 潜水员档案及二层资料编辑 */
 .profile-panel {
   --fx-panel-header-height: var(--fx-profile-bar-h);
-  --fx-profile-local-subtitle-x: var(--fx-profile-sub-x);
   --fx-profile-local-heading-x: var(--fx-profile-heading-x);
-  --fx-profile-local-subtitle-font: var(--fx-profile-sub-font);
   position: absolute;
   width: var(--fx-profile-width);
   height: var(--fx-profile-height);
@@ -4889,17 +4841,6 @@ button.pop-slot {
   padding: 0 var(--fx-profile-right) 0 var(--fx-profile-local-heading-x);
 }
 .profile-panel .pop-panel-title { color: var(--fx-color-ink); }
-.profile-panel .pop-panel-subtitle {
-  position: absolute;
-  left: var(--fx-profile-local-subtitle-x);
-  top: 0;
-  height: var(--fx-panel-header-height);
-  display: flex;
-  align-items: center;
-  font-size: var(--fx-profile-local-subtitle-font);
-  font-weight: 800;
-  letter-spacing: 1.5px;
-}
 .profile-panel .pop-panel-body { position: absolute; inset: 0; padding: 0; pointer-events: none; }
 .profile-panel .pop-panel-body > * { pointer-events: auto; }
 .profile-panel h3,
@@ -4934,25 +4875,14 @@ button.pop-slot {
   height: var(--fx-profile-cover-h);
   z-index: 2;
 }
-.profile-cover-tag,
 .profile-cover-label {
   position: absolute;
+  left: var(--fx-profile-cover-label-x);
+  top: var(--fx-profile-cover-label-y);
   color: var(--fx-color-white);
   font-size: var(--fx-font-size-caption);
   font-weight: 800;
 }
-.profile-cover-tag {
-  left: var(--fx-profile-cover-gap);
-  top: var(--fx-profile-cover-gap);
-  width: var(--fx-profile-cover-tag-w);
-  height: var(--fx-profile-cover-tag-h);
-  display: grid;
-  place-items: center;
-  font-family: var(--fx-font-ui-condensed);
-  color: var(--fx-color-hazard-yellow);
-  background: var(--fx-color-ink);
-}
-.profile-cover-label { left: var(--fx-profile-cover-label-x); top: var(--fx-profile-cover-label-y); }
 .profile-cover-more {
   position: absolute;
   left: var(--fx-profile-cover-more-x);
@@ -5238,12 +5168,6 @@ button.pop-slot {
 }
 .profile-mini-name { top: 42%; font-size: var(--fx-font-size-body); font-weight: 900; }
 .profile-mini-copy { top: 67%; font-size: var(--fx-font-size-caption); color: var(--fx-color-text-muted); font-weight: 700; }
-.profile-stats-kicker {
-  margin-left: var(--fx-profile-field-pad);
-  color: var(--fx-color-text-muted);
-  font: 800 var(--fx-font-size-tab-xs)/1.25 var(--fx-font-ui-condensed);
-  letter-spacing: 1px;
-}
 .profile-stat-grid {
   position: absolute;
   left: var(--fx-profile-inner-x);
@@ -5290,9 +5214,6 @@ button.pop-slot {
 }
 .profile-stat-breakdown .profile-detail-value { font-size: var(--fx-font-size-tab-xs); }
 
-.profile-details-panel {
-  --fx-profile-local-subtitle-x: var(--fx-details-subtitle-x);
-}
 .profile-details-panel .pop-panel-header {
   padding-right: var(--fx-details-header-right);
 }
@@ -5692,14 +5613,11 @@ button.pop-slot {
   --fx-panel-header-height: var(--fx-profile-editor-bar-h);
   --fx-panel-shadow-stroke: var(--fx-stroke-shadow-m);
   --fx-profile-local-heading-x: var(--fx-profile-editor-heading-x);
-  --fx-profile-local-subtitle-x: var(--fx-profile-editor-sub-x);
-  --fx-profile-local-subtitle-font: var(--fx-font-size-sub-en);
 }
 .profile-editor .pop-panel-title { font-size: var(--fx-font-size-title-lg); }
 .profile-editor--nickname { width: var(--fx-profile-edit-nick-w); height: var(--fx-profile-edit-nick-h); }
 .profile-editor--signature { width: var(--fx-profile-edit-sign-w); height: var(--fx-profile-edit-sign-h); }
 .profile-editor--avatarId {
-  --fx-profile-local-subtitle-x: calc(var(--fx-profile-editor-sub-x) + var(--fx-profile-reward-card-inset));
   width: var(--fx-profile-edit-avatar-w);
   height: var(--fx-profile-edit-avatar-h);
 }
@@ -5837,7 +5755,6 @@ button.pop-slot {
 .profile-avatar-state { position: relative; }
 
 /* 等级与奖励 */
-.profile-rewards-panel { --fx-profile-local-subtitle-x: var(--fx-profile-reward-sub-x); }
 .profile-reward-back.pop-back-btn { width: var(--fx-profile-reward-back-w); }
 .profile-rewards-progress-card {
   position: absolute;
@@ -6516,7 +6433,6 @@ button.pop-slot {
 .potential-nodes { position: absolute; inset: 0; }
 .potential-header { z-index: 1; }
 .potential-header .contracts-heading { left: var(--fx-potential-title-x); }
-.potential-header .contracts-code { left: var(--fx-potential-code-x); letter-spacing: normal; }
 .potential-header .potential-cash { right: var(--fx-board-margin); }
 
 .potential-info {
@@ -6921,7 +6837,6 @@ button.pop-slot {
 }
 
 .treasure-header .contracts-heading { left: var(--fx-treasure-title-left); }
-.treasure-header .contracts-code { left: var(--fx-treasure-code-left); }
 
 .treasure-info,
 .treasure-continue {
@@ -7094,7 +7009,6 @@ button.pop-slot {
 }
 
 .treasure-info-panel .pop-panel-title,
-.treasure-info-panel .pop-panel-subtitle,
 .treasure-info-panel .pop-panel-header-actions {
   position: absolute;
 }
@@ -7104,14 +7018,6 @@ button.pop-slot {
   left: var(--fx-treasure-modal-title-x);
   color: var(--fx-color-ink);
   line-height: 1.4;
-}
-
-.treasure-info-panel .pop-panel-subtitle {
-  top: var(--fx-treasure-modal-subtitle-y);
-  left: var(--fx-treasure-modal-subtitle-x);
-  font-weight: 800;
-  letter-spacing: normal;
-  line-height: 1.2;
 }
 
 .treasure-info-panel .pop-panel-header-actions {

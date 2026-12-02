@@ -316,7 +316,7 @@ export function renderLevelRewards(ctx: UiFactoryContext, profile: DiverProfileV
   const back = popBackButton(ctx, { label: '返回档案', action: 'profile-back' });
   back.classList.add('profile-reward-back');
   const panel = popPanel(ctx, {
-    title: '等级与奖励', subtitle: 'DIVER LICENSE', headerAction: back,
+    title: '等级与奖励', headerAction: back,
     className: 'profile-panel profile-rewards-panel', decorate: halftone,
     headerWedge: [PL['reward-wedge-top'], PL['reward-wedge-bottom']],
   });

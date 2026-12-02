@@ -238,7 +238,6 @@ export const PLACEHOLDERS = {
   // TODO(placeholder): 通用「该功能尚未完成」提示弹窗默认文案
   unfinishedNotice: {
     title: '提示',
-    subtitle: 'NOTICE',
     heading: '该功能尚未完成',
     body: '当前功能模块正在开发中，请先体验已开放流程或查看公共组件样板。',
   },

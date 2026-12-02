@@ -6,7 +6,6 @@
 }
 
 .treasure-header .contracts-heading { left: var(--fx-treasure-title-left); }
-.treasure-header .contracts-code { left: var(--fx-treasure-code-left); }
 
 .treasure-info,
 .treasure-continue {
@@ -179,7 +178,6 @@
 }
 
 .treasure-info-panel .pop-panel-title,
-.treasure-info-panel .pop-panel-subtitle,
 .treasure-info-panel .pop-panel-header-actions {
   position: absolute;
 }
@@ -189,14 +187,6 @@
   left: var(--fx-treasure-modal-title-x);
   color: var(--fx-color-ink);
   line-height: 1.4;
-}
-
-.treasure-info-panel .pop-panel-subtitle {
-  top: var(--fx-treasure-modal-subtitle-y);
-  left: var(--fx-treasure-modal-subtitle-x);
-  font-weight: 800;
-  letter-spacing: normal;
-  line-height: 1.2;
 }
 
 .treasure-info-panel .pop-panel-header-actions {

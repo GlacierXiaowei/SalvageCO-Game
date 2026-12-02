@@ -347,7 +347,7 @@ export function renderHubMenu(ctx: UiFactoryContext): HTMLElement {
   });
   const close = popCloseButton(ctx, { action: 'close-modal', pin: true });
   const heading = element(ctx, 'header', 'hub-menu-heading');
-  heading.append(element(ctx, 'h2', 'hub-menu-title', '菜单'), element(ctx, 'span', 'hub-menu-code', 'MENU'), close);
+  heading.append(element(ctx, 'h2', 'hub-menu-title', '菜单'), close);
   const group = element(ctx, 'nav', 'hub-menu-entries');
   group.setAttribute('aria-label', '功能菜单');
   for (const entry of MENU_ENTRIES) group.append(menuEntry(ctx, entry));

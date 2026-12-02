@@ -1,7 +1,6 @@
 /* Pencil hwfRb / wrk2s / xKEmV, positioned on the shared 1920 × 1080 stage. */
 .equipment-page { position: absolute; inset: 0; color: var(--fx-color-ink); }
 .equipment-header .contracts-heading { left: var(--fx-eq-heading-x); }
-.equipment-header .contracts-code { left: var(--fx-eq-code-x); }
 .equipment-header .contracts-cash { right: var(--fx-board-margin); }
 .equipment-nav, .equipment-left, .equipment-right { position: absolute; top: var(--fx-eq-content-top); }
 .equipment-nav {

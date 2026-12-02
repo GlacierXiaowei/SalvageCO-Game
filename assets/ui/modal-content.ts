@@ -261,7 +261,6 @@ export function createModalContent(
       case 'exit-browser':
         return popConfirmModal(uiCtx, {
           title: '退出游戏',
-          subtitle: 'EXIT',
           heading: '请关闭浏览器标签页退出游戏',
           message: '',
           showCancel: false,
@@ -275,7 +274,6 @@ export function createModalContent(
         return popConfirmModal(uiCtx, {
           theme: modal.kind === 'confirm-light' ? 'light' : 'dark',
           title: '确认操作',
-          subtitle: 'CONFIRM',
           heading: '确定要执行此操作吗？',
           message: '二次确认补充说明槽位',
           confirmAction: 'close-modal',
@@ -308,7 +306,6 @@ export function createModalContent(
         return popConfirmModal(uiCtx, {
           theme: 'dark',
           title: '直接放弃',
-          subtitle: 'EMERGENCY RESCUE',
           heading: '确认呼叫紧急救援？',
           message: '背包内未存入安全箱的打捞品将会全部遗失，入场费不退还。',
           confirmLabel: '确认放弃',

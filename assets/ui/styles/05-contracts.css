@@ -42,7 +42,6 @@
 }
 
 .contracts-heading,
-.contracts-code,
 .contracts-cash,
 .contracts-tickets {
   position: absolute;
@@ -55,21 +54,12 @@
   font-weight: 900;
 }
 
-.contracts-code,
 .contracts-ticket-count,
 .contract-stamp,
 .contract-earnings-value,
 .contract-fee-value {
   font-family: var(--fx-font-ui-condensed);
   font-weight: 900;
-}
-
-.contracts-code {
-  left: var(--fx-board-code-x);
-  top: var(--fx-board-code-top);
-  color: var(--fx-color-accent-cyan);
-  font-size: var(--fx-board-code-font);
-  letter-spacing: var(--fx-board-code-tracking);
 }
 
 .contracts-cash,

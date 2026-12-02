@@ -113,7 +113,7 @@ function header(ctx: Ctx, view: EquipmentBayView, actions: EquipmentPageActions)
   back.setAttribute('aria-label', '返回大厅');
   back.addEventListener('click', actions.back);
   bar.append(back, node(ctx, 'h1', 'contracts-heading', '整顿装备'),
-    node(ctx, 'span', 'contracts-code', 'EQUIPMENT'), popCashCapsule(ctx, money(view.money), 'contracts-cash'));
+    popCashCapsule(ctx, money(view.money), 'contracts-cash'));
   return bar;
 }
 function nav(ctx: Ctx, state: EquipmentPageState, actions: EquipmentPageActions) {

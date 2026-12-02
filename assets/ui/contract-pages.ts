@@ -139,7 +139,6 @@ function boardHeader(ctx: UiFactoryContext, cash: number, refreshTickets: number
   header.append(
     back,
     node(ctx, 'h1', 'contracts-heading', '签署合同'),
-    node(ctx, 'span', 'contracts-code', 'CONTRACTS'),
     popCashCapsule(ctx, money(cash), 'contracts-cash'),
     ticket,
   );

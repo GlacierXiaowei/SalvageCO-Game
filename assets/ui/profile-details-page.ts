@@ -298,7 +298,7 @@ export function renderProfileDetails(ctx: DetailsContext, profile: DiverProfileV
   const back = popBackButton(ctx, { label: '返回档案', action: 'profile-back' });
   back.classList.add('profile-reward-back');
   const { root, body } = popPanel(ctx, {
-    title: '详细数据', subtitle: 'CAREER DATA', headerAction: back,
+    title: '详细数据', headerAction: back,
     className: 'profile-panel profile-details-panel', decorate: halftone,
     headerWedge: [L['header-wedge-top'], L['header-wedge-bottom']],
   });

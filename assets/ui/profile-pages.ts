@@ -131,7 +131,7 @@ function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: num
       }).join('');
     },
   });
-  cover.append(el(ctx, 'span', 'profile-cover-tag', 'DEEP SALVAGE'), more, coverDropdownMenu(ctx), avatar,
+  cover.append(more, coverDropdownMenu(ctx), avatar,
     el(ctx, 'span', 'profile-cover-label', '深海打捞部 正式船员'));
 
   const nickname = editControl(ctx, 'nickname', '修改昵称', 'profile-id-nickname');
@@ -205,7 +205,6 @@ function profileStats(ctx: UiFactoryContext, profile: DiverProfileView) {
   const face = ctx.drawPlate(root, 'm', { shadow: COLORS.accentCyan });
   const heading = el(ctx, 'div', 'profile-stats-heading');
   heading.append(el(ctx, 'h3', 'profile-section-title', '历史打捞数据'),
-    el(ctx, 'span', 'profile-stats-kicker', 'CAREER SALVAGE OVERVIEW'),
     nextButton(ctx, '查看详细数据', 'profile-details', 'profile-details-link'));
   const grid = el(ctx, 'div', 'profile-stat-grid');
   for (const [name, value] of [
@@ -231,7 +230,7 @@ function profileStats(ctx: UiFactoryContext, profile: DiverProfileView) {
 export function renderDiverProfile(ctx: UiFactoryContext, profile: DiverProfileView, cash: number): HTMLElement {
   const title = '潜水员档案';
   const { root, body } = popPanel(ctx, {
-    title, subtitle: 'DIVER PROFILE // PERSONNEL RECORD', closeAction: 'close-modal', className: 'profile-panel',
+    title, closeAction: 'close-modal', className: 'profile-panel',
     headerWedge: [PL['wedge-top'], PL['wedge-bottom']], decorate: halftone,
   });
   dialog(root, title);
@@ -292,9 +291,9 @@ export function syncDiverProfile(ctx: UiFactoryContext, node: HTMLElement, profi
 }
 
 const EDITORS = {
-  nickname: { title: '修改昵称', subtitle: 'EDIT NICKNAME' },
-  signature: { title: '个性签名', ariaTitle: '修改个性签名', subtitle: 'EDIT BIO' },
-  avatarId: { title: '更换头像', subtitle: 'SELECT AVATAR' },
+  nickname: { title: '修改昵称' },
+  signature: { title: '个性签名', ariaTitle: '修改个性签名' },
+  avatarId: { title: '更换头像' },
 } as const;
 
 function profileTextEditor(ctx: UiFactoryContext, value: string, field: 'nickname' | 'signature') {

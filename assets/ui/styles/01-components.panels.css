@@ -290,10 +290,6 @@ button.pop-slot {
   font-size: 36px;
 }
 
-.pop-confirm-modal:not(.pop-panel--dark) .pop-panel-subtitle {
-  font-size: 21px;
-}
-
 .pop-confirm-content {
   display: flex;
   align-items: flex-start;

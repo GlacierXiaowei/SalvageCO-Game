@@ -46,9 +46,7 @@
 /* 潜水员档案及二层资料编辑 */
 .profile-panel {
   --fx-panel-header-height: var(--fx-profile-bar-h);
-  --fx-profile-local-subtitle-x: var(--fx-profile-sub-x);
   --fx-profile-local-heading-x: var(--fx-profile-heading-x);
-  --fx-profile-local-subtitle-font: var(--fx-profile-sub-font);
   position: absolute;
   width: var(--fx-profile-width);
   height: var(--fx-profile-height);
@@ -66,17 +64,6 @@
   padding: 0 var(--fx-profile-right) 0 var(--fx-profile-local-heading-x);
 }
 .profile-panel .pop-panel-title { color: var(--fx-color-ink); }
-.profile-panel .pop-panel-subtitle {
-  position: absolute;
-  left: var(--fx-profile-local-subtitle-x);
-  top: 0;
-  height: var(--fx-panel-header-height);
-  display: flex;
-  align-items: center;
-  font-size: var(--fx-profile-local-subtitle-font);
-  font-weight: 800;
-  letter-spacing: 1.5px;
-}
 .profile-panel .pop-panel-body { position: absolute; inset: 0; padding: 0; pointer-events: none; }
 .profile-panel .pop-panel-body > * { pointer-events: auto; }
 .profile-panel h3,
@@ -111,25 +98,14 @@
   height: var(--fx-profile-cover-h);
   z-index: 2;
 }
-.profile-cover-tag,
 .profile-cover-label {
   position: absolute;
+  left: var(--fx-profile-cover-label-x);
+  top: var(--fx-profile-cover-label-y);
   color: var(--fx-color-white);
   font-size: var(--fx-font-size-caption);
   font-weight: 800;
 }
-.profile-cover-tag {
-  left: var(--fx-profile-cover-gap);
-  top: var(--fx-profile-cover-gap);
-  width: var(--fx-profile-cover-tag-w);
-  height: var(--fx-profile-cover-tag-h);
-  display: grid;
-  place-items: center;
-  font-family: var(--fx-font-ui-condensed);
-  color: var(--fx-color-hazard-yellow);
-  background: var(--fx-color-ink);
-}
-.profile-cover-label { left: var(--fx-profile-cover-label-x); top: var(--fx-profile-cover-label-y); }
 .profile-cover-more {
   position: absolute;
   left: var(--fx-profile-cover-more-x);
@@ -415,12 +391,6 @@
 }
 .profile-mini-name { top: 42%; font-size: var(--fx-font-size-body); font-weight: 900; }
 .profile-mini-copy { top: 67%; font-size: var(--fx-font-size-caption); color: var(--fx-color-text-muted); font-weight: 700; }
-.profile-stats-kicker {
-  margin-left: var(--fx-profile-field-pad);
-  color: var(--fx-color-text-muted);
-  font: 800 var(--fx-font-size-tab-xs)/1.25 var(--fx-font-ui-condensed);
-  letter-spacing: 1px;
-}
 .profile-stat-grid {
   position: absolute;
   left: var(--fx-profile-inner-x);

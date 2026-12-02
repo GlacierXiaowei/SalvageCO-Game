@@ -34,29 +34,11 @@
   line-height: 52px;
 }
 
-.start-dialog-english {
-  top: 28px;
-  left: 250px;
-  color: var(--fx-color-accent-cyan);
-  font-size: 21px;
-  letter-spacing: 2.5px;
-}
-
-.start-dialog--exit .start-dialog-english {
-  left: 282px;
-}
-
 .start-dialog--settings .start-dialog-title {
   top: 19px;
   left: 136px;
   font-size: var(--fx-font-size-title-xl);
   line-height: 49px;
-}
-
-.start-dialog--settings .start-dialog-english {
-  top: 31px;
-  left: 222px;
-  font-size: var(--fx-font-size-section);
 }
 
 .start-dialog-warning {
