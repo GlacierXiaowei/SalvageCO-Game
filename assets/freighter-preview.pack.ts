@@ -544,6 +544,15 @@ export function shipLayout(seed:number) {
     {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
   );
   const stations:Record<string,View>={
+    polishV6:{eye:[-38.65,-26.65,.7],look:[-40,-25.43,0]},
+    polishWing:{eye:[13,-23.15,11.8],look:[17.5,-20.52,7.45]},
+    polishBoat:{eye:[43,-18.8,11.65],look:[43,-23.5,9]},
+    polishBoatKeel:{eye:[40,-25.55,12.8],look:[43,-23.5,9]},
+    polishStern:{eye:[50.6,-21.7,-8.4],look:[46.5,-21.9,-6]},
+    polishMedicLight:{eye:[42.9,-22.35,-3.35],look:[41.1,-21.15,-4.8]},
+    polishMedicGas:{eye:[45.1,-22.35,-2.1],look:[47.45,-21.9,-.5]},
+    polishL0Buoy:{eye:[22.6,-26.4,-10.1],look:[25,-26.625,-8]},
+    polishL1Buoy:{eye:[39.5,-22.45,6.65],look:[42,-23.18,7.91]},
     breachJoint:{eye:[-2.94,-34.82,-7.45],look:[1,-35.05,-7.43]},
     portJoint:{eye:[12.99,-19.01,-9.36],look:[12.99,-28,-9.58]},
     portCargoLines:{eye:[-.68,-17.29,-9.90],look:[-.46,-28,-9.90]},

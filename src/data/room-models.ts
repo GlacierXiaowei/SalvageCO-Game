@@ -622,7 +622,7 @@ function cabinTools(p:RoomParts, turnBunk=false) {
   return {pt,slab,edge,pad,bar,disc,ring,taper};
 }
 
-function quarters(p: RoomParts) {
+function quarters(p: RoomParts,height:number,ship:boolean) {
   const {pt,slab,edge,pad,bar,disc,ring,taper}=cabinTools(p);
   const navy='paint-navy', wool='enamel-cream',wood='wood-walnut', brass='marine-brass', chrome='marine-steel';
   p.auditMark?.('facility','entry-divider');
@@ -739,12 +739,14 @@ function quarters(p: RoomParts) {
   bar([50,73,-40],[50,74,-33],1,dark);
   disc(1,51,64,-20,6,1,'med-white');p.lathe(pt(51,65,-20),5*U,5*U,h=>Math.sqrt(Math.max(0,25-(h/U)**2))*U,'med-white',true);
 
-  p.auditMark?.('facility','cabin-lamp');
-  p.translated([0,90*U,0],target=>{
-    const lamp=buildCeilingLamp(false);
-    target.model.shapes.push(...lamp.model.shapes);
-    target.solids.push(...lamp.solids);
-  });
+  if(!ship) {
+    p.auditMark?.('facility','cabin-lamp');
+    p.translated([0,height,0],target=>{
+      const lamp=buildCeilingLamp(false);
+      target.model.shapes.push(...lamp.model.shapes);
+      target.solids.push(...lamp.solids);
+    });
+  }
 
   p.auditMark?.('facility','desk');
   // The south desk ends before the eastern map-case anchor.
@@ -2201,7 +2203,8 @@ function rigging(p: RoomParts) {
   }
 }
 
-function sickbay(p: RoomParts) {
+function sickbay(p: RoomParts, height:number) {
+  const roof=height/U;
   const white='med-white', mint='med-mint', glass='med-glass', navy='med-navy';
   const green='med-green', coral='med-coral', amber='med-amber', blue='med-cobalt';
   // Shop dimensions below are 1/32 m cells. +Z faces the pharmacy and X joins the doors.
@@ -2326,8 +2329,8 @@ function sickbay(p: RoomParts) {
   bottle(53,26,-81,1.5,5,blue);
   // Articulated light and a tilted retaining ring. The missing lens reveals the dark socket.
   stationX=-53; stationZ=-17;
-  disc(1,-45,88,-41,5,2,white);
-  tube([-45,88,-41],[-45,77,-41],2,rim);
+  disc(1,-45,roof-2,-41,5,2,white);
+  tube([-45,roof-3,-41],[-45,77,-41],2,rim);
   tube([-45,77,-41],[-30,74,-34],1.6,rim);
   tube([-30,74,-34],[-22,66,-46],1.6,rim);
   for(const [x,y,z] of [[-45,77,-41],[-30,74,-34],[-22,66,-46]])disc(2,x,y,z,3,2,mint);
@@ -2535,12 +2538,12 @@ function sickbay(p: RoomParts) {
     const faceZ=191-x;
     slab(x,8,Math.min(faceZ-7,86),x+1,11,89,steel);
     slab(x,11,Math.min(faceZ-7,86),x+1,12,89,rim);
-    if(faceZ<89)slab(x,12,faceZ,x+1,90,89,mint);
+    if(faceZ<89)slab(x,12,faceZ,x+1,roof,89,mint);
   }
-  slab(102,8,89,121,90,90,steel);
-  slab(121,8,69,122,90,90,steel);
+  slab(102,8,89,121,roof,90,steel);
+  slab(121,8,69,122,roof,90,steel);
   // Keep the return faces forward of the hull's 6U bumper; close their outer ends onto bare steel.
-  for(const [low,high] of [[8,39],[42,90]]){
+  for(const [low,high] of [[8,39],[42,roof]]){
     slab(102,low,90,104,high,92,steel);
     slab(122,low,69,124,high,71,steel);
   }
@@ -2548,8 +2551,8 @@ function sickbay(p: RoomParts) {
     disc(1,x,13,z,3.5,1,steel);
     disc(1,x,15,z,2.4,1,'marine-brass');
     for(const dx of [-2,2])for(const dz of [-2,2])disc(1,x+dx,14.5,z+dz,.8,.5,rim);
-    tube([x,15,z],[x,88,z],1.5,'copper-pipe');
-    chamfer(x-3,86,z-3,x+3,90,z+3,rim);
+    tube([x,15,z],[x,roof-2,z],1.5,'copper-pipe');
+    chamfer(x-3,roof-4,z-3,x+3,roof,z+3,rim);
     for(const y of [24,53,74]){
       slab(x-1,y-1,z+1,x+1,y+1,z+5,steel);
       disc(1,x,y,z,2.3,1,rim);
@@ -2567,7 +2570,7 @@ function sickbay(p: RoomParts) {
   chamfer(-20,1,56,-16,3,60,navy);
 }
 
-function electrical(room: RoomParts, ship=false) {
+function electrical(room: RoomParts, height:number, ship:boolean) {
   let p=ship?new RoomParts('switchboards'):room;
   const jade='switchboard-jade', blue='battery-cobalt', rubber='rubber-carbon', copper='busbar-copper';
   const zinc='galvanized-pipe', brass='marine-brass', yellow='safety-yellow', red='red';
@@ -2665,8 +2668,8 @@ function electrical(room: RoomParts, ship=false) {
   }
   p.block([1.54,.12,-2.60],[1.75,.18,-2.53],brass);
   p.block([1.70,.14,-2.60],[1.77,.50,-2.53],brass);
-  p.cbox([1.32,2.62,-2.62],[1.67,2.8125,-2.29],U,zinc,true);
-  p.bar([1.50,1.11,-2.51],[1.50,2.64,-2.51],.052,rubber,true);
+  p.cbox([1.32,height-.1875,-2.62],[1.67,height,-2.29],U,zinc,true);
+  p.bar([1.50,1.11,-2.51],[1.50,height-.16,-2.51],.052,rubber,true);
   p.block([1.29,.61,-1.72],[1.58,.91,-1.68],yellow);
   p.relief([1.29,.61,-1.68],[1.58,.91,-1.65],[0,1],(u,v)=>Math.abs(u-v*.55+(v>0?.035:-.035))<.031,rubber);
   p.solids.push({min:[1.29,.61,-1.68],max:[1.58,.91,-1.65]});
@@ -3077,7 +3080,7 @@ function frozenFish(p: RoomParts, x: number, railY: number, z: number, length: n
   p.solids.push({ min: [snap(x - .18), snap(bot), snap(z - .11)], max: [snap(x + .18), snap(top), snap(z + .11)] });
 }
 
-function freezer(p: RoomParts) {
+function freezer(p: RoomParts,height:number) {
   for (const side of ['port', 'starboard'] as const) {
     const zFace = side === 'port' ? -3 : 3;
     wainscot(p, side, zFace, -3.875, 3.875, .22, 1.18, 'enamel-cream', rim, [-2, 2]);
@@ -3239,7 +3242,7 @@ function freezer(p: RoomParts) {
 
   // NE high-mounted dead dual-fan evaporator cooler (hangers forward of ceiling copper-pipe at z = -2.53).
   for (const x of [2.31, 3.49]) for (const z of [-2.36, -2.14])
-    p.block([x - .03, 2.62, z - .03], [x + .03, 3.0, z + .03], steel, true);
+    p.block([x - .03, 2.62, z - .03], [x + .03, height, z + .03], steel, true);
   p.rbox([2.25, 2.10, -2.75], [3.55, 2.62, -2.06], U, rim, true);
   p.cbox([2.23, 2.04, -2.76], [3.57, 2.12, -2.04], U / 2, 'worn-steel', true);
   for (const fx of [2.60, 3.20]) {
@@ -4428,11 +4431,13 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else if(shaft&&grid)shaftLadder(p,shaftRise,true,true);
   else if(shaft)shaftInterior(p,shaftRise,!!shipVariant);
   else if(id==='RM-L01' && shipVariant)return p; // Its B1 grating is installed with the deck.
-  else if(id==='RM-S04')electrical(p,!!grid);
+  else if(id==='RM-S04')electrical(p,height,!!grid);
+  else if(id==='RM-S01')quarters(p,height,!!grid);
+  else if(id==='RM-S03')sickbay(p,height);
+  else if(id==='RM-M02')freezer(p,height);
   else if(id==='RM-L03')engineRoom(p,shipVariant==='ship');
-  else ({'RM-S01':quarters,
-    'CON-02':junction,'RM-S02':rigging,'RM-S03':sickbay,
-    'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
+  else ({'CON-02':junction,'RM-S02':rigging,
+    'RM-S05':stash,'RM-M03':workshop,
     'RM-M04':chartRoom,'RM-L01':freight})[id](p);
   return p;
 }

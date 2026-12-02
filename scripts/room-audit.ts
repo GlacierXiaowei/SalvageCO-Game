@@ -517,6 +517,23 @@ async function auditShip(seed:number){
       const instance=p.parts();
       let src=geom.get(p.key);
       if(!src){src=instance;geom.set(p.key,src);}
+      // Read the actual glazing and the panel beneath it, including panel ends
+      // at short corners and the cut in the mid-height skin at a weather door.
+      if(/^house-[12]-/.test(p.key)){
+        const axis=p.key.includes('-bow-')||p.key.includes('-stern-')?2:0;
+        const u=src.model.unit;
+        const panels=src.model.shapes.filter(shape=>shape.kind==='box'&&shape.material==='super-white');
+        for(const glass of src.model.shapes){
+          if(glass.kind!=='cylinder'||glass.material!=='marine-glass')continue;
+          const along=glass.center[axis]+u/2,y=glass.center[1]+u/2;
+          const spans=panels.filter(plate=>plate.kind==='box'&&plate.min[1]<=y&&y<plate.max[1]+u);
+          const full=panels.some(plate=>plate.kind==='box'&&plate.min[1]>y&&
+            along>=plate.min[axis]+1.25&&along<=plate.max[axis]+u-1.25);
+          const supported=spans.some(plate=>plate.kind==='box'&&along-glass.radius>=plate.min[axis]&&
+            along+glass.radius<=plate.max[axis]+u);
+          if(!full||!supported)record('upper-porthole',p.key,'corner or door clearance',add(p.pos,glass.center));
+        }
+      }
       // The same frame mesh can carry a different sign at each doorway.
       for(const sign of instance.decals){
         const world=add(p.pos,turn(sign.pos,p.turns));

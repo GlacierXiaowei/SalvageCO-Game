@@ -77,37 +77,63 @@ function bridgeWindow(p:RoomParts) {
 }
 
 function davitBoat(p:RoomParts,side:number) {
-  // Twelve hull stations taper in plan as well as in section. Collision for
-  // each chine stops at the inside of the gunwale, keeping the cockpit open.
-  for(let bay=0;bay<12;bay++){
-    const x=-3+bay*.5, end=Math.min(bay,11-bay);
-    const width=[.1875,.50,.71875,.875,.96875,1][end];
-    const keel=[.40625,.21875,.125,.0625,0,0][end];
-    const bottom=width*.47;
-    p.block([x,keel,-bottom],[x+.5,keel+.1875,bottom],'oxide-red-primer');
-    for(const s of [-1,1]){
-      for(let step=0;step<4;step++){
-        const narrow=bottom+(width-bottom)*step/4;
-        const wide=bottom+(width-bottom)*(step+1)/4;
-        const inside=Math.max(.03125,narrow-.09375);
-        const y=keel+.15625+step*(.8125-keel)/4;
-        p.block([x,y,Math.min(s*inside,s*wide)],[x+.5,y+(.8125-keel)/4,Math.max(s*inside,s*wide)],
-          step===2?'enamel-cream':'med-coral');
+  // Sample the outer mould at shared frames. Each plate spans both frame
+  // widths; its inner edge also bears on the course immediately below.
+  const frame=(x:number,y:number)=>{
+    const t=Math.abs(x)/3, breadth=2+30*(1-t**2.5);
+    const keel=Math.round(14*t**4);
+    if(y<keel)return 0;
+    const flare=Math.min(1,(y-keel)/(30-keel));
+    return Math.max(1,Math.round(breadth*(.42+.58*flare)));
+  };
+  for(let i=0;i<32;i++){
+    const x=-3+i*.1875, next=x+.1875;
+    for(let y=0;y<34;y+=2){
+      const widths=[frame(x,y),frame(next,y),frame(x,y+2),frame(next,y+2)];
+      const outer=Math.max(...widths);
+      if(!outer)continue;
+      const inner=i===0||i===31?0:Math.max(0,Math.min(...widths,frame(x,y-2),frame(next,y-2))-3);
+      const paint=y>=30?'rubber-carbon':y<6?'oxide-red-primer':y>=20&&y<24?'enamel-cream':'med-coral';
+      if(!inner)p.block([x,y*U,-outer*U],[next,(y+2)*U,outer*U],paint);
+      else for(const sign of [-1,1]){
+        const a=sign*inner*U,b=sign*outer*U;
+        p.block([x,y*U,Math.min(a,b)],[next,(y+2)*U,Math.max(a,b)],paint);
       }
-      p.block([x,.96875,Math.min(s*(width-.125),s*width)],[x+.5,1.0625,Math.max(s*(width-.125),s*width)],foot);
     }
-    if(bay===0||bay===11)p.block([x,.5625,-width],[x+.5,.96875,width],'med-coral');
-    if([2,5,8,10].includes(bay))p.cbox([x,.65625,-width+.0625],[x+.1875,.75,width-.0625],U,'bench-ash',true);
+  }
+  for(const x of [-2.375,-.75,.75,2.375]){
+    const span=frame(x,23)*U;
+    p.cbox([x-.125,.65625,-span],[x+.125,.75,span],U,'bench-ash',true);
   }
   for(const x of [-2.375,2.375]){
     const inboard=-side*.9375,lift=-side*.25;
-    p.block([x-.125,0,inboard-.0625],[x+.125,.1875,inboard+.0625],foot);
+    const footEnd=-side*1.1875;
+    p.block([x-.125,0,Math.min(inboard,footEnd)-.0625],[x+.125,.1875,Math.max(inboard,footEnd)+.0625],foot);
     p.bar([x,.09375,inboard],[x,1.9375,inboard],.09375,'super-trim',true);
     p.bar([x,1.875,inboard],[x,2.3125,lift],.09375,enamel,true);
     p.bar([x,1.25,inboard],[x,2.125,lift],.0625,'super-trim',true);
     p.drum(0,[x,2.1875,lift],.125,.125,'marine-brass',true);
     p.bar([x,2.1875,lift],[x,.8125,lift],U,'rubber-carbon',true);
     p.block([x-.125,.75,lift-.09375],[x+.125,.875,lift+.09375],'worn-steel');
+  }
+}
+
+// Coordinates start at the supporting wall or rail. The two folded straps
+// catch the ring below its centre; the open middle stays open in collision.
+function lifebuoy(p:RoomParts,endWall:boolean,normal:number) {
+  const at=(along:number,y:number,depth:number):V3=>endWall?[normal*depth,y,along]:[along,y,normal*depth];
+  const point=(angle:number,r:number,depth:number)=>at(Math.cos(angle)*r,Math.sin(angle)*r,depth);
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/16,b=(i+1)*Math.PI/16;
+    const paint=i%8===3||i%8===4?'super-white':'med-coral';
+    p.bar(point(a,.34375,.1875),point(b,.34375,.1875),.09375,paint,true);
+    p.bar(point(a,.484375,.1875),point(b,.484375,.1875),U,'rubber-carbon',true);
+    if(i%8===4)p.bar(point(a,.40625,.1875),point(a,.484375,.1875),U,'rubber-carbon',true);
+  }
+  for(const x of [-.21875,.21875]){
+    p.bar(at(x,.1875,.03125),at(x,-.3125,.03125),.046875,steel,true);
+    p.bar(at(x,-.3125,.03125),at(x,-.3125,.25),.046875,steel,true);
+    p.bar(at(x,-.3125,.25),at(x,-.21875,.25),U,rim,true);
   }
 }
 
@@ -121,9 +147,23 @@ function lookout(p:RoomParts) {
 
 function wingKnees(p:RoomParts,side:number) {
   const inside=-side*2.5;
-  for(const x of [-1.875,0,1.875]){
-    // A cantilever web deepens toward the deckhouse. At the shell it
-    // turns into a riveted shoe under the deck.
+  const band=(x0:number,x1:number,y0:number,y1:number,start:number,end:number,paint:string)=>{
+    const a=inside+side*start,b=inside+side*end;
+    p.block([x0,y0,Math.min(a,b)],[x1,y1,Math.max(a,b)],paint);
+  };
+  // The forward edge girder returns to the real corner at local X=1.
+  band(-3,1.375,-.50,-.25,0,.125,steel);
+  band(-3,1.375,-.5625,-.50,0,.25,rim);
+  for(let i=0;i<8;i++){
+    const x=-1+i*.25,bottom=-.5625-(i+1)*.09375;
+    band(x,x+.25,bottom,-.5625,0,.125,steel);
+    band(x,x+.25,bottom-.0625,bottom,0,.1875,rim);
+  }
+  band(1,1.375,-1.375,-.25,0,.125,rim);
+  for(const x of [1.25,2.75]){
+    band(x-.1875,x+.1875,-.96875,-.25,0,.125,rim);
+    for(const dx of [-.125,.125])for(const y of [-.875,-.375])
+      p.drum(2,[x+dx,y,inside+side*.125],1.5*U,U,'galvanized-pipe',true);
     for(let i=0;i<10;i++){
       const z0=inside+side*i*.5,z1=z0+side*.5;
       const y=-.25-(10-i)*.0625;
@@ -237,10 +277,10 @@ export function upperHullPieces():HullPiece[] {
               if(hi>2.625)panel(Math.max(v,door-1.1875),Math.min(stop,door+1.1875),2.625,hi,depth,paint);
             }
           }
-          if(level>0&&!end&&(door===null||Math.abs(v+2-door)>1.75)){
-            const center:V3=[2,2.125,sign*U];
-            p.drum(2,center,.34375,2*U,'super-trim');
-            p.drum(2,[2,2.125,sign*3*U],.25,U,'marine-glass');
+          if(level>0&&!end && stop-(v+2)>=1.25 && (door===null||Math.abs(v+2-door)>1.75)){
+            const center:V3=[2,2.125,sign*2*U];
+            p.drum(2,center,.34375,2*U,'super-trim',true);
+            p.drum(2,[2,2.125,sign*4*U],.25,U,'marine-glass',true);
           }
         });
       }
@@ -258,6 +298,14 @@ export function upperHullPieces():HullPiece[] {
     });
     place('l2-lookout-'+side,[15,l2,s*9.25],lookout);
     place('l2-radar-rail-'+side,[40,l2,s*5.90625],p=>guard(p,-5.90625,0,5.90625,0));
+  }
+  place('l0-buoy-west',[16-U,-26.625,3],p=>lifebuoy(p,true,-1));
+  for(const sign of [-1,1]){
+    const side=sign<0?'port':'starboard';
+    place('l0-buoy-house-'+side,[25,-26.625,sign*(8+U)],p=>lifebuoy(p,false,sign));
+    place('l0-buoy-bulwark-'+side,[-32,-27.375,sign*11],p=>lifebuoy(p,false,-sign));
+    place('l1-buoy-'+side,[sign<0?32:42,l1+.8125,sign*7.90625],p=>lifebuoy(p,false,-sign));
+    place('l2-buoy-'+side,[18,l2+.8125,sign*10.90625],p=>lifebuoy(p,false,-sign));
   }
   for(const [side,x] of [['bow',16.09375],['stern',49.90625]] as const)
     place('l1-cross-rail-'+side,[x,l1,0],p=>guard(p,0,-7.90625,0,7.90625));

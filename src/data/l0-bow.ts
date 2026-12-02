@@ -1,4 +1,4 @@
-import { RoomParts } from './room-models.ts';
+import { buildCeilingLamp, RoomParts } from './room-models.ts';
 import { onWall } from './decals.ts';
 import { VOXEL_UNIT, type V3 } from './voxel-shapes.ts';
 
@@ -112,6 +112,11 @@ function companionway() {
   }
   plate(p,[57,0,-26],[64,4,26],frame);
   plate(p,[57,74,-30],[64,78,30],frame);
+  p.translated(pt(0,84,0), mount => {
+    const lamp = buildCeilingLamp(false);
+    mount.model.shapes.push(...lamp.model.shapes);
+    mount.solids.push(...lamp.solids);
+  });
   // An unbroken outer eave seals the wall heads. Each half of the folded
   // 3.5 m roof climbs toward the raised longitudinal seam.
   plate(p,[-64,84,-64],[64,88,64],'deck-plate-b');
