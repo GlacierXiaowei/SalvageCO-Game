@@ -208,6 +208,23 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'glow-blue': { color: [0.05, 0.25, 0.9, 1], surface: 'glow' },
   // 紫水晶：偏深、饱和的紫。
   amethyst: { color: [0.32, 0.05, 0.68, 1], surface: 'glow' },
+  // --- Stage 4B ---
+  'galley-inox': maritimePaint(0xc4d4dc, 'metal'),
+  'galley-brushed': maritimePaint(0x809aa7, 'metal'),
+  'range-iron': maritimePaint(0x303841, 'metal'),
+  'board-maple': maritimePaint(0xd79859, 'matte'),
+  'tomato-skin': maritimePaint(0xe8493c, 'matte'),
+  'garden-leaf': maritimePaint(0x57ac53, 'matte'),
+  'carrot-skin': maritimePaint(0xf28a33, 'matte'),
+  'flour-sacking': maritimePaint(0xc18c57, 'matte'),
+  'tin-azure': maritimePaint(0x4296bb, 'matte'),
+  'label-white': maritimePaint(0xf1f4ef, 'matte'),
+  'oil-gold': maritimePaint(0xe4aa32, 'matte'),
+  'pump-ultramarine': maritimePaint(0x346ea5, 'matte'),
+  'pump-rib': maritimePaint(0x528bb9, 'metal'),
+  'hydraulic-return': maritimePaint(0xb85343, 'metal'),
+  'fire-enamel': maritimePaint(0xd53c38, 'matte'),
+  'cabinet-glazing': maritimePaint(0x82acbb, 'metal'),
 };
 /**
  * 可交互的东西和场景要一眼分得开（负责人 11-11）：可交互的模型更细，颜色也更饱和、更亮一点。

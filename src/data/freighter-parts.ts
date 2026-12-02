@@ -1,3 +1,4 @@
+import { buildGalley, buildFireStation } from './interior-l0.ts';
 import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, officerBench, lifejacketLocker, corridorEnd, ENGINE_SERVICE_NORTH, remainingPane, type Fracture } from './room-models.ts';
 import { UPPER_JUNCTIONS, type UpperJunctionId, L0_JUNCTIONS, B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, fixedRoomSize, type L0JunctionId, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { beam, frameWear, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
@@ -355,7 +356,7 @@ const l0Frames:Record<L0JunctionId,readonly number[]>={
   l0Kitchen:[21.5,25,28.5,32.5], l0Lounge:[40,44,48],
 };
 export function l0LampSites(id:L0JunctionId):V3[]{
-  if(id==='l0V5'||id==='l0Pump')return [];
+  if(id==='l0V5')return [];
   const site=L0_JUNCTIONS[id],frames=l0Frames[id];
   const bays=frames.length===1?[frames[0]+1]:frames.slice(1).map((right,i)=>(right+frames[i])/2);
   return bays.map(x=>[x-site.x,3.75,0]);
@@ -403,7 +404,8 @@ function buildL0Junction(id:L0JunctionId){
     const seed=(Math.imul(Math.round(grid.x*32),73)^Math.imul(Math.round(grid.z*32),193))>>>0;
     p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
   }
-  precisionCeiling(p,hx,hz,3.75,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,noServices:true,beamStations:[]});
+  const ceiling=site.size[1]-.25;
+  precisionCeiling(p,hx,hz,ceiling,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,noServices:true,beamStations:[]});
   const roofWear=frameWear(id,site.x,site.z,'ceiling');
   for(const x of frames){
     // At X=18 the north hall, entrance and service link form one open bay.
@@ -434,6 +436,8 @@ function buildL0Junction(id:L0JunctionId){
     p.decals.push(onWall('lab-exit','+x',-hx+.1875,0,2.78));
   }
   if(id==='l0Lounge')buildL0TeaLounge(p);
+  if(id==='l0Kitchen')buildGalley(p,ceiling);
+  if(id==='l0Pump')buildFireStation(p);
   if(['l0Lounge','l0NorthMerge','l0Service'].includes(id))
     fitOpening(p,[34-1/32-site.x,0,-2-1/32-site.z],[38+1/32-site.x,4,2+1/32-site.z]);
   return p;
