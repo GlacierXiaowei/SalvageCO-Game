@@ -2,7 +2,8 @@ import { heightGauge } from './container-gallery.ts';
 import { monsterMeshKey } from './game-models.ts';
 import { MONSTER_MODELS, MUTATION_SITES, type MonsterModelId } from './monster-models.ts';
 import { RoomParts } from './room-models.ts';
-import type { V3 } from './voxel-shapes.ts';
+import { voxelizeModel } from '../logic/voxelize.ts';
+import type { VoxelModel, V3 } from './voxel-shapes.ts';
 import { quatMul, turnY, type Quat } from '../logic/placement.ts';
 
 const deck = -25;
@@ -25,12 +26,46 @@ function rotate(q: Quat, v: V3): V3 {
 
 type Piece = {
   key: string; pos: V3; turns: number; outside: false; parts: () => RoomParts;
-  meshQuat?: Quat; deckSize?: V3; mistOrigin?: V3; visorOrigin?: V3;
+  meshQuat?: Quat; deckSize?: V3; mistOrigin?: V3; visorOrigin?: V3; bubbleSites?: V3[];
 };
 type Joint = {pos: V3; quat: Quat; rest: V3};
 type Pose = Readonly<Record<string, Quat>>;
 
+// Retain the outermost point in each 12 cm tile from above and from all four sides.
+// Doing this again after posing removes origins hidden under the bell or behind a bent limb.
+function outerSites(points: V3[]): V3[] {
+  const surface = new Set<V3>();
+  for(const [axis,sign] of [[1,1],[0,-1],[0,1],[2,-1],[2,1]]) {
+    const tiles = new Map<string,V3>();
+    for(const point of points) {
+      const key = Math.floor(point[(axis+1)%3]/.12)+','+Math.floor(point[(axis+2)%3]/.12);
+      const old = tiles.get(key);
+      if(!old || sign*(point[axis]-old[axis])>0) tiles.set(key,point);
+    }
+    for(const p of tiles.values()) surface.add(p);
+  }
+  return [...surface];
+}
+
+const modelSites = new WeakMap<VoxelModel,V3[]>();
+function localSites(model: VoxelModel): V3[] {
+  const cached = modelSites.get(model);
+  if(cached) return cached;
+  const {cells,origin,size,unit} = voxelizeModel(model);
+  const points: V3[] = [];
+  for(let i=0;i<cells.length;i++) {
+    if(!cells[i]) continue;
+    points.push([origin[0]+(i%size[0]+.5)*unit,
+      origin[1]+(Math.floor(i/size[0])%size[1]+.5)*unit,
+      origin[2]+(Math.floor(i/(size[0]*size[1]))+.5)*unit]);
+  }
+  const sites = outerSites(points);
+  modelSites.set(model,sites);
+  return sites;
+}
+
 function specimen(kind: MonsterModelId, base: V3, facing: Quat, pose: Pose, hide: string[] = []): Piece[] {
+  const skin: V3[] = [];
   const joints = new Map<string, Joint>();
   const pieces: Piece[] = [];
   const site = kind==='crab'
@@ -43,6 +78,7 @@ function specimen(kind: MonsterModelId, base: V3, facing: Quat, pose: Pose, hide
     const quat = quatMul(joint.quat, pose[id] ?? identity);
     joints.set(id,{pos,quat,rest:model.pivot});
     if (hide.includes(id)) continue;
+    for(const point of localSites(model)) skin.push(add(pos,rotate(quat,point)));
     const key = monsterMeshKey(kind,id);
     const parts = new RoomParts(key);
     // The preview places lights as offsets from the mesh hinge. Bake the static joint pose once.
@@ -57,6 +93,13 @@ function specimen(kind: MonsterModelId, base: V3, facing: Quat, pose: Pose, hide
     }
     pieces.push(piece);
   }
+  const surface = outerSites(skin);
+  const span = [0,1,2].map(axis => {
+    const coordinates=surface.map(p=>p[axis]);
+    return Math.max(...coordinates)-Math.min(...coordinates);
+  });
+  const longest=span.indexOf(Math.max(...span));
+  pieces[0].bubbleSites=surface.sort((a,b)=>a[longest]-b[longest]);
   return pieces;
 }
 
@@ -112,9 +155,11 @@ export function monsterGallery() {
     'arm-l':rotation(-104,-7,-13),'arm-r':rotation(-91,10,15),'leg-r':rotation(28)
   }));
 
-  pieces.push(...specimen('eel',at(1,-.25,.51,0),rotation(0,35),{},['organ-lit']),
-    ...specimen('eel',at(1,.52,.97,-2.05),rotation(0,43),{
-      head:rotation(-27), jaw:rotation(29), 'seg-1':rotation(20,36), 'seg-2':rotation(19,-24),
+  pieces.push(...specimen('eel',at(1,-.25,.51,0),rotation(0,38),{
+    'lip-upper':rotation(16), jaw:rotation(-17), 'lip-l':rotation(0,16), 'lip-r':rotation(0,-16)
+  },['organ-lit']),
+    ...specimen('eel',at(1,.65,.82,-1.80),rotation(0,-12),{
+      head:rotation(-9), 'seg-1':rotation(20,36), 'seg-2':rotation(19,-24),
       'seg-3':rotation(3,-38), tail:rotation(-10,23)
     },['organ-dim']));
 
@@ -149,5 +194,6 @@ export function monsterGallery() {
   views[4] = {eye:[5.05,deck+1.48,2.82],look:[3.95,deck+.66,0]};
   const mistOrigins = pieces.flatMap(piece => piece.mistOrigin ? [piece.mistOrigin] : []);
   const visorOrigins = pieces.flatMap(piece => piece.visorOrigin ? [piece.visorOrigin] : []);
-  return {pieces,views,mistOrigins,visorOrigins};
+  const bubbleSites = pieces.flatMap(piece => piece.bubbleSites ? [piece.bubbleSites] : []);
+  return {pieces,views,mistOrigins,visorOrigins,bubbleSites};
 }

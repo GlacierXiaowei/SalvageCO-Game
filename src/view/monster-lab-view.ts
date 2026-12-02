@@ -13,9 +13,9 @@ type Puff = {
   size: number; angle: number; spin: number;
 };
 
-export const monsterLabView: Plugin.Object<{origins: V3[]; visorOrigins: V3[]}> = {
+export const monsterLabView: Plugin.Object<{origins: V3[]; visorOrigins: V3[]; bubbleSites: V3[][]}> = {
   name: 'salvage/monster-lab-view', inject: ['world','assets'],
-  async apply(ctx, {origins, visorOrigins}) {
+  async apply(ctx, {origins, visorOrigins, bubbleSites}) {
     const {world, assets} = ctx;
     if (!assets) throw new Error('Monster lab mist requires assets');
     await ctx.effect(async function* () {
@@ -28,17 +28,19 @@ export const monsterLabView: Plugin.Object<{origins: V3[]; visorOrigins: V3[]}> 
       const sources = origins.map(pos => ({pos, delay: between(.05,.75)}));
       const visors = visorOrigins.map(pos => ({pos, delay: between(.65,1.4)}));
 
-      // Two point sprites per specimen, sharing one mesh and one draw. Invisible between bursts.
+      const capacity = 20;
       const center = origins[0];
-      const positions = new Float32Array(origins.length*2*3);
-      const colors = new Float32Array(origins.length*2*4);
-      const sizes = new Float32Array(origins.length*2*2);
-      const grains = origins.flatMap((pos,source) => [0,1].map((lane) => {
-        const i = source*2+lane;
-        positions.set(pos.map((v,axis)=>v-center[axis]), i*3);
-        colors.set([.62,.18,.91,0],i*4);
-        return {age:2,life:1,angle:0,radius:0,size:0};
-      }));
+      const slots = bubbleSites.length*capacity;
+      const positions = new Float32Array(slots*3);
+      const colors = new Float32Array(slots*4);
+      const sizes = new Float32Array(slots*2);
+      const grains = Array.from({length:slots},(_,slot)=>{
+        const sites=bubbleSites[Math.floor(slot/capacity)];
+        const start=sites[Math.floor((slot%capacity)/capacity*sites.length)];
+        positions.set(start.map((v,axis)=>v-center[axis]),slot*3);
+        colors.set([.66,.39,.90,0],slot*4);
+        return {start,age:2,life:1,angle:0,size:0};
+      });
       const dustMesh = assets.create(createMeshBuilder({
         attributes:{position:positions,color:colors,uv1:sizes},
         submeshes:[{topology:'point-list'}],
@@ -49,29 +51,31 @@ export const monsterLabView: Plugin.Object<{origins: V3[]; visorOrigins: V3[]}> 
       const cloud = world.spawn({component:Name,data:{value:'mutant-fine-spores'}},
         {component:Transform,data:{pos:[...center]}},{component:MeshFilter,data:{assetHandle:dustMesh}},
         {component:MeshRenderer,data:{materials:[dots]}},
-        {component:Points,data:{size:1,sizeUnits:PointSizeUnitsValue.world,shape:PointShapeValue.square}}).unwrap();
+        {component:Points,data:{size:1,sizeUnits:PointSizeUnitsValue.world,shape:PointShapeValue.circle}}).unwrap();
       yield () => world.despawn(cloud).unwrap();
-      const grainDelays = origins.map(()=>between(.5,3.6));
+      const grainDelays = bubbleSites.map(()=>between(.5,3.6));
       function stepGrains(dt:number) {
         let changed = false;
-        for (const [i,origin] of origins.entries()) {
+        for (const [i,sites] of bubbleSites.entries()) {
           grainDelays[i] -= dt;
           if (grainDelays[i]<=0) {
             grainDelays[i] = between(2.2,4.6);
-            const count = Math.random()<.28 ? 2 : 1;
+            const count = 10+Math.floor(Math.random()*11);
             for(let lane=0;lane<count;lane++) {
-              Object.assign(grains[i*2+lane],{age:0,life:between(1.1,1.75),angle:between(0,2*Math.PI),
-                radius:between(.09,.16),size:between(.013,.024)});
+              // One random patch per band along the silhouette keeps every burst body-wide.
+              const start=sites[Math.floor((lane+Math.random())*sites.length/count)];
+              Object.assign(grains[i*capacity+lane],{start,age:0,life:between(1.1,1.75),
+                angle:between(0,2*Math.PI),size:between(.014,.026)});
             }
           }
-          for(let lane=0;lane<2;lane++) {
-            const slot=i*2+lane, g=grains[slot];
+          for(let lane=0;lane<capacity;lane++) {
+            const slot=i*capacity+lane, g=grains[slot];
             if(g.age>=g.life) continue;
             changed=true;
             g.age+=dt;
-            const t=Math.min(1,g.age/g.life), radius=g.radius+.054*g.age;
-            positions.set([origin[0]-center[0]+radius*Math.cos(g.angle+.28*t),
-              origin[1]-center[1]+.08+.15*g.age,origin[2]-center[2]+radius*Math.sin(g.angle+.28*t)],slot*3);
+            const t=Math.min(1,g.age/g.life), radius=.012+.045*g.age;
+            positions.set([g.start[0]-center[0]+radius*Math.cos(g.angle+.28*t),
+              g.start[1]-center[1]+.025+.15*g.age,g.start[2]-center[2]+radius*Math.sin(g.angle+.28*t)],slot*3);
             colors[slot*4+3]=.73*Math.sin(Math.PI*t);
             sizes[slot*2]=g.size*(1-t*.45);
             if(t===1) sizes[slot*2]=0;

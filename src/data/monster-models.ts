@@ -14,7 +14,7 @@ function part(kind: MonsterModelId, id: string, parent: string | null, pivot: V3
 const cyst = 'mutant-cyst';
 // Rest-space surface landmarks are shared by the model and its posed mist source.
 export const MUTATION_SITES = {
-  drowned: [-.190,1.265,.112], eel: [.206,.41,.78], spider: [.24,.655,-.30],
+  drowned: [-.190,1.265,.112], eel: [.219,.41,.82], spider: [.24,.655,-.30],
   crabShell: [.348,.945,.249], crabCore: [-.12,.85,.213], juggernaut: [-.19,1.59,.327],
   visor: [.069,2.17,.322],
 } as const satisfies Record<string,V3>;
@@ -113,45 +113,71 @@ function drowned(): MonsterPart[] {
 
 function eel(): MonsterPart[] {
   const pivot: V3=[0,.38,.68];
+  const u=VOXEL_UNIT.standard;
+  const cell=(x:number,y:number,z:number):V3=>[x*u,y*u,z*u];
+  const hide='eel-hide', flesh='eel-maw', ivory='tooth';
+  // The throat ends several cells behind its lip. Its folds and split jaws share the red lining.
   const head:Shape[]=[
-    ell([0,.39,.775],[.177,.147,.235],'eel-hide'),
-    ell([0,.435,.919],[.189,.124,.21],'eel-hide'),
-    // A single broad muzzle and a pale chin frame a continuous dark gape.
-    ell([0,.459,1.085],[.144,.079,.207],'eel-hide'),
-    ell([0,.444,1.242],[.096,.051,.090],'eel-hide'),
+    ell(cell(0,13,25.6),cell(6.7,5.8,6),hide),
+    box(cell(-10,4,18),cell(10,24,21.95),null),
+    box(cell(-9,4,30),cell(9,24,34),null),
+    ell(cell(0,13,29),cell(6.2,6.2,6.1),flesh),
+    ell(cell(0,13,31),cell(4.8,4.8,6.6),null),
+    box(cell(-9,4,30),cell(9,24,40),null),
+    torus(2,cell(0,13,28.2),4.25*u,.78*u,flesh),
+    cyl(2,cell(0,13,25.0),2.15*u,2.1*u,null),
   ];
-  const hinge: V3 = [0,.321,.942];
-  const jaw: Shape[] = [
-    ell(hinge,[.110,.047,.051],'eel-hide'),
-    spike(hinge,[0,.273,1.218],.069,.050,'eel-belly'),
-    ell([0,.289,1.139],[.117,.044,.159],'eel-belly'),
-    ell([0,.309,1.132],[.104,.032,.154],'eel-hide'),
-  ];
-  const sockets: {center:V3; radius:V3}[]=[];
-  for(const [s] of sides){
-    // Forward-facing pale irises, dark slit pupils and a heavy slanted brow survive voxelization.
-    head.push(ell([s*.138,.516,1.035],[.079,.082,.083],'eel-hide'),
-      ell([s*.143,.539,1.074],[.065,.059,.054],'eel-belly'),
-      ell([s*.151,.535,1.118],[.022,.030,.025],'eel-hide'),
-      rod([s*.093,.569,1.100],[s*.179,.592,1.042],.022,'eel-hide'),
-      ell([s*.050,.469,1.298],[.023,.020,.032],null));
-    for(const [z,x,length] of [[1.07,.110,.052],[1.163,.102,.062],[1.25,.075,.089]]) {
-      head.push(spike([s*x,.418,z],[s*(x+.017),.418-length,z+.013],.030,.011,'tooth'));
-    }
-    jaw.push(spike([s*.082,.308,1.118],[s*.087,.366,1.133],.027,.010,'tooth'),
-      spike([s*.065,.300,1.204],[s*.071,.355,1.216],.025,.010,'tooth'));
-    // The short sensory barbels sweep backward, leaving the eyes and teeth unobstructed.
-    head.push(spike([s*.139,.351,.912],[s*.223,.314,.751],.037,.017,'eel-hide'));
-    sockets.push({center:[s*.184,.405,.781],radius:[.079,.084,.069]},
-      {center:[s*.163,.365,.850],radius:[.053,.054,.047]});
+  for(const [s] of sides) {
+    // Eyes sit in the diagonal gap between the dorsal and lateral lobes, above the sacs.
+    const eye=(x:number,y:number,z:number)=>cell(s*(x+1.35),y+1.4,z);
+    head.push(ell(eye(5.6,17.9,27.3),cell(3.2,3.5,3.3),hide),
+      ell(eye(6.55,18.8,29.7),cell(2.55,1.9,1.8),ivory),
+      ell(eye(6.75,18.7,31.1),cell(.81,1.22,.87),hide),
+      rod(eye(4.5,19.75,30.95),eye(8.3,21.1,30),.75*u,hide));
+    // A flat cheek seat gives either charge sac sole ownership of the outward voxel layer.
+    head.push(box(cell(s<0?-10:5,9,24),cell(s<0?-5:10,16,28),null));
   }
-  // Both charge states use the same sockets; only the detachable organ owns these cells.
-  const organShapes=(color:string|null, swell=0)=>sockets.map(({center,radius})=>{
-    const outer: V3 = [center[0]+Math.sign(center[0])*swell,center[1],center[2]];
-    return ell(outer,[radius[0]+swell,radius[1]+swell,radius[2]],color);
-  });
-  head.push(...organShapes(null),box([-.22,.18,.48],[.22,.65,pivot[2]],null));
-  const parts=[part('eel','head',null,pivot,head),part('eel','jaw','head',hinge,jaw)];
+  const parts=[part('eel','head',null,pivot,head)];
+  // Each lip has a separate hinge. Radius and width describe the torn flap from root to tip.
+  for(const [name,dx,dy,reach] of [
+    ['lip-upper',0,1,1.04],['jaw',0,-1,1.16],['lip-l',-1,0,.94],['lip-r',1,0,1],
+  ] as const) {
+    const at=(r:number,w:number,z:number)=>cell(dx*r-dy*w,13+dy*r+dx*w,z);
+    const rAt=curve([[30,5.4],[32,6.1],[35,7.7],[38,9.6],[41,11.4],[43,12.3]]);
+    const wAt=curve([[30,3.4],[33,4.4],[36,5.35],[38,5.2],[41,3.9],[43,1.4]]);
+    const lip:Shape[]=[{kind:'pattern',min:cell(-16,-3,30),max:cell(16,29,43),materialAt:([x,y,z])=>{
+      const depth=z/u, r=(dx*x+dy*(y-13*u))/u, w=(-dy*x+dx*(y-13*u))/u;
+      const radius=rAt(depth)*reach, width=wAt(depth);
+      if(Math.abs(w)>width || (w>1 && depth>41) || (w< -1.7 && depth>39.5 && depth<41)) return undefined;
+      const offset=r-radius+.044*w*w;
+      if(offset< -1.35 || offset>1.3) return undefined;
+      return offset>.68 ? hide : flesh;
+    }}];
+    // Two staggered rows leave water between adjacent hooks; the outer pair is the longest.
+    for(const [depth,w,length] of [[32.4,-2,1.9],[34.3,2.5,2.2],[36.1,-3.4,2.8],
+      [38.1,3.5,2.7],[39.8,-2.7,3.2],[42.0,.3,3.8]]) {
+      const r=rAt(depth)*reach-.72;
+      const root=at(r,w,depth), bend=at(r-length*.46,w,depth+1.05);
+      lip.push(rod(root,bend,.84*u,ivory),
+        spike(bend,at(r-length,w*.86,depth+1.65),.89*u,.30*u,ivory));
+    }
+    // Bevel the hinge-side edges so neighboring flaps clear one another as they fold inward.
+    lip.push(custom(cell(-16,-3,30),cell(16,29,39),([x,y,z])=>{
+      const r=(dx*x+dy*(y-13*u))/u, w=(-dy*x+dx*(y-13*u))/u;
+      return r-Math.abs(w) < 1.05+(z/u-30)*.23;
+    },null));
+    parts.push(part('eel',name,'head',at(5.4*reach,0,29.5),lip));
+  }
+  function organs(swell:number): Shape[] {
+    const sacs:Shape[]=[];
+    for(const [s] of sides){
+      sacs.push(ell(cell(s*(6.1+swell),13,26),cell(2.6+swell,2.6,1.85),cyst),
+        ell(cell(s*(5.7+swell),11.8,27.3),cell(1.8+swell,1.65,.9),cyst));
+    }
+    sacs.push(box(cell(-4.5,6,18),cell(4.5,18,30),null),
+      box(cell(-5.5,6,18),cell(5.5,18,25.5),null));
+    return sacs;
+  }
   // A continuous tapered trunk built from the same cross-section at each vertebra.
   const knots:V3[]=[[0,.38,.68],[.015,.37,.185],[-.026,.34,-.295],[-.054,.32,-.755],[-.075,.315,-1.225]];
   const widths=[.15,.154,.121,.082,.018], heights=[.131,.151,.126,.085,.022];
@@ -166,7 +192,7 @@ function eel(): MonsterPart[] {
     const shapes:Shape[]=[{kind:'pattern',min,max,materialAt:([x,y,z])=>{
       const c=surface(z), across=(x-c.x)/c.w, up=(y-c.y)/c.h;
       if(across*across+up*up>1) return undefined;
-      if(up<-.38) return 'eel-belly';
+      if(up<-.38) return ivory;
       return 'eel-hide';
     }}];
     // Fin ray height falls toward the tail, with a shallow scallop behind each ray.
@@ -185,8 +211,8 @@ function eel(): MonsterPart[] {
     shapes.push(ell(a,[widths[i]*.61,heights[i]*.62,widths[i]*.79],'eel-hide'));
     parts.push(part('eel',names[i],i===0?'head':names[i-1],a,shapes));
   }
-  parts.push(part('eel','organ-dim','head',pivot,organShapes(cyst)),
-    part('eel','organ-lit','head',pivot,organShapes(cyst,.024),[{at:[0,.435,.975],color:cyst,intensity:.48,range:.68}]));
+  parts.push(part('eel','organ-dim','head',pivot,organs(0)),
+    part('eel','organ-lit','head',pivot,organs(.6),[{at:[0,.435,.975],color:cyst,intensity:.48,range:.68}]));
   return parts;
 }
 

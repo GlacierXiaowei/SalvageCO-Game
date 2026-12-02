@@ -200,6 +200,7 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'glow-blue': { color: [0.05, 0.25, 0.9, 1], surface: 'glow' },
   'crab-flesh': maritimePaint(0xe7c4c2, 'matte'),
   'crab-fold': maritimePaint(0xb57e83, 'matte'),
+  'eel-maw': maritimePaint(0x9d293e, 'matte'),
   'eel-hide': maritimePaint(0x234951, 'matte'),
   'eel-flank': maritimePaint(0x497478, 'matte'),
   'eel-organ': maritimePaint(0x366c74, 'matte'),
