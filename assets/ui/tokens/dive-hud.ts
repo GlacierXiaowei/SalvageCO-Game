@@ -22,7 +22,8 @@ const pixels = {
   wingKeyWidth: 32, wingKeyHeight: 24, wingKeyGap: 4, wingKeyFont: 16,
   warningX: 620, warningY: 914, warningWidth: 108, warningHeight: 28, warningFont: 15, warningGap: 5,
   statusX: 780, statusY: 876, statusWidth: 360, statusGap: 10, overweightWidth: 60, ammoWidth: 78,
-  reticleX: 930, reticleY: 538, reticleWidth: 60, reticleHeight: 4, reticleLeg: 22,
+  reticleX: 939, reticleY: 539, reticleWidth: 42, reticleHeight: 3, reticleLeg: 15,
+  promptY: 594, promptWidth: 200, promptHeight: 48, promptPadX: 24, promptFont: 20,
   chargeY: 554, chargeHeight: 6, actionX: 666, actionY: 524, actionHeight: 32, actionKey: 30, actionGap: 8, actionFont: 20,
   openingLabelY: 726, openingMeterY: 756, toolLabelY: 800, toolMeterY: 829,
   meterHeight: 28, meterLabelHeight: 26, meterLabelFont: 18,
@@ -57,7 +58,7 @@ const pixels = {
 export const DIVE_HUD = {
   ...pixels, toolSlots: 4, pickupRows: 4, staminaEpsilon: .001, lowDurability: .5,
   timerCut: 10, timerWedgeTop: 70, timerWedgeBottom: 88, cashCut: 9, slotCut: 9,
-  mapCut: 12, rowCut: 7, pickupCut: 12, warningCut: 6, replacementCut: 5,
+  mapCut: 12, rowCut: 7, pickupCut: 12, warningCut: 6, replacementCut: 5, promptCut: 9, promptStroke: STROKES.card,
   plateStroke: STROKES.detail, rowStroke: 2, staminaStroke: STROKES.panel, staminaTrack: 10, staminaFill: STROKES.card,
   staminaPath: 'M22 6c-16 32-16 92 0 124',
   staminaFillPath: 'M22 130c-16-32-16-92 0-124',

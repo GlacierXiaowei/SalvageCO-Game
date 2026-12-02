@@ -261,6 +261,8 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(DIVE_HUD).toMatchObject({
     invX: 1492, invY: 164, invWidth: 376, invHeight: 740,
     detailWidth: 496, detailHeight: 336,
+    reticleX: 939, reticleY: 539, reticleWidth: 42, reticleHeight: 3, reticleLeg: 15,
+    promptY: 594, promptWidth: 200, promptHeight: 48,
   });
   expect(query('.dive-inventory-panel .pop-panel-title')?.textContent).toBe('背包');
   expect(query('.dive-inventory-panel .pop-panel-subtitle')).toBeNull();
@@ -392,4 +394,14 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   expect(query('.dive-inv-safe-slot')?.dataset.dropTarget).toBe('true');
   ptr(loot1, 'pointerup', 150, 450);
   expect(safetyConfirmCalls).toEqual([0]);
+
+  // Prompt uses j6lOi dark chamfered plate with plain "点击画面继续" copy even after entering water.
+  state.bagOpen = false;
+  state.pointerLocked = false;
+  state.enteredWater = true;
+  render();
+  const prompt = query('[data-slot="prompt"]')!;
+  expect(prompt.hidden).toBe(false);
+  expect(prompt.textContent).toBe('点击画面继续');
+  expect(prompt.querySelector('.pop-vector')).toBeTruthy();
 });

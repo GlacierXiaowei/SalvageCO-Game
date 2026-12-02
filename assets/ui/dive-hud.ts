@@ -285,15 +285,25 @@ export function createDiveHud(deps: DiveHudDeps) {
     });
   }
 
+  function renderPrompt(visible: boolean, label: string) {
+    show('prompt', visible);
+    if (!visible) return;
+    rebuild('prompt', label, parent => {
+      popDivePlate(uiCtx, parent, hud.promptCut, COLORS.darkControl, COLORS.darkStroke, hud.promptStroke);
+      parent.append(el('span', 'prompt-label', label));
+    });
+  }
+
   function renderHud(s: State | null, overlay: boolean) {
     const dive = s?.screen === 'dive';
     const resultScreen = s?.screen === 'result' && s.sceneMode === 'none';
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
     show('focus', firstPerson);
-    show('prompt', !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen));
-    text('prompt', s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单'
-      : dive && s?.enteredWater ? `${ZH.resume}  ${ZH.bagRunning}` : ZH.resume);
+    renderPrompt(
+      !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen),
+      s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单' : ZH.resume,
+    );
 
     const showCoach = dive && !!s?.coach && s.coach !== 'welcome' && !overlay;
     show('coach', showCoach);
@@ -324,6 +334,7 @@ export function createDiveHud(deps: DiveHudDeps) {
 
   return {
     renderHud,
+    renderPrompt,
     handleInventoryAction: inventory.handleAction,
     notifyBagRemoved: inventory.notifyBagRemoved,
   };

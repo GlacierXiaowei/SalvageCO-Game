@@ -406,14 +406,23 @@
 .prompt {
   position: absolute;
   left: 50%;
-  bottom: 12%;
+  top: var(--fx-dive-prompt-y);
   transform: translateX(-50%);
   z-index: 35;
-  padding: 10px 24px;
-  background: var(--fx-color-ink);
-  color: var(--fx-color-hazard-yellow);
-  border: 3px solid var(--fx-color-hazard-yellow);
+  min-width: var(--fx-dive-prompt-width);
+  height: var(--fx-dive-prompt-height);
+  padding: 0 var(--fx-dive-prompt-pad-x);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fx-color-white);
   font-weight: 900;
-  font-size: 18px;
+  font-size: var(--fx-dive-prompt-font);
+  white-space: nowrap;
   pointer-events: none;
+}
+
+.prompt-label {
+  position: relative;
+  line-height: 1;
 }

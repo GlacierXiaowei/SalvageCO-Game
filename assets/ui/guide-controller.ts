@@ -125,7 +125,7 @@ export async function createGuideUi(
   const wantShowcase = searchParams.get('ui-preview') === '1';
   let showcaseOpen = wantShowcase;
   const { buildShowcase, updateShowcase } = createShowcase(view, kitTheme);
-  const { renderHud, handleInventoryAction, notifyBagRemoved } = createDiveHud({
+  const { renderHud, renderPrompt, handleInventoryAction, notifyBagRemoved } = createDiveHud({
     ...view,
     onOpenSafetyConfirm(index) {
       if (diving && latestState?.bagOpen && latestState.safetyBox !== null && latestState.bag.items[index]) {
@@ -394,8 +394,7 @@ export async function createGuideUi(
       for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'potential', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus', 'coach'] as const) {
         show(name, false);
       }
-      show('prompt', !!(s?.roomLab || s?.gallery) && !s.pointerLocked);
-      text('prompt', ZH.resume);
+      renderPrompt(!!(s?.roomLab || s?.gallery) && !s.pointerLocked, ZH.resume);
       return;
     }
 
