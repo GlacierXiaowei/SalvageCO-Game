@@ -230,7 +230,7 @@ describe('combat sandbox arsenal tuning', () => {
 
   it('keeps lance charging state and scaled range when stamina depletes mid-charge', () => {
     expect(ARSENAL.lance.range).toBe(2.45);
-    expect(ARSENAL.lance.minRush).toBe(0.62);
+    expect(ARSENAL.lance.minRush).toBe(0.90);
     const layout: CombatLayout = { spawn: [0, 0, 0], solids: [], targets: [] };
     const s = createCombatSandbox(layout);
     s.stamina = 10;
@@ -267,5 +267,55 @@ describe('combat sandbox arsenal tuning', () => {
     }
     expect(p.flying).toBe(false);
     expect(p.pos[1]).toBeCloseTo(-1.0, 2);
+  });
+});
+
+describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
+  const dummy = (id: string, z: number, shield = false) => ({ id, pos: [0, 0, z] as [number, number, number], size: [0.72, 1.8, 0.72] as [number, number, number], shield, movable: false });
+  const fullThrust = (layout: CombatLayout) => {
+    const s = createCombatSandbox(layout);
+    stepCombatSandbox(s, idleLabInput({ slot: 2, pressed: true, held: true }), 0.016);
+    for (let i = 0; i < 80; i++) stepCombatSandbox(s, idleLabInput({ held: true }), 0.016);
+    expect(s.charge).toBe(1);
+    stepCombatSandbox(s, idleLabInput({ released: true }), 0.016);
+    return s;
+  };
+
+  it('rushes the full 3.3 m over 0.42 s, front-loaded rather than at constant speed', () => {
+    const s = fullThrust({ spawn: [0, 0, 0], solids: [], targets: [] });
+    let steps = 1;
+    let half = 0;
+    while (s.rush) {
+      stepCombatSandbox(s, idleLabInput(), 0.016);
+      steps++;
+      if (steps * 0.016 <= ARSENAL.lance.travelTime / 2) half = -s.position[2];
+    }
+    expect(-s.position[2]).toBeCloseTo(ARSENAL.lance.rushRange, 3);
+    expect(steps * 0.016).toBeCloseTo(ARSENAL.lance.travelTime, 1);
+    expect(half).toBeGreaterThan(ARSENAL.lance.rushRange * 0.6);
+  });
+
+  it('lets the extended spear tip land hits the diver body never reaches, but no further', () => {
+    const s = fullThrust({ spawn: [0, 0, 0], solids: [], targets: [dummy('near-tip', -5.3), dummy('too-far', -6.6)] });
+    while (s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
+    const hp = Object.fromEntries(s.targets.map(t => [t.id, t.hp]));
+    expect(hp['near-tip']).toBeLessThan(160);
+    expect(hp['too-far']).toBe(160);
+    const hit = s.events.find(e => e.kind === 'hit');
+    expect(hit?.source).toBe('lance');
+    expect(hit?.shielded).toBe(false);
+  });
+
+  it('pushes the diver back along the reverse fire direction even while swimming forward', () => {
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [dummy('shielded', -2, true)] });
+    stepCombatSandbox(s, idleLabInput({ slot: 4 }), 0.016);
+    stepCombatSandbox(s, idleLabInput({ pressed: true, forward: 1 }), 0.016);
+    const hit = s.events.find(e => e.kind === 'hit');
+    expect(hit?.source).toBe('shotgun');
+    expect(hit?.shielded).toBe(true);
+    for (let i = 0; i < 15; i++) stepCombatSandbox(s, idleLabInput({ forward: 1 }), 0.016);
+    expect(s.position[2]).toBeGreaterThan(0.3);
+    for (let i = 0; i < 120; i++) stepCombatSandbox(s, idleLabInput({ forward: 1 }), 0.016);
+    expect(s.recoilVel).toEqual([0, 0, 0]);
   });
 });

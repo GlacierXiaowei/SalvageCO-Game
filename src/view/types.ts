@@ -23,6 +23,8 @@ export interface SalvagePlayer extends Dive {
   message: string;
   /** 动态视野状态。 */
   fovCue?: FovCue;
+  /** 屏幕震动（显示层写入，camera.pack 只叠加到相机 Transform，不改 yaw/pitch）；amp 0..1，left/duration 秒。 */
+  shake?: { amp: number; left: number; duration: number };
   /** 大厅里准星对准、且够得着的设施。 */
   station: StationId | null;
   /** 月池控制台拒绝下水的原因（没接合同 / 付不起）；几秒后清掉。 */

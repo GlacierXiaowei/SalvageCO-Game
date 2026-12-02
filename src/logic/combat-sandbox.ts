@@ -20,8 +20,18 @@ interface Projectile {
   age: number; travelled: number; velocity: Point; target: Target | null; offset: Point;
 }
 type Effect = 'swing' | 'stab' | 'thrust' | 'dash' | 'harpoon' | 'shotgun' | 'sawHit' | 'throw' | 'blast' | 'hit' | 'break' | 'heal';
-interface LabEvent { id: number; kind: Effect; at: number; pos: Point; dir: Point }
-interface Rush { kind: 'dash' | 'thrust'; dir: Point; left: number; speed: number; damage: number; hit: Set<Target> }
+/** 命中来源：显示层据此挑选命中特效，而不是猜「当前手里拿的是什么」。 */
+export type HitSource = 'crowbar' | 'lance' | 'harpoon' | 'shotgun' | 'saw' | 'mine' | 'dash';
+interface LabEvent {
+  id: number; kind: Effect; at: number; pos: Point; dir: Point;
+  /** 仅 'hit'：伤害来源，以及挨打时护盾是否仍在（护盾挡下只出金属火花，不出血）。 */
+  source?: HitSource; shielded?: boolean;
+}
+/** 冲刺按指数衰减的速度走完 distance：起步最快，末速为初速的 falloff 倍。 */
+interface Rush {
+  kind: 'dash' | 'thrust'; dir: Point; left: number; duration: number; distance: number; decay: number;
+  damage: number; hit: Set<Target>;
+}
 interface PendingStrike { kind: 'crowbar' | 'lance' | 'mine'; left: number }
 export interface CombatSandbox {
   layout: CombatLayout; time: number; position: Point; tool: LabTool; switchedAt: number; actionAt: number;
@@ -31,6 +41,8 @@ export interface CombatSandbox {
   sawRunTime: number; sawBilled: number;
   overheated: boolean; sawing: boolean; sawTarget: Target | null; contact: number; tick: number; mines: number; kits: number;
   repairTime: number; repairing: boolean; hp: number; charges: number; recharging: number; rush: Rush | null;
+  /** 喷子后坐力：沿开火反方向的速度，与游泳位移叠加，按水阻指数衰减。 */
+  recoilVel: Point;
   targets: Target[]; projectiles: Projectile[]; events: LabEvent[]; serial: number; lastHit: {target: Target; damage: number} | null;
 }
 const ZERO: Point = [0, 0, 0], UP: Point = [0, 1, 0];
@@ -51,7 +63,7 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     shotgunLoaded:A.shotgun.clip, shotgunReserve:A.shotgun.capacity-A.shotgun.clip,
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTarget:null, contact:0, tick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max,
-    charges:A.dash.initial, recharging:0, rush:null, projectiles:[], events:[], serial:0, lastHit:null,
+    charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
     targets:layout.targets.map(t=>{const hp=t.shield?85:160; return {...t,hp,maxHp:hp,hurt:0,slow:0,velocity:ZERO};}),
   };
 }
@@ -97,10 +109,11 @@ function slide(s: CombatSandbox, pos: Point, delta: Point, extent: Point, skip?:
 function effect(s: CombatSandbox,kind: Effect,pos: Point,dir: Point): void {
   s.events.push({id:++s.serial,kind,at:s.time,pos,dir});
 }
-function strike(s: CombatSandbox,t: Target,amount: number,dir: Point): void {
+function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: HitSource): void {
   const damage=amount*(t.shield?0.2:1);
   t.hp=Math.max(0,t.hp-damage); t.hurt=0.2;
-  s.lastHit={target:t,damage}; effect(s,'hit',t.pos,dir);
+  s.lastHit={target:t,damage};
+  s.events.push({id:++s.serial,kind:'hit',at:s.time,pos:t.pos,dir,source,shielded:t.shield});
 }
 function breakShield(s: CombatSandbox,t: Target): void {
   if (!t.shield) return;
@@ -124,21 +137,38 @@ function stabLance(s: CombatSandbox, dir: Point): void {
 function startRush(s: CombatSandbox,kind: Rush['kind'],dir: Point): void {
   const dash=kind==='dash';
   const ratio=dash?1:s.charge;
-  const distance=dash?A.dash.range:A.lance.minRush+(A.lance.range-A.lance.minRush)*ratio;
-  const time=dash?A.dash.duration:A.lance.travelTime*(0.45+0.55*ratio);
+  const distance=dash?A.dash.range:A.lance.minRush+(A.lance.rushRange-A.lance.minRush)*ratio;
+  const time=dash?A.dash.duration:A.lance.travelTime*(0.52+0.48*ratio);
   const damage=dash?A.dash.damage:A.lance.damage*(1+(A.lance.multiplier-1)*ratio);
-  s.rush={kind,dir,damage,left:time,speed:distance/time,hit:new Set()};
+  const decay=-Math.log(dash?A.dash.falloff:A.lance.falloff)/time;
+  s.rush={kind,dir,damage,left:time,duration:time,distance,decay,hit:new Set()};
   if (s.pendingStrike) { s.pendingStrike = null; if (dash) s.actionAt = -10; }
-  s.repairing=false; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairTime=0;
+  s.recoilVel=ZERO; s.repairing=false; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairTime=0;
   if (dash) s.charges--; else {s.actionAt=s.time;s.cooldown=A.lance.cooldown;}
   effect(s,kind,s.position,dir);
 }
+/** 冲刺开始后 t 秒走过的距离占比（0..1）；速度 ∝ e^(-decay·t)。 */
+function rushProgress(rush: Rush,t: number): number {
+  return (1-Math.exp(-rush.decay*t))/(1-Math.exp(-rush.decay*rush.duration));
+}
 function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
-  const delta=add(ZERO,rush.dir,rush.speed*Math.min(dt,rush.left));
+  const t0=rush.duration-rush.left, t1=t0+Math.min(dt,rush.left);
+  const delta=add(ZERO,rush.dir,rush.distance*(rushProgress(rush,t1)-rushProgress(rush,t0)));
   const wall=wallTime(s,s.position,delta,body), end=advance(s.position,delta,wall);
   const actual=add(end,s.position,-1);
-  for (const t of s.targets) if (t.hp>0 && !rush.hit.has(t) && entry(s.position,actual,boxOf(t),body)<=1) {
-    rush.hit.add(t); strike(s,t,rush.damage,rush.dir);
+  // 钢矛突刺额外扫一段「路径 + 矛尖前探」：矛尖随出矛动作在 reachRamp 内伸满，撞墙处截断。
+  let tip: Point|null=null;
+  if (rush.kind==='thrust') {
+    const reach=A.lance.thrustReach*(0.65+0.35*Math.min(1,t1/A.lance.reachRamp));
+    const tipDelta=add(actual,rush.dir,reach);
+    tip=add(ZERO,tipDelta,Math.min(1,wallTime(s,s.position,tipDelta,[0.14,0.14,0.14])));
+  }
+  for (const t of s.targets) {
+    if (t.hp<=0 || rush.hit.has(t)) continue;
+    const box=boxOf(t);
+    if (entry(s.position,actual,box,body)<=1 || (tip && entry(s.position,tip,box,[0.22,0.22,0.22])<=1)) {
+      rush.hit.add(t); strike(s,t,rush.damage,rush.dir,rush.kind==='dash'?'dash':'lance');
+    }
   }
   s.position=end; rush.left=remaining(rush.left,dt);
   if (rush.left===0) s.rush=null;
@@ -180,7 +210,8 @@ function blast(s: CombatSandbox,p: Point): void {
     const dx=Math.max(0,box.min[0]-p[0],p[0]-box.max[0]), dy=Math.max(0,box.min[1]-p[1],p[1]-box.max[1]);
     const dz=Math.max(0,box.min[2]-p[2],p[2]-box.max[2]);
     if(Math.hypot(dx,dy,dz)>A.mine.radius) continue;
-    breakShield(s,t); strike(s,t,A.mine.damage,UP); t.slow=A.mine.slowSeconds;
+    const away=add(t.pos,p,-1), far=length(away);
+    breakShield(s,t); strike(s,t,A.mine.damage,far>1e-4?add(ZERO,away,1/far):UP,'mine'); t.slow=A.mine.slowSeconds;
   }
 }
 function stepProjectiles(s: CombatSandbox,dt: number): void {
@@ -199,7 +230,7 @@ function stepProjectiles(s: CombatSandbox,dt: number): void {
       p.flying=false;
       if (!harpoon) blast(s,p.pos);
       else if (hit.target) {
-        strike(s,hit.target,A.harpoon.damage,p.dir); p.target=hit.target; p.offset=add(p.pos,hit.target.pos,-1);
+        strike(s,hit.target,A.harpoon.damage,p.dir,'harpoon'); p.target=hit.target; p.offset=add(p.pos,hit.target.pos,-1);
       }
     }
   }
@@ -232,10 +263,11 @@ function shootShotgun(s: CombatSandbox,dir: Point): void {
       : Math.max(0,1-(distance-A.shotgun.fullRange)/(A.shotgun.range-A.shotgun.fullRange));
     // Hard range cap at 8.0 m; full 60 damage within 2.2 m, linearly decaying to 0.15 at 8.0 m.
     const intensity=0.15+0.85*falloff;
-    strike(s,t,A.shotgun.damage*intensity,dir);
+    strike(s,t,A.shotgun.damage*intensity,dir,'shotgun');
     if(t.movable) t.velocity=add(t.velocity,add(dir,UP,0.16),A.shotgun.impulse*intensity);
   }
-  s.position=slide(s,s.position,add(ZERO,dir,-A.shotgun.recoil),body);
+  // 伤害先按开火瞬间的位置结算，随后的物理步才开始被水流推退（与游泳位移矢量叠加）。
+  s.recoilVel=add(s.recoilVel,dir,-A.shotgun.recoilSpeed);
 }
 function press(s: CombatSandbox,dir: Point): void {
   if(s.rush) return;
@@ -278,10 +310,10 @@ function stepPendingStrike(s: CombatSandbox, dir: Point, dt: number): void {
   s.pendingStrike = null;
   if (kind === 'crowbar') {
     const { target } = firstTarget(s, s.position, add(ZERO, dir, A.crowbar.range), [0.22, 0.18, 0.22]);
-    if (target) strike(s, target, A.crowbar.damage, dir);
+    if (target) strike(s, target, A.crowbar.damage, dir, 'crowbar');
   } else if (kind === 'lance') {
     const { target } = firstTarget(s, s.position, add(ZERO, dir, A.lance.range), [0.16, 0.16, 0.16]);
-    if (target) strike(s, target, A.lance.damage, dir);
+    if (target) strike(s, target, A.lance.damage, dir, 'lance');
   } else if (kind === 'mine' && s.mines > 0) {
     s.mines--;
     launch(s, 'mine', dir);
@@ -316,7 +348,7 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
     while(s.tick>=A.saw.interval-1e-8 && target.hp>0) {
       s.tick=Math.max(0,s.tick-A.saw.interval);
       if(s.contact-s.tick>=A.saw.breakTime-1e-8) breakShield(s,target);
-      strike(s,target,A.saw.damage,dir); effect(s,'sawHit',target.pos,dir);
+      strike(s,target,A.saw.damage,dir,'saw'); effect(s,'sawHit',target.pos,dir);
     }
   }
   if(s.sawHeat>=1-1e-8) {
@@ -408,10 +440,23 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
   }
   const sawingNow=s.tool==='saw' && i.held && !s.rush && s.sawSeconds>0 && !s.overheated;
   if(s.rush) stepRush(s,s.rush,dt);
-  else if(moving) {
-    const moveScale=(sawingNow || s.charging)?A.saw.moveScale:1;
-    const delta=add(ZERO,swimDelta(i.yaw,i.pitch,{...i,sprint:sprinting},0,dt),moveScale);
-    s.position=slide(s,s.position,delta,body);
+  else {
+    const recoiling=s.recoilVel!==ZERO;
+    if(moving || recoiling) {
+      const moveScale=(sawingNow || s.charging)?A.saw.moveScale:1;
+      const swim=moving?add(ZERO,swimDelta(i.yaw,i.pitch,{...i,sprint:sprinting},0,dt),moveScale):ZERO;
+      const push=add(ZERO,s.recoilVel,dt), delta=add(swim,push);
+      const before=s.position;
+      s.position=slide(s,s.position,delta,body);
+      if(recoiling) {
+        // 推退撞墙的那根轴清零，避免贴墙继续「滑」；其余按水阻指数衰减。
+        const moved=add(s.position,before,-1);
+        const v:[number,number,number]=[...s.recoilVel];
+        for(let k=0;k<3;k++) if(Math.abs(delta[k])>1e-6 && Math.abs(moved[k])<Math.abs(delta[k])*0.5 && Math.sign(push[k])===Math.sign(delta[k])) v[k]=0;
+        const kept=add(ZERO,v,Math.exp(-A.shotgun.recoilDrag*dt));
+        s.recoilVel=length(kept)<0.03?ZERO:kept;
+      }
+    }
   }
   stepPendingStrike(s,dir,dt);
   stepSaw(s,dir,i.held,dt);

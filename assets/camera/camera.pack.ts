@@ -88,17 +88,17 @@ export const camera: Plugin = {
           // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
           if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
-          // 动态视角 FOV：彻底取消 Shift 拉伸（恒定 70°），仅钢矛蓄力与电锯开锯触发约 20%（70° → 56°）快节奏聚焦
-          const baseFov: number = TUNING.cameraFov, focusFov = baseFov * 0.8;
+          // 动态视角 FOV：恒定 70°，仅钢矛蓄力与电锯开锯同档聚焦到 54°。体力半途耗尽时 charge 停涨，焦距随之锁住不回弹。
+          const baseFov: number = TUNING.cameraFov, focusFov = 54;
           const cue = player.fovCue;
           let targetFov: number = baseFov;
           let tau = lastFocusMode === 'charge' ? 0.08 : 0.09;
           if (cue?.mode === 'charge') {
             lastFocusMode = 'charge';
             const c = Math.min(1, Math.max(0, cue.charge));
-            const eased = 1 - Math.pow(1 - c, 2.4);
+            const eased = 0.28 + 0.72 * (1 - Math.pow(1 - Math.min(1, c / 0.78), 2.6));
             targetFov = baseFov - (baseFov - focusFov) * eased;
-            tau = 0.045;
+            tau = 0.05;
           } else if (cue?.mode === 'saw') {
             lastFocusMode = 'saw';
             targetFov = focusFov;
@@ -114,10 +114,25 @@ export const camera: Plugin = {
             world.set(camera, Camera, { fov: currentFov * Math.PI / 180 }).unwrap();
           }
           const { yaw, pitch } = player;
-          const forward = forwardOf(yaw, pitch);
-          const target = [p[0] + forward[0], p[1] + forward[1], p[2] + forward[2]];
-          const rotation = quat.fromLookAt(quat.create(), p, target, [0, 1, 0]);
-          world.set(camera, Transform, { pos: p, quat: Array.from(rotation) }).unwrap();
+          // 屏幕震动：只在相机 Transform 上叠加高频衰减的位置/俯仰/横滚偏移，player.yaw/pitch 不动，震完归零。
+          const shake = player.shake;
+          let eye = p, dPitch = 0, roll = 0;
+          if (shake && shake.left > 0) {
+            shake.left = Math.max(0, shake.left - dt);
+            const k = shake.amp * (shake.left / shake.duration) ** 2, t = nowMs / 1000;
+            const side = forwardOf(yaw + Math.PI / 2, 0);
+            const sx = Math.sin(t * 71) * 0.6 + Math.sin(t * 43 + 1.7) * 0.4, sy = Math.sin(t * 83 + 0.6) * 0.6 + Math.sin(t * 37 + 2.9) * 0.4;
+            eye = [p[0] + side[0] * sx * 0.06 * k, p[1] + sy * 0.05 * k, p[2] + side[2] * sx * 0.06 * k];
+            dPitch = Math.sin(t * 59 + 0.3) * 0.014 * k;
+            roll = Math.sin(t * 47 + 1.1) * 0.022 * k;
+            if (shake.left === 0) player.shake = undefined;
+          }
+          const forward = forwardOf(yaw, pitch + dPitch);
+          const target = [eye[0] + forward[0], eye[1] + forward[1], eye[2] + forward[2]];
+          const right = forwardOf(yaw + Math.PI / 2, 0);
+          const up = [right[0] * Math.sin(roll), Math.cos(roll), right[2] * Math.sin(roll)];
+          const rotation = quat.fromLookAt(quat.create(), eye, target, up);
+          world.set(camera, Transform, { pos: eye, quat: Array.from(rotation) }).unwrap();
           // 头灯在视线下方，沿自己的光轴后移，使光锥仍从眼前展开，并按前方墙距平滑调光。
           if (lamp !== undefined) {
             const back = HEADLAMP.setback;
