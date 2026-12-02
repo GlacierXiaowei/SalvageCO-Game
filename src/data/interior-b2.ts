@@ -110,18 +110,37 @@ function archive(p:RoomParts) {
   desk.rod([17,33,-7],[18,44,-7],1.1,brass);
   desk.rod([18,44,-7],[12,47,-6],1.1,brass);
   p.spike(desk.at(12,47,-6),desk.at(10,43,-4),2*U,5*U,'archive-face',true);
+
+  const chair=station(p,21,7);
+  for(const [a,b] of [[0,-8],[8,-3],[5,7],[-5,7],[-8,-3]]){
+    chair.disc(0,a,2,b,2,1.5,rubber);
+    chair.rod([a,3,b],[a,5,b],1,steel);
+    chair.rod([a,5,b],[0,6,0],1.1,steel);
+  }
+  chair.disc(1,0,8,0,2.5,3,rubber);
+  chair.disc(1,0,12,0,1.5,2,steel);
+  chair.round(-8,14,-7,8,18,7,'overall-navy',2);
+  chair.rod([0,15,5],[0,22,8],1.4,steel);
+  chair.round(-7,21,7,7,29,10,'overall-navy',2);
 }
 
-function rack(s:Station, half:number) {
+function rack(s:Station,half:number,wall:number) {
+  // The back edge is -11. The tie plates stop on the inside face of the bulkhead.
   for(const a of [-half,half-2]) for(const b of [-11,9]){
-    s.plate(a,0,b,a+2,72,b+2,frame);
+    s.plate(a,0,b,a+2,98,b+2,frame);
     s.bevel(a-1,0,b-1,a+3,2,b+3,steel);
   }
-  for(const y of [7,34,60]){
+  for(const y of [6,32,58,84]){
     s.plate(-half,y,-11,half,y+2,11,'locker-blue');
     s.plate(-half,y-2,10,half,y,11,steel);
+    for(const a of [-half+4,half-9]) s.plate(a,y-2,11,a+5,y,12,'deck-line-yellow');
   }
-  s.rod([-half+2,10,-10],[half-2,57,-10],1,'galvanized-pipe');
+  for(const a of [-half+1,half-1]){
+    s.plate(a-2,89,wall,a+2,97,wall+1,steel);
+    s.rod([a,95,wall+2],[a,91,-10],1.25,'galvanized-pipe');
+    s.plate(a-2,96,-11,a+2,98,11,'locker-blue');
+  }
+  s.rod([-half+2,10,-10],[half-2,81,-10],1,'galvanized-pipe');
 }
 function carton(s:Station,x:number,y:number,z:number,w:number,h:number,d:number,paint:string,label:string) {
   s.bevel(x,y,z,x+w,y+h,z+d,paint);
@@ -134,37 +153,115 @@ function helmet(s:Station,x:number,y:number,z:number,paint:string) {
   s.turned(x,y+2,z,5,5,t=>Math.sqrt(Math.max(0,25-t*t)),paint);
   s.bevel(x-1,y+5,z-3,x+1,y+7,z+3,paint);
 }
+function piston(s:Station,x:number,y:number) {
+  // Eye and shank of the connecting rod are visible under the stepped crown.
+  s.rim(2,x,y+5,1,4,1.5,'cast-iron');
+  s.bevel(x-2,y+8,-1,x+2,y+15,3,steel);
+  s.turned(x,y+13,0,9,8,t=>t<2?6:8,steel);
+  for(const dy of [17,20]) s.disc(1,x,y+dy,0,8,.6,frame);
+  s.disc(2,x,y+15,6,2,1,'cast-iron');
+}
+function flangeValve(s:Station,x:number,y:number) {
+  s.bevel(x-6,y,-5,x+6,y+3,5,frame);
+  s.disc(0,x,y+8,0,6,9,'cast-iron');
+  for(const dx of [-10,10]){
+    s.disc(0,x+dx,y+8,0,8,1.5,'galvanized-pipe');
+    for(const dy of [-4,4]) for(const b of [-4,4])
+      s.disc(0,x+dx+Math.sign(dx)*1.5,y+8+dy,b,1,1,brass);
+  }
+  s.disc(1,x,y+14,0,4,2,brass);
+  s.disc(1,x,y+18,0,1.5,2,steel);
+  s.rim(1,x,y+21,0,6,1,'hull-rudder');
+  s.rod([x-5,y+21,0],[x+5,y+21,0],1,'hull-rudder');
+}
+function spool(s:Station,x:number,y:number,r:number) {
+  s.bevel(x-11,y,-7,x+11,y+2,7,frame);
+  s.disc(0,x,y+r+2,0,r-2,9,rubber);
+  for(const dx of [-10,10]) s.disc(0,x+dx,y+r+2,0,r,1.2,'locker-blue');
+  for(const dx of [-7,-4,-1,2,5,8]) s.rim(0,x+dx,y+r+2,0,r-2,1.1,'cast-iron');
+  s.disc(0,x,y+r+2,0,2.5,12,steel);
+}
+function pumpCase(s:Station,x:number,y:number) {
+  s.bevel(x,y,-9,x+23,y+14,9,'archive-green');
+  s.bevel(x-1,y+12,-9,x+24,y+15,9,'archive-face');
+  for(const dx of [3,17]){
+    s.plate(x+dx,y+5,9,x+dx+3,y+13,10,steel);
+    s.plate(x+dx,y+9,10,x+dx+3,y+11,11,brass);
+  }
+  s.plate(x+7,y+4,9,x+15,y+8,10,paper);
+  s.rod([x+8,y+16,0],[x+15,y+16,0],1,frame);
+}
+function palletBase(s:Station) {
+  for(const x of [-19,-2,15]) s.plate(x,0,-11,x+4,4,11,'wood-walnut');
+  for(let x=-20;x<20;x+=8) s.plate(x,4,-13,x+7,6,13,'table-oak');
+  s.plate(19,4,-13,20,6,13,'table-oak');
+}
+function westTools(s:Station) {
+  // Cantilever saddles carry two hollow tubes and a stepped spare propeller shaft.
+  for(const a of [-19,16]){
+    s.plate(a,67,-13,a+3,101,-11,frame);
+    for(const y of [72,91]){
+      s.plate(a,y,-11,a+3,y+2,4,steel);
+      s.rod([a+1,y-5,-10],[a+1,y,3],1,steel);
+      s.plate(a,y+2,3,a+3,y+5,5,'deck-line-yellow');
+    }
+  }
+  for(const b of [-7,0]){
+    s.disc(0,0,77,b,3,22,'galvanized-pipe');
+    s.disc(0,22,77,b,2,.6,frame);
+  }
+  s.disc(0,0,96,-3,3,22,steel);
+  for(const a of [-11,8]) s.disc(0,a,97,-3,4,3,'cast-iron');
+  s.bevel(-22,34,-13,22,65,-11,'locker-blue');
+  for(const a of [-14,-3]){
+    s.plate(a-1,38,-10,a+2,54,-8,steel);
+    s.rim(2,a,39,-9,2,1,steel);
+    s.rod([a,53,-9],[a-3,56,-9],1.4,steel);
+    s.rod([a,53,-9],[a+3,56,-9],1.4,steel);
+    s.rod([a-3,56,-9],[a-3,60,-9],1.4,steel);
+    s.rod([a+3,56,-9],[a+3,60,-9],1.4,steel);
+    s.plate(a-1,56,-11,a+1,58,-8,brass);
+  }
+  s.rod([6,58,-9],[18,58,-9],1.4,steel);
+  s.rod([12,43,-9],[12,61,-9],1,brass);
+  for(const a of [6,18]){
+    s.rod([a,58,-9],[a,46,-9],1.2,steel);
+    s.rod([a,46,-9],[(a+12)/2,44,-9],1.2,steel);
+  }
+  s.plate(11,57,-11,14,59,-8,brass);
+}
 function stores(p:RoomParts) {
-  const heavy=station(p,-48,-42);
-  rack(heavy,34);
-  for(const a of [-20,1,21]){
-    heavy.turned(a,9,0,19,8,t=>t<4?8:t<13?5:8,'marine-steel');
-    for(const y of [24,27]) heavy.disc(1,a,y,0,8,0.75,frame);
-    heavy.disc(2,a,18,5,2,1,rubber);
-  }
-  for(const a of [-18,15]){
-    heavy.disc(0,a,42,0,5,9,brass);
-    for(const dx of [-9,9]) heavy.disc(0,a+dx,42,0,6,1,brass);
-    heavy.disc(1,a,49,0,2,5,brass);
-    heavy.rim(1,a,54,0,5,1,'hull-rudder');
-    heavy.rod([a-4,54,0],[a+4,54,0],1,'hull-rudder');
-  }
-  for(const a of [-28,2]) carton(heavy,a,62,-8,25,12,15,'table-oak',paper);
+  const heavy=station(p,3,-44);
+  rack(heavy,64,-16);
+  for(const x of [-51,-31,-11]) piston(heavy,x,8);
+  for(const x of [14,41]) flangeValve(heavy,x,8);
+  for(const x of [-58,-31]) pumpCase(heavy,x,34);
+  for(const x of [12,41]) spool(heavy,x,34,9);
+  for(const x of [-47,-16]) flangeValve(heavy,x,60);
+  for(const x of [5,32]) pumpCase(heavy,x,60);
+  for(const x of [-58,-28,5,32]) carton(heavy,x,86,-8,24,13,16,'table-oak',paper);
 
-  const pallet=station(p,-69,4,3);
-  for(const a of [-16,11]) pallet.plate(a,0,-11,a+5,4,12,'wood-walnut');
-  for(let a=-19;a<18;a+=6) pallet.plate(a,4,-13,a+5,6,13,'table-oak');
-  for(const a of [-9,10]){
-    pallet.turned(a,6,0,21,8,t=>t<2||t>18?8:7,'galvanized-pipe');
+  const west=station(p,-78,-23,3);
+  rack(west,27,-14);
+  for(const x of [-13,13]) spool(west,x,8,9);
+  for(const x of [-14,12]) piston(west,x,34);
+  for(const x of [-24,2]) pumpCase(west,x,60);
+  for(const x of [-23,2]) carton(west,x,86,-8,20,11,16,'locker-blue',paper);
+  westTools(station(p,-79,31,3));
+
+  const pallet=station(p,-44,-8);
+  palletBase(pallet);
+  for(const a of [-10,9]){
+    pallet.turned(a,6,0,23,9,t=>t<2||t>20?9:8,'galvanized-pipe');
     const at=pallet.at(a,6,0);
-    p.carve(...pallet.bounds(a-5,7,-5,a+5,28,5),q=>Math.hypot(q[0]-at[0],q[2]-at[2])<5*U);
+    p.carve(...pallet.bounds(a-6,7,-6,a+6,30,6),q=>Math.hypot(q[0]-at[0],q[2]-at[2])<6*U);
   }
-  const crate=station(p,-64,41);
-  crate.bevel(-15,0,-9,15,18,9,'wood-walnut');
-  for(let a=-15;a<15;a+=6) crate.plate(a,2,9,a+5,17,10,'table-oak');
-  for(const y of [1,14]) crate.plate(-16,y,10,16,y+3,12,'stash-pine');
-  crate.plate(-6,7,10,6,12,11,paper);
-
+  const crate=station(p,-65,35);
+  crate.bevel(-18,0,-15,18,23,15,'wood-walnut');
+  for(let a=-18;a<18;a+=6) crate.plate(a,2,15,a+5,21,16,'table-oak');
+  for(const y of [1,17]) crate.plate(-18,y,16,18,y+3,18,'stash-pine');
+  crate.plate(-6,8,16,6,13,17,paper);
+  pumpCase(crate,-12,23);
   // A hoist between frame stations. Short ceiling shoes hold the I-section clear of the lamp.
   const hoist=station(p,-28,-17);
   for(const a of [-12,23]) hoist.bevel(a-3,116,-4,a+3,120,4,steel);
@@ -178,26 +275,51 @@ function stores(p:RoomParts) {
   hoist.rim(2,1,75,1,3,1,brass);
   p.carve(...hoist.bounds(2,75,-1,6,79,3));
 
-  const shelves=station(p,75,-4,1);
-  rack(shelves,43);
-  for(const a of [-38,-19,0,19]){
-    carton(shelves,a,9,-8,17,13,15,paper,'chart-water');
-    shelves.plate(a+3,22,-3,a+11,23,2,frame);
-    shelves.bevel(a+4,23,-2,a+10,26,1,paper);
+  const shelves=station(p,76,9,1);
+  rack(shelves,38,-16);
+  for(const a of [-34,-16]){
+    carton(shelves,a,8,-8,16,13,15,paper,'chart-water');
+    shelves.plate(a+3,21,-3,a+11,22,2,frame);
+    shelves.bevel(a+4,22,-2,a+10,25,1,paper);
   }
-  for(let i=0;i<6;i++){
-    const a=-36+i*8,paint=i%2?'med-green':'cargo-blue';
-    shelves.round(a-3,36,-3,a+3,47,4,paint,2);
-    shelves.disc(1,a,48,0,2,1,paint);
-    shelves.disc(1,a,50,0,2,1,paper);
-    shelves.plate(a-2,39,4,a+2,43,5,paper);
+  for(const a of [4,20]){
+    carton(shelves,a,8,-8,14,10,16,'supply-berry',paper);
+    carton(shelves,a,19,-8,14,8,16,'cargo-blue',paper);
+    // A pleated oil-filter sample and keeper cap identify the replacement cartridges.
+    shelves.disc(0,a+6,29,0,2,4,'frost-ice');
+    for(const dx of [2,5,8,10]) shelves.disc(0,a+dx,29,0,2.5,.6,'cast-iron');
   }
-  carton(shelves,10,36,-8,13,10,15,'supply-berry',paper);
-  carton(shelves,25,36,-8,13,10,15,'table-oak','deck-line-yellow');
-  for(const a of [-33,-12]){
-    for(let i=0;i<3;i++) shelves.bevel(a,62+i*3,-7,a+17,65+i*3,7,i===1?orange:'overall-navy');
+  for(let i=0;i<7;i++){
+    const a=-31+i*10,paint=i<3?'med-green':i<5?'cargo-blue':'oil-can';
+    shelves.round(a-4,34,-5,a+4,48,4,paint,2);
+    shelves.disc(1,a-1,49,-1,2,1,paper);
+    shelves.rod([a+3,48,-2],[a+3,51,-2],1,paint);
+    shelves.rod([a+3,51,-2],[a,51,-2],1,paint);
+    shelves.plate(a-2,39,4,a+3,44,5,paper);
   }
-  for(const a of [15,31]) helmet(shelves,a,62,0,'deck-line-yellow');
+  for(const a of [-32,-13]){
+    for(let i=0;i<4;i++) shelves.bevel(a,60+i*3,-7,a+16,63+i*3,7,i===2?orange:'overall-navy');
+  }
+  for(const a of [11,27]) helmet(shelves,a,60,0,'deck-line-yellow');
+  carton(shelves,-34,86,-8,24,13,16,'cargo-blue',paper);
+  for(const a of [-7,15]){
+    carton(shelves,a,86,-8,19,8,15,'table-oak','archive-face');
+    carton(shelves,a,95,-7,18,6,14,'supply-berry',paper);
+    shelves.bevel(a+5,101,-3,a+11,103,3,'overall-navy');
+    for(const dx of [5,7,9,11]) shelves.plate(a+dx,101,2,a+dx+1,103,5,'overall-navy');
+    shelves.plate(a+3,101,0,a+5,103,3,'overall-navy');
+  }
+
+  const wrapped=station(p,42,-7);
+  palletBase(wrapped);
+  for(const y of [6,16,26]){
+    for(const a of [-18,1]) carton(wrapped,a,y,-11,17,9,22,'table-oak',paper);
+  }
+  for(const y of [10,23,31]){
+    for(const a of [-19,18]) wrapped.plate(a,y,-12,a+1,y+2,12,'packing-film');
+    for(const b of [-12,11]) wrapped.plate(-19,y,b,19,y+2,b+1,'packing-film');
+  }
+  wrapped.plate(-7,16,12,5,22,13,paper);
 }
 
 function locker(s:Station,open:boolean) {
