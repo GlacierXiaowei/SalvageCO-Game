@@ -101,6 +101,19 @@ it('shows directional stamina changes and only shows the extraction arrow off sc
   expect(query('.dive-exit-arrow')?.hidden).toBe(false);
 });
 
+it('keeps the upward extraction arrow from covering the oxygen clock', async () => {
+  const { state, query, render } = await mount();
+  state.position = [TUNING.ladder[0], TUNING.ladder[1] - 3, TUNING.ladder[2] + 2];
+  render();
+  const arrow = query('.dive-exit-arrow')!;
+  expect(arrow.hidden).toBe(false);
+  const centerX = Number.parseFloat(arrow.style.left);
+  expect(centerX + 26 <= 840 || centerX - 26 >= 1080).toBe(true);
+  expect(Number.parseFloat(arrow.style.top)).toBeLessThan(84);
+  const rotation = arrow.style.transform.match(/rotate\(([^)]+)rad\)/)?.[1];
+  expect(Number(rotation)).toBeCloseTo(0);
+});
+
 it('projects a depleting light and keeps the unlimited helmet meter full', () => {
   const session = createSession(42);
   session.dive.lightSeconds = equipmentLimits(session.company).lightSeconds / 2;

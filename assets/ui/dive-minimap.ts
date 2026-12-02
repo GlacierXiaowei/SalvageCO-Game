@@ -36,7 +36,15 @@ export function diveExitCue({ position, yaw, pitch }: Pick<State, 'position' | '
   const [x, y] = [Math.cos(angle), Math.sin(angle)];
   const halfX = STAGE.width / 2, halfY = STAGE.height / 2;
   const scale = 1 / Math.max(Math.abs(x) / (halfX - hud.exitInsetX), Math.abs(y) / (halfY - hud.exitInsetY));
-  return { x: halfX + x * scale, y: halfY + y * scale, rotation: angle + Math.PI / 2 };
+  let edgeX = halfX + x * scale;
+  const edgeY = halfY + y * scale;
+  const arrowRadius = hud.exitSize * Math.SQRT1_2;
+  const timerLeft = hud.timerX - arrowRadius;
+  const timerRight = hud.timerX + hud.timerWidth + arrowRadius;
+  if (edgeY - arrowRadius < hud.timerY + hud.timerHeight && edgeX > timerLeft && edgeX < timerRight) {
+    edgeX = edgeX < halfX ? timerLeft : timerRight;
+  }
+  return { x: edgeX, y: edgeY, rotation: angle + Math.PI / 2 };
 }
 
 export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<GuideView, 'uiCtx' | 'rebuild' | 'slot' | 'show' | 'el'>) {
