@@ -46,6 +46,8 @@ export default definePack({
     // 震荡水雷体素水雾块：半透明无光照，多块叠加出体积感（线性 RGB，浅亮海蓝 / 青白泡沫）。
     'material/lab-mist-sea': Materials.unlit([0.22, 0.62, 0.95, 0.46], { queue: RenderQueue.Transparent, renderState: waterBlend }),
     'material/lab-mist-foam': Materials.unlit([0.70, 0.92, 1.0, 0.38], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-mist-mutant': Materials.unlit([0.66, 0.14, 0.56, 0.42], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-mist-spore': Materials.unlit([0.88, 0.34, 0.72, 0.34], { queue: RenderQueue.Transparent, renderState: waterBlend }),
     // E 技能体素潮浪的深蓝浪身（与上面两块水雾材质混排，叠出厚水的层次）。
     'material/lab-wave-deep': Materials.unlit([0.08, 0.40, 0.88, 0.52], { queue: RenderQueue.Transparent, renderState: waterBlend }),
     'material/lab-shard-steel': Materials.lambert({ baseColor: [0.141, 0.184, 0.198, 1] }),

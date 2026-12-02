@@ -1,6 +1,6 @@
 import { heightGauge } from './container-gallery.ts';
 import { monsterMeshKey } from './game-models.ts';
-import { MONSTER_MODELS, type MonsterModelId } from './monster-models.ts';
+import { MONSTER_MODELS, MUTATION_SITES, type MonsterModelId } from './monster-models.ts';
 import { RoomParts } from './room-models.ts';
 import type { V3 } from './voxel-shapes.ts';
 import { quatMul, turnY, type Quat } from '../logic/placement.ts';
@@ -25,7 +25,7 @@ function rotate(q: Quat, v: V3): V3 {
 
 type Piece = {
   key: string; pos: V3; turns: number; outside: false; parts: () => RoomParts;
-  meshQuat?: Quat; deckSize?: V3;
+  meshQuat?: Quat; deckSize?: V3; mistOrigin?: V3;
 };
 type Joint = {pos: V3; quat: Quat; rest: V3};
 type Pose = Readonly<Record<string, Quat>>;
@@ -33,6 +33,9 @@ type Pose = Readonly<Record<string, Quat>>;
 function specimen(kind: MonsterModelId, base: V3, facing: Quat, pose: Pose, hide: string[] = []): Piece[] {
   const joints = new Map<string, Joint>();
   const pieces: Piece[] = [];
+  const site = kind==='crab'
+    ? (hide.includes('shell') ? MUTATION_SITES.crabCore : MUTATION_SITES.crabShell)
+    : MUTATION_SITES[kind];
   const baseJoint: Joint = {pos:base, quat:facing, rest:[0,0,0]};
   for (const {id,parent,model} of MONSTER_MODELS[kind]) {
     const joint = parent === null ? baseJoint : joints.get(parent)!;
@@ -46,7 +49,9 @@ function specimen(kind: MonsterModelId, base: V3, facing: Quat, pose: Pose, hide
     if (model.lights) parts.model.lights = model.lights.map(l => ({
       ...l, at:rotate(quat, subtract(l.at,model.pivot))
     }));
-    pieces.push({key,pos,meshQuat:quat,turns:0,outside:false,parts:()=>parts});
+    const piece: Piece = {key,pos,meshQuat:quat,turns:0,outside:false,parts:()=>parts};
+    if (parent===null) piece.mistOrigin = add(pos, rotate(quat, subtract(site,model.pivot)));
+    pieces.push(piece);
   }
   return pieces;
 }
@@ -105,7 +110,7 @@ export function monsterGallery() {
 
   pieces.push(...specimen('eel',at(1,-.25,.51,0),rotation(0,59),{},['organ-lit']),
     ...specimen('eel',at(1,.52,.97,-2.05),rotation(0,57),{
-      head:rotation(-27), 'seg-1':rotation(20,36), 'seg-2':rotation(19,-24),
+      head:rotation(-27), jaw:rotation(29), 'seg-1':rotation(20,36), 'seg-2':rotation(19,-24),
       'seg-3':rotation(3,-38), tail:rotation(-10,23)
     },['organ-dim']));
 
@@ -138,5 +143,6 @@ export function monsterGallery() {
   }));
   views[3] = {eye:[2.1,deck+1.65,3.15],look:[3.2,deck+.78,0]};
   views[4] = {eye:[5.05,deck+1.48,2.82],look:[3.95,deck+.66,0]};
-  return {pieces,views};
+  const mistOrigins = pieces.flatMap(piece => piece.mistOrigin ? [piece.mistOrigin] : []);
+  return {pieces,views,mistOrigins};
 }

@@ -15,6 +15,7 @@ import type { ContainerKind } from '../src/data/config.ts';
 import type { ContainerPart } from '../src/data/game-models.ts';
 import { LAB_MESH_KEYS, MONSTER_MESHES } from '../src/data/game-models.ts';
 import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
+import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
 import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/monster-gallery.ts';
@@ -613,6 +614,7 @@ export const preview:Plugin.Object<Config>={
     type Material=ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>;
     await ctx.effect(async function*(){
       let arrangement:{pieces:Piece[]; views:View[];viewIds?:RoomModuleId[];stationIds?:string[]}|undefined, view=0, active=false,disposed=false,busy=false,failure:unknown,ready=false;
+      let stopMonsterMist: (() => void) | undefined;
       const materials:Material[]=[];
       let deckMaterial:Material|undefined;
       const decalAssets=new Map<string,{mesh:Mesh;mat:Material}>();
@@ -703,7 +705,11 @@ export const preview:Plugin.Object<Config>={
         before:preset?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
         if(!player.roomLab){
-          if(active){active=false;for(const p of mounted.keys())release(p);}
+          if(active){
+            active=false;
+            if (stopMonsterMist) { stopMonsterMist(); stopMonsterMist=undefined; arrangement=undefined; }
+            for(const p of mounted.keys())release(p);
+          }
           return;
         }
         if(!active){
@@ -711,7 +717,15 @@ export const preview:Plugin.Object<Config>={
           const deckGallery=query.get('room-lab')==='l0';
           const containers=query.get('room-lab')==='containers';
           const monsters=query.get('room-lab')==='monsters';
-          arrangement??=monsters?monsterGallery():query.get('room-lab')==='combat'?combatGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);active=true;player.roomLabSeed=seed;
+          if (monsters) {
+            const gallery=monsterGallery();
+            arrangement=gallery;
+            const origins=gallery.mistOrigins.map(pos=>add(pos,[originX,0,0]));
+            const mist=ctx.plugin(monsterLabView,{origins});
+            void mist.await().catch(error=>{failure=error;});
+            stopMonsterMist=()=>{void mist.dispose();};
+          }
+          arrangement??=query.get('room-lab')==='combat'?combatGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (monsters) jump(-1,MONSTER_OVERVIEW);
           else if (containers) jump(3);

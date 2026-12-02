@@ -205,6 +205,7 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'eel-organ': maritimePaint(0x366c74, 'matte'),
   'eel-belly': maritimePaint(0xa0afaf, 'matte'),
   'eel-charge': maritimePaint(0x42afe4, 'glow'),
+  'mutant-cyst': maritimePaint(0xa22d61, 'gloss'),
   'drowned-skin': maritimePaint(0x799589, 'matte'),
   'spider-shell': maritimePaint(0x394153, 'matte'),
   'spider-ridge': maritimePaint(0x677080, 'matte'),
