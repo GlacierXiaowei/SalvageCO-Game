@@ -46,9 +46,6 @@ export default definePack({
     // 震荡水雷体素水雾块：半透明无光照，多块叠加出体积感（线性 RGB，浅亮海蓝 / 青白泡沫）。
     'material/lab-mist-sea': Materials.unlit([0.22, 0.62, 0.95, 0.46], { queue: RenderQueue.Transparent, renderState: waterBlend }),
     'material/lab-mist-foam': Materials.unlit([0.70, 0.92, 1.0, 0.38], { queue: RenderQueue.Transparent, renderState: waterBlend }),
-    // E 技能电光护体：加法发光体素块（HDR 线性 RGB），白蓝电芯 + 电光蓝外焰。
-    'material/lab-arc-core': Materials.unlit([1.5, 2.3, 3.0, 1], { queue: RenderQueue.Transparent, renderState: sparkBlend }),
-    'material/lab-arc-glow': Materials.unlit([0.30, 1.15, 2.6, 1], { queue: RenderQueue.Transparent, renderState: sparkBlend }),
     'material/lab-shard-steel': Materials.lambert({ baseColor: [0.141, 0.184, 0.198, 1] }),
     'material/lab-shard-rust': Materials.lambert({ baseColor: [0.080, 0.065, 0.053, 1] }),
     'material/lab-shard-brass': Materials.lambert({ baseColor: [0.397, 0.231, 0.044, 1] }),
