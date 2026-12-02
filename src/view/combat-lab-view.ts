@@ -699,7 +699,7 @@ export const combatLabView: Plugin.Object<{}> = {
 
           // 1. E 键「突飞猛进」体素潮浪：7 股浪带挂在相机上（跟着视角走，不会被甩在原地），首尾相接围成一整圈，
           //    每股 7 块半透明水块沿螺旋叠成约 52° 的弧，绕视角轴旋转并各自翻滚、起伏；浪尖持续甩出泡沫。
-          //    整圈压在画面外缘（离视线轴约 43° 以上），中央视野不被遮挡。
+                //    整圈靠近画面外缘（离视线轴约 40° 以上），中央视野不被遮挡。
           //    起步 0.08s 卷入长满，结束后 0.25s 向外甩开，同时炸开一圈泡沫环。
           const WAVE_BANDS = 7, WAVE_BLOCKS = 7, WAVE_ARC = 0.9, WAVE_SPIN = 7, WAVE_TAIL = 0.25;
           const waves = Array.from({ length: WAVE_BANDS * WAVE_BLOCKS }, (_, idx) => {
@@ -714,8 +714,8 @@ export const combatLabView: Plugin.Object<{}> = {
           // 浪带上第 i 块的相机空间角度/半径/深度（t=1 为浪尖，最靠前）。
           const waveAngle = (b: number, t: number) => waveAge * WAVE_SPIN + b * (Math.PI * 2 / WAVE_BANDS) + t * WAVE_ARC;
           const waveLocal = (b: number, t: number, fling: number): Vec => {
-            // 深度 0.35→1.45m、半径 1.35→1.55m：越靠前越外扩，浪尖也停在约 45° 外缘。
-            const a = waveAngle(b, t), rad = 1.35 + t * 0.2 + 0.07 * Math.sin(waveAge * 9 + t * 6 + b) + fling * 0.8;
+            // 深度 0.35→1.45m、半径 1.22→1.40m：越靠前越外扩，浪尖停在离视线轴约 40° 处。
+            const a = waveAngle(b, t), rad = 1.22 + t * 0.18 + 0.07 * Math.sin(waveAge * 9 + t * 6 + b) + fling * 0.8;
             return [Math.cos(a) * rad, Math.sin(a) * rad, -(0.35 + t * 1.1)];
           };
           const toWorld = (local: Vec): Vec => add(frameCamPos, rotateVec(frameCamQuat, local));
@@ -725,7 +725,7 @@ export const combatLabView: Plugin.Object<{}> = {
             const radial = rotateVec(frameCamQuat, [Math.cos(a), Math.sin(a), 0]);
             const tangent = rotateVec(frameCamQuat, [-Math.sin(a), Math.cos(a), 0]);
             for (let k = 0; k < count; k++) {
-              const out = burst ? randRange(1.8, 3.0) : randRange(0.6, 1.4), swirl = burst ? randRange(0.8, 1.6) : randRange(1.8, 3.0);
+              const out = burst ? randRange(1.8, 3.0) : randRange(0.6, 1.4), swirl = burst ? 0 : randRange(1.8, 3.0);
               spawnParticle(add(at, [sprinkle() * 0.12, sprinkle() * 0.12, sprinkle() * 0.12]), [
                 radial[0] * out + tangent[0] * swirl, radial[1] * out + tangent[1] * swirl + 0.2, radial[2] * out + tangent[2] * swirl,
               ], {
@@ -735,21 +735,20 @@ export const combatLabView: Plugin.Object<{}> = {
               });
             }
           }
-          // 冲刺结束：前方一圈泡沫环向外炸开，带着漩涡余势转着散去、上浮。
+          // 冲刺结束：泡沫从前方中央沿径向直接炸向四周（不旋转），随后上浮散去。
           function emitWaveBurst(): void {
             const { r, u } = basisOf(dashDir);
             const center = add(frameCamPos, dashDir, 1.2);
             for (let i = 0; i < 40; i++) {
               const a = (i / 40) * Math.PI * 2 + sprinkle() * 0.1;
               const radial: Vec = [r[0] * Math.cos(a) + u[0] * Math.sin(a), r[1] * Math.cos(a) + u[1] * Math.sin(a), r[2] * Math.cos(a) + u[2] * Math.sin(a)];
-              const out = randRange(2.6, 4.2);
-              spawnParticle(add(center, radial, randRange(0.7, 1.0)), [
-                radial[0] * out + dashDir[0] * 0.8, radial[1] * out + dashDir[1] * 0.8 + 0.25, radial[2] * out + dashDir[2] * 0.8,
+              const out = randRange(4.0, 6.0);
+              spawnParticle(add(center, radial, randRange(0.10, 0.35)), [
+                radial[0] * out + dashDir[0] * 0.5, radial[1] * out + dashDir[1] * 0.5 + 0.2, radial[2] * out + dashDir[2] * 0.5,
               ], {
-                life: randRange(0.50, 0.80), size0: randRange(0.060, 0.095), size1: randRange(0.022, 0.034),
+                life: randRange(0.45, 0.70), size0: randRange(0.060, 0.095), size1: randRange(0.022, 0.034),
                 color: i % 3 === 0 ? ICE_CORE : i % 2 === 0 ? LANCE_GLOW : LANCE_BLUE,
-                drag: 3.4, buoyancy: 0.9, wobble: 0.12, alpha: 0.94, fadeExp: 1.05,
-                swirlCenter: center, swirlAxis: dashDir, swirlOmega: WAVE_SPIN * 0.5,
+                drag: 3.4, buoyancy: 0.9, wobble: 0.10, alpha: 0.94, fadeExp: 1.05,
               });
             }
           }
