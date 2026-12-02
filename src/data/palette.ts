@@ -208,6 +208,18 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'glow-blue': { color: [0.05, 0.25, 0.9, 1], surface: 'glow' },
   // 紫水晶：偏深、饱和的紫。
   amethyst: { color: [0.32, 0.05, 0.68, 1], surface: 'glow' },
+  // --- Stage 4D ---
+  'archive-green': maritimePaint(0x285f55, 'metal'),
+  'archive-face': maritimePaint(0x438071, 'metal'),
+  'recorder-orange': maritimePaint(0xfb6130, 'matte'),
+  'file-paper': maritimePaint(0xecf3f4, 'matte'),
+  'chart-water': maritimePaint(0xa6dce0, 'matte'),
+  'locker-blue': maritimePaint(0x587b96, 'metal'),
+  'overall-navy': maritimePaint(0x28496c, 'matte'),
+  'wash-porcelain': maritimePaint(0xf4fafb, 'gloss'),
+  'partition-aqua': maritimePaint(0x94bdbd, 'matte'),
+  'mirror-silver': maritimePaint(0xb4d5e1, 'metal'),
+  'supply-berry': maritimePaint(0xa64667, 'matte'),
 };
 /**
  * 可交互的东西和场景要一眼分得开（负责人 11-11）：可交互的模型更细，颜色也更饱和、更亮一点。
