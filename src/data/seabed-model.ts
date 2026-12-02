@@ -17,7 +17,13 @@ function terrain(x:number,z:number,breach:number):[number,string]{
     const ridge=Math.max(0,1-Math.abs(along-1.1)/3.5);
     const scour=z<0?Math.min(1,(gap-5.25)/3):1;
     const height=snap((1.15+.42*swell)*ridge*taper*Math.max(0,scour));
-    if(height>0)return [height,'seabed-berm'];
+    if(height>0){
+      // Soundings represent whole metre-wide cells. Keep the berm surface
+      // outside the lining beside the damaged hold, including the inboard edge.
+      let top=height;
+      if(z<0&&gap<10)while(top>0&&Math.abs(z)-.5<waterplane(x,floor+top))top-=cell;
+      return [top,top>0?'seabed-berm':'seabed-mud'];
+    }
   }
   if(offshore<3)return [0,'seabed-mud'];
   const gravel=swell>.93;

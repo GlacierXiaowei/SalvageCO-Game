@@ -635,6 +635,28 @@ async function auditShip(seed:number){
   probe('boarding-gap','L0 port eight-metre break',pos(-24,-27.96875,-13),pos(-16,-26.5,-10.75),i=>pieces[i].outside);
   probe('scour-channel','full sill approach',pos(breach.pos[0]-4,-36.46875,-19),
     pos(breach.pos[0]+4,-34,-7.3125),i=>pieces[i].key.startsWith('seabed-'));
+  // Measure the assembled deck and the independently mounted shell at each
+  // station. Detect overlaps as well as unsupported strips along curved ends.
+  for(let x=-57.8125;x<57.875;x+=.125)for(const sign of [-1,1]){
+    const y=x< -45?-26:-28;
+    const slice={min:pos(x,y-.09375,sign<0?-14:0),max:pos(x+u,y-.0625,sign<0?0:14)};
+    const solids=[...near(slice)];
+    const deck=solids.filter(b=>pieces[b.part].key.startsWith('weather-'));
+    const wall=solids.filter(b=>pieces[b.part].key.startsWith('freeboard-'));
+    const edge=Math.max(...deck.map(b=>sign<0?-b.min[2]:b.max[2]));
+    const inside=Math.min(...wall.map(b=>sign<0?-b.max[2]:b.min[2]));
+    if(edge!==inside)record('weather-deck-joint','edge '+sign,'gap or overlap',pos(x,y,inside));
+    if(sign===-1&&x>=-24&&x< -16)continue;
+    const top=[...near({min:pos(x,y+1.09375,sign<0?-14:0),max:pos(x+u,y+1.125,sign<0?0:14)})]
+      .find(b=>pieces[b.part].key.startsWith('freeboard-'));
+    if(!top)record('bulwark-height','edge '+sign,'missing cap support',pos(x,y+1.125,sign*edge));
+  }
+  for(const [ox,oz,tx,tz] of [[-20,-10.9,-20,-8.875],[-20,-8.875,-36.75,-8.875],
+    [-36.75,-8.875,-36.75,3.625],[-36.75,3.625,-31.5,3.625],[-31.5,3.625,-31.5,6.125],
+    [-31.5,6.125,15,6.125],[15,6.125,15,0],[15,0,15.875,0]]){
+    probe('marked-deck-route','boarding to west door',pos(Math.min(ox,tx)-.30,-27.80,Math.min(oz,tz)-.30),
+      pos(Math.max(ox,tx)+.30,-26.1,Math.max(oz,tz)+.30),fixed);
+  }
   const b2=ship.rooms.filter(r=>r.deck==='B2');
   for(const [x0,x1,z0,z1] of footprints){
     const center=pos((x0+x1)/2,floor,(z0+z1)/2);

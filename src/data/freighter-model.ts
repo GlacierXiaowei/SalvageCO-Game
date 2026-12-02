@@ -1,5 +1,4 @@
 import { seabedPieces } from './seabed-model.ts';
-import { l0FreightSlots } from './l0-cargo.ts';
 import { upperHullPieces } from './l1-l2-assets.ts';
 import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES } from './room-modules.ts';
@@ -42,41 +41,72 @@ export function waterplane(x:number,y:number) {
   return (1-f)*breadth(relative*a.halfX,a.halfX,a.halfZ)+f*breadth(relative*b.halfX,b.halfX,b.halfZ);
 }
 
+// The last station on either stem is a transverse closing plate.
+const edgeStep=.125;
+function deckEdge(x:number){
+  const {halfX,halfZ}=SHIP_SHELLS.L0;
+  if(Math.abs(x)>=halfX-edgeStep)return 0;
+  return breadth(x,halfX,halfZ);
+}
+
 function shellBay(x:number,side:number,breachX:number,lower:boolean) {
   const p=new RoomParts('shell');
   const nearStem=x< -34||x>=34,step=nearStem?.125:.25,dy=nearStem?.125:.25;
-  const base=lower?-36.5:-32,limit=lower?-32:-28;
+  const base=lower?-36.5:-32,limit=lower?-32:-28.25;
   // Merge adjacent identical station boxes, including their physics.
-  for(let y=base;y<limit+(!lower?3:0);y+=dy){
+  for(let y=base;y<limit;y+=dy){
     let last:{a:number;b:number;start:number;paint:string}|undefined;
     const flush=(end:number)=>{
       if(last)p.block([last.start,y-base,Math.min(side*last.a,side*last.b)],
         [end,y-base+dy,Math.max(side*last.a,side*last.b)],last.paint);
     };
     for(let i=0;i<=4;i+=step){
-      const wx=x+i+step/2,mid=y+dy/2,raised=wx< -45,top=raised?-25:-27;
+      const wx=x+i+step/2,hiY=Math.min(y+dy,limit);
       const forward=wx+Math.sign(wx)*step/2, aft=wx-Math.sign(wx)*step/2;
-      const width=waterplane(aft,y+dy),below=waterplane(forward,y);
+      const width=waterplane(aft,hiY),below=waterplane(forward,y);
       // Both ends of the plank share a section with the next station.
       // Taking the lower/outer envelopes also closes diagonals at the rake.
       const gap=side<0&&((y>=-28&&wx>=-24&&wx< -16)||
-        (lower&&wx>=breachX-4.5&&wx<breachX+4.5));
+        (lower&&wx>=breachX-4.75&&wx<breachX+4.75));
       let a=quantize(Math.min(width,below)),b=quantize(width)+.21875;
       // Close the rake at the stems, including the advancing end of each course.
       const tip=waterplane(forward+Math.sign(wx)*unit,y+dy)===0;
       if(tip)a=0;
       const draft=Math.abs(Math.abs(wx)-49)<.5&&Math.round((y+36.5)*8)%6===0;
-      const paint=y>=top-.25||draft||y>=-31&&y< -30.5?'hull-white':
+      const paint=draft||y>=-31&&y< -30.5?'hull-white':
         y< -31?'hull-red':(i<.09375||y===-29.75)?'hull-steel-alt':'hull-steel';
-      if(i===4||gap||!width||mid>top){flush(i);last=undefined;continue;}
+      if(i===4||gap||!width){flush(i);last=undefined;continue;}
       if(last&&last.a===a&&last.b===b&&last.paint===paint)continue;
       flush(i);last={a,b,start:i,paint};
+    }
+  }
+  if(!lower){
+    // A single upright section owns the deck joint, the bulwark and its cap.
+    // Merge straight runs so neighbouring shell courses cannot show through the deck.
+    for(let i=0;i<4;){
+      const station=x+i+edgeStep/2,inside=deckEdge(station);
+      const outsideAt=(wx:number)=>Math.max(deckEdge(wx),deckEdge(wx-Math.sign(wx)*edgeStep))+.375;
+      const outside=outsideAt(station);
+      const deckY=station< -45?-26:-28;
+      const boarding=side<0&&station>=-24&&station< -16;
+      const cap=boarding?deckY:deckY+1.125;
+      let end=i+edgeStep;
+      while(end<4){
+        const next=x+end+edgeStep/2;
+        if(deckEdge(next)!==inside||outsideAt(next)!==outside||(next< -45)!==(station< -45)||
+          (side<0&&next>=-24&&next< -16)!==boarding)break;
+        end+=edgeStep;
+      }
+      const z0=Math.min(side*inside,side*outside),z1=Math.max(side*inside,side*outside);
+      p.block([i,-28.25-base,z0],[end,cap-base,z1],'hull-steel');
+      if(!boarding)p.block([i,cap-base-.15625,z0],[end,cap-base,z1],'hull-white',false);
+      i=end;
     }
   }
   // Match the torn sill and header of the inner cargo liner, bay by bay.
   if(lower&&side<0)for(let i=0;i<4;i+=.25){
     const dx=x+i+.125-breachX;
-    if(Math.abs(dx)>=4.5)continue;
+    if(Math.abs(dx)>=4.75)continue;
     const j=Math.floor(dx+4),edge=j<0||j>7;
     const head=edge?1.875:[2.25,2.75,3,3.1875,3,3.125,2.875,2.375][j]+(j===1?.5:.28125);
     const rim=-quantize(waterplane(x+i,-36+head))-.21875;
@@ -85,16 +115,34 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
       const hi=Math.min(-32,y+.25),w=quantize(waterplane(x+i,hi));
       p.block([i,y-base,-w-.21875],[i+.25,hi-base,-quantize(waterplane(x+i,y))],'hull-red');
     }
+    // At each intact jamb a folded return closes the void between the liner
+    // and the curved shell. The severed ribs project into the opening inboard of it.
+    if(Math.abs(dx)===4.625){
+      const left=dx<0?i:i+.25-3*unit;
+      // The rim above and the sill below already run through to the liner.
+      for(let y=-36+.5;y< -36+head;){
+        const hi=Math.min(y+.25,-36+head);
+        const outer=quantize(waterplane(x+i,hi))+.21875;
+        p.block([left,y-base,-outer],[left+3*unit,hi-base,-7],'hull-steel-alt');
+        y=hi;
+      }
+
+    }
+    const innerBottom=(a:number,b:number,surface:number)=>{
+      const outer=quantize(waterplane(x+i,base+surface))+.21875;
+      p.block([a,0,-outer],[b,surface,-7],'hull-red');
+      p.block([a,surface-unit,-outer+unit],[b,surface,-7],'deck-plate-b',false);
+    };
     let cursor=i;
     const sill=edge?.5:j===0||j===7?.125:0;
     for(const [start,end,,,drop] of impactEdge){
       const from=Math.max(i,breachX+start-x),to=Math.min(i+.25,breachX+end-x);
       if(from>=to)continue;
-      if(cursor<from)p.block([cursor,0,-7.3125],[from,.5+sill,-7],'hull-red');
-      if(drop<11)p.block([from,0,-7.3125],[to,.5-drop*unit,-7],'hull-steel-alt');
+      if(cursor<from)innerBottom(cursor,from,.5+sill);
+      if(drop<11)innerBottom(from,to,.5-drop*unit);
       cursor=to;
     }
-    if(cursor<i+.25)p.block([cursor,0,-7.3125],[i+.25,.5+sill,-7],'hull-red');
+    if(cursor<i+.25)innerBottom(cursor,i+.25,.5+sill);
   }
   return p;
 }
@@ -128,17 +176,19 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
     const upper=deck==='L+1'||deck==='L+2';
     let previous='',start=0;
     let active:{pos:V3;size:V3}[]=[];
-    for(let x=minX;x<maxX;x+=.25){
+    const step=deck==='L0'?edgeStep:.25;
+    for(let x=minX;x<maxX;x+=step){
+      const station=x+step/2;
       // Only the two bridge wings project to the ship's full beam.
-      const width=deck==='L+2' && x>=20?6:upper?halfZ:breadth(x+.125,halfX,halfZ)+.03125;
+      const width=deck==='L+2' && x>=20?6:upper?halfZ:deck==='L0'?deckEdge(station):breadth(station,halfX,halfZ)+.03125;
       const y=floor+(deck==='L0'&&x< -45?2:0);
-      const cuts=occupied.filter(r=>roof(r)>=y && Math.abs(r.pos[0]-x-.125)<r.size[0]/2)
+      const cuts=occupied.filter(r=>roof(r)>=y && Math.abs(r.pos[0]-station)<r.size[0]/2)
         .map(r=>[r.pos[2]-r.size[2]/2,r.pos[2]+r.size[2]/2,roof(r)===y?.125:0]);
-      if(deck==='B2'&&Math.abs(x+.125-BREACH_HOLD_X[0])<4.5)cuts.push([-width,-halfZ,0]);
+      if(deck==='B2'&&Math.abs(station-BREACH_HOLD_X[0])<4.75)cuts.push([-width,-halfZ,0]);
       if(deck==='L0' && ((x>=-29.5 && x<-14.5)||(x>=-13.5 && x<1.5)))
         cuts.push([-6.5,4.5,0]); // 2A coamings surround a real cargo opening.
       const vent=SHAFTS.V5;
-      if(floor>=SHIP_SHELLS.L0.floor&&Math.abs(x+.125-vent.x)<vent.footprint[0]/2)
+      if(floor>=SHIP_SHELLS.L0.floor&&Math.abs(station-vent.x)<vent.footprint[0]/2)
         cuts.push([vent.z-vent.footprint[1]/2,vent.z+vent.footprint[1]/2,0]);
       // The room below ends 0.125 m beneath FFL. Its roof supports a thin
       // continuous top sheet, except where another room or an actual shaft owns it.
@@ -155,7 +205,7 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
       const key=JSON.stringify([y,spans]);
       if(previous!==key){start=x;active=[];previous=key;}
       spans.forEach(([lo,hi,thick],i)=>{
-        const pos:V3=[(start+x+.25)/2,y-thick/2,(lo+hi)/2],size:V3=[x+.25-start,thick,hi-lo];
+        const pos:V3=[(start+x+step)/2,y-thick/2,(lo+hi)/2],size:V3=[x+step-start,thick,hi-lo];
         if(active[i])Object.assign(active[i],{pos,size});
         else {active[i]={pos,size};plates.push(active[i]);}
       });
@@ -168,23 +218,38 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
 const markingGrid=1/16;
 function deckPaint(x:number,z:number,y:number) {
   const az=Math.abs(z), yellow='deck-line-yellow';
-  let lane=Infinity, zebra=false, work=false;
+  let lane=Infinity, zebra=false;
   if(y<=-26){
-    lane=Math.min(Math.abs(az-9.375),Math.abs(x-15));
-    if(x>=-30&&x<=14&&az>=5)lane=Math.min(lane,Math.abs(az-6.625));
-    zebra=(Math.abs(x+20)<2&&z< -8)||(Math.abs(x-15)<.8&&az<2);
-    const boxDistance=(a:number,b:number,c:number,d:number)=>Math.max(a-x,x-b,c-z,z-d);
-    for(const [lo,hi] of [[-29.5,-14.5],[-13.5,1.5]]){
-      const d=boxDistance(lo,hi,-6.5,4.5);
-      if(d>=.5&&d<.6875)work=true;
+    // Signed distance to the union keeps both edges continuous through a real
+    // turn or junction. Every arm ends at a door, equipment landing or stair.
+    const half=.625;
+    const strip=(x0:number,x1:number,z0:number,z1:number)=>
+      Math.max(x0-x,x-x1,z0-z,z-z1);
+    const distance=Math.min(
+      strip(-20-half,-20+half,-11,-8.875+half),                  // boarding
+      strip(-36.75-half,-20+half,-8.875-half,-8.875+half),
+      strip(-36.75-half,-36.75+half,-8.875-half,3.625+half),    // ahead of crane
+      strip(-36.75-half,-31.5+half,3.625-half,3.625+half),
+      strip(-31.5-half,-31.5+half,3.625-half,6.125+half),
+      strip(-31.5-half,15+half,6.125-half,6.125+half),           // hatch service aisle
+      strip(15-half,15+half,-9.5-half,9.5+half),                 // deckhouse forecourt
+      strip(15,16,-half,half),                                  // west door
+      strip(15-half,51.25+half,9.5-half,9.5+half),
+      strip(15-half,51.25+half,-9.5-half,-9.5+half),
+      strip(51.25-half,51.25+half,-9.5-half,9.5+half));
+    if(distance<=0){
+      const doorway=x>=15&&az<half,landing=x>=-20-half&&x<=-20+half&&z<=-10.5;
+      if(distance>-.09375&&!doorway&&!landing)return yellow;
+      if((landing||doorway)&&(Math.floor((x+z)*3)&1)===0)return yellow;
+      return 'deck-walkway';
     }
-    // All possible box colours share a slot. Reserve the gap for every seed.
-    let nearest=Infinity;
-    for(const site of l0FreightSlots){
-      nearest=Math.min(nearest,boxDistance(site.x,site.x+6,site.z,site.z+2.5));
+    // Corner marks sit on the work side, clear of the walkway and the boxes.
+    // The port passages between stacked boxes have no through route.
+    for(const corner of [[-29.5,-6.875],[-14.5,-6.875],[-13.5,4.875],[1.5,4.875]]){
+      const [cx,cz]=corner,sign=cx===-29.5||cx===-13.5?1:-1;
+      const u=(x-cx)*sign,v=(z-cz)*Math.sign(cz);
+      if(u>=0&&v>=0&&((u<.75&&v<.09375)||(u<.09375&&v<.3125)))return yellow;
     }
-    if(nearest>=.5&&nearest<.6875&&((Math.floor(x*2)%9===0)||Math.abs(z)>9))work=true;
-    if(nearest<.5){lane=Infinity;zebra=false;work=false;}
   }else if(y===-24){
     lane=Math.min(Math.abs(az-7),Math.abs(x-17),Math.abs(x-49));
     zebra=(Math.abs(x-(z<0?31:41))<1||Math.abs(z+3)<1&&x>48);
@@ -192,7 +257,7 @@ function deckPaint(x:number,z:number,y:number) {
     lane=x<20?Math.min(Math.abs(x-17),Math.abs(az-8.125)):Math.min(Math.abs(az-4.75),Math.abs(x-39.5));
     zebra=x<20&&Math.abs(x-17)<1.1&&az<7.5;
   }
-  if(work||lane>=.5625&&lane<.6875||lane<.5625&&zebra&&(Math.floor((x+z)*2)&1)===0)return yellow;
+  if(lane>=.5625&&lane<.6875||lane<.5625&&zebra&&(Math.floor((x+z)*2)&1)===0)return yellow;
   if(lane<.5625)return 'deck-walkway';
   const row=Math.floor(z/1.5), shifted=x+(row&1)*1.5;
   if(z-row*1.5<markingGrid||shifted-Math.floor(shifted/3)*3<markingGrid)return 'deck-seam';

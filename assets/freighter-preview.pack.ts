@@ -544,6 +544,12 @@ export function shipLayout(seed:number) {
     {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
   );
   const stations:Record<string,View>={
+    breachJoint:{eye:[-2.94,-34.82,-7.45],look:[1,-35.05,-7.43]},
+    portJoint:{eye:[12.99,-19.01,-9.36],look:[12.99,-28,-9.58]},
+    portCargoLines:{eye:[-.68,-17.29,-9.90],look:[-.46,-28,-9.90]},
+    starboardCargoLines:{eye:[1.11,-20.50,5.28],look:[.89,-28,5.28]},
+    portRailEye:{eye:[12.99,-26.5,-9.36],look:[18,-27,-11]},
+    markedBoarding:{eye:[-20,-26.7,-12],look:[-20,-26.7,-8]},
     hullPort:{eye:[-9,-10,-77],look:[0,-30,0]},
     hullStarboard:{eye:[10,-10,77],look:[0,-30,0]},
     hullBow:{eye:[-68,-26,-15],look:[-43,-32,0]},
