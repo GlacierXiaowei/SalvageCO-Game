@@ -229,7 +229,7 @@ const player: Plugin = {
           const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
           let sprinting = false;
           if (freePreview()) {
-            const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt, state.capacityKg);
+            const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt * 2, state.capacityKg);
             pw.moveAndSlide(entity, vec3.create(...delta));
             state.position = readPosition();
             drain();
