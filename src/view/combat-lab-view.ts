@@ -395,6 +395,7 @@ export const combatLabView: Plugin.Object<{}> = {
             await mat('lab-shard-brass'),
           ];
           const mistMats: readonly Mat[] = [await mat('lab-mist-sea'), await mat('lab-mist-foam')];
+          const waveDeep = await mat('lab-wave-deep');
           if(disposed||!world.hasResource(RESOURCE)){close();return;}
           const copy=(source:Mat,values:Record<string,number>) => {
             const h=keep(registry.copy(source).unwrap());registry.update(h,{values}).unwrap();return h;
@@ -696,85 +697,78 @@ export const combatLabView: Plugin.Object<{}> = {
           const weaponDirToWorld = (localDir: Vec): Vec =>
             norm(rotateVec(frameCamQuat, rotateVec(blends.lastQuat, localDir)));
 
-          // 1. E 键「突飞猛进」水流龙卷：以朝向为轴，三股螺旋浪带绕视角高速旋转，从前方漩涡口卷过身侧甩向身后；
-          //    浪带外沿深蓝、浪尖亮蓝、偶有白色泡沫。起步一圈卷起的浪，结束时漩涡向外散开。半径 ≥ 0.9m，中央留空。
-          let dashActive = false, dashElapsed = 0, dashVortexTimer = 0;
+          // 1. E 键「突飞猛进」体素潮浪：左右两股新月形浪带挂在相机上（跟着视角走，不会被甩在原地），
+          //    每股 10 块半透明水块沿螺旋叠成约 110° 的弧，绕视角轴旋转并各自翻滚、起伏；
+          //    浪尖持续甩出粗泡沫。起步 0.08s 从两侧卷入长满，结束后 0.25s 向外甩开碎成泡沫与小水雾。
+          const WAVE_BANDS = 2, WAVE_BLOCKS = 10, WAVE_ARC = 1.9, WAVE_SPIN = 7, WAVE_TAIL = 0.25;
+          const waves = Array.from({ length: WAVE_BANDS * WAVE_BLOCKS }, (_, idx) => {
+            const i = idx % WAVE_BLOCKS;
+            const m = i >= WAVE_BLOCKS - 2 ? mistMats[1] : idx % 2 === 0 ? waveDeep : mistMats[0];
+            const e = entity('lab-dash-wave-' + idx, box, [m], ZERO, camera);
+            transform(e, [0, -5, 0], IDENTITY, [0.001, 0.001, 0.001]);
+            return { entity: e, seed: Math.random() * Math.PI * 2, vr: [sprinkle() * 3.5, sprinkle() * 3.5, sprinkle() * 3.5] as Vec };
+          });
+          let waveState: 'idle' | 'run' | 'end' = 'idle', waveAge = 0, waveEndAge = 0, foamTimer = 0;
           let dashDir: Vec = [0, 0, -1];
-          const ringPoint = (r: Vec, u: Vec, a: number): Vec => {
-            const ca = Math.cos(a), sa = Math.sin(a);
-            return [r[0] * ca + u[0] * sa, r[1] * ca + u[1] * sa, r[2] * ca + u[2] * sa];
+          // 浪带上第 i 块的相机空间角度/半径/深度（t=1 为浪尖，最靠前）。
+          const waveAngle = (b: number, t: number) => -0.95 + waveAge * WAVE_SPIN + b * Math.PI + t * WAVE_ARC;
+          const waveLocal = (b: number, t: number, fling: number): Vec => {
+            const a = waveAngle(b, t), rad = 1.05 + 0.08 * Math.sin(waveAge * 9 + t * 6) + fling * 0.7;
+            return [Math.cos(a) * rad, Math.sin(a) * rad * 0.85, -(0.45 + t * 1.7)];
           };
-          const VORTEX_ARMS = 3, VORTEX_SPIN = 9;
-          function emitVortex(camPos: Point, dir: Point, elapsed: number): void {
-            const { r, u } = basisOf(dir);
-            for (let arm = 0; arm < VORTEX_ARMS; arm++) {
-              for (let j = 0; j < 3; j++) {
-                const depth = randRange(0.7, 3.2);
-                // 角度随深度扭转，浪带沿轴成螺旋；随时间整体旋转。
-                const a = elapsed * 10 + arm * (Math.PI * 2 / VORTEX_ARMS) + depth * 1.5 + sprinkle() * 0.16;
-                const radial = ringPoint(r, u, a);
-                const rad = 0.92 + depth * 0.14 + sprinkle() * 0.07;
-                const axisPt = add(camPos, dir, depth);
-                const roll = Math.random();
-                spawnParticle(add(axisPt, radial, rad), [
-                  -dir[0] * 3.0 + radial[0] * 0.3, -dir[1] * 3.0 + radial[1] * 0.3, -dir[2] * 3.0 + radial[2] * 0.3,
-                ], {
-                  life: randRange(0.36, 0.56),
-                  size0: randRange(0.050, 0.085), size1: randRange(0.022, 0.034),
-                  color: roll < 0.12 ? ICE_CORE : roll < 0.55 ? LANCE_GLOW : LANCE_BLUE,
-                  drag: 2.2, buoyancy: 0.15, wobble: 0.05, alpha: 0.92, fadeExp: 1.0,
-                  swirlCenter: axisPt, swirlAxis: dir, swirlOmega: VORTEX_SPIN,
-                });
-              }
-            }
-          }
-          function emitDashBurst(camPos: Point, dir: Point): void {
-            const { r, u } = basisOf(dir);
-            const center = add(camPos, dir, 0.7);
-            for (let i = 0; i < 28; i++) {
-              const radial = ringPoint(r, u, (i / 28) * Math.PI * 2 + sprinkle() * 0.1);
-              const out = randRange(1.6, 2.6);
-              spawnParticle(add(center, radial, randRange(0.9, 1.1)), [
-                radial[0] * out - dir[0] * 1.6, radial[1] * out - dir[1] * 1.6, radial[2] * out - dir[2] * 1.6,
+          const toWorld = (local: Vec): Vec => add(frameCamPos, rotateVec(frameCamQuat, local));
+          function emitWaveFoam(b: number, t: number, count: number, burst: boolean): void {
+            const a = waveAngle(b, t);
+            const at = toWorld(waveLocal(b, t, 0));
+            const radial = rotateVec(frameCamQuat, [Math.cos(a), Math.sin(a), 0]);
+            const tangent = rotateVec(frameCamQuat, [-Math.sin(a), Math.cos(a), 0]);
+            for (let k = 0; k < count; k++) {
+              const out = burst ? randRange(1.8, 3.0) : randRange(0.6, 1.4), swirl = burst ? randRange(0.8, 1.6) : randRange(1.8, 3.0);
+              spawnParticle(add(at, [sprinkle() * 0.12, sprinkle() * 0.12, sprinkle() * 0.12]), [
+                radial[0] * out + tangent[0] * swirl, radial[1] * out + tangent[1] * swirl + 0.2, radial[2] * out + tangent[2] * swirl,
               ], {
-                life: randRange(0.32, 0.48), size0: randRange(0.060, 0.090), size1: 0.028,
-                color: i % 4 === 0 ? ICE_CORE : i % 2 === 0 ? LANCE_GLOW : LANCE_BLUE,
-                drag: 3.6, buoyancy: 0.3, alpha: 0.94,
-                swirlCenter: center, swirlAxis: dir, swirlOmega: VORTEX_SPIN,
+                life: randRange(0.30, 0.48), size0: randRange(0.080, 0.120), size1: randRange(0.030, 0.045),
+                color: Math.random() < 0.45 ? ICE_CORE : LANCE_GLOW,
+                drag: 3.6, buoyancy: 0.5, wobble: 0.08, alpha: 0.92, fadeExp: 1.0,
               });
             }
           }
-          // 冲刺结束：漩涡余势向外散开、慢慢停转。
-          function emitDashStop(camPos: Point, dir: Point): void {
-            const { r, u } = basisOf(dir);
-            const center = add(camPos, dir, 0.9);
-            for (let i = 0; i < 30; i++) {
-              const radial = ringPoint(r, u, (i / 30) * Math.PI * 2 + sprinkle() * 0.12);
-              const out = randRange(1.4, 2.4);
-              spawnParticle(add(center, radial, randRange(0.9, 1.2)), [
-                radial[0] * out + dir[0] * 0.5, radial[1] * out + dir[1] * 0.5 + 0.15, radial[2] * out + dir[2] * 0.5,
-              ], {
-                life: randRange(0.45, 0.70), size0: randRange(0.050, 0.080), size1: 0.022,
-                color: i % 4 === 0 ? ICE_CORE : i % 2 === 0 ? LANCE_GLOW : LANCE_BLUE,
-                drag: 3.2, buoyancy: 0.6, wobble: 0.08, alpha: 0.92,
-                swirlCenter: center, swirlAxis: dir, swirlOmega: VORTEX_SPIN * 0.55,
-              });
-            }
+          function hideWaves(): void {
+            for (const w of waves) transform(w.entity, [0, -5, 0], IDENTITY, [0.001, 0.001, 0.001]);
           }
           function stepDashVfx(s: CombatSandbox, dt: number): void {
-            if (s.rush?.kind === 'dash') {
-              if (!dashActive) {
-                dashActive = true; dashElapsed = 0; dashVortexTimer = 0;
-                dashDir = [s.rush.dir[0], s.rush.dir[1], s.rush.dir[2]];
-                emitDashBurst(frameCamPos, dashDir);
-                shakeCamera(0.22, 0.14);
+            const dashing = s.rush?.kind === 'dash';
+            if (dashing && waveState !== 'run') {
+              waveState = 'run'; waveAge = 0; foamTimer = 0;
+              dashDir = [s.rush!.dir[0], s.rush!.dir[1], s.rush!.dir[2]];
+              shakeCamera(0.22, 0.14);
+            } else if (!dashing && waveState === 'run') {
+              waveState = 'end'; waveEndAge = 0;
+              for (let b = 0; b < WAVE_BANDS; b++) {
+                for (const t of [0.35, 0.65, 1]) emitWaveFoam(b, t, 6, true);
+                emitMist(toWorld(waveLocal(b, 0.85, 0)), { count: 2, startR: [0.05, 0.2], speed: [1.2, 2.4], size: [0.16, 0.26], life: [0.5, 0.8] });
               }
-              dashElapsed += dt;
-              dashVortexTimer -= dt;
-              while (dashVortexTimer <= 0) { dashVortexTimer += 0.012; emitVortex(frameCamPos, dashDir, dashElapsed); }
-            } else if (dashActive) {
-              dashActive = false;
-              emitDashStop(frameCamPos, dashDir);
+            }
+            if (waveState === 'idle') return;
+            waveAge += dt;
+            if (waveState === 'end') waveEndAge += dt;
+            const u = waveState === 'end' ? clamp(waveEndAge / WAVE_TAIL) : 0;
+            if (u >= 1) { hideWaves(); waveState = 'idle'; return; }
+            const env = (1 - (1 - clamp(waveAge / 0.08)) ** 3) * (1 - u * u);
+            for (let b = 0; b < WAVE_BANDS; b++) {
+              for (let i = 0; i < WAVE_BLOCKS; i++) {
+                const w = waves[b * WAVE_BLOCKS + i], t = i / (WAVE_BLOCKS - 1);
+                const size = (0.30 + 0.16 * Math.sin(Math.PI * t)) * env * (1 + 0.12 * Math.sin(waveAge * 14 + w.seed));
+                const rot = eulerQuat(w.seed + waveAge * w.vr[0], w.seed * 1.3 + waveAge * w.vr[1], waveAngle(b, t) + waveAge * w.vr[2]);
+                transform(w.entity, waveLocal(b, t, u), rot, [size, size * 0.8, size]);
+              }
+            }
+            if (waveState === 'run') {
+              foamTimer -= dt;
+              while (foamTimer <= 0) {
+                foamTimer += 0.02;
+                for (let b = 0; b < WAVE_BANDS; b++) { emitWaveFoam(b, 1, 1, false); emitWaveFoam(b, randRange(0.5, 0.9), 1, false); }
+              }
             }
           }
 
