@@ -396,11 +396,12 @@ function bowStairs() {
   return p;
 }
 
-function forecastleStep(span:number){
-  const p=new RoomParts('l0-step-'+span), end=span*16;
+function forecastleStep(span:number,behindStairs=false){
+  const p=new RoomParts(behindStairs?'l0-step-backing':'l0-step-'+span), end=span*16;
   // X=0 is the step face. The upper deck sheet covers its top quarter metre.
   plate(p,[-5,0,-end],[0,56,end],'wall-mid');
   plate(p,[-2,0,-end],[1,7,end],shadow);
+  if(behindStairs)return p;
   for(let z=-end+9;z<end;z+=32){
     plate(p,[0,7,z-2],[2,56,z+2],frame);
     plate(p,[2,7,z-3],[3,56,z+3],rim);
@@ -437,6 +438,7 @@ function sternBitts(){
 }
 
 export const bowModels: Record<string, () => RoomParts> = {
+  'l0-step-backing':()=>forecastleStep(2,true),
   'l0-bow-stairs':bowStairs, 'l0-wave-wall':waveWall, 'l0-stern-bitts':sternBitts,
   ...Object.fromEntries([2.25,6,4.25].map(span=>['l0-step-'+span,()=>forecastleStep(span)])),
   'l0-door-frame-a':()=>deckDoorFrame(false),

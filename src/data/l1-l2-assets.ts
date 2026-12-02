@@ -137,6 +137,42 @@ function lifebuoy(p:RoomParts,endWall:boolean,normal:number) {
   }
 }
 
+function boardingGate(p:RoomParts) {
+  // Local Z=0 is the inboard face of the bulwark. The closed leaf drops
+  // its bolt into a deck socket so the other leaf can swing independently.
+  for(const sign of [-1,1]){
+    const hinge=sign*58*U, pivotZ=-6*U;
+    const jamb=sign*(2-2*U);
+    p.block([jamb-2*U,0,-12*U],[jamb+2*U,31*U,0],'hull-steel-alt');
+    p.block([jamb-2*U,31*U,-12*U],[jamb+2*U,36*U,0],'hull-white');
+    for(const y of [7,26]){
+      p.block([Math.min(hinge,jamb),y*U,-8*U],[Math.max(hinge,jamb),(y+3)*U,-4*U],steel);
+      p.drum(1,[hinge,(y+1.5)*U,pivotZ],3*U,3.5*U,'galvanized-pipe',true);
+    }
+    // The aft leaf turns in at atan(2/3). Each voxel column owns the
+    // matching strip of collision, including the free space behind it.
+    const open=sign>0, reach=open?48:58;
+    const depth=(i:number)=>pivotZ+(open?Math.round(i*2/3)*U:0);
+    for(let i=0;i<reach;){
+      const z=depth(i),stripe=Math.floor(i/5)%2===0?'safety-yellow':foot;
+      let end=i+1;
+      while(end<reach && depth(end)===z && Math.floor(end/5)===Math.floor(i/5))end++;
+      const a=hinge-sign*i*U,b=hinge-sign*end*U,x0=Math.min(a,b),x1=Math.max(a,b);
+      p.block([x0,0,z-3*U],[x1,31*U,z+3*U],'hull-steel');
+      p.block([x0,31*U,z-4*U],[x1,36*U,z+4*U],'hull-white');
+      p.block([x0,20*U,z-3*U],[x1,23*U,z+3*U],stripe,false);
+      if(i===0 || end===reach || i===25)
+        p.block([x0,3*U,z+3*U],[x1,30*U,z+4*U],rim);
+      i=end;
+    }
+  }
+  const x=-5*U;
+  p.block([x-3*U,0,-3*U],[x+3*U,3*U,2*U],steel);
+  for(const y of [6,15])p.block([x-3*U,y*U,-3*U],[x+3*U,(y+3)*U,U],steel);
+  p.drum(1,[x,11*U,0],1.5*U,10*U,'galvanized-pipe',true);
+  p.bar([x,21*U,0],[x-7*U,21*U,0],1.5*U,'marine-brass',true);
+}
+
 function lookout(p:RoomParts) {
   p.cbox([-.5,0,-.75],[.5,.1875,.75],.09375,steel,true);
   p.lathe([0,.1875,0],.75,.34375,h=>.21875+.125*(1-h/.75),'cargo-blue',true);
@@ -300,6 +336,21 @@ export function upperHullPieces():HullPiece[] {
     place('l2-radar-rail-'+side,[40,l2,s*5.90625],p=>guard(p,-5.90625,0,5.90625,0));
   }
   place('l0-buoy-west',[16-U,-26.625,3],p=>lifebuoy(p,true,-1));
+  place('l0-boarding-gate',[-20,-28,-11],boardingGate);
+  for(const [name,x,z,normal] of [
+    ['gate-forward',-23.5,-11,1],['gate-aft',-16.5,-11,1],
+    ['cross-lane',-15.5,11,-1],
+  ] as const)place('l0-buoy-'+name,[x,-27.375,z],p=>lifebuoy(p,false,normal));
+  for(const [number,x,sign] of [[1,-33,-1],[2,4,1]]){
+    place('l0-buoy-crane-'+number,[x,-28+30*U,-1+sign*50*U],p=>{
+      // Stand the two hooks off the curved 43-cell pedestal, inside its foot flange.
+      for(const dx of [-7*U,7*U]){
+        const z=-sign*8*U;
+        p.block([dx-2*U,-7*U,Math.min(z,0)],[dx+2*U,5*U,Math.max(z,0)],steel);
+      }
+      lifebuoy(p,false,sign);
+    });
+  }
   for(const sign of [-1,1]){
     const side=sign<0?'port':'starboard';
     place('l0-buoy-house-'+side,[25,-26.625,sign*(8+U)],p=>lifebuoy(p,false,sign));

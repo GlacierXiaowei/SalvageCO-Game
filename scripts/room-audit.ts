@@ -649,7 +649,14 @@ async function auditShip(seed:number){
     [-30,-14,-7,5],[-14,2,-7,5],[2,20,-3,1],[2,8,-7,-3],[8,14,-7,-3],[14,20,-7,-3],
     [2,10,1,7],[10,14,1,7],[14,20,1,6],[20,28,-3,3],[20,28,-6,-3],[20,28,3,6],[28,44,-6,6],
   ];
-  probe('boarding-gap','L0 port eight-metre break',pos(-24,-27.96875,-13),pos(-16,-26.5,-10.75),i=>pieces[i].outside);
+  const gateTop=SHIP_SHELLS.L0.floor+1.125;
+  probe('boarding-gap','swim over both leaves',pos(-22,gateTop,-13),pos(-18,gateTop+1.8,-9.625),fixed);
+  for(const [leaf,x,z] of [['closed',-21,-11.1875],['inboard',-19.3125,-10.4375]] as const){
+    const min=pos(x,-27.5,z),max=add(min,pos(u,u,u));
+    if(![...near({min,max})].some(b=>pieces[b.part].key==='l0-boarding-gate'))
+      record('boarding-leaf',leaf,'missing steel',min);
+  }
+  probe('boarding-leaf','sea side of ajar leaf',pos(-19.75,-27.875,-11.3),pos(-19.125,-27,-11),fixed);
   probe('scour-channel','full sill approach',pos(breach.pos[0]-4,-36.46875,-19),
     pos(breach.pos[0]+4,-34,-7.3125),i=>pieces[i].key.startsWith('seabed-'));
   // Measure the assembled deck and the independently mounted shell at each
@@ -663,12 +670,12 @@ async function auditShip(seed:number){
     const edge=Math.max(...deck.map(b=>sign<0?-b.min[2]:b.max[2]));
     const inside=Math.min(...wall.map(b=>sign<0?-b.max[2]:b.min[2]));
     if(edge!==inside)record('weather-deck-joint','edge '+sign,'gap or overlap',pos(x,y,inside));
-    if(sign===-1&&x>=-24&&x< -16)continue;
+    if(sign===-1&&x>=-22&&x< -18)continue;
     const top=[...near({min:pos(x,y+1.09375,sign<0?-14:0),max:pos(x+u,y+1.125,sign<0?0:14)})]
       .find(b=>pieces[b.part].key.startsWith('freeboard-'));
     if(!top)record('bulwark-height','edge '+sign,'missing cap support',pos(x,y+1.125,sign*edge));
   }
-  for(const [ox,oz,tx,tz] of [[-20,-10.9,-20,-8.875],[-20,-8.875,-36.75,-8.875],
+  for(const [ox,oz,tx,tz] of [[-20,-9.925,-20,-8.875],[-20,-8.875,-36.75,-8.875],
     [-36.75,-8.875,-36.75,3.625],[-36.75,3.625,-31.5,3.625],[-31.5,3.625,-31.5,6.125],
     [-31.5,6.125,15,6.125],[15,6.125,15,0],[15,0,15.875,0]]){
     probe('marked-deck-route','boarding to west door',pos(Math.min(ox,tx)-.30,-27.80,Math.min(oz,tz)-.30),
@@ -769,7 +776,7 @@ async function auditShip(seed:number){
     if(matches.length!==1)record('L0-door-mount',name,'expected one flush leaf',path.min);
   }
   for(const [name,x0,x1,z0,z1] of [
-    ['boarding rail',-23.97,-16.03,-11.45,-10.75],['starboard lane',-31,14,5.6,6.5],
+    ['starboard lane',-31,14,5.6,6.5],
     ['north hall',18,38.5,-6.85,-6.2],
     ['aft port passage',16,51,-9.75,-8.65],['aft starboard passage',16,51,8.65,9.75],
   ] as const)probe('L0-through-route',name,pos(x0,deckY+.65,z0),pos(x1,deckY+1.9,z1),fixed);

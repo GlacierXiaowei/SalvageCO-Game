@@ -66,8 +66,7 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
       const width=waterplane(aft,hiY),below=waterplane(forward,y);
       // Both ends of the plank share a section with the next station.
       // Taking the lower/outer envelopes also closes diagonals at the rake.
-      const gap=side<0&&((y>=-28&&wx>=-24&&wx< -16)||
-        (lower&&wx>=breachX-4.75&&wx<breachX+4.75));
+      const gap=side<0&&lower&&wx>=breachX-4.75&&wx<breachX+4.75;
       let a=quantize(Math.min(width,below)),b=quantize(width)+.21875;
       // Close the rake at the stems, including the advancing end of each course.
       const tip=waterplane(forward+Math.sign(wx)*unit,y+dy)===0;
@@ -83,18 +82,19 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
   if(!lower){
     // A single upright section owns the deck joint, the bulwark and its cap.
     // Merge straight runs so neighbouring shell courses cannot show through the deck.
+    const inBoardingGate=(wx:number)=>side<0&&wx>=-22&&wx< -18;
     for(let i=0;i<4;){
       const station=x+i+edgeStep/2,inside=deckEdge(station);
       const outsideAt=(wx:number)=>Math.max(deckEdge(wx),deckEdge(wx-Math.sign(wx)*edgeStep))+.375;
       const outside=outsideAt(station);
       const deckY=station< -45?-26:-28;
-      const boarding=side<0&&station>=-24&&station< -16;
+      const boarding=inBoardingGate(station);
       const cap=boarding?deckY:deckY+1.125;
       let end=i+edgeStep;
       while(end<4){
         const next=x+end+edgeStep/2;
         if(deckEdge(next)!==inside||outsideAt(next)!==outside||(next< -45)!==(station< -45)||
-          (side<0&&next>=-24&&next< -16)!==boarding)break;
+          inBoardingGate(next)!==boarding)break;
         end+=edgeStep;
       }
       const z0=Math.min(side*inside,side*outside),z1=Math.max(side*inside,side*outside);

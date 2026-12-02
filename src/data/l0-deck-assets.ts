@@ -30,7 +30,10 @@ export function l0ShipDeck(seed:number):DisplayPiece[] {
   mount('l0-spare-anchor',[-50.25,forecastle,-6],1);
   for(const [z0,z1] of [[-10.25,-8],[-2,4],[6,10.25]])
     mount('l0-step-'+(z1-z0),[-45,deck,(z0+z1)/2]);
-  for(const z of [-3,5]) mount('l0-bow-stairs',[-43.75,deck,z]);
+  for(const z of [-3,5]){
+    mount('l0-step-backing',[-45,deck,z]);
+    mount('l0-bow-stairs',[-43.75,deck,z]);
+  }
   mount('l0-v6-companionway',[-40,deck,0]);
   mount('l0-liferaft-cradle',[-40.5,deck,7.5]);
   mount('l0-fire-cabinet',[-37.75,deck,6]);
