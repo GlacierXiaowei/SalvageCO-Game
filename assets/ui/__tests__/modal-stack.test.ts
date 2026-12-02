@@ -326,6 +326,9 @@ it('keeps underwater pause active when a child closes and resumes once after the
   expect(pause.querySelector('.dive-esc-modal')).not.toBeNull();
   expect([...pause.querySelectorAll('.dive-esc-btn .pop-btn-label')].map(n => n.textContent))
     .toEqual(['继续下潜', '设置', '直接放弃']);
+  const primaryEscBtn = pause.querySelector<HTMLElement>('.dive-esc-btn--primary')!;
+  expect(primaryEscBtn.classList.contains('pop-tier--m')).toBe(true);
+  expect(primaryEscBtn.style.getPropertyValue('--fx-offset')).toBe('9px');
   view.action('menu-settings', pause);
   await view.settle();
   expect(view.entries()).toHaveLength(2);

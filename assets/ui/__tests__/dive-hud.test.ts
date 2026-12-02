@@ -9,7 +9,9 @@ import { createSession } from '../../../src/logic/session.ts';
 import { equipmentLimits, upgradeEquipment } from '../../../src/logic/equipment-bay.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { createDiveHud } from '../dive-hud.ts';
+import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
+import { DIVE_HUD, STAGE } from '../tokens.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -169,4 +171,63 @@ it('shows the opening bar and compact F hint, then selects just one pickup row a
   expect(shadow.querySelectorAll('.dive-pickup-row kbd')).toHaveLength(1);
   expect(query('.dive-pickup-row[data-selected="true"]')?.textContent).toContain('自动替换F');
   expect(query('.dive-take-all')?.textContent).toBe('全部拾取G');
+});
+
+it('always highlights one pickup row with F even without crosshair aim and slides the 4-row window', async () => {
+  const { state, query, render, shadow } = await mount();
+  const base = state.position;
+  state.target = null;
+  state.selectedPickupUid = null;
+  state.ground = Array.from({ length: 6 }, (_, i) => ({
+    uid: `item-${i}`,
+    id: 'watch' as const,
+    antique: false,
+    price: 500 + i * 100,
+    kg: 1,
+    pos: [base[0] + i * 0.2, base[1], base[2]],
+  }));
+  render();
+  expect(query('.dive-pickup')?.hidden).toBe(false);
+  expect(shadow.querySelectorAll('.dive-pickup-row')).toHaveLength(4);
+  expect(shadow.querySelectorAll('.dive-pickup-row kbd')).toHaveLength(1);
+  expect(query('.dive-pickup-row[data-selected="true"] .dive-pickup-meta')?.textContent).toContain('500');
+
+  state.selectedPickupUid = 'item-4';
+  render();
+  const rows = [...shadow.querySelectorAll('.dive-pickup-row')];
+  expect(rows).toHaveLength(4);
+  expect(rows.map(r => r.querySelector('.dive-pickup-meta')?.textContent?.trim())).toEqual([
+    '¥ 600  1 kg',
+    '¥ 700  1 kg',
+    '¥ 800  1 kg',
+    '¥ 900  1 kg',
+  ]);
+  expect(rows[3].getAttribute('data-selected')).toBe('true');
+  expect(rows[3].querySelector('kbd')?.textContent).toBe('F');
+});
+
+it('keeps the N keycap yellow-on-dark when night vision is active and aligns HUD margins to 24px', async () => {
+  const { state, query, render } = await mount();
+  state.nightVision = true;
+  render();
+  const nKeycap = query('.dive-wing--light .pop-keycap');
+  expect(nKeycap?.classList.contains('pop-keycap--dark')).toBe(true);
+  const hudCss = await readFile(new URL('../styles/08-dive.hud.css', import.meta.url), 'utf8');
+  expect(hudCss).not.toMatch(/data-night-vision="true"\]\s*\+\s*\.pop-keycap/);
+  expect(hudCss).toMatch(/data-night-vision="false"\][^}]*opacity:\s*0\.52/);
+
+  expect(DIVE_HUD).toMatchObject({
+    timerX: 840, timerY: 24, cashX: 860, cashY: 98, coachY: 158,
+    mapX: 24, mapY: 24, slotY: 956, potentialX: 24, lightX: 1738, bagX: 1824, toolX: 795,
+    healthX: 740, healthY: 913, warningX: 620, warningY: 914, statusX: 780, statusY: 876,
+    openingLabelY: 726, openingMeterY: 756, toolLabelY: 800, toolMeterY: 829,
+    staminaX: 412, staminaY: 472, actionX: 666, actionY: 524, pickupX: 1272, pickupY: 353,
+    exitInsetX: 50, exitInsetY: 50,
+  });
+  expect(DIVE_HUD.slotY + DIVE_HUD.slotSize).toBe(1028);
+  expect(DIVE_HUD.bagX + DIVE_HUD.slotSize).toBe(STAGE.width - 24);
+  const rightCue = diveExitCue({ position: [TUNING.ladder[0] - 20, TUNING.ladder[1], TUNING.ladder[2]], yaw: 0, pitch: 0 })!;
+  expect(rightCue.x + DIVE_HUD.exitSize / 2).toBeCloseTo(STAGE.width - 24);
+  const leftCue = diveExitCue({ position: [TUNING.ladder[0] - 20, TUNING.ladder[1], TUNING.ladder[2]], yaw: Math.PI, pitch: 0 })!;
+  expect(leftCue.x - DIVE_HUD.exitSize / 2).toBeCloseTo(24);
 });

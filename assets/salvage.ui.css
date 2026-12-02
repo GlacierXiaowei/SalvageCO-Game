@@ -966,7 +966,7 @@
   --fx-potential-bg-scale: 1.65;
   --fx-potential-action-tracking: 1px;
   --fx-dive-timer-x: 840px;
-  --fx-dive-timer-y: 20px;
+  --fx-dive-timer-y: 24px;
   --fx-dive-timer-width: 240px;
   --fx-dive-timer-height: 64px;
   --fx-dive-timer-clock-x: 10px;
@@ -979,7 +979,7 @@
   --fx-dive-bubbles-width: 46px;
   --fx-dive-bubbles-height: 42px;
   --fx-dive-cash-x: 860px;
-  --fx-dive-cash-y: 94px;
+  --fx-dive-cash-y: 98px;
   --fx-dive-cash-width: 200px;
   --fx-dive-cash-height: 48px;
   --fx-dive-cash-sign-x: 20px;
@@ -990,7 +990,7 @@
   --fx-dive-cash-amount-width: 128px;
   --fx-dive-cash-amount-font: 31px;
   --fx-dive-health-x: 740px;
-  --fx-dive-health-y: 929px;
+  --fx-dive-health-y: 913px;
   --fx-dive-health-width: 440px;
   --fx-dive-health-height: 30px;
   --fx-dive-meter-inset: 5px;
@@ -1000,8 +1000,8 @@
   --fx-dive-badge-height: 16px;
   --fx-dive-badge-font: 13px;
   --fx-dive-badge-cut: 4px;
-  --fx-dive-map-x: 94px;
-  --fx-dive-map-y: 52px;
+  --fx-dive-map-x: 24px;
+  --fx-dive-map-y: 24px;
   --fx-dive-map-size: 248px;
   --fx-dive-map-padding: 14px;
   --fx-dive-map-player-size: 16px;
@@ -1012,18 +1012,18 @@
   --fx-dive-map-legend-height: 32px;
   --fx-dive-map-legend-key: 24px;
   --fx-dive-map-legend-gap: 6px;
-  --fx-dive-coach-y: 154px;
-  --fx-dive-stamina-x: 324px;
+  --fx-dive-coach-y: 158px;
+  --fx-dive-stamina-x: 412px;
   --fx-dive-stamina-y: 472px;
   --fx-dive-stamina-width: 28px;
   --fx-dive-stamina-height: 136px;
-  --fx-dive-slot-y: 972px;
+  --fx-dive-slot-y: 956px;
   --fx-dive-slot-size: 72px;
   --fx-dive-slot-gap: 14px;
   --fx-dive-tool-x: 795px;
-  --fx-dive-potential-x: 94px;
-  --fx-dive-light-x: 1668px;
-  --fx-dive-bag-x: 1754px;
+  --fx-dive-potential-x: 24px;
+  --fx-dive-light-x: 1738px;
+  --fx-dive-bag-x: 1824px;
   --fx-dive-slot-icon: 36px;
   --fx-dive-wing-icon: 42px;
   --fx-dive-potential-icon: 32px;
@@ -1048,13 +1048,13 @@
   --fx-dive-wing-key-gap: 4px;
   --fx-dive-wing-key-font: 16px;
   --fx-dive-warning-x: 620px;
-  --fx-dive-warning-y: 930px;
+  --fx-dive-warning-y: 914px;
   --fx-dive-warning-width: 108px;
   --fx-dive-warning-height: 28px;
   --fx-dive-warning-font: 15px;
   --fx-dive-warning-gap: 5px;
   --fx-dive-status-x: 780px;
-  --fx-dive-status-y: 893px;
+  --fx-dive-status-y: 876px;
   --fx-dive-status-width: 360px;
   --fx-dive-status-gap: 10px;
   --fx-dive-overweight-width: 60px;
@@ -1066,21 +1066,21 @@
   --fx-dive-reticle-leg: 22px;
   --fx-dive-charge-y: 554px;
   --fx-dive-charge-height: 6px;
-  --fx-dive-action-x: 650px;
+  --fx-dive-action-x: 666px;
   --fx-dive-action-y: 524px;
   --fx-dive-action-height: 32px;
   --fx-dive-action-key: 30px;
   --fx-dive-action-gap: 8px;
   --fx-dive-action-font: 20px;
-  --fx-dive-opening-label-y: 742px;
-  --fx-dive-opening-meter-y: 772px;
-  --fx-dive-tool-label-y: 816px;
-  --fx-dive-tool-meter-y: 845px;
+  --fx-dive-opening-label-y: 726px;
+  --fx-dive-opening-meter-y: 756px;
+  --fx-dive-tool-label-y: 800px;
+  --fx-dive-tool-meter-y: 829px;
   --fx-dive-meter-height: 28px;
   --fx-dive-meter-label-height: 26px;
   --fx-dive-meter-label-font: 18px;
-  --fx-dive-pickup-x: 1328px;
-  --fx-dive-pickup-y: 340px;
+  --fx-dive-pickup-x: 1272px;
+  --fx-dive-pickup-y: 353px;
   --fx-dive-pickup-width: 344px;
   --fx-dive-pickup-top: 14px;
   --fx-dive-pickup-bottom: 16px;
@@ -1109,8 +1109,8 @@
   --fx-dive-take-all-key-width: 30px;
   --fx-dive-take-all-font: 16px;
   --fx-dive-exit-size: 52px;
-  --fx-dive-exit-inset-x: 70px;
-  --fx-dive-exit-inset-y: 55px;
+  --fx-dive-exit-inset-x: 50px;
+  --fx-dive-exit-inset-y: 50px;
   --fx-dive-health-cut: 7px;
   --fx-dive-fill-tip: 8px;
   --fx-dive-fill-heel: 6px;
@@ -6255,9 +6255,8 @@ button.pop-slot {
   width: var(--fx-dive-light-icon-width);
   height: var(--fx-dive-light-icon-height);
 }
-.dive-wing--light .pop-slot[data-night-vision="false"] .pop-slot-icon { opacity: 0.56; }
+.dive-wing--light .pop-slot[data-night-vision="false"] .pop-slot-icon { opacity: 0.52; }
 .dive-wing--light .pop-slot[data-night-vision="true"] .pop-slot-icon { opacity: 1; }
-.dive-wing--light .pop-slot[data-night-vision="true"] + .pop-keycap { color: var(--fx-color-accent-cyan); }
 .dive-wing--bag .pop-slot-icon {
   width: var(--fx-dive-bag-icon-width);
   height: var(--fx-dive-bag-icon-height);

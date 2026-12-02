@@ -22,6 +22,7 @@ export function publicDive(dive: Dive) {
     seed: dive.seed, contract: dive.contract, oxygen: dive.oxygen, phase: dive.phase, failure: dive.failure,
     enteredWater: dive.enteredWater, full: dive.full,
     target: dive.target ? { ...dive.target } : null,
+    selectedPickupUid: dive.selectedPickupUid,
     stamina: dive.stamina, staminaMax: STAMINA.max, exhausted: dive.exhausted,
     durability: dive.durability, maxDurability: dive.maxDurability, capacityKg: dive.capacityKg,
     notice: dive.notice ? { dropped: { ...dive.notice.dropped, price: faceValue(dive.notice.dropped) },

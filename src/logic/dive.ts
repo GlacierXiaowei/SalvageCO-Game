@@ -18,7 +18,7 @@ export type Failure = 'oxygen' | 'breach';
 export interface Dive {
   seed: number; contract: ContractId; oxygen: number; maxOxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
   failure: Failure | null;
-  bag: Bag; containers: Container[]; ground: GroundItem[]; target: Target | null; full: boolean;
+  bag: Bag; containers: Container[]; ground: GroundItem[]; target: Target | null; selectedPickupUid: string | null; full: boolean;
   stamina: number; staminaIdle: number; exhausted: boolean;
   durability: number; maxDurability: number; capacityKg: number;
   damageTaken: number; explorationSeconds: number; lightSeconds: number;
@@ -41,7 +41,9 @@ export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   reload?: boolean;
   /** 切换到的道具。 */
   tool?: Tool;
-  toolSlot?: number }
+  toolSlot?: number;
+  /** 地面拾取列表选品步进（-1 上移 / +1 下移）。 */
+  pickupStep?: number }
 
 function toolAt(key: CarriedSlot): Tool | undefined {
   if (key === null) return undefined;
@@ -109,7 +111,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
     bag: createBag(), containers,
     ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
-    target: null, full: false,
+    target: null, selectedPickupUid: null, full: false,
     stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
     damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
@@ -123,6 +125,45 @@ export function containerSize(kind: ContainerKind): Point {
 export function containerCenter(c: Container): Point {
   return [c.pos[0], c.pos[1] + containerSize(c.kind)[1] / 2, c.pos[2]];
 }
+export function nearbyGroundItems<T extends { uid: string; pos: readonly number[]; taken?: boolean }>(
+  dive: { readonly ground: readonly T[] },
+  position: Point,
+): T[] {
+  return dive.ground
+    .map(item => {
+      if (item.taken) return null;
+      const dist = distance(item.pos as Point, position);
+      if (dist > TUNING.interactDistance || segmentBlocked(position, item.pos as Point, solids)) return null;
+      return { item, dist };
+    })
+    .filter((entry): entry is { item: T; dist: number } => entry !== null)
+    .sort((a, b) => a.dist - b.dist || (a.item.uid < b.item.uid ? -1 : a.item.uid > b.item.uid ? 1 : 0))
+    .map(entry => entry.item);
+}
+
+function syncSelectedPickup(dive: Dive, position: Point, target: Target | null, pickupStep = 0): GroundItem[] {
+  const nearby = nearbyGroundItems(dive, position);
+  if (nearby.length === 0) {
+    dive.selectedPickupUid = null;
+    return nearby;
+  }
+  const currentIndex = dive.selectedPickupUid ? nearby.findIndex(item => item.uid === dive.selectedPickupUid) : -1;
+  if (pickupStep !== 0) {
+    const targetIndex = target?.type === 'item' ? nearby.findIndex(item => item.uid === target.id) : -1;
+    const baseIndex = currentIndex >= 0 ? currentIndex : targetIndex >= 0 ? targetIndex : 0;
+    const nextIndex = ((baseIndex + pickupStep) % nearby.length + nearby.length) % nearby.length;
+    dive.selectedPickupUid = nearby[nextIndex].uid;
+    return nearby;
+  }
+  if (currentIndex >= 0) return nearby;
+  if (target?.type === 'item' && nearby.some(item => item.uid === target.id)) {
+    dive.selectedPickupUid = target.id;
+    return nearby;
+  }
+  dive.selectedPickupUid = nearby[0].uid;
+  return nearby;
+}
+
 export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number): Target | null {
   if (distance(position, TUNING.ladder) < TUNING.interactDistance) return { type: 'boat', id: 'boat' };
   const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -212,7 +253,7 @@ function stepStamina(dive: Dive, dt: number, sprinting: boolean): void {
 
 /** 紧急救援：只有这一种失败结果，氧气耗尽或装备耐久归零都走这里（铁律 3）。 */
 function rescue(dive: Dive, failure: Failure): void {
-  loseAll(dive.bag); dive.phase = 'failure'; dive.failure = failure; dive.target = null; dive.notice = null;
+  loseAll(dive.bag); dive.phase = 'failure'; dive.failure = failure; dive.target = null; dive.selectedPickupUid = null; dive.notice = null;
 }
 
 /** 怪物攻击只扣装备耐久，不扣氧气（GDD §12.3）。 */
@@ -266,25 +307,39 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   if (dive.oxygen === 0) { rescue(dive, 'oxygen'); return; }
   dive.target = target;
   if (pressed || input.takeAll) dive.full = false;
+  let nearby = syncSelectedPickup(dive, position, target, input.pickupStep ?? 0);
   if (pressed && target?.type === 'boat' && distance(position, TUNING.ladder) < TUNING.interactDistance) {
     dive.phase = 'success'; return;
   }
-  if (pressed && target?.type === 'item') {
-    const item = dive.ground.find(i => i.uid === target.id);
-    if (item) take(dive, item);
+  const openingContainer = target?.type === 'container'
+    ? dive.containers.find(c => c.id === target.id && !c.opening.done)
+    : undefined;
+  if (pressed && !openingContainer) {
+    const selectedIndex = dive.selectedPickupUid ? nearby.findIndex(item => item.uid === dive.selectedPickupUid) : -1;
+    const item = selectedIndex >= 0
+      ? nearby[selectedIndex]
+      : target?.type === 'item'
+        ? dive.ground.find(i => !i.taken && i.uid === target.id)
+        : undefined;
+    if (item && take(dive, item) && selectedIndex >= 0) {
+      nearby = nearbyGroundItems(dive, position);
+      dive.selectedPickupUid = nearby.length > 0 ? nearby[Math.min(selectedIndex, nearby.length - 1)].uid : null;
+    }
   }
   if (input.takeAll) {
     // 先拿最值钱的；被换下的物品是新加入场景的，不在这次的候选里。
-    const near = dive.ground.filter(i => !i.taken && distance(i.pos, position) <= TUNING.interactDistance
-      && !segmentBlocked(position, i.pos, solids)).sort((a, b) => faceValue(b) - faceValue(a));
+    const near = nearbyGroundItems(dive, position).sort((a, b) => faceValue(b) - faceValue(a));
     for (const item of near) take(dive, item);
+    syncSelectedPickup(dive, position, target);
   }
+  let spawnedFromContainer = false;
   for (const c of dive.containers) {
     const wasDone = c.opening.done;
     const selected = target?.type === 'container' && target.id === c.id;
     const action = c.kind === 'locker' ? (selected && pressed) || c.opening.started : selected && (held || pressed);
     stepOpening(c.opening, dt, action, CONTAINERS[c.kind].seconds);
     if (!wasDone && c.opening.done) {
+      spawnedFromContainer = true;
       const facing = c.pos[2] > 0 ? -1 : 1;
       c.contents.forEach((loot, i) => dive.ground.push({ ...lootOf(loot), uid: `${c.id}-${i}`, taken: false,
         pos: [c.pos[0] + (i - (c.contents.length - 1) / 2) * OBJECT_TUNING.dropSpacing,
@@ -293,6 +348,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     if (c.kind === 'locker') c.lid = c.opening.progress;
     else if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
   }
+  if (spawnedFromContainer) syncSelectedPickup(dive, position, target);
 }
 
 export function targetItem(dive: Dive) {

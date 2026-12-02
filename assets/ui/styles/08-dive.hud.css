@@ -159,9 +159,8 @@
   width: var(--fx-dive-light-icon-width);
   height: var(--fx-dive-light-icon-height);
 }
-.dive-wing--light .pop-slot[data-night-vision="false"] .pop-slot-icon { opacity: 0.56; }
+.dive-wing--light .pop-slot[data-night-vision="false"] .pop-slot-icon { opacity: 0.52; }
 .dive-wing--light .pop-slot[data-night-vision="true"] .pop-slot-icon { opacity: 1; }
-.dive-wing--light .pop-slot[data-night-vision="true"] + .pop-keycap { color: var(--fx-color-accent-cyan); }
 .dive-wing--bag .pop-slot-icon {
   width: var(--fx-dive-bag-icon-width);
   height: var(--fx-dive-bag-icon-height);

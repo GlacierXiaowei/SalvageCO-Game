@@ -40,8 +40,9 @@ const player: Plugin = {
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch();
     // 渲染帧里选中的道具，固定步消费一次。
     let pendingTool: number | undefined;
+    let pickupStepLatch = 0;
     let pauseOpen = false;
-    const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; };
+    const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
     const freePreview = () => session.screen === 'base' && (state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
@@ -293,6 +294,7 @@ const player: Plugin = {
           attackLatch.push(frame.attack);
           reloadLatch.push(frame.reload);
           if (frame.toolSlot !== undefined) pendingTool = frame.toolSlot;
+          if (frame.pickupStep !== 0) pickupStepLatch += frame.pickupStep;
           if (enabled) {
             const { x, y } = input.mouse.movementDelta;
             const next = turnLook(state.yaw, state.pitch, x, y);
@@ -335,13 +337,17 @@ const player: Plugin = {
                 const pressed = fLatch.consume(), takeAll = gLatch.consume();
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
                 const tool = pendingTool; pendingTool = undefined;
+                const pickupStep = pickupStepLatch; pickupStepLatch = 0;
                 const attack = attackLatch.consume();
                 if (attack || tool !== undefined) toolUsed = true;
                 sprinting = sprint && moving;
+                const prevSelected = state.selectedPickupUid;
                 stepDive(state, dt, state.position, target, frame.interact, pressed, {
-                  takeAll, sprinting, attack, reload: reloadLatch.consume(), toolSlot: tool, yaw: state.yaw, pitch: state.pitch,
+                  takeAll, sprinting, attack, reload: reloadLatch.consume(), toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
-                if (reveal(session.explored, state.position)) hudAge = TUNING.hudInterval;
+                if (reveal(session.explored, state.position) || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
+                  hudAge = TUNING.hudInterval;
+                }
                 if (finishDive(session)) { state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
               }
             }

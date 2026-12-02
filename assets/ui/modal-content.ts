@@ -332,7 +332,7 @@ export function createModalContent(
         actions.append(
           popButton(uiCtx, {
             label: '继续下潜',
-            tier: 's',
+            tier: 'm',
             variant: 'dark-primary',
             shadow: 'yellow',
             action: 'close-modal',

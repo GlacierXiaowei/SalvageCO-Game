@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
 import { CHEST_BERTHS, MONSTER_DENS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS } from '../../data/ship.ts';
-import { canSprint, createDive, damage, dropItem, repair, sceneValue, stepDive, targetAt } from '../dive.ts';
+import { canSprint, createDive, damage, dropItem, nearbyGroundItems, repair, sceneValue, stepDive, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { plain } from '../loot.ts';
 
@@ -282,4 +282,51 @@ it('a repair kit is not consumed at full durability', () => {
 it('adding monsters does not change the container layout for a seed', () => {
   const a = createDive(7, { contract: 'A' }), sss = createDive(7, { contract: 'A', kits: 3 });
   expect(sss.containers).toEqual(a.containers);
+});
+it('defaults selectedPickupUid to nearest item without crosshair aim, picks up with F, and advances', () => {
+  const d = createDive(1);
+  d.ground = [
+    { ...plain('valve'), uid: 'b-far', pos: [0, -24, 2], taken: false },
+    { ...plain('coins'), uid: 'a-near', pos: [0, -24, 1], taken: false },
+    { ...plain('watch'), uid: 'c-end', pos: [0, -24, 2.5], taken: false },
+    { ...plain('ruby'), uid: 'too-far', pos: [0, -24, 5], taken: false },
+  ];
+  expect(nearbyGroundItems(d, [0, -24, 0]).map(i => i.uid)).toEqual(['a-near', 'b-far', 'c-end']);
+  stepDive(d, 0.1, [0, -24, 0], null, false, false);
+  expect(d.selectedPickupUid).toBe('a-near');
+  stepDive(d, 0.1, [0, -24, 0], null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins']);
+  expect(d.selectedPickupUid).toBe('b-far');
+  // Stepped to end, then picks up end and falls back to remaining item, then null when empty.
+  stepDive(d, 0.1, [0, -24, 0], null, false, false, { pickupStep: 1 });
+  expect(d.selectedPickupUid).toBe('c-end');
+  stepDive(d, 0.1, [0, -24, 0], null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins', 'watch']);
+  expect(d.selectedPickupUid).toBe('b-far');
+  stepDive(d, 0.1, [0, -24, 0], null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins', 'watch', 'valve']);
+  expect(d.selectedPickupUid).toBe(null);
+});
+it('cycles selectedPickupUid with pickupStep and still prioritizes unfinished container opening on F', () => {
+  const d = createDive(1, true);
+  const c = d.containers.find(item => item.id === 'test-locker')!;
+  const pos = [c.pos[0], c.pos[1] + 1.2, c.pos[2] - 0.8] as const;
+  d.ground = [
+    { ...plain('valve'), uid: 'first', pos: [pos[0], pos[1], pos[2] - 0.3], taken: false },
+    { ...plain('coins'), uid: 'second', pos: [pos[0] + 0.4, pos[1], pos[2] - 0.3], taken: false },
+    { ...plain('watch'), uid: 'third', pos: [pos[0] + 0.8, pos[1], pos[2] - 0.3], taken: false },
+  ];
+  stepDive(d, 0.1, pos, { type: 'container', id: c.id }, false, true);
+  expect(c.opening.started).toBe(true);
+  expect(d.bag.items).toHaveLength(0);
+  expect(d.selectedPickupUid).toBe('first');
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: -1 });
+  expect(d.selectedPickupUid).toBe('third');
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: 1 });
+  expect(d.selectedPickupUid).toBe('first');
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: 1 });
+  expect(d.selectedPickupUid).toBe('second');
+  stepDive(d, 0.1, pos, null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins']);
+  expect(d.selectedPickupUid).toBe('third');
 });

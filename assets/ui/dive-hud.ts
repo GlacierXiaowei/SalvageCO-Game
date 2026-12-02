@@ -1,8 +1,8 @@
-import { COMBAT, ITEMS, RULES, TUNING, type ItemId } from '../../src/data/config.ts';
-import { shipSolids, type Point } from '../../src/data/ship.ts';
+import { COMBAT, ITEMS, RULES, type ItemId } from '../../src/data/config.ts';
+import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { SURGE_SPEC } from '../../src/logic/core-potential.ts';
-import { distance, segmentBlocked } from '../../src/logic/navigation.ts';
+import { nearbyGroundItems } from '../../src/logic/dive.ts';
 import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
   popButton, popKeycap, popPanel, vectorPath } from './components.ts';
 import { createDiveMinimap } from './dive-minimap.ts';
@@ -13,7 +13,6 @@ import type { State, GuideView } from './guide-view.ts';
 
 type DiveHudDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'rebuild' | 'text' | 'width' | 'el'>;
 const toolsFallback = COMBAT.tools.map(id => ({ id, icon: id, name: ZH.tools[id] }));
-const solids = shipSolids();
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
 export function createDiveHud(deps: DiveHudDeps) {
@@ -126,9 +125,19 @@ export function createDiveHud(deps: DiveHudDeps) {
       durabilityRatio: equipped ? charges / SURGE_SPEC.maxCharges : undefined,
     });
     const activeNv = !!s.nightVision;
-    addWing('dive-light', 'N', `${activeNv}`, {
-      iconSrc: UI_ICONS.diveNightVision, label: activeNv ? '夜视仪' : '头灯',
-      durabilityRatio: 1, dataset: { nightVision: String(activeNv) },
+    rebuild('dive-light', `${activeNv}`, parent => {
+      const slotNode = popSquareSlot(uiCtx, {
+        hudFace: 'wing',
+        iconSrc: UI_ICONS.diveNightVision,
+        label: activeNv ? '夜视仪' : '头灯',
+        durabilityRatio: 1,
+        dataset: { nightVision: String(activeNv) },
+      });
+      if (activeNv) {
+        slotNode.querySelector('.pop-vector')?.remove();
+        popDivePlate(uiCtx, slotNode, hud.slotCut, COLORS.ink, COLORS.hazardYellow);
+      }
+      parent.append(slotNode, popKeycap(uiCtx, 'N'));
     });
     const lightFill = slot('dive-light').querySelector<HTMLElement>('.pop-slot-bar-fill')!;
     const lightWidth = `${s.lightRatio * 100}%`;
@@ -191,7 +200,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     const targetItem = target?.type === 'item' ? target.id : null;
     const full = s.full || s.bag.items.length >= RULES.slots;
     const position = s.position as unknown as Point;
-    let checkKey = `${position[0]}|${position[1]}|${position[2]}|${targetItem ?? ''}|${full ? 1 : 0}|${s.ground.length}`;
+    let checkKey = `${position[0]}|${position[1]}|${position[2]}|${s.selectedPickupUid ?? ''}|${targetItem ?? ''}|${full ? 1 : 0}|${s.ground.length}`;
     for (let i = 0; i < s.ground.length; i++) {
       const g = s.ground[i];
       checkKey += `|${g.uid}:${g.pos[0]},${g.pos[1]},${g.pos[2]}`;
@@ -199,15 +208,18 @@ export function createDiveHud(deps: DiveHudDeps) {
     if (checkKey === lastPickupCheck) return;
     lastPickupCheck = checkKey;
 
-    const nearby = s.ground.filter(item => item.uid === targetItem
-      || (distance(item.pos as unknown as Point, position) <= TUNING.interactDistance
-        && !segmentBlocked(position, item.pos as unknown as Point, solids)));
-    const visible = nearby.slice(0, hud.pickupRows);
-    const aimed = nearby.find(item => item.uid === targetItem);
-    if (aimed && !visible.includes(aimed)) visible[visible.length - 1] = aimed;
-    const selected = aimed?.uid;
+    const nearby = nearbyGroundItems(s, position);
+    const selectedUid = (s.selectedPickupUid && nearby.some(item => item.uid === s.selectedPickupUid))
+      ? s.selectedPickupUid
+      : (targetItem && nearby.some(item => item.uid === targetItem))
+        ? targetItem
+        : nearby[0]?.uid;
+    const selectedIndex = selectedUid ? Math.max(0, nearby.findIndex(item => item.uid === selectedUid)) : 0;
+    const maxStart = Math.max(0, nearby.length - hud.pickupRows);
+    const start = Math.min(maxStart, Math.max(0, selectedIndex - hud.pickupRows + 1));
+    const visible = nearby.slice(start, start + hud.pickupRows);
     show('dive-pickup', visible.length > 0);
-    let renderKey = `${selected ?? ''}|${full ? 1 : 0}`;
+    let renderKey = `${selectedUid ?? ''}|${full ? 1 : 0}`;
     for (let i = 0; i < visible.length; i++) {
       const item = visible[i];
       renderKey += `|${item.uid}:${item.id}:${item.price}:${item.kg}`;
@@ -216,7 +228,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       if (!visible.length) return;
       popDivePlate(uiCtx, parent, hud.pickupCut, COLORS.ink);
       const rows = el('div', 'dive-pickup-rows');
-      rows.append(...visible.map(item => pickupRow(item, item.uid === selected, full)));
+      rows.append(...visible.map(item => pickupRow(item, item.uid === selectedUid, full)));
       const all = popDivePlate(uiCtx, el('div', 'dive-take-all'), hud.rowCut, COLORS.hazardYellow, COLORS.ink);
       all.append(el('span', '', '全部拾取'), popKeycap(uiCtx, 'G'));
       parent.append(rows, all);

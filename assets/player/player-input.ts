@@ -7,6 +7,8 @@ export function sampleInput(input: InputSnapshot, enabled: boolean) {
   for (let i = 0; i < CARRY_MAX; i++) {
     if (pressed(`Digit${i + 1}`)) { toolSlot = i; break; }
   }
+  const wheel = enabled ? (input.mouse.wheelDelta ?? 0) : 0;
+  const pickupStep = (wheel > 0 || pressed('ArrowDown') ? 1 : 0) - (wheel < 0 || pressed('ArrowUp') ? 1 : 0);
   return {
     forward: Number(key('KeyW')) - Number(key('KeyS')),
     right: Number(key('KeyD')) - Number(key('KeyA')),
@@ -19,6 +21,7 @@ export function sampleInput(input: InputSnapshot, enabled: boolean) {
     attack: enabled && input.mouse.justPressed(0),
     reload: pressed('KeyR'),
     toolSlot,
+    pickupStep,
     tab: input.keyboard.justPressedCode('Tab'),
   };
 }
