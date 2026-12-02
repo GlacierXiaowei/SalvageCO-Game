@@ -735,18 +735,21 @@ export const combatLabView: Plugin.Object<{}> = {
               });
             }
           }
-          // 冲刺结束：泡沫从前方中央沿径向直接炸向四周（不旋转），随后上浮散去。
-          function emitWaveBurst(): void {
+          // 径向泡沫爆发（不旋转）：起步用大号，从前方中央炸开并随冲刺往前涌；结束用轻量版，从外圈向四周散。
+          interface WaveBurst { count: number; startR: [number, number]; out: [number, number]; forward: number; size: number; life: [number, number] }
+          const START_BURST: WaveBurst = { count: 44, startR: [0.10, 0.35], out: [4.0, 6.0], forward: 5.5, size: 1, life: [0.45, 0.70] };
+          const END_BURST: WaveBurst = { count: 20, startR: [0.85, 1.10], out: [1.8, 3.0], forward: 0.3, size: 0.8, life: [0.35, 0.55] };
+          function emitWaveBurst(o: WaveBurst): void {
             const { r, u } = basisOf(dashDir);
             const center = add(frameCamPos, dashDir, 1.2);
-            for (let i = 0; i < 40; i++) {
-              const a = (i / 40) * Math.PI * 2 + sprinkle() * 0.1;
+            for (let i = 0; i < o.count; i++) {
+              const a = (i / o.count) * Math.PI * 2 + sprinkle() * 0.1;
               const radial: Vec = [r[0] * Math.cos(a) + u[0] * Math.sin(a), r[1] * Math.cos(a) + u[1] * Math.sin(a), r[2] * Math.cos(a) + u[2] * Math.sin(a)];
-              const out = randRange(4.0, 6.0);
-              spawnParticle(add(center, radial, randRange(0.10, 0.35)), [
-                radial[0] * out + dashDir[0] * 0.5, radial[1] * out + dashDir[1] * 0.5 + 0.2, radial[2] * out + dashDir[2] * 0.5,
+              const out = randRange(o.out[0], o.out[1]), fwd = o.forward * randRange(0.8, 1.2);
+              spawnParticle(add(center, radial, randRange(o.startR[0], o.startR[1])), [
+                radial[0] * out + dashDir[0] * fwd, radial[1] * out + dashDir[1] * fwd + 0.2, radial[2] * out + dashDir[2] * fwd,
               ], {
-                life: randRange(0.45, 0.70), size0: randRange(0.060, 0.095), size1: randRange(0.022, 0.034),
+                life: randRange(o.life[0], o.life[1]), size0: randRange(0.060, 0.095) * o.size, size1: randRange(0.022, 0.034) * o.size,
                 color: i % 3 === 0 ? ICE_CORE : i % 2 === 0 ? LANCE_GLOW : LANCE_BLUE,
                 drag: 3.4, buoyancy: 0.9, wobble: 0.10, alpha: 0.94, fadeExp: 1.05,
               });
@@ -761,13 +764,14 @@ export const combatLabView: Plugin.Object<{}> = {
               waveState = 'run'; waveAge = 0; foamTimer = 0;
               dashDir = [s.rush!.dir[0], s.rush!.dir[1], s.rush!.dir[2]];
               shakeCamera(0.22, 0.14);
+              emitWaveBurst(START_BURST);
             } else if (!dashing && waveState === 'run') {
               waveState = 'end'; waveEndAge = 0;
               for (let b = 0; b < WAVE_BANDS; b++) {
-                emitWaveFoam(b, 1, 4, true); emitWaveFoam(b, 0.5, 2, true);
+                emitWaveFoam(b, 1, 2, true);
                 if (b % 2 === 0) emitMist(toWorld(waveLocal(b, 0.8, 0)), { count: 1, startR: [0.05, 0.2], speed: [1.2, 2.4], size: [0.16, 0.24], life: [0.5, 0.8] });
               }
-              emitWaveBurst();
+              emitWaveBurst(END_BURST);
             }
             if (waveState === 'idle') return;
             waveAge += dt;
