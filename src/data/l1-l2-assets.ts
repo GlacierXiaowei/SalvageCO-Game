@@ -4,7 +4,7 @@ import type { HullPiece } from './freighter-model.ts';
 import type { V3 } from './voxel-shapes.ts';
 
 const U=1/32;
-const steel='door-frame', rim='wall-rib', foot='wall-skirt', enamel='enamel-cream';
+const steel='door-frame', rim='wall-rib', foot='wall-skirt', enamel='super-white';
 
 // The toe board, two rails and stanchions each carry their own narrow collider.
 function guard(p:RoomParts,x1:number,z1:number,x2:number,z2:number) {
@@ -38,6 +38,11 @@ function bridgeWindow(p:RoomParts) {
       p.block([.0625,bottom,Math.max(-edge,center-.09375)],[.125,top,Math.min(edge,center+.09375)],rim);
     }
   }
+  // Paint just the seaward voxel of the existing coaming and jambs.
+  for(const [lo,hi,paint] of [[0,.21875,'super-trim'],[.21875,1,'super-white'],[1,1.125,'super-trim'],
+    [3.4375,3.5625,'super-trim'],[3.5625,3.75,'super-white']] as const)
+    p.block([0,lo,-z+(lo===0?2*U:0)],[U,hi,z-(lo===0?2*U:0)],paint,false);
+  for(const j of jambs)p.block([0,1.3125,j-2*U],[U,3.4375,j+2*U],'super-white',false);
   const sill=1.125,head=3.4375,face=2*U;
   // Port light: laminated sheet still held on all four sides. The branching
   // stress lines recolour the glass cells without changing its thickness.
@@ -97,9 +102,9 @@ function davitBoat(p:RoomParts,side:number) {
   for(const x of [-2.375,2.375]){
     const inboard=-side*.9375,lift=-side*.25;
     p.block([x-.125,0,inboard-.0625],[x+.125,.1875,inboard+.0625],foot);
-    p.bar([x,.09375,inboard],[x,1.9375,inboard],.09375,steel,true);
+    p.bar([x,.09375,inboard],[x,1.9375,inboard],.09375,'super-trim',true);
     p.bar([x,1.875,inboard],[x,2.3125,lift],.09375,enamel,true);
-    p.bar([x,1.25,inboard],[x,2.125,lift],.0625,steel,true);
+    p.bar([x,1.25,inboard],[x,2.125,lift],.0625,'super-trim',true);
     p.drum(0,[x,2.1875,lift],.125,.125,'marine-brass',true);
     p.bar([x,2.1875,lift],[x,.8125,lift],U,'rubber-carbon',true);
     p.block([x-.125,.75,lift-.09375],[x+.125,.875,lift+.09375],'worn-steel');
@@ -138,8 +143,8 @@ function funnel(p:RoomParts) {
     p.block([-2,0,Math.min(a,b)],[2,.25,Math.max(a,b)],steel);
   }
   p.block([2,0,-2],[2.125,.25,2],steel);
-  for(const [lo,hi,depth,paint] of [[.125,.375,.25,steel],[.375,2.25,.1875,'oxide-red-primer'],
-    [2.25,3.5,.1875,'cargo-blue'],[3.5,4.1875,.21875,foot],[4.1875,4.375,.3125,steel]] as const){
+  for(const [lo,hi,depth,paint] of [[.125,.375,.25,steel],[.375,2.25,.1875,'hull-red'],
+    [2.25,3.5,.1875,'super-white'],[3.5,4.1875,.21875,'hull-red'],[4.1875,4.375,.3125,steel]] as const){
     for(const s of [-1,1]){
       const a=Math.min(s*2,s*(2-depth)), b=Math.max(s*2,s*(2-depth));
       p.block([a,lo,-2],[b,hi,2],paint);
@@ -206,6 +211,41 @@ export function upperHullPieces():HullPiece[] {
     draw(parts);
     result.push({key,pos,group:'topsides',parts});
   }
+  // Outer shell plating ends at the six real weather doors. The broken
+  // panorama owns the forward bridge face and is coloured in bridgeWindow.
+  for(const [level,y,x0,x1,z0,z1] of [[0,-28,16,50,-8,8],[1,l1,18,48,-6,6],[2,l2,14,34,-6,6]]){
+    for(const side of ['port','starboard','bow','stern'] as const){
+      const end=side==='bow'||side==='stern',sign=side==='bow'||side==='port'?-1:1;
+      if(level===2&&side==='bow')continue;
+      const door=level===0?(side==='bow'?0:null):level===1?
+        ({port:31,starboard:41,bow:null,stern:-3}[side]):({port:17,starboard:17,bow:null,stern:-4}[side]);
+      const face=end?(sign<0?x0:x1):(sign<0?z0:z1),from=end?z0:x0,to=end?z1:x1;
+      for(let v=from;v<to;v+=4){
+        const stop=Math.min(v+4,to);
+        place('house-'+level+'-'+side+'-'+(v+12),end?[face,y,v]:[v,y,face],p=>{
+          const panel=(a:number,b:number,lo:number,hi:number,depth:number,paint:string)=>{
+            if(b<=a)return;
+            const edge=sign*depth,m=Math.min(0,edge),n=Math.max(0,edge);
+            p.block(end?[m,lo,a-v]:[a-v,lo,m],end?[n,hi,b-v]:[b-v,hi,n],paint,false);
+          };
+          for(const [lo,hi,depth,paint] of [[0,.3125,2*U,'super-trim'],[.3125,3.625,U,'super-white'],
+            [3.625,3.8125,2*U,'super-trim'],[3.8125,3.875,U,'super-white']] as const){
+            if(door===null||lo>=2.625)panel(v,stop,lo,hi,depth,paint);
+            else{
+              panel(v,Math.min(stop,door-1.1875),lo,hi,depth,paint);
+              panel(Math.max(v,door+1.1875),stop,lo,hi,depth,paint);
+              if(hi>2.625)panel(Math.max(v,door-1.1875),Math.min(stop,door+1.1875),2.625,hi,depth,paint);
+            }
+          }
+          if(level>0&&!end&&(door===null||Math.abs(v+2-door)>1.75)){
+            const center:V3=[2,2.125,sign*U];
+            p.drum(2,center,.34375,2*U,'super-trim');
+            p.drum(2,[2,2.125,sign*3*U],.25,U,'marine-glass');
+          }
+        });
+      }
+    }
+  }
   for(const s of [-1,1]){
     const side=s<0?'port':'starboard';
     place('l1-side-rail-'+side,[33,l1,s*7.90625],p=>guard(p,-16.90625,0,16.90625,0));
@@ -246,12 +286,12 @@ export function upperHullPieces():HullPiece[] {
     p.block([-2,-.125,-6],[2,0,6],i%2?'deck-plate-a':'deck-plate-b');
     for(const s of [-1,1]){
       const a=s*5.875,b=s*6;
-      p.block([-2,0,Math.min(a,b)],[2,.34375,Math.max(a,b)],'cargo-blue');
+      p.block([-2,0,Math.min(a,b)],[2,.34375,Math.max(a,b)],'super-white');
       p.block([-2,.34375,Math.min(a,b)],[2,.40625,Math.max(a,b)],rim);
     }
     if(i===0||i===4){
       const a=i===0?-2:1.875;
-      p.block([a,0,-5.875],[a+.125,.34375,5.875],'cargo-blue');
+      p.block([a,0,-5.875],[a+.125,.34375,5.875],'super-white');
       p.block([a,.34375,-5.875],[a+.125,.40625,5.875],rim);
     }
   });

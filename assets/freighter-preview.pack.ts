@@ -376,7 +376,7 @@ export function shipLayout(seed:number) {
   pieces.push(...l0ShipDeck(seed));
   const empty=new RoomParts('deck');
   const plateGroups=new Map<string,Piece>();
-  for(const plate of deckPlates(ship.rooms)){
+  for(const plate of deckPlates(ship.rooms).filter(p=>p.pos[1]+p.size[1]/2< -28)){
     const x=8*Math.floor(plate.pos[0]/8)+4, group=`${x}/${plate.pos[1]}`;
     let piece=plateGroups.get(group);
     if(!piece){
@@ -544,6 +544,17 @@ export function shipLayout(seed:number) {
     {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
   );
   const stations:Record<string,View>={
+    hullPort:{eye:[-9,-10,-77],look:[0,-30,0]},
+    hullStarboard:{eye:[10,-10,77],look:[0,-30,0]},
+    hullBow:{eye:[-68,-26,-15],look:[-43,-32,0]},
+    hullStern:{eye:[64,-31,-11],look:[50,-33,0]},
+    hullBreach:{eye:[ship.breach[0],-34.5,-17],look:[ship.breach[0],-34.5,-6]},
+    hullBoarding:{eye:[-24,-25.5,-15],look:[-18,-28,-8]},
+    weatherWalk:{eye:[14.6,-26.65,-6.9],look:[15,-28,1]},
+    weatherUpper:{eye:[21,-15.5,-12],look:[30,-23,-6]},
+    closeFacade:{eye:[26,-21.9,-7.65],look:[26,-21.9,-6]},
+    closeStripe:{eye:[-14,-30.75,-12.35],look:[-14,-30.75,-9]},
+    bottomReef:{eye:[-17,-34.75,-18],look:[-13,-36.5,-23]},
     b1Ladder:{eye:[-38.35,-30.58,.68],look:[-40.05,-31.88,-1.49]},
     b2Ladder:{eye:[-38.34,-34.59,.71],look:[-40.21,-34.03,-1.52]},
     b1Dorm:{eye:[6.38,-30.48,-2.05],look:[4.82,-30.6,-4.68]},
@@ -674,15 +685,15 @@ export const preview:Plugin.Object<Config>={
       const decalAssets=new Map<string,{mesh:Mesh;mat:Material}>();
       const mounted=new Map<Piece,{mesh:Mesh;entities:EntityHandle[];}>();
       // Draw the complete box canyon from above. Only nearby boxes need individual steel colliders.
-      const freightPhysics=new Map<Piece,{create:()=>EntityHandle[];bodies:EntityHandle[]}>();
+      const nearbyPhysics=new Map<Piece,{create:()=>EntityHandle[];distance:()=>number;bodies:EntityHandle[]}>();
       const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter inspection',
         read:()=>({seed,view,active,ready,mounted:mounted.size,opened:arrangement?.pieces.filter(p=>p.opened).length??0})});
       if(unregister)yield unregister;
       const release=(p:Piece)=>{
         const entry=mounted.get(p)!;
-        const freight=freightPhysics.get(p);
-        if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();freightPhysics.delete(p);}
+        const freight=nearbyPhysics.get(p);
+        if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
         for(const e of entry.entities) world.despawn(e).unwrap();
         assetsApi.release(entry.mesh).unwrap();
         mounted.delete(p);
@@ -730,8 +741,17 @@ export const preview:Plugin.Object<Config>={
         const spawnSolids=()=>parts.solids.map(({min,max})=>world.spawn({component:Transform,data:{pos:position([(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2]),quat}},
           {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
           {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap());
-        if(p.outside && p.key.startsWith('l0-freight-')){
-          freightPhysics.set(p,{create:spawnSolids,bodies:gap(p)<9?spawnSolids():[]});
+        if(p.outside && /^(seabed-|b2-|freeboard-|l0-freight-)/.test(p.key)){
+          // Hull strips and mud tiles have off-centre origins. Keep the exact
+          // solids active around the diver, even at a neighbouring tile corner.
+          const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+          for(const {min,max} of parts.solids)for(let i=0;i<3;i++){
+            low[i]=Math.min(low[i],min[i]);high[i]=Math.max(high[i],max[i]);
+          }
+          const distance=p.key.startsWith('l0-freight-')?()=>gap(p):()=>Math.hypot(...player.position.map((v,i)=>{
+            const q=v-p.pos[i]-(i===0?originX:0);return Math.max(low[i]-q,0,q-high[i]);
+          }));
+          nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
         }else entities.push(...spawnSolids());
         for(const l of parts.model.lights??[]) entities.push(world.spawn({component:Transform,data:{pos:position(l.at)}},
           {component:PointLight,data:{intensity:l.intensity,color:lightColor(l.color),range:l.range}}).unwrap());
@@ -787,8 +807,8 @@ export const preview:Plugin.Object<Config>={
         world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
         world.set(sun,DirectionalLight,{intensity:air.sun,color:air.sunColor,castShadow:air.castShadow}).unwrap();
         world.set(sky,Skylight,{intensity:air.sky,color:air.skyColor,groundColor:air.groundColor}).unwrap();
-        for(const [piece,physics] of freightPhysics){
-          const distance=gap(piece);
+        for(const physics of nearbyPhysics.values()){
+          const distance=physics.distance();
           if(distance<9&&!physics.bodies.length)physics.bodies=physics.create();
           else if(distance>12&&physics.bodies.length){
             for(const body of physics.bodies)world.despawn(body).unwrap();

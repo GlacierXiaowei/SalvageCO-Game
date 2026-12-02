@@ -1,12 +1,14 @@
+import { seabedPieces } from './seabed-model.ts';
+import { l0FreightSlots } from './l0-cargo.ts';
 import { upperHullPieces } from './l1-l2-assets.ts';
 import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
-import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES, type Deck } from './room-modules.ts';
-import type { PlacedRoom } from '../logic/ship-assembler.ts';
+import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES } from './room-modules.ts';
+import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 import { type V3 } from './voxel-shapes.ts';
 
 export type HullGroup = 'bow'|'mid'|'stern'|'topsides';
 export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 };
-const dark='wall-skirt', steel='door-frame', blue='wall-mid';
+const steel='door-frame';
 const unit=1/32;
 const quantize=(v:number)=>Math.round(v/unit)*unit;
 const impactEdge=CARGO_DECK_BREAKS.filter(([,,front])=>front===-6);
@@ -29,60 +31,91 @@ export function breadth(x:number,length:number,beam:number) {
   return length===SHIP_SHELLS.B2.halfX && x>=SHAFTS.V5.x ? Math.max(6.25,curved) : curved;
 }
 
-function hullStrip(deck:Deck,x:number,breachX:number):RoomParts {
-  const {floor,halfX,halfZ}=SHIP_SHELLS[deck];
-  const p=new RoomParts(`${deck}-${x}`);
-  const top=deck==='B2'?SHIP_SHELLS.B1.floor-.25:deck==='B1'?SHIP_SHELLS.L0.floor-.25:floor+1;
-  const thickness=deck==='B2'?.5:.25;
-  const step=(x < -halfX+20 || x+4>halfX-8)?unit:.5;
-  const skin=new Map<number,RoomParts['solids'][number]>();
-  for(let i=0;i<4/step;i++) {
-    const left=x+i*step, mid=left+step/2, width=breadth(mid,halfX,halfZ);
-    const raised=deck==='L0' && mid< -36;
-    const surface=raised?2:0;
-    const x0=i*step,x1=x0+step;
-    for(const sign of [-1,1]) {
-      const outer=sign*(width+.21875),inner=sign*(width+.03125);
-      const a=Math.min(inner,outer),b=Math.max(inner,outer);
-      if(deck==='L0'&&sign<0&&mid>=-24&&mid< -16) continue;
-      if(deck==='B2'&&sign<0&&mid>=breachX-4.5&&mid<breachX+4.5){
-        // Follow the eight stepped bays of the finished cargo wall, including both torn sill ends.
-        const bay=Math.floor(mid-breachX+4);
-        const edgeRib=bay<0||bay>7;
-        const head=edgeRib?1.875:[2.25,2.75,3,3.1875,3,3.125,2.875,2.375][bay]+(bay===1?.5:.28125);
-        const sill=edgeRib?.50:bay===0||bay===7?.125:0;
-        // Carry the torn cargo deck through the joint and the outer shell.
-        // A full-depth break leaves seawater all the way to the room's jagged edge.
-        let cursor=x0;
-        for(const [start,end,,,drop] of impactEdge){
-          const from=Math.max(x0,breachX+start-x),to=Math.min(x1,breachX+end-x);
-          if(from>=to)continue;
-          if(cursor<from)p.block([cursor,-thickness,a],[from,sill,-width],'oxidized-steel');
-          if(drop<11)p.block([from,-thickness,a],[to,-drop*unit,-width],'oxidized-steel');
-          cursor=to;
-        }
-        if(cursor<x1)p.block([cursor,-thickness,a],[x1,sill,-width],'oxidized-steel');
-        p.block([x0,head,a],[x1,top-floor,b],blue);
-        continue;
-      }
-      const h=top-floor+surface;
-      const previous=skin.get(sign);
-      const merge=previous&&previous.max[0]===x0&&previous.min[2]===a&&previous.max[2]===b&&previous.max[1]===h;
-      p.block([x0,-thickness,a],[x1,h,b],deck==='B2'?'oxidized-steel':blue,!merge);
-      if(merge)previous.max=[x1,h,b];
-      else skin.set(sign,p.solids[p.solids.length-1]);
-      p.block([x0,h-.16,a],[x1,h,b],deck==='L0'?'safety-yellow':steel,false);
-      if(i===0 && step===.5) p.block([x0,0,a-.03125],[x0+.125,h,b+.03125],dark);
-      if(left+step<halfX) {
-        const next=breadth(mid+step,halfX,halfZ);
-        if(Math.abs(next-width)>.16)
-          p.block([Math.max(x0,x1-.125),-thickness,Math.min(sign*next,outer)],[x1,h,Math.max(sign*next,outer)],blue);
-      }
+// Each waterplane expands fore/aft as well as athwartships. Sampling the
+// accepted deck offsets at homologous stations preserves the room envelope.
+export function waterplane(x:number,y:number) {
+  const lower=y< -32, a=SHIP_SHELLS[lower?'B2':'B1'], b=SHIP_SHELLS[lower?'B1':'L0'];
+  const t=Math.min(1,Math.max(0,(y-(lower?-36.5:-32))/(lower?4.5:4)));
+  const f=t+.27*t*(1-t), length=a.halfX+(b.halfX-a.halfX)*f;
+  if(Math.abs(x)>length)return 0;
+  const relative=x/length;
+  return (1-f)*breadth(relative*a.halfX,a.halfX,a.halfZ)+f*breadth(relative*b.halfX,b.halfX,b.halfZ);
+}
+
+function shellBay(x:number,side:number,breachX:number,lower:boolean) {
+  const p=new RoomParts('shell');
+  const nearStem=x< -34||x>=34,step=nearStem?.125:.25,dy=nearStem?.125:.25;
+  const base=lower?-36.5:-32,limit=lower?-32:-28;
+  // Merge adjacent identical station boxes, including their physics.
+  for(let y=base;y<limit+(!lower?3:0);y+=dy){
+    let last:{a:number;b:number;start:number;paint:string}|undefined;
+    const flush=(end:number)=>{
+      if(last)p.block([last.start,y-base,Math.min(side*last.a,side*last.b)],
+        [end,y-base+dy,Math.max(side*last.a,side*last.b)],last.paint);
+    };
+    for(let i=0;i<=4;i+=step){
+      const wx=x+i+step/2,mid=y+dy/2,raised=wx< -45,top=raised?-25:-27;
+      const forward=wx+Math.sign(wx)*step/2, aft=wx-Math.sign(wx)*step/2;
+      const width=waterplane(aft,y+dy),below=waterplane(forward,y);
+      // Both ends of the plank share a section with the next station.
+      // Taking the lower/outer envelopes also closes diagonals at the rake.
+      const gap=side<0&&((y>=-28&&wx>=-24&&wx< -16)||
+        (lower&&wx>=breachX-4.5&&wx<breachX+4.5));
+      let a=quantize(Math.min(width,below)),b=quantize(width)+.21875;
+      // Close the rake at the stems, including the advancing end of each course.
+      const tip=waterplane(forward+Math.sign(wx)*unit,y+dy)===0;
+      if(tip)a=0;
+      const draft=Math.abs(Math.abs(wx)-49)<.5&&Math.round((y+36.5)*8)%6===0;
+      const paint=y>=top-.25||draft||y>=-31&&y< -30.5?'hull-white':
+        y< -31?'hull-red':(i<.09375||y===-29.75)?'hull-steel-alt':'hull-steel';
+      if(i===4||gap||!width||mid>top){flush(i);last=undefined;continue;}
+      if(last&&last.a===a&&last.b===b&&last.paint===paint)continue;
+      flush(i);last={a,b,start:i,paint};
     }
-    if(left===-halfX||left+step===halfX) {
-      const end=left===-halfX?x0:deck==='B2'?x1:x1-.1875;
-      p.block([end,-thickness,-width],[end+.1875,raised?2:top-floor,width],blue);
+  }
+  // Match the torn sill and header of the inner cargo liner, bay by bay.
+  if(lower&&side<0)for(let i=0;i<4;i+=.25){
+    const dx=x+i+.125-breachX;
+    if(Math.abs(dx)>=4.5)continue;
+    const j=Math.floor(dx+4),edge=j<0||j>7;
+    const head=edge?1.875:[2.25,2.75,3,3.1875,3,3.125,2.875,2.375][j]+(j===1?.5:.28125);
+    const rim=-quantize(waterplane(x+i,-36+head))-.21875;
+    p.block([i,.5+head,rim],[i+.25,.5+head+.125,-7],'hull-steel-alt');
+    for(let y=-36+head+.125;y< -32;y+=.25){
+      const hi=Math.min(-32,y+.25),w=quantize(waterplane(x+i,hi));
+      p.block([i,y-base,-w-.21875],[i+.25,hi-base,-quantize(waterplane(x+i,y))],'hull-red');
     }
+    let cursor=i;
+    const sill=edge?.5:j===0||j===7?.125:0;
+    for(const [start,end,,,drop] of impactEdge){
+      const from=Math.max(i,breachX+start-x),to=Math.min(i+.25,breachX+end-x);
+      if(from>=to)continue;
+      if(cursor<from)p.block([cursor,0,-7.3125],[from,.5+sill,-7],'hull-red');
+      if(drop<11)p.block([from,0,-7.3125],[to,.5-drop*unit,-7],'hull-steel-alt');
+      cursor=to;
+    }
+    if(cursor<i+.25)p.block([cursor,0,-7.3125],[i+.25,.5+sill,-7],'hull-red');
+  }
+  return p;
+}
+
+function propulsion() {
+  const p=new RoomParts('stern-gear');
+  p.drum(0,[0,1.25,0],.25,2.25,'hull-steel',true);
+  p.drum(0,[1.75,1.25,0],.375,.4375,'marine-brass',true);
+  for(let blade=0;blade<5;blade++){
+    const angle=blade*2*Math.PI/5;
+    for(let k=0;k<6;k++){
+      const r=.33+k*.19,t=angle+k*.080;
+      const y=1.25+r*Math.cos(t),z=r*Math.sin(t),w=.14+.12*Math.sin(k*Math.PI/6);
+      p.rbox([1.65+k*.04,y-w,z-w],[1.97+k*.04,y+w,z+w],.09,'marine-brass',true);
+    }
+  }
+  p.drum(1,[3.5,3.0,0],.1875,1.875,'hull-steel',true);
+  for(let i=0;i<12;i++){
+    const lo=3.1875+i*unit,hi=5.125-i*2*unit,y=i*.1875;
+    p.block([lo,y,-.15625],[hi,y+.1875,.15625],'hull-steel');
+    if(i>0&&i<11)p.block([lo+unit,y,-.15625],[hi-unit,y+.1875,.15625],'hull-rudder',false);
   }
   return p;
 }
@@ -128,8 +161,74 @@ export function deckPlates(rooms:readonly PlacedRoom[]) {
       });
     }
   }
-  plates.push({pos:[0,SHIP_SHELLS.B2.floor-.75,0],size:[200,.5,140]});
+
   return plates;
+}
+
+const markingGrid=1/16;
+function deckPaint(x:number,z:number,y:number) {
+  const az=Math.abs(z), yellow='deck-line-yellow';
+  let lane=Infinity, zebra=false, work=false;
+  if(y<=-26){
+    lane=Math.min(Math.abs(az-9.375),Math.abs(x-15));
+    if(x>=-30&&x<=14&&az>=5)lane=Math.min(lane,Math.abs(az-6.625));
+    zebra=(Math.abs(x+20)<2&&z< -8)||(Math.abs(x-15)<.8&&az<2);
+    const boxDistance=(a:number,b:number,c:number,d:number)=>Math.max(a-x,x-b,c-z,z-d);
+    for(const [lo,hi] of [[-29.5,-14.5],[-13.5,1.5]]){
+      const d=boxDistance(lo,hi,-6.5,4.5);
+      if(d>=.5&&d<.6875)work=true;
+    }
+    // All possible box colours share a slot. Reserve the gap for every seed.
+    let nearest=Infinity;
+    for(const site of l0FreightSlots){
+      nearest=Math.min(nearest,boxDistance(site.x,site.x+6,site.z,site.z+2.5));
+    }
+    if(nearest>=.5&&nearest<.6875&&((Math.floor(x*2)%9===0)||Math.abs(z)>9))work=true;
+    if(nearest<.5){lane=Infinity;zebra=false;work=false;}
+  }else if(y===-24){
+    lane=Math.min(Math.abs(az-7),Math.abs(x-17),Math.abs(x-49));
+    zebra=(Math.abs(x-(z<0?31:41))<1||Math.abs(z+3)<1&&x>48);
+  }else{
+    lane=x<20?Math.min(Math.abs(x-17),Math.abs(az-8.125)):Math.min(Math.abs(az-4.75),Math.abs(x-39.5));
+    zebra=x<20&&Math.abs(x-17)<1.1&&az<7.5;
+  }
+  if(work||lane>=.5625&&lane<.6875||lane<.5625&&zebra&&(Math.floor((x+z)*2)&1)===0)return yellow;
+  if(lane<.5625)return 'deck-walkway';
+  const row=Math.floor(z/1.5), shifted=x+(row&1)*1.5;
+  if(z-row*1.5<markingGrid||shifted-Math.floor(shifted/3)*3<markingGrid)return 'deck-seam';
+  return (Math.floor(shifted/3)+row)&1?'deck-plate-a':'deck-plate-b';
+}
+
+// Fixed ship plan. The seed changes dressing and doors, never the deck cuts.
+function weatherDecks():HullPiece[] {
+  const groups=new Map<string,HullPiece>();
+  const paintCache=new Map<number,string>();
+  for(const {pos:[cx,cy,cz],size:[sx,sy,sz]} of deckPlates(assembleShip(4,'A').rooms)){
+    const y=cy+sy/2;
+    if(y< -28)continue;
+    const z0=cz-sz/2,z1=cz+sz/2,end=cx+sx/2;
+    for(let x=cx-sx/2;x<end;){
+      const ox=Math.floor(x/8)*8,hi=Math.min(end,ox+8);
+      const key='weather-'+(ox+64)+'-'+(-y);
+      let piece=groups.get(key);
+      if(!piece){
+        const parts=new RoomParts(key);
+        piece={key,group:ox< -20?'bow':ox<20?'mid':'stern',parts,pos:[ox,y,0]};groups.set(key,piece);
+      }
+      const {parts}=piece;
+      parts.block([x-ox,-sy,z0],[hi-ox,0,z1],'deck-plate-a');
+      parts.model.shapes.push({kind:'pattern',min:[x-ox,-unit,z0],max:[hi-ox-unit,-unit,z1-unit],
+        materialAt:([local,,z])=>{
+          const gx=Math.floor((local+ox+unit/2)*16),gz=Math.floor((z+unit/2)*16);
+          const index=((y+30)*2048+gx+1024)*512+gz+256;
+          let paint=paintCache.get(index);
+          if(!paint){paint=deckPaint((gx+.5)/16,(gz+.5)/16,y);paintCache.set(index,paint);}
+          return paint;
+        }});
+      x=hi;
+    }
+  }
+  return [...groups.values()];
 }
 
 function sub() {
@@ -151,11 +250,19 @@ function sub() {
 export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
   const out:HullPiece[]=[];
   const place=(key:string,group:HullGroup,parts:RoomParts,pos:V3)=>out.push({key,group,parts,pos});
-  for(const deck of ['L0','B1','B2'] as const) {
-    const {halfX,floor}=SHIP_SHELLS[deck];
-    for(let x=-halfX;x<halfX;x+=4) place(`${deck.toLowerCase()}-${x<0?'n':'p'}${Math.abs(x)}${deck!=='L0'&&BREACH_HOLD_X.some(cx=>x<cx+4.5&&x+4>cx-4.5)?`-breach${breachX<0?'w':'e'}`:''}`,
-      x< -20?'bow':x<20?'mid':'stern',hullStrip(deck,x,breachX),[x,floor,0]);
+  for(let x=-58;x<58;x+=4)for(const lower of [true,false])for(const side of [-1,1]){
+    const parts=shellBay(x,side,breachX,lower);
+    if(parts.solids.length)place((lower?'b2-':'freeboard-')+(x+58)+'-'+(side<0?'port':'starboard'),
+      x< -20?'bow':x<20?'mid':'stern',parts,[x,lower?-36.5:-32,0]);
   }
+  const bulb=new RoomParts('bulb');
+  for(let n=0;n<18;n++){
+    const r=Math.sqrt(1-((n+.5-9)/9)**2);
+    bulb.drum(0,[n*.25,0,0],1.25*r,.125,'hull-red',true);
+  }
+  place('bow-bulb','bow',bulb,[-49,-35.65,0]);
+  place('stern-gear','stern',propulsion(),[49,-35.875,0]);
+  out.push(...weatherDecks(),...seabedPieces(breachX));
   out.push(...upperHullPieces());
   for(const [key,width,height] of [['a',1.6,2.2],['b',...SOCKET_SIZES.B]] as const){
     const door=new RoomParts('door');

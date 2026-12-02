@@ -632,6 +632,9 @@ async function auditShip(seed:number){
     [-30,-14,-7,5],[-14,2,-7,5],[2,20,-3,1],[2,8,-7,-3],[8,14,-7,-3],[14,20,-7,-3],
     [2,10,1,7],[10,14,1,7],[14,20,1,6],[20,28,-3,3],[20,28,-6,-3],[20,28,3,6],[28,44,-6,6],
   ];
+  probe('boarding-gap','L0 port eight-metre break',pos(-24,-27.96875,-13),pos(-16,-26.5,-10.75),i=>pieces[i].outside);
+  probe('scour-channel','full sill approach',pos(breach.pos[0]-4,-36.46875,-19),
+    pos(breach.pos[0]+4,-34,-7.3125),i=>pieces[i].key.startsWith('seabed-'));
   const b2=ship.rooms.filter(r=>r.deck==='B2');
   for(const [x0,x1,z0,z1] of footprints){
     const center=pos((x0+x1)/2,floor,(z0+z1)/2);
