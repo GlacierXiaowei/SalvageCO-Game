@@ -697,10 +697,11 @@ export const combatLabView: Plugin.Object<{}> = {
           const weaponDirToWorld = (localDir: Vec): Vec =>
             norm(rotateVec(frameCamQuat, rotateVec(blends.lastQuat, localDir)));
 
-          // 1. E 键「突飞猛进」体素潮浪：左右两股新月形浪带挂在相机上（跟着视角走，不会被甩在原地），
-          //    每股 10 块半透明水块沿螺旋叠成约 110° 的弧，绕视角轴旋转并各自翻滚、起伏；
-          //    浪尖持续甩出粗泡沫。起步 0.08s 从两侧卷入长满，结束后 0.25s 向外甩开碎成泡沫与小水雾。
-          const WAVE_BANDS = 2, WAVE_BLOCKS = 10, WAVE_ARC = 1.9, WAVE_SPIN = 7, WAVE_TAIL = 0.25;
+          // 1. E 键「突飞猛进」体素潮浪：7 股浪带挂在相机上（跟着视角走，不会被甩在原地），首尾相接围成一整圈，
+          //    每股 7 块半透明水块沿螺旋叠成约 52° 的弧，绕视角轴旋转并各自翻滚、起伏；浪尖持续甩出泡沫。
+          //    整圈压在画面外缘（离视线轴约 43° 以上），中央视野不被遮挡。
+          //    起步 0.08s 卷入长满，结束后 0.25s 向外甩开，同时炸开一圈泡沫环。
+          const WAVE_BANDS = 7, WAVE_BLOCKS = 7, WAVE_ARC = 0.9, WAVE_SPIN = 7, WAVE_TAIL = 0.25;
           const waves = Array.from({ length: WAVE_BANDS * WAVE_BLOCKS }, (_, idx) => {
             const i = idx % WAVE_BLOCKS;
             const m = i >= WAVE_BLOCKS - 2 ? mistMats[1] : idx % 2 === 0 ? waveDeep : mistMats[0];
@@ -711,10 +712,11 @@ export const combatLabView: Plugin.Object<{}> = {
           let waveState: 'idle' | 'run' | 'end' = 'idle', waveAge = 0, waveEndAge = 0, foamTimer = 0;
           let dashDir: Vec = [0, 0, -1];
           // 浪带上第 i 块的相机空间角度/半径/深度（t=1 为浪尖，最靠前）。
-          const waveAngle = (b: number, t: number) => -0.95 + waveAge * WAVE_SPIN + b * Math.PI + t * WAVE_ARC;
+          const waveAngle = (b: number, t: number) => waveAge * WAVE_SPIN + b * (Math.PI * 2 / WAVE_BANDS) + t * WAVE_ARC;
           const waveLocal = (b: number, t: number, fling: number): Vec => {
-            const a = waveAngle(b, t), rad = 1.05 + 0.08 * Math.sin(waveAge * 9 + t * 6) + fling * 0.7;
-            return [Math.cos(a) * rad, Math.sin(a) * rad * 0.85, -(0.45 + t * 1.7)];
+            // 深度 0.35→1.45m、半径 1.35→1.55m：越靠前越外扩，浪尖也停在约 45° 外缘。
+            const a = waveAngle(b, t), rad = 1.35 + t * 0.2 + 0.07 * Math.sin(waveAge * 9 + t * 6 + b) + fling * 0.8;
+            return [Math.cos(a) * rad, Math.sin(a) * rad, -(0.35 + t * 1.1)];
           };
           const toWorld = (local: Vec): Vec => add(frameCamPos, rotateVec(frameCamQuat, local));
           function emitWaveFoam(b: number, t: number, count: number, burst: boolean): void {
@@ -727,9 +729,27 @@ export const combatLabView: Plugin.Object<{}> = {
               spawnParticle(add(at, [sprinkle() * 0.12, sprinkle() * 0.12, sprinkle() * 0.12]), [
                 radial[0] * out + tangent[0] * swirl, radial[1] * out + tangent[1] * swirl + 0.2, radial[2] * out + tangent[2] * swirl,
               ], {
-                life: randRange(0.30, 0.48), size0: randRange(0.080, 0.120), size1: randRange(0.030, 0.045),
+                life: randRange(0.30, 0.48), size0: randRange(0.070, 0.100), size1: randRange(0.026, 0.040),
                 color: Math.random() < 0.45 ? ICE_CORE : LANCE_GLOW,
                 drag: 3.6, buoyancy: 0.5, wobble: 0.08, alpha: 0.92, fadeExp: 1.0,
+              });
+            }
+          }
+          // 冲刺结束：前方一圈泡沫环向外炸开，带着漩涡余势转着散去、上浮。
+          function emitWaveBurst(): void {
+            const { r, u } = basisOf(dashDir);
+            const center = add(frameCamPos, dashDir, 1.2);
+            for (let i = 0; i < 40; i++) {
+              const a = (i / 40) * Math.PI * 2 + sprinkle() * 0.1;
+              const radial: Vec = [r[0] * Math.cos(a) + u[0] * Math.sin(a), r[1] * Math.cos(a) + u[1] * Math.sin(a), r[2] * Math.cos(a) + u[2] * Math.sin(a)];
+              const out = randRange(2.6, 4.2);
+              spawnParticle(add(center, radial, randRange(0.7, 1.0)), [
+                radial[0] * out + dashDir[0] * 0.8, radial[1] * out + dashDir[1] * 0.8 + 0.25, radial[2] * out + dashDir[2] * 0.8,
+              ], {
+                life: randRange(0.50, 0.80), size0: randRange(0.060, 0.095), size1: randRange(0.022, 0.034),
+                color: i % 3 === 0 ? ICE_CORE : i % 2 === 0 ? LANCE_GLOW : LANCE_BLUE,
+                drag: 3.4, buoyancy: 0.9, wobble: 0.12, alpha: 0.94, fadeExp: 1.05,
+                swirlCenter: center, swirlAxis: dashDir, swirlOmega: WAVE_SPIN * 0.5,
               });
             }
           }
@@ -745,9 +765,10 @@ export const combatLabView: Plugin.Object<{}> = {
             } else if (!dashing && waveState === 'run') {
               waveState = 'end'; waveEndAge = 0;
               for (let b = 0; b < WAVE_BANDS; b++) {
-                for (const t of [0.35, 0.65, 1]) emitWaveFoam(b, t, 6, true);
-                emitMist(toWorld(waveLocal(b, 0.85, 0)), { count: 2, startR: [0.05, 0.2], speed: [1.2, 2.4], size: [0.16, 0.26], life: [0.5, 0.8] });
+                emitWaveFoam(b, 1, 4, true); emitWaveFoam(b, 0.5, 2, true);
+                if (b % 2 === 0) emitMist(toWorld(waveLocal(b, 0.8, 0)), { count: 1, startR: [0.05, 0.2], speed: [1.2, 2.4], size: [0.16, 0.24], life: [0.5, 0.8] });
               }
+              emitWaveBurst();
             }
             if (waveState === 'idle') return;
             waveAge += dt;
@@ -758,7 +779,7 @@ export const combatLabView: Plugin.Object<{}> = {
             for (let b = 0; b < WAVE_BANDS; b++) {
               for (let i = 0; i < WAVE_BLOCKS; i++) {
                 const w = waves[b * WAVE_BLOCKS + i], t = i / (WAVE_BLOCKS - 1);
-                const size = (0.30 + 0.16 * Math.sin(Math.PI * t)) * env * (1 + 0.12 * Math.sin(waveAge * 14 + w.seed));
+                const size = (0.22 + 0.12 * Math.sin(Math.PI * t)) * env * (1 + 0.12 * Math.sin(waveAge * 14 + w.seed));
                 const rot = eulerQuat(w.seed + waveAge * w.vr[0], w.seed * 1.3 + waveAge * w.vr[1], waveAngle(b, t) + waveAge * w.vr[2]);
                 transform(w.entity, waveLocal(b, t, u), rot, [size, size * 0.8, size]);
               }
@@ -766,8 +787,8 @@ export const combatLabView: Plugin.Object<{}> = {
             if (waveState === 'run') {
               foamTimer -= dt;
               while (foamTimer <= 0) {
-                foamTimer += 0.02;
-                for (let b = 0; b < WAVE_BANDS; b++) { emitWaveFoam(b, 1, 1, false); emitWaveFoam(b, randRange(0.5, 0.9), 1, false); }
+                foamTimer += 0.03;
+                for (let b = 0; b < WAVE_BANDS; b++) emitWaveFoam(b, randRange(0.6, 1), 1, false);
               }
             }
           }
