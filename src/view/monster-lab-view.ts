@@ -1,19 +1,21 @@
 import { Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
+import { createMeshBuilder } from '@forgeax/engine/geometry';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { MeshFilter, MeshRenderer } from '@forgeax/engine/render';
+import { MeshFilter, MeshRenderer, Points, PointShapeValue, PointSizeUnitsValue } from '@forgeax/engine/render';
 import { Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
 
 const between = (low: number, high: number) => low + Math.random() * (high-low);
+const mistSpeed = .6;
 type Puff = {
   entity: EntityHandle; pos: V3; drift: V3; age: number; life: number;
   size: number; angle: number; spin: number;
 };
 
-export const monsterLabView: Plugin.Object<{origins: V3[]}> = {
+export const monsterLabView: Plugin.Object<{origins: V3[]; visorOrigins: V3[]}> = {
   name: 'salvage/monster-lab-view', inject: ['world','assets'],
-  async apply(ctx, {origins}) {
+  async apply(ctx, {origins, visorOrigins}) {
     const {world, assets} = ctx;
     if (!assets) throw new Error('Monster lab mist requires assets');
     await ctx.effect(async function* () {
@@ -24,6 +26,63 @@ export const monsterLabView: Plugin.Object<{origins: V3[]}> = {
       const sporeMat = (await assets.load(assetGuid(PACKAGE_IDS.materials,'material/lab-mist-spore'),'material')).unwrap();
       yield () => assets.release(sporeMat).unwrap();
       const sources = origins.map(pos => ({pos, delay: between(.05,.75)}));
+      const visors = visorOrigins.map(pos => ({pos, delay: between(.65,1.4)}));
+
+      // Two point sprites per specimen, sharing one mesh and one draw. Invisible between bursts.
+      const center = origins[0];
+      const positions = new Float32Array(origins.length*2*3);
+      const colors = new Float32Array(origins.length*2*4);
+      const sizes = new Float32Array(origins.length*2*2);
+      const grains = origins.flatMap((pos,source) => [0,1].map((lane) => {
+        const i = source*2+lane;
+        positions.set(pos.map((v,axis)=>v-center[axis]), i*3);
+        colors.set([.62,.18,.91,0],i*4);
+        return {age:2,life:1,angle:0,radius:0,size:0};
+      }));
+      const dustMesh = assets.create(createMeshBuilder({
+        attributes:{position:positions,color:colors,uv1:sizes},
+        submeshes:[{topology:'point-list'}],
+      }).build().unwrap()).unwrap();
+      yield () => assets.release(dustMesh).unwrap();
+      const dots = (await assets.load(assetGuid(PACKAGE_IDS.materials,'material/lab-droplets'),'material')).unwrap();
+      yield () => assets.release(dots).unwrap();
+      const cloud = world.spawn({component:Name,data:{value:'mutant-fine-spores'}},
+        {component:Transform,data:{pos:[...center]}},{component:MeshFilter,data:{assetHandle:dustMesh}},
+        {component:MeshRenderer,data:{materials:[dots]}},
+        {component:Points,data:{size:1,sizeUnits:PointSizeUnitsValue.world,shape:PointShapeValue.square}}).unwrap();
+      yield () => world.despawn(cloud).unwrap();
+      const grainDelays = origins.map(()=>between(.5,3.6));
+      function stepGrains(dt:number) {
+        let changed = false;
+        for (const [i,origin] of origins.entries()) {
+          grainDelays[i] -= dt;
+          if (grainDelays[i]<=0) {
+            grainDelays[i] = between(2.2,4.6);
+            const count = Math.random()<.28 ? 2 : 1;
+            for(let lane=0;lane<count;lane++) {
+              Object.assign(grains[i*2+lane],{age:0,life:between(1.1,1.75),angle:between(0,2*Math.PI),
+                radius:between(.09,.16),size:between(.013,.024)});
+            }
+          }
+          for(let lane=0;lane<2;lane++) {
+            const slot=i*2+lane, g=grains[slot];
+            if(g.age>=g.life) continue;
+            changed=true;
+            g.age+=dt;
+            const t=Math.min(1,g.age/g.life), radius=g.radius+.054*g.age;
+            positions.set([origin[0]-center[0]+radius*Math.cos(g.angle+.28*t),
+              origin[1]-center[1]+.08+.15*g.age,origin[2]-center[2]+radius*Math.sin(g.angle+.28*t)],slot*3);
+            colors[slot*4+3]=.73*Math.sin(Math.PI*t);
+            sizes[slot*2]=g.size*(1-t*.45);
+            if(t===1) sizes[slot*2]=0;
+          }
+        }
+        if(changed) assets!.writeRange(dustMesh,[
+          {attribute:'position', first:0, values:positions},
+          {attribute:'color', first:0, values:colors},
+          {attribute:'uv1', first:0, values:sizes},
+        ]).unwrap();
+      }
       const puffs: Puff[] = [];
       yield () => { for (const puff of puffs) world.despawn(puff.entity).unwrap(); };
       function emit(origin: V3, spore: boolean) {
@@ -41,7 +100,16 @@ export const monsterLabView: Plugin.Object<{origins: V3[]}> = {
       }
       const name = 'salvage-monster-mist';
       world.addSystem(Update,{name, before:[PROPAGATE_TRANSFORMS_SYSTEM], queries:[], fn() {
-        const dt = world.getResource(Time).delta;
+        const frame = world.getResource(Time).delta;
+        stepGrains(frame);
+        const dt = frame*mistSpeed;
+        for (const visor of visors) {
+          visor.delay -= dt;
+          if (visor.delay <= 0) {
+            emit(visor.pos,false);
+            visor.delay = between(1.2,2.1);
+          }
+        }
         for (const source of sources) {
           source.delay -= dt;
           if (source.delay > 0) continue;

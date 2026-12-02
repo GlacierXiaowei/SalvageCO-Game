@@ -721,7 +721,8 @@ export const preview:Plugin.Object<Config>={
             const gallery=monsterGallery();
             arrangement=gallery;
             const origins=gallery.mistOrigins.map(pos=>add(pos,[originX,0,0]));
-            const mist=ctx.plugin(monsterLabView,{origins});
+            const visorOrigins=gallery.visorOrigins.map(pos=>add(pos,[originX,0,0]));
+            const mist=ctx.plugin(monsterLabView,{origins,visorOrigins});
             void mist.await().catch(error=>{failure=error;});
             stopMonsterMist=()=>{void mist.dispose();};
           }

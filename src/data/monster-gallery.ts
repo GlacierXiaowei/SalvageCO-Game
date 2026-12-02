@@ -25,7 +25,7 @@ function rotate(q: Quat, v: V3): V3 {
 
 type Piece = {
   key: string; pos: V3; turns: number; outside: false; parts: () => RoomParts;
-  meshQuat?: Quat; deckSize?: V3; mistOrigin?: V3;
+  meshQuat?: Quat; deckSize?: V3; mistOrigin?: V3; visorOrigin?: V3;
 };
 type Joint = {pos: V3; quat: Quat; rest: V3};
 type Pose = Readonly<Record<string, Quat>>;
@@ -50,7 +50,11 @@ function specimen(kind: MonsterModelId, base: V3, facing: Quat, pose: Pose, hide
       ...l, at:rotate(quat, subtract(l.at,model.pivot))
     }));
     const piece: Piece = {key,pos,meshQuat:quat,turns:0,outside:false,parts:()=>parts};
-    if (parent===null) piece.mistOrigin = add(pos, rotate(quat, subtract(site,model.pivot)));
+    if (parent===null) {
+      const posed = (at: V3) => add(pos, rotate(quat, subtract(at,model.pivot)));
+      piece.mistOrigin = posed(site);
+      if (kind==='juggernaut') piece.visorOrigin = posed(add(MUTATION_SITES.visor,[0,0,.085]));
+    }
     pieces.push(piece);
   }
   return pieces;
@@ -108,8 +112,8 @@ export function monsterGallery() {
     'arm-l':rotation(-104,-7,-13),'arm-r':rotation(-91,10,15),'leg-r':rotation(28)
   }));
 
-  pieces.push(...specimen('eel',at(1,-.25,.51,0),rotation(0,59),{},['organ-lit']),
-    ...specimen('eel',at(1,.52,.97,-2.05),rotation(0,57),{
+  pieces.push(...specimen('eel',at(1,-.25,.51,0),rotation(0,35),{},['organ-lit']),
+    ...specimen('eel',at(1,.52,.97,-2.05),rotation(0,43),{
       head:rotation(-27), jaw:rotation(29), 'seg-1':rotation(20,36), 'seg-2':rotation(19,-24),
       'seg-3':rotation(3,-38), tail:rotation(-10,23)
     },['organ-dim']));
@@ -144,5 +148,6 @@ export function monsterGallery() {
   views[3] = {eye:[2.1,deck+1.65,3.15],look:[3.2,deck+.78,0]};
   views[4] = {eye:[5.05,deck+1.48,2.82],look:[3.95,deck+.66,0]};
   const mistOrigins = pieces.flatMap(piece => piece.mistOrigin ? [piece.mistOrigin] : []);
-  return {pieces,views,mistOrigins};
+  const visorOrigins = pieces.flatMap(piece => piece.visorOrigin ? [piece.visorOrigin] : []);
+  return {pieces,views,mistOrigins,visorOrigins};
 }

@@ -14,12 +14,13 @@ function part(kind: MonsterModelId, id: string, parent: string | null, pivot: V3
 const cyst = 'mutant-cyst';
 // Rest-space surface landmarks are shared by the model and its posed mist source.
 export const MUTATION_SITES = {
-  drowned: [-.142,1.25,.113], eel: [.167,.405,.82], spider: [.205,.615,-.30],
-  crabShell: [.33,.925,.244], crabCore: [-.12,.85,.17], juggernaut: [-.19,1.59,.291],
+  drowned: [-.190,1.265,.112], eel: [.206,.41,.78], spider: [.24,.655,-.30],
+  crabShell: [.348,.945,.249], crabCore: [-.12,.85,.213], juggernaut: [-.19,1.59,.327],
+  visor: [.069,2.17,.322],
 } as const satisfies Record<string,V3>;
 
 function cystCluster([x,y,z]: V3, r: number): Shape[] {
-  return [ell([x,y,z],[r,r*1.23,r*.84],cyst),
+  return [ell([x,y,z],[r,r*1.13,r*1.06],cyst),
     ell([x+r*.84,y+r*.38,z+r*.18],[r*.67,r*.73,r*.62],cyst),
     ell([x-r*.42,y-r*.96,z],[r*.51,r*.68,r*.55],cyst)];
 }
@@ -77,7 +78,7 @@ function drowned(): MonsterPart[] {
   for (const [x,y,z,r] of [[-.125,1.60,.13,.065],[-.115,1.542,.13,.046],[-.20,1.375,.095,.066],[-.139,1.39,.123,.046],[.13,1.012,.082,.05]]) {
     torso.push(...barnacle([x,y,z],[x-.018,y+.025,z+.067],r));
   }
-  torso.push(...cystCluster(MUTATION_SITES.drowned,.046));
+  torso.push(...cystCluster(MUTATION_SITES.drowned,.079));
   // The coat hem ends above both hip pivots. A full-width waistband covers the pins from behind.
   torso.push(cbox([-.174,.90,-.191],[.174,.952,.08],.019,jacket),
     box([-.24,.78,-.25],[.24,.899,.18],null));
@@ -114,32 +115,35 @@ function eel(): MonsterPart[] {
   const pivot: V3=[0,.38,.68];
   const head:Shape[]=[
     ell([0,.39,.775],[.177,.147,.235],'eel-hide'),
-    ell([0,.439,.935],[.158,.096,.198],'eel-hide'),
-    ell([0,.372,.89],[.142,.067,.105],'eel-hide'),
-    rod([0,.477,.755],[0,.50,.99],.041,'eel-hide'),
+    ell([0,.435,.919],[.189,.124,.21],'eel-hide'),
+    // A single broad muzzle and a pale chin frame a continuous dark gape.
+    ell([0,.459,1.085],[.144,.079,.207],'eel-hide'),
+    ell([0,.444,1.242],[.096,.051,.090],'eel-hide'),
   ];
-  const hinge: V3 = [0,.336,.937];
-  const jaw: Shape[] = [ell(hinge,[.108,.043,.044],'eel-hide')];
+  const hinge: V3 = [0,.321,.942];
+  const jaw: Shape[] = [
+    ell(hinge,[.110,.047,.051],'eel-hide'),
+    spike(hinge,[0,.273,1.218],.069,.050,'eel-belly'),
+    ell([0,.289,1.139],[.117,.044,.159],'eel-belly'),
+    ell([0,.309,1.132],[.104,.032,.154],'eel-hide'),
+  ];
   const sockets: {center:V3; radius:V3}[]=[];
   for(const [s] of sides){
-    // Two tapered maxillae overhang the hinged mandible. Alternating fangs hook outwards.
-    head.push(ell([s*.14,.458,.931],[.045,.052,.076],'eel-hide'),
-      ell([s*.163,.454,.949],[.037,.030,.047],null),
-      spike([s*.105,.449,.97],[s*.049,.425,1.311],.081,.019,'eel-hide'),
-      rod([s*.15,.391,.915],[s*.244,.39,1.061],.029,'eel-hide'),
-      rod([s*.244,.39,1.061],[s*.291,.451,1.182],.025,'eel-hide'));
-    jaw.push(spike([s*.084,.335,.94],[s*.038,.267,1.281],.043,.023,'eel-hide'));
-    for(let i=0;i<5;i++){
-      const z=1.023+i*.061, x=.105-i*.012;
-      head.push(spike([s*x,.426,z],[s*(x+.026),.389,z+.024],.025,.019,'tooth'),
-        spike([s*(x+.026),.389,z+.024],[s*(x+.039),i%2===0?.331:.361,z+.010],.021,.009,'tooth'));
-      jaw.push(spike([s*(x-.03),.316-i*.008,z+.016],[s*(x-.019),.366-i*.008,z+.047],.022,.010,'tooth'));
+    // Forward-facing pale irises, dark slit pupils and a heavy slanted brow survive voxelization.
+    head.push(ell([s*.138,.516,1.035],[.079,.082,.083],'eel-hide'),
+      ell([s*.143,.539,1.074],[.065,.059,.054],'eel-belly'),
+      ell([s*.151,.535,1.118],[.022,.030,.025],'eel-hide'),
+      rod([s*.093,.569,1.100],[s*.179,.592,1.042],.022,'eel-hide'),
+      ell([s*.050,.469,1.298],[.023,.020,.032],null));
+    for(const [z,x,length] of [[1.07,.110,.052],[1.163,.102,.062],[1.25,.075,.089]]) {
+      head.push(spike([s*x,.418,z],[s*(x+.017),.418-length,z+.013],.030,.011,'tooth'));
     }
-    for(let j=0;j<3;j++){
-      const z=.745+j*.064;
-      sockets.push({center:[s*.167,.386+j*.009,z],radius:[.034,.062-j*.008,.028]});
-    }
-    sockets.push({center:[s*.291,.451,1.182],radius:[.026,.030,.027]});
+    jaw.push(spike([s*.082,.308,1.118],[s*.087,.366,1.133],.027,.010,'tooth'),
+      spike([s*.065,.300,1.204],[s*.071,.355,1.216],.025,.010,'tooth'));
+    // The short sensory barbels sweep backward, leaving the eyes and teeth unobstructed.
+    head.push(spike([s*.139,.351,.912],[s*.223,.314,.751],.037,.017,'eel-hide'));
+    sockets.push({center:[s*.184,.405,.781],radius:[.079,.084,.069]},
+      {center:[s*.163,.365,.850],radius:[.053,.054,.047]});
   }
   // Both charge states use the same sockets; only the detachable organ owns these cells.
   const organShapes=(color:string|null, swell=0)=>sockets.map(({center,radius})=>{
@@ -174,7 +178,7 @@ function eel(): MonsterPart[] {
       const z=a[2]-.05-j*.12, c=surface(z);
       shapes.push(spike([c.x,c.y+c.h-.03,z],[c.x,c.y+c.h+.156*(1-i*.13),z-.077],.039,.011,'eel-hide'));
       if (i<2 && (j===0 || j===1)) for (const [side] of sides)
-        shapes.push(ell([c.x+side*(c.w-.018),c.y+.025,z],[.023,.04,.044],cyst));
+        shapes.push(ell([c.x+side*(c.w+.008),c.y+.035,z],[.049,.056,.052],cyst));
     }
     if(i===3) shapes.push(ell([b[0],b[1]+.02,b[2]+.045],[.035,.074,.102],'eel-hide'));
     // A narrow internal vertebra bridges the bend. The outer skin stops at the joint plane.
@@ -193,7 +197,7 @@ function spider():MonsterPart[] {
     ell([0,.49,.085],[.209,.153,.249],shell),
     rbox([-.151,.419,.175],[.151,.562,.345],.055,shell),
     ell([0,.435,-.033],[.169,.101,.204],shell),
-    ...cystCluster(MUTATION_SITES.spider,.076),
+    ...cystCluster(MUTATION_SITES.spider,.111),
     rod([0,.665,-.386],[0,.687,-.127],.036,ridge),
     rod([0,.617,.019],[0,.628,.186],.041,ridge),
   ];
@@ -227,9 +231,13 @@ function spider():MonsterPart[] {
         spike([knee[0],knee[1]+.02,knee[2]],[knee[0]+s*.061,knee[1]+.1,knee[2]-.035],.034,.013,'tooth')];
       parts.push(part('spider','leg-'+side+'-'+(i+1),'body',root,shapes));
     }
-    const root:V3=[s*.109,.459,.287], knuckle:V3=[s*.147,.399,.412], tip:V3=[s*.078,.316,.483];
-    parts.push(part('spider','fang-'+side,'body',root,[ell(root,[.066,.065,.066],shell),
-      spike(root,knuckle,.057,.044,ridge),spike(knuckle,tip,.047,.012,'tooth'),
+    // The rounded root seats in a recessed cheek. Only its narrow spindle enters the face.
+    const root:V3=[s*.125,.438,.315], knuckle:V3=[s*.156,.390,.418], tip:V3=[s*.085,.308,.495];
+    body.push(ell(root,[.076,.078,.088],null));
+    parts.push(part('spider','fang-'+side,'body',root,[
+      spike([s*.125,.448,.236],root,.026,.035,shell),
+      ell(root,[.052,.054,.059],shell),
+      spike(root,knuckle,.050,.044,ridge),spike(knuckle,tip,.047,.013,'tooth'),
       spike([s*.127,.378,.437],[s*.085,.383,.437],.024,.01,'tooth')]));
   }
   return parts;
@@ -258,24 +266,24 @@ function crab(): MonsterPart[] {
     [[-.10,.72,.23],[-.12,.80,.20]], [[-.12,.80,.20],[-.085,.87,.19]],
     [[-.085,.87,.19],[-.095,.95,.155]], [[-.12,.80,.20],[-.18,.82,.177]]
   ] as const) body.push(rod(a,b,.026,cyst));
-  body.push(...cystCluster(MUTATION_SITES.crabCore,.075),
+  body.push(...cystCluster(MUTATION_SITES.crabCore,.10),
     ...cystCluster([-.063,1.045,.114],.048));
   const legs: Shape[] = [];
   const claws: MonsterPart[] = [];
   for (const side of [-1,1]) {
     const p = (x:number,y:number,z:number): V3 => [side*x,y,z];
-    body.push(spike(p(.15,.50,.405),p(.205,.65,.554),.079,.043,armor),
-      ell(p(.207,.648,.565),[.066,.061,.065],'copper-plate'),
-      ell(p(.213,.661,.591),[.054,.051,.053],armor),
+    body.push(spike(p(.15,.474,.447),p(.205,.625,.606),.079,.043,armor),
+      ell(p(.207,.632,.619),[.066,.061,.065],'copper-plate'),
+      ell(p(.213,.643,.652),[.054,.051,.053],armor),
       rod(p(.11,.467,.506),p(.255,.523,.655),.028,armor),
       spike(p(.255,.523,.655),p(.371,.573,.804),.035,.017,'copper-plate'),
       spike(p(.095,.40,.527),p(.038,.352,.608),.045,.018,'crab-flesh'));
     for (const [rootZ,kneeZ,toeZ,reach] of [[.19,.26,.39,.69],[0,-.09,-.13,.72],[-.18,-.35,-.51,.64]]) {
-      const hip=p(.235,.345,rootZ), knee=p(reach-.128,.456,kneeZ);
+      const hip=p(.235,.345,rootZ), knee=p(reach-.128,.428,kneeZ);
       const ankle=p(reach-.055,.149,toeZ-.025), toe=p(reach+.034,.018,toeZ+.068);
       legs.push(ell(hip,[.112,.108,.101],armor),
         spike(hip,knee,.107,.079,armor),ell(knee,[.095,.091,.089],armor),
-        spike(knee,p(reach-.076,.553,kneeZ-.036),.061,.012,armor),
+        spike(knee,p(reach-.046,.526,kneeZ-.036),.061,.012,armor),
         spike(knee,ankle,.089,.055,armor),ell(ankle,[.05,.058,.05],armor),
         spike(ankle,toe,.058,.012,'copper-plate'));
     }
@@ -322,7 +330,7 @@ function crab(): MonsterPart[] {
       metal.push(lathe(.533,1.009,.553,throat,'copper-plate',
         (a,y)=>keep(a,y) && brokenEdge(a)-y<.046,.074));
     } else {
-      metal.push(...cystCluster(MUTATION_SITES.crabShell,.064),lathe(1.13,1.18,.33,y=>throat(y)+.012,'copper-plate',()=>true,.04),
+      metal.push(...cystCluster(MUTATION_SITES.crabShell,.10),lathe(1.13,1.18,.33,y=>throat(y)+.012,'copper-plate',()=>true,.04),
         cyl(1,[0,1.276,0],.164,.051,armor),cbox([-.112,1.284,-.075],[.112,1.382,.075],.029,armor),
         torus(2,[0,1.426,0],.11,.039,'copper-plate'),
         cyl(2,[0,.932,.36],.093,.104,armor),torus(2,[0,.932,.459],.151,.035,armor));
@@ -331,6 +339,11 @@ function crab(): MonsterPart[] {
         metal.push(rod([0,.932,.459],[.137*Math.cos(a),.932+.137*Math.sin(a),.459],.026,armor));
       }
       metal.push(cyl(2,[0,.932,.466],.046,.044,'copper-plate'));
+    }
+    // Scallops in the lip leave room above the eye stalks and both moving claw shoulders.
+    for(const side of [-1,1]) {
+      metal.push(ell([side*.25,.519,.476],[.146,.163,.20],null),
+        ell([side*.433,.487,.362],[.192,.178,.211],null));
     }
     return metal;
   }
@@ -369,8 +382,8 @@ function juggernaut(): MonsterPart[] {
     rod(v(-4.6,67,9.4),v(4.6,67,9.4),0.68/32,'oxidized-steel'),
     cyl(0,v(-8.3,67,-1),2.5/32,1.6/32,'rubber-carbon'),torus(0,v(-9.6,67,-1),2.4/32,0.7/32,'copper-plate'),
   ];
-  torso.push(...cystCluster(MUTATION_SITES.juggernaut,.068),
-    ...cystCluster(v(2.2,69.3,9.3),.057));
+  torso.push(...cystCluster(MUTATION_SITES.juggernaut,.101),
+    ...cystCluster(MUTATION_SITES.visor,.074));
   for(const x of [-2.6,0,2.6]){
     const h=Math.sqrt(4.8**2-x*x);
     torso.push(rod(v(x,67.8-h,9.7),v(x,x===2.6?68.6:67.8+h,9.7),0.68/32,'oxidized-steel'));
