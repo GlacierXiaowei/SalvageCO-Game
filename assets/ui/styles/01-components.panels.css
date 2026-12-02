@@ -351,6 +351,7 @@ button.pop-slot {
   font-size: 20px;
   font-weight: 700;
   color: var(--fx-color-text-muted);
+  white-space: pre-line;
 }
 
 .pop-panel--dark .pop-confirm-message {

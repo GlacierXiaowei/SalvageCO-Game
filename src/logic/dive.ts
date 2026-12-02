@@ -237,6 +237,18 @@ export function removeFromSafetyBox(dive: Dive): boolean {
   return true;
 }
 
+/** 局内背包交换常驻/备用道具槽位（0..3 常驻，4..7 备用）。 */
+export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean {
+  if (dive.phase !== 'playing' || !dive.loadout) return false;
+  if (!Number.isInteger(from) || !Number.isInteger(to)
+    || from < 0 || to < 0 || from >= dive.loadout.length || to >= dive.loadout.length || from === to) return false;
+  if (dive.loadout[from] === null && dive.loadout[to] === null) return false;
+  [dive.loadout[from], dive.loadout[to]] = [dive.loadout[to], dive.loadout[from]];
+  const tool = activeDiveTool(dive);
+  if (tool) selectTool(dive.combat, tool);
+  return true;
+}
+
 /** 只有主动加速消耗体力；超重、氧气都与体力无关（铁律 6，GDD §5.1）。 */
 export const canSprint = (dive: Dive): boolean => !dive.exhausted && dive.stamina > 0;
 function stepStamina(dive: Dive, dt: number, sprinting: boolean): void {

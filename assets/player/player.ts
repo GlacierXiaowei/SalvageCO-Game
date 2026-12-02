@@ -11,7 +11,7 @@ import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { canSprint, dropItem, removeFromSafetyBox, stepDive, storeInSafetyBox, targetAt } from '../../src/logic/dive.ts';
+import { canSprint, dropItem, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
@@ -236,6 +236,9 @@ const player: Plugin = {
         else if (data.action === 'profile-update' || data.action === 'profile-claim') applyProfileCommand(session, data);
         else if (data.action === 'safety-store' && state.bagOpen && diving() && typeof data.index === 'number') storeInSafetyBox(state, data.index);
         else if (data.action === 'safety-remove' && state.bagOpen && diving()) removeFromSafetyBox(state);
+        else if (data.action === 'swap-loadout' && state.bagOpen && diving() && typeof data.from === 'number' && typeof data.to === 'number') {
+          swapLoadoutSlots(state, data.from, data.to);
+        }
         else if (data.action === 'close') closePanel(session);
         else if (data.action === 'start') acknowledgeWelcome(tutorial);
         else if (data.action === 'new-game' && loaded && session.screen === 'base') {

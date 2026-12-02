@@ -11,7 +11,7 @@ import { toSave } from '../../../src/logic/save.ts';
 import { createDiveHud } from '../dive-hud.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
-import { DIVE_HUD, STAGE } from '../tokens.ts';
+import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,7 +24,13 @@ async function mount() {
   const shadow = host.attachShadow({ mode: 'open' }) as ShadowRoot;
   shadow.innerHTML = await readFile(new URL('../../salvage.ui.html', import.meta.url), 'utf8');
   const view = createGuideView({ host, resourceUrl: (src: string) => ({ ok: true, value: src }) } as never, host, () => false);
-  const hud = createDiveHud(view);
+  const swaps: Array<[number, number]> = [];
+  const safetyConfirmCalls: number[] = [];
+  const hud = createDiveHud({
+    ...view,
+    onSwapLoadout: (from, to) => swaps.push([from, to]),
+    onOpenSafetyConfirm: index => safetyConfirmCalls.push(index),
+  });
   const session = createSession(1);
   const state: State = {
     ...publicSession(session), screen: 'dive', pointerLocked: true, coach: null, channel: 'salvage/state',
@@ -34,7 +40,7 @@ async function mount() {
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
   };
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);
-  return { state, query, render: () => hud.renderHud(state, false), shadow };
+  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, swaps, safetyConfirmCalls };
 }
 
 it('updates the stable clock and switches its pulse and amount at the low-oxygen boundary', async () => {
@@ -230,4 +236,75 @@ it('keeps the N keycap yellow-on-dark when night vision is active and aligns HUD
   expect(rightCue.x + DIVE_HUD.exitSize / 2).toBeCloseTo(STAGE.width - 24);
   const leftCue = diveExitCue({ position: [TUNING.ladder[0] - 20, TUNING.ladder[1], TUNING.ladder[2]], yaw: Math.PI, pitch: 0 })!;
   expect(leftCue.x - DIVE_HUD.exitSize / 2).toBeCloseTo(24);
+});
+
+it('renders the three-section underwater I inventory, quality borders, loadout swap, and safety box states', async () => {
+  const { state, query, render, shadow, hud, swaps } = await mount();
+  state.bagOpen = true;
+  state.bag = {
+    items: [
+      { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
+      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+    ],
+  };
+  state.loadout = [
+    { id: 'crowbar', name: '撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
+    { id: 'harpoon', name: '鱼叉枪', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
+    { id: 'repair', name: '便携修复器', category: 'item', icon: 'repair', key: 'product:repair' },
+    null,
+    { id: 'shockMine', name: '震荡水雷×4', category: 'item', icon: 'shockMine', key: 'product:shockMine' },
+    null, null, null,
+  ];
+  state.safetyBox = null;
+  render();
+
+  expect(DIVE_HUD).toMatchObject({
+    invX: 1492, invY: 164, invWidth: 376, invHeight: 740,
+    detailWidth: 496, detailHeight: 336,
+  });
+  expect(query('.dive-inventory-panel .pop-panel-title')?.textContent).toBe('背包');
+  expect(query('.dive-inventory-panel .pop-panel-subtitle')).toBeNull();
+  expect(query('.dive-inventory-panel .pop-close-btn--dark')).toBeTruthy();
+
+  const lootSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--loot .dive-inv-slot')];
+  expect(lootSlots).toHaveLength(8);
+  expect(lootSlots[0].style.borderColor).toBe(DIVE_PICKUP_QUALITY.red);
+  expect(lootSlots[1].style.borderColor).toBe(DIVE_PICKUP_QUALITY.purple);
+  expect(lootSlots[0].textContent).toBe('');
+  expect(lootSlots[0].dataset.uiAction).toBe('open-item-detail');
+
+  expect(shadow.querySelectorAll('.dive-inv-grid--reserve .dive-inv-slot')).toHaveLength(4);
+  expect(query('.dive-inv-permanent-label')?.textContent).toBe('常驻物品');
+  const permSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--permanent .dive-inv-slot')];
+  expect(permSlots).toHaveLength(4);
+  expect(permSlots.map(n => n.querySelector('.pop-slot-key')?.textContent)).toEqual(['1', '2', '3', '4']);
+  expect(permSlots[1].querySelector('.pop-slot-bar')).toBeTruthy();
+  expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('6/6');
+
+  // Click reserve slot 4 then permanent slot 3 to trigger swap.
+  const reserve0 = shadow.querySelector<HTMLElement>('.dive-inv-grid--reserve .dive-inv-slot[data-loadout-index="4"]')!;
+  expect(hud.handleInventoryAction('dive-loadout-slot', reserve0)).toBe(true);
+  expect(query('.dive-inv-slot[data-loadout-index="4"]')?.classList.contains('is-swap-selected')).toBe(true);
+  expect(hud.handleInventoryAction('dive-loadout-slot', permSlots[3])).toBe(true);
+  expect(swaps).toEqual([[4, 3]]);
+
+  // Safety box locked -> disabled button with Lv.5 hint.
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('Lv.5 背包解锁');
+  expect((query('.dive-inv-safe-btn') as HTMLButtonElement).disabled).toBe(true);
+
+  // Safety box unlocked & empty -> 保存 opens confirm.
+  state.safetyBox = { item: null };
+  render();
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('将藏品拖拽到此处');
+  const safeBtn = query('.dive-inv-safe-btn') as HTMLButtonElement;
+  expect(safeBtn.disabled).toBe(false);
+  expect(safeBtn.textContent).toBe('保存');
+  expect(safeBtn.dataset.uiAction).toBe('open-safety-confirm');
+
+  // Safety box filled -> shows item name & 取出 button.
+  state.safetyBox = { item: { id: 'compass', antique: true, price: 37500, kg: 0.8 } };
+  render();
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 航海罗盘');
+  expect(query('.dive-inv-safe-btn')?.textContent).toBe('取出');
+  expect(query('.dive-inv-safe-btn')?.dataset.uiAction).toBe('safety-remove');
 });

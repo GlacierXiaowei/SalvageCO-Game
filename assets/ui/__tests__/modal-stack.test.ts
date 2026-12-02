@@ -73,9 +73,13 @@ async function mount(reducedMotion = true) {
   });
 
   const actions: string[] = [];
+  const rawActions: Array<Record<string, unknown>> = [];
   class UiPort extends EventTarget {
     start() {}
-    postMessage(message: { action: string }) { actions.push(message.action); }
+    postMessage(message: Record<string, unknown>) {
+      actions.push(String(message.action));
+      rawActions.push(message);
+    }
   }
   const port = new UiPort();
   const store = { get: async () => null, set: async () => {} };
@@ -101,11 +105,12 @@ async function mount(reducedMotion = true) {
     await settle();
   };
   const session = createSession(1);
-  const state = (screen: typeof session.screen) => {
+  const state = (screen: typeof session.screen, patch: Record<string, unknown> = {}) => {
     session.screen = screen;
     port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
       position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
+      ...patch,
     } }));
   };
   const finishTransition = async () => {
@@ -131,7 +136,11 @@ async function mount(reducedMotion = true) {
     await finishTransition();
     action('hub-menu');
   };
-  return { actions, slot, query, click, action, escape, entries, scrims, animations, settle, finishMotion, state, enterHub };
+  return {
+    actions,
+    rawActions,
+    slot, query, click, action, escape, entries, scrims, animations, settle, finishMotion, state, enterHub,
+  };
 }
 
 it('preserves settings tab and switch state beneath a prompt and restores its interaction', async () => {
@@ -366,4 +375,69 @@ it('clears every panel and scrim before completing a cross-screen confirmation',
   expect(view.animations.size).toBe(0);
   expect(view.slot('modal-layer').hidden).toBe(true);
   expect(view.actions.filter(action => action === 'resume' || action === 'abort')).toEqual(['abort']);
+});
+
+it('opens item detail modal, drops item, confirms safety box storage, and matches abort confirm copy', async () => {
+  const view = await mount();
+  view.state('dive', {
+    bagOpen: true,
+    bag: { items: [{ id: 'compass', antique: true, price: 37500, kg: 0.8 }] },
+    safetyBox: { item: null },
+  });
+  await view.settle();
+
+  // Open item detail from bag slot
+  view.action('open-item-detail', view.slot('inventory'));
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  const [detail] = view.entries();
+  expect(detail.querySelector('.dive-detail-title')?.textContent).toBe('[古董] 航海罗盘');
+  expect(detail.querySelector('.dive-detail-meta')?.textContent).toBe('0.8 kg    ¥ 37,500');
+  expect(detail.querySelector('.dive-detail-desc')?.textContent).toContain('磁北');
+  expect(detail.querySelector('.dive-detail-btn--drop')?.querySelector('.pop-shadow')).toBeNull();
+
+  // Open safety box confirm from item detail and confirm -> posts safety-store and closes both modals
+  view.action('open-safety-confirm', detail);
+  await view.settle();
+  expect(view.entries()).toHaveLength(2);
+  const [, safeConfirm] = view.entries();
+  expect(safeConfirm.querySelector('.pop-close-btn')).toBeNull();
+  expect(safeConfirm.querySelector('.pop-panel-title')?.textContent).toBe('安全箱存入');
+  expect(safeConfirm.querySelector('.pop-panel-subtitle')).toBeNull();
+  expect(safeConfirm.querySelector('.pop-confirm-heading')?.textContent).toBe('是否指定该物品');
+  expect(safeConfirm.querySelector('.pop-confirm-message')?.textContent)
+    .toBe('指定该物品后，该物品将在本次探险结束后被带出，\n且其重量不再计入背包总重量。');
+  view.action('confirm-safety-store', safeConfirm);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'safety-store', index: 0 });
+
+  // Open item detail again and drop item
+  view.action('open-item-detail', view.slot('inventory'));
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  view.action('drop', view.entries()[0]);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'drop', index: 0 });
+
+  // Escape closes open bag instead of opening pause menu when no modal is open
+  view.escape();
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'toggle-bag' });
+
+  // Abort confirm copy matches KzlvC > nW05D 1:1
+  view.state('dive', { bagOpen: false });
+  view.escape();
+  await view.settle();
+  view.action('open-abort-confirm', view.entries()[0]);
+  await view.settle();
+  const abortModal = view.entries()[1];
+  expect(abortModal.querySelector('.pop-panel-title')?.textContent).toBe('直接放弃');
+  expect(abortModal.querySelector('.pop-panel-subtitle')).toBeNull();
+  expect(abortModal.querySelector('.pop-confirm-heading')?.textContent).toBe('确定放弃并呼叫紧急救援？');
+  expect(abortModal.querySelector('.pop-confirm-message')?.textContent)
+    .toBe('直接放弃将不予结算，损失全部普通背包物品\n（已指定存入安全箱的物品除外）。');
+  expect(abortModal.querySelector('.pop-modal-confirm-btn .pop-btn-label')?.textContent).toBe('确认');
 });

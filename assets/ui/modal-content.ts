@@ -10,6 +10,8 @@ import { MOTION, OFFSETS } from './tokens.ts';
 import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
 
 import type { PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
+import type { PublicItem } from '../../src/logic/projection.ts';
+import { renderItemDetailModal } from './dive-inventory.ts';
 import { renderPotentialDetails, renderPotentialFeedback, renderPotentialInfo } from './potential-modals.ts';
 import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
 import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts';
@@ -25,6 +27,8 @@ export type ModalSpec =
   | { readonly kind: 'treasure-info' }
   | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount }
   | { readonly kind: 'abort-confirm' }
+  | { readonly kind: 'item-detail'; readonly index: number; readonly item: PublicItem }
+  | { readonly kind: 'safety-confirm'; readonly index: number }
   | { readonly kind: 'diver-profile' }
   | { readonly kind: 'profile-rewards' }
   | { readonly kind: 'profile-details' }
@@ -302,13 +306,25 @@ export function createModalContent(
           cancelAction: 'close-modal',
         });
       }
+      case 'item-detail':
+        return renderItemDetailModal(uiCtx, modal.item, modal.index, latestState?.safetyBox !== null);
+      case 'safety-confirm':
+        return popConfirmModal(uiCtx, {
+          theme: 'dark',
+          title: '安全箱存入',
+          heading: '是否指定该物品',
+          message: '指定该物品后，该物品将在本次探险结束后被带出，\n且其重量不再计入背包总重量。',
+          confirmLabel: '确认',
+          confirmAction: 'confirm-safety-store',
+          cancelAction: 'close-modal',
+        });
       case 'abort-confirm':
         return popConfirmModal(uiCtx, {
           theme: 'dark',
           title: '直接放弃',
-          heading: '确认呼叫紧急救援？',
-          message: '背包内未存入安全箱的打捞品将会全部遗失，入场费不退还。',
-          confirmLabel: '确认放弃',
+          heading: '确定放弃并呼叫紧急救援？',
+          message: '直接放弃将不予结算，损失全部普通背包物品\n（已指定存入安全箱的物品除外）。',
+          confirmLabel: '确认',
           confirmAction: 'confirm-abort',
           cancelAction: 'close-modal',
         });

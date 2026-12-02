@@ -5,19 +5,24 @@ import { SURGE_SPEC } from '../../src/logic/core-potential.ts';
 import { nearbyGroundItems } from '../../src/logic/dive.ts';
 import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
   popButton, popKeycap, popPanel, vectorPath } from './components.ts';
+import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap } from './dive-minimap.ts';
 import { iconImg } from './pop-plate.ts';
 import { TOOL_ICONS, ITEM_ICONS, PLACEHOLDERS, UI_ICONS } from './registry.ts';
 import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY } from './tokens.ts';
 import type { State, GuideView } from './guide-view.ts';
 
-type DiveHudDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'rebuild' | 'text' | 'width' | 'el'>;
+type DiveHudDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'rebuild' | 'text' | 'width' | 'el'> & {
+  readonly onOpenSafetyConfirm?: (index: number) => void;
+  readonly onSwapLoadout?: (from: number, to: number) => void;
+};
 const toolsFallback = COMBAT.tools.map(id => ({ id, icon: id, name: ZH.tools[id] }));
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
 export function createDiveHud(deps: DiveHudDeps) {
   const { uiCtx, slot, show, rebuild, text, width, el } = deps;
   const renderMinimap = createDiveMinimap(deps);
+  const inventory = createDiveInventory(deps);
   for (const name of ['open-bar', 'dive-tool-progress'] as const) {
     const meter = slot(name).querySelector<HTMLElement>('.dive-meter')!;
     popDivePlate(uiCtx, meter, hud.healthCut, COLORS.darkTrack, COLORS.darkCooldownStroke);
@@ -245,27 +250,6 @@ export function createDiveHud(deps: DiveHudDeps) {
     if (firstPerson) renderInteraction(s);
   }
 
-  function renderInventory(s: State) {
-    rebuild('bag-slots', JSON.stringify([s.bag.items, s.safetyBox]), parent => {
-      for (let index = 0; index < RULES.slots; index++) {
-        const item = s.bag.items[index];
-        const label = item ? itemName(item) : '';
-        const slot = popSquareSlot(uiCtx, { size: 'bag', iconSrc: item ? ITEM_ICONS[item.id] : undefined,
-          label: s.safetyBox && item ? '存入备用安全箱：' + label : label,
-          action: s.safetyBox && item ? 'safety-store' : undefined, dataset: { index: String(index) } });
-        parent.append(slot);
-      }
-      if (s.safetyBox) {
-        const item = s.safetyBox.item;
-        const slot = popSquareSlot(uiCtx, { size: 'bag', iconSrc: item ? ITEM_ICONS[item.id] : undefined,
-          label: item ? '取出' + itemName(item) : '备用安全箱', action: item ? 'safety-remove' : undefined });
-        slot.title = '备用安全箱';
-        parent.append(slot);
-      }
-    });
-    text('bag-total', '¥ ' + money(s.value));
-  }
-
   function renderResult(s: State) {
     const r = s.settlement;
     if (!r) return;
@@ -326,9 +310,11 @@ export function createDiveHud(deps: DiveHudDeps) {
 
     if (dive && s) {
       renderDive(s, firstPerson);
-      if (s.bagOpen) renderInventory(s);
+      if (s.bagOpen) inventory.renderInventory(s);
+      else inventory.reset();
     }
     else {
+      inventory.reset();
       lastStamina = undefined;
       staminaFlow = 'draining';
       lastPickupCheck = '';
@@ -336,5 +322,5 @@ export function createDiveHud(deps: DiveHudDeps) {
     }
   }
 
-  return { renderHud };
+  return { renderHud, handleInventoryAction: inventory.handleAction };
 }

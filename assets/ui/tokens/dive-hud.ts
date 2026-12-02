@@ -1,6 +1,6 @@
 // UI_design_cover.pen: e9Ow3 and the three underwater HUD artboards.
 import type { Quality } from '../../../src/data/config.ts';
-import { COLORS, SIZES, STROKES } from './base.ts';
+import { CHAMFERS, COLORS, SIZES, STROKES } from './base.ts';
 
 const pixels = {
   timerX: 840, timerY: 24, timerWidth: 240, timerHeight: 64,
@@ -35,6 +35,23 @@ const pixels = {
   healthCut: 7, fillTip: 8, fillHeel: 6,
   escWidth: 480, escHeight: 382, escHeaderHeight: 76, escHeaderLeft: 28, escHeaderRight: 20,
   escBodyTop: 32, escBodyX: 60, escBtnWidth: 360, escBtnGap: 26, escBtnFont: 24,
+  invX: 1492, invY: 164, invWidth: 376, invHeight: 740, invChamfer: 16,
+  invHeaderHeight: 66, invTitleLeft: 22, invCloseRight: 16, invTitleFont: 26,
+  invBodyX: 20, invBodyTop: 16, invBodyGap: 16,
+  invSectionWidth: 336, invLootHeight: 198, invToolsHeight: 224, invSafeHeight: 120,
+  invSectionTitleX: 16, invSectionTitleY: 10, invSectionTitleFont: 18,
+  invGridX: 24, invLootGridY: 44, invSlotGapX: 14, invSlotGapY: 12, invSlotSize: SIZES.slotBag,
+  invReserveY: 42, invPermanentLabelY: 116, invPermanentY: 140, invPermanentLabelFont: 13,
+  invSlotIcon: 30, invSlotBarX: 6, invSlotBarY: 50, invSlotBarWidth: 48, invSlotBarHeight: 5,
+  invSlotKeyTop: 3, invSlotKeyRight: 6, invSlotKeyFont: 12,
+  invSafeSlotX: 24, invSafeSlotY: 44, invSafeHintX: 98, invSafeHintWidth: 126, invSafeHintFont: 13,
+  invSafeBtnX: 236, invSafeBtnY: 54, invSafeBtnWidth: 80, invSafeBtnHeight: 40, invSafeBtnCut: 7,
+  detailWidth: 496, detailHeight: 336, detailChamfer: CHAMFERS.m,
+  detailCloseRight: 20, detailCloseTop: 16,
+  detailIconBoxX: 32, detailIconBoxY: 30, detailIconBoxSize: 84, detailIconSize: 48,
+  detailCopyX: 134, detailTitleY: 36, detailTitleFont: 28, detailMetaY: 78, detailMetaFont: 24,
+  detailDescY: 144, detailDescWidth: 432, detailDescFont: 19,
+  detailActionsY: 252, detailDropWidth: 154, detailSaveWidth: 160, detailBtnHeight: 48, detailBtnCut: 8, detailBtnGap: 18,
 } as const;
 
 export const DIVE_HUD = {
@@ -46,6 +63,8 @@ export const DIVE_HUD = {
   staminaFillPath: 'M22 130c-16-32-16-92 0-124',
   exitPath: 'M26 3l23 42-23-9-23 9z', exitStroke: STROKES.detail,
   oxygenPulse: '1s', openingPush: '100ms',
+  invHeaderWedgeTop: 128, invHeaderWedgeBottom: 108, invSectionStroke: 2.5,
+  invSafeDepositPath: 'M6 10l6-6 6 6-6 10z m0 0h12',
 } as const;
 
 export const DIVE_COLORS = {
@@ -53,6 +72,7 @@ export const DIVE_COLORS = {
   badge: '#171B28C2', badgeLowText: '#FF85A6', count: '#171B28E6', reticle: '#FFFFFFCC',
   slotTrack: '#334155', readySlotTrack: '#171B2844',
   pickupRow: '#1D2436', pickupStroke: '#2E3A54', pickupIcon: '#0F172A', replacementText: '#E2E8F0',
+  invSectionBg: '#111624', invSectionBorder: '#2E3A54', invSlotEmptyBg: '#0B101B', invSlotEmptyBorder: '#334155',
 } as const;
 
 export const DIVE_PICKUP_QUALITY = {
@@ -66,4 +86,5 @@ export const DIVE_HUD_CSS_VARIABLES = Object.fromEntries([
   ['--fx-dive-oxygen-pulse', DIVE_HUD.oxygenPulse],
   ['--fx-dive-opening-push', DIVE_HUD.openingPush],
   ['--fx-dive-row-stroke', DIVE_HUD.rowStroke + 'px'],
+  ['--fx-dive-inv-section-stroke', DIVE_HUD.invSectionStroke + 'px'],
 ]);

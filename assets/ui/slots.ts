@@ -46,8 +46,6 @@ export const SLOT_NAMES = [
   'dive-tool-fill',
   'dive-pickup',
   'inventory',
-  'bag-slots',
-  'bag-total',
   // 潜后结算底座
   'result',
   'result-card',

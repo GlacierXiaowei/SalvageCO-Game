@@ -64,6 +64,7 @@ export async function createGuideUi(
         });
         return;
       }
+      if (handleInventoryAction(action, target)) return;
       if (modals.handleAction(action, target)) return;
       if (action === 'toggle-showcase') {
         showcaseOpen = !showcaseOpen;
@@ -124,7 +125,17 @@ export async function createGuideUi(
   const wantShowcase = searchParams.get('ui-preview') === '1';
   let showcaseOpen = wantShowcase;
   const { buildShowcase, updateShowcase } = createShowcase(view, kitTheme);
-  const { renderHud } = createDiveHud(view);
+  const { renderHud, handleInventoryAction } = createDiveHud({
+    ...view,
+    onOpenSafetyConfirm(index) {
+      if (diving && latestState?.bagOpen && latestState.safetyBox !== null && latestState.bag.items[index]) {
+        pushModal({ kind: 'safety-confirm', index });
+      }
+    },
+    onSwapLoadout(from, to) {
+      post({ action: 'swap-loadout', from, to });
+    },
+  });
   const loadingFlow: ReturnType<typeof createLoadingFlow> = createLoadingFlow(view, {
     get latestState() { return latestState; },
     get disposed() { return disposed; },
@@ -182,6 +193,11 @@ export async function createGuideUi(
   });
 
   const blockTransitionKey = (event: KeyboardEvent) => {
+    if (diving && topModal() && (event.code === 'Tab' || event.code === 'KeyI')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     if (!transitionQueue.isBusy() && !(router.spatialBusy && event.code !== 'Escape')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -236,7 +252,8 @@ export async function createGuideUi(
       showcaseOpen = false;
       renderLocalModals();
     } else if (diving) {
-      openPause();
+      if (latestState?.bagOpen) post({ action: 'toggle-bag' });
+      else openPause();
     } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment' || basePage === 'treasure' || basePage === 'potential') {
       backFromContractPage();
     } else if (basePage === 'hub') {
@@ -333,6 +350,9 @@ export async function createGuideUi(
     if (s?.channel !== 'salvage/state') return;
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
     if (!loadingFlow.loading && latestState && s.screen !== latestState.screen) clearModalStack();
+    else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'safety-confirm')) {
+      clearModalStack();
+    }
     latestState = s;
     if (s.screen === 'base') syncEquipmentTransactions(equipmentPage, s.company.equipment);
     checkLoadingReady();

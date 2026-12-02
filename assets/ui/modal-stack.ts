@@ -331,6 +331,35 @@ export function createModalStack(
       });
       return true;
     }
+    if (top?.spec.kind === 'safety-confirm' && action === 'confirm-safety-store') {
+      post({ action: 'safety-store', index: top.spec.index });
+      const underlying = modalStack.at(-2);
+      if (underlying?.spec.kind === 'item-detail') {
+        modalStack.splice(modalStack.length - 2, 1);
+        releaseModal(underlying);
+      }
+      popModal(top);
+      return true;
+    }
+    if (top?.spec.kind === 'item-detail' && action === 'drop') {
+      post({ action: 'drop', index: top.spec.index });
+      popModal(top);
+      return true;
+    }
+    if (action === 'open-item-detail') {
+      const index = Number(data.index);
+      const item = deps.latestState?.bag.items[index];
+      if (deps.diving && deps.latestState?.bagOpen && item) pushModal({ kind: 'item-detail', index, item });
+      return true;
+    }
+    if (action === 'open-safety-confirm') {
+      const index = top?.spec.kind === 'item-detail' ? top.spec.index : Number(data.index);
+      const item = deps.latestState?.bag.items[index];
+      if (deps.diving && deps.latestState?.bagOpen && deps.latestState.safetyBox !== null && item) {
+        pushModal({ kind: 'safety-confirm', index });
+      }
+      return true;
+    }
     const menuModal = MENU_MODALS.get(action);
     if (menuModal) {
       pushModal({ kind: menuModal });

@@ -68,8 +68,12 @@ it('formats salvage values as readable Chinese currency amounts', () => {
 });
 
 it('has copy for every item, contract, station, upgrade, tool and tutorial step', () => {
-  // GDD §6.3 第一版物品表共 14 种，每种都要有中文名。
+  // GDD §6.3 第一版物品表共 14 种，每种都要有中文名与简短描述。
   expect(Object.keys(ZH.names).sort()).toEqual(Object.keys(ITEMS).sort());
+  expect(Object.keys(ZH.itemDescs).sort()).toEqual(Object.keys(ITEMS).sort());
+  for (const id of Object.keys(ITEMS) as Array<keyof typeof ITEMS>) {
+    expect(ZH.itemDescs[id].trim().length, id).toBeGreaterThan(0);
+  }
   expect(Object.keys(ZH.briefs).sort()).toEqual([...CONTRACT_ORDER].sort());
   expect(Object.keys(ZH.stations).sort()).toEqual(STATIONS.map(s => s.id).sort());
   expect(Object.keys(ZH.upgrades).sort()).toEqual(Object.keys(UPGRADES).sort());

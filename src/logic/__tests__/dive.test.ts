@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
 import { CHEST_BERTHS, MONSTER_DENS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS } from '../../data/ship.ts';
-import { canSprint, createDive, damage, dropItem, nearbyGroundItems, repair, sceneValue, stepDive, targetAt } from '../dive.ts';
+import { activeDiveTool, canSprint, createDive, damage, dropItem, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { plain } from '../loot.ts';
 
@@ -329,4 +329,15 @@ it('cycles selectedPickupUid with pickupStep and still prioritizes unfinished co
   stepDive(d, 0.1, pos, null, false, true);
   expect(d.bag.items.map(i => i.id)).toEqual(['coins']);
   expect(d.selectedPickupUid).toBe('third');
+});
+
+it('swaps permanent and reserve loadout slots and updates the active tool', () => {
+  const d = createDive(1, { loadout: ['fixed:crowbar', null, null, null, 'fixed:harpoon', null, null, null] });
+  expect(activeDiveTool(d)).toBe('crowbar');
+  expect(swapLoadoutSlots(d, 0, 4)).toBe(true);
+  expect(d.loadout?.[0]).toBe('fixed:harpoon');
+  expect(d.loadout?.[4]).toBe('fixed:crowbar');
+  expect(activeDiveTool(d)).toBe('harpoon');
+  expect(swapLoadoutSlots(d, 1, 5)).toBe(false);
+  expect(swapLoadoutSlots(d, -1, 4)).toBe(false);
 });
