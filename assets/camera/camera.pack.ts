@@ -27,7 +27,7 @@ export const camera: Plugin = {
     let lampScale = 1;
     let currentFov: number = TUNING.cameraFov;
     let appliedFov: number = TUNING.cameraFov;
-    let lastFocusMode: 'saw' | 'charge' | null = null;
+    let lastFocusMode: 'saw' | 'charge' | 'dash' | null = null;
     let lastMs = performance.now();
     const rayOffsets: readonly [number, number][] = [[0, 0], [0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]];
     const sampleWallDistance = (eye: readonly number[], yaw: number, pitch: number): number => {
@@ -88,11 +88,12 @@ export const camera: Plugin = {
           // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
           if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
-          // 动态视角 FOV：恒定 70°，仅钢矛蓄力与电锯开锯同档聚焦到 54°。体力半途耗尽时 charge 停涨，焦距随之锁住不回弹。
-          const baseFov: number = TUNING.cameraFov, focusFov = 54;
+          // 动态视角 FOV：恒定 70°；钢矛蓄力与电锯开锯同档聚焦到 54°（体力半途耗尽时 charge 停涨，焦距锁住不回弹）；
+          // E 技能冲刺期间拉宽到 80° 出速度感；喷子开火叠加一次瞬间弹宽（punch）。
+          const baseFov: number = TUNING.cameraFov, focusFov = 54, dashFov = 80;
           const cue = player.fovCue;
           let targetFov: number = baseFov;
-          let tau = lastFocusMode === 'charge' ? 0.08 : 0.09;
+          let tau = lastFocusMode === 'charge' ? 0.08 : lastFocusMode === 'dash' ? 0.10 : 0.09;
           if (cue?.mode === 'charge') {
             lastFocusMode = 'charge';
             const c = Math.min(1, Math.max(0, cue.charge));
@@ -103,28 +104,41 @@ export const camera: Plugin = {
             lastFocusMode = 'saw';
             targetFov = focusFov;
             tau = 0.06;
+          } else if (cue?.mode === 'dash') {
+            lastFocusMode = 'dash';
+            targetFov = dashFov;
+            tau = 0.04;
           }
           currentFov += (targetFov - currentFov) * (1 - Math.exp(-dt / tau));
           if (Math.abs(targetFov - currentFov) < 0.01) {
             currentFov = targetFov;
             if (targetFov === baseFov) lastFocusMode = null;
           }
-          if (hasLens && Math.abs(currentFov - appliedFov) > 1e-4) {
-            appliedFov = currentFov;
-            world.set(camera, Camera, { fov: currentFov * Math.PI / 180 }).unwrap();
+          const punch = player.punch;
+          let punchFov = 0, punchPitch = 0;
+          if (punch && punch.left > 0) {
+            punch.left = Math.max(0, punch.left - dt);
+            const k = (punch.left / punch.duration) ** 2;
+            punchFov = punch.fov * k; punchPitch = punch.pitch * k;
+            if (punch.left === 0) player.punch = undefined;
+          }
+          const shownFov = currentFov + punchFov;
+          if (hasLens && Math.abs(shownFov - appliedFov) > 1e-4) {
+            appliedFov = shownFov;
+            world.set(camera, Camera, { fov: shownFov * Math.PI / 180 }).unwrap();
           }
           const { yaw, pitch } = player;
           // 屏幕震动：只在相机 Transform 上叠加高频衰减的位置/俯仰/横滚偏移，player.yaw/pitch 不动，震完归零。
           const shake = player.shake;
-          let eye = p, dPitch = 0, roll = 0;
+          let eye = p, dPitch = punchPitch, roll = 0;
           if (shake && shake.left > 0) {
             shake.left = Math.max(0, shake.left - dt);
             const k = shake.amp * (shake.left / shake.duration) ** 2, t = nowMs / 1000;
             const side = forwardOf(yaw + Math.PI / 2, 0);
             const sx = Math.sin(t * 71) * 0.6 + Math.sin(t * 43 + 1.7) * 0.4, sy = Math.sin(t * 83 + 0.6) * 0.6 + Math.sin(t * 37 + 2.9) * 0.4;
-            eye = [p[0] + side[0] * sx * 0.06 * k, p[1] + sy * 0.05 * k, p[2] + side[2] * sx * 0.06 * k];
-            dPitch = Math.sin(t * 59 + 0.3) * 0.014 * k;
-            roll = Math.sin(t * 47 + 1.1) * 0.022 * k;
+            eye = [p[0] + side[0] * sx * 0.15 * k, p[1] + sy * 0.12 * k, p[2] + side[2] * sx * 0.15 * k];
+            dPitch += Math.sin(t * 59 + 0.3) * 0.035 * k;
+            roll = Math.sin(t * 47 + 1.1) * 0.055 * k;
             if (shake.left === 0) player.shake = undefined;
           }
           const forward = forwardOf(yaw, pitch + dPitch);

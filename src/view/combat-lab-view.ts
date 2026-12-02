@@ -47,9 +47,9 @@ const HEAL_BRIGHT: Point = srgbBoost(0x6CFFC4, 1.18);
 const LANCE_BLUE: Point = srgbBoost(0x23ADED, 1.30);
 const LANCE_GLOW: Point = srgbBoost(0x52D6FF, 1.26);
 // 目标生物受击血液：鲜红喷溅 + 暗红血雾
-const BLOOD_RED: Point = srgbBoost(0xE81C2E, 1.25);
-const BLOOD_DEEP: Point = srgbBoost(0xB81022, 1.15);
-const BLOOD_MIST: Point = srgbBoost(0x8E0C1A, 1.10);
+const BLOOD_RED: Point = srgbBoost(0xFF2238, 1.40);
+const BLOOD_DEEP: Point = srgbBoost(0xD0142A, 1.25);
+const BLOOD_MIST: Point = srgbBoost(0xC8142A, 1.15);
 const MINE_FLASH: Point = [2.2, 2.7, 3.0];
 const add = (a: Point,b: Point,k=1): Vec => [a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
 const dot = (a: Point, b: Point) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
@@ -350,7 +350,7 @@ interface ArmorShard {
 const CAPACITY = 1200;
 const SPARK_CAPACITY = 512;
 const SHARD_CAPACITY = 16;
-const MIST_CAPACITY = 26;
+const MIST_CAPACITY = 40;
 interface MistBlock {
   entity: EntityHandle;
   active: boolean;
@@ -608,16 +608,20 @@ export const combatLabView: Plugin.Object<{}> = {
             }
           }
 
-          // 震荡水雷体素水雾块对象池（26 块半透明 box）：弹出 → 0.18s 膨胀到目标尺寸 → 上浮旋转 → 缩小消散
+          // 体素水雾块对象池（40 块半透明 box，水雷 32 块 + 喷子命中少量）：弹出 → 0.18s 膨胀到目标尺寸 → 上浮旋转 → 缩小消散
           const mists: MistBlock[] = Array.from({ length: MIST_CAPACITY }, (_, idx) => {
             const e = entity('lab-mine-mist-' + idx, box, [mistMats[idx % mistMats.length]], hiddenPos);
             transform(e, hiddenPos, IDENTITY, [0.001, 0.001, 0.001]);
             return { entity: e, active: false, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0, size: 0.3, age: 0, life: 1 };
           });
-          function emitMineMist(center: Point): void {
-            for (let i = 0; i < MIST_CAPACITY; i++) {
-              const m = mists[i], d = randDir();
-              const startR = randRange(0.10, 0.45), spd = randRange(1.6, 4.4);
+          interface MistOpts { count: number; startR: [number, number]; speed: [number, number]; size: [number, number]; life: [number, number] }
+          let mistCursor = 0;
+          function emitMist(center: Point, o: MistOpts): void {
+            for (let i = 0; i < o.count; i++) {
+              const m = mists[mistCursor];
+              mistCursor = (mistCursor + 1) % MIST_CAPACITY;
+              const d = randDir();
+              const startR = randRange(o.startR[0], o.startR[1]), spd = randRange(o.speed[0], o.speed[1]);
               m.active = true;
               m.px = center[0] + d[0] * startR;
               m.py = Math.max(floorY + 0.2, center[1] + d[1] * startR);
@@ -625,9 +629,38 @@ export const combatLabView: Plugin.Object<{}> = {
               m.vx = d[0] * spd; m.vy = d[1] * spd * 0.8 + 0.4; m.vz = d[2] * spd;
               m.rx = Math.random() * Math.PI; m.ry = Math.random() * Math.PI; m.rz = Math.random() * Math.PI;
               m.vrx = sprinkle() * 1.6; m.vry = sprinkle() * 1.6; m.vrz = sprinkle() * 1.6;
-              m.size = randRange(0.24, 0.48);
-              m.age = 0; m.life = randRange(1.25, 1.95);
+              m.size = randRange(o.size[0], o.size[1]);
+              m.age = 0; m.life = randRange(o.life[0], o.life[1]);
             }
+          }
+          function emitMineMist(center: Point): void {
+            emitMist(center, { count: 32, startR: [0.10, 0.50], speed: [2.6, 6.0], size: [0.28, 0.55], life: [1.30, 2.05] });
+          }
+          // 喷子命中生物：命中面上炸一个迷你版水雷效果，规模 k（0..1）按距离伤害衰减。
+          function emitImpactBurst(hitPt: Point, dir: Point, k: number): void {
+            const flashes = Math.round(3 + 5 * k);
+            for (let i = 0; i < flashes; i++) {
+              const d = randDir();
+              spawnSpark(add(hitPt, d, randRange(0.02, 0.10)), [d[0] * 0.6, d[1] * 0.6, d[2] * 0.6], {
+                life: randRange(0.06, 0.11), size0: randRange(0.10, 0.18) * (0.6 + 0.4 * k), size1: 0.04,
+                color: MINE_FLASH, drag: 6, buoyancy: 0, alpha: 1.0, fadeExp: 0.6,
+              });
+            }
+            const bubbles = Math.round(10 + 30 * k);
+            for (let i = 0; i < bubbles; i++) {
+              const d = randDir(), spd = randRange(1.6, 4.2) * (0.6 + 0.4 * k);
+              spawnParticle(add(hitPt, d, randRange(0.03, 0.20)), [
+                d[0] * spd - dir[0] * 0.8, d[1] * spd + randRange(0.2, 0.7), d[2] * spd - dir[2] * 0.8,
+              ], {
+                life: randRange(0.70, 1.25), size0: randRange(0.030, 0.060), size1: randRange(0.014, 0.024),
+                color: i % 5 === 0 ? ICE_CORE : i % 2 === 0 ? ELECTRIC_CYAN : SKY_BLUE,
+                drag: 3.4, buoyancy: randRange(1.4, 2.4), wobble: randRange(0.14, 0.28), alpha: 0.95, fadeExp: 1.1,
+              });
+            }
+            emitMist(add(hitPt, dir, -0.12), {
+              count: Math.round(1 + 4 * k), startR: [0.04, 0.20], speed: [1.2, 3.2],
+              size: [0.14 * (0.6 + 0.4 * k), 0.30 * (0.6 + 0.4 * k)], life: [0.75, 1.15],
+            });
           }
           function stepMist(dt: number): void {
             for (const m of mists) {
@@ -660,36 +693,93 @@ export const combatLabView: Plugin.Object<{}> = {
           const weaponDirToWorld = (localDir: Vec): Vec =>
             norm(rotateVec(frameCamQuat, rotateVec(blends.lastQuat, localDir)));
 
-          // 1. E 键「突飞猛进」绕朝向轴旋转的亮蓝水环（半径 0.68~1.05m，避开中央准星）
-          let dashActive = false, dashRingTimer = 0, dashRingIdx = 0;
-          function emitDashRing(camPos: Point, dir: Point, ringIdx: number): void {
+          // 1. E 键「突飞猛进」：起步蹬水环 + 左右反向缠绕的双螺旋水流 + 画面边缘高速掠过的速度线 + 刹停水花。
+          //    全部落在半径 ≥ 0.85m 的外圈，画面中央留空不挡准星。
+          let dashActive = false, dashElapsed = 0, dashHelixTimer = 0, dashStreakTimer = 0;
+          let dashDir: Vec = [0, 0, -1];
+          const ringPoint = (r: Vec, u: Vec, a: number): Vec => {
+            const ca = Math.cos(a), sa = Math.sin(a);
+            return [r[0] * ca + u[0] * sa, r[1] * ca + u[1] * sa, r[2] * ca + u[2] * sa];
+          };
+          function emitDashBurst(camPos: Point, dir: Point): void {
             const { r, u } = basisOf(dir);
-            const center = add(camPos, dir, 1.55);
-            const count = 24;
-            const angleOffset = ringIdx * 0.24;
-            const baseRadius = 0.68 + (ringIdx % 2) * 0.08;
-            for (let i = 0; i < count; i++) {
-              const a = (i / count) * Math.PI * 2 + angleOffset + sprinkle() * 0.08;
-              const rad = Math.min(1.05, Math.max(0.68, baseRadius + Math.random() * 0.28));
-              const ca = Math.cos(a), sa = Math.sin(a);
-              const radial: Vec = [r[0] * ca + u[0] * sa, r[1] * ca + u[1] * sa, r[2] * ca + u[2] * sa];
-              const p: Vec = add(add(center, radial, rad), dir, sprinkle() * 0.08);
-              const backSpeed = randRange(2.4, 4.0);
-              const outSpeed = randRange(0.45, 0.90);
-              const vel: Vec = [
-                -dir[0] * backSpeed + radial[0] * outSpeed,
-                -dir[1] * backSpeed + radial[1] * outSpeed,
-                -dir[2] * backSpeed + radial[2] * outSpeed,
-              ];
-              const roll = Math.random();
-              const color = roll < 0.45 ? LANCE_GLOW : LANCE_BLUE;
-              spawnParticle(p, vel, {
-                life: randRange(0.38, 0.62),
-                size0: randRange(0.055, 0.095),
-                size1: randRange(0.028, 0.048),
-                color, drag: 2.6, buoyancy: 0.22, wobble: 0, alpha: 0.95, fadeExp: 1.05,
-                swirlCenter: center, swirlAxis: dir, swirlOmega: randRange(5.2, 7.2),
+            const center = add(camPos, dir, 0.55);
+            for (let i = 0; i < 20; i++) {
+              const radial = ringPoint(r, u, (i / 20) * Math.PI * 2 + sprinkle() * 0.12);
+              const out = randRange(2.6, 3.6);
+              spawnParticle(add(center, radial, randRange(0.85, 1.0)), [
+                radial[0] * out - dir[0] * 1.4,
+                radial[1] * out - dir[1] * 1.4,
+                radial[2] * out - dir[2] * 1.4,
+              ], {
+                life: randRange(0.28, 0.42), size0: randRange(0.042, 0.064), size1: 0.018,
+                color: i % 4 === 0 ? ICE_CORE : LANCE_GLOW, drag: 4.2, buoyancy: 0.3, alpha: 0.95,
               });
+            }
+          }
+          function emitDashHelix(camPos: Point, dir: Point, elapsed: number): void {
+            const { r, u } = basisOf(dir);
+            for (let strand = 0; strand < 2; strand++) {
+              const spin = strand === 0 ? 1 : -1;
+              const a = spin * elapsed * 15 + strand * Math.PI;
+              const center = add(camPos, dir, randRange(1.0, 1.4));
+              for (let k = 0; k < 2; k++) {
+                const radial = ringPoint(r, u, a - spin * k * 0.22);
+                spawnParticle(add(center, radial, randRange(0.88, 1.02)), [
+                  -dir[0] * 2.0 + radial[0] * 0.25, -dir[1] * 2.0 + radial[1] * 0.25, -dir[2] * 2.0 + radial[2] * 0.25,
+                ], {
+                  life: randRange(0.30, 0.42),
+                  size0: k === 0 ? randRange(0.048, 0.060) : randRange(0.032, 0.042), size1: 0.016,
+                  color: k === 0 ? LANCE_GLOW : LANCE_BLUE, drag: 2.6, buoyancy: 0.2, alpha: 0.95, fadeExp: 1.05,
+                  swirlCenter: center, swirlAxis: dir, swirlOmega: spin * 7,
+                });
+              }
+            }
+          }
+          function emitDashStreak(camPos: Point, dir: Point): void {
+            const { r, u } = basisOf(dir);
+            const radial = ringPoint(r, u, Math.random() * Math.PI * 2);
+            const base = add(add(camPos, dir, randRange(1.8, 2.8)), radial, randRange(1.0, 1.5));
+            const color = Math.random() < 0.3 ? ICE_CORE : LANCE_GLOW;
+            for (let k = 0; k < 4; k++) {
+              spawnParticle(add(base, dir, -k * 0.08), [-dir[0] * 4, -dir[1] * 4, -dir[2] * 4], {
+                life: 0.20, size0: 0.034 - k * 0.004, size1: 0.012,
+                color, drag: 1.5, buoyancy: 0, alpha: 0.9 - k * 0.15, fadeExp: 0.9,
+              });
+            }
+          }
+          function emitDashStop(camPos: Point, dir: Point): void {
+            const { r, u } = basisOf(dir);
+            const center = add(camPos, dir, 1.0);
+            for (let i = 0; i < 14; i++) {
+              const radial = ringPoint(r, u, (i / 14) * Math.PI * 2 + sprinkle() * 0.15);
+              const out = randRange(1.8, 2.6);
+              spawnParticle(add(center, radial, randRange(0.40, 0.55)), [
+                radial[0] * out + dir[0] * 0.6,
+                radial[1] * out + dir[1] * 0.6 + 0.2,
+                radial[2] * out + dir[2] * 0.6,
+              ], {
+                life: randRange(0.32, 0.48), size0: randRange(0.036, 0.056), size1: 0.016,
+                color: i % 3 === 0 ? ICE_CORE : LANCE_BLUE, drag: 4.0, buoyancy: 0.6, wobble: 0.08, alpha: 0.94,
+              });
+            }
+          }
+          function stepDashVfx(s: CombatSandbox, dt: number): void {
+            if (s.rush?.kind === 'dash') {
+              if (!dashActive) {
+                dashActive = true; dashElapsed = 0; dashHelixTimer = 0; dashStreakTimer = 0;
+                dashDir = [s.rush.dir[0], s.rush.dir[1], s.rush.dir[2]];
+                emitDashBurst(frameCamPos, dashDir);
+                shakeCamera(0.22, 0.14);
+              }
+              dashElapsed += dt;
+              dashHelixTimer -= dt;
+              while (dashHelixTimer <= 0) { dashHelixTimer += 0.016; emitDashHelix(frameCamPos, dashDir, dashElapsed); }
+              dashStreakTimer -= dt;
+              while (dashStreakTimer <= 0) { dashStreakTimer += 0.035; emitDashStreak(frameCamPos, dashDir); }
+            } else if (dashActive) {
+              dashActive = false;
+              emitDashStop(frameCamPos, dashDir);
             }
           }
 
@@ -867,7 +957,7 @@ export const combatLabView: Plugin.Object<{}> = {
           }
 
           // 4. 深海液压破拆锯锯切接触大亮火花（触发点强制回撤防穿模，彻底删除暗铁渣）
-          function emitSawHitSparks(camPos: Point, targetPos: Point, dir: Point): void {
+          function emitSawHitSparks(camPos: Point, targetPos: Point, dir: Point, flesh = false): void {
             const front = surfacePoint(camPos, targetPos, dir);
             const frontAlong = dot(add(front, camPos, -1), dir);
             const pulled = add(front, dir, -0.30);
@@ -878,14 +968,15 @@ export const combatLabView: Plugin.Object<{}> = {
             const hitPt = add(pulled, dir, clampedAlong - along);
             const { r, u } = basisOf(dir);
             // 加法火花云：28 颗大颗粒 HDR 高亮金黄/炽橙/白热芯火花
-            for (let i = 0; i < 28; i++) {
+            const sparkCount = flesh ? 7 : 28;
+            for (let i = 0; i < sparkCount; i++) {
               const side = i % 2 === 0 ? 1 : -1;
               const tang: Vec = [
                 -dir[0] * randRange(1.0, 2.4) + r[0] * (side * randRange(1.8, 4.2)) + u[0] * randRange(-2.8, 3.2),
                 -dir[1] * randRange(1.0, 2.4) + r[1] * (side * randRange(1.8, 4.2)) + u[1] * randRange(-2.8, 3.2),
                 -dir[2] * randRange(1.0, 2.4) + r[2] * (side * randRange(1.8, 4.2)) + u[2] * randRange(-2.8, 3.2),
               ];
-              const color = i < 7 ? SPARK_WHITE_CORE : i < 18 ? SPARK_GOLD : SPARK_HOT_ORANGE;
+              const color = i % 4 === 0 ? SPARK_WHITE_CORE : i % 3 === 0 ? SPARK_HOT_ORANGE : SPARK_GOLD;
               spawnSpark(add(hitPt, [sprinkle() * 0.04, sprinkle() * 0.04, sprinkle() * 0.04]), tang, {
                 life: randRange(0.18, 0.32),
                 size0: randRange(0.050, 0.095),
@@ -894,7 +985,7 @@ export const combatLabView: Plugin.Object<{}> = {
               });
             }
             // 亮蓝切向水花
-            for (let i = 0; i < 10; i++) {
+            for (let i = 0; i < (flesh ? 7 : 10); i++) {
               const side = i % 2 === 0 ? 1 : -1;
               spawnParticle(hitPt, [
                 -dir[0] * randRange(0.6, 1.4) + r[0] * (side * randRange(1.0, 2.2)) + u[0] * randRange(-1.2, 1.8),
@@ -1025,9 +1116,10 @@ export const combatLabView: Plugin.Object<{}> = {
             }
           }
 
-          function emitMeleeHit(camPos: Point, targetPos: Point, dir: Point): void {
+          // flesh：打在无护盾的肉上，只留少量水花和火花，让血唱主角。
+          function emitMeleeHit(camPos: Point, targetPos: Point, dir: Point, flesh = false): void {
             const hitPt = surfacePoint(camPos, targetPos, dir);
-            for (let i = 0; i < 12; i++) {
+            for (let i = 0; i < (flesh ? 5 : 12); i++) {
               const rd = randDir();
               spawnParticle(hitPt, [
                 -dir[0] * randRange(0.8, 1.9) + rd[0] * randRange(0.9, 2.0),
@@ -1041,7 +1133,7 @@ export const combatLabView: Plugin.Object<{}> = {
                 drag: 4.0, buoyancy: 0.85, wobble: 0.10, alpha: 0.94,
               });
             }
-            for (let i = 0; i < 12; i++) {
+            for (let i = 0; i < (flesh ? 3 : 12); i++) {
               const rd = randDir();
               spawnSpark(hitPt, [
                 -dir[0] * randRange(1.2, 2.6) + rd[0] * randRange(1.4, 2.8),
@@ -1079,7 +1171,7 @@ export const combatLabView: Plugin.Object<{}> = {
           // 目标生物受击出血：短促外喷的鲜红血滴（高水阻、缓沉）+ 几团慢慢扩散漂移的暗红血雾。
           // light 为电锯连续切割用的小剂量版本（每 0.2s 结算一次，避免糊屏）。
           function emitBlood(hitPt: Point, dir: Point, light: boolean): void {
-            const drops = light ? 4 : 14, puffs = light ? 1 : 4;
+            const drops = light ? 6 : 14, puffs = light ? 1 : 4;
             for (let i = 0; i < drops; i++) {
               const rd = randDir();
               const spd = randRange(1.4, 3.2);
@@ -1100,34 +1192,18 @@ export const combatLabView: Plugin.Object<{}> = {
                 -dir[0] * 0.35 + rd[0] * 0.30, rd[1] * 0.18 + 0.05, -dir[2] * 0.35 + rd[2] * 0.30,
               ], {
                 life: randRange(1.10, 1.55),
-                size0: randRange(0.09, 0.14), size1: light ? randRange(0.20, 0.26) : randRange(0.26, 0.36),
+                size0: randRange(0.09, 0.14), size1: light ? randRange(0.26, 0.32) : randRange(0.26, 0.36),
                 color: BLOOD_MIST,
-                drag: 2.4, buoyancy: 0.04, wobble: 0.10, alpha: 0.42, fadeExp: 1.5,
+                drag: 2.4, buoyancy: 0.04, wobble: 0.10, alpha: 0.68, fadeExp: 1.5,
               });
             }
           }
 
           // 持续发射器计时（电锯水花与火花、撬棍/钢矛轨迹微泡、修复器读条微泡）
-          let sawSprayTimer = 0, sawSparkTimer = 0, meleeTrailTimer = 0, repairBubbleTimer = 0;
+          let sawSprayTimer = 0, sawSparkTimer = 0, sawBloodTimer = 0, meleeTrailTimer = 0, repairBubbleTimer = 0;
           function stepContinuousVfx(s: CombatSandbox, dt: number): void {
-            // 1. E 键「突飞猛进」旋转亮蓝水环
-            if (s.rush?.kind === 'dash') {
-              if (!dashActive) {
-                dashActive = true;
-                dashRingIdx = 0;
-                dashRingTimer = 0.042;
-                emitDashRing(frameCamPos, s.rush.dir, dashRingIdx++);
-              } else {
-                dashRingTimer -= dt;
-                while (dashRingTimer <= 0) {
-                  dashRingTimer += 0.042;
-                  emitDashRing(frameCamPos, s.rush.dir, dashRingIdx++);
-                }
-              }
-            } else {
-              dashActive = false;
-              dashRingTimer = 0;
-            }
+            // 1. E 键「突飞猛进」
+            stepDashVfx(s, dt);
 
             // 2. 液压破拆锯空转：纯净亮蓝切向水花 + 高亮金黄摩擦火花
             if (s.sawing) {
@@ -1135,9 +1211,11 @@ export const combatLabView: Plugin.Object<{}> = {
               const edgeB = weaponToWorld([0, 0.109 + 0.15, -0.516 - 0.21]);
               const tangA = weaponDirToWorld([sprinkle() * 0.25, 0.62, 0.78]);
               const tangB = weaponDirToWorld([sprinkle() * 0.25, -0.56, 0.82]);
+              // 锯进无护盾的肉：金火花降到 1/4、蓝水花约 70%，改由持续血流唱主角。
+              const flesh = s.sawTarget !== null && !s.sawTarget.shield;
               sawSprayTimer -= dt;
               if (sawSprayTimer <= 0) {
-                sawSprayTimer = 0.024;
+                sawSprayTimer = flesh ? 0.034 : 0.024;
                 const spdA = randRange(2.1, 3.6), spdB = randRange(1.9, 3.3);
                 spawnParticle(edgeA, [tangA[0] * spdA, tangA[1] * spdA, tangA[2] * spdA], {
                   life: randRange(0.22, 0.40),
@@ -1154,7 +1232,7 @@ export const combatLabView: Plugin.Object<{}> = {
               }
               sawSparkTimer -= dt;
               if (sawSparkTimer <= 0) {
-                sawSparkTimer = 0.042;
+                sawSparkTimer = flesh ? 0.168 : 0.042;
                 const spSpdA = randRange(2.2, 3.8), spSpdB = randRange(2.0, 3.5);
                 spawnSpark(edgeA, [tangA[0] * spSpdA, tangA[1] * spSpdA, tangA[2] * spSpdA], {
                   life: randRange(0.12, 0.20),
@@ -1171,9 +1249,27 @@ export const combatLabView: Plugin.Object<{}> = {
                   drag: 3.4, buoyancy: -1.6, alpha: 0.96, fadeExp: 0.78,
                 });
               }
+              if (flesh) {
+                shakeCamera(0.15, 0.12);
+                sawBloodTimer -= dt;
+                while (sawBloodTimer <= 0) {
+                  sawBloodTimer += 0.03;
+                  for (const [edge, tang] of [[edgeA, tangA], [edgeB, tangB]] as const) {
+                    const spd = randRange(1.6, 3.0);
+                    spawnParticle(add(edge, [sprinkle() * 0.03, sprinkle() * 0.03, sprinkle() * 0.03]), [
+                      tang[0] * spd + sprinkle() * 0.3, tang[1] * spd + sprinkle() * 0.3, tang[2] * spd + sprinkle() * 0.3,
+                    ], {
+                      life: randRange(0.45, 0.75), size0: randRange(0.030, 0.050), size1: 0.016,
+                      color: Math.random() < 0.65 ? BLOOD_RED : BLOOD_DEEP,
+                      drag: 5.5, buoyancy: -0.3, wobble: 0.04, alpha: 0.95, fadeExp: 1.2,
+                    });
+                  }
+                }
+              } else sawBloodTimer = 0;
             } else {
               sawSprayTimer = 0;
               sawSparkTimer = 0;
+              sawBloodTimer = 0;
             }
 
             // 3. 近战水流微泡（撬棍挥击 / 钢矛刺击 / 钢矛蓄力突刺，纯净亮蓝 + 放大颗粒）
@@ -1380,9 +1476,11 @@ export const combatLabView: Plugin.Object<{}> = {
               const prev = projTrack.get(p.id);
               if (p.kind === 'harpoon') {
                 if (p.flying) {
+                  // 飞出 2.5m（约 0.1s）后才出尾泡，再用 1.25m 淡入，避免准星前一团遮挡视线。
+                  const fade = clamp((p.travelled - 2.5) / 1.25);
                   const fromPos: Vec = prev ? prev.pos : [p.pos[0], p.pos[1], p.pos[2]];
                   const steps = 3;
-                  for (let k = 0; k < steps; k++) {
+                  for (let k = 0; fade > 0 && k < steps; k++) {
                     const u = (k + 0.5) / steps;
                     const trailPt = add(lerpV3(fromPos, [p.pos[0], p.pos[1], p.pos[2]], u), p.dir, -0.22);
                     spawnParticle(add(trailPt, [sprinkle() * 0.03, sprinkle() * 0.03, sprinkle() * 0.03]), [
@@ -1394,7 +1492,7 @@ export const combatLabView: Plugin.Object<{}> = {
                       size0: randRange(0.030, 0.052),
                       size1: 0.016,
                       color: k === 1 ? ELECTRIC_CYAN : SKY_BLUE,
-                      drag: 4.8, buoyancy: 0.80, wobble: 0.12, alpha: 0.92,
+                      drag: 4.8, buoyancy: 0.80, wobble: 0.12, alpha: 0.92 * fade,
                     });
                   }
                 } else if (prev?.flying) {
@@ -1439,22 +1537,33 @@ export const combatLabView: Plugin.Object<{}> = {
               if(ev.id<=lastEvent)continue;
               lastEvent=ev.id;
               const p=ev.pos,d=ev.dir;
-              if(ev.kind==='shotgun') { emitShotgunBlast(d); shakeCamera(0.38, 0.20); }
+              if(ev.kind==='shotgun') {
+                emitShotgunBlast(d); shakeCamera(0.7, 0.24);
+                player.punch = { fov: 6, pitch: 0.035, left: 0.25, duration: 0.25 };
+              }
               else if(ev.kind==='harpoon') emitHarpoonMuzzle(d);
-              else if(ev.kind==='sawHit') emitSawHitSparks(frameCamPos,p,d);
+              else if(ev.kind==='sawHit') emitSawHitSparks(frameCamPos,p,d,s.sawTarget!==null&&!s.sawTarget.shield);
               else if(ev.kind==='blast') {
                 emitMineBubbleCloud(p);
                 // 3.3m 内满强度，3.3 → 9.0m 线性衰减，之外不震。
                 const dist = Math.hypot(p[0]-frameCamPos[0], p[1]-frameCamPos[1], p[2]-frameCamPos[2]);
-                if (dist <= 9.0) shakeCamera(dist <= 3.3 ? 1 : 1 - (dist - 3.3) / (9.0 - 3.3), 0.35);
+                if (dist <= 9.0) shakeCamera(dist <= 3.3 ? 1 : 1 - (dist - 3.3) / (9.0 - 3.3), 0.40);
               }
               else if(ev.kind==='break') emitShieldBreak(p);
               else if(ev.kind==='heal') emitHealComplete(p);
               else if(ev.kind==='hit'){
                 // 来源由逻辑层写在事件上：鱼叉/水雷/电锯各自已有命中特效，这里只补近战水花火花与血。
                 const src = ev.source;
-                if (src === 'shotgun') emitShotgunHitSplash(p,d);
-                else if (src !== 'mine' && src !== 'saw' && src !== 'harpoon') emitMeleeHit(frameCamPos,p,d);
+                if (src === 'shotgun') {
+                  emitShotgunHitSplash(p,d);
+                  if (!ev.shielded) {
+                    const A = ARSENAL.shotgun;
+                    const dist = Math.hypot(p[0]-frameCamPos[0], p[1]-frameCamPos[1], p[2]-frameCamPos[2]);
+                    const k = dist <= A.fullRange ? 1 : Math.max(0, 1 - (dist - A.fullRange) / (A.range - A.fullRange));
+                    emitImpactBurst(surfacePoint(frameCamPos, p, d), d, k);
+                  }
+                }
+                else if (src !== 'mine' && src !== 'saw' && src !== 'harpoon') emitMeleeHit(frameCamPos,p,d,!ev.shielded);
                 if (!ev.shielded) {
                   const at: Vec = src === 'mine' ? add(p, d, -0.34) : surfacePoint(frameCamPos, p, d);
                   emitBlood(at, d, src === 'saw');

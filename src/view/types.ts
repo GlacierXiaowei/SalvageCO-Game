@@ -8,7 +8,7 @@ import type { Session } from '../logic/session.ts';
 import type { SoundReport } from '../logic/sound-cues.ts';
 /** 相机动态视角提示状态（供 camera.pack 读取并平滑插值 FOV）。 */
 export interface FovCue {
-  readonly mode: 'normal' | 'sprint' | 'saw' | 'charge';
+  readonly mode: 'normal' | 'sprint' | 'saw' | 'charge' | 'dash';
   readonly charge: number;
 }
 /** 潜水状态平铺在本对象上（它同时就是 session.dive），显示层直接读取。 */
@@ -25,6 +25,8 @@ export interface SalvagePlayer extends Dive {
   fovCue?: FovCue;
   /** 屏幕震动（显示层写入，camera.pack 只叠加到相机 Transform，不改 yaw/pitch）；amp 0..1，left/duration 秒。 */
   shake?: { amp: number; left: number; duration: number };
+  /** 开火冲击（喷子）：FOV 瞬间弹宽 fov 度、镜头上抬 pitch 弧度，按 (left/duration)² 回落；同样只作用于相机。 */
+  punch?: { fov: number; pitch: number; left: number; duration: number };
   /** 大厅里准星对准、且够得着的设施。 */
   station: StationId | null;
   /** 月池控制台拒绝下水的原因（没接合同 / 付不起）；几秒后清掉。 */

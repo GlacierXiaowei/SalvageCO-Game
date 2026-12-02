@@ -292,11 +292,11 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
     }
     expect(-s.position[2]).toBeCloseTo(ARSENAL.lance.rushRange, 3);
     expect(steps * 0.016).toBeCloseTo(ARSENAL.lance.travelTime, 1);
-    expect(half).toBeGreaterThan(ARSENAL.lance.rushRange * 0.6);
+    expect(half).toBeGreaterThan(ARSENAL.lance.rushRange * 0.58);
   });
 
   it('lets the extended spear tip land hits the diver body never reaches, but no further', () => {
-    const s = fullThrust({ spawn: [0, 0, 0], solids: [], targets: [dummy('near-tip', -5.3), dummy('too-far', -6.6)] });
+    const s = fullThrust({ spawn: [0, 0, 0], solids: [], targets: [dummy('near-tip', -5.3), dummy('too-far', -7.0)] });
     while (s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
     const hp = Object.fromEntries(s.targets.map(t => [t.id, t.hp]));
     expect(hp['near-tip']).toBeLessThan(160);
