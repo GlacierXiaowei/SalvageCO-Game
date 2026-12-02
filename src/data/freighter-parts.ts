@@ -464,6 +464,8 @@ const upperCorners:Partial<Record<UpperJunctionId,readonly (readonly [number,num
   l2NorthChart:[[28,-3,1,-1]],
 };
 
+import { buildBridgeInterior, buildRadioInterior, buildBriefingInterior } from './interior-upper.ts';
+
 function buildUpperJunction(id:UpperJunctionId){
   const site=UPPER_JUNCTIONS[id],p=new RoomParts('CON-02');
   const hx=site.size[0]/2,hz=site.size[2]/2,roof=3.75;
@@ -512,6 +514,9 @@ function buildUpperJunction(id:UpperJunctionId){
   if(id==='l1Muster')p.translated([38.21875-site.x,0,-site.z],lifejacketLocker);
   if(['l1NorthShaft','l1Cross','l1Muster','l1Briefing'].includes(id))
     fitOpening(p,[34-1/32-site.x,-.125,-2-1/32-site.z],[38+1/32-site.x,3.875,2+1/32-site.z]);
+  if(id==='l2Bridge')buildBridgeInterior(p);
+  if(id==='l2Radio')buildRadioInterior(p);
+  if(id==='l1Briefing')buildBriefingInterior(p,roof);
   return p;
 }
 
