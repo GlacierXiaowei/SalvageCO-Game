@@ -69,8 +69,31 @@ it('binds durability, inventory pressure, the three hotkeys and four visible too
   expect(Array.from(shadow.querySelectorAll('.dive-wing kbd'), node => node.textContent)).toEqual(['E', 'N', 'I']);
   expect(query('.dive-wing--light .pop-slot')?.dataset.nightVision).toBe('true');
   expect(query('.dive-wing--light .pop-slot-count')).toBeNull();
-  expect(query('.dive-wing--bag .pop-slot-count')?.textContent).toBe('0/' + RULES.slots);
+  const lightIcon = query('.dive-wing--light img.pop-slot-icon') as HTMLImageElement | null;
+  expect(lightIcon?.getAttribute('src')).toBe('ui/icons/dive-night-vision.svg');
+  expect(query('.dive-wing--light .pop-slot-icon--tinted')).toBeNull();
+  expect(query('.dive-wing--potential .pop-slot')?.dataset.hudFace).toBe('ready');
+  expect(query('.dive-wing--bag .pop-slot-count')).toBeNull();
+  expect(query('.dive-wing--bag .pop-slot')?.dataset.uiAction).toBe('toggle-bag');
   expect(query('[data-slot="dive-esc"]')).toBeNull();
+});
+
+it('renders a 3-layer round-cap stamina arc and hides the fill dot at zero stamina', async () => {
+  const { state, query, render, shadow } = await mount();
+  const paths = [...shadow.querySelectorAll('.dive-stamina svg path')];
+  expect(paths).toHaveLength(3);
+  expect(paths.map(p => p.getAttribute('stroke-linecap'))).toEqual(['round', 'round', 'round']);
+  expect(paths.map(p => p.getAttribute('stroke-width'))).toEqual(['10', '6', '5']);
+  state.stamina = state.staminaMax * 0.5;
+  render();
+  expect(paths[2].getAttribute('visibility')).toBe('visible');
+  expect(paths[1].getAttribute('stroke')).toBe('#475569');
+  state.stamina = 0;
+  state.exhausted = true;
+  render();
+  expect(query('.dive-stamina')?.hidden).toBe(false);
+  expect(paths[1].getAttribute('stroke')).toBe('#FF467B');
+  expect(paths[2].getAttribute('visibility')).toBe('hidden');
 });
 
 it('shows directional stamina changes and only shows the extraction arrow off screen outside the wreck', async () => {

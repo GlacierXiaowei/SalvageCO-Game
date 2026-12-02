@@ -103,7 +103,7 @@ export async function createGuideUi(
         basePage = 'hub';
         post({ action });
       }, { status: LOADING_STATUSES.returnHub, ready: () => latestState?.screen === 'base' && latestState.sceneMode === 'none' }));
-      else if (action === 'kit' || action === 'close') {
+      else if (action === 'kit' || action === 'close' || action === 'toggle-bag') {
         post({ action });
       }
     },
@@ -246,7 +246,7 @@ export async function createGuideUi(
   doc.addEventListener('keydown', onKeyDown, true);
 
   // 存档同步
-  let disposed = false, fetched = false, hasSave = false, stored: unknown = null, written = '';
+  let disposed = false, fetched = false, hasSave = false, stored: unknown = null, written = '', lastDiveSaveSig = '';
   void store.get().then(value => {
     stored = parseSave(value);
     hasSave = stored !== null;
@@ -267,7 +267,15 @@ export async function createGuideUi(
 
   function syncSave(s: State) {
     if (!s.saveLoaded) { if (fetched) post({ action: 'load', save: stored }); return; }
-    if (!loadingFlow.loading && (basePage !== 'start' || s.screen !== 'base')) persist(s.save);
+    if (loadingFlow.loading || (basePage === 'start' && s.screen === 'base')) return;
+    if (s.screen === 'dive' && s.save) {
+      const sig = `${s.save.kits ?? 0}|${s.save.tutorialDone ? 1 : 0}|${s.save.explored?.length ?? 0}|${s.save.money ?? 0}|${s.save.dives ?? 0}`;
+      if (sig === lastDiveSaveSig) return;
+      lastDiveSaveSig = sig;
+    } else {
+      lastDiveSaveSig = '';
+    }
+    persist(s.save);
   }
 
   function enterHub(reset: boolean, modal?: ModalEntry) {
@@ -326,7 +334,7 @@ export async function createGuideUi(
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
     if (!loadingFlow.loading && latestState && s.screen !== latestState.screen) clearModalStack();
     latestState = s;
-    syncEquipmentTransactions(equipmentPage, s.company.equipment);
+    if (s.screen === 'base') syncEquipmentTransactions(equipmentPage, s.company.equipment);
     checkLoadingReady();
     router.receive(s);
 
@@ -406,8 +414,10 @@ export async function createGuideUi(
 
     renderHud(s, !!topModal() || showcaseOpen || !!(dive && s?.bagOpen));
     renderLocalModals();
-    for (const button of shadow.querySelectorAll<HTMLButtonElement>('[data-ui-action="menu-enter"], [data-ui-action="menu-new-confirm"]')) {
-      button.disabled = !s?.saveLoaded;
+    if (base && (start || topModal()?.spec.kind === 'new')) {
+      for (const button of shadow.querySelectorAll<HTMLButtonElement>('[data-ui-action="menu-enter"], [data-ui-action="menu-new-confirm"]')) {
+        button.disabled = !s?.saveLoaded;
+      }
     }
   }
 

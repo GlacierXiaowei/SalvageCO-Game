@@ -69,6 +69,10 @@
   height: 100%;
   background: var(--fx-color-white);
 }
+.pop-health-fill[data-full="true"] {
+  clip-path: polygon(0 0, calc(100% - var(--fx-dive-fill-heel)) 0, 100% var(--fx-dive-fill-heel),
+    100% 100%, var(--fx-dive-fill-heel) 100%, 0 calc(100% - var(--fx-dive-fill-heel)));
+}
 .pop-health-fill[data-full="false"], .dive-meter-track .dive-meter-fill {
   clip-path: polygon(0 0, 100% 0, max(0px, calc(100% - var(--fx-dive-fill-tip))) 100%,
     min(50%, var(--fx-dive-fill-heel)) 100%, 0 calc(100% - var(--fx-dive-fill-heel)));
@@ -80,9 +84,13 @@
   width: var(--fx-dive-badge-width);
   height: var(--fx-dive-badge-height);
   font-size: var(--fx-dive-badge-font);
+  line-height: 1;
   background: var(--fx-dive-color-badge);
   clip-path: polygon(0 0, calc(100% - var(--fx-dive-badge-cut)) 0, 100% var(--fx-dive-badge-cut),
     100% 100%, var(--fx-dive-badge-cut) 100%, 0 calc(100% - var(--fx-dive-badge-cut)));
+}
+.pop-progress--health[data-fill-tone="magenta"] .pop-progress-badge {
+  color: var(--fx-dive-color-badge-low-text);
 }
 
 .pop-slot--hud.pop-slot--dive {
@@ -123,6 +131,9 @@
   height: var(--fx-dive-slot-bar-height);
   background: var(--fx-dive-color-slot-track);
 }
+.pop-slot--dive[data-hud-face="ready"] .pop-slot-bar {
+  background: var(--fx-dive-color-ready-slot-track);
+}
 .pop-slot--dive .pop-slot-bar-fill { background: var(--fx-color-white); }
 
 .dive-timer, .dive-cash, .dive-minimap, .dive-exit-arrow, .dive-stamina,
@@ -144,6 +155,18 @@
 .dive-wing--bag { left: var(--fx-dive-bag-x); }
 .dive-wing .pop-slot-icon { width: var(--fx-dive-wing-icon); height: var(--fx-dive-wing-icon); }
 .dive-wing--potential .pop-slot-icon { width: var(--fx-dive-potential-icon); height: var(--fx-dive-potential-icon); }
+.dive-wing--light .pop-slot-icon {
+  width: var(--fx-dive-light-icon-width);
+  height: var(--fx-dive-light-icon-height);
+}
+.dive-wing--light .pop-slot[data-night-vision="false"] .pop-slot-icon { opacity: 0.56; }
+.dive-wing--light .pop-slot[data-night-vision="true"] .pop-slot-icon { opacity: 1; }
+.dive-wing--light .pop-slot[data-night-vision="true"] + .pop-keycap { color: var(--fx-color-accent-cyan); }
+.dive-wing--bag .pop-slot-icon {
+  width: var(--fx-dive-bag-icon-width);
+  height: var(--fx-dive-bag-icon-height);
+}
+.dive-wing--bag .pop-slot:focus-visible { outline: 3px solid var(--fx-color-accent-cyan); }
 .pop-slot-icon--tinted { mask-size: contain; mask-position: center; mask-repeat: no-repeat; }
 .dive-wing .pop-keycap {
   width: var(--fx-dive-wing-key-width);
@@ -219,7 +242,7 @@
   height: var(--fx-dive-stamina-height);
   color: var(--fx-color-hazard-yellow);
 }
-.dive-stamina svg { display: block; width: 100%; height: 100%; }
+.dive-stamina svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .dive-stamina[data-flow="recovering"] { color: var(--fx-color-white); }
 
 .reticle {
@@ -344,6 +367,36 @@
 .dive-action .pop-keycap, .dive-pickup-row .pop-keycap, .dive-map-legend .pop-keycap, .dive-take-all .pop-keycap {
   min-width: 0;
   padding: 0;
+}
+
+/* 水下 ESC 菜单（HXD59 > dTeaa） */
+.dive-esc-modal {
+  width: var(--fx-dive-esc-width);
+  height: var(--fx-dive-esc-height);
+  --fx-panel-header-height: var(--fx-dive-esc-header-height);
+}
+.dive-esc-modal > .pop-face {
+  height: 100%;
+}
+.dive-esc-modal .pop-panel-header {
+  padding: 0 var(--fx-dive-esc-header-right) 0 var(--fx-dive-esc-header-left);
+}
+.dive-esc-modal .pop-panel-title {
+  color: var(--fx-color-ink);
+  font-size: var(--fx-font-size-title-lg);
+}
+.dive-esc-modal .pop-panel-body {
+  padding: var(--fx-dive-esc-body-top) var(--fx-dive-esc-body-x) 0;
+}
+.dive-esc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-dive-esc-btn-gap);
+}
+.dive-esc-btn {
+  width: var(--fx-dive-esc-btn-width);
+  --fx-btn-height: var(--fx-size-btn-modal-h);
+  --fx-btn-font: var(--fx-dive-esc-btn-font);
 }
 
 @media (prefers-reduced-motion: reduce) {

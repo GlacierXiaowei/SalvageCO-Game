@@ -1,6 +1,6 @@
 import type { ItemId, Tool } from '../../src/data/config.ts';
 
-// 单点资产与占位注册表：集中管理 8 张背景底图、63 枚 SVG 图标与未实装功能占位数据。
+// 单点资产与占位注册表：集中管理 8 张背景底图、64 枚 SVG 图标与未实装功能占位数据。
 // 严禁在界面模板或业务组件中散落写死图片路径或占位结构。
 
 export type BgMode = 'image' | '3d';
@@ -135,6 +135,7 @@ export const UI_ICONS = {
   close: 'ui/icons/close.svg',
   currencyYenBadge: 'ui/icons/currency-yen-badge.svg',
   currencyYen: 'ui/icons/currency-yen.svg',
+  diveNightVision: 'ui/icons/dive-night-vision.svg',
   dnaPotential: 'ui/icons/dna-potential.svg',
   filter: 'ui/icons/filter.svg',
   helmContract: 'ui/icons/helm-contract.svg',
@@ -243,7 +244,7 @@ export const PLACEHOLDERS = {
   },
 } as const;
 
-/** 全部已注册且必须随 UI 包一同打包的资源路径（63 枚 SVG + 8 张 PNG）。 */
+/** 全部已注册且必须随 UI 包一同打包的资源路径（64 枚 SVG + 8 张 PNG）。 */
 export const ALL_REGISTERED_RESOURCES: readonly string[] = Array.from(
   new Set([
     ...Object.values(BG_PLATES).map((plate) => plate.src),

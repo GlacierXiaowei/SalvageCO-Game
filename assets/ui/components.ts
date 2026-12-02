@@ -266,6 +266,7 @@ export function popSquareSlot(ctx: UiFactoryContext, opts: PopSquareSlotOptions 
   if (size === 'hud' && theme === 'dark') {
     const wing = opts.hudFace !== undefined;
     node.classList.add('pop-slot--dive');
+    if (opts.hudFace) node.dataset.hudFace = opts.hudFace;
     popDivePlate(ctx, node, hud.slotCut, opts.hudFace === 'ready' ? COLORS.hazardYellow : COLORS.ink,
       wing ? COLORS.darkCooldownStroke : opts.selected ? COLORS.hazardYellow : COLORS.darkStroke);
   }

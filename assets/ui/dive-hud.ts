@@ -31,12 +31,14 @@ export function createDiveHud(deps: DiveHudDeps) {
   const stamina = slot('dive-stamina');
   const svg = uiCtx.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${hud.staminaWidth} ${hud.staminaHeight}`);
+  svg.setAttribute('overflow', 'visible');
   svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = vectorPath(hud.staminaPath, 'none', COLORS.darkStroke, hud.staminaTrack + hud.staminaStroke)
-    + vectorPath(hud.staminaPath, 'none', DIVE_COLORS.staminaTrack, hud.staminaTrack)
-    + vectorPath(hud.staminaPath, 'none', 'currentColor', hud.staminaFill);
-  const staminaOutline = svg.firstElementChild!;
-  const staminaFill = svg.lastElementChild as SVGPathElement;
+  svg.innerHTML = vectorPath(hud.staminaPath, 'none', DIVE_COLORS.staminaTrack, hud.staminaTrack, 'round')
+    + vectorPath(hud.staminaPath, 'none', COLORS.darkStroke, hud.staminaStroke, 'round')
+    + vectorPath(hud.staminaFillPath, 'none', 'currentColor', hud.staminaFill, 'round');
+  const staminaPaths = svg.querySelectorAll('path');
+  const staminaOutline = staminaPaths[1];
+  const staminaFill = staminaPaths[2] as SVGPathElement;
   staminaFill.setAttribute('pathLength', '1');
   stamina.append(svg);
 
@@ -49,7 +51,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     lastStamina = s.stamina;
     show('dive-stamina', visible);
     if (!visible) return;
-    const ratio = s.stamina / s.staminaMax;
+    const ratio = Math.max(0, Math.min(1, s.stamina / s.staminaMax));
     stamina.dataset.flow = staminaFlow;
     stamina.dataset.exhausted = String(s.exhausted);
     staminaOutline.setAttribute('stroke', s.exhausted ? COLORS.accentMagenta : COLORS.darkStroke);
@@ -57,8 +59,10 @@ export function createDiveHud(deps: DiveHudDeps) {
     stamina.setAttribute('aria-label', s.exhausted ? '体力耗竭' : '体力');
     stamina.setAttribute('aria-valuemax', String(s.staminaMax));
     stamina.setAttribute('aria-valuenow', String(Math.round(s.stamina)));
-    staminaFill.setAttribute('stroke-dasharray', `${ratio} 1`);
-    staminaFill.setAttribute('stroke-dashoffset', String(ratio - 1));
+    const hasFill = ratio > hud.staminaEpsilon;
+    staminaFill.setAttribute('visibility', hasFill ? 'visible' : 'hidden');
+    staminaFill.setAttribute('stroke-dasharray', hasFill ? `${ratio} 2` : '0 2');
+    staminaFill.setAttribute('stroke-dashoffset', '0');
   }
 
   function warning(label: string, className: string): HTMLElement {
@@ -94,7 +98,12 @@ export function createDiveHud(deps: DiveHudDeps) {
       if (emptyHarpoon) parent.append(warning('无子弹', 'dive-warning--ammo'));
     });
 
-    rebuild('dive-tools', JSON.stringify([loadout.slice(0, hud.toolSlots), selected, s.spears, s.kits, s.harpoonReloadRatio]), parent => {
+    let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonReloadRatio}`;
+    for (let i = 0; i < hud.toolSlots; i++) {
+      const item = loadout[i];
+      toolsKey += `|${item ? `${item.id}:${item.icon}` : ''}`;
+    }
+    rebuild('dive-tools', toolsKey, parent => {
       for (let i = 0; i < hud.toolSlots; i++) {
         const item = loadout[i];
         const count = item?.id === 'harpoon' ? `${s.spears}/${COMBAT.harpoon.spears}`
@@ -118,15 +127,14 @@ export function createDiveHud(deps: DiveHudDeps) {
     });
     const activeNv = !!s.nightVision;
     addWing('dive-light', 'N', `${activeNv}`, {
-      iconSrc: TOOL_ICONS.helmetLight, label: activeNv ? '夜视仪' : '头灯',
-      iconTint: activeNv ? COLORS.accentCyan : COLORS.white,
+      iconSrc: UI_ICONS.diveNightVision, label: activeNv ? '夜视仪' : '头灯',
       durabilityRatio: 1, dataset: { nightVision: String(activeNv) },
     });
     const lightFill = slot('dive-light').querySelector<HTMLElement>('.pop-slot-bar-fill')!;
     const lightWidth = `${s.lightRatio * 100}%`;
     if (lightFill.style.width !== lightWidth) lightFill.style.width = lightWidth;
-    addWing('dive-bag', 'I', String(s.bag.items.length), {
-      iconSrc: UI_ICONS.backpack, label: '背包', countText: `${s.bag.items.length}/${RULES.slots}`,
+    addWing('dive-bag', 'I', 'bag', {
+      iconSrc: UI_ICONS.backpack, label: '背包', action: 'toggle-bag',
     });
   }
 
@@ -147,6 +155,8 @@ export function createDiveHud(deps: DiveHudDeps) {
     }
     return row;
   }
+
+  let lastPickupCheck = '';
 
   function renderInteraction(s: State) {
     const target = s.target;
@@ -169,8 +179,26 @@ export function createDiveHud(deps: DiveHudDeps) {
     text('dive-tool-label', tool?.label ?? '');
     width('dive-tool-fill', tool?.ratio ?? 0);
 
+    if (s.ground.length === 0) {
+      show('dive-pickup', false);
+      if (lastPickupCheck !== 'empty') {
+        lastPickupCheck = 'empty';
+        rebuild('dive-pickup', '', () => {});
+      }
+      return;
+    }
+
     const targetItem = target?.type === 'item' ? target.id : null;
+    const full = s.full || s.bag.items.length >= RULES.slots;
     const position = s.position as unknown as Point;
+    let checkKey = `${position[0]}|${position[1]}|${position[2]}|${targetItem ?? ''}|${full ? 1 : 0}|${s.ground.length}`;
+    for (let i = 0; i < s.ground.length; i++) {
+      const g = s.ground[i];
+      checkKey += `|${g.uid}:${g.pos[0]},${g.pos[1]},${g.pos[2]}`;
+    }
+    if (checkKey === lastPickupCheck) return;
+    lastPickupCheck = checkKey;
+
     const nearby = s.ground.filter(item => item.uid === targetItem
       || (distance(item.pos as unknown as Point, position) <= TUNING.interactDistance
         && !segmentBlocked(position, item.pos as unknown as Point, solids)));
@@ -178,9 +206,13 @@ export function createDiveHud(deps: DiveHudDeps) {
     const aimed = nearby.find(item => item.uid === targetItem);
     if (aimed && !visible.includes(aimed)) visible[visible.length - 1] = aimed;
     const selected = aimed?.uid;
-    const full = s.full || s.bag.items.length >= RULES.slots;
     show('dive-pickup', visible.length > 0);
-    rebuild('dive-pickup', JSON.stringify([visible, selected, full]), parent => {
+    let renderKey = `${selected ?? ''}|${full ? 1 : 0}`;
+    for (let i = 0; i < visible.length; i++) {
+      const item = visible[i];
+      renderKey += `|${item.uid}:${item.id}:${item.price}:${item.kg}`;
+    }
+    rebuild('dive-pickup', visible.length ? renderKey : '', parent => {
       if (!visible.length) return;
       popDivePlate(uiCtx, parent, hud.pickupCut, COLORS.ink);
       const rows = el('div', 'dive-pickup-rows');
@@ -287,6 +319,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     else {
       lastStamina = undefined;
       staminaFlow = 'draining';
+      lastPickupCheck = '';
       if (resultScreen && s) renderResult(s);
     }
   }

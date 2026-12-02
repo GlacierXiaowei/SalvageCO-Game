@@ -117,7 +117,7 @@ it('registers every SVG icon, PNG plate, item icon, tool icon and matches meta r
     ...iconsDir.filter(f => f.endsWith('.svg')).map(f => `ui/icons/${f}`),
     ...bgDir.filter(f => f.endsWith('.png')).map(f => `ui/bg/${f}`),
   ].sort();
-  expect(iconsDir.filter(f => f.endsWith('.svg'))).toHaveLength(63);
+  expect(iconsDir.filter(f => f.endsWith('.svg'))).toHaveLength(64);
   expect(bgDir.filter(f => f.endsWith('.png'))).toHaveLength(8);
   expect([...ALL_REGISTERED_RESOURCES].sort()).toEqual(diskAssets);
 

@@ -68,15 +68,20 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
     markup: vectorPath(hud.exitPath, COLORS.hazardYellow, COLORS.ink, hud.exitStroke),
   }));
   let geometryKey = '';
+  let lastPoseKey = '';
 
   return (state: State) => {
-    const { chart, containers, position, yaw } = state;
-    const visible = ROOMS.filter(room => room.deck === chart.deck && chart.explored.includes(room.id));
-    const chests = containers.filter(c => c.level === chart.deck && visible.some(room =>
-      c.pos[0] >= room.x0 && c.pos[0] <= room.x1 && c.pos[2] >= room.z0 && c.pos[2] <= room.z1));
-    const key = JSON.stringify([chart.deck, visible.map(room => room.id), chests.map(c => [c.id, ...c.pos, c.opening.done])]);
+    const { chart, containers, position, yaw, pitch } = state;
+    let key = `${chart.deck}|${chart.explored.join(',')}`;
+    for (let i = 0; i < containers.length; i++) {
+      const c = containers[i];
+      if (c.level === chart.deck) key += `|${c.id}:${c.pos[0]},${c.pos[2]}:${c.opening.done ? 1 : 0}`;
+    }
     if (key !== geometryKey) {
       geometryKey = key;
+      const visible = ROOMS.filter(room => room.deck === chart.deck && chart.explored.includes(room.id));
+      const chests = containers.filter(c => c.level === chart.deck && visible.some(room =>
+        c.pos[0] >= room.x0 && c.pos[0] <= room.x1 && c.pos[2] >= room.z0 && c.pos[2] <= room.z1));
       const rooms = visible.map(room => {
         const tile = el('div', 'dive-map-room');
         tile.dataset.aisle = String(room.id.includes('aisle'));
@@ -96,6 +101,10 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
       regions.replaceChildren(...rooms, ...marks);
       deck.textContent = deckLabel[chart.deck];
     }
+    const poseKey = `${position[0]}|${position[1]}|${position[2]}|${yaw}|${pitch}`;
+    if (poseKey === lastPoseKey) return;
+    lastPoseKey = poseKey;
+
     player.style.left = boundMap(mapX(position[0])) + 'px';
     player.style.top = boundMap(mapY(position[2])) + 'px';
     player.style.transform = `translate(-50%, -50%) rotate(${yaw}rad)`;

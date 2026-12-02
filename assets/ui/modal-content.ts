@@ -5,7 +5,6 @@ import { renderHubMenu } from './hub-pages.ts';
 import type { PinOrigin } from './pop-motion.ts';
 import { renderProfileDetails } from './profile-details-page.ts';
 import { renderDiverProfile, renderLevelRewards, renderProfileEditor } from './profile-pages.ts';
-import { UI_ICONS } from './registry.ts';
 import { renderStartOverlay } from './start-pages.ts';
 import { MOTION, OFFSETS } from './tokens.ts';
 import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
@@ -320,32 +319,40 @@ export function createModalContent(
         const { root, body } = popPanel(uiCtx, {
           theme: 'dark',
           shadow: 'yellow',
+          tier: 'modal',
           title: '菜单',
-          subtitle: 'MENU',
+          headerWedge: [140, 118],
           closeAction: 'close-modal',
+          className: 'dive-esc-modal',
         });
-        const actions = el('div', 'showcase-row');
+        root.setAttribute('role', 'dialog');
+        root.setAttribute('aria-modal', 'true');
+        root.setAttribute('aria-label', '菜单');
+        const actions = el('div', 'dive-esc-actions');
         actions.append(
           popButton(uiCtx, {
+            label: '继续下潜',
+            tier: 's',
+            variant: 'dark-primary',
+            shadow: 'yellow',
+            action: 'close-modal',
+            className: 'dive-esc-btn dive-esc-btn--primary',
+          }),
+          popButton(uiCtx, {
             label: '设置',
-            tier: 'm',
+            tier: 's',
             variant: 'dark-default',
-            iconSrc: UI_ICONS.settingsGear,
-            action: 'unfinished',
-            dataset: { feature: '设置', theme: 'dark' },
+            shadow: 'none',
+            action: 'menu-settings',
+            className: 'dive-esc-btn',
           }),
           popButton(uiCtx, {
             label: '直接放弃',
-            tier: 'm',
+            tier: 's',
             variant: 'dark-default',
-            iconSrc: UI_ICONS.warning,
+            shadow: 'none',
             action: 'open-abort-confirm',
-          }),
-          popButton(uiCtx, {
-            label: '继续下潜',
-            tier: 'm',
-            variant: 'dark-primary',
-            action: 'close-modal',
+            className: 'dive-esc-btn',
           }),
         );
         body.append(actions);

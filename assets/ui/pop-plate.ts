@@ -109,8 +109,8 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
 
 const css = (style: CSSStyleDeclaration, name: string) => style.getPropertyValue(`--fx-${name}`).trim();
 const px = (style: CSSStyleDeclaration, name: string) => Number.parseFloat(css(style, name));
-export const vectorPath = (d: string, fill: string, stroke = 'none', weight = 0) =>
-  `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${weight}" stroke-linejoin="bevel"/>`;
+export const vectorPath = (d: string, fill: string, stroke = 'none', weight = 0, linecap?: 'butt' | 'round' | 'square') =>
+  `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${weight}" stroke-linejoin="bevel"${linecap ? ` stroke-linecap="${linecap}"` : ''}/>`;
 const pathSvg = vectorPath;
 
 export function plateFace(outline: string, fill: string, border: string, stroke: number, overlay = ''): VectorArtwork {

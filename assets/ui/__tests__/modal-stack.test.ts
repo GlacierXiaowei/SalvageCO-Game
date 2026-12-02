@@ -317,10 +317,23 @@ it.each([
 it('keeps underwater pause active when a child closes and resumes once after the last pop', async () => {
   const view = await mount();
   view.state('dive');
+  view.action('toggle-bag');
+  expect(view.actions).toContain('toggle-bag');
   view.escape();
   await view.settle();
   expect(view.entries()).toHaveLength(1);
   const [pause] = view.entries();
+  expect(pause.querySelector('.dive-esc-modal')).not.toBeNull();
+  expect([...pause.querySelectorAll('.dive-esc-btn .pop-btn-label')].map(n => n.textContent))
+    .toEqual(['继续下潜', '设置', '直接放弃']);
+  view.action('menu-settings', pause);
+  await view.settle();
+  expect(view.entries()).toHaveLength(2);
+  expect(view.entries()[1].querySelector('.start-dialog--settings')).not.toBeNull();
+  view.escape();
+  await view.settle();
+  expect(view.entries()).toEqual([pause]);
+  expect(view.actions.filter(action => action === 'resume')).toHaveLength(0);
   view.action('open-abort-confirm', pause);
   view.escape();
   await view.settle();

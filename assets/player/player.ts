@@ -227,6 +227,7 @@ const player: Plugin = {
           if (abortDive(session)) { state.bagOpen = false; pauseOpen = false; drain(); }
         } else if (data.action === 'pause' && diving()) pauseOpen = true;
         else if (data.action === 'resume' && diving()) pauseOpen = false;
+        else if (data.action === 'toggle-bag' && diving() && !pauseOpen) state.bagOpen = !state.bagOpen;
         else if (data.action === 'panel' && (data.panel === 'board' || data.panel === 'gear')) openPanel(session, data.panel);
         else if (data.action === 'upgrade' && Object.hasOwn(UPGRADES, data.id)) purchaseUpgrade(session, data.id);
         else if (data.action === 'kit') purchaseKit(session);
@@ -272,7 +273,10 @@ const player: Plugin = {
         fn() {
           const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
           state.pointerLocked = input.mouse.pointerLocked;
-          if (stageAvailable() && input.keyboard.justPressedCode('Tab') && diving() && !pauseOpen) state.bagOpen = !state.bagOpen;
+          if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen) {
+            state.bagOpen = !state.bagOpen;
+            hudAge = TUNING.hudInterval;
+          }
           if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) state.nightVision = !state.nightVision;
           if (state.roomLab) {
             for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
