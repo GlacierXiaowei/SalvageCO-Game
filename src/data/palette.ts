@@ -198,6 +198,16 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'copper-dark': maritimePaint(0x754437,'metal'),
   'copper-patina': maritimePaint(0x5e8877,'matte'),
   'glow-blue': { color: [0.05, 0.25, 0.9, 1], surface: 'glow' },
+  'crab-flesh': maritimePaint(0xe7c4c2, 'matte'),
+  'crab-fold': maritimePaint(0xb57e83, 'matte'),
+  'eel-hide': maritimePaint(0x234951, 'matte'),
+  'eel-flank': maritimePaint(0x497478, 'matte'),
+  'eel-organ': maritimePaint(0x366c74, 'matte'),
+  'eel-belly': maritimePaint(0xa0afaf, 'matte'),
+  'eel-charge': maritimePaint(0x42afe4, 'glow'),
+  'drowned-skin': maritimePaint(0x799589, 'matte'),
+  'spider-shell': maritimePaint(0x394153, 'matte'),
+  'spider-ridge': maritimePaint(0x677080, 'matte'),
   // 紫水晶：偏深、饱和的紫。
   amethyst: { color: [0.32, 0.05, 0.68, 1], surface: 'glow' },
 };

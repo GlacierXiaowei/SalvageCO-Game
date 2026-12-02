@@ -4,6 +4,7 @@
 import type { ContainerKind, ItemId, Quality, Tool } from './config.ts';
 import { CONTAINER_SIZE } from './ship.ts';
 import { ITEM_MODELS } from './item-models.ts';
+import { MONSTER_MODELS, type MonsterModelId } from './monster-models.ts';
 import { GOLD_CHEST, angler, boat, harpoonGun, ornateChest, diverGauntlet, salvageCrowbar,
   lanceBody, lanceTip, LANCE_TIP_AT, salvageDart, twinBody, twinPump, PUMP_AT, cutterBody,
   cutterBlade, BLADE_AT, pulseMine, injectorBody, injectorNeedle, injectorSerum, NEEDLE_AT,
@@ -456,6 +457,11 @@ export const DIVE_BOAT = {
 export const containerMeshKey = (kind: ContainerKind, part: 'body' | 'lid'): string => `mesh/container/${kind}/${part}`;
 export const itemMeshKey = (id: ItemId): string => `mesh/item/${ITEM_MODELS[id].id}`;
 export const anglerMeshKey = (lure: Quality | 'dead'): string => `mesh/angler/${lure}`;
+export const monsterMeshKey = (kind: MonsterModelId, part: string) => `mesh/monster/${kind}/${part}`;
+export const MONSTER_MESHES = Object.fromEntries(
+  (Object.keys(MONSTER_MODELS) as MonsterModelId[]).flatMap(kind =>
+    MONSTER_MODELS[kind].map(({id,model}) => [monsterMeshKey(kind,id), model] as const))
+);
 export const toolMeshKey = (tool: Tool, loaded: boolean): string => `mesh/tool/${toolMeshId(tool, loaded)}`;
 export const HAND_MESH = 'mesh/hand', SPEAR_MESH = 'mesh/spear', BOAT_MESH = 'mesh/boat';
 
@@ -509,6 +515,7 @@ export const GAME_MESHES: Record<string, VoxelModel> = (() => {
   for (const tool of ['crowbar', 'harpoon', 'repair'] as const) for (const loaded of [true, false])
     out[toolMeshKey(tool, loaded)] = toolModel(tool, loaded).model;
   Object.assign(out,labAssets);
+  Object.assign(out,MONSTER_MESHES);
   out[HAND_MESH] = handModel(); out[SPEAR_MESH] = spearModel(); out[BOAT_MESH] = DIVE_BOAT.model;
   return out;
 })();
