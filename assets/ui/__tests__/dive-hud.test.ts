@@ -40,7 +40,7 @@ async function mount() {
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
   };
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);
-  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, swaps, safetyConfirmCalls };
+  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, swaps, safetyConfirmCalls, document };
 }
 
 it('updates the stable clock and switches its pulse and amount at the low-oxygen boundary', async () => {
@@ -307,4 +307,89 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 航海罗盘');
   expect(query('.dive-inv-safe-btn')?.textContent).toBe('取出');
   expect(query('.dive-inv-safe-btn')?.dataset.uiAction).toBe('safety-remove');
+});
+
+it('supports pointer drag-and-drop for weapons/tools and loot slots and styles the harpoon bar white & centered', async () => {
+  const { state, query, render, shadow, hud, swaps, safetyConfirmCalls, document } = await mount();
+  const view = document.defaultView!;
+  state.bagOpen = true;
+  state.bag = {
+    items: [
+      { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
+      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+    ],
+  };
+  state.loadout = [
+    { id: 'crowbar', name: '撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
+    { id: 'harpoon', name: '鱼叉枪', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
+    null, null,
+    { id: 'shockMine', name: '震荡水雷×4', category: 'item', icon: 'shockMine', key: 'product:shockMine' },
+    null, null, null,
+  ];
+  state.safetyBox = { item: null };
+  render();
+
+  const diveCss = await readFile(new URL('../styles/08-dive.css', import.meta.url), 'utf8');
+  expect(diveCss).toMatch(/\.dive-inv-slot\s+\.pop-slot-bar-fill\s*\{\s*background:\s*var\(--fx-color-white\);/);
+  expect(diveCss).toMatch(/\.dive-inv-slot\s+\.pop-slot-bar\s*\{[^}]*left:\s*var\(--fx-dive-inv-slot-bar-x\);[^}]*right:\s*var\(--fx-dive-inv-slot-bar-x\);[^}]*bottom:\s*var\(--fx-dive-inv-slot-bar-bottom\);/);
+
+  const rect = (left: number, top: number, size = 60) => () => ({
+    left, top, right: left + size, bottom: top + size, width: size, height: size,
+  });
+  const ptr = (node: Element, type: string, clientX: number, clientY: number) =>
+    node.dispatchEvent(Object.assign(new view.Event(type, { bubbles: true, cancelable: true }), {
+      button: 0, isPrimary: true, pointerId: 1, clientX, clientY,
+    }));
+
+  // 1. Drag weapon from reserve slot 4 to permanent slot 3.
+  const reserve0 = query('.dive-inv-slot[data-loadout-index="4"]')!;
+  const perm3 = query('.dive-inv-slot[data-loadout-index="3"]')!;
+  Object.defineProperty(reserve0, 'getBoundingClientRect', { value: rect(100, 100) });
+  Object.defineProperty(perm3, 'getBoundingClientRect', { value: rect(300, 200) });
+  ptr(reserve0, 'pointerdown', 120, 120);
+  ptr(reserve0, 'pointermove', 320, 220);
+  expect(reserve0.dataset.dragging).toBe('true');
+  expect(perm3.dataset.dropTarget).toBe('true');
+  ptr(reserve0, 'pointerup', 320, 220);
+  expect(swaps).toEqual([[4, 3]]);
+
+  // 2. Drag loot item from visual slot 0 to empty visual slot 5 and preserve across bag reopen.
+  const loot0 = query('.dive-inv-grid--loot [data-loot-slot="0"]')!;
+  const loot5 = query('.dive-inv-grid--loot [data-loot-slot="5"]')!;
+  const safeSection = query('.dive-inv-section--safe')!;
+  Object.defineProperty(loot0, 'getBoundingClientRect', { value: rect(100, 50) });
+  Object.defineProperty(loot5, 'getBoundingClientRect', { value: rect(200, 120) });
+  Object.defineProperty(safeSection, 'getBoundingClientRect', { value: rect(100, 400, 200) });
+  ptr(loot0, 'pointerdown', 120, 70);
+  ptr(loot0, 'pointermove', 220, 140);
+  expect(loot5.dataset.dropTarget).toBe('true');
+  ptr(loot0, 'pointerup', 220, 140);
+
+  const movedSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--loot .dive-inv-slot')];
+  expect(movedSlots[0].classList.contains('dive-inv-slot--empty')).toBe(true);
+  expect(movedSlots[1].dataset.index).toBe('1');
+  expect(movedSlots[5].dataset.index).toBe('0');
+
+  // Reopen bag on same dive keeps rearranged positions; notifyBagRemoved shifts remaining indices cleanly.
+  state.bagOpen = false;
+  render();
+  state.bagOpen = true;
+  render();
+  expect(query('.dive-inv-grid--loot [data-loot-slot="5"]')?.dataset.index).toBe('0');
+  hud.notifyBagRemoved(0);
+  state.bag = { items: [state.bag.items[1]] };
+  render();
+  expect(query('.dive-inv-grid--loot [data-loot-slot="1"]')?.dataset.index).toBe('0');
+  expect(query('.dive-inv-grid--loot [data-loot-slot="5"]')?.classList.contains('dive-inv-slot--empty')).toBe(true);
+
+  // 3. Drag loot item from visual slot 1 onto safety box triggers confirm callback.
+  const loot1 = query('.dive-inv-grid--loot [data-loot-slot="1"]')!;
+  const safeBox = query('.dive-inv-section--safe')!;
+  Object.defineProperty(loot1, 'getBoundingClientRect', { value: rect(100, 50) });
+  Object.defineProperty(safeBox, 'getBoundingClientRect', { value: rect(100, 400, 200) });
+  ptr(loot1, 'pointerdown', 120, 70);
+  ptr(loot1, 'pointermove', 150, 450);
+  expect(query('.dive-inv-safe-slot')?.dataset.dropTarget).toBe('true');
+  ptr(loot1, 'pointerup', 150, 450);
+  expect(safetyConfirmCalls).toEqual([0]);
 });

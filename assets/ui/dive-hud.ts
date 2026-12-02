@@ -311,10 +311,10 @@ export function createDiveHud(deps: DiveHudDeps) {
     if (dive && s) {
       renderDive(s, firstPerson);
       if (s.bagOpen) inventory.renderInventory(s);
-      else inventory.reset();
+      else inventory.reset(false);
     }
     else {
-      inventory.reset();
+      inventory.reset(!dive);
       lastStamina = undefined;
       staminaFlow = 'draining';
       lastPickupCheck = '';
@@ -322,5 +322,9 @@ export function createDiveHud(deps: DiveHudDeps) {
     }
   }
 
-  return { renderHud, handleInventoryAction: inventory.handleAction };
+  return {
+    renderHud,
+    handleInventoryAction: inventory.handleAction,
+    notifyBagRemoved: inventory.notifyBagRemoved,
+  };
 }

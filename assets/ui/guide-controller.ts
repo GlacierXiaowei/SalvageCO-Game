@@ -125,7 +125,7 @@ export async function createGuideUi(
   const wantShowcase = searchParams.get('ui-preview') === '1';
   let showcaseOpen = wantShowcase;
   const { buildShowcase, updateShowcase } = createShowcase(view, kitTheme);
-  const { renderHud, handleInventoryAction } = createDiveHud({
+  const { renderHud, handleInventoryAction, notifyBagRemoved } = createDiveHud({
     ...view,
     onOpenSafetyConfirm(index) {
       if (diving && latestState?.bagOpen && latestState.safetyBox !== null && latestState.bag.items[index]) {
@@ -156,6 +156,7 @@ export async function createGuideUi(
     get loading() { return loadingFlow.loading; },
     get deferRouteRender() { return deferRouteRender; },
     render, buildShowcase, post,
+    onBagItemRemoved: index => notifyBagRemoved(index),
   });
   const { topModal, leaveModal, pushModal, openPause, openUnfinished, clearModalStack, renderLocalModals } = modals;
   const router: ReturnType<typeof createSpatialRouter> = createSpatialRouter(view, {

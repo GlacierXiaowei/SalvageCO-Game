@@ -122,6 +122,10 @@
   border-color: var(--fx-dive-color-inv-slot-empty-border);
 }
 
+.dive-inv-slot--filled {
+  cursor: grab;
+}
+
 .dive-inv-slot--filled.dive-inv-slot--reserve {
   background: var(--fx-color-dark-panel);
   border-color: var(--fx-color-white);
@@ -142,7 +146,9 @@
 }
 
 .dive-inv-slot[data-dragging="true"] {
-  opacity: 0.65;
+  cursor: grabbing;
+  border-color: var(--fx-color-accent-cyan);
+  opacity: 0.55;
 }
 
 .dive-inv-slot[data-drop-target="true"] {
@@ -168,17 +174,21 @@
 
 .dive-inv-slot .pop-slot-bar {
   left: var(--fx-dive-inv-slot-bar-x);
-  right: auto;
-  top: var(--fx-dive-inv-slot-bar-y);
-  bottom: auto;
-  width: var(--fx-dive-inv-slot-bar-width);
+  right: var(--fx-dive-inv-slot-bar-x);
+  top: auto;
+  bottom: var(--fx-dive-inv-slot-bar-bottom);
+  width: auto;
   height: var(--fx-dive-inv-slot-bar-height);
   background: var(--fx-dive-color-slot-track);
 }
 
+.dive-inv-slot .pop-slot-bar-fill {
+  background: var(--fx-color-white);
+}
+
 .dive-inv-slot .pop-slot-count {
   top: auto;
-  bottom: calc(var(--fx-dive-inv-slot-key-top) + var(--fx-dive-inv-slot-bar-height));
+  bottom: var(--fx-dive-inv-slot-count-bottom);
   right: var(--fx-dive-inv-slot-bar-x);
   font-size: var(--fx-dive-inv-slot-key-font);
   color: var(--fx-color-hazard-yellow);

@@ -27,6 +27,7 @@ export interface ModalStackDeps {
   render(): void;
   buildShowcase(): void;
   post(message: Record<string, unknown>): void;
+  onBagItemRemoved?(index: number): void;
 }
 
 export function createModalStack(
@@ -332,6 +333,7 @@ export function createModalStack(
       return true;
     }
     if (top?.spec.kind === 'safety-confirm' && action === 'confirm-safety-store') {
+      if (deps.latestState?.safetyBox?.item === null) deps.onBagItemRemoved?.(top.spec.index);
       post({ action: 'safety-store', index: top.spec.index });
       const underlying = modalStack.at(-2);
       if (underlying?.spec.kind === 'item-detail') {
@@ -342,6 +344,7 @@ export function createModalStack(
       return true;
     }
     if (top?.spec.kind === 'item-detail' && action === 'drop') {
+      deps.onBagItemRemoved?.(top.spec.index);
       post({ action: 'drop', index: top.spec.index });
       popModal(top);
       return true;
