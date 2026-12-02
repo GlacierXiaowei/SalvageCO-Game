@@ -395,6 +395,7 @@ export const combatLabView: Plugin.Object<{}> = {
             await mat('lab-shard-brass'),
           ];
           const mistMats: readonly Mat[] = [await mat('lab-mist-sea'), await mat('lab-mist-foam')];
+          const arcCore = await mat('lab-arc-core'), arcGlow = await mat('lab-arc-glow');
           if(disposed||!world.hasResource(RESOURCE)){close();return;}
           const copy=(source:Mat,values:Record<string,number>) => {
             const h=keep(registry.copy(source).unwrap());registry.update(h,{values}).unwrap();return h;
@@ -634,7 +635,8 @@ export const combatLabView: Plugin.Object<{}> = {
             }
           }
           function emitMineMist(center: Point): void {
-            emitMist(center, { count: 32, startR: [0.10, 0.50], speed: [2.6, 6.0], size: [0.28, 0.55], life: [1.30, 2.05] });
+            // 铺开到接近 3.3m 伤害半径：v/drag ≈ 1.2~2.5m，再加 0.2~0.9m 起始偏移。
+            emitMist(center, { count: 32, startR: [0.20, 0.90], speed: [4.0, 8.5], size: [0.32, 0.62], life: [1.50, 2.30] });
           }
           // 喷子命中生物：命中面上炸一个迷你版水雷效果，规模 k（0..1）按距离伤害衰减。
           function emitImpactBurst(hitPt: Point, dir: Point, k: number): void {
@@ -693,73 +695,99 @@ export const combatLabView: Plugin.Object<{}> = {
           const weaponDirToWorld = (localDir: Vec): Vec =>
             norm(rotateVec(frameCamQuat, rotateVec(blends.lastQuat, localDir)));
 
-          // 1. E 键「突飞猛进」：起步蹬水环 + 左右反向缠绕的双螺旋水流 + 画面边缘高速掠过的速度线 + 刹停水花。
-          //    全部落在半径 ≥ 0.85m 的外圈，画面中央留空不挡准星。
-          let dashActive = false, dashElapsed = 0, dashHelixTimer = 0, dashStreakTimer = 0;
+          // 1. E 键「突飞猛进」电光护体：屏幕左右两侧各两道跟随相机的粗体素电弧（加法发光方块拼成折线，
+          //    每 0.05s 重新生成形状闪烁），外加少量粗颗粒电火花；起步一圈蹬水、刹停一圈水花。画面中央留空。
+          const ARC_SEGMENTS = 5, ARC_BOLTS = 4;
+          const arcPieces = Array.from({ length: ARC_BOLTS * ARC_SEGMENTS * 2 }, (_, idx) => {
+            const e = entity('lab-dash-arc-' + idx, box, [idx % 2 === 0 ? arcGlow : arcCore], ZERO, camera);
+            transform(e, [0, -5, 0], IDENTITY, [0.001, 0.001, 0.001]);
+            return e;
+          });
+          let dashActive = false, dashArcTimer = 0, dashSparkTimer = 0, dashFade = 0;
           let dashDir: Vec = [0, 0, -1];
           const ringPoint = (r: Vec, u: Vec, a: number): Vec => {
             const ca = Math.cos(a), sa = Math.sin(a);
             return [r[0] * ca + u[0] * sa, r[1] * ca + u[1] * sa, r[2] * ca + u[2] * sa];
           };
-          function emitDashBurst(camPos: Point, dir: Point): void {
-            const { r, u } = basisOf(dir);
-            const center = add(camPos, dir, 0.55);
-            for (let i = 0; i < 20; i++) {
-              const radial = ringPoint(r, u, (i / 20) * Math.PI * 2 + sprinkle() * 0.12);
-              const out = randRange(2.6, 3.6);
-              spawnParticle(add(center, radial, randRange(0.85, 1.0)), [
-                radial[0] * out - dir[0] * 1.4,
-                radial[1] * out - dir[1] * 1.4,
-                radial[2] * out - dir[2] * 1.4,
-              ], {
-                life: randRange(0.28, 0.42), size0: randRange(0.042, 0.064), size1: 0.018,
-                color: i % 4 === 0 ? ICE_CORE : LANCE_GLOW, drag: 4.2, buoyancy: 0.3, alpha: 0.95,
-              });
+          // 把单位方块的 Y 轴转到线段方向。
+          const alongY = (d: Vec): Quat => {
+            const c = d[1];
+            if (c < -0.9999) return [1, 0, 0, 0];
+            const w = Math.sqrt((1 + c) * 2);
+            return [d[2] / w, 0, -d[0] / w, w / 2];
+          };
+          // 相机空间折线电弧：sides 交替左右，主弧从上到下贯穿屏幕边缘，副弧短一些、更靠内。
+          let arcShape: Vec[][] = [];
+          function reshapeArcs(): void {
+            arcShape = [];
+            for (let b = 0; b < ARC_BOLTS; b++) {
+              const side = b % 2 === 0 ? -1 : 1, main = b < 2;
+              const top = main ? randRange(0.45, 0.62) : randRange(0.15, 0.35);
+              const bottom = main ? randRange(-0.62, -0.48) : randRange(-0.35, -0.12);
+              const x0 = side * (main ? 0.98 : 0.84);
+              const pts: Vec[] = [];
+              for (let k = 0; k <= ARC_SEGMENTS; k++) {
+                const t = k / ARC_SEGMENTS, edge = k === 0 || k === ARC_SEGMENTS ? 0.3 : 1;
+                pts.push([x0 + side * sprinkle() * 0.12 * edge, lerp(top, bottom, t), -0.92 + sprinkle() * 0.14 * edge]);
+              }
+              arcShape.push(pts);
             }
           }
-          function emitDashHelix(camPos: Point, dir: Point, elapsed: number): void {
-            const { r, u } = basisOf(dir);
-            for (let strand = 0; strand < 2; strand++) {
-              const spin = strand === 0 ? 1 : -1;
-              const a = spin * elapsed * 15 + strand * Math.PI;
-              const center = add(camPos, dir, randRange(1.0, 1.4));
-              for (let k = 0; k < 2; k++) {
-                const radial = ringPoint(r, u, a - spin * k * 0.22);
-                spawnParticle(add(center, radial, randRange(0.88, 1.02)), [
-                  -dir[0] * 2.0 + radial[0] * 0.25, -dir[1] * 2.0 + radial[1] * 0.25, -dir[2] * 2.0 + radial[2] * 0.25,
-                ], {
-                  life: randRange(0.30, 0.42),
-                  size0: k === 0 ? randRange(0.048, 0.060) : randRange(0.032, 0.042), size1: 0.016,
-                  color: k === 0 ? LANCE_GLOW : LANCE_BLUE, drag: 2.6, buoyancy: 0.2, alpha: 0.95, fadeExp: 1.05,
-                  swirlCenter: center, swirlAxis: dir, swirlOmega: spin * 7,
-                });
+          function drawArcs(strength: number): void {
+            let idx = 0;
+            for (const pts of arcShape) {
+              const flick = strength * randRange(0.75, 1.15);
+              for (let k = 0; k < ARC_SEGMENTS; k++) {
+                const a = pts[k], b = pts[k + 1];
+                const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(d[0], d[1], d[2]);
+                const q = alongY([d[0] / len, d[1] / len, d[2] / len]);
+                const mid: Vec = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+                transform(arcPieces[idx++], mid, q, [0.050 * flick, len + 0.03, 0.050 * flick]);
+                transform(arcPieces[idx++], mid, q, [0.020 * flick, len + 0.02, 0.020 * flick]);
               }
             }
           }
-          function emitDashStreak(camPos: Point, dir: Point): void {
+          function hideArcs(): void {
+            for (const e of arcPieces) transform(e, [0, -5, 0], IDENTITY, [0.001, 0.001, 0.001]);
+          }
+          function emitDashBurst(camPos: Point, dir: Point): void {
             const { r, u } = basisOf(dir);
-            const radial = ringPoint(r, u, Math.random() * Math.PI * 2);
-            const base = add(add(camPos, dir, randRange(1.8, 2.8)), radial, randRange(1.0, 1.5));
-            const color = Math.random() < 0.3 ? ICE_CORE : LANCE_GLOW;
-            for (let k = 0; k < 4; k++) {
-              spawnParticle(add(base, dir, -k * 0.08), [-dir[0] * 4, -dir[1] * 4, -dir[2] * 4], {
-                life: 0.20, size0: 0.034 - k * 0.004, size1: 0.012,
-                color, drag: 1.5, buoyancy: 0, alpha: 0.9 - k * 0.15, fadeExp: 0.9,
+            const center = add(camPos, dir, 0.55);
+            for (let i = 0; i < 12; i++) {
+              const radial = ringPoint(r, u, (i / 12) * Math.PI * 2 + sprinkle() * 0.12);
+              const out = randRange(2.6, 3.4);
+              spawnParticle(add(center, radial, randRange(0.95, 1.1)), [
+                radial[0] * out - dir[0] * 1.4, radial[1] * out - dir[1] * 1.4, radial[2] * out - dir[2] * 1.4,
+              ], {
+                life: randRange(0.30, 0.42), size0: randRange(0.075, 0.095), size1: 0.03,
+                color: i % 3 === 0 ? ICE_CORE : LANCE_GLOW, drag: 4.2, buoyancy: 0.3, alpha: 0.95,
+              });
+            }
+          }
+          // 粗颗粒电火花：从两侧电弧上迸出，向后、向外甩开。
+          function emitDashSparks(dir: Point): void {
+            for (let side = -1; side <= 1; side += 2) {
+              const local: Vec = [side * randRange(0.85, 1.0), randRange(-0.5, 0.5), -0.92];
+              const at = add(frameCamPos, rotateVec(frameCamQuat, local));
+              const out = rotateVec(frameCamQuat, [side, sprinkle() * 0.6, 0]);
+              spawnSpark(at, [
+                out[0] * randRange(1.0, 2.0) - dir[0] * 3, out[1] * randRange(1.0, 2.0) - dir[1] * 3, out[2] * randRange(1.0, 2.0) - dir[2] * 3,
+              ], {
+                life: randRange(0.14, 0.22), size0: randRange(0.070, 0.095), size1: 0.03,
+                color: Math.random() < 0.35 ? SPARK_WHITE_CORE : [0.45, 1.5, 2.8], drag: 3.0, buoyancy: 0, alpha: 1.0, fadeExp: 0.7,
               });
             }
           }
           function emitDashStop(camPos: Point, dir: Point): void {
             const { r, u } = basisOf(dir);
             const center = add(camPos, dir, 1.0);
-            for (let i = 0; i < 14; i++) {
-              const radial = ringPoint(r, u, (i / 14) * Math.PI * 2 + sprinkle() * 0.15);
+            for (let i = 0; i < 10; i++) {
+              const radial = ringPoint(r, u, (i / 10) * Math.PI * 2 + sprinkle() * 0.15);
               const out = randRange(1.8, 2.6);
-              spawnParticle(add(center, radial, randRange(0.40, 0.55)), [
-                radial[0] * out + dir[0] * 0.6,
-                radial[1] * out + dir[1] * 0.6 + 0.2,
-                radial[2] * out + dir[2] * 0.6,
+              spawnParticle(add(center, radial, randRange(0.45, 0.6)), [
+                radial[0] * out + dir[0] * 0.6, radial[1] * out + dir[1] * 0.6 + 0.2, radial[2] * out + dir[2] * 0.6,
               ], {
-                life: randRange(0.32, 0.48), size0: randRange(0.036, 0.056), size1: 0.016,
+                life: randRange(0.34, 0.50), size0: randRange(0.065, 0.085), size1: 0.026,
                 color: i % 3 === 0 ? ICE_CORE : LANCE_BLUE, drag: 4.0, buoyancy: 0.6, wobble: 0.08, alpha: 0.94,
               });
             }
@@ -767,20 +795,24 @@ export const combatLabView: Plugin.Object<{}> = {
           function stepDashVfx(s: CombatSandbox, dt: number): void {
             if (s.rush?.kind === 'dash') {
               if (!dashActive) {
-                dashActive = true; dashElapsed = 0; dashHelixTimer = 0; dashStreakTimer = 0;
+                dashActive = true; dashArcTimer = 0; dashSparkTimer = 0;
                 dashDir = [s.rush.dir[0], s.rush.dir[1], s.rush.dir[2]];
                 emitDashBurst(frameCamPos, dashDir);
                 shakeCamera(0.22, 0.14);
               }
-              dashElapsed += dt;
-              dashHelixTimer -= dt;
-              while (dashHelixTimer <= 0) { dashHelixTimer += 0.016; emitDashHelix(frameCamPos, dashDir, dashElapsed); }
-              dashStreakTimer -= dt;
-              while (dashStreakTimer <= 0) { dashStreakTimer += 0.035; emitDashStreak(frameCamPos, dashDir); }
+              dashFade = 1;
+              dashSparkTimer -= dt;
+              while (dashSparkTimer <= 0) { dashSparkTimer += 0.03; emitDashSparks(dashDir); }
             } else if (dashActive) {
               dashActive = false;
               emitDashStop(frameCamPos, dashDir);
-            }
+            } else if (dashFade > 0) {
+              dashFade = Math.max(0, dashFade - dt / 0.14);
+              if (dashFade === 0) { hideArcs(); return; }
+            } else return;
+            dashArcTimer -= dt;
+            if (dashArcTimer <= 0) { dashArcTimer = 0.05; reshapeArcs(); }
+            drawArcs(dashFade);
           }
 
           // 2. 水下气动喷子「截顶圆锥（圆台）」爆裂特效（8.0m 射程匹配 + 强力命中冲击）
