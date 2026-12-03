@@ -248,6 +248,17 @@ export async function createGuideUi(
         const button = slot(basePage).querySelector<HTMLButtonElement>(selector)!;
         popMotion.pressKey(button, event.code, () => button.click());
       }
+    } else if (latestState?.screen === 'result' && latestState.sceneMode === 'none' && !isPreview && !top && !showcaseOpen &&
+        !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const activeButton = shadow.activeElement instanceof HTMLButtonElement ? shadow.activeElement : null;
+      const allowSpace = !activeButton || activeButton.classList.contains('result-continue');
+      if (event.code === 'Space' && allowSpace) {
+        const button = slot('result-card').querySelector<HTMLButtonElement>('.result-continue');
+        if (button) {
+          event.preventDefault();
+          popMotion.pressKey(button, event.code, () => button.click());
+        }
+      }
     }
     if (event.code === 'Tab' && diving && !top) event.preventDefault();
     if (event.code !== 'Escape' || event.repeat) return;

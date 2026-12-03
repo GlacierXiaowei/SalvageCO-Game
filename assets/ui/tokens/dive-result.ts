@@ -1,4 +1,4 @@
-import { COLORS, LOADING_THEMES } from './base.ts';
+import { BASE_MOTION, COLORS, LOADING_THEMES, settleEasing } from './base.ts';
 import { CONTRACT_CSS_VARIABLES, CONTRACT_GRADE_COLORS } from './contracts.ts';
 
 export const RESULT_QUALITY = {
@@ -9,7 +9,53 @@ export const RESULT_QUALITY = {
   red: COLORS.accentMagenta,
 } as const;
 
-export const RESULT_MOTION = { levelMs: 420, pageMs: 180 } as const;
+export const RESULT_MOTION = {
+  stripeMs: 220,
+  stripeStaggerMs: 40,
+  dotsMs: 180,
+  dotsTopDelayMs: 70,
+  dotsBottomDelayMs: 110,
+  dotsOffset: 8,
+  headerMs: 200,
+  titleOffset: 18,
+  subtitleOffset: 14,
+  salesOffset: 14,
+  titleDelayMs: 40,
+  subtitleDelayMs: 90,
+  salesDelayMs: 140,
+  salesRollMs: 420,
+  salesHopMs: 220,
+  salesHopOffset: 5,
+  itemMs: 200,
+  itemOffset: 16,
+  itemBaseDelayMs: 180,
+  itemStaggerMs: 50,
+  rescueItemMs: 240,
+  rescueItemDelayMs: 200,
+  rescueItemOffset: 18,
+  featuredPopMs: 280,
+  featuredPopScale: 1.08,
+  featuredRingScale: 1.22,
+  continueMs: 190,
+  continueOffset: 16,
+  continueDelayMs: 200,
+  continueShadowDelayMs: 290,
+  continueShadowMs: 160,
+  pageLeaveMs: 120,
+  pageExitOffset: 18,
+  pageEnterDelayMs: 85,
+  pageEnterOffset: 22,
+  pageMs: 200,
+  rankRollDelayMs: 150,
+  levelMs: 480,
+  levelUpPauseMs: 140,
+  levelHopMs: 240,
+  levelBadgeHop: 8,
+  levelTextHop: 6,
+  enterEasing: settleEasing,
+  exitEasing: BASE_MOTION.routeLeave.easing,
+  levelEasing: settleEasing,
+} as const;
 
 export const RESULT_LAYOUT = {
   'stripe-w': 320, 'stripe-h': 18,
@@ -26,7 +72,19 @@ export const RESULT_LAYOUT = {
   'number-w': 176, 'number-h': 38, 'number-right': 12, 'number-top': 8, 'number-font': 19,
 } as const;
 
-export const RESULT_CSS_VARIABLES = Object.fromEntries(
-  Object.entries(RESULT_LAYOUT).map(([name, value]) => ['--fx-result-' + name, value + 'px']),
-);
+export const RESULT_CSS_VARIABLES = {
+  ...Object.fromEntries(
+    Object.entries(RESULT_LAYOUT).map(([name, value]) => ['--fx-result-' + name, value + 'px']),
+  ),
+  '--fx-result-stripe-time': `${RESULT_MOTION.stripeMs}ms`,
+  '--fx-result-stripe-stagger': `${RESULT_MOTION.stripeStaggerMs}ms`,
+  '--fx-result-dots-time': `${RESULT_MOTION.dotsMs}ms`,
+  '--fx-result-dots-top-delay': `${RESULT_MOTION.dotsTopDelayMs}ms`,
+  '--fx-result-dots-bottom-delay': `${RESULT_MOTION.dotsBottomDelayMs}ms`,
+  '--fx-result-dots-offset': `${RESULT_MOTION.dotsOffset}px`,
+  '--fx-result-continue-shadow-time': `${RESULT_MOTION.continueShadowMs}ms`,
+  '--fx-result-continue-shadow-delay': `${RESULT_MOTION.continueShadowDelayMs}ms`,
+  '--fx-result-burst-time': `${RESULT_MOTION.levelUpPauseMs}ms`,
+  '--fx-result-settle-ease': RESULT_MOTION.enterEasing,
+} as const;
 
