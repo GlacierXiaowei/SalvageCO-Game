@@ -48,9 +48,12 @@ describe('assembleShip', () => {
       expect(r.doors).toHaveLength(1);
       expect(r.doors[0]).toMatchObject({ pos: [-38,r.pos[1]+0.125,0], width: 1.8, passage: 'clear', state: 'open' });
     }
-    const placeholders = rooms.filter(r => ['n1','n2','n3'].includes(r.junction ?? ''));
-    for (const r of placeholders) {
-      expect(r.doors[0]).toMatchObject({state:'sealed', passage:'blocked'});
+    const cabins = rooms.filter(r => ['n1','n2','n3'].includes(r.junction ?? ''));
+    expect(cabins).toHaveLength(3);
+    for (const r of cabins) {
+      const door = r.doors[0];
+      expect(door).toMatchObject({state:'open',type:'A',normal:[0,0,1]});
+      expect(Array.isArray(door.peer) && rooms[door.peer[0]].junction).toBe('westCorridor');
       expect([...chests,...waves].some(item => item.room === rooms.indexOf(r))).toBe(false);
     }
     const turn = rooms.find(r => r.junction === 'southTurn')!;

@@ -245,6 +245,21 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'hydraulic-return': maritimePaint(0x98483e, 'metal'),
   'fire-enamel': maritimePaint(0xd53c38, 'matte'),
   'cabinet-glazing': maritimePaint(0x82acbb, 'metal'),
+  // --- Stage 4D ---
+  'archive-green': maritimePaint(0x465852, 'metal'),
+  'archive-face': maritimePaint(0x596c65, 'metal'),
+  'recorder-orange': maritimePaint(0xfb6130, 'matte'),
+  'file-paper': maritimePaint(0xecf3f4, 'matte'),
+  'chart-water': maritimePaint(0xa6dce0, 'matte'),
+  'locker-blue': maritimePaint(0x587b96, 'metal'),
+  'overall-navy': maritimePaint(0x28496c, 'matte'),
+  'wash-porcelain': maritimePaint(0xf4fafb, 'gloss'),
+  'partition-aqua': maritimePaint(0x94bdbd, 'matte'),
+  'mirror-silver': maritimePaint(0xb4d5e1, 'metal'),
+  'supply-berry': maritimePaint(0xa64667, 'matte'),
+  'cast-iron': maritimePaint(0x414c56, 'metal'),
+  'oil-can': maritimePaint(0xad6336, 'matte'),
+  'packing-film': maritimePaint(0xb3c6ce, 'matte'),
 };
 /**
  * 可交互的东西和场景要一眼分得开（负责人 11-11）：可交互的模型更细，颜色也更饱和、更亮一点。

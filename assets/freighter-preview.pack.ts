@@ -8,7 +8,7 @@ import { Name, Transform } from '@forgeax/engine/scene';
 import { ok } from '@forgeax/engine/types';
 import { assembleShip } from '../src/logic/ship-assembler.ts';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, B1_JUNCTIONS, L0_JUNCTIONS, type L0JunctionId, type B1JunctionId, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
-import { b1LampSites, l0LampSites, upperLampSites, ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
+import { b2LampSites, b1LampSites, l0LampSites, upperLampSites, ROOM_GROUPS, makePart, partKey, placedSpecs, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { L1_JUNCTIONS, L2_JUNCTIONS, type L1JunctionId, type L2JunctionId } from '../src/data/room-modules.ts';
 import { deckPlates, hullPieces } from '../src/data/freighter-model.ts';
 import { l0DeckGallery, l0DeckModels, l0ShipDeck } from '../src/data/l0-deck-assets.ts';
@@ -396,9 +396,10 @@ export function shipLayout(seed:number) {
         if(room.junction==='b1StairLobby'&&peer?.junction==='crewLounge')doorNumber++;
         continue;
       }
-      if(room.deck==='B2' && peer && !room.module.startsWith('RM') && !peer.module.startsWith('RM') &&
+      const b2Cabin=room.deck==='B2' && [room,peer].find(r=>r?.junction==='n1'||r?.junction==='n2'||r?.junction==='n3');
+      if(room.deck==='B2' && !b2Cabin && peer && !room.module.startsWith('RM') && !peer.module.startsWith('RM') &&
         !['CON-03','CON-04'].includes(room.module) && !['CON-03','CON-04'].includes(peer.module))continue;
-      const ordinal=doorNumber++, turns=door.normal[0]===0?1:0;
+      const ordinal=b2Cabin?0x4d00+b2Cabin.pos[0]:doorNumber++, turns=door.normal[0]===0?1:0;
       const sill=add(door.pos,[0,-.125,0]);
       const style=Math.floor(holdRandom((seed+ordinal)^0xad75)()*FRAME_COUNT);
       const wide=door.type==='B';
@@ -435,7 +436,7 @@ export function shipLayout(seed:number) {
         : cabin;
       const inward=upper?(door.peer==='deck'?room:[room,peer].find(r=>r?.module.startsWith('RM')||r?.junction==='l1Briefing'||r?.junction==='l2Radio')):
         room.junction==='l0Entrance'&&door.peer==='deck'?room:room.deck==='B1'?b1SwingRoom:room.deck==='B2'
-        ? [room,peer].find(r=>r?.module==='RM-L02') ?? [room,peer].find(r=>r?.module.startsWith('RM'))
+        ? (b2Cabin || [room,peer].find(r=>r?.module==='RM-L02')) ?? [room,peer].find(r=>r?.module.startsWith('RM'))
         : undefined;
       const reverse=inward===room || (!inward && door.peer==='catwalk') ||
         (!inward && peer?.module==='CON-03');
@@ -486,6 +487,13 @@ export function shipLayout(seed:number) {
       const prop=buildFreightContainer(slot.color,containerDoors()<.5);
       pieces.push({key:prop.model.id,pos:add(pos,rotate([slot.x,0,slot.z],turns)),
         turns:(turns+slot.turns)%4,parts:()=>prop,outside:false});
+    }
+    if(room.deck==='B2' && room.junction){
+      const rng=holdRandom(seed+index);
+      for(const site of b2LampSites(room.junction)){
+        const lamp=buildCeilingLamp(rng()<.35);
+        pieces.push({key:lamp.model.id,pos:add(pos,site),turns:0,outside:false,parts:()=>lamp});
+      }
     }
     if(room.junction && Object.hasOwn(L0_JUNCTIONS,room.junction)){
       const rng=holdRandom(seed+index);
@@ -613,6 +621,16 @@ export function shipLayout(seed:number) {
     v6:{eye:[-36.1,-34.45,.35],look:[-40.1,-33.9,-.85]},
     foreDoors:{eye:[-37.5,-34.45,-.1],look:[-30,-34.55,0]},
     rigging:{eye:[-41,-31.5,9],look:[-37,-34.7,5.4]},
+    b2Archive:{eye:[5.65,-34.18,-3.46],look:[4.65,-34.76,-6.38]},
+    b2Recorder:{eye:[4.8,-34.38,-4.05],look:[7.35,-34.8,-5.6]},
+    b2Stores:{eye:[11.4,-34.08,-3.43],look:[10.03,-34.62,-6.38]},
+    b2Supplies:{eye:[10.15,-34.37,-4.24],look:[13.26,-34.75,-5.12]},
+    b2Wash:{eye:[17.65,-34.06,-3.47],look:[16.1,-34.81,-6.23]},
+    b2Lockers:{eye:[17.15,-34.40,-5.52],look:[19.38,-34.86,-4.27]},
+    b2Stalls:{eye:[16.68,-33.05,-4.15],look:[15.23,-35.57,-6.08]},
+    b2ArchiveDoor:{eye:[5,-34.6,-1.75],look:[5,-34.8,-4]},
+    b2StoresDoor:{eye:[11,-34.6,-1.75],look:[11,-34.8,-4]},
+    b2WashDoor:{eye:[17,-34.6,-1.75],look:[17,-34.8,-4]},
     placeholders:{eye:[3.15,-34.35,.35],look:[11,-34.5,-3.1]},
     southTurn:{eye:[15,-34.4,.55],look:[20,-34.4,4.5]},
     northShortcut:{eye:[20.6,-34.5,-4.8],look:[27.4,-34.55,-4.5]},

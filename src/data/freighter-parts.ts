@@ -1,7 +1,8 @@
 import { buildGalley, buildFireStation } from './interior-l0.ts';
+import { furnishB2 } from './interior-b2.ts';
 import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, officerBench, lifejacketLocker, corridorEnd, ENGINE_SERVICE_NORTH, remainingPane, type Fracture } from './room-models.ts';
 import { UPPER_JUNCTIONS, type UpperJunctionId, L0_JUNCTIONS, B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, fixedRoomSize, type L0JunctionId, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
-import { beam, frameWear, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, fittedFrame, type DeckGrid } from './room-kit.ts';
+import { beam, frameWear, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
 import { onWall } from './decals.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
@@ -27,99 +28,66 @@ function builtJunction(id:B2JunctionId){
   const site=B2_JUNCTIONS[id],p=new RoomParts('CON-02');
   const hx=site.size[0]/2,hz=site.size[2]/2,ceiling=3.75;
   const grid={x:site.x,z:site.z,turns:0};
-  const placeholder=id==='n1'||id==='n2'||id==='n3';
   precisionDeck(p,hx,hz,true,[],undefined,grid);
-  if (!placeholder) {
-    // Frame stations land on solid web between the door jambs. The aft station in the
-    // west corridor spans the full open turn, from the north wall to the south wall.
-    const stations = {
-      foreCorridor: [-36.5, -33.5], westCorridor: [3.25, 8.5, 13.5],
-      southTurn: [], portGallery: [21.75, 25.75], starboardGallery: [21.75, 25.75],
-    }[id].map(x => x - site.x);
-    precisionCeiling(p, hx, hz, ceiling, () => {}, frameWear(id,site.x,site.z,'ceiling'), {
-      topY: 3.875, noLamp: true, noServices: true, beamStations: stations,
+  // Frame stations land on solid web between the door jambs. The aft station in the
+  // west corridor spans the full open turn, from the north wall to the south wall.
+  const cabin = id==='n1'||id==='n2'||id==='n3';
+  const stations = cabin ? [-1.5,1.5] : {
+    foreCorridor: [-36.5, -33.5], westCorridor: [3.25, 8.5, 13.5],
+    southTurn: [], portGallery: [21.75, 25.75], starboardGallery: [21.75, 25.75],
+  }[id].map(x => x - site.x);
+  precisionCeiling(p, hx, hz, ceiling, () => {}, frameWear(id,site.x,site.z,'ceiling'), {
+    topY: 3.875, inset: cabin ? .125 : 0, noLamp: true, noServices: true, beamStations: stations,
+  });
+  const acrossTurn = 18.75 - site.x;
+  if (id === 'westCorridor') {
+    const north = site.z - hz;
+    const south = B2_JUNCTIONS.southTurn.z + B2_JUNCTIONS.southTurn.size[2] / 2;
+    p.translated([0, 0, (north + south)/2 - site.z], span => {
+      beam(span, acrossTurn, ceiling, (south - north)/2, frameWear(id,site.x,(north+south)/2,'ceiling'), 4/32, 0, undefined, true);
     });
-    const acrossTurn = 18.75 - site.x;
-    if (id === 'westCorridor') {
-      const north = site.z - hz;
-      const south = B2_JUNCTIONS.southTurn.z + B2_JUNCTIONS.southTurn.size[2] / 2;
-      p.translated([0, 0, (north + south)/2 - site.z], span => {
-        beam(span, acrossTurn, ceiling, (south - north)/2, frameWear(id,site.x,(north+south)/2,'ceiling'), 4/32, 0, undefined, true);
-      });
-    }
+  }
 
-    for (const side of sides) {
-      const end = side === 'bow' || side === 'stern';
-      let half = end ? hz : hx;
-      const face = (side === 'bow' || side === 'port' ? -1 : 1) * (end ? hx : hz);
-      let centerShift = 0;
-      if (side === 'stern' && id === 'southTurn') continue;
-      if (side === 'stern' && id === 'westCorridor') {
-        // One X=20 wall owns both sides of Z=1. Its south end is the open passage at Z=3.
-        const north = site.z - hz;
-        const south = B2_JUNCTIONS.starboardGallery.z - B2_JUNCTIONS.starboardGallery.size[2]/2;
-        half = (south - north)/2;
-        centerShift = (south + north)/2 - site.z;
-      }
-      const openings = site.sockets.filter(s => s.side === side).map(socket => {
-        const [width,height] = SOCKET_SIZES[socket.type];
-        const clear = socket.passage === 'clear';
-        const span = socket.width ?? (2*Math.round(width*16) + 10)/32;
-        const head = (Math.round((socket.pos[1] + height)*32) + 5)/32;
-        return { mid: offset(socket) - centerShift, width: span, sill: 0,
-          top: clear && span >= 3 ? ceiling : head, open: true, raw: true };
-      });
-      if (openings.some(d => d.top === ceiling && d.width >= 2*half)) continue;
-      const ribs = end ? [] : [...stations];
-      if ((side === 'port' && id === 'westCorridor') || (side === 'starboard' && id === 'southTurn')) {
-        ribs.push(acrossTurn);
-      }
-      p.translated([0,0,centerShift], wall => {
-        // At the open turn there is no transverse wall to fill the usual corner rebate.
-        const returns: [boolean, boolean] = [id !== 'starboardGallery', id !== 'southTurn'];
-        const wear=frameWear(id,site.x+(end?face:0),site.z+centerShift+(end?0:face),side);
-        precisionWall(wall, side, face, half, ceiling, openings, false, wear, undefined, undefined, ribs, returns);
-        wall.precisionPatina(side, face, half, openings);
-      });
+  for (const side of sides) {
+    const end = side === 'bow' || side === 'stern';
+    let half = end ? hz : hx;
+    const face = (side === 'bow' || side === 'port' ? -1 : 1) * (end ? hx : hz);
+    let centerShift = 0;
+    if (side === 'stern' && id === 'southTurn') continue;
+    if (side === 'stern' && id === 'westCorridor') {
+      // One X=20 wall owns both sides of Z=1. Its south end is the open passage at Z=3.
+      const north = site.z - hz;
+      const south = B2_JUNCTIONS.starboardGallery.z - B2_JUNCTIONS.starboardGallery.size[2]/2;
+      half = (south - north)/2;
+      centerShift = (south + north)/2 - site.z;
     }
-    return p;
-  }
-  p.block([-hx,ceiling,-hz],[hx,3.875,hz],'door-frame');
-  for(const side of sides){
-    const end=side==='bow'||side==='stern';
-    const half=end?hz:hx,face=(side==='bow'||side==='port'?-1:1)*(end?hx:hz);
-    const bounds=(a:number,b:number,y:number,top:number,back:number,front:number):
-      [[number,number,number],[number,number,number]]=>{
-      const low=face>0?face-front:face+back,high=face>0?face-back:face+front;
-      return end?[[low,y,a],[high,top,b]]:[[a,y,low],[b,top,high]];
-    };
-    const skin=(a:number,b:number,base:number,top:number)=>{
-      if(b<=a||top<=base)return;
-      p.block(...bounds(a,b,base,top,0,.125),'wall-top');
-      if(base<1.25)p.block(...bounds(a,b,base,Math.min(1.25,top),0,.125),'wall-mid',false);
-      if(base<.25)p.block(...bounds(a,b,base,Math.min(.25,top),0,.125),'wall-skirt',false);
-    };
-    const sockets=site.sockets.filter(s=>s.side===side).sort((a,b)=>offset(a)-offset(b));
-    let cursor=-half;
-    for(const socket of sockets){
-      const mid=offset(socket),[width,height]=SOCKET_SIZES[socket.type];
-      const clear=socket.passage==='clear',span=socket.width??(2*Math.round(width*16)/32+10/32);
-      const head=Math.round((socket.pos[1]+height)*32)/32;
-      const bottom=clear&&span>=3?ceiling:head+5/32;
-      const a=Math.max(-half,mid-span/2),b=Math.min(half,mid+span/2);
-      if(a-cursor>1/32)skin(cursor,a,0,ceiling);
-      skin(a,b,bottom,ceiling);
-      if(placeholder&&socket.passage==='blocked'){
-        fittedFrame(p,0,width,socket.pos[1],head,(a,b,y,t,back,front)=>bounds(a+mid,b+mid,y,t,back+.125,front+.125));
-        const w=Math.round(width*16)/32;
-        p.cbox(...bounds(mid-w,mid+w,socket.pos[1],head,.0625,.1875),1/32,'door-leaf',true);
-        p.block(...bounds(mid-w,mid+w,0,socket.pos[1],.0625,.1875),'worn-steel');
-      }
-      cursor=b;
+    const openings = site.sockets.filter(s => s.side === side).map(socket => {
+      const [width,height] = SOCKET_SIZES[socket.type];
+      const clear = socket.passage === 'clear';
+      const span = socket.width ?? (2*Math.round(width*16) + 10)/32;
+      const head = (Math.round((socket.pos[1] + height)*32) + 5)/32;
+      return { mid: offset(socket) - centerShift, width: span, sill: 0,
+        top: clear && span >= 3 ? ceiling : head, open: true, raw: true };
+    });
+    if (openings.some(d => d.top === ceiling && d.width >= 2*half)) continue;
+    const ribs = end ? [] : [...stations];
+    if ((side === 'port' && id === 'westCorridor') || (side === 'starboard' && id === 'southTurn')) {
+      ribs.push(acrossTurn);
     }
-    if(half-cursor>1/32)skin(cursor,half,0,ceiling);
+    p.translated([0,0,centerShift], wall => {
+      // At the open turn there is no transverse wall to fill the usual corner rebate.
+      const returns: [boolean, boolean] = [id !== 'starboardGallery', id !== 'southTurn'];
+      const wear=frameWear(id,site.x+(end?face:0),site.z+centerShift+(end?0:face),side);
+      precisionWall(wall, side, face, half, ceiling, openings, false, wear, undefined, undefined, ribs, returns);
+      wall.precisionPatina(side, face, half, openings);
+    });
   }
+  if(cabin) furnishB2(p,id);
   return p;
+}
+
+export function b2LampSites(id:JunctionId):V3[]{
+  return id==='n1'||id==='n2'||id==='n3' ? [[0,3.75,0]] : [];
 }
 
 const b1Roof=3.75;

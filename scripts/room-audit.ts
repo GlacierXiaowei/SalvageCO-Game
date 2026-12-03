@@ -893,13 +893,24 @@ async function auditShip(seed:number){
   ] as const)
     probe('B2-through-route',name,pos(x0,floor+.55,z0),pos(x1,floor+1.75,z1),fixed);
   for(const [name,x,z,alongX,run] of [['V4 east',28,0,false,3],['north shortcut west',20,-4.5,false,1.5],
-    ['V6 west',-42,0,false,2],['V6 north',-40,-2,true,2],['V6 south',-40,2,true,2],
-    ['N1 sealed leaf',5,-3,true,.75],['N2 sealed leaf',11,-3,true,.75],['N3 sealed leaf',17,-3,true,.75]] as const){
+    ['V6 west',-42,0,false,2],['V6 north',-40,-2,true,2],['V6 south',-40,2,true,2]] as const){
     for(let t=-run+.25;t<run;t+=.5){
       const cx=x+(alongX?t:0),cz=z+(alongX?0:t);
       const wall={min:pos(cx-(alongX?u:.20),floor+1,cz-(alongX?.20:u)),max:pos(cx+(alongX?u:.20),floor+1.25,cz+(alongX?.20:u))};
       if(![...near(wall)].some(b=>fixed(b.part)))record('B2-closed-wall',name,'gap',wall.min);
     }
+  }
+  for(const room of b2.filter(r=>r.junction==='n1'||r.junction==='n2'||r.junction==='n3')){
+    const [x,,z]=room.pos, door=room.doors[0], name=room.junction!;
+    const leaves=pieces.filter(p=>p.opened!==undefined && p.pos.every((v,i)=>v===door.pos[i]));
+    if(leaves.length!==1||leaves[0].turns!==3||leaves[0].opened!==false)
+      record('B2-cabin-door',name,'expected one closed inward leaf',door.pos);
+    probe('B2-cabin-entry',name,pos(x-.35,floor+.45,z+.35),pos(x+.35,floor+1.8,z+2.55),fixed);
+    const mount=pos(x,floor+3.75,z);
+    const lamps=pieces.filter(p=>p.key.startsWith('ceiling-lamp')&&p.pos.every((v,i)=>v===mount[i]));
+    const ceiling={min:mount,max:pos(x+u,mount[1]+u,z+u)};
+    if(lamps.length!==1||![...near(ceiling)].some(b=>owner[b.part]===ship.rooms.indexOf(room)&&b.min[1]===mount[1]))
+      record('B2-cabin-lamp',name,'fixture or supporting ceiling missing',mount);
   }
   let tallyWalkwayClearanceM=0;
   for(const [index,p] of pieces.entries())if(p.opened!==undefined){
