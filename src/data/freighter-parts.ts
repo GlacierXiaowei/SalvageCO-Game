@@ -1,4 +1,5 @@
 import { buildGalley, buildFireStation } from './interior-l0.ts';
+import { buildAnchorLocker, buildDamageControl, buildPaintLocker } from './interior-b1-fore.ts';
 import { furnishB2 } from './interior-b2.ts';
 import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, officerBench, lifejacketLocker, corridorEnd, ENGINE_SERVICE_NORTH, remainingPane, type Fracture } from './room-models.ts';
 import { UPPER_JUNCTIONS, type UpperJunctionId, L0_JUNCTIONS, B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, fixedRoomSize, type L0JunctionId, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
@@ -301,6 +302,16 @@ function buildB1Junction(id:B1JunctionId){
     precisionWall(p,side,face,half,b1Roof,openings,false,wear,undefined,undefined,end?[]:frames,returns);
     p.precisionPatina(side,face,half,openings);
   }
+  if(id==='anchorLocker'){
+    // The two windlass pipes descend through this liner, outboard of the nearest beam.
+    for(const z of [-71/32,71/32]){
+      const x=-85/32, bore=5/32;
+      fitOpening(p,[x-bore,b1Roof,z-bore],[x+bore,3.875,z+bore]);
+    }
+    buildAnchorLocker(p,b1Roof);
+  }
+  if(id==='paintLocker')buildPaintLocker(p,b1Roof);
+  if(id==='damageControl')buildDamageControl(p);
   if(id==='crewLounge')buildCrewLoungeFurniture(p);
   return p;
 }

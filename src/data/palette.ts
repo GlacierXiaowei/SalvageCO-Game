@@ -260,6 +260,18 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'cast-iron': maritimePaint(0x414c56, 'metal'),
   'oil-can': maritimePaint(0xad6336, 'matte'),
   'packing-film': maritimePaint(0xb3c6ce, 'matte'),
+  // --- Stage 4C1 ---
+  'fore-slate': maritimePaint(0x495b67, 'matte'),
+  'fore-seagreen': maritimePaint(0x526b61, 'matte'),
+  'fore-inox': maritimePaint(0x879aa6, 'matte'),
+  'fore-forging': maritimePaint(0x35434c, 'matte'),
+  'fore-chain-edge': maritimePaint(0x546471, 'matte'),
+  'fore-label': maritimePaint(0xd8e1dd, 'matte'),
+  'fore-primer': maritimePaint(0x984e42, 'matte'),
+  'fore-ochre': maritimePaint(0xae904c, 'matte'),
+  'fore-navy': maritimePaint(0x354f69, 'matte'),
+  'fore-webbing': maritimePaint(0x7f8d83, 'matte'),
+  'fore-hullgray': maritimePaint(0x71818d, 'matte'),
 };
 /**
  * 可交互的东西和场景要一眼分得开（负责人 11-11）：可交互的模型更细，颜色也更饱和、更亮一点。
