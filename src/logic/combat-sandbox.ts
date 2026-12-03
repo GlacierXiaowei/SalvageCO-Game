@@ -1,31 +1,46 @@
-import { ARSENAL as A, LAB_NAMES, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
+import { ARSENAL as A, HIT_STOP, LAB_NAMES, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
 import { DURABILITY, STAMINA, TUNING } from '../data/config.ts';
 import type { Point } from '../data/ship.ts';
 import { swimDelta, type SwimInput } from './movement.ts';
+import type { MonsterState } from './monster-arena.ts';
 
 type Box = { min: Point; max: Point };
 export interface CombatTargetSpec {
   id: string; pos: Point; size: Point; shield: boolean; movable: boolean;
+  /** HUD 显示名（实怪场里 id 带流水号，显示名不带）与初始血量（缺省沿用木桩靶 85 / 160）。 */
+  label?: string; hp?: number;
 }
 export interface CombatLayout { spawn: Point; solids: readonly Box[]; targets: readonly CombatTargetSpec[] }
 export interface CombatLabInput extends SwimInput {
   yaw: number; pitch: number; held: boolean; pressed: boolean; released: boolean; dash: boolean;
   reload: boolean; recover: boolean; reset: boolean; hurt: boolean; slot?: number;
 }
-interface Target extends CombatTargetSpec {
+export interface Target extends CombatTargetSpec {
   hp: number; maxHp: number; hurt: number; slow: number; velocity: Point;
+  /** 打击顿挫：目标动画冻结剩余秒数（逻辑层把怪物动作时钟压到 0.05x，显示层冻结受击脉冲）。 */
+  freeze: number;
+  /** 解冻瞬间才放出的击退速度。 */
+  knock: Point;
+  /** 护盾在身但处于攻击后摇破绽（寄居蟹伸钳后摇）：此时吃满伤害并溅血。 */
+  exposed: boolean;
+  lastHitAt: number; lastSource: HitSource | null; lastHitDir: Point; lastHeavy: boolean; lastGuarded: boolean;
+  /** 实怪场的怪物状态；木桩靶为 undefined。 */
+  monster?: MonsterState;
 }
 interface Projectile {
   id: number; kind: 'harpoon' | 'mine'; pos: Point; dir: Point; flying: boolean;
   age: number; travelled: number; velocity: Point; target: Target | null; offset: Point;
 }
-type Effect = 'swing' | 'stab' | 'thrust' | 'dash' | 'harpoon' | 'shotgun' | 'sawHit' | 'throw' | 'blast' | 'hit' | 'break' | 'heal';
+type Effect = 'swing' | 'stab' | 'thrust' | 'dash' | 'harpoon' | 'shotgun' | 'sawHit' | 'throw' | 'blast' | 'hit' | 'break' | 'heal'
+  | 'playerHit' | 'bolt' | 'monsterStrike' | 'death';
 /** 命中来源：显示层据此挑选命中特效，而不是猜「当前手里拿的是什么」。 */
 export type HitSource = 'crowbar' | 'lance' | 'harpoon' | 'shotgun' | 'saw' | 'mine' | 'dash';
 interface LabEvent {
   id: number; kind: Effect; at: number; pos: Point; dir: Point;
   /** 仅 'hit'：伤害来源，以及挨打时护盾是否仍在（护盾挡下只出金属火花，不出血）。 */
   source?: HitSource; shielded?: boolean;
+  /** 'hit'：本次顿挫秒数（显示层在解冻时才放血花与微震）；'playerHit' / 'monsterStrike'：出手的怪物种类。 */
+  stop?: number; heavy?: boolean; monster?: string;
 }
 /** 冲刺按指数衰减的速度走完 distance：起步最快，末速为初速的 falloff 倍。 */
 interface Rush {
@@ -33,6 +48,8 @@ interface Rush {
   damage: number; hit: Set<Target>;
 }
 interface PendingStrike { kind: 'crowbar' | 'lance' | 'mine'; left: number }
+export type LabEventKind = Effect;
+export type { LabEvent };
 export interface CombatSandbox {
   layout: CombatLayout; time: number; position: Point; tool: LabTool; switchedAt: number; actionAt: number;
   pendingStrike: PendingStrike | null;
@@ -44,6 +61,12 @@ export interface CombatSandbox {
   /** 喷子后坐力：沿开火反方向的速度，与游泳位移叠加，按水阻指数衰减。 */
   recoilVel: Point;
   targets: Target[]; projectiles: Projectile[]; events: LabEvent[]; serial: number; lastHit: {target: Target; damage: number} | null;
+  /** 打击顿挫：手持武器动画冻结剩余秒数。只冻动画，不冻视角和移动。 */
+  hitStop: number;
+  /** 玩家最近一次被怪物打中的时间（HUD 红闪）。 */
+  hurtAt: number;
+  /** 实怪场刷怪用的玩家水平朝向。 */
+  lookYaw?: number;
 }
 const ZERO: Point = [0, 0, 0], UP: Point = [0, 1, 0];
 const add = (a: Point, b: Point, k = 1): Point => [a[0]+b[0]*k, a[1]+b[1]*k, a[2]+b[2]*k];
@@ -54,6 +77,8 @@ const boxOf = (t: CombatTargetSpec): Box => ({min: add(t.pos,t.size,-0.5), max: 
 const radius = TUNING.playerRadius;
 const body: Point = [radius,radius,radius];
 const remaining = (v: number, dt: number) => v - dt < 1e-8 ? 0 : v - dt;
+/** 解冻击退初速（m/s，按怪物质量折算）：仅重武器与 E 技能。 */
+const KNOCK = { shotgun: 5.2, thrust: 3.4, mine: 4.0, dash: 1.6 } as const;
 
 export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
   return {
@@ -64,9 +89,15 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTarget:null, contact:0, tick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max,
     charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
-    targets:layout.targets.map(t=>{const hp=t.shield?85:160; return {...t,hp,maxHp:hp,hurt:0,slow:0,velocity:ZERO};}),
+    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10,
   };
 }
+export function spawnTarget(t: CombatTargetSpec, monster?: MonsterState): Target {
+  const hp=t.hp??(t.shield?85:160);
+  return {...t,hp,maxHp:hp,hurt:0,slow:0,velocity:ZERO,freeze:0,knock:ZERO,exposed:false,lastHitAt:-10,lastSource:null,lastHitDir:UP,lastHeavy:false,lastGuarded:false,monster};
+}
+/** 护盾此刻是否生效：寄居蟹伸钳后摇期间护盾失效。 */
+export const shielded = (t: Target) => t.shield && !t.exposed;
 
 // Sweep the actual displacement against an expanded box. Return the first fractional time of impact.
 function entry(p: Point, delta: Point, b: Box, extent: Point = ZERO, allowExit = false): number {
@@ -85,7 +116,7 @@ function entry(p: Point, delta: Point, b: Box, extent: Point = ZERO, allowExit =
   if (near>1 || far<0 || (allowExit && near<0)) return Infinity;
   return Math.max(0,near);
 }
-function wallTime(s: CombatSandbox,p: Point,d: Point,extent: Point=ZERO,allowExit=false): number {
+export function wallTime(s: CombatSandbox,p: Point,d: Point,extent: Point=ZERO,allowExit=false): number {
   let t=Infinity;
   for (const box of s.layout.solids) t=Math.min(t,entry(p,d,box,extent,allowExit));
   return t;
@@ -109,15 +140,34 @@ function slide(s: CombatSandbox, pos: Point, delta: Point, extent: Point, skip?:
 function effect(s: CombatSandbox,kind: Effect,pos: Point,dir: Point): void {
   s.events.push({id:++s.serial,kind,at:s.time,pos,dir});
 }
-function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: HitSource): void {
-  const damage=amount*(t.shield?0.2:1);
+export function pushEffect(s: CombatSandbox,kind: Effect,pos: Point,dir: Point,monster?: string,heavy=false): void {
+  s.events.push({id:++s.serial,kind,at:s.time,pos,dir,monster,heavy});
+}
+/** 目标按碰撞盒扫掠移动（不穿墙、不穿其他目标与玩家之外的实体）。 */
+export function moveTarget(s: CombatSandbox,t: Target,delta: Point): void {
+  t.pos=slide(s,t.pos,delta,add(ZERO,t.size,0.5),t);
+}
+/** 浮点伤害：护盾减伤 80%（撬棍 8 → 1.6），绝不取整。stop 为本次打击顿挫秒数，push 为解冻时放出的击退速度。 */
+function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: HitSource,stop: number=HIT_STOP[source],push=0): void {
+  const guarded=shielded(t);
+  const damage=amount*(guarded?0.2:1);
   t.hp=Math.max(0,t.hp-damage); t.hurt=0.2;
+  t.lastHitAt=s.time; t.lastSource=source; t.lastHitDir=dir; t.lastHeavy=push>0; t.lastGuarded=guarded;
   s.lastHit={target:t,damage};
-  s.events.push({id:++s.serial,kind:'hit',at:s.time,pos:t.pos,dir,source,shielded:t.shield});
+  // 远程（鱼叉 / 水雷）只顿被击目标，手里的武器不顿。
+  if (source!=='harpoon' && source!=='mine') s.hitStop=Math.max(s.hitStop,stop);
+  t.freeze=Math.max(t.freeze,stop);
+  // 怪物被重武器打中血肉：解冻时放出击退（护盾挡下时稳如泰山）。木桩靶保持原有推动规则。
+  if (t.monster && !guarded && push>0) {
+    const flat=Math.hypot(dir[0],dir[2])||1;
+    t.knock=add(t.knock,[dir[0]/flat,0.12,dir[2]/flat],push/t.monster.mass);
+  }
+  s.events.push({id:++s.serial,kind:'hit',at:s.time,pos:t.pos,dir,source,shielded:guarded,stop,heavy:push>0});
 }
 function breakShield(s: CombatSandbox,t: Target): void {
   if (!t.shield) return;
-  t.shield=false; effect(s,'break',t.pos,UP);
+  t.shield=false; t.exposed=false; effect(s,'break',t.pos,UP);
+  s.hitStop=Math.max(s.hitStop,HIT_STOP.shieldBreak); t.freeze=Math.max(t.freeze,HIT_STOP.shieldBreak);
 }
 function firstTarget(s: CombatSandbox, p: Point, d: Point, extent: Point=ZERO) {
   let time=wallTime(s,p,d,extent), target: Target|null=null;
@@ -167,7 +217,9 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
     if (t.hp<=0 || rush.hit.has(t)) continue;
     const box=boxOf(t);
     if (entry(s.position,actual,box,body)<=1 || (tip && entry(s.position,tip,box,[0.22,0.22,0.22])<=1)) {
-      rush.hit.add(t); strike(s,t,rush.damage,rush.dir,rush.kind==='dash'?'dash':'lance');
+      rush.hit.add(t);
+      if (rush.kind==='dash') strike(s,t,rush.damage,rush.dir,'dash',HIT_STOP.dash,KNOCK.dash);
+      else strike(s,t,rush.damage,rush.dir,'lance',HIT_STOP.thrust,KNOCK.thrust);
     }
   }
   s.position=end; rush.left=remaining(rush.left,dt);
@@ -211,7 +263,7 @@ function blast(s: CombatSandbox,p: Point): void {
     const dz=Math.max(0,box.min[2]-p[2],p[2]-box.max[2]);
     if(Math.hypot(dx,dy,dz)>A.mine.radius) continue;
     const away=add(t.pos,p,-1), far=length(away);
-    breakShield(s,t); strike(s,t,A.mine.damage,far>1e-4?add(ZERO,away,1/far):UP,'mine'); t.slow=A.mine.slowSeconds;
+    breakShield(s,t); strike(s,t,A.mine.damage,far>1e-4?add(ZERO,away,1/far):UP,'mine',HIT_STOP.mine,KNOCK.mine); t.slow=A.mine.slowSeconds;
   }
 }
 function stepProjectiles(s: CombatSandbox,dt: number): void {
@@ -263,8 +315,9 @@ function shootShotgun(s: CombatSandbox,dir: Point): void {
       : Math.max(0,1-(distance-A.shotgun.fullRange)/(A.shotgun.range-A.shotgun.fullRange));
     // Hard range cap at 8.0 m; full 60 damage within 2.2 m, linearly decaying to 0.15 at 8.0 m.
     const intensity=0.15+0.85*falloff;
-    strike(s,t,A.shotgun.damage*intensity,dir,'shotgun');
-    if(t.movable) t.velocity=add(t.velocity,add(dir,UP,0.16),A.shotgun.impulse*intensity);
+    // 顿挫随距离衰减：贴脸 55ms，远端只剩轻顿。
+    strike(s,t,A.shotgun.damage*intensity,dir,'shotgun',HIT_STOP.shotgun*(0.35+0.65*falloff),KNOCK.shotgun*intensity);
+    if(t.movable && !t.monster) t.velocity=add(t.velocity,add(dir,UP,0.16),A.shotgun.impulse*intensity);
   }
   // 伤害先按开火瞬间的位置结算，随后的物理步才开始被水流推退（与游泳位移矢量叠加）。
   s.recoilVel=add(s.recoilVel,dir,-A.shotgun.recoilSpeed);
@@ -358,8 +411,20 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
     s.sawing=false; s.sawTarget=null; s.contact=0; s.tick=0; s.sawRunTime=0; s.sawBilled=0;
   }
 }
+/** 玩家挨打：E 突飞猛进全程无敌；挨打打断便携修复器读条。返回是否真的扣了血。 */
+export function hurtPlayer(s: CombatSandbox,amount: number,from?: Point,monster?: string,heavy=false): boolean {
+  if(s.rush?.kind==='dash') return false;
+  s.hp=Math.max(0,s.hp-amount); s.repairTime=0; s.repairing=false;
+  if(from) {
+    s.hurtAt=s.time;
+    const to=add(s.position,from,-1), d=length(to);
+    s.events.push({id:++s.serial,kind:'playerHit',at:s.time,pos:from,dir:d>1e-4?add(ZERO,to,1/d):UP,monster,heavy});
+  }
+  return true;
+}
 function refillTimers(s: CombatSandbox, dt: number): void {
   s.cooldown=remaining(s.cooldown,dt);
+  s.hitStop=remaining(s.hitStop,dt);
   if(s.reloadLeft>0) {
     s.reloadLeft=remaining(s.reloadLeft,dt);
     if(s.reloadLeft===0) {
@@ -381,6 +446,12 @@ function refillTimers(s: CombatSandbox, dt: number): void {
 }
 function stepTargets(s: CombatSandbox, dt: number): void {
   for(const t of s.targets) {
+    // 顿挫期间受击脉冲停住；解冻瞬间放出击退。
+    if(t.freeze>0) {
+      t.freeze=remaining(t.freeze,dt);
+      if(t.freeze===0 && t.knock!==ZERO) { t.velocity=add(t.velocity,t.knock); t.knock=ZERO; }
+      if(t.freeze>0) continue;
+    }
     t.hurt=remaining(t.hurt,dt);
     if(length(t.velocity)>0.01) {
       const delta=add(ZERO,t.velocity,dt*(t.slow>0?A.mine.slowFactor:1));
@@ -423,9 +494,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
   if(i.recover) recover(s,dir);
   if(i.reload) reload(s);
   if(i.dash && s.charges>0 && !s.rush) startRush(s,'dash',dir);
-  if(i.hurt && s.rush?.kind!=='dash') {
-    s.hp=Math.max(0,s.hp-40); s.repairTime=0; s.repairing=false;
-  }
+  if(i.hurt) hurtPlayer(s,40);
   if(i.pressed) press(s,dir);
   if(s.lanceHeld && i.held && !i.released) {
     s.lanceHoldTime+=dt;
@@ -493,7 +562,9 @@ export function combatHud(s: CombatSandbox) {
   }
   if(s.repairing) bar={label:'便携修复中',progress:s.repairTime/A.repair.time,tone:'white'};
   const last=s.lastHit;
-  const hit=last?last.target.id+'  −'+last.damage.toFixed(1)+'  ·  HP '+last.target.hp.toFixed(1)+'  ·  '+(last.target.shield?'护盾开启':'无护盾'):'';
+  const guard=last?(last.target.shield?(last.target.exposed?'护盾开启 · 后摇破绽':'护盾开启'):'无护盾'):'';
+  const hit=last?(last.target.label??last.target.id)+'  −'+last.damage.toFixed(1)+'  ·  HP '+last.target.hp.toFixed(1)+'  ·  '+guard:'';
   const status='['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool]+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
-  return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar};
+  return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar,
+    keys:null as string|null, hurtAt:s.hurtAt, time:s.time};
 }

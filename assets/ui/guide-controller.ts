@@ -213,6 +213,8 @@ export async function createGuideUi(
   const combatLabel=combatOverlay.querySelector<HTMLElement>('[data-combat-label]')!;
   const combatBar=combatOverlay.querySelector<HTMLElement>('[data-combat-bar]')!;
   const combatHit=combatOverlay.querySelector<HTMLElement>('[data-combat-hit]')!;
+  const combatHurt=combatOverlay.querySelector<HTMLElement>('[data-combat-hurt]')!;
+  let lastHurtAt=-10;
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
   const rawSearch = win.location.search;
@@ -221,6 +223,8 @@ export async function createGuideUi(
   const wantRoomLab = searchParams.has('room-lab');
   const kitTheme = searchParams.get('ui-kit');
   const isPreview = wantGallery || wantRoomLab;
+  // 实怪场的 F1–F6 是刷怪键：拦下浏览器默认行为（F5 刷新、F1 帮助、F3 查找）。
+  const arenaLab = searchParams.get('room-lab') === 'arena';
   if (searchParams.get('ui-preview') === '1') showcaseOpen = true;
 
   const resolveUrl = (reference: string): string => {
@@ -288,6 +292,7 @@ export async function createGuideUi(
 
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
+    if (arenaLab && /^F[1-6]$/.test(event.code)) event.preventDefault();
     if (loading) return;
     if (latestState?.screen === 'base' && !isPreview && !activeModal && !showcaseOpen &&
         !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -830,7 +835,14 @@ export async function createGuideUi(
         lastCombatBarKey='';
       }
       combatHit.textContent=combat.hit;
-      text('lab-location',combat.status+'\n1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位　N '+(s!.nightVision?'夜视':'头灯'));
+      // 被怪物打中：屏幕边缘红闪（重放 CSS 动画）。
+      if(combat.hurtAt!==lastHurtAt){
+        if(combat.hurtAt>lastHurtAt && combat.time-combat.hurtAt<0.3){
+          combatHurt.classList.remove('active'); void combatHurt.offsetWidth; combatHurt.classList.add('active');
+        }
+        lastHurtAt=combat.hurtAt;
+      }
+      text('lab-location',combat.status+'\n'+(combat.keys??'1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位')+'　N '+(s!.nightVision?'夜视':'头灯'));
     } else if (s?.roomLab) {
       const [x, y, z] = s.position;
       const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';

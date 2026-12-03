@@ -10,7 +10,9 @@ import { LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
 import { VOXEL_SURFACE_ORDER, lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
-import type { CombatSandbox } from '../logic/combat-sandbox.ts';
+import { shielded, type CombatSandbox, type LabEvent } from '../logic/combat-sandbox.ts';
+import type { ArenaSandbox } from '../logic/monster-arena.ts';
+import { createArenaRenderer } from './arena-lab-view.ts';
 import type {} from './types.ts';
 
 type Vec = [number, number, number];
@@ -145,6 +147,8 @@ function kickCurve(age: number, rise: number, end: number) {
 }
 
 interface PoseBlends {
+  /** 打击顿挫：本次出手以来被冻结的动画秒数（出手时清零）。 */
+  freeze: number;
   saw: number;
   repair: number;
   lanceMode: 'stab' | 'thrust';
@@ -195,7 +199,7 @@ const MINE_THROW_TRACK: readonly PoseKey[] = [
 
 function weaponPose(s: CombatSandbox, blends: PoseBlends) {
   const model = LAB_MODELS[LAB_TOOLS.indexOf(s.tool)];
-  const t = s.time, age = t - s.actionAt;
+  const t = s.time, age = t - s.actionAt - blends.freeze;
   const lift = (1 - clamp((t - s.switchedAt) / 0.24)) ** 2;
   let x = 0, y = Math.sin(t * 1.65) * 0.004 - lift * 0.14, z = 0;
   let yaw = model.yaw, pitch = model.pitch - lift * 0.42, roll = model.roll + Math.sin(t * 1.1) * 0.008;
@@ -271,7 +275,10 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
       const k = blends.saw;
       const amp = s.sawTarget ? 0.0055 : 0.0028;
       // 开锯时向视野中前延伸并略侧转，展示锯盘与锯身侧面轮廓
-      x += -0.14 * k + (s.sawing ? amp * Math.sin(t * 88) : 0);
+      // 锯肉出伤瞬间：锯盘微卡顿 + 咬合微震（不整段卡死）。
+      const bite = s.hitStop > 0 ? 0.006 : 0;
+      x += -0.14 * k + (s.sawing ? amp * Math.sin(t * 88) : 0) + bite;
+      z += bite * 0.8;
       y += 0.22 * k + (s.sawing ? amp * Math.cos(t * 76) : 0);
       z += -0.30 * k;
       yaw += -0.24 * k; pitch += 0.16 * k; roll += 0.28 * k;
@@ -422,7 +429,7 @@ export const combatLabView: Plugin.Object<{}> = {
           let tool:EntityHandle|undefined, shown='',bodyKey='', spin=0, lastEvent=0;
           const initQuat = product(facingQuat(LAB_MODELS[0].yaw, LAB_MODELS[0].pitch), qz(LAB_MODELS[0].roll));
           const blends: PoseBlends = {
-            saw: 0, repair: 0, lanceMode: 'stab', thrustEndAt: -10, lastTool: '', lastActionAt: -10,
+            freeze: 0, saw: 0, repair: 0, lanceMode: 'stab', thrustEndAt: -10, lastTool: '', lastActionAt: -10,
             lastPos: [...LAB_MODELS[0].pos], lastQuat: initQuat,
             fromPos: [...LAB_MODELS[0].pos], fromQuat: initQuat,
           };
@@ -1225,7 +1232,7 @@ export const combatLabView: Plugin.Object<{}> = {
               const tangA = weaponDirToWorld([sprinkle() * 0.25, 0.62, 0.78]);
               const tangB = weaponDirToWorld([sprinkle() * 0.25, -0.56, 0.82]);
               // 锯进无护盾的肉：金火花降到 1/4、蓝水花约 70%，改由持续血流唱主角。
-              const flesh = s.sawTarget !== null && !s.sawTarget.shield;
+              const flesh = s.sawTarget !== null && !shielded(s.sawTarget);
               sawSprayTimer -= dt;
               if (sawSprayTimer <= 0) {
                 sawSprayTimer = flesh ? 0.034 : 0.024;
@@ -1412,6 +1419,7 @@ export const combatLabView: Plugin.Object<{}> = {
                 blends.fromPos = [...blends.lastPos];
                 blends.fromQuat = [...blends.lastQuat];
                 blends.lastActionAt = s.actionAt;
+                blends.freeze = 0;
               }
             }
             const sawTarget = s.sawing ? 1 : 0;
@@ -1427,6 +1435,8 @@ export const combatLabView: Plugin.Object<{}> = {
             else if (s.charging) { lanceGlow = s.charge; lancePeak = s.charge; }
             else if (thrusting) lanceGlow = Math.max(0.75, lancePeak);
             else lanceGlow = Math.max(0, lanceGlow - dt * Math.max(lanceFadeFrom, 0.05) / 0.18);
+            // 顿挫：命中瞬间把手持武器动画压到 ~0.05x（视角与移动照常）。
+            if(s.hitStop>0) blends.freeze+=dt*0.95;
             const pose=weaponPose(s,blends);transform(hand,pose.pos,pose.quat);
             blends.lastPos = pose.pos; blends.lastQuat = pose.quat;
             const throwingMine = s.pendingStrike?.kind === 'mine';
@@ -1434,7 +1444,7 @@ export const combatLabView: Plugin.Object<{}> = {
               s.mines === 0 || (s.actionAt >= 0 && age >= ARSENAL.mine.throwDelay - 1e-6 && age < ARSENAL.mine.throwDelay + 0.12)
             );
             transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [1, 1, 1]);
-            if(s.sawing)spin=(spin+dt*58)%(2*Math.PI);
+            if(s.sawing&&s.hitStop<=0)spin=(spin+dt*58)%(2*Math.PI);
             for(const p of parts){
               let pos=p.at,rot=IDENTITY;
               if(p.role==='pump'){
@@ -1457,6 +1467,7 @@ export const combatLabView: Plugin.Object<{}> = {
           let lanceGlow=0, lancePeak=0, lanceFadeFrom=0, wasThrusting=false;
           function displayTargets(s:CombatSandbox) {
             for(const t of s.targets){
+              if(t.monster) continue;
               let v=targetViews.get(t.id);
               if(!v){
                 v={body:entity('lab-target-'+t.id,dummy,vox,t.pos),bar:entity('lab-hp-'+t.id,box,[hurt],t.pos),flashing:false};
@@ -1555,44 +1566,72 @@ export const combatLabView: Plugin.Object<{}> = {
                 player.punch = { fov: 6, pitch: 0.035, left: 0.25, duration: 0.25 };
               }
               else if(ev.kind==='harpoon') emitHarpoonMuzzle(d);
-              else if(ev.kind==='sawHit') emitSawHitSparks(frameCamPos,p,d,s.sawTarget!==null&&!s.sawTarget.shield);
+              else if(ev.kind==='sawHit') emitSawHitSparks(frameCamPos,p,d,s.sawTarget!==null&&!shielded(s.sawTarget));
               else if(ev.kind==='blast') {
                 emitMineBubbleCloud(p);
                 // 3.3m 内满强度，3.3 → 9.0m 线性衰减，之外不震。
                 const dist = Math.hypot(p[0]-frameCamPos[0], p[1]-frameCamPos[1], p[2]-frameCamPos[2]);
                 if (dist <= 9.0) shakeCamera(dist <= 3.3 ? 1 : 1 - (dist - 3.3) / (9.0 - 3.3), 0.40);
               }
-              else if(ev.kind==='break') emitShieldBreak(p);
+              else if(ev.kind==='break') { emitShieldBreak(p); shakeCamera(0.45, 0.22); }
               else if(ev.kind==='heal') emitHealComplete(p);
               else if(ev.kind==='hit'){
-                // 来源由逻辑层写在事件上：鱼叉/水雷/电锯各自已有命中特效，这里只补近战水花火花与血。
-                const src = ev.source;
-                if (src === 'shotgun') {
-                  emitShotgunHitSplash(p,d);
-                  if (!ev.shielded) {
-                    const A = ARSENAL.shotgun;
-                    const dist = Math.hypot(p[0]-frameCamPos[0], p[1]-frameCamPos[1], p[2]-frameCamPos[2]);
-                    const k = dist <= A.fullRange ? 1 : Math.max(0, 1 - (dist - A.fullRange) / (A.range - A.fullRange));
-                    emitImpactBurst(surfacePoint(frameCamPos, p, d), d, k);
-                  }
-                }
-                else if (src !== 'mine' && src !== 'saw' && src !== 'harpoon') emitMeleeHit(frameCamPos,p,d,!ev.shielded);
-                if (!ev.shielded) {
-                  const at: Vec = src === 'mine' ? add(p, d, -0.34) : surfacePoint(frameCamPos, p, d);
-                  emitBlood(at, d, src === 'saw');
-                }
+                // 打击顿挫：血花、火花与微震等到解冻瞬间才放出。
+                if((ev.stop??0)>0) deferred.push({ev,at:ev.at+ev.stop!});
+                else releaseHit(ev);
               }
+              else arena?.event(ev);
             }
           }
-          active={dispose:close,draw(s,dt){
+          const deferred:{ev:LabEvent;at:number}[]=[];
+          function releaseDeferred(s:CombatSandbox){
+            for(let i=deferred.length-1;i>=0;i--) if(s.time>=deferred[i].at-1e-6){releaseHit(deferred[i].ev);deferred.splice(i,1);}
+          }
+          const THAW_SHAKE:Partial<Record<string,number>>={crowbar:0.12,lance:0.18,dash:0.2};
+          function releaseHit(ev:LabEvent){
+            const p=ev.pos,d=ev.dir;
+            // 来源由逻辑层写在事件上：鱼叉/水雷/电锯各自已有命中特效，这里只补近战水花火花与血。
+            const src = ev.source;
+            const thaw = src ? THAW_SHAKE[src] : undefined;
+            if (thaw) shakeCamera((ev.heavy ? thaw * 1.7 : thaw) * (ev.shielded ? 0.6 : 1), 0.12);
+            if (src === 'shotgun') {
+              emitShotgunHitSplash(p,d);
+              if (!ev.shielded) {
+                const A = ARSENAL.shotgun;
+                const dist = Math.hypot(p[0]-frameCamPos[0], p[1]-frameCamPos[1], p[2]-frameCamPos[2]);
+                const k = dist <= A.fullRange ? 1 : Math.max(0, 1 - (dist - A.fullRange) / (A.range - A.fullRange));
+                emitImpactBurst(surfacePoint(frameCamPos, p, d), d, k);
+              }
+            }
+            else if (src !== 'mine' && src !== 'saw' && src !== 'harpoon') emitMeleeHit(frameCamPos,p,d,!ev.shielded);
+            if (!ev.shielded) {
+              const at: Vec = src === 'mine' ? add(p, d, -0.34) : surfacePoint(frameCamPos, p, d);
+              emitBlood(at, d, src === 'saw');
+            }
+          }
+          let arena: Awaited<ReturnType<typeof createArenaRenderer<Mesh,Mat>>> | undefined;
+          const sandbox=world.getResource<CombatSandbox>(RESOURCE);
+          if('arena' in sandbox) arena=await createArenaRenderer<Mesh,Mat>({
+            world, vox, hurt, box, sparkMat:sparksMat,
+            loadMesh:async key=>keep((await registry.load(assetGuid(PACKAGE_IDS.models,key),'mesh')).unwrap()),
+            loadMaterial:mat,
+            entity:(name,m,mats,pos,parent)=>entity(name,m,mats,pos,parent), transform, remove,
+            setMaterials:(e,mats)=>world.set(e,MeshRenderer,{materials:mats}).unwrap(),
+            spawnParticle:(p,v,o)=>spawnParticle(p,v,o), spawnSpark:(p,v,o)=>spawnSpark(p,v,o),
+            shakeCamera:(a,d)=>shakeCamera(a,d), playerYaw:()=>player.yaw, camPos:()=>frameCamPos,
+          });
+          if(disposed||!world.hasResource(RESOURCE)){arena?.dispose();close();return;}
+          active={dispose(){arena?.dispose();close();},draw(s,dt){
             frameCamPos = s.position;
             frameCamQuat = facingQuat(player.yaw, player.pitch);
             frameForward = rotateVec(frameCamQuat, [0, 0, -1]);
             syncEventModes(s);
             displayHand(s,dt);
             displayEvents(s);
+            releaseDeferred(s);
             stepContinuousVfx(s,dt);
             displayTargets(s);
+            arena?.draw(s as ArenaSandbox,dt);
             displayProjectiles(s,dt);
             stepParticles(dt);
             stepShards(dt);

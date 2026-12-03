@@ -15,6 +15,7 @@ import type { ContainerKind } from '../src/data/config.ts';
 import type { ContainerPart } from '../src/data/game-models.ts';
 import { LAB_MESH_KEYS, MONSTER_MESHES } from '../src/data/game-models.ts';
 import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
+import { arenaGallery, ARENA_SCENERY } from '../src/data/arena-gallery.ts';
 import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
@@ -600,7 +601,7 @@ export const preview:Plugin.Object<Config>={
       const breach=q.get('room-lab')==='2.5c';
       const mediumLab=q.get('room-lab')==='2.5d', smallLab=q.get('room-lab')==='2.5e';
       const finale=q.get('room-lab')==='2.5f';
-      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','combat','monsters'].includes(q.get('room-lab')??'');
+      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','combat','monsters','arena'].includes(q.get('room-lab')??'');
       const text=q.get('seed');
       if(q.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -727,7 +728,7 @@ export const preview:Plugin.Object<Config>={
             void mist.await().catch(error=>{failure=error;});
             stopMonsterMist=()=>{void mist.dispose();};
           }
-          arrangement??=query.get('room-lab')==='combat'?combatGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);active=true;player.roomLabSeed=seed;
+          arrangement??=query.get('room-lab')==='combat'?combatGallery():query.get('room-lab')==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (monsters) jump(-1,MONSTER_OVERVIEW);
           else if (containers) jump(3);
@@ -739,7 +740,8 @@ export const preview:Plugin.Object<Config>={
         }
         const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
         const n=arrangement!.views.length;
-        const combat=query.get('room-lab')==='combat';
+        // 木桩靶场与实怪场：数字键、F、PageUp/Down 都归战斗沙盒，不做机位跳转。
+        const combat=query.get('room-lab')==='combat'||query.get('room-lab')==='arena';
         if(!combat && input.justPressedCode('PageDown'))jump((view+1)%n);
         if(!combat && input.justPressedCode('PageUp'))jump(view===-1 && query.get('room-lab')==='monsters' ? n-1 : (view+n-1)%n);
         if(!preset){
@@ -790,7 +792,7 @@ export const preview:Plugin.Object<Config>={
 export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,plugins:true,build(){
   const meshes:Record<string,{$asset:string}>={};
   const sceneryMeshes: Record<string,MeshAsset>={};
-  for(const {model} of [...COMBAT_SCENERY,...MONSTER_SCENERY]){
+  for(const {model} of [...COMBAT_SCENERY,...MONSTER_SCENERY,...ARENA_SCENERY]){
     const key='mesh/'+model.id;
     const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
     if(!mesh.ok)return mesh;

@@ -26,6 +26,8 @@ import { resolveGameEntity } from '../shared/scene-refs.ts';
 import { sampleInput } from './player-input.ts';
 import { COMBAT_LAYOUT } from '../../src/data/combat-gallery.ts';
 import { combatHud, createCombatSandbox, stepCombatSandbox } from '../../src/logic/combat-sandbox.ts';
+import { ARENA_LAYOUT } from '../../src/data/arena-gallery.ts';
+import { arenaHud, createArena, stepMonsterArena, type ArenaSandbox } from '../../src/logic/monster-arena.ts';
 
 /** 下潜请求被拒绝的原因，界面据此显示提示。 */
 type HubAlert = 'noContract' | 'cannotAfford';
@@ -39,6 +41,10 @@ const player: Plugin = {
     const session = createSession(TUNING.seed);
     const tutorial = createTutorial();
     let lab: ReturnType<typeof createCombatSandbox> | undefined;
+    // ?room-lab=arena：同一套武器沙盒外加实怪（F1–F6 刷怪、K 切换主动交战 / 木桩呆立）。
+    let arena: ArenaSandbox | undefined;
+    let arenaSpawn: number | undefined;
+    const arenaToggle = createEdgeLatch();
     const targetBodies = new Map<string,EntityHandle>();
     const labEdges = { release:createEdgeLatch(), dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
     let labSlot: number | undefined, labHeld = false;
@@ -87,9 +93,11 @@ const player: Plugin = {
     }
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
-      if (new URLSearchParams(state.roomLabSearch).get('room-lab') === 'combat') {
+      const labMode = new URLSearchParams(state.roomLabSearch).get('room-lab');
+      if (labMode === 'combat' || labMode === 'arena') {
         if (!lab) {
-          lab = createCombatSandbox(COMBAT_LAYOUT);
+          if (labMode === 'arena') lab = arena = createArena(ARENA_LAYOUT);
+          else lab = createCombatSandbox(COMBAT_LAYOUT);
           world.insertResource('salvage/combat-lab', lab);
         }
         Object.assign(state, { roomLab:true, gallery:'deep', yaw:0, pitch:0, bagOpen:false, station:null });
@@ -153,7 +161,7 @@ const player: Plugin = {
         bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
         station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
         roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
-        combatLab: lab ? combatHud(lab) : null,
+        combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
         saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
@@ -225,6 +233,10 @@ const player: Plugin = {
             labEdges.dash.push(enabled && input.keyboard.justPressedCode('KeyE'));
             labEdges.hurt.push(enabled && input.keyboard.justPressedCode('KeyH'));
             labEdges.reset.push(input.keyboard.justPressedCode('KeyT'));
+            if (arena) {
+              for (let i=1;i<=6;i++) if(input.keyboard.justPressedCode('F'+i)) arenaSpawn=i;
+              arenaToggle.push(input.keyboard.justPressedCode('KeyK'));
+            }
           } else if (state.roomLab) {
             for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
           } else if (state.gallery) {
@@ -260,10 +272,12 @@ const player: Plugin = {
           const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
           let sprinting = false;
           if (lab) {
-            stepCombatSandbox(lab,{...frame, yaw:state.yaw, pitch:state.pitch, held:labHeld, pressed:attackLatch.consume(),
+            const labInput={...frame, yaw:state.yaw, pitch:state.pitch, held:labHeld, pressed:attackLatch.consume(),
               released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
-              reset:labEdges.reset.consume(), recover:fLatch.consume(), reload:reloadLatch.consume(), slot:labSlot},dt);
-            labSlot=undefined;
+              reset:labEdges.reset.consume(), recover:fLatch.consume(), reload:reloadLatch.consume(), slot:labSlot};
+            if (arena) stepMonsterArena(arena,{...labInput, spawn:arenaSpawn, toggleMode:arenaToggle.consume()},dt);
+            else stepCombatSandbox(lab,labInput,dt);
+            labSlot=undefined; arenaSpawn=undefined;
             state.fovCue = lab.rush?.kind === 'dash'
               ? { mode: 'dash', charge: 0 }
               : lab.tool === 'lance' && lab.charging
@@ -272,6 +286,8 @@ const player: Plugin = {
                 ? { mode: 'saw', charge: 0 }
                 : { mode: 'normal', charge: 0 };
             teleport(lab.position);
+            const live=new Set(lab.targets.map(t=>t.id));
+            for (const [id,body] of targetBodies) if(!live.has(id)){world.despawn(body).unwrap();targetBodies.delete(id);}
             for (const t of lab.targets) {
               const body=targetBodies.get(t.id);
               if(t.hp<=0) {

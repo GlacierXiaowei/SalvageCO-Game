@@ -1128,6 +1128,19 @@ button.pop-slot {
 }
 
 .lab-location.combat { white-space: pre-line; }
+/* 实怪场：玩家被怪物打中时的屏幕边缘红闪。 */
+.combat-hurt-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(214, 18, 34, 0.55) 100%);
+}
+.combat-hurt-flash.active { animation: combat-hurt-flash 420ms ease-out; }
+@keyframes combat-hurt-flash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
 
 .focus {
   position: absolute;

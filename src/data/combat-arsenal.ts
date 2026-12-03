@@ -17,3 +17,9 @@ export const ARSENAL = {
   repair: { capacity: 4, time: 5, heal: 40 },
   dash: { damage: 25, range: 4.5, duration: 0.28, falloff: 0.45, initial: 2, max: 3, recharge: 10 },
 } as const;
+
+/** 打击顿挫（秒）：命中瞬间冻结手持武器与被击目标的动画（不冻视角与移动），解冻时才放击退、血花与微震。 */
+export const HIT_STOP = {
+  crowbar: 0.035, lance: 0.045, thrust: 0.065, shotgun: 0.055, saw: 0.018,
+  harpoon: 0.03, mine: 0.05, dash: 0.04, shieldBreak: 0.08,
+} as const;
