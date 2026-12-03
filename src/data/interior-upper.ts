@@ -286,31 +286,33 @@ export function buildRadioInterior(p:RoomParts){
 
 
 function routeChart(p:RoomParts){
-  // A wall roll with a weighted hem, mounted in front of the ribs on two ears.
-  for(const x of [-1.28,1.28])p.block([x-.08,2.56,-1.96875],[x+.08,2.74,-1.72],trim);
-  p.cbox([-1.40625,1.125,-1.875],[1.40625,2.6875,-1.75],U,ink,true);
-  p.block([-1.34,1.19,-1.75],[1.34,2.60,-1.72],face);
-  p.drum(0,[0,2.69,-1.78],.085,1.46,ink,true);
-  p.drum(0,[0,1.15,-1.74],.046,1.39,trim,true);
-  p.relief([-1.27,1.25,-1.72],[1.27,2.54,-1.69],[0,1],
-    (u,v)=>Math.round(u/U)%13===0 || Math.round(v/U)%11===0,'deck-tread');
-  const leg=(x:number,y:number,a:number,b:number,paint:string)=>
-    p.bar([x,y,-1.67],[a,b,-1.67],.025,paint);
-  const route=[[-1.10,1.47],[-.70,1.80],[-.38,1.74],[.13,2.21],[1.08,2.38]];
-  for(let i=0;i<route.length;i++){
-    const [x,y]=route[i];
-    if(i){const [a,b]=route[i-1];leg(a,b,x,y,navy);}
-    p.drum(2,[x,y,-1.66],.0625,U,'med-coral');
+  const wall=-1.875, front=wall+2*U;
+  // Two flush panels fit between the north-wall ribs. All markings recolour
+  // the last voxel of the face so lines and waypoint symbols add no thickness.
+  for(const [left,right] of [[-2.625,.1875],[.8125,2.625]]){
+    p.block([left,1.375,wall],[right,2.46875,front],rubber);
+    p.block([left+U,1.375+U,front-U],[right-U,2.46875-U,front],face,false);
   }
-  const hull=[[.12,1.65],[1.14,1.65],[.98,1.48],[.26,1.48],[.12,1.65]];
-  for(let i=1;i<hull.length;i++)leg(hull[i-1][0],hull[i-1][1],hull[i][0],hull[i][1],ink);
-  p.block([.72,1.65,-1.69],[.98,1.77,-1.65],navy,false);
-
-  p.cbox([1.73,1.32,-1.96875],[3.22,2.30,-1.78],U,trim,true);
-  p.block([1.79,1.38,-1.78],[3.16,2.24,-1.75],face);
-  p.relief([1.81,1.42,-1.75],[3.12,2.18,-1.72],[0,1],
-    (u,v)=>Math.round(u/U)%13===0 || Math.round(v/U)%6===0,navy);
-  for(const [x,y] of [[2,2.10],[2.47,1.89],[2.86,1.67]])p.block([x,y,-1.72],[x+.19,y+.06,-1.69],'med-coral',false);
+  p.relief([-2.53,1.47,front-U],[.09,2.375,front],[0,1],
+    (u,v)=>Math.round(u/U)%12===0 || Math.round(v/U)%8===0,fascia);
+  const points=[[-2.40,1.56],[-1.96,1.82],[-1.57,1.74],[-.97,2.16],[-.22,2.25]];
+  for(const [i,[x,y]] of points.entries()){
+    if(i){
+      const [a,b]=points[i-1];
+      const left=Math.round(a/U)*U,right=Math.round(x/U)*U;
+      for(let col=left;col<right;col+=U){
+        const h=Math.round((b+(y-b)*(col+U/2-a)/(x-a))/U)*U;
+        p.block([col,h,front-U],[col+U,h+U,front],navy,false);
+      }
+    }
+    p.block([x-U,y-U,front-U],[x+U,y+U,front],red,false);
+  }
+  p.block([.94,2.16,front-U],[2.5,2.32,front],navy,false);
+  for(let i=0;i<3;i++){
+    const y=1.56+i*.21875;
+    p.block([.97,y,front-U],[1.06,y+.09,front],i===2?red:navy,false);
+    p.block([1.19,y+U,front-U],[2.31-i*.16,y+2*U,front],trim,false);
+  }
 }
 
 function meetingSeat(p:RoomParts,x:number,z:number,sign:number,angle:number){
@@ -383,27 +385,37 @@ function briefingSideboard(p:RoomParts){
 }
 
 export function buildBriefingInterior(p:RoomParts,height:number){
-  const z=.625;
-  bench(p,0,z,5,1.35,.875);
-  // Sea chart, dividers, clasped folder and thermos on the actual tabletop.
-  p.block([-.94,.875,.18],[.50,.90625,.99],face);
-  p.relief([-.90,.90625,.22],[.46,.9375,.94],[0,2],
+  bench(p,0,0,4.6,1.15,.875);
+  p.block([-.94,.875,-.41],[.50,.90625,.40],face);
+  p.relief([-.90,.90625,-.37],[.46,.9375,.35],[0,2],
     (u,v)=>Math.round(u/U)%9===0||Math.abs(v-.16*Math.sin(6*u))<U,navy);
-  p.bar([-.81,.94,.78],[-.55,.94,.55],U,brass);
-  p.bar([-.55,.94,.55],[-.63,.94,.85],U,brass);
-  p.cbox([.81,.875,.41],[1.41,.96875,.90],U,enamel,true);
-  p.block([.85,.96875,.45],[.91,1,.86],ink,false);
-  flask(p,-1.81,.875,.75);cup(p,-1.44,.875,.53);cup(p,1.85,.875,.68);
-  for(const [i,x] of [-1.72,-.58,.60,1.74].entries()){
-    meetingSeat(p,x,-.24-(i===2?.08:0),-1,i===2?.16:0);
-    meetingSeat(p,x,1.53+(i===0?.04:0),1,i===0?-.17:0);
+  p.bar([-.81,.94,.19],[-.55,.94,-.04],U,brass);
+  p.bar([-.55,.94,-.04],[-.63,.94,.26],U,brass);
+  p.cbox([.81,.875,-.18],[1.41,.96875,.31],U,enamel,true);
+  p.block([.85,.96875,-.14],[.91,1,.27],ink,false);
+  flask(p,-1.81,.875,.16);cup(p,-1.44,.875,-.06);cup(p,1.85,.875,.09);
+  for(const x of [-1.6875,-.5625,.5625,1.6875]){
+    meetingSeat(p,x,-.71875,-1,0);
+    meetingSeat(p,x,.71875,1,0);
   }
+  meetingSeat(p,-2.6875,0,1,Math.PI/2);
   routeChart(p);
-  p.cbox([-.18,height-.09,-.12],[.18,height,.12],U,ink,true);
-  p.drum(1,[0,height-.27,0],.065,.19,trim,true);
-  p.rbox([-.33,height-.68,-.23],[.33,height-.45,.24],2*U,face,true);
-  p.drum(2,[0,height-.56,-.25],.106,.09,ink,true);
-  p.drum(2,[0,height-.56,-.34],.07,U,'crt-off',true);
-  for(let i=0;i<4;i++)p.block([.15,height-.63+i*U,.23],[.27,height-.61+i*U,.26],ink,false);
+
+  const x=2.75,bottom=2.25,top=bottom+34*U,halfWidth=37*U;
+  const west=x-2*U,east=x+2*U;
+  p.cbox([west,bottom,-halfWidth],[east,top,halfWidth],U,rubber,true);
+  p.block([west,bottom+2*U,-halfWidth+U],[west+U,top-U,halfWidth-U],'crt-off',false);
+  p.rbox([west,top,-.25],[east,top+2*U,.25],U,ink,true);
+  p.drum(0,[west-U/2,top+U,0],U,U/2,trim,true);
+  for(const z of [-.71875,.71875]){
+    p.cbox([x-.125,height-2*U,z-.125],[x+.125,height,z+.125],U,ink,true);
+    p.block([x-U,top,z-U],[x+U,height-2*U,z+U],ink);
+    p.block([x,top-6*U,z-2*U],[east+U,top,z+2*U],enamel);
+  }
+  for(const z of [-.42,.42]){
+    p.block([east,top-.31,z-.25],[east+U,top-.125,z+.25],enamel);
+    p.relief([east,top-.31,z-.25],[east+U,top-.125,z+.25],[2,1],
+      (u)=>Math.round(u/U)%3===0,rubber);
+  }
   briefingSideboard(p);
 }

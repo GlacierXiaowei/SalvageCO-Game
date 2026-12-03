@@ -24,7 +24,10 @@ describe('upper furniture in its room coordinates',()=>{
   });
   it('preserves the briefing aisle, door landings and V5 boundary',()=>{
     const boxes=furniture(p=>buildBriefingInterior(p,3.75));
-    clear(boxes,[-4.55,.13,-1.55],[4.05,1.68,-.68]);
+    // Both rows leave 0.875 m between the seat backs and the wall skins.
+    clear(boxes,[-2.30,.13,-1.875],[2.30,1.32,-1]);
+    clear(boxes,[-2.30,.13,1],[2.30,1.32,1.875]);
+    clear(boxes,[2.60,.13,-1.16],[2.93,2.25,1.16]);
     clear(boxes,[-5,.13,-.52],[-3.35,2.16,1.50]);
     clear(boxes,[3.38,.13,-.80],[5,2.16,.80]);
     expect(Math.min(...boxes.map(b=>b.min[2]))).toBeGreaterThanOrEqual(-2);
