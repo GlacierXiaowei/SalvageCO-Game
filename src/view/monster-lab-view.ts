@@ -27,9 +27,9 @@ export const monsterLabView: Plugin.Object<{origins: V3[]; visorOrigins: V3[]; b
       const sporeMat = (await assets.load(assetGuid(PACKAGE_IDS.materials,'material/lab-mist-spore'),'material')).unwrap();
       yield () => assets.release(sporeMat).unwrap();
       const mistSources = [
-        ...origins.map(pos => ({pos, minInterval:2.2})),
-        ...visorOrigins.map(pos => ({pos, minInterval:3.2})),
-      ].map(source => ({...source, delay:between(source.minInterval,4.2)}));
+        ...origins.map(pos => ({pos, minInterval:1.5, maxInterval:2.8})),
+        ...visorOrigins.map(pos => ({pos, minInterval:2.2, maxInterval:3.2})),
+      ].map(source => ({...source, delay:between(source.minInterval,source.maxInterval)}));
 
       const center = origins[0];
       const slots = bubbleSites.length*grainsPerPose;
@@ -105,7 +105,7 @@ export const monsterLabView: Plugin.Object<{origins: V3[]; visorOrigins: V3[]; b
           source.delay-=dt;
           if(source.delay<=0) {
             emit(source.pos,Math.random()<.38);
-            source.delay=between(source.minInterval,4.2);
+            source.delay=between(source.minInterval,source.maxInterval);
           }
         }
         for (let i=puffs.length-1;i>=0;i--) {
