@@ -247,6 +247,7 @@ function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:nu
   return {mid:(left+right)/2,width:right-left,sill,top:head,open:true,raw:true};
 }
 
+import { furnishB1Aft } from './interior-b1-aft.ts';
 function buildB1Junction(id:B1JunctionId){
   const site=B1_JUNCTIONS[id],p=new RoomParts('CON-02'),hx=site.size[0]/2,hz=site.size[2]/2;
   if(gratedB1(id)){b1Grate(p,id);return p;}
@@ -302,6 +303,7 @@ function buildB1Junction(id:B1JunctionId){
     p.precisionPatina(side,face,half,openings);
   }
   if(id==='crewLounge')buildCrewLoungeFurniture(p);
+  furnishB1Aft(p,id);
   return p;
 }
 

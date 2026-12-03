@@ -688,6 +688,15 @@ export function shipLayout(seed:number) {
     battery:{eye:[12,-34.5,-.85],look:[12,-34.5,2.2]},
     engine:{eye:[24.55,-34.55,4.86],look:[32,-34.48,3.75]},
     portEngine:{eye:[26.2,-34.55,-4.3],look:[32,-34.48,-3.8]},
+    b1TallyDesk:{eye:[-4.48,-29.78,7.78],look:[-6.83,-30.96,5.43]},
+    b1TallyPlan:{eye:[-6.82,-30.43,5.90],look:[-5.86,-30.52,8.18]},
+    b1TallyInstruments:{eye:[-5.62,-30.74,6.30],look:[-7.30,-31.05,5.43]},
+    b1WashStalls:{eye:[7.35,-29.26,5.87],look:[3.95,-31.0,7.91]},
+    b1WashBasins:{eye:[4.53,-30.52,7.04],look:[6.87,-30.81,5.36]},
+    b1WashAisle:{eye:[2.55,-30.70,6.49],look:[7.03,-30.59,6.35]},
+    b1EcrConsole:{eye:[48.64,-29.82,-1.97],look:[44.99,-30.98,1.32]},
+    b1EcrSwitchboard:{eye:[45.65,-30.59,-1.91],look:[49.46,-30.37,.98]},
+    b1EcrLog:{eye:[47.50,-30.24,-.47],look:[46.97,-30.76,3.58]},
   };
   views.push(...Object.values(stations));
   views.push({eye:[-43,-3,-87],look:[0,-26,0]});
