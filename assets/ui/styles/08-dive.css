@@ -357,20 +357,6 @@
   width: var(--fx-dive-detail-save-width);
 }
 
-.result-screen {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.94);
-  pointer-events: auto;
-}
-
-.result-card {
-  width: 1120px;
-}
-
 .coach {
   position: absolute;
   top: var(--fx-dive-coach-y);

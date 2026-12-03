@@ -61,6 +61,7 @@ export function publicCompany(session: Session) {
 
 export function publicSession(session: Session) {
   const s = session.settlement;
+  const meritAfter = session.company.profile.merit;
   const treasure = session.company.treasure;
   const batch = session.lastTreasureBatch;
   const lightMax = equipmentLimits(session.company).lightSeconds;
@@ -74,6 +75,7 @@ export function publicSession(session: Session) {
       lastBatch: batch ? { ...batch, rewards: batch.rewards.map(reward => ({ ...reward })) } : null },
     // 结算时才揭晓古董的真实价值。
     settlement: s ? { outcome: s.outcome, failure: s.failure, contract: s.contract, sales: s.sales, fee: s.fee,
+      meritAfter, meritBefore: Math.max(0, meritAfter - s.sales),
       bill: { ...s.bill }, deferred: s.deferred, net: s.net, items: s.items.map(i => ({ ...i })) } : null,
     ...publicDive(session.dive),
   };

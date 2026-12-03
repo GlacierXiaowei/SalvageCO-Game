@@ -13,6 +13,7 @@ import { applyDesignTokens } from './tokens.ts';
 import { BG_PLATES, LOADING_STATUSES, applyBgPlate } from './registry.ts';
 import { createGuideView, type BasePage, type GuideView, type State } from './guide-view.ts';
 import { createShowcase } from './showcase.ts';
+import { createDiveResult } from './dive-result.ts';
 import { createDiveHud } from './dive-hud.ts';
 import { createLoadingFlow } from './loading-flow.ts';
 import { createEquipmentView } from './equipment-view.ts';
@@ -76,7 +77,8 @@ export async function createGuideUi(
         return;
       }
       if (router.handleAction(action, target)) return;
-      if (action === 'accept') post({ action, contract: data.contract });
+      if (action === 'result-next') diveResult.next();
+      else if (action === 'accept') post({ action, contract: data.contract });
       else if (action === 'launch') transitionQueue.enqueue(async () => {
         launching3d = true;
         try {
@@ -101,6 +103,7 @@ export async function createGuideUi(
       else if (action === 'safety-remove') post({ action });
       else if (action === 'panel') post({ action, panel: data.panel });
       else if (action === 'base') transitionQueue.enqueue(() => playLoadingTransition(() => {
+        diveResult.leave();
         basePage = 'hub';
         post({ action });
       }, { status: LOADING_STATUSES.returnHub, ready: () => latestState?.screen === 'base' && latestState.sceneMode === 'none' }));
@@ -115,6 +118,7 @@ export async function createGuideUi(
 
   const view: GuideView = createGuideView(mounted, uiRoot, () => loadingFlow.loading);
   const { shadow, doc, win, uiCtx, slot, text, show, rebuild, resolveUrl, popMotion, stageObserver } = view;
+  const diveResult = createDiveResult(view);
   const rawSearch = win.location.search;
   const searchParams = new URLSearchParams(rawSearch);
   const wantGallery = searchParams.has('gallery');
@@ -354,6 +358,7 @@ export async function createGuideUi(
     else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'safety-confirm')) {
       clearModalStack();
     }
+    if (s.screen !== 'result' || s.sceneMode !== 'none' || s.gallery || s.roomLab) diveResult.leave();
     latestState = s;
     if (s.screen === 'base') syncEquipmentTransactions(equipmentPage, s.company.equipment);
     checkLoadingReady();
@@ -414,6 +419,7 @@ export async function createGuideUi(
     show('cockpit', base && basePage === 'cockpit');
     show('dive', dive);
     show('result', resultScreen);
+    if (resultScreen && s.settlement) diveResult.enter(s.settlement);
     show('inventory', !!(dive && s?.bagOpen));
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
@@ -454,6 +460,7 @@ export async function createGuideUi(
     ...mounted,
     dispose() {
       disposed = true;
+      diveResult.leave();
       win.removeEventListener('keydown', blockTransitionKey, true);
       router.cancelContractRefresh();
       router.cancelTreasure();

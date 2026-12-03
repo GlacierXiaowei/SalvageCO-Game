@@ -337,6 +337,10 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   const view = await mount('', true);
   await view.boot();
   view.state(true, 'result');
+  view.click('result-next');
+  expect(view.actions).not.toContain('base');
+  expect(view.curtain().hidden).toBe(true);
+  view.state(true, 'result');
   view.click('base');
   expect(view.status()).toBe(LOADING_STATUSES.returnHub);
   await settle();

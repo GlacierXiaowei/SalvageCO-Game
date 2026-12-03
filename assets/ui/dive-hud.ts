@@ -1,14 +1,14 @@
-import { COMBAT, ITEMS, RULES, type ItemId } from '../../src/data/config.ts';
+import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { SURGE_SPEC } from '../../src/logic/core-potential.ts';
 import { nearbyGroundItems } from '../../src/logic/dive.ts';
 import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
-  popButton, popKeycap, popPanel, vectorPath } from './components.ts';
+  popKeycap, vectorPath } from './components.ts';
 import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap } from './dive-minimap.ts';
 import { iconImg } from './pop-plate.ts';
-import { TOOL_ICONS, ITEM_ICONS, PLACEHOLDERS, UI_ICONS } from './registry.ts';
+import { TOOL_ICONS, ITEM_ICONS, UI_ICONS } from './registry.ts';
 import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY } from './tokens.ts';
 import type { State, GuideView } from './guide-view.ts';
 
@@ -250,41 +250,6 @@ export function createDiveHud(deps: DiveHudDeps) {
     if (firstPerson) renderInteraction(s);
   }
 
-  function renderResult(s: State) {
-    const r = s.settlement;
-    if (!r) return;
-    const key = `${s.seed}|${r.outcome}|${r.failure}|${r.sales}|${r.items.length}`;
-    rebuild('result-card', key, parent => {
-      const ok = r.outcome === 'success';
-      const title = ok ? ZH.success : r.failure === 'breach' ? '装备密封破损' : '氧气耗尽';
-      const sub = ok ? 'EXTRACTION COMPLETE' : undefined;
-      const { root, body } = popPanel(uiCtx, {
-        theme: 'light',
-        shadow: 'cyan',
-        title,
-        subtitle: sub,
-      });
-      body.append(
-        el('p', 'pop-confirm-heading', `带出总价值  ¥ ${money(r.sales)}`),
-        el('p', 'pop-confirm-message', ok ? ZH.recovered : '你呼叫了紧急救援'),
-      );
-      const grid = el('div', 'showcase-row');
-      for (const item of r.items) {
-        grid.append(popSquareSlot(uiCtx, {
-          size: ok ? 'result-success' : 'result-rescue',
-          theme: 'light',
-          iconSrc: ITEM_ICONS[item.id as ItemId],
-          label: itemName(item),
-        }));
-      }
-      const rankRow = el('p', 'pop-confirm-message', `LV0${PLACEHOLDERS.resultRank.fromLevel} → LV0${PLACEHOLDERS.resultRank.toLevel}  ${PLACEHOLDERS.resultRank.title}`);
-      const footer = el('div', 'pop-confirm-footer');
-      footer.append(popButton(uiCtx, { label: '继续', tier: 's', variant: 'primary', action: 'base' }));
-      body.append(grid, rankRow, footer);
-      parent.append(root);
-    });
-  }
-
   function renderPrompt(visible: boolean, label: string) {
     show('prompt', visible);
     if (!visible) return;
@@ -296,7 +261,6 @@ export function createDiveHud(deps: DiveHudDeps) {
 
   function renderHud(s: State | null, overlay: boolean) {
     const dive = s?.screen === 'dive';
-    const resultScreen = s?.screen === 'result' && s.sceneMode === 'none';
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
     show('focus', firstPerson);
@@ -328,7 +292,6 @@ export function createDiveHud(deps: DiveHudDeps) {
       lastStamina = undefined;
       staminaFlow = 'draining';
       lastPickupCheck = '';
-      if (resultScreen && s) renderResult(s);
     }
   }
 

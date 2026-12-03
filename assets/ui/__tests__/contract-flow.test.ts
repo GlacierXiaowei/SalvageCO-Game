@@ -178,6 +178,7 @@ it('refreshes and reuses the same board on back, launches the selected offer and
   abortDive(v.session);
   v.update();
   await v.visible('result');
+  v.click('result-next');
   v.click('base');
   await v.settled();
   await v.visible('hub');

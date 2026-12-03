@@ -207,16 +207,6 @@ export const PLACEHOLDERS = {
     avatarSrc: UI_ICONS.avatarDefault,
     frameSrc: UI_ICONS.skinHelmetCyan,
   },
-  // TODO(placeholder): 结算第 2 页潜水等级成长规则尚在系统设计阶段，当前仅作结构占位
-  resultRank: {
-    fromLevel: 1,
-    toLevel: 1,
-    title: '实习打捞员',
-    gainedExp: 0,
-    currentExp: 0,
-    nextExp: 10000,
-    levelDelta: 0,
-  },
   // TODO(placeholder): 荣誉勋章系统未实装，暂使用统一占位勋章条目
   medals: [
     { id: 'first-dive', name: '初次下潜', condition: '完成 1 次深海打捞', unlocked: false, icon: UI_ICONS.medalPlaceholder },
