@@ -263,6 +263,11 @@ function buildB1Junction(id:B1JunctionId){
     });
   }
   const frames=b1Frames(id);
+  if(id==='engineTurn'){
+    // Close the exposed edge below the landing. Its west face butts against
+    // the engine-room wall at x=44, clear of the grating and its stringers.
+    p.block([-hx,-.375,-hz],[-hx+.125,-.125,hz],'wall-top');
+  }
   // The roof plate meets the next deck's upper lamina at +3.875.
   precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{topY:3.875,noLamp:true,noServices:true,beamStations:[]});
   for(const x of frames){
