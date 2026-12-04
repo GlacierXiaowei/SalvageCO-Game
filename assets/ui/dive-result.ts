@@ -10,7 +10,7 @@ import { CHAMFERS, COLORS, RESULT_LAYOUT, RESULT_MOTION, RESULT_QUALITY, STROKES
 import { tweenFrames, type TweenHandle } from './tween.ts';
 
 type Settlement = NonNullable<State['settlement']>;
-type ResultView = Pick<GuideView, 'uiCtx' | 'rebuild' | 'el' | 'win' | 'reducedMotion'>;
+type ResultView = Pick<GuideView, 'uiCtx' | 'rebuild' | 'el' | 'slot' | 'win' | 'reducedMotion'>;
 export interface DiveResultOptions {
   readonly onCurtainCovered?: () => void;
   readonly onSkipHudExit?: () => void;
@@ -243,18 +243,44 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
   };
 }
 
-function decorations(view: ResultView, root: HTMLElement) {
+interface ResultDecorNodes {
+  stripeTl: HTMLElement;
+  stripeBr: HTMLElement;
+  topDotRows: HTMLElement[];
+  bottomDotRows: HTMLElement[];
+}
+
+function decorations(view: ResultView, root: HTMLElement, hideInitially: boolean): ResultDecorNodes {
   const { el } = view;
-  for (const corner of ['top', 'bottom']) {
+  const hide = (node: HTMLElement) => {
+    if (!hideInitially) return;
+    node.style.setProperty('visibility', 'hidden');
+    node.style.setProperty('opacity', '0');
+  };
+  const stripeTl = el('div', 'result-stripe result-stripe--tl');
+  stripeTl.setAttribute('aria-hidden', 'true');
+  const stripeBr = el('div', 'result-stripe result-stripe--br');
+  stripeBr.setAttribute('aria-hidden', 'true');
+  hide(stripeTl);
+  hide(stripeBr);
+  root.append(stripeTl, stripeBr);
+
+  const topDotRows: HTMLElement[] = [];
+  const bottomDotRows: HTMLElement[] = [];
+  for (const corner of ['top', 'bottom'] as const) {
     const dots = el('div', 'result-dots result-dots--' + corner);
     dots.setAttribute('aria-hidden', 'true');
+    const bucket = corner === 'top' ? topDotRows : bottomDotRows;
     for (let row = 0; row < 3; row++) {
       const line = el('div', 'result-dot-row');
       for (let col = 0; col < 6; col++) line.append(el('i', 'result-dot'));
+      hide(line);
+      bucket.push(line);
       dots.append(line);
     }
     root.append(dots);
   }
+  return { stripeTl, stripeBr, topDotRows, bottomDotRows };
 }
 
 export function createDiveResult(view: ResultView, options: DiveResultOptions = {}) {
@@ -271,6 +297,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   let veilNode: HTMLElement | null = null;
   let vfxController: DiveResultVfxController | null = null;
   let curtainNode: HTMLElement | null = null;
+  let decorNodes: ResultDecorNodes | null = null;
   let titleNode: HTMLElement | null = null;
   let subtitleNode: HTMLElement | null = null;
   let salesNode: HTMLElement | null = null;
@@ -308,6 +335,29 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
     options.onCurtainCovered?.();
   }
 
+  function clearDecorInlineStyles() {
+    if (!decorNodes) return;
+    for (const node of [decorNodes.stripeTl, decorNodes.stripeBr]) {
+      node.style.removeProperty('visibility');
+      node.style.removeProperty('opacity');
+      node.style.removeProperty('transform');
+    }
+    for (const row of [...decorNodes.topDotRows, ...decorNodes.bottomDotRows]) {
+      row.style.removeProperty('visibility');
+      row.style.removeProperty('opacity');
+      row.style.removeProperty('top');
+    }
+  }
+
+  function clearResultCardDataset(node: HTMLElement) {
+    delete node.dataset.resultActive;
+    delete node.dataset.resultCurtain;
+    delete node.dataset.resultIntro;
+    delete node.dataset.resultSkip;
+    delete node.dataset.phase;
+    delete node.dataset.outcome;
+  }
+
   function snapPage1ToEnd(r: Settlement) {
     cancelSalesRoll();
     cancelImpactTimer();
@@ -318,6 +368,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       rootNode.dataset.resultIntro = 'settled';
     }
     notifyCurtainCovered();
+    clearDecorInlineStyles();
     if (veilNode) veilNode.style.setProperty('opacity', '0');
     if (curtainNode) {
       curtainNode.style.setProperty('transform', 'translateY(0%)');
@@ -378,9 +429,11 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       };
       clickCleanup?.();
       clickCleanup = undefined;
+      clearResultCardDataset(view.slot('result-card'));
       view.rebuild('result-card', 'active', parent => {
         const ok = r.outcome === 'success';
         rootNode = parent;
+        clearResultCardDataset(parent);
         parent.dataset.outcome = ok ? 'success' : 'rescue';
         parent.dataset.phase = 'items';
         parent.dataset.resultActive = 'true';
@@ -394,7 +447,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         curtainNode = view.el('div', 'result-curtain');
         curtainNode.setAttribute('aria-hidden', 'true');
         parent.append(veilNode, vfxCanvas, curtainNode);
-        decorations(view, parent);
+        decorNodes = decorations(view, parent, !reduced);
 
         titleNode = view.el('h1', 'result-title', ok ? ZH.success : r.failure === 'breach' ? '装备密封破损' : '氧气耗尽');
         const subtitleText = ok ? 'EXTRACTION COMPLETE' : '你呼叫了紧急救援';
@@ -498,12 +551,51 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         });
 
         // Act 2: Curtain bottom-to-top fade push + title/subtitle rise & color transition
+        const playDecorEntrance = () => {
+          if (!decorNodes || introSettled || view.reducedMotion()) return;
+          const animateStripe = (node: HTMLElement, fromTransform: string, delay: number) => {
+            node.style.setProperty('visibility', 'visible');
+            const handle = trackBase(tweenFrames(node, ['transform', 'opacity'], [
+              { transform: fromTransform, opacity: '0', easing: RESULT_MOTION.enterEasing },
+              { transform: 'translate(0, 0)', opacity: '1' },
+            ], { channel: 'result-stripe', duration: RESULT_MOTION.stripeMs, delay, end: { transform: 'translate(0, 0)', opacity: '1' } }));
+            void handle.finished.then(completed => {
+              if (!completed || !node.isConnected) return;
+              node.style.removeProperty('visibility');
+              node.style.removeProperty('transform');
+              node.style.removeProperty('opacity');
+            });
+          };
+          animateStripe(decorNodes.stripeTl, 'translate(-100%, -100%)', 0);
+          animateStripe(decorNodes.stripeBr, 'translate(100%, 100%)', RESULT_MOTION.stripeStaggerMs);
+
+          const animateDotRows = (rows: HTMLElement[], offset: number, baseDelay: number) => {
+            rows.forEach((row, idx) => {
+              row.style.setProperty('visibility', 'visible');
+              const handle = trackBase(tweenFrames(row, ['top', 'opacity'], [
+                { top: `${offset}px`, opacity: '0', easing: RESULT_MOTION.enterEasing },
+                { top: '0px', opacity: '1' },
+              ], { channel: 'result-dots', duration: RESULT_MOTION.dotsMs, delay: baseDelay + idx * RESULT_MOTION.dotsRowStaggerMs, end: { top: '0px', opacity: '1' } }));
+              void handle.finished.then(completed => {
+                if (!completed || !row.isConnected) return;
+                row.style.removeProperty('visibility');
+                row.style.removeProperty('top');
+                row.style.removeProperty('opacity');
+              });
+            });
+          };
+          animateDotRows(decorNodes.topDotRows, -RESULT_MOTION.dotsOffset, 0);
+          animateDotRows(decorNodes.bottomDotRows, RESULT_MOTION.dotsOffset, RESULT_MOTION.dotsBottomDelayMs);
+        };
+
         const curtainHandle = addTask(track1(tweenFrames(curtainNode, ['transform', 'opacity'], [
           { transform: 'translateY(100%)', opacity: '0', easing: RESULT_MOTION.curtainEasing },
           { transform: 'translateY(0%)', opacity: '1' },
         ], { channel: 'result-curtain', duration: RESULT_MOTION.curtainMs, delay: RESULT_MOTION.curtainStartMs, end: { transform: 'translateY(0%)', opacity: '1' } })));
         void curtainHandle.finished.then(completed => {
-          if (completed && active === r && phase === 'items') notifyCurtainCovered();
+          if (!completed || active !== r || phase !== 'items') return;
+          notifyCurtainCovered();
+          playDecorEntrance();
         });
 
         const titleRiseEnd: Record<string, string> = ok ? { top: `${RESULT_LAYOUT['title-y']}px`, color: COLORS.ink } : { top: `${RESULT_LAYOUT['title-y']}px` };
@@ -649,16 +741,9 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       clickCleanup = undefined;
       stopRoll?.();
       stopRoll = undefined;
-      rootNode = veilNode = curtainNode = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;
+      rootNode = veilNode = curtainNode = decorNodes = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;
       subtitleChars = [];
-      view.rebuild('result-card', '', parent => {
-        delete parent.dataset.resultActive;
-        delete parent.dataset.resultCurtain;
-        delete parent.dataset.resultIntro;
-        delete parent.dataset.resultSkip;
-        delete parent.dataset.phase;
-        delete parent.dataset.outcome;
-      });
+      view.rebuild('result-card', '', clearResultCardDataset);
     },
   };
 }

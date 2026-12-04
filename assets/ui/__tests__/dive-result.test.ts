@@ -108,8 +108,14 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect([r.meritBefore, r.sales, r.meritAfter]).toEqual([5000, 94000, 99000]);
 
   const { flow, root, text, frame, frames, animateCalls, onCurtainCovered } = mount();
+  root.dataset.resultCurtain = 'covered';
+  root.dataset.resultSkip = 'true';
+  root.dataset.resultIntro = 'settled';
   flow.enter(r);
   expect(root.dataset.resultActive).toBe('true');
+  expect(root.dataset.resultCurtain).toBeUndefined();
+  expect(root.dataset.resultSkip).toBeUndefined();
+  expect(root.dataset.resultIntro).toBeUndefined();
   expect(flow.isIntroPlaying()).toBe(true);
   expect(text('.result-title')).toBe('撤离成功');
   expect(text('.result-subtitle')).toBe('EXTRACTION COMPLETE');
@@ -118,6 +124,17 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(text('.result-item-name')).toBe('[古董] 航海罗盘');
   expect(text('.result-item-price')).toBe('¥ 75,000');
   expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
+
+  // Corner stripes and halftone dot rows stay strictly hidden (visibility: hidden + opacity: 0) until curtain finishes rising.
+  const stripeTl = root.querySelector<HTMLElement>('.result-stripe--tl')!;
+  const stripeBr = root.querySelector<HTMLElement>('.result-stripe--br')!;
+  const dotRows = [...root.querySelectorAll<HTMLElement>('.result-dot-row')];
+  expect(dotRows).toHaveLength(6);
+  for (const node of [stripeTl, stripeBr, ...dotRows]) {
+    expect(node.style.getPropertyValue('visibility')).toBe('hidden');
+    expect(node.style.getPropertyValue('opacity')).toBe('0');
+  }
+  expect(animateCalls.some(call => call.el.classList.contains('result-stripe') || call.el.classList.contains('result-dot-row'))).toBe(false);
 
   // Same-plane 2D VFX canvas sits directly between ocean veil and white curtain inside result-card.
   const vfxCanvas = root.querySelector<HTMLCanvasElement>('.result-vfx-canvas');
@@ -158,17 +175,35 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
     }
   }
 
-  // Before white curtain reaches top, 3D scene is NOT released yet, title slam cleared its transform, and success has no shake.
+  // Before white curtain reaches top, 3D scene is NOT released yet, title slam cleared its transform, stripes/dots stay hidden, and success has no shake.
   await frame(RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - 50);
   expect(animateCalls.some(call => call.el.classList.contains('result-title') && call.frames.some(f => f.marginLeft !== undefined))).toBe(false);
+  expect(animateCalls.some(call => call.el.classList.contains('result-stripe') || call.el.classList.contains('result-dot-row'))).toBe(false);
+  for (const node of [stripeTl, stripeBr, ...dotRows]) {
+    expect(node.style.getPropertyValue('visibility')).toBe('hidden');
+    expect(node.style.getPropertyValue('opacity')).toBe('0');
+  }
   expect(onCurtainCovered).not.toHaveBeenCalled();
   expect(root.dataset.resultCurtain).toBeUndefined();
   expect(root.querySelector<HTMLElement>('.result-title')?.style.getPropertyValue('transform')).toBe('');
 
-  // Curtain finishes covering -> triggers onCurtainCovered once.
+  // Curtain finishes covering -> triggers onCurtainCovered once and starts explicit corner stripe + dot-row entrance tweens.
   await frame(50);
   expect(onCurtainCovered).toHaveBeenCalledTimes(1);
   expect(root.dataset.resultCurtain).toBe('covered');
+  const tlCall = animateCalls.find(call => call.el === stripeTl);
+  const brCall = animateCalls.find(call => call.el === stripeBr);
+  expect(tlCall?.frames[0]?.transform).toBe('translate(-100%, -100%)');
+  expect(tlCall?.frames[0]?.opacity).toBe('0');
+  expect(tlCall?.timing.duration).toBe(RESULT_MOTION.stripeMs);
+  expect(brCall?.frames[0]?.transform).toBe('translate(100%, 100%)');
+  expect(brCall?.timing.delay).toBe(RESULT_MOTION.stripeStaggerMs);
+  const dotCalls = animateCalls.filter(call => call.el.classList.contains('result-dot-row'));
+  expect(dotCalls).toHaveLength(6);
+  expect(dotCalls[0].timing.delay).toBe(0);
+  expect(dotCalls[1].timing.delay).toBe(RESULT_MOTION.dotsRowStaggerMs);
+  expect(dotCalls[3].timing.delay).toBe(RESULT_MOTION.dotsBottomDelayMs);
+  expect(dotCalls.every(call => call.frames.every(f => f.transform === undefined && f.filter === undefined))).toBe(true);
 
   // Sales value rolls up ease-out over dynamic rollMs and hops in gold on settle.
   const rollMs = salesRollDuration(9, false);

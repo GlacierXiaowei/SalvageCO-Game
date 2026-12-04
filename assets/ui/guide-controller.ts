@@ -476,8 +476,8 @@ export async function createGuideUi(
     show('equipment', base && basePage === 'equipment');
     show('prep', base && basePage === 'prep');
     show('cockpit', base && basePage === 'cockpit');
-    show('result', resultScreen);
     if (resultScreen && s.settlement) diveResult.enter(s.settlement);
+    show('result', resultScreen);
     show('inventory', !!(dive && s?.bagOpen));
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));

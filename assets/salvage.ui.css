@@ -7878,51 +7878,27 @@ button.pop-slot {
 .result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-continue {
   opacity: 0;
 }
-.result-card::before, .result-card::after {
-  content: ''; position: absolute; z-index: 4; width: var(--fx-result-stripe-w); height: var(--fx-result-stripe-h);
+.result-stripe {
+  position: absolute; z-index: 4; width: var(--fx-result-stripe-w); height: var(--fx-result-stripe-h); pointer-events: none;
 }
-.result-card::before {
+.result-stripe--tl {
   left: 0; top: 0; background: var(--fx-color-accent-cyan);
   clip-path: polygon(0 0, 100% 0, calc(100% - var(--fx-result-stripe-h)) 100%, 0 100%);
 }
-.result-card[data-outcome="rescue"]::before { background: var(--fx-color-accent-magenta); }
-.result-card::after {
+.result-card[data-outcome="rescue"] .result-stripe--tl { background: var(--fx-color-accent-magenta); }
+.result-stripe--br {
   right: 0; bottom: 0; background: var(--fx-color-ink);
   clip-path: polygon(var(--fx-result-stripe-h) 0, 100% 0, 100% 100%, 0 100%);
 }
-.result-card:not([data-result-curtain="covered"])::before,
-.result-card:not([data-result-curtain="covered"])::after {
+.result-card:not([data-result-curtain="covered"]) .result-stripe,
+.result-card:not([data-result-curtain="covered"]) .result-dot-row {
+  visibility: hidden;
   opacity: 0;
 }
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"])::before {
-  animation: result-stripe-tl var(--fx-result-stripe-time) var(--fx-result-settle-ease) backwards;
-}
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"])::after {
-  animation: result-stripe-br var(--fx-result-stripe-time) var(--fx-result-settle-ease) var(--fx-result-stripe-stagger) backwards;
-}
-.result-dots { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: calc(var(--fx-result-dot-step-y) - var(--fx-result-dot-size)); }
+.result-dots { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: calc(var(--fx-result-dot-step-y) - var(--fx-result-dot-size)); pointer-events: none; }
 .result-dots--top { left: var(--fx-result-dot-left); top: var(--fx-result-dot-top); }
 .result-dots--bottom { left: var(--fx-result-dot-right-x); top: var(--fx-result-dot-right-y); }
-.result-card:not([data-result-curtain="covered"]) .result-dot-row { opacity: 0; }
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"]) .result-dots--top .result-dot-row {
-  animation: result-dots-top var(--fx-result-dots-time) var(--fx-result-settle-ease) backwards;
-}
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"]) .result-dots--top .result-dot-row:nth-child(2) {
-  animation-delay: var(--fx-result-dots-row-stagger);
-}
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"]) .result-dots--top .result-dot-row:nth-child(3) {
-  animation-delay: calc(var(--fx-result-dots-row-stagger) * 2);
-}
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"]) .result-dots--bottom .result-dot-row {
-  animation: result-dots-bottom var(--fx-result-dots-time) var(--fx-result-settle-ease) var(--fx-result-dots-bottom-delay) backwards;
-}
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"]) .result-dots--bottom .result-dot-row:nth-child(2) {
-  animation-delay: calc(var(--fx-result-dots-bottom-delay) + var(--fx-result-dots-row-stagger));
-}
-.result-card[data-result-curtain="covered"]:not([data-result-skip="true"]) .result-dots--bottom .result-dot-row:nth-child(3) {
-  animation-delay: calc(var(--fx-result-dots-bottom-delay) + var(--fx-result-dots-row-stagger) * 2);
-}
-.result-dot-row { display: flex; gap: calc(var(--fx-result-dot-step-x) - var(--fx-result-dot-size)); }
+.result-dot-row { position: relative; display: flex; gap: calc(var(--fx-result-dot-step-x) - var(--fx-result-dot-size)); }
 .result-dot-row:nth-child(2) { margin-left: calc(var(--fx-result-dot-step-x) / 2); }
 .result-dot { width: var(--fx-result-dot-size); height: var(--fx-result-dot-size); border-radius: 50%; background: var(--fx-color-halftone-dark); }
 .result-title, .result-subtitle, .result-sales, .result-items-heading, .result-rows {
@@ -7997,22 +7973,6 @@ button.pop-slot {
   animation: pop-shadow-reveal var(--fx-result-continue-shadow-time) var(--fx-result-settle-ease) var(--fx-result-continue-shadow-delay) backwards;
 }
 
-@keyframes result-stripe-tl {
-  from { opacity: 0; transform: translate(-100%, -100%); }
-  to { opacity: 1; transform: translate(0, 0); }
-}
-@keyframes result-stripe-br {
-  from { opacity: 0; transform: translate(100%, 100%); }
-  to { opacity: 1; transform: translate(0, 0); }
-}
-@keyframes result-dots-top {
-  from { opacity: 0; transform: translateY(calc(0px - var(--fx-result-dots-offset))); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes result-dots-bottom {
-  from { opacity: 0; transform: translateY(var(--fx-result-dots-offset)); }
-  to { opacity: 1; transform: translateY(0); }
-}
 @keyframes result-merit-burst {
   0%, 55% { background: var(--fx-color-white); }
   100% { background: var(--fx-color-hazard-yellow); }
@@ -8026,10 +7986,6 @@ button.pop-slot {
   .result-subtitle {
     transition: none;
   }
-  .result-card[data-result-curtain="covered"]::before,
-  .result-card[data-result-curtain="covered"]::after,
-  .result-card[data-result-curtain="covered"] .result-dots--top .result-dot-row,
-  .result-card[data-result-curtain="covered"] .result-dots--bottom .result-dot-row,
   .result-card[data-result-active="true"] .result-continue > .pop-shadow,
   .result-rank[data-level-burst="true"] .profile-merit-fill {
     animation: none;
