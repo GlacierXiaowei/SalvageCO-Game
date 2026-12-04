@@ -4,7 +4,7 @@ import { FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { quat, vec3 } from '@forgeax/engine/math';
 import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
+import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
 import { HEADLAMP, HUB, RENDER } from '../../src/data/config.ts';
 import { SHIP } from '../../src/data/ship.ts';
@@ -68,8 +68,17 @@ export const camera: Plugin = {
     const applyEffects = (on: boolean) => {
       if (on === effects || !hasLens) return;
       effects = on;
-      if (on) world.addComponent(camera, { component: AmbientOcclusion, data: { ...RENDER.ao } }).unwrap();
-      else world.removeComponent(camera, AmbientOcclusion).unwrap();
+      if (on) {
+        const { algorithm, quality, ...aoParams } = RENDER.ao;
+        world.addComponent(camera, {
+          component: AmbientOcclusion,
+          data: {
+            ...aoParams,
+            algorithm: AMBIENT_OCCLUSION_ALGORITHMS.indexOf(algorithm),
+            quality: AMBIENT_OCCLUSION_QUALITIES.indexOf(quality),
+          },
+        }).unwrap();
+      } else world.removeComponent(camera, AmbientOcclusion).unwrap();
     };
     ctx.effect(function* () {
       yield () => applyEffects(false);

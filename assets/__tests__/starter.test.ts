@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { AssetGuid } from '@forgeax/engine/pack/guid';
+import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, ANTIALIAS_FXAA, BLOOM_DISABLED, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
 import { createUiImporter } from '@forgeax/engine/ui/importer';
+import { CAMERA_OUTPUT, RENDER } from '../../src/data/config.ts';
 import game from '../game.pack.ts';
 import ui from '../ui/ui.pack.ts';
 import geometry from '../geometry.pack.ts';
@@ -16,6 +18,17 @@ it('preserves native roots and builds real whitebox geometry', async () => {
   const scene = makeScene();
   expect(scene.entities.player.components.CharacterController).toMatchObject({ snapToGroundDist: 0 });
   expect(scene.entities.player.components.RigidBody).toMatchObject({ type: 2, gravityScale: 0 });
+  expect(scene.entities.camera.components.Camera).toMatchObject({
+    antialias: ANTIALIAS_FXAA,
+    tonemap: TONEMAP_NEUTRAL,
+    exposure: CAMERA_OUTPUT.exposure,
+    bloom: BLOOM_DISABLED,
+    bloomIntensity: 0,
+  });
+  expect(scene.entities.sun.components.DirectionalLight).toMatchObject(RENDER.sunShadow);
+  expect(scene.entities.headlamp.components.SpotLight).toMatchObject({ castShadow: false });
+  expect(AMBIENT_OCCLUSION_ALGORITHMS.indexOf(RENDER.ao.algorithm)).toBeGreaterThanOrEqual(0);
+  expect(AMBIENT_OCCLUSION_QUALITIES.indexOf(RENDER.ao.quality)).toBeGreaterThanOrEqual(0);
 });
 it('imports the authored Chinese HUD and all SVG/PNG companions through the engine UI importer', async () => {
   const meta = JSON.parse(await readFile(new URL('../salvage.ui.html.meta.json', import.meta.url), 'utf8'));

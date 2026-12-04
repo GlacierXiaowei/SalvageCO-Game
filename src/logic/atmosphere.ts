@@ -1,4 +1,4 @@
-import { ATMOSPHERE, CAMERA_OUTPUT, CULLING, DARKNESS, HEADLAMP, LIGHT_COLORS, NIGHT_VISION, TUNING } from '../data/config.ts';
+import { ATMOSPHERE, CAMERA_OUTPUT, CULLING, DARKNESS, HEADLAMP, LIGHT_COLORS, NIGHT_VISION, RENDER, TUNING } from '../data/config.ts';
 import { SHIP } from '../data/ship.ts';
 import type { Screen } from './session.ts';
 
@@ -29,7 +29,7 @@ export function airAt(screen: Screen, y: number, nightVision = false): Air {
     sunColor: [...LIGHT_COLORS.sun] as [number, number, number],
     skyColor: [...LIGHT_COLORS.sky] as [number, number, number],
     groundColor: [...LIGHT_COLORS.ground] as [number, number, number],
-    castShadow: true,
+    castShadow: RENDER.sunShadow.castShadow,
   };
   if (screen === 'base') {
     const a = ATMOSPHERE.hub;
