@@ -569,8 +569,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant) {
     p.block([-3.875, 2.74, gz - U], [-3.48, 3.04, gz + U], dark, true);
   }
   });
-  // Room numbering and hazard stripes only (no EXIT box over ordinary bulkhead doorway).
-  p.decals.push({ decal: 'plate-03', pos: [-1.6, 1.72, -2.875 + DECAL_LIFT], yaw: Math.PI },
+  p.decals.push(
     { decal: 'lab-stripes', pos: [1.5, 1.25, -2.875 + DECAL_LIFT], yaw: Math.PI },
     { decal: 'algae-base', pos: [1.94, .22, 2.875 - DECAL_LIFT], yaw: 0 });
 
