@@ -11,12 +11,23 @@ export interface FovCue {
   readonly mode: 'normal' | 'sprint' | 'saw' | 'charge' | 'dash';
   readonly charge: number;
 }
+export type SceneMode = 'none' | 'dive' | 'gallery' | 'room-lab';
+
 /** 潜水状态平铺在本对象上（它同时就是 session.dive），显示层直接读取。 */
 export interface SalvagePlayer extends Dive {
-  entity: EntityHandle;
+  entity: EntityHandle | null;
+  desiredStage(): SceneMode;
+  sceneMode: SceneMode;
+  sceneReady: boolean;
+  sceneFailed: boolean;
+  sceneLoadProgress: number;
+  sceneLoadStage: string;
+  reportLoadProgress(progress: number, stage?: string): void;
+  onStageChange?: () => void;
+  bindSceneEntity(mode: SceneMode, entity: EntityHandle | null, failed?: boolean): void;
   yaw: number;
   pitch: number;
-  /** 碰撞球的球心。潜水时就是眼睛的位置；大厅里眼睛在它上方 HUB.eye。 */
+  /** 碰撞球的球心，也是第一人称视点。 */
   position: V3;
   bagOpen: boolean;
   pointerLocked: boolean;
@@ -38,15 +49,35 @@ export interface SalvagePlayer extends Dive {
   roomLab: boolean;
   roomLabSeed: number;
   toggleFreighterDoor?: () => void;
-  reportLoadProgress?: (percent: number, stage?: string) => void;
   roomLabSearch?: string;
   /** 预览/实机夜视仪开关（按 N 切换，或 URL 传 &nv=1 默认开启）。 */
   nightVision: boolean;
+  /** 结算 3D 背景过渡期是否激活（用于驱动 3D 海底压暗幕布与释放守卫）。 */
+  resultBackdropActive?: boolean;
+  /** 结算开场 3D 平面体素特效触发信号（仅在 result 3D 背景期由 UI 砸字时刻下发）。 */
+  resultVfxCue?: { id: number; outcome: 'success' | 'rescue' | 'clear' } | null;
+  /** 紧急救援砸字瞬间的短促镜头微震（撤离成功不震）。 */
+  resultShake?: { amp: number; left: number; dur: number } | null;
   /** session.screen 决定当前是大厅（base）、潜水（dive）还是结算（result）。 */
   session: Session;
   /** 直接选合同出发（测试与调试入口）；付不起或未解锁时返回 false 且不改变任何状态。 */
   begin(contract: ContractId): boolean;
 }
+
+export function reportViewAssetProgress(
+  player: SalvagePlayer, total: number, start: number, end: number, stage: string,
+): () => void {
+  let completed = 0;
+  let last = start;
+  player.reportLoadProgress?.(total === 0 ? end : start, stage);
+  return () => {
+    const progress = start + Math.floor((++completed / total) * (end - start));
+    if (progress - last < 3 && completed !== total) return;
+    last = progress;
+    player.reportLoadProgress?.(progress, stage);
+  };
+}
+
 declare module '@forgeax/engine/plugin' {
   interface EngineContextServices {
     salvagePlayer: SalvagePlayer;

@@ -8,7 +8,9 @@ import { lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
 import type { Monster } from '../logic/combat.ts';
-import type {} from './types.ts';
+import { activeDiveTool } from '../logic/dive.ts';
+import { createResultVfx3D } from './result-vfx.ts';
+import { reportViewAssetProgress } from './types.ts';
 
 interface MonsterView { root: EntityHandle; light: EntityHandle | null; pos: [number, number, number]; yaw: number; pitch: number; dead: number }
 const turn = (from: number, to: number, k: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
@@ -25,17 +27,22 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
     if (!assets) throw new Error('Salvage combat view requires assets');
     const camera = resolveGameEntity(world, ctx.gameScene, 'camera');
     await ctx.effect(async function* () {
+      const entries = Object.entries(config.meshes);
+      const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length,
+        65, 80, 'LOADING // 正在载入深海装备');
       const meshes = new Map<string, ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>>();
-      for (const [key, guid] of Object.entries(config.meshes)) {
+      for (const [key, guid] of entries) {
         const mesh = (await assets.load(assets.parseGuid(guid), 'mesh')).unwrap();
         meshes.set(key, mesh);
         yield () => assets.release(mesh).unwrap();
+        completeAsset();
       }
       const materials: ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>[] = [];
       for (const guid of config.materials) {
         const material = (await assets.load(assets.parseGuid(guid), 'material')).unwrap();
         materials.push(material);
         yield () => assets.release(material).unwrap();
+        completeAsset();
       }
       const meshOf = (key: string) => {
         const mesh = meshes.get(key);
@@ -110,20 +117,25 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
       function updateHand(dt: number) {
         const c = state.combat;
         if (hand === null) { hand = model('diver-hand', HAND_MESH, camera, HAND_VIEW.pivot); shots = c.shotCount; kits = c.kits; }
-        const loaded = c.tool === 'harpoon' && c.loaded;
-        const key = `${c.tool}|${loaded}`;
+        // 消耗时槽位立即清空，手里的修复器仍随使用动作收回。
+        if (c.kits < kits) dip = 0.5;
+        const equipped = activeDiveTool(state.session.dive) ?? (dip > 0 && c.tool === 'repair' ? 'repair' : undefined);
+        const loaded = equipped === 'harpoon' && c.loaded;
+        const key = `${equipped}|${loaded}`;
         if (key !== toolKey) {
           if (tool !== null) world.despawn(tool);
-          const held = toolModel(c.tool, loaded);
-          tool = model(`tool-${c.tool}`, toolMeshKey(c.tool, loaded), hand, HAND_VIEW.grip);
-          world.set(tool, Transform, { quat: [Math.sin(held.tilt / 2), 0, 0, Math.cos(held.tilt / 2)],
-            scale: [held.scale, held.scale, held.scale] }).unwrap();
-          for (const l of held.model.lights ?? []) lamp(tool, l.at, l.color, l.intensity, l.range);
+          tool = null;
+          if (equipped) {
+            const held = toolModel(equipped, loaded);
+            tool = model(`tool-${equipped}`, toolMeshKey(equipped, loaded), hand, HAND_VIEW.grip);
+            world.set(tool, Transform, { quat: [Math.sin(held.tilt / 2), 0, 0, Math.cos(held.tilt / 2)],
+              scale: [held.scale, held.scale, held.scale] }).unwrap();
+            for (const l of held.model.lights ?? []) lamp(tool, l.at, l.color, l.intensity, l.range);
+          }
           toolKey = key;
         }
         // 发射和用掉修复器都只在状态里留下计数的变化，这里据此起一个短动作。
         if (c.shotCount > shots) kick = 0.18;
-        if (c.kits < kits) dip = 0.5;
         shots = c.shotCount; kits = c.kits;
         kick = Math.max(0, kick - dt); dip = Math.max(0, dip - dt);
         const swing = Math.sin(Math.min(1, c.swing / 0.25) * Math.PI);
@@ -135,11 +147,15 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
         }).unwrap();
       }
 
+      const resultVfx = await createResultVfx3D(world, assets, camera);
+      yield () => resultVfx.dispose();
+
       world.addSystem(Update, {
         name: 'salvage-combat-view', after: [FixedUpdate], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
           const dt = world.getResource(Time).delta;
           clock += dt;
+          resultVfx.step(state, dt);
           if (state.session.screen !== 'dive') { if (monsters.size || spears.size) clearDive(); clearHand(); return; }
           if (seed !== state.seed) { clearDive(); seed = state.seed; }
           for (const m of state.combat.monsters) updateMonster(m, dt);

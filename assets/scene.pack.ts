@@ -1,3 +1,4 @@
+import { SUB_DIVE } from '../src/data/room-modules.ts';
 import { definePack } from '@forgeax/engine/pack/source';
 import { CharacterController, Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { Camera, DirectionalLight, Fog, FogModeValue, MeshFilter, MeshRenderer, PointLight, Skylight, SpotLight, perspective, ANTIALIAS_FXAA, ANTIALIAS_MSAA, ANTIALIAS_NONE, BLOOM_DISABLED, BLOOM_ENABLED, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
@@ -5,10 +6,6 @@ import { ChildOf, Name, Transform } from '@forgeax/engine/scene';
 import { ok, type SceneAsset, type SceneEntity } from '@forgeax/engine/types';
 import { assetGuid, guidText, PACKAGE_IDS } from './shared/asset-refs.ts';
 import { ATMOSPHERE, CAMERA_OUTPUT, HEADLAMP, LIGHT_COLORS, RENDER, TUNING } from '../src/data/config.ts';
-import { HUB_BOAT, HUB_LIGHTS, HUB_ORIGIN, HUB_SPAWN, hubSolids } from '../src/data/hub.ts';
-import { HUB_CHUNKS } from '../src/data/hub-model.ts';
-
-import { BOAT_MESH } from '../src/data/game-models.ts';
 import { lightColor } from '../src/data/palette.ts';
 import { GALLERY_TURN, galleryLayout } from '../src/logic/gallery.ts';
 import { DECAL_PLACEMENTS, decalFaceZ } from '../src/data/decals.ts';
@@ -107,32 +104,9 @@ function galleryEntities(): Record<string, SceneEntity> {
 const ANTIALIAS_VALUE = { none: ANTIALIAS_NONE, fxaa: ANTIALIAS_FXAA, msaa: ANTIALIAS_MSAA } as const;
 const TONEMAP_VALUE = { neutral: TONEMAP_NEUTRAL } as const;
 
-/**
- * 一个场景里放两块互不可见的区域：沉船（原点附近）和作业平台大厅（HUB_ORIGIN，在相机远裁剪面之外）。
- * 玩家在大厅出生；下水和回平台都是传送，大气由 src/view/atmosphere.ts 按画面切换。
- */
-export function makeScene(): SceneAsset {
+function makeRigEntities(): Record<string, SceneEntity> {
   const air = ATMOSPHERE.hub;
-  return { kind: 'scene', entities: {
-    // 作业平台：画面是体素网格（assets/hub.pack.ts），碰撞用 hub.ts 的方盒；只有水面还是纯色方盒。
-    ...Object.fromEntries(hubSolids().filter(s => s.solid || s.visible).map(s =>
-      [s.id, s.visible ? boxEntity(s.id, s.pos, s.size, s.material, s.solid) : colliderEntity(s.id, s.pos, s.size)])),
-    ...Object.fromEntries(HUB_CHUNKS.map(chunk => [`hub-mesh-${chunk.id}`, { components: {
-      Name: { value: `Hub ${chunk.id}` }, Transform: { pos: HUB_ORIGIN },
-      MeshFilter: { assetHandle: guidText(assetGuid(PACKAGE_IDS.hub, `mesh/chunk/${chunk.id}`)) },
-      MeshRenderer: { materials: VOXEL_MATERIALS.map(name => guidText(assetGuid(PACKAGE_IDS.materials, `material/${name}`))) },
-    } }])),
-    'hub-boat': { components: {
-      Name: { value: 'Hub Boat' }, Transform: { pos: HUB_BOAT },
-      MeshFilter: { assetHandle: guidText(assetGuid(PACKAGE_IDS.models, BOAT_MESH)) },
-      MeshRenderer: { materials: VOXEL_MATERIALS.map(name => guidText(assetGuid(PACKAGE_IDS.materials, `material/${name}`))) },
-    } },
-    ...galleryEntities(),
-    ...labEntities(),
-    ...Object.fromEntries(HUB_LIGHTS.map(l => [`hub-light-${l.id}`, { components: {
-      Name: { value: `Hub light ${l.id}` }, Transform: { pos: l.pos },
-      PointLight: { color: l.color, intensity: l.intensity, range: l.range },
-    } }])),
+  return {
     sun: { components: { DirectionalLight: {
       direction: [-0.42, -0.8, -0.43], color: [...LIGHT_COLORS.sun], intensity: air.sun,
       ...RENDER.sunShadow,
@@ -140,10 +114,10 @@ export function makeScene(): SceneAsset {
     ambient: { components: { Skylight: { color: [...LIGHT_COLORS.sky], groundColor: [...LIGHT_COLORS.ground], intensity: air.sky } } },
     fog: { components: { Fog: { mode: FogModeValue.linear, color: air.fogColor, near: air.fogNear, far: air.fogFar } } },
     // 头灯（GDD §12.1 探照灯）：位置和朝向每帧跟随相机；大厅里强度为 0。
-    headlamp: { components: { Name: { value: 'Headlamp' }, Transform: { pos: HUB_SPAWN },
+    headlamp: { components: { Name: { value: 'Headlamp' }, Transform: { pos: SUB_DIVE.spawn },
       SpotLight: { direction: [0, 0, -1], color: HEADLAMP.color, intensity: 0, range: HEADLAMP.range,
         innerConeDeg: HEADLAMP.innerConeDeg, outerConeDeg: HEADLAMP.outerConeDeg, castShadow: false } } },
-    camera: { components: { Name: { value: 'Main Camera' }, Transform: { pos: HUB_SPAWN },
+    camera: { components: { Name: { value: 'Main Camera' }, Transform: { pos: SUB_DIVE.spawn },
       Camera: { ...perspective({ fov: TUNING.cameraFov * Math.PI / 180, aspect: 16 / 9, near: 0.08, far: TUNING.cameraFar }),
         antialias: ANTIALIAS_VALUE[RENDER.antialias], tonemap: TONEMAP_VALUE[CAMERA_OUTPUT.tonemap],
         exposure: CAMERA_OUTPUT.exposure,
@@ -152,15 +126,25 @@ export function makeScene(): SceneAsset {
         clearColor: [...air.fogColor, 1] } } },
     // 球形碰撞体：水里朝任意方向游，大厅里在地面上滚动式滑行。重力由玩家插件在大厅里自己积分。
     player: { components: {
-      Name: { value: 'Diver' }, Transform: { pos: HUB_SPAWN },
+      Name: { value: 'Diver' }, Transform: { pos: SUB_DIVE.spawn },
       RigidBody: { type: RigidBodyTypeValue.kinematic, gravityScale: 0 },
       Collider: { shape: ColliderShapeValue.sphere, radius: TUNING.playerRadius },
       CharacterController: { offset: 0.02, snapToGroundDist: 0, autoStepMaxHeight: 0 },
     } },
-  } };
+  };
 }
+
+export function makeDiveScene(): SceneAsset {
+  return { kind: 'scene', entities: makeRigEntities() };
+}
+export const makeScene = makeDiveScene;
+
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.scene, name: 'Salvage / Scene',
   sceneComponents: [Camera, CharacterController, ChildOf, Collider, DirectionalLight, Fog, MeshFilter, MeshRenderer, Name, PointLight, RigidBody, Skylight, SpotLight, Transform],
-  build: () => ok({ 'scene/showcase': makeScene() }),
+  build: () => ok({
+    'scene/dive': makeDiveScene(),
+    'scene/gallery': { kind: 'scene', entities: { ...galleryEntities(), ...makeRigEntities() } },
+    'scene/room-lab': { kind: 'scene', entities: { ...labEntities(), ...makeRigEntities() } },
+  }),
 });

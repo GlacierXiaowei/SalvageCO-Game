@@ -33,13 +33,15 @@ it('preserves native roots and builds real whitebox geometry', async () => {
 it('imports the authored Chinese HUD and all SVG/PNG companions through the engine UI importer', async () => {
   const meta = JSON.parse(await readFile(new URL('../salvage.ui.html.meta.json', import.meta.url), 'utf8'));
   const assetsRoot = new URL('../', import.meta.url);
+  const html = await readFile(new URL('../salvage.ui.html', import.meta.url));
+  expect(html.toString('utf8')).toContain('data-slot="dive-minimap"');
   const imported = await createUiImporter().import({
     source: 'salvage.ui.html',
     subAssets: meta.subAssets,
     importSettings: meta.importSettings ?? {},
     readSource: async () => ({
       ok: true as const,
-      value: new Uint8Array(await readFile(new URL('../salvage.ui.html', import.meta.url))),
+      value: new Uint8Array(html),
     }),
     readSibling: async (relPath: string) => {
       const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
@@ -51,5 +53,5 @@ it('imports the authored Chinese HUD and all SVG/PNG companions through the engi
     },
     decodeImage: async () => { throw new Error('UI keeps raw companions'); },
   });
-  expect(imported.ok, imported.ok ? undefined : JSON.stringify(imported.error)).toBe(true);
+  expect(imported.ok, imported.ok ? undefined : JSON.stringify(imported)).toBe(true);
 });

@@ -110,3 +110,9 @@ Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID befo
 
 1. **3D 建模与 UI 的实机自查**：Codex 与 Claude Code 均可按需使用有头或无头浏览器运行本地预览/room-lab、操作相机并截图自查（鼓励启用 Claude 识图自查；3D 排查推荐使用 `node --import tsx scripts/room-audit.ts` 输出类似 CAD 平面图的正交 CT 切片供 Codex 检查穿模与对齐）。提交 3D/UI 改动前，核对实际构建截图无穿模、错位或断接，并附截图/预览链接。
 2. **经济迭代与构建命令**：单舱精修迭代期仅运行 `pnpm typecheck`（按需辅以 `node --import tsx scripts/scene-stats.ts --room-lab=...`）；交付前运行一次 `FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json` 重建静态预览产物即可，`forgeax project check` 按需运行、不做每次硬性要求。**流畅度与 FPS 由负责人本机实机验收，AI 无需自动监控帧率。**
+
+## S15 界面源码维护约定
+
+- 改 UI 样式只读、改 `assets/ui/styles/*.css`，然后运行 `pnpm run ui:css`。禁止直接 Read 或编辑自动生成的 `assets/salvage.ui.css`；用 `pnpm run ui:css:check` 检查产物。
+- 改 Token 走 `assets/ui/tokens/*.ts`，对外从 `assets/ui/tokens.ts` 导入。
+- 单份 UI 非测试源码软目标建议不超过 600 行，单测硬上限 900 行（防巨型文件回潮，同时保留复杂状态机与动画分片的正常可读性）；超过 500 行先按符号定位，只读相关区间，禁止全量盲读。

@@ -190,7 +190,17 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       if(p.opened!==undefined)moving.push({entity:entities[entities.length-1],local:d.pos,heading:d.yaw});
     }
   }
+  async function loadPiece(p:Piece){
+    await load(p);
+    if(!disposed && remaining.delete(p)){
+      ready=remaining.size===0;
+      report?.(priority.length-remaining.size,priority.length);
+    }
+  }
   return {
+    async loadEntry(){
+      for(let i=0;i<priority.length;i+=4) await Promise.all(priority.slice(i,i+4).map(loadPiece));
+    },
     get mounted(){return mounted.size;}, get ready(){return ready;},
     toggleDoor(){
       const nearby=[...swings.keys()].filter(p=>doorDistance(p)<=3).sort((a,b)=>doorDistance(a)-doorDistance(b))[0];
@@ -220,13 +230,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         if(pending.size>=4)break;
         if(pending.has(p))continue;
         pending.add(p);
-        void load(p).then(()=>{
-          if(disposed)return;
-          if(remaining.delete(p)){
-            ready=remaining.size===0;
-            report?.(priority.length-remaining.size,priority.length);
-          }
-        }).catch(e=>{failure=e;}).finally(()=>pending.delete(p));
+        void loadPiece(p).catch(e=>{failure=e;}).finally(()=>pending.delete(p));
       }
     },
     dispose(){

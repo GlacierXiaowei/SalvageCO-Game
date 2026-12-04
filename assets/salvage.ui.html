@@ -24,30 +24,43 @@
     <section class="route-screen" data-slot="start-screen" hidden></section>
     <section class="route-screen" data-slot="loading-screen" hidden></section>
     <section class="route-screen" data-slot="hub" hidden></section>
+    <section class="route-screen" data-slot="contracts" hidden></section>
+    <section class="route-screen" data-slot="equipment" hidden></section>
+    <section class="route-screen" data-slot="treasure" hidden></section>
+    <section class="route-screen" data-slot="potential" hidden></section>
+    <section class="route-screen" data-slot="prep" hidden></section>
+    <section class="route-screen" data-slot="cockpit" hidden></section>
 
     <section class="dive-screen" data-slot="dive" hidden>
-      <div class="dive-top">
-        <div class="dive-timer" data-slot="dive-timer"></div>
-        <div class="dive-cash" data-slot="dive-cash"></div>
-      </div>
-      <div class="dive-esc" data-slot="dive-esc"></div>
-      <div class="dive-bottom">
-        <div class="dive-health" data-slot="dive-health"></div>
-        <div class="dive-tools" data-slot="dive-tools"></div>
-      </div>
       <div class="hurt" data-slot="hurt"></div>
       <div class="hit" data-slot="hit"></div>
-      <div class="reticle" data-slot="reticle" hidden><i></i></div>
-      <div class="focus" data-slot="focus">
-        <div class="target" data-slot="target"></div>
-        <div class="open-bar" data-slot="open-bar" hidden><div class="open-fill" data-slot="open-fill"></div></div>
-        <div class="actions" data-slot="actions"></div>
-        <div class="message" data-slot="message"></div>
+      <div class="dive-timer" data-slot="dive-timer"></div>
+      <div class="dive-cash" data-slot="dive-cash"></div>
+      <div class="dive-minimap" data-slot="dive-minimap"></div>
+      <div class="dive-exit-arrow" data-slot="dive-exit" hidden></div>
+      <div class="dive-stamina" data-slot="dive-stamina" hidden></div>
+      <div class="dive-status" data-slot="dive-status"></div>
+      <div class="dive-low-durability" data-slot="dive-low-durability" hidden></div>
+      <div class="dive-health" data-slot="dive-health"></div>
+      <div class="dive-tools" data-slot="dive-tools"></div>
+      <div class="dive-wing dive-wing--potential" data-slot="dive-potential"></div>
+      <div class="dive-wing dive-wing--light" data-slot="dive-light"></div>
+      <div class="dive-wing dive-wing--bag" data-slot="dive-bag"></div>
+      <div class="reticle" data-slot="reticle" aria-hidden="true" hidden></div>
+      <div class="focus" data-slot="focus" hidden>
+        <div class="dive-charge" data-slot="dive-charge" hidden><div class="dive-meter-fill" data-slot="dive-charge-fill"></div></div>
+        <div class="dive-action" data-slot="actions" hidden></div>
+        <div class="dive-open" data-slot="open-bar" hidden>
+          <div class="dive-meter-label">打开宝箱</div>
+          <div class="dive-meter"><div class="dive-meter-track"><div class="dive-meter-fill" data-slot="open-fill"></div></div></div>
+        </div>
+        <div class="dive-tool-progress" data-slot="dive-tool-progress" hidden>
+          <div class="dive-meter-label" data-slot="dive-tool-label"></div>
+          <div class="dive-meter"><div class="dive-meter-track"><div class="dive-meter-fill" data-slot="dive-tool-fill"></div></div></div>
+        </div>
+        <div class="dive-pickup" data-slot="dive-pickup" hidden></div>
       </div>
-      <section class="dive-inventory" data-slot="inventory" hidden>
-        <div class="bag-slots" data-slot="bag-slots"></div>
-        <footer class="bag-total" data-slot="bag-total"></footer>
-      </section>
+      <section class="dive-inventory" data-slot="inventory" hidden></section>
     </section>
 
     <section class="result-screen" data-slot="result" hidden>
@@ -61,7 +74,6 @@
     <div class="scrim" data-slot="scrim" hidden></div>
     <div class="modal-layer" data-slot="modal-layer" hidden></div>
     <section class="showcase-layer" data-slot="showcase" hidden></section>
+    <div class="prompt" data-slot="prompt" hidden></div>
   </div>
-
-  <div class="prompt" data-slot="prompt" hidden></div>
 </div>

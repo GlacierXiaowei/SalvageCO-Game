@@ -6,7 +6,7 @@ import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
-import { HEADLAMP, HUB, RENDER, TUNING } from '../../src/data/config.ts';
+import { HEADLAMP, RENDER, TUNING } from '../../src/data/config.ts';
 import { SHIP } from '../../src/data/ship.ts';
 import { airAt, forwardOf, headlampScale, stepSmooth } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
@@ -21,7 +21,7 @@ export const camera: Plugin = {
     const sun = findGameEntity(world, ctx.gameScene, 'sun');
     const ambient = findGameEntity(world, ctx.gameScene, 'ambient');
     const lamp = findGameEntity(world, ctx.gameScene, 'headlamp');
-    const hasLens = world.get(camera, Camera).ok;
+    let hasLens: boolean | undefined;
     let applied = '';
     let lampBase = 0;
     let lampScale = 1;
@@ -88,14 +88,14 @@ export const camera: Plugin = {
       world.addSystem(Update, {
         name: 'salvage-camera', after: [FixedUpdate, 'salvage-input'], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
+          if (player.entity === null) return;
+          hasLens ??= world.hasComponent(camera, Camera);
           applyEffects(true);
           const nowMs = performance.now();
           const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
           lastMs = nowMs;
           const matrix = readPresentationWorldMatrix(world, player.entity);
           const p = matrix ? [matrix[12], matrix[13], matrix[14]] : [...player.position];
-          // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
-          if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
           // 动态视角 FOV：恒定 70°；钢矛蓄力与电锯开锯同档聚焦到 54°（体力半途耗尽时 charge 停涨，焦距锁住不回弹）；
           // E 技能冲刺期间快速拉宽到 85° 出速度感（极短缓动入场 + 柔和回正）；喷子开火叠加一次瞬间弹宽（punch）。
@@ -136,7 +136,16 @@ export const camera: Plugin = {
             appliedFov = shownFov;
             world.set(camera, Camera, { fov: shownFov * Math.PI / 180 }).unwrap();
           }
-          const { yaw, pitch } = player;
+          let { yaw, pitch } = player;
+          const resultShake = player.resultShake;
+          if (resultShake && resultShake.left > 0) {
+            resultShake.left = Math.max(0, resultShake.left - dt);
+            const k = resultShake.dur > 0 ? (resultShake.left / resultShake.dur) ** 2 : 0;
+            const t = nowMs * 0.055;
+            yaw += Math.sin(t * 1.13) * 0.022 * resultShake.amp * k;
+            pitch += Math.cos(t * 1.47) * 0.018 * resultShake.amp * k;
+            if (resultShake.left <= 0) player.resultShake = null;
+          }
           // 屏幕震动：只在相机 Transform 上叠加高频衰减的位置/俯仰/横滚偏移，player.yaw/pitch 不动，震完归零。
           const shake = player.shake;
           let eye = p, dPitch = punchPitch, roll = 0;
@@ -161,13 +170,13 @@ export const camera: Plugin = {
             const back = HEADLAMP.setback;
             const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
             world.set(lamp, Transform, { pos: [p[0] - direction[0] * back, p[1] - direction[1] * back, p[2] - direction[2] * back] }).unwrap();
-            if (lampBase > 0) {
+            if (lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0)) {
               const targetScale = headlampScale(sampleWallDistance(p, yaw, pitch));
               lampScale = stepSmooth(lampScale, targetScale, dt);
               world.set(lamp, SpotLight, { direction, intensity: lampBase * lampScale }).unwrap();
             } else {
               lampScale = 1;
-              world.set(lamp, SpotLight, { direction }).unwrap();
+              world.set(lamp, SpotLight, { direction, intensity: 0 }).unwrap();
             }
           }
         },

@@ -1,6 +1,11 @@
 import { COMBAT, UPGRADES, type UpgradeId } from '../data/config.ts';
 import { ROOM_IDS } from './minimap.ts';
-import type { Session } from './session.ts';
+import { createCorePotentialState, parseCorePotentialState, type CorePotentialState } from './core-potential.ts';
+import { INITIAL_REFRESH_TICKETS } from './economy.ts';
+import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
+import { equipmentLevel, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
+import { replaceBoard, type Session } from './session.ts';
+import { createTreasureState, TREASURE_PITY_CAPS, TREASURE_SKINS, type TreasureState } from './treasure-gacha.ts';
 
 // 存档：只存跨局保留的东西——公司账本、地图上去过的舱室、引导是否做完。
 // 一局潜水不存，中途退出等于放弃这一趟（入场费已付，不退）；已接但没出发的合同也不存。
@@ -11,39 +16,78 @@ export interface SaveData {
   version: number;
   money: number; loan: number; sold: number; dives: number;
   upgrades: Record<UpgradeId, number>; kits: number;
-  seed: number; tutorialDone: boolean;
+  equipment: EquipmentBay;
+  profile: DiverProfile;
+  treasure?: TreasureState;
+  potential?: CorePotentialState;
+  seed: number; boardSeed: number; refreshTickets: number; tutorialDone: boolean;
   /** 去过的舱室 id。早期存档没有这一项，读回来按空处理。 */
   explored: string[];
 }
 
-export function toSave(session: Session, tutorialDone: boolean): SaveData {
+export function toSave(session: Session, tutorialDone: boolean) {
   const { company } = session;
   // 带下水的修复器还没用完的也算库存：中途退出不该丢道具（GDD §7.3）。
   const carried = session.screen === 'dive' ? session.dive.combat.kits : 0;
+  const kits = company.kits + carried;
+  const bay = company.equipment;
+  const loadout = session.screen === 'dive' ? session.dive.loadout : null;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
-    upgrades: { ...company.upgrades }, kits: company.kits + carried, seed: session.seed, tutorialDone,
-    explored: [...session.explored] };
+    upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
+    equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
+      durability: { ...bay.durability }, owned: { ...bay.owned },
+      carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })) },
+    profile: copyDiverProfile(company.profile),
+    potential: { ...company.potential },
+    treasure: { ...company.treasure, ownedSkins: [...company.treasure.ownedSkins] },
+    refreshTickets: company.refreshTickets, tutorialDone,
+    explored: [...session.explored] } satisfies SaveData;
 }
 
 const whole = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
 
+function parseTreasure(raw: unknown): TreasureState | null {
+  if (raw === undefined) return createTreasureState();
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { pityBlueSkin, pityPurpleSkin, pityTicket, ownedSkins, totalDraws, drawSeed } = raw as Partial<TreasureState>;
+  if (!whole(pityBlueSkin, TREASURE_PITY_CAPS.pityBlueSkin) || !whole(pityPurpleSkin, TREASURE_PITY_CAPS.pityPurpleSkin)
+    || !whole(pityTicket, TREASURE_PITY_CAPS.pityTicket) || !whole(totalDraws) || !whole(drawSeed, 0xffff_ffff)) return null;
+  if (!Array.isArray(ownedSkins) || new Set(ownedSkins).size !== ownedSkins.length
+    || ![...ownedSkins].every(id => TREASURE_SKINS.some(skin => skin.id === id))) return null;
+  return { pityBlueSkin, pityPurpleSkin, pityTicket, ownedSkins: [...ownedSkins].sort(), totalDraws, drawSeed };
+}
+
 /** 校验外部读回来的数据；任何一项不对就整份不要，按新档开始。 */
-export function parseSave(raw: unknown): SaveData | null {
+export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; potential: CorePotentialState }) | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const data = raw as Partial<SaveData>;
   if (data.version !== SAVE_VERSION || typeof data.tutorialDone !== 'boolean') return null;
   if (![data.money, data.loan, data.sold, data.dives, data.seed].every(v => whole(v))) return null;
   if (!whole(data.kits, COMBAT.repairKit.carryMax)) return null;
+  const refreshTickets = data.refreshTickets === undefined ? INITIAL_REFRESH_TICKETS : data.refreshTickets;
+  const boardSeed = data.boardSeed === undefined ? data.seed : data.boardSeed;
+  if (!whole(refreshTickets) || !whole(boardSeed)) return null;
   const upgrades = data.upgrades as Record<string, unknown> | undefined;
   if (typeof upgrades !== 'object' || upgrades === null) return null;
   const ids = Object.keys(UPGRADES) as UpgradeId[];
   if (!ids.every(id => whole(upgrades[id], UPGRADES[id].levels.length - 1))) return null;
+  const legacy = Object.fromEntries(ids.map(id => [id, upgrades[id]])) as Record<UpgradeId, number>;
+  const equipment = parseEquipmentBay(data.equipment, data.kits, legacy);
+  if (!equipment) return null;
+  // Before profiles, the only records of recovered value were sales and unsold warehouse loot.
+  const legacyMerit = data.profile === undefined ? equipment.loot.reduce((sum, item) => sum + item.value, data.sold!) : 0;
+  const profile = parseDiverProfile(data.profile, legacyMerit);
+  if (!profile) return null;
+  const treasure = parseTreasure(data.treasure);
+  if (!treasure) return null;
+  const potential = data.potential === undefined ? createCorePotentialState() : parseCorePotentialState(data.potential);
+  if (!potential) return null;
   const explored: unknown = data.explored ?? [];
   if (!Array.isArray(explored) || !explored.every(id => typeof id === 'string')) return null;
   return { version: SAVE_VERSION, money: data.money!, loan: data.loan!, sold: data.sold!, dives: data.dives!,
-    upgrades: Object.fromEntries(ids.map(id => [id, upgrades[id]])) as Record<UpgradeId, number>,
-    kits: data.kits!, seed: data.seed!, tutorialDone: data.tutorialDone,
+    upgrades: legacy,
+    kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets, tutorialDone: data.tutorialDone, equipment, profile, treasure, potential,
     // 船的布局改过以后，旧存档里已经不存在的舱室直接丢掉，不影响其余数据。
     explored: [...new Set(explored as string[])].filter(id => ROOM_IDS.has(id)) };
 }
@@ -53,8 +97,11 @@ export function applySave(session: Session, raw: unknown): SaveData | null {
   const data = parseSave(raw);
   if (!data || session.screen !== 'base') return null;
   Object.assign(session.company, { money: data.money, loan: data.loan, sold: data.sold, dives: data.dives,
-    upgrades: { ...data.upgrades }, kits: data.kits });
+    upgrades: { ...data.upgrades }, kits: data.kits, refreshTickets: data.refreshTickets, equipment: data.equipment,
+    profile: data.profile, treasure: data.treasure, potential: data.potential });
+  session.lastTreasureBatch = null;
   session.seed = Math.max(session.seed, data.seed);
+  replaceBoard(session, data.boardSeed);
   session.explored = [...data.explored];
   return data;
 }

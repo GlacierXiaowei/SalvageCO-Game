@@ -1,6 +1,6 @@
 import type { ItemId, Tool } from '../../src/data/config.ts';
 
-// 单点资产与占位注册表：集中管理 8 张背景底图、63 枚 SVG 图标与未实装功能占位数据。
+// 单点资产与占位注册表：集中管理 8 张背景底图、64 枚 SVG 图标与未实装功能占位数据。
 // 严禁在界面模板或业务组件中散落写死图片路径或占位结构。
 
 export type BgMode = 'image' | '3d';
@@ -135,6 +135,7 @@ export const UI_ICONS = {
   close: 'ui/icons/close.svg',
   currencyYenBadge: 'ui/icons/currency-yen-badge.svg',
   currencyYen: 'ui/icons/currency-yen.svg',
+  diveNightVision: 'ui/icons/dive-night-vision.svg',
   dnaPotential: 'ui/icons/dna-potential.svg',
   filter: 'ui/icons/filter.svg',
   helmContract: 'ui/icons/helm-contract.svg',
@@ -172,6 +173,14 @@ export const LOADING_PATTERNS = {
   oxygen: 'ui/icons/loading-pattern-oxygen.svg',
   wreck: 'ui/icons/loading-pattern-wreck.svg',
 } as const;
+export const LOADING_STATUSES = {
+  boot: 'LOADING // 正在加载标题界面',
+  toHub: 'LOADING // 正在进入作业平台',
+  newGame: 'LOADING // 正在初始化新存档',
+  toStart: 'LOADING // 正在返回标题界面',
+  returnHub: 'LOADING // 正在返回作业平台',
+  toDive: 'LOADING // 正在潜入作业海域',
+} as const;
 export const LOADING_STATUS = 'LOADING // 前往七号平台';
 
 /** 未实装系统与静态占位数据结构：统一在此维护，严禁散落写死在页面模板中。 */
@@ -198,16 +207,6 @@ export const PLACEHOLDERS = {
     avatarSrc: UI_ICONS.avatarDefault,
     frameSrc: UI_ICONS.skinHelmetCyan,
   },
-  // TODO(placeholder): 结算第 2 页潜水等级成长规则尚在系统设计阶段，当前仅作结构占位
-  resultRank: {
-    fromLevel: 1,
-    toLevel: 1,
-    title: '实习打捞员',
-    gainedExp: 0,
-    currentExp: 0,
-    nextExp: 10000,
-    levelDelta: 0,
-  },
   // TODO(placeholder): 荣誉勋章系统未实装，暂使用统一占位勋章条目
   medals: [
     { id: 'first-dive', name: '初次下潜', condition: '完成 1 次深海打捞', unlocked: false, icon: UI_ICONS.medalPlaceholder },
@@ -229,13 +228,12 @@ export const PLACEHOLDERS = {
   // TODO(placeholder): 通用「该功能尚未完成」提示弹窗默认文案
   unfinishedNotice: {
     title: '提示',
-    subtitle: 'NOTICE',
     heading: '该功能尚未完成',
     body: '当前功能模块正在开发中，请先体验已开放流程或查看公共组件样板。',
   },
 } as const;
 
-/** 全部已注册且必须随 UI 包一同打包的资源路径（63 枚 SVG + 8 张 PNG）。 */
+/** 全部已注册且必须随 UI 包一同打包的资源路径（64 枚 SVG + 8 张 PNG）。 */
 export const ALL_REGISTERED_RESOURCES: readonly string[] = Array.from(
   new Set([
     ...Object.values(BG_PLATES).map((plate) => plate.src),

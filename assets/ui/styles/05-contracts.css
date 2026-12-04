@@ -1,0 +1,348 @@
+/* C1DDa 合同公告板与 XsrzJ 出击整备台 */
+.contracts-page,
+.prep-page {
+  position: absolute;
+  inset: 0;
+}
+
+.contract-control {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.contract-control:focus-visible {
+  outline: var(--fx-stroke-detail) solid var(--fx-color-accent-cyan);
+}
+
+.contract-control > .pop-face,
+.prep-summary > .pop-face {
+  height: 100%;
+}
+
+.contracts-header {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--fx-board-bar-height);
+  border-bottom: var(--fx-stroke-control) solid var(--fx-color-accent-cyan);
+  background: var(--fx-color-ink);
+  color: var(--fx-color-white);
+}
+
+.contract-back {
+  position: absolute;
+  left: var(--fx-board-margin);
+  top: var(--fx-board-back-top);
+}
+
+.contracts-heading,
+.contracts-cash,
+.contracts-tickets {
+  position: absolute;
+}
+
+.contracts-heading {
+  left: var(--fx-board-title-x);
+  top: var(--fx-board-title-top);
+  font-size: var(--fx-board-title-font);
+  font-weight: 900;
+}
+
+.contracts-ticket-count,
+.contract-stamp,
+.contract-earnings-value,
+.contract-fee-value {
+  font-family: var(--fx-font-ui-condensed);
+  font-weight: 900;
+}
+
+.contracts-cash,
+.contracts-tickets {
+  top: var(--fx-board-balance-top);
+}
+
+.contracts-cash {
+  right: calc(var(--fx-board-margin) + var(--fx-board-ticket-width) + var(--fx-board-capsule-gap));
+}
+
+.contracts-tickets {
+  right: var(--fx-board-margin);
+  display: flex;
+  align-items: center;
+  width: var(--fx-board-ticket-width);
+  height: var(--fx-board-capsule-height);
+}
+
+.contracts-ticket-icon,
+.contracts-ticket-label,
+.contracts-ticket-count {
+  position: absolute;
+}
+
+.contracts-ticket-icon {
+  left: var(--fx-board-ticket-inset);
+  width: var(--fx-board-ticket-badge);
+  height: var(--fx-board-ticket-badge);
+}
+
+.contracts-ticket-label {
+  left: var(--fx-board-ticket-label-x);
+  font-size: var(--fx-board-ticket-font);
+  font-weight: 800;
+}
+
+.contracts-ticket-count {
+  left: var(--fx-board-ticket-count-x);
+  font-size: var(--fx-font-size-title-lg);
+  color: var(--fx-color-hazard-yellow);
+}
+
+.contracts-carousel {
+  position: absolute;
+  inset: var(--fx-board-scroll-top) 0 auto;
+  height: var(--fx-board-scroll-height);
+  overflow: clip;
+  pointer-events: auto;
+  user-select: none;
+  cursor: grab;
+}
+
+.contracts-carousel.is-dragging,
+.contracts-carousel.is-dragging .contract-card {
+  cursor: grabbing;
+}
+
+.contracts-track {
+  position: relative;
+  left: var(--fx-contract-rail-shift);
+  display: flex;
+  width: max-content;
+  height: 100%;
+  padding-left: var(--fx-board-card-left);
+}
+
+.contracts-cell {
+  position: relative;
+  flex: 0 0 var(--fx-board-card-step);
+}
+
+.contracts-pager {
+  position: absolute;
+  top: var(--fx-board-pager-top);
+}
+
+.contracts-pager--prev { left: var(--fx-board-pager-side); }
+.contracts-pager--next { right: var(--fx-board-pager-side); }
+
+.contract-card {
+  position: absolute;
+  top: var(--fx-board-card-top);
+  left: var(--fx-board-card-inset);
+  width: var(--fx-board-card-width);
+  height: var(--fx-board-card-height);
+  opacity: 0.85;
+  --fx-contract-text-inset: var(--fx-card-inset);
+  --fx-contract-title-y: var(--fx-card-title-top);
+  --fx-contract-title-size: var(--fx-card-title-font);
+  --fx-contract-location-y: var(--fx-card-location-top);
+  --fx-contract-stamp-y: var(--fx-board-card-top-current);
+  --fx-contract-stamp-size: var(--fx-card-stamp);
+  --fx-contract-client-y: var(--fx-card-client-top);
+  --fx-contract-briefing-y: var(--fx-card-briefing-top);
+  --fx-contract-output-y: var(--fx-card-output-top);
+  --fx-contract-output-row-y: var(--fx-card-icon-row-top);
+  --fx-contract-output-slot-size: var(--fx-card-output-slot);
+  --fx-contract-earnings-y: var(--fx-card-earnings-top);
+  --fx-contract-earnings-gap: var(--fx-card-earnings-gap);
+  --fx-contract-earnings-size: var(--fx-card-earnings-font);
+  --fx-contract-fee-y: var(--fx-card-fee-top);
+  --fx-contract-fee-size: var(--fx-card-fee-font);
+}
+
+.contract-card:not([aria-current="true"]):hover:not(:disabled) {
+  opacity: 0.96;
+}
+
+.contract-card[aria-current="true"] {
+  z-index: 2;
+  opacity: 1;
+  top: var(--fx-board-card-top-current);
+  left: 0;
+  width: var(--fx-board-card-width-current);
+  height: var(--fx-board-card-height-current);
+  --fx-contract-text-inset: var(--fx-card-inset-current);
+  --fx-contract-title-y: var(--fx-card-title-top-current);
+  --fx-contract-title-size: var(--fx-card-title-font-current);
+  --fx-contract-location-y: var(--fx-card-location-top-current);
+  --fx-contract-stamp-y: var(--fx-card-title-top);
+  --fx-contract-stamp-size: var(--fx-card-stamp-current);
+  --fx-contract-client-y: var(--fx-card-client-top-current);
+  --fx-contract-briefing-y: var(--fx-card-briefing-top-current);
+  --fx-contract-output-y: var(--fx-card-output-top-current);
+  --fx-contract-output-row-y: var(--fx-card-icon-row-top-current);
+  --fx-contract-output-slot-size: var(--fx-card-output-slot-current);
+  --fx-contract-earnings-y: var(--fx-card-earnings-top-current);
+  --fx-contract-earnings-size: var(--fx-card-earnings-font-current);
+  --fx-contract-fee-y: var(--fx-card-fee-top-current);
+  --fx-contract-fee-size: var(--fx-card-fee-font-current);
+}
+
+.contract-card:not([aria-current="true"]) > .pop-shadow {
+  visibility: hidden;
+}
+
+.contract-title,
+.contract-location,
+.contract-client,
+.contract-briefing,
+.contract-output,
+.contract-earnings,
+.contract-fee {
+  position: absolute;
+  left: var(--fx-contract-text-inset);
+  right: var(--fx-contract-text-inset);
+}
+
+.contract-title {
+  top: var(--fx-contract-title-y);
+  right: var(--fx-card-title-right);
+  font-size: var(--fx-contract-title-size);
+  font-weight: 900;
+}
+
+.contract-location {
+  top: var(--fx-contract-location-y);
+  right: var(--fx-card-title-right);
+  color: var(--fx-color-text-muted);
+  font-size: var(--fx-card-location-font);
+  font-weight: 700;
+}
+
+.contract-stamp {
+  position: absolute;
+  right: var(--fx-contract-text-inset);
+  top: var(--fx-contract-stamp-y);
+  display: grid;
+  place-items: center;
+  width: var(--fx-contract-stamp-size);
+  height: var(--fx-contract-stamp-size);
+  border: var(--fx-stroke-control) solid currentColor;
+  color: var(--fx-color-ink);
+  background: var(--fx-color-white);
+  font-size: var(--fx-card-fee-font);
+  line-height: 1;
+  transform: rotate(var(--fx-contract-stamp-tilt));
+}
+
+.contract-stamp[data-tier="B"] { color: var(--fx-color-contract-grade-b); }
+.contract-stamp[data-tier="A"] { color: var(--fx-color-accent-cyan); }
+.contract-stamp[data-tier="S"] { color: var(--fx-color-accent-magenta); }
+.contract-stamp[data-tier="SS"] { color: var(--fx-color-contract-gold); }
+.contract-stamp[data-tier="SSS"] { color: var(--fx-color-contract-purple); }
+
+.contract-stamp[data-tier="SS"],
+.contract-stamp[data-tier="SSS"] {
+  font-size: var(--fx-font-size-title-lg);
+  letter-spacing: -0.04em;
+}
+
+.contract-client {
+  top: var(--fx-contract-client-y);
+  font-size: var(--fx-font-size-body);
+  font-weight: 800;
+}
+
+.contract-briefing {
+  top: var(--fx-contract-briefing-y);
+  color: var(--fx-color-contract-slate);
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 600;
+}
+
+.contract-output {
+  top: var(--fx-contract-output-y);
+}
+
+.contract-output-label,
+.contract-earnings-label,
+.contract-fee-label {
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 800;
+}
+
+.contract-output-row {
+  position: absolute;
+  top: var(--fx-contract-output-row-y);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fx-card-output-gap);
+}
+
+.contract-output-slot {
+  display: grid;
+  place-items: center;
+  width: var(--fx-contract-output-slot-size);
+  height: var(--fx-contract-output-slot-size);
+  border: var(--fx-card-output-stroke) solid currentColor;
+  color: var(--fx-color-contract-slate);
+}
+
+.contract-output-slot[data-quality="blue"] { color: var(--fx-color-contract-blue); }
+.contract-output-slot[data-quality="purple"] { color: var(--fx-color-contract-purple); }
+.contract-output-slot[data-quality="gold"] { color: var(--fx-color-contract-gold); }
+.contract-output-slot[data-quality="red"] { color: var(--fx-color-accent-magenta); }
+
+.contract-output-icon {
+  width: var(--fx-card-output-icon);
+  height: var(--fx-card-output-icon);
+  background: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+
+.contract-earnings {
+  top: var(--fx-contract-earnings-y);
+}
+
+.contract-earnings-label,
+.contract-fee-label {
+  color: var(--fx-color-text-muted);
+}
+
+.contract-earnings-value {
+  position: absolute;
+  top: var(--fx-contract-earnings-gap);
+  left: 0;
+  font-size: var(--fx-contract-earnings-size);
+  white-space: nowrap;
+}
+
+.contract-fee {
+  top: var(--fx-contract-fee-y);
+  display: flex;
+  align-items: baseline;
+  gap: var(--fx-card-fee-gap);
+}
+
+.contract-fee-value {
+  font-size: var(--fx-contract-fee-size);
+  line-height: 1;
+}
+
+.contract-card[data-affordable="false"] .contract-fee-value {
+  color: var(--fx-color-accent-magenta);
+}
+
+.contracts-actions {
+  position: absolute;
+  left: var(--fx-board-operations-x);
+  top: var(--fx-board-operations-top);
+}

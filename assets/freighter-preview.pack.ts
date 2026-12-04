@@ -332,7 +332,7 @@ export const preview:Plugin.Object<Config>={
   async apply(ctx,config){
     const {world,assets,salvagePlayer:player}=ctx;
     if(!assets) throw new Error('Freighter preview requires assets');
-    await ctx.plugin(combatLabView,{}).await();
+    if(player.roomLab) await ctx.plugin(combatLabView,{}).await();
     const readLabParams=(search:string)=>{
       const q=new URLSearchParams(search);
       const inspection=q.get('room-lab')==='2.5';
@@ -346,10 +346,10 @@ export const preview:Plugin.Object<Config>={
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
       return {query:q,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed};
     };
-    let {query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(globalThis.location?.search??'');
+    let {query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch??globalThis.location?.search??'');
     const camera=resolveGameEntity(world,ctx.gameScene,'camera'), fog=resolveGameEntity(world,ctx.gameScene,'fog');
     const sun=resolveGameEntity(world,ctx.gameScene,'sun'),sky=resolveGameEntity(world,ctx.gameScene,'ambient');
-    await ctx.effect(function*(){
+    await ctx.effect(async function*(){
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
@@ -373,48 +373,46 @@ export const preview:Plugin.Object<Config>={
         mode=undefined;
         delete player.toggleFreighterDoor;
       };
+      yield stop;
+      mode=player.roomLab?'lab':'dive';
+      if(mode==='lab'){
+        const lab=query.get('room-lab');
+        const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
+        if(monsters){
+          const gallery=monsterGallery();
+          arrangement=gallery;
+          const origins=gallery.mistOrigins.map(pos=>add(pos,[originX,0,0]));
+          const visorOrigins=gallery.visorOrigins.map(pos=>add(pos,[originX,0,0]));
+          const bubbleSites=gallery.bubbleSites.map(sites=>sites.map(pos=>add(pos,[originX,0,0])));
+          const mist=ctx.plugin(monsterLabView,{origins,visorOrigins,bubbleSites});
+          void mist.await().catch(error=>{failure=error;});
+          stopMonsterMist=()=>{void mist.dispose();};
+        }
+        arrangement??=lab==='combat'?combatGallery():lab==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);
+        player.roomLabSeed=seed;
+        const requested=query.get('room');
+        if(monsters) jump(-1,MONSTER_OVERVIEW);
+        else if(containers) jump(3);
+        else if(deckGallery) jump(Math.max(0,arrangement.stationIds!.indexOf(query.get('station')??'containers')));
+        else if(inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
+        else if(!preset&&query.has('station')&&arrangement.stationIds!.includes(query.get('station')!))
+          jump(arrangement.viewIds!.length+9+arrangement.stationIds!.indexOf(query.get('station')!));
+        else jump(requested===null||preset?0:arrangement.viewIds!.indexOf(requested as RoomModuleId)+1);
+      }else{
+        seed=player.seed;
+        arrangement=shipLayout(seed);
+      }
+      stream=createFreighterStream(ctx,config,arrangement.pieces,mode==='lab'?originX:0,mode==='lab'&&mediumLab,
+        mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined);
+      if(mode==='dive'){
+        await stream.loadEntry();
+        player.toggleFreighterDoor=stream.toggleDoor;
+      }
       world.addSystem(Update,{name:'salvage-freighter',
         after:preset?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
         before:preset?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
-        const nextMode=player.roomLab?'lab':player.session.screen==='dive'&&!player.gallery?'dive':undefined;
-        if(mode!==nextMode){
-          stop();
-          mode=nextMode;
-          if(mode==='lab'){
-            if(player.roomLabSearch) ({query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch));
-            const lab=query.get('room-lab');
-            const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
-            if(monsters){
-              const gallery=monsterGallery();
-              arrangement=gallery;
-              const origins=gallery.mistOrigins.map(pos=>add(pos,[originX,0,0]));
-              const visorOrigins=gallery.visorOrigins.map(pos=>add(pos,[originX,0,0]));
-              const bubbleSites=gallery.bubbleSites.map(sites=>sites.map(pos=>add(pos,[originX,0,0])));
-              const mist=ctx.plugin(monsterLabView,{origins,visorOrigins,bubbleSites});
-              void mist.await().catch(error=>{failure=error;});
-              stopMonsterMist=()=>{void mist.dispose();};
-            }
-            arrangement??=lab==='combat'?combatGallery():lab==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);
-            player.roomLabSeed=seed;
-            const requested=query.get('room');
-            if(monsters) jump(-1,MONSTER_OVERVIEW);
-            else if(containers) jump(3);
-            else if(deckGallery) jump(Math.max(0,arrangement.stationIds!.indexOf(query.get('station')??'containers')));
-            else if(inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
-            else if(!preset&&query.has('station')&&arrangement.stationIds!.includes(query.get('station')!))
-              jump(arrangement.viewIds!.length+9+arrangement.stationIds!.indexOf(query.get('station')!));
-            else jump(requested===null||preset?0:arrangement.viewIds!.indexOf(requested as RoomModuleId)+1);
-          }else if(mode==='dive'){
-            seed=player.seed;
-            arrangement=shipLayout(seed);
-          }
-          if(arrangement){
-            stream=createFreighterStream(ctx,config,arrangement.pieces,mode==='lab'?originX:0,mode==='lab'&&mediumLab,
-              mode==='dive'?(done,total)=>player.reportLoadProgress?.(45+Math.round(40*done/total),'LOADING // 正在加载登船区域'):undefined);
-            if(mode==='dive')player.toggleFreighterDoor=stream.toggleDoor;
-          }
-        }
+        if(!player.sceneReady)return;
         if(!stream)return;
         const y=player.position[1], shipX=player.position[0]-(mode==='lab'?originX:0);
         const exterior=y>-17||(!(mode==='lab'&&preset)&&y>-19&&y<-16&&shipX>=13.5&&shipX<=20&&Math.abs(player.position[2])<=11);
@@ -450,7 +448,7 @@ export const preview:Plugin.Object<Config>={
           return 21;
         });
       }}).unwrap();
-      yield ()=>{world.removeSystem(Update,'salvage-freighter').unwrap();stop();};
+      yield ()=>{world.removeSystem(Update,'salvage-freighter').unwrap();};
     });
   },
 };
