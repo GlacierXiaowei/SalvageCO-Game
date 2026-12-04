@@ -293,6 +293,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   let stopRoll: (() => void) | undefined;
   let salesFrame: number | undefined;
   let impactTimer: number | undefined;
+  let shadowTimer: number | undefined;
   let clickCleanup: (() => void) | undefined;
   let rootNode: HTMLElement | null = null;
   let curtainNode: HTMLElement | null = null;
@@ -320,6 +321,11 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   function cancelImpactTimer() {
     if (impactTimer !== undefined) view.win.clearTimeout(impactTimer);
     impactTimer = undefined;
+  }
+
+  function cancelShadowTimer() {
+    if (shadowTimer !== undefined) view.win.clearTimeout(shadowTimer);
+    shadowTimer = undefined;
   }
 
   function cancelBucket(bucket: Set<TweenHandle>) {
@@ -351,6 +357,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   function clearResultCardDataset(node: HTMLElement) {
     delete node.dataset.resultActive;
     delete node.dataset.resultCurtain;
+    delete node.dataset.resultShadow;
     delete node.dataset.resultIntro;
     delete node.dataset.resultSkip;
     delete node.dataset.phase;
@@ -360,9 +367,11 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   function snapPage1ToEnd(r: Settlement) {
     cancelSalesRoll();
     cancelImpactTimer();
+    cancelShadowTimer();
     cancelBucket(page1Tweens);
     if (rootNode) {
       rootNode.dataset.resultSkip = 'true';
+      rootNode.dataset.resultShadow = 'off';
       rootNode.dataset.resultIntro = 'settled';
     }
     notifyCurtainCovered();
@@ -475,6 +484,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
 
         if (reduced) {
           parent.dataset.resultSkip = 'true';
+          parent.dataset.resultShadow = 'off';
           parent.dataset.resultIntro = 'settled';
           curtainNode.style.setProperty('transform', 'translateY(0%)');
           curtainNode.style.setProperty('opacity', '1');
@@ -574,6 +584,13 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
           { transform: 'translateY(100%)', opacity: '0', easing: RESULT_MOTION.curtainEasing },
           { transform: 'translateY(0%)', opacity: '1' },
         ], { channel: 'result-curtain', duration: RESULT_MOTION.curtainMs, delay: RESULT_MOTION.curtainStartMs, end: { transform: 'translateY(0%)', opacity: '1' } })));
+        if (typeof view.win.setTimeout === 'function') {
+          shadowTimer = view.win.setTimeout(() => {
+            shadowTimer = undefined;
+            if (active !== r || phase !== 'items' || introSettled || !rootNode?.isConnected) return;
+            rootNode.dataset.resultShadow = 'off';
+          }, RESULT_MOTION.curtainStartMs);
+        }
         void curtainHandle.finished.then(completed => {
           if (!completed || active !== r || phase !== 'items') return;
           notifyCurtainCovered();
@@ -715,6 +732,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       curtainCovered = false;
       cancelSalesRoll();
       cancelImpactTimer();
+      cancelShadowTimer();
       cancelBucket(page1Tweens);
       cancelBucket(page2Tweens);
       clickCleanup?.();

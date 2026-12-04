@@ -115,6 +115,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   flow.enter(r);
   expect(root.dataset.resultActive).toBe('true');
   expect(root.dataset.resultCurtain).toBeUndefined();
+  expect(root.dataset.resultShadow).toBeUndefined();
   expect(root.dataset.resultSkip).toBeUndefined();
   expect(root.dataset.resultIntro).toBeUndefined();
   expect(flow.isIntroPlaying()).toBe(true);
@@ -163,8 +164,15 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
     }
   }
 
+  // Before curtain starts rising, text-shadow remains active; at curtainStartMs (when text begins rising & turning dark), shadow turns off early.
+  await frame(RESULT_MOTION.curtainStartMs - 50);
+  expect(root.dataset.resultShadow).toBeUndefined();
+  await frame(50);
+  expect(root.dataset.resultShadow).toBe('off');
+  expect(root.dataset.resultCurtain).toBeUndefined();
+
   // Before white curtain reaches top, 3D scene is NOT released yet, slam impact fired once, title slam cleared its transform, stripes/dots stay hidden, and success has no shake.
-  await frame(RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - 50);
+  await frame(RESULT_MOTION.curtainMs - 50);
   expect(onSlamImpact).toHaveBeenCalledTimes(1);
   expect(onSlamImpact).toHaveBeenCalledWith('success');
   expect(animateCalls.some(call => call.el.classList.contains('result-title') && call.frames.some(f => f.marginLeft !== undefined))).toBe(false);
