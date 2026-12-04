@@ -1,22 +1,9 @@
-.result-screen, .result-card, .result-ocean-veil, .result-vfx-canvas, .result-curtain, .result-item-accent {
+.result-screen, .result-card, .result-curtain, .result-item-accent {
   position: absolute;
   inset: 0;
 }
 .result-screen { background: transparent; pointer-events: auto; overflow: hidden; }
 .result-card { font-weight: 900; color: var(--fx-color-ink); overflow: hidden; }
-.result-ocean-veil {
-  z-index: 1;
-  background: rgba(11, 22, 34, 0.34);
-  pointer-events: none;
-  opacity: 0;
-}
-.result-vfx-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  z-index: 2;
-  pointer-events: none;
-}
 .result-curtain {
   z-index: 3;
   background: var(--fx-color-white);
@@ -26,11 +13,11 @@
 }
 .result-items { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
 .result-item-accent { pointer-events: none; opacity: 0; }
-.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-sales,
-.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-items-heading,
-.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-item,
-.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-empty,
-.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-continue {
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-sales:not([data-result-revealed="true"]),
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-items-heading:not([data-result-revealed="true"]),
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-item:not([data-result-revealed="true"]),
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-empty:not([data-result-revealed="true"]),
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-continue:not([data-result-revealed="true"]) {
   opacity: 0;
 }
 .result-stripe {
@@ -134,9 +121,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .result-vfx-canvas {
-    display: none;
-  }
   .result-title,
   .result-subtitle {
     transition: none;

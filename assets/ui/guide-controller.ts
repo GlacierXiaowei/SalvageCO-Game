@@ -126,6 +126,10 @@ export async function createGuideUi(
   const view: GuideView = createGuideView(mounted, uiRoot, () => loadingFlow.loading);
   const { shadow, doc, win, uiCtx, slot, text, show, rebuild, resolveUrl, popMotion, stageObserver } = view;
   const diveResult = createDiveResult(view, {
+    onSlamImpact(outcome) {
+      if (disposed || latestState?.screen !== 'result') return;
+      post({ action: 'result-vfx', outcome });
+    },
     onCurtainCovered() {
       if (disposed || latestState?.screen !== 'result') return;
       resultCurtainCovered = true;

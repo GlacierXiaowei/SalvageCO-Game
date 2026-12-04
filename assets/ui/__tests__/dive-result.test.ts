@@ -8,8 +8,8 @@ import { toSave } from '../../../src/logic/save.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { createGuideView } from '../guide-view.ts';
 import { createDiveResult, salesRollDuration } from '../dive-result.ts';
-import { createDiveResultVfx } from '../dive-result-vfx.ts';
-import { RESULT_LAYOUT, RESULT_MOTION, RESULT_VFX, STAGE } from '../tokens.ts';
+import { RESULT_LAYOUT, RESULT_MOTION, STAGE } from '../tokens.ts';
+import { computeVeilAlpha, computeViewportHalfExtents, RESULT_VFX_BOUNDS } from '../../../src/view/result-vfx.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -74,8 +74,9 @@ function mount(reduced = false) {
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = '<main data-slot="stage"><section data-slot="result-card"></section></main>';
   const view = createGuideView({ host, signal: new AbortController().signal, dispose() {}, resourceUrl: (src: string) => ({ ok: true, value: src }) }, doc.body, () => false);
+  const onSlamImpact = vi.fn();
   const onCurtainCovered = vi.fn();
-  const flow = createDiveResult(view, { onCurtainCovered });
+  const flow = createDiveResult(view, { onSlamImpact, onCurtainCovered });
   const root = view.slot('result-card');
   const text = (selector: string) => root.querySelector(selector)?.textContent;
   const settleMicro = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
@@ -91,7 +92,7 @@ function mount(reduced = false) {
     for (const [key, cb] of [...frames]) { frames.delete(key); cb(now); }
     await settleMicro();
   };
-  return { flow, root, text, frame, frames, timers, animateCalls, onCurtainCovered };
+  return { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -107,7 +108,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   const r = publicSession(s).settlement!;
   expect([r.meritBefore, r.sales, r.meritAfter]).toEqual([5000, 94000, 99000]);
 
-  const { flow, root, text, frame, frames, animateCalls, onCurtainCovered } = mount();
+  const { flow, root, text, frame, frames, animateCalls, onSlamImpact, onCurtainCovered } = mount();
   root.dataset.resultCurtain = 'covered';
   root.dataset.resultSkip = 'true';
   root.dataset.resultIntro = 'settled';
@@ -136,23 +137,10 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   }
   expect(animateCalls.some(call => call.el.classList.contains('result-stripe') || call.el.classList.contains('result-dot-row'))).toBe(false);
 
-  // Same-plane 2D VFX canvas sits directly between ocean veil and white curtain inside result-card.
-  const vfxCanvas = root.querySelector<HTMLCanvasElement>('.result-vfx-canvas');
-  expect(vfxCanvas).not.toBeNull();
-  expect(vfxCanvas?.width).toBe(STAGE.width);
-  expect(vfxCanvas?.height).toBe(STAGE.height);
-  const children = [...root.children];
-  const veilIdx = children.findIndex(el => el.classList.contains('result-ocean-veil'));
-  const canvasIdx = children.findIndex(el => el.classList.contains('result-vfx-canvas'));
-  const curtainIdx = children.findIndex(el => el.classList.contains('result-curtain'));
-  expect(veilIdx).toBeGreaterThanOrEqual(0);
-  expect(canvasIdx).toBe(veilIdx + 1);
-  expect(curtainIdx).toBe(canvasIdx + 1);
-
-  // Ocean veil uses a single continuous animation starting at opacity 0 (never snapping dark at t=0).
-  const veilCalls = animateCalls.filter(call => call.el.classList.contains('result-ocean-veil'));
-  expect(veilCalls).toHaveLength(1);
-  expect(veilCalls[0].frames[0]?.opacity).toBe('0');
+  // HTML ocean veil and 2D VFX canvas are removed; 3D veil + 3D voxel VFX render behind the white curtain.
+  expect(root.querySelector('.result-ocean-veil')).toBeNull();
+  expect(root.querySelector('.result-vfx-canvas')).toBeNull();
+  expect(onSlamImpact).not.toHaveBeenCalled();
 
   // Only the Z-axis title slam uses temporary scale transform (cleared on finish); all other text uses integer layout props.
   const itemCalls = animateCalls.filter(call => call.el.classList.contains('result-item'));
@@ -175,8 +163,10 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
     }
   }
 
-  // Before white curtain reaches top, 3D scene is NOT released yet, title slam cleared its transform, stripes/dots stay hidden, and success has no shake.
+  // Before white curtain reaches top, 3D scene is NOT released yet, slam impact fired once, title slam cleared its transform, stripes/dots stay hidden, and success has no shake.
   await frame(RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - 50);
+  expect(onSlamImpact).toHaveBeenCalledTimes(1);
+  expect(onSlamImpact).toHaveBeenCalledWith('success');
   expect(animateCalls.some(call => call.el.classList.contains('result-title') && call.frames.some(f => f.marginLeft !== undefined))).toBe(false);
   expect(animateCalls.some(call => call.el.classList.contains('result-stripe') || call.el.classList.contains('result-dot-row'))).toBe(false);
   for (const node of [stripeTl, stripeBr, ...dotRows]) {
@@ -205,9 +195,17 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(dotCalls[3].timing.delay).toBe(RESULT_MOTION.dotsBottomDelayMs);
   expect(dotCalls.every(call => call.frames.every(f => f.transform === undefined && f.filter === undefined))).toBe(true);
 
+  // Sales node finishes slide-in BEFORE continue button settles -> keeps data-result-revealed="true" so CSS never re-hides it.
+  const salesNode = root.querySelector<HTMLElement>('.result-sales')!;
+  expect(salesNode.dataset.resultRevealed).toBeUndefined();
+  await frame(RESULT_MOTION.headerMs);
+  expect(root.dataset.resultIntro).toBeUndefined();
+  expect(salesNode.dataset.resultRevealed).toBe('true');
+  expect(salesNode.style.getPropertyValue('opacity')).toBe('');
+
   // Sales value rolls up ease-out over dynamic rollMs and hops in gold on settle.
   const rollMs = salesRollDuration(9, false);
-  await frame(rollMs / 2);
+  await frame(rollMs / 2 - RESULT_MOTION.headerMs);
   const midSales = Number((text('.result-sales') ?? '').replace(/[^\d]/g, ''));
   expect(midSales).toBeGreaterThan(r.sales / 2);
   expect(midSales).toBeLessThan(r.sales);
@@ -295,7 +293,7 @@ it('triggers lightweight 2D title micro-shake on rescue slam impact, animates re
   finishDive(s);
   const r = publicSession(s).settlement!;
 
-  const { flow, root, text, frame, frames, timers, animateCalls, onCurtainCovered } = mount();
+  const { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered } = mount();
   flow.enter(r);
   const headingCall = animateCalls.find(call => call.el.classList.contains('result-items-heading'));
   expect(headingCall).toBeDefined();
@@ -309,8 +307,10 @@ it('triggers lightweight 2D title micro-shake on rescue slam impact, animates re
   expect(flow.isIntroPlaying()).toBe(true);
   expect(onCurtainCovered).not.toHaveBeenCalled();
 
-  // Slam impact triggers lightweight <= 5px 220ms 2D title bounce in rescue mode.
+  // Slam impact triggers onSlamImpact('rescue') + lightweight <= 5px 220ms 2D title bounce in rescue mode.
   await frame(RESULT_MOTION.introStartDelayMs + RESULT_MOTION.slamImpactMs);
+  expect(onSlamImpact).toHaveBeenCalledTimes(1);
+  expect(onSlamImpact).toHaveBeenCalledWith('rescue');
   const shakeCall = animateCalls.find(call => call.el.classList.contains('result-title') && call.frames.some(f => f.marginLeft !== undefined));
   expect(shakeCall).toBeDefined();
   expect(shakeCall?.timing.duration).toBe(RESULT_MOTION.rescueShakeMs);
@@ -472,106 +472,56 @@ it('scatters dive HUD on entry, keeps 3D canvas visible without prompt until cur
   }
 });
 
-it('renders bounded 2D planar voxel VFX within stage margins, enforces rescue ring contraction, and cleans up on stop or reduced motion', () => {
-  let now = 0;
-  let id = 0;
-  const frames = new Map<number, FrameRequestCallback>();
-  const win = {
-    performance: { now: () => now },
-    requestAnimationFrame(cb: FrameRequestCallback) { frames.set(++id, cb); return id; },
-    cancelAnimationFrame(key: number) { frames.delete(key); },
-  };
+it('keeps salesNode and empty label visible via data-result-revealed before continue settles on zero-item extraction, and verifies 3D veil & FOV bounds', async () => {
+  const s = createSession(9);
+  s.screen = 'dive';
+  s.dive.phase = 'success';
+  s.dive.bag.items = [];
+  finishDive(s);
+  const r = publicSession(s).settlement!;
+  expect(r.sales).toBe(0);
+  expect(r.items).toHaveLength(0);
 
-  let maxDx = 0;
-  let maxDy = 0;
-  let maxShake = 0;
-  let clearCount = 0;
-  let fillRectCount = 0;
-  let polygonFillCount = 0;
-  const mockCtx = {
-    globalAlpha: 1,
-    fillStyle: '',
-    strokeStyle: '',
-    lineWidth: 1,
-    lineJoin: 'miter',
-    setTransform() {},
-    save() {},
-    restore() {},
-    translate(x: number, y: number) {
-      maxShake = Math.max(maxShake, Math.abs(x), Math.abs(y));
-    },
-    clearRect(x: number, y: number, w: number, h: number) {
-      if (x === 0 && y === 0 && w === STAGE.width && h === STAGE.height) clearCount++;
-    },
-    beginPath() {},
-    closePath() {},
-    moveTo(x: number, y: number) {
-      maxDx = Math.max(maxDx, Math.abs(x - RESULT_VFX.centerX));
-      maxDy = Math.max(maxDy, Math.abs(y - RESULT_VFX.centerY));
-    },
-    lineTo(x: number, y: number) {
-      maxDx = Math.max(maxDx, Math.abs(x - RESULT_VFX.centerX));
-      maxDy = Math.max(maxDy, Math.abs(y - RESULT_VFX.centerY));
-    },
-    fill() { polygonFillCount++; },
-    stroke() {},
-    fillRect(x: number, y: number, w: number, h: number) {
-      fillRectCount++;
-      maxDx = Math.max(maxDx, Math.abs(x + w * 0.5 - RESULT_VFX.centerX));
-      maxDy = Math.max(maxDy, Math.abs(y + h * 0.5 - RESULT_VFX.centerY));
-    },
-  };
-  const canvas = { width: 0, height: 0, getContext: () => mockCtx } as unknown as HTMLCanvasElement;
-  let reduced = false;
-  const vfx = createDiveResultVfx(canvas, win, () => reduced);
+  const { flow, root, text, frame } = mount();
+  flow.enter(r);
+  const salesNode = root.querySelector<HTMLElement>('.result-sales')!;
+  const emptyNode = root.querySelector<HTMLElement>('.result-empty')!;
+  expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
+  expect(salesNode.dataset.resultRevealed).toBeUndefined();
+  expect(emptyNode.dataset.resultRevealed).toBeUndefined();
 
-  const stepAll = (stepMs = 16, maxSteps = 180) => {
-    let steps = 0;
-    while (frames.size > 0 && steps < maxSteps) {
-      now += stepMs;
-      for (const [key, cb] of [...frames]) { frames.delete(key); cb(now); }
-      steps++;
-    }
-  };
+  await frame(RESULT_MOTION.salesDelayMs + RESULT_MOTION.headerMs);
+  expect(root.dataset.resultIntro).toBeUndefined();
+  expect(salesNode.dataset.resultRevealed).toBe('true');
+  expect(salesNode.style.getPropertyValue('opacity')).toBe('');
 
-  // Success mode: zero shake, 3-facet cubes + hard-edged square bubbles, strictly bounded inside [0, 1920] x [0, 1080].
-  vfx.trigger('success', 7);
-  expect(vfx.isPlaying()).toBe(true);
-  stepAll();
-  expect(vfx.isPlaying()).toBe(false);
-  expect(frames.size).toBe(0);
-  expect(maxShake).toBe(0);
-  expect(polygonFillCount).toBeGreaterThan(0);
-  expect(fillRectCount).toBeGreaterThan(0);
-  expect(maxDx).toBeLessThanOrEqual(790);
-  expect(maxDy).toBeLessThanOrEqual(450);
+  await frame(RESULT_MOTION.rescueItemDelayMs + RESULT_MOTION.rescueItemMs - (RESULT_MOTION.salesDelayMs + RESULT_MOTION.headerMs));
+  expect(root.dataset.resultIntro).toBeUndefined();
+  expect(emptyNode.dataset.resultRevealed).toBe('true');
+  expect(emptyNode.style.getPropertyValue('opacity')).toBe('');
 
-  // Rescue mode: converged dual shockwave rings + shards + <= 5px 2D shake.
-  maxDx = 0; maxDy = 0; maxShake = 0; fillRectCount = 0; polygonFillCount = 0;
-  vfx.trigger('rescue', 11);
-  expect(vfx.isPlaying()).toBe(true);
-  stepAll();
-  expect(vfx.isPlaying()).toBe(false);
-  expect(frames.size).toBe(0);
-  expect(maxShake).toBeGreaterThan(0);
-  expect(maxShake).toBeLessThanOrEqual(5);
-  expect(polygonFillCount).toBeGreaterThan(0);
-  expect(fillRectCount).toBeGreaterThan(0);
-  expect(maxDx).toBeLessThanOrEqual(660);
-  expect(maxDy).toBeLessThanOrEqual(410);
+  flow.leave();
 
-  // Interrupting via stop() cancels rAF and clears the canvas immediately.
-  vfx.trigger('success', 3);
-  expect(vfx.isPlaying()).toBe(true);
-  const clearsBeforeStop = clearCount;
-  vfx.stop();
-  expect(vfx.isPlaying()).toBe(false);
-  expect(frames.size).toBe(0);
-  expect(clearCount).toBeGreaterThan(clearsBeforeStop);
+  // Verify 3D ocean veil curve (0.14s delay -> 0.62s fade to 0.34 -> hold to 2.80s -> 0.96s fade out) and FOV bounds.
+  expect(computeVeilAlpha(0)).toBe(0);
+  expect(computeVeilAlpha(0.14)).toBe(0);
+  expect(computeVeilAlpha(0.45)).toBeGreaterThan(0);
+  expect(computeVeilAlpha(0.45)).toBeLessThan(0.34);
+  expect(computeVeilAlpha(0.76)).toBeCloseTo(0.34, 6);
+  expect(computeVeilAlpha(2.80)).toBeCloseTo(0.34, 6);
+  expect(computeVeilAlpha(3.28)).toBeGreaterThan(0);
+  expect(computeVeilAlpha(3.28)).toBeLessThan(0.34);
+  expect(computeVeilAlpha(3.76)).toBe(0);
 
-  // Reduced motion does not schedule rAF.
-  reduced = true;
-  vfx.trigger('rescue', 5);
-  expect(vfx.isPlaying()).toBe(false);
-  expect(frames.size).toBe(0);
+  const fov70 = (70 * Math.PI) / 180;
+  const { halfW, halfH } = computeViewportHalfExtents(fov70, RESULT_VFX_BOUNDS.planeZ);
+  expect(halfH).toBeCloseTo(Math.abs(RESULT_VFX_BOUNDS.planeZ) * Math.tan(fov70 * 0.5), 6);
+  expect(halfW).toBeCloseTo(halfH * (16 / 9), 6);
+  expect(RESULT_VFX_BOUNDS.veilZ).toBeLessThan(RESULT_VFX_BOUNDS.planeZ);
+  expect(RESULT_VFX_BOUNDS.planeZ).toBeLessThan(RESULT_VFX_BOUNDS.particleZ);
+  expect(RESULT_VFX_BOUNDS.successOuterMax).toBeLessThanOrEqual(0.80);
+  expect(RESULT_VFX_BOUNDS.successParticleMax).toBeLessThanOrEqual(0.82);
+  expect(RESULT_VFX_BOUNDS.rescueRing0Ratio).toBe(0.54);
+  expect(RESULT_VFX_BOUNDS.rescueRing1Ratio).toBe(0.64);
+  expect(RESULT_VFX_BOUNDS.rescueParticleMax).toBeLessThanOrEqual(0.68);
 });

@@ -2,7 +2,6 @@ import { ITEMS } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { DIVER_LEVELS } from '../../src/logic/diver-profile.ts';
 import { popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
-import { createDiveResultVfx, type DiveResultVfxController } from './dive-result-vfx.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
 import { ITEM_ICONS } from './registry.ts';
@@ -12,6 +11,7 @@ import { tweenFrames, type TweenHandle } from './tween.ts';
 type Settlement = NonNullable<State['settlement']>;
 type ResultView = Pick<GuideView, 'uiCtx' | 'rebuild' | 'el' | 'slot' | 'win' | 'reducedMotion'>;
 export interface DiveResultOptions {
+  readonly onSlamImpact?: (outcome: 'success' | 'rescue') => void;
   readonly onCurtainCovered?: () => void;
   readonly onSkipHudExit?: () => void;
 }
@@ -43,6 +43,7 @@ function slideIn(
   ], { channel, duration, delay, end }));
   void handle.finished.then(completed => {
     if (!completed || !node.isConnected) return;
+    node.dataset.resultRevealed = 'true';
     node.style.removeProperty(prop);
     node.style.removeProperty('opacity');
   });
@@ -294,8 +295,6 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   let impactTimer: number | undefined;
   let clickCleanup: (() => void) | undefined;
   let rootNode: HTMLElement | null = null;
-  let veilNode: HTMLElement | null = null;
-  let vfxController: DiveResultVfxController | null = null;
   let curtainNode: HTMLElement | null = null;
   let decorNodes: ResultDecorNodes | null = null;
   let titleNode: HTMLElement | null = null;
@@ -361,7 +360,6 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   function snapPage1ToEnd(r: Settlement) {
     cancelSalesRoll();
     cancelImpactTimer();
-    vfxController?.stop();
     cancelBucket(page1Tweens);
     if (rootNode) {
       rootNode.dataset.resultSkip = 'true';
@@ -369,10 +367,12 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
     }
     notifyCurtainCovered();
     clearDecorInlineStyles();
-    if (veilNode) veilNode.style.setProperty('opacity', '0');
     if (curtainNode) {
       curtainNode.style.setProperty('transform', 'translateY(0%)');
       curtainNode.style.setProperty('opacity', '1');
+    }
+    for (const node of [salesNode, buttonNode]) {
+      if (node) node.dataset.resultRevealed = 'true';
     }
     for (const node of [titleNode, subtitleNode, salesNode, buttonNode]) {
       if (!node) continue;
@@ -389,6 +389,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
     }
     if (itemsNode) {
       for (const node of itemsNode.querySelectorAll<HTMLElement>('.result-items-heading, .result-item, .result-empty')) {
+        node.dataset.resultRevealed = 'true';
         node.style.removeProperty('top');
         node.style.removeProperty('margin-top');
         node.style.removeProperty('opacity');
@@ -438,15 +439,9 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         parent.dataset.phase = 'items';
         parent.dataset.resultActive = 'true';
 
-        veilNode = view.el('div', 'result-ocean-veil');
-        veilNode.setAttribute('aria-hidden', 'true');
-        const vfxCanvas = view.el('canvas', 'result-vfx-canvas');
-        vfxCanvas.setAttribute('aria-hidden', 'true');
-        vfxController?.dispose();
-        vfxController = createDiveResultVfx(vfxCanvas, view.win, view.reducedMotion);
         curtainNode = view.el('div', 'result-curtain');
         curtainNode.setAttribute('aria-hidden', 'true');
-        parent.append(veilNode, vfxCanvas, curtainNode);
+        parent.append(curtainNode);
         decorNodes = decorations(view, parent, !reduced);
 
         titleNode = view.el('h1', 'result-title', ok ? ZH.success : r.failure === 'breach' ? '装备密封破损' : '氧气耗尽');
@@ -489,19 +484,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
 
         const addTask = (handle: TweenHandle) => handle;
 
-        // Single continuous ocean veil curve (0 -> 1 smooth fade-in -> hold -> 0 with curtain)
-        const veilDelay = RESULT_MOTION.oceanVeilDelayMs;
-        const veilTotalMs = RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - veilDelay;
-        const veilInOffset = RESULT_MOTION.oceanVeilMs / veilTotalMs;
-        const veilHoldOffset = (RESULT_MOTION.curtainStartMs - veilDelay) / veilTotalMs;
-        addTask(track1(tweenFrames(veilNode, ['opacity'], [
-          { opacity: '0', easing: RESULT_MOTION.enterEasing },
-          { offset: veilInOffset, opacity: '1', easing: 'linear' },
-          { offset: veilHoldOffset, opacity: '1', easing: RESULT_MOTION.curtainEasing },
-          { opacity: '0' },
-        ], { channel: 'result-veil', duration: veilTotalMs, delay: veilDelay, end: { opacity: '0' } })));
-
-        // Act 1: Central Z-axis slam + 2D UI planar voxel VFX + character-by-character subtitle
+        // Act 1: Central Z-axis slam + 3D camera-space planar voxel VFX + character-by-character subtitle
         const slamHandle = addTask(track1(tweenFrames(titleNode, ['transform', 'opacity'], [
           { transform: `scale(${RESULT_MOTION.slamStartScale})`, opacity: '0', easing: RESULT_MOTION.slamDropEasing },
           { offset: RESULT_MOTION.slamImpactOffset, transform: `scale(${RESULT_MOTION.slamImpactScale})`, opacity: '1', easing: RESULT_MOTION.enterEasing },
@@ -519,8 +502,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
           impactTimer = view.win.setTimeout(() => {
             impactTimer = undefined;
             if (active !== r || phase !== 'items' || introSettled) return;
-            const seed = Math.max(1, (r.meritAfter + r.sales + r.items.length) | 0);
-            vfxController?.trigger(ok ? 'success' : 'rescue', seed);
+            options.onSlamImpact?.(ok ? 'success' : 'rescue');
             if (!ok && titleNode?.isConnected) {
               const amp = RESULT_MOTION.rescueShakeAmpPx;
               const titleShake = trackBase(tweenFrames(titleNode, ['margin-left', 'margin-top'], [
@@ -733,15 +715,13 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       curtainCovered = false;
       cancelSalesRoll();
       cancelImpactTimer();
-      vfxController?.dispose();
-      vfxController = null;
       cancelBucket(page1Tweens);
       cancelBucket(page2Tweens);
       clickCleanup?.();
       clickCleanup = undefined;
       stopRoll?.();
       stopRoll = undefined;
-      rootNode = veilNode = curtainNode = decorNodes = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;
+      rootNode = curtainNode = decorNodes = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;
       subtitleChars = [];
       view.rebuild('result-card', '', clearResultCardDataset);
     },

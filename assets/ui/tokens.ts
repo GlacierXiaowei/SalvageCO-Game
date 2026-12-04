@@ -1,5 +1,5 @@
 import { RESULT_CSS_VARIABLES } from './tokens/dive-result.ts';
-export { RESULT_LAYOUT, RESULT_MOTION, RESULT_QUALITY, RESULT_VFX } from './tokens/dive-result.ts';
+export { RESULT_LAYOUT, RESULT_MOTION, RESULT_QUALITY } from './tokens/dive-result.ts';
 import { DIVE_HUD_CSS_VARIABLES } from './tokens/dive-hud.ts';
 // Public entry point for UI design tokens and their CSS custom properties.
 import { BASE_CSS_VARIABLES, BASE_MOTION } from './tokens/base.ts';
