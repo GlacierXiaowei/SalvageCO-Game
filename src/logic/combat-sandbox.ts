@@ -1,4 +1,4 @@
-import { ARSENAL as A, HIT_STOP, LAB_NAMES, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
+import { ARSENAL as A, HIT_STOP, LAB_NAMES, LAB_TOOLS, SHIELD, type LabTool } from '../data/combat-arsenal.ts';
 import { DURABILITY, STAMINA, TUNING } from '../data/config.ts';
 import type { Point } from '../data/ship.ts';
 import { swimDelta, type SwimInput } from './movement.ts';
@@ -23,6 +23,8 @@ export interface Target extends CombatTargetSpec {
   knock: Point;
   /** 护盾在身但处于攻击后摇破绽（寄居蟹伸钳后摇）：此时吃满伤害并溅血。 */
   exposed: boolean;
+  /** 已累计的护盾击破值（满 SHIELD.poise 碎盾）。 */
+  poise: number;
   lastHitAt: number; lastSource: HitSource | null; lastHitDir: Point; lastHeavy: boolean; lastGuarded: boolean;
   /** 实怪场的怪物状态；木桩靶为 undefined。 */
   monster?: MonsterState;
@@ -46,6 +48,8 @@ interface LabEvent {
 interface Rush {
   kind: 'dash' | 'thrust'; dir: Point; left: number; duration: number; distance: number; decay: number;
   damage: number; hit: Set<Target>;
+  /** 蓄力比例（E 技能为 1）：钢矛突刺击破值按它在 1.0–1.5 间插值。 */
+  ratio: number;
 }
 interface PendingStrike { kind: 'crowbar' | 'lance' | 'mine'; left: number }
 export type LabEventKind = Effect;
@@ -65,6 +69,8 @@ export interface CombatSandbox {
   hitStop: number;
   /** 玩家最近一次被怪物打中的时间（HUD 红闪）。 */
   hurtAt: number;
+  /** 玩家眩晕剩余秒数：期间锁定移动、冲刺、开火与技能，只保留慢速转视角。 */
+  stun: number;
   /** 实怪场刷怪用的玩家水平朝向。 */
   lookYaw?: number;
 }
@@ -89,12 +95,12 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTarget:null, contact:0, tick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max,
     charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
-    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10,
+    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, stun:0,
   };
 }
 export function spawnTarget(t: CombatTargetSpec, monster?: MonsterState): Target {
   const hp=t.hp??(t.shield?85:160);
-  return {...t,hp,maxHp:hp,hurt:0,slow:0,velocity:ZERO,freeze:0,knock:ZERO,exposed:false,lastHitAt:-10,lastSource:null,lastHitDir:UP,lastHeavy:false,lastGuarded:false,monster};
+  return {...t,hp,maxHp:hp,hurt:0,slow:0,velocity:ZERO,freeze:0,knock:ZERO,exposed:false,poise:0,lastHitAt:-10,lastSource:null,lastHitDir:UP,lastHeavy:false,lastGuarded:false,monster};
 }
 /** 护盾此刻是否生效：寄居蟹伸钳后摇期间护盾失效。 */
 export const shielded = (t: Target) => t.shield && !t.exposed;
@@ -147,10 +153,17 @@ export function pushEffect(s: CombatSandbox,kind: Effect,pos: Point,dir: Point,m
 export function moveTarget(s: CombatSandbox,t: Target,delta: Point): void {
   t.pos=slide(s,t.pos,delta,add(ZERO,t.size,0.5),t);
 }
-/** 浮点伤害：护盾减伤 80%（撬棍 8 → 1.6），绝不取整。stop 为本次打击顿挫秒数，push 为解冻时放出的击退速度。 */
-function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: HitSource,stop: number=HIT_STOP[source],push=0): void {
+/**
+ * 浮点伤害：护盾减伤 90%（撬棍 8 → 0.8），绝不取整。stop 为本次打击顿挫秒数，push 为解冻时放出的击退速度，
+ * poise 为本次击破值：护盾在身时（含后摇破绽）照样累加，满 5 先碎盾，这一下直接打进软腹。
+ */
+function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: HitSource,stop: number=HIT_STOP[source],push=0,poise: number=SHIELD.hits[source]): void {
+  if (t.shield) {
+    t.poise=Math.min(SHIELD.poise,t.poise+poise);
+    if (t.poise>=SHIELD.poise-1e-9) breakShield(s,t);
+  }
   const guarded=shielded(t);
-  const damage=amount*(guarded?0.2:1);
+  const damage=amount*(guarded?1-SHIELD.reduction:1);
   t.hp=Math.max(0,t.hp-damage); t.hurt=0.2;
   t.lastHitAt=s.time; t.lastSource=source; t.lastHitDir=dir; t.lastHeavy=push>0; t.lastGuarded=guarded;
   s.lastHit={target:t,damage};
@@ -191,7 +204,7 @@ function startRush(s: CombatSandbox,kind: Rush['kind'],dir: Point): void {
   const time=dash?A.dash.duration:A.lance.travelTime*(0.52+0.48*ratio);
   const damage=dash?A.dash.damage:A.lance.damage*(1+(A.lance.multiplier-1)*ratio);
   const decay=-Math.log(dash?A.dash.falloff:A.lance.falloff)/time;
-  s.rush={kind,dir,damage,left:time,duration:time,distance,decay,hit:new Set()};
+  s.rush={kind,dir,damage,left:time,duration:time,distance,decay,hit:new Set(),ratio};
   if (s.pendingStrike) { s.pendingStrike = null; if (dash) s.actionAt = -10; }
   s.recoilVel=ZERO; s.repairing=false; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairTime=0;
   if (dash) s.charges--; else {s.actionAt=s.time;s.cooldown=A.lance.cooldown;}
@@ -219,7 +232,8 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
     if (entry(s.position,actual,box,body)<=1 || (tip && entry(s.position,tip,box,[0.22,0.22,0.22])<=1)) {
       rush.hit.add(t);
       if (rush.kind==='dash') strike(s,t,rush.damage,rush.dir,'dash',HIT_STOP.dash,KNOCK.dash);
-      else strike(s,t,rush.damage,rush.dir,'lance',HIT_STOP.thrust,KNOCK.thrust);
+      else strike(s,t,rush.damage,rush.dir,'lance',HIT_STOP.thrust,KNOCK.thrust,
+        SHIELD.hits.lance+(SHIELD.hits.thrust-SHIELD.hits.lance)*rush.ratio);
     }
   }
   s.position=end; rush.left=remaining(rush.left,dt);
@@ -263,7 +277,7 @@ function blast(s: CombatSandbox,p: Point): void {
     const dz=Math.max(0,box.min[2]-p[2],p[2]-box.max[2]);
     if(Math.hypot(dx,dy,dz)>A.mine.radius) continue;
     const away=add(t.pos,p,-1), far=length(away);
-    breakShield(s,t); strike(s,t,A.mine.damage,far>1e-4?add(ZERO,away,1/far):UP,'mine',HIT_STOP.mine,KNOCK.mine); t.slow=A.mine.slowSeconds;
+    strike(s,t,A.mine.damage,far>1e-4?add(ZERO,away,1/far):UP,'mine',HIT_STOP.mine,KNOCK.mine); t.slow=A.mine.slowSeconds;
   }
 }
 function stepProjectiles(s: CombatSandbox,dt: number): void {
@@ -316,7 +330,8 @@ function shootShotgun(s: CombatSandbox,dir: Point): void {
     // Hard range cap at 8.0 m; full 60 damage within 2.2 m, linearly decaying to 0.15 at 8.0 m.
     const intensity=0.15+0.85*falloff;
     // 顿挫随距离衰减：贴脸 55ms，远端只剩轻顿。
-    strike(s,t,A.shotgun.damage*intensity,dir,'shotgun',HIT_STOP.shotgun*(0.35+0.65*falloff),KNOCK.shotgun*intensity);
+    strike(s,t,A.shotgun.damage*intensity,dir,'shotgun',HIT_STOP.shotgun*(0.35+0.65*falloff),KNOCK.shotgun*intensity,
+      SHIELD.hits.shotgunFar+(SHIELD.hits.shotgunNear-SHIELD.hits.shotgunFar)*falloff);
     if(t.movable && !t.monster) t.velocity=add(t.velocity,add(dir,UP,0.16),A.shotgun.impulse*intensity);
   }
   // 伤害先按开火瞬间的位置结算，随后的物理步才开始被水流推退（与游泳位移矢量叠加）。
@@ -400,7 +415,7 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
     s.contact+=used; s.tick+=used;
     while(s.tick>=A.saw.interval-1e-8 && target.hp>0) {
       s.tick=Math.max(0,s.tick-A.saw.interval);
-      if(s.contact-s.tick>=A.saw.breakTime-1e-8) breakShield(s,target);
+      // 每跳 1.0 击破值：持续锯 1 s（5 跳）碎盾。
       strike(s,target,A.saw.damage,dir,'saw'); effect(s,'sawHit',target.pos,dir);
     }
   }
@@ -422,8 +437,16 @@ export function hurtPlayer(s: CombatSandbox,amount: number,from?: Point,monster?
   }
   return true;
 }
+/** 玩家眩晕（E 技能无敌帧期间免疫）：打断修复器读条与蓄力。返回是否生效。 */
+export function stunPlayer(s: CombatSandbox,seconds: number): boolean {
+  if(s.rush?.kind==='dash' || seconds<=0) return false;
+  s.stun=Math.max(s.stun,seconds); s.repairing=false; s.repairTime=0;
+  s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.pendingStrike=null;
+  return true;
+}
 function refillTimers(s: CombatSandbox, dt: number): void {
   s.cooldown=remaining(s.cooldown,dt);
+  s.stun=remaining(s.stun,dt);
   s.hitStop=remaining(s.hitStop,dt);
   if(s.reloadLeft>0) {
     s.reloadLeft=remaining(s.reloadLeft,dt);
@@ -484,6 +507,8 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
   }
   s.time+=dt;
   s.events=s.events.filter(e=>s.time-e.at<2.2);
+  // 眩晕：吞掉移动、冲刺、开火、换弹、回收、技能与切换道具输入（视角由调用方减速）。
+  if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,recover:false,slot:undefined};
   refillTimers(s,dt); stepTargets(s,dt);
   if(i.slot!==undefined && LAB_TOOLS[i.slot-1]!==s.tool) {
     s.tool=LAB_TOOLS[i.slot-1]; s.switchedAt=s.time; s.actionAt=-10; s.pendingStrike=null;
@@ -562,9 +587,10 @@ export function combatHud(s: CombatSandbox) {
   }
   if(s.repairing) bar={label:'便携修复中',progress:s.repairTime/A.repair.time,tone:'white'};
   const last=s.lastHit;
-  const guard=last?(last.target.shield?(last.target.exposed?'护盾开启 · 后摇破绽':'护盾开启'):'无护盾'):'';
+  const integrity=(t: Target)=>'护盾 '+(SHIELD.poise-t.poise).toFixed(1)+'/'+SHIELD.poise;
+  const guard=last?(last.target.shield?integrity(last.target)+(last.target.exposed?' · 后摇破绽':''):'无护盾'):'';
   const hit=last?(last.target.label??last.target.id)+'  −'+last.damage.toFixed(1)+'  ·  HP '+last.target.hp.toFixed(1)+'  ·  '+guard:'';
-  const status='['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool]+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
+  const status=(s.stun>0?'眩晕 '+s.stun.toFixed(1)+'s  ·  ':'')+'['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool]+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
   return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar,
-    keys:null as string|null, hurtAt:s.hurtAt, time:s.time};
+    keys:null as string|null, hurtAt:s.hurtAt, time:s.time, stun:s.stun};
 }

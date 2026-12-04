@@ -254,7 +254,9 @@ const player: Plugin = {
           if (frame.tool) pendingTool = frame.tool;
           if (enabled) {
             const { x, y } = input.mouse.movementDelta;
-            const next = turnLook(state.yaw, state.pitch, x, y);
+            // 眩晕期间只保留慢速视角微动（防晕 3D），移动与开火由沙盒锁定。
+            const daze = lab && lab.stun > 0 ? 0.25 : 1;
+            const next = turnLook(state.yaw, state.pitch, x * daze, y * daze);
             Object.assign(state, next);
           }
           syncGate();

@@ -10,7 +10,8 @@ import type { V3 } from '../data/voxel-shapes.ts';
 import { turnY, type Quat } from '../logic/placement.ts';
 import type { LabEvent, Target } from '../logic/combat-sandbox.ts';
 import type { ArenaSandbox } from '../logic/monster-arena.ts';
-import { animateMonster, rigMonster, rotateV } from './monster-animator.ts';
+import { animateMonster, basisQuat, rigMonster, rotateV } from './monster-animator.ts';
+import { ARENA_TUNING } from '../data/arena-gallery.ts';
 
 /**
  * 实怪对战场的怪物显示层：由 combat-lab-view 在沙盒带 arena 时创建，共用它的粒子池、血花与镜头震动。
@@ -60,6 +61,18 @@ interface PartView { id: string; entity: EntityHandle; light?: { entity: EntityH
 interface MonsterViewState {
   kind: MonsterModelId; parts: PartView[]; bar: EntityHandle; flashing: boolean;
   grainTimer: number; mistTimer: number; visorTimer: number; arcTimer: number; shown: Set<string>;
+  /** 平滑后的整体朝向（巨蛛在地面 / 墙面 / 空中之间切换时插值）。 */
+  facing: Quat | null;
+}
+/** 重砸冲击波：一圈贴地体素水雾块从落锤点扩到 3.0 m。 */
+interface Ring { cubes: EntityHandle[]; center: V3; age: number }
+const RING_CUBES = 40, RING_LIFE = 0.6, RING_GROW = 0.32;
+/** 归一化插值（带半球修正）：足够平滑且稳定。 */
+function nlerp(a: Quat, b: Quat, k: number): Quat {
+  const sgn = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3] < 0 ? -1 : 1;
+  const q: Quat = [a[0] + (b[0]*sgn - a[0])*k, a[1] + (b[1]*sgn - a[1])*k, a[2] + (b[2]*sgn - a[2])*k, a[3] + (b[3]*sgn - a[3])*k];
+  const l = Math.hypot(...q) || 1;
+  return [q[0]/l, q[1]/l, q[2]/l, q[3]/l];
 }
 interface Puff { entity: EntityHandle; pos: V3; drift: V3; age: number; life: number; size: number; angle: number; spin: number }
 
@@ -72,6 +85,8 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     }
   const mistMain = await d.loadMaterial('lab-mist-mutant');
   const mistSpore = await d.loadMaterial('lab-mist-spore');
+  const waveMats = [await d.loadMaterial('lab-mist-foam'), await d.loadMaterial('lab-mist-sea')];
+  const rings: Ring[] = [];
   const views = new Map<Target, MonsterViewState>();
   const bolts = new Map<number, { core: EntityHandle; lamp: EntityHandle; last: V3 }>();
   const puffs: Puff[] = [];
@@ -87,7 +102,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       return { id, entity: e, light: { entity: lamp, at: add(l.at, model.pivot, -1), color: l.color, intensity: l.intensity, range: l.range } };
     });
     const bar = d.entity('arena-hp-' + t.id, d.box, [d.hurt], t.pos);
-    return { kind, parts, bar, flashing: false, grainTimer: between(0, 0.1), mistTimer: between(1, 2.4), visorTimer: between(2, 3), arcTimer: 0, shown: new Set() };
+    return { kind, parts, bar, flashing: false, grainTimer: between(0, 0.1), mistTimer: between(1, 2.4), visorTimer: between(2, 3), arcTimer: 0, shown: new Set(), facing: null };
   }
   function drop(v: MonsterViewState): void {
     for (const p of v.parts) { if (p.light) world.despawn(p.light.entity).unwrap(); d.remove(p.entity); }
@@ -123,9 +138,12 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     const m = t.monster!, st = MONSTER_STATS[m.kind];
     let v = views.get(t);
     if (!v) { v = build(t, m.kind); views.set(t, v); }
-    const base: V3 = [t.pos[0], t.pos[1] - st.center, t.pos[2]];
+    // 模型脚底 = 盒心沿表面法线退回 center（地面法线朝上；巨蛛贴墙时为墙面法线）。
+    const base: V3 = add(t.pos, m.up, -st.center);
     const anim = animateMonster(m, t, base[1] - ARENA_FLOOR);
-    const facing = turnY(m.yaw);
+    const goal = m.kind === 'spider' ? basisQuat(m.fwd, m.up) : turnY(m.yaw);
+    v.facing = v.facing ? nlerp(v.facing, goal, 1 - Math.exp(-14 * dt)) : goal;
+    const facing = v.facing;
     const origin = add(base, rotateV(facing, anim.offset));
     const rig = rigMonster(m.kind, origin, facing, anim.pose);
     const scale = 1 - anim.fade;
@@ -246,6 +264,26 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     void dt;
   }
 
+  function shockwave(center: Point): void {
+    const cubes = Array.from({ length: RING_CUBES }, (_, i) => d.entity('arena-shockwave', d.box, [waveMats[i % 2]], center));
+    rings.push({ cubes, center: [...center] as V3, age: 0 });
+  }
+  function stepRings(dt: number): void {
+    for (let r = rings.length - 1; r >= 0; r--) {
+      const ring = rings[r];
+      ring.age += dt;
+      if (ring.age >= RING_LIFE) { for (const e of ring.cubes) d.remove(e); rings.splice(r, 1); continue; }
+      const grow = 1 - (1 - Math.min(1, ring.age / RING_GROW)) ** 3;
+      const radius = 0.35 + (ARENA_TUNING.slamWave - 0.35) * grow;
+      const fade = 1 - Math.max(0, (ring.age - RING_GROW) / (RING_LIFE - RING_GROW));
+      ring.cubes.forEach((e, i) => {
+        const a = i / RING_CUBES * Math.PI * 2;
+        const size = (0.2 + 0.08 * ((i * 7) % 3)) * fade;
+        const pos: V3 = [ring.center[0] + Math.cos(a) * radius, ring.center[1] + 0.08 + 0.12 * (1 - grow) + ((i * 5) % 3) * 0.04, ring.center[2] + Math.sin(a) * radius];
+        d.transform(e, pos, [0, Math.sin(-a / 2), 0, Math.cos(-a / 2)], [size * 1.3, size * 0.7, size]);
+      });
+    }
+  }
   function bubbles(at: Point, count: number, spread: number, speed: number): void {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -264,11 +302,15 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
         d.shakeCamera(ev.heavy ? 0.95 : ev.monster === 'eel' ? 0.6 : 0.38, ev.heavy ? 0.42 : 0.24);
       } else if (ev.kind === 'monsterStrike') {
         if (ev.monster === 'juggernaut') {
-          // 重砸：局部水下冲击气泡 + 近距镜头重震。
+          // 重砸：落锤点炸开一圈 3.0 m 贴地体素冲击波 + 水下气泡；镜头按三维距离震：
+          // ≤ 3.0 m 强震 0.85，3.0 → 5.5 m 二次方衰减到 0，更远严格不震。
           const ground: Point = [ev.pos[0], ARENA_FLOOR + 0.05, ev.pos[2]];
           bubbles(ground, 34, 0.7, 2.4);
-          const dist = Math.hypot(ground[0] - cam[0], ground[2] - cam[2]);
-          if (dist < 5) d.shakeCamera(0.75 * (1 - dist / 5) + 0.2, 0.36);
+          shockwave(ground);
+          const dist = Math.hypot(ground[0] - cam[0], ground[1] - cam[1], ground[2] - cam[2]);
+          const near = ARENA_TUNING.slamWave, far = 5.5;
+          const amp = dist <= near ? 0.85 : dist < far ? 0.85 * (1 - (dist - near) / (far - near)) ** 2 : 0;
+          if (amp > 0) d.shakeCamera(amp, 0.36);
         } else if (ev.monster === 'crab') bubbles([ev.pos[0], ARENA_FLOOR + 0.1, ev.pos[2]], 12, 0.4, 1.2);
         else bubbles(ev.pos, 6, 0.25, 0.8);
       } else if (ev.kind === 'bolt') {
@@ -280,6 +322,9 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       }
     },
     draw(s: ArenaSandbox, dt: number): void {
+      // 眩晕：持续轻微的镜头震荡。
+      if (s.stun > 0) d.shakeCamera(0.16 + 0.1 * Math.min(1, s.stun), 0.12);
+      stepRings(dt);
       const seen = new Set<Target>();
       for (const t of s.targets) if (t.monster) { seen.add(t); drawMonster(t, dt); }
       for (const [t, v] of views) if (!seen.has(t)) { drop(v); views.delete(t); }
@@ -293,6 +338,8 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       bolts.clear();
       for (const p of puffs) d.remove(p.entity);
       puffs.length = 0;
+      for (const r of rings) for (const e of r.cubes) d.remove(e);
+      rings.length = 0;
     },
   };
 }

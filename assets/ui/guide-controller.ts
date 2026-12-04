@@ -214,6 +214,8 @@ export async function createGuideUi(
   const combatBar=combatOverlay.querySelector<HTMLElement>('[data-combat-bar]')!;
   const combatHit=combatOverlay.querySelector<HTMLElement>('[data-combat-hit]')!;
   const combatHurt=combatOverlay.querySelector<HTMLElement>('[data-combat-hurt]')!;
+  const combatStun=combatOverlay.querySelector<HTMLElement>('[data-combat-stun]')!;
+  const combatStunVeil=combatOverlay.querySelector<HTMLElement>('[data-combat-stun-veil]')!;
   let lastHurtAt=-10;
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
@@ -842,6 +844,10 @@ export async function createGuideUi(
         }
         lastHurtAt=combat.hurtAt;
       }
+      // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。
+      const stunned=combat.stun>0;
+      combatStun.hidden=!stunned; combatStunVeil.hidden=!stunned;
+      if(stunned) combatStun.textContent='眩晕 '+combat.stun.toFixed(1)+'s';
       text('lab-location',combat.status+'\n'+(combat.keys??'1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位')+'　N '+(s!.nightVision?'夜视':'头灯'));
     } else if (s?.roomLab) {
       const [x, y, z] = s.position;

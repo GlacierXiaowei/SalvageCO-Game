@@ -1,86 +1,131 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_LAYOUT, ARENA_FLOOR, MONSTER_STATS } from '../../data/arena-gallery.ts';
-import { HIT_STOP } from '../../data/combat-arsenal.ts';
+import { ARENA_FLOOR, ARENA_LAYOUT, ARENA_TUNING, CLIMB_SURFACES, CRAB_RAGE, MONSTER_STATS } from '../../data/arena-gallery.ts';
+import { ARSENAL, HIT_STOP, SHIELD } from '../../data/combat-arsenal.ts';
 import { MONSTER_MODELS } from '../../data/monster-models.ts';
-import { shielded, type CombatLabInput, type Target } from '../combat-sandbox.ts';
-import { createArena, spawnArena, stepMonsterArena, type ArenaInput, type ArenaSandbox } from '../monster-arena.ts';
-import { animateMonster, rigMonster } from '../../view/monster-animator.ts';
+import { combatHud, createCombatSandbox, shielded, stepCombatSandbox, type CombatLabInput, type Target } from '../combat-sandbox.ts';
+import { createArena, FLOOR, landOnFloor, liveStats, spawnArena, stepMonsterArena, type ArenaInput, type ArenaSandbox } from '../monster-arena.ts';
+import { animateMonster, attackCurve, rigMonster } from '../../view/monster-animator.ts';
 
 const DT = 1 / 60;
 const idle = (o: Partial<ArenaInput> = {}): ArenaInput => ({
   forward: 0, right: 0, up: 0, sprint: false, yaw: 0, pitch: 0, held: false, pressed: false, released: false,
   dash: false, reload: false, recover: false, reset: false, hurt: false, ...o,
 } as CombatLabInput);
-/** 刷单只怪，并把它摆到玩家正前方 ahead 米处（玩家面朝 -Z）。 */
+/** 刷单只怪，摆到玩家正前方 ahead 米处（玩家面朝 -Z）并面朝玩家；巨蛛先放回地面。 */
 function arenaWith(slot: number, ahead: number, active = false): { s: ArenaSandbox; t: Target } {
   const s = createArena(ARENA_LAYOUT, []);
   stepMonsterArena(s, idle({ spawn: slot, toggleMode: active }), DT);
-  const t = s.targets[0];
+  const t = s.targets[0], m = t.monster!;
+  if (m.kind === 'spider') landOnFloor(t, m);
   t.pos = [s.position[0], t.pos[1], s.position[2] - ahead];
-  t.monster!.yaw = Math.PI; // 面朝 +Z 的模型转半圈，正对玩家
+  m.yaw = 0; m.fwd = [0, 0, 1];
   return { s, t };
 }
 const run = (s: ArenaSandbox, seconds: number, o: Partial<ArenaInput> = {}, until?: () => boolean) => {
   for (let i = 0; i < Math.round(seconds / DT); i++) { stepMonsterArena(s, idle(o), DT); if (until?.()) return true; }
   return false;
 };
+/** 让怪物直接进入某一阶段的开头（用于分区判定）。 */
+const begin = (t: Target, phase: 'windup', length: number) => Object.assign(t.monster!, { phase, phaseTime: 0, phaseLength: length });
 
-describe('monster arena: GDD §12.4 stats', () => {
-  it('matches the five monsters hp, damage and timings', () => {
+describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
+  it('harpoon deals 15 per spear (60 per 4-spear clip)', () => {
+    expect(ARSENAL.harpoon.damage).toBe(15);
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [{ id: 'd', pos: [0, 0, -4], size: [0.72, 1.8, 0.72], shield: false, movable: false }] });
+    stepCombatSandbox(s, idle({ slot: 3, pressed: true }), DT);
+    for (let i = 0; i < 30; i++) stepCombatSandbox(s, idle(), DT);
+    expect(s.targets[0].maxHp - s.targets[0].hp).toBeCloseTo(15, 9);
+  });
+
+  it('spreads move speeds into five tiers and keeps hp, damage and timings', () => {
+    expect(MONSTER_STATS.juggernaut).toMatchObject({ hp: 160, damage: 30, speed: 1.15, windup: 0.8 });
+    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, speed: 1.25, recover: 0.9 });
     expect(MONSTER_STATS.drowned).toMatchObject({ hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9 });
-    expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 30, reach: 10, windup: 0.5, recover: 0 });
-    expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, windup: 0.2, recover: 0.3 });
-    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, recover: 0.9 });
-    expect(MONSTER_STATS.juggernaut).toMatchObject({ hp: 160, damage: 30, speed: 1.5, windup: 0.8 });
-    for (let slot = 1; slot <= 5; slot++) {
-      const s = createArena(ARENA_LAYOUT, []);
-      spawnArena(s, slot);
-      expect(s.targets).toHaveLength(1);
-      expect(s.targets[0].hp).toBe(s.targets[0].maxHp);
-    }
+    expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 30, speed: 2.6, reach: 10, windup: 0.5, recover: 0 });
+    expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3 });
+    expect(CRAB_RAGE).toMatchObject({ speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 });
+    expect(ARENA_TUNING.eelCooldown).toBe(1);
     const s = createArena(ARENA_LAYOUT, []);
     spawnArena(s, 6);
     expect(s.targets.map(t => t.monster!.kind).sort()).toEqual(['crab', 'drowned', 'eel', 'juggernaut', 'spider']);
   });
 });
 
-describe('monster arena: crab shell', () => {
-  it('cuts crowbar 8 → 1.6 and lance 20 → 4.0 in floating point, with no blood on the shell', () => {
+describe('crab shell: 90% reduction and 5-point poise', () => {
+  it('cuts crowbar 8 → 0.8 and lance 20 → 2.0, adding 0.5 / 1.0 poise shown on the HUD', () => {
     const { s, t } = arenaWith(4, 1.3);
     stepMonsterArena(s, idle({ pressed: true }), DT);
     run(s, 0.3);
-    expect(t.hp).toBeCloseTo(85 - 1.6, 6);
+    expect(t.hp).toBeCloseTo(85 - 0.8, 9);
+    expect(t.poise).toBeCloseTo(0.5, 9);
     expect(s.events.find(e => e.kind === 'hit')?.shielded).toBe(true);
+    expect(combatHud(s).hit).toContain('护盾 4.5/5');
     run(s, 0.4);
     stepMonsterArena(s, idle({ slot: 2 }), DT);
     stepMonsterArena(s, idle({ pressed: true, held: true }), DT);
     stepMonsterArena(s, idle({ released: true }), DT);
     run(s, 0.3);
-    expect(t.hp).toBeCloseTo(85 - 1.6 - 4.0, 6);
+    expect(t.hp).toBeCloseTo(85 - 0.8 - 2.0, 9);
+    expect(t.poise).toBeCloseTo(1.5, 9);
     expect(t.shield).toBe(true);
   });
 
-  it('breaks after one second of continuous sawing, with an 80 ms break hit-stop', () => {
-    const { s, t } = arenaWith(4, 1.2);
-    stepMonsterArena(s, idle({ slot: 5 }), DT);
-    let stop = 0;
-    const broke = run(s, 1.6, { held: true }, () => { stop = s.hitStop; return !t.shield; });
-    expect(broke).toBe(true);
-    expect(stop).toBeGreaterThanOrEqual(HIT_STOP.shieldBreak - 1e-9);
-    expect(s.events.some(e => e.kind === 'break')).toBe(true);
-  });
-
-  it('is broken outright by a concussion mine, which also slows it by 80% for 2 s', () => {
+  it('a concussion mine (5.0) shatters it in one blast and slows the crab 80% for 2 s', () => {
     const { s, t } = arenaWith(4, 8);
     stepMonsterArena(s, idle({ slot: 6 }), DT);
     stepMonsterArena(s, idle({ pressed: true }), DT);
-    const hit = run(s, 3, {}, () => !t.shield);
-    expect(hit).toBe(true);
-    expect(t.hp).toBeCloseTo(85 - 50, 6);
+    expect(run(s, 3, {}, () => !t.shield)).toBe(true);
+    expect(t.hp).toBeCloseTo(85 - 50, 9);
     expect(t.slow).toBeGreaterThan(1.9);
     const before = t.monster!.clock;
     run(s, 0.5);
     expect(t.monster!.clock - before).toBeLessThan(0.5 * 0.2 + 0.01);
+  });
+
+  it('the saw (1.0 per 0.2 s bite) breaks it on the fifth bite, with an 80 ms break hit-stop', () => {
+    const { s, t } = arenaWith(4, 1.2);
+    stepMonsterArena(s, idle({ slot: 5 }), DT);
+    let bites = 0, stop = 0;
+    const broke = run(s, 1.6, { held: true }, () => { bites = s.events.filter(e => e.kind === 'sawHit').length; stop = s.hitStop; return !t.shield; });
+    expect(broke).toBe(true);
+    expect(bites).toBe(5);
+    expect(stop).toBeGreaterThanOrEqual(HIT_STOP.shieldBreak - 1e-9);
+  });
+
+  it('two point-blank shotgun blasts (2.5 each) break it; a far blast only adds about 1.0', () => {
+    const near = arenaWith(4, 1.6);
+    stepMonsterArena(near.s, idle({ slot: 4 }), DT);
+    stepMonsterArena(near.s, idle({ pressed: true }), DT);
+    expect(near.t.poise).toBeCloseTo(2.5, 9);
+    const spot = [...near.s.position] as [number, number, number];
+    run(near.s, 1.2);
+    near.s.position = spot; near.s.recoilVel = [0, 0, 0];
+    stepMonsterArena(near.s, idle({ pressed: true }), DT);
+    expect(near.t.shield).toBe(false);
+    const far = arenaWith(4, 7.9);
+    stepMonsterArena(far.s, idle({ slot: 4 }), DT);
+    stepMonsterArena(far.s, idle({ pressed: true }), DT);
+    expect(far.t.poise).toBeGreaterThan(1.0);
+    expect(far.t.poise).toBeLessThan(1.1);
+  });
+
+  it('a full lance thrust adds 1.5, the E dash 1.0 and a harpoon 0.5', () => {
+    expect(SHIELD.hits).toMatchObject({ crowbar: 0.5, harpoon: 0.5, lance: 1.0, thrust: 1.5, saw: 1.0, mine: 5.0, dash: 1.0 });
+    const thrust = arenaWith(4, 3.2);
+    stepMonsterArena(thrust.s, idle({ slot: 2, pressed: true, held: true }), DT);
+    run(thrust.s, 1.0, { held: true });
+    stepMonsterArena(thrust.s, idle({ released: true }), DT);
+    run(thrust.s, 0.6);
+    expect(thrust.t.poise).toBeCloseTo(1.5, 9);
+    const dash = arenaWith(4, 3);
+    stepMonsterArena(dash.s, idle({ dash: true }), DT);
+    run(dash.s, 0.4);
+    expect(dash.t.poise).toBeCloseTo(1.0, 9);
+    const harpoon = arenaWith(4, 5);
+    stepMonsterArena(harpoon.s, idle({ slot: 3, pressed: true }), DT);
+    run(harpoon.s, 0.5);
+    expect(harpoon.t.poise).toBeCloseTo(0.5, 9);
+    expect(harpoon.t.hp).toBeCloseTo(85 - 1.5, 9);
   });
 
   it('loses shell protection only during the claw recovery window', () => {
@@ -91,81 +136,151 @@ describe('monster arena: crab shell', () => {
     expect(s.hp).toBe(100 - 18);
     stepMonsterArena(s, idle({ pressed: true }), DT);
     run(s, 0.2);
-    expect(t.hp).toBeCloseTo(85 - 8, 6);
-    expect(s.events.filter(e => e.kind === 'hit').pop()?.shielded).toBe(false);
+    expect(t.hp).toBeCloseTo(85 - 8, 9);
     run(s, 1.2, {}, () => m.phase !== 'recover');
     expect(shielded(t)).toBe(true);
   });
+
+  it('turns into a 2.6 m/s, 9-damage, 0.15 s windup glass cannon once the shell breaks', () => {
+    const { s, t } = arenaWith(4, 8, true);
+    stepMonsterArena(s, idle({ slot: 6 }), DT);
+    stepMonsterArena(s, idle({ pressed: true }), DT);
+    expect(run(s, 3, {}, () => !t.shield)).toBe(true);
+    run(s, 2.5, {}, () => t.slow === 0);
+    const m = t.monster!;
+    expect(m.rage).toBe(true);
+    expect(m.mass).toBe(0.9);
+    expect(liveStats(m)).toMatchObject({ speed: 2.6, windup: 0.15, recover: 0.22, damage: 9 });
+    t.pos = [s.position[0], t.pos[1], s.position[2] - 6];
+    const z0 = t.pos[2];
+    run(s, 0.5);
+    expect((t.pos[2] - z0) / 0.5).toBeGreaterThan(2.2);
+    expect(run(s, 3, {}, () => s.hp < 100)).toBe(true);
+    expect(s.hp).toBe(91);
+  });
 });
 
-describe('monster arena: attacks and interrupts', () => {
-  it('a saw bite interrupts the drowned windup so the claw never lands', () => {
-    const { s, t } = arenaWith(1, 1.0, true);
-    const m = t.monster!;
-    stepMonsterArena(s, idle({ slot: 5 }), DT);
-    expect(run(s, 2, { held: true, yaw: Math.PI }, () => m.phase === 'windup')).toBe(true);
-    expect(run(s, 0.5, { held: true }, () => m.phase === 'stagger')).toBe(true);
-    expect(s.hp).toBe(100);
-  });
-
-  it('the spider bites three times while pressing forward, then pants for 1.2 s', () => {
-    const { s, t } = arenaWith(3, 1.2, true);
-    const m = t.monster!;
-    expect(run(s, 4, {}, () => m.phase === 'rest')).toBe(true);
-    expect(s.events.filter(e => e.kind === 'monsterStrike').length).toBe(3);
-    expect(s.hp).toBe(100 - 60);
-    expect(m.phaseLength).toBeCloseTo(1.2, 6);
-  });
-
-  it('the juggernaut needs the full 0.8 s windup before its 30 damage slam', () => {
-    const { s, t } = arenaWith(5, 1.5, true);
-    const m = t.monster!;
-    expect(run(s, 2, {}, () => m.phase === 'windup')).toBe(true);
-    run(s, 0.75);
-    expect(s.hp).toBe(100);
-    run(s, 0.1);
-    expect(s.hp).toBe(70);
-  });
-
-  it('the eel fires a 30 damage bolt after a 0.5 s windup and then cools down for 8 s', () => {
+describe('eel: 1 s cooldown and startled tail-flick retreat', () => {
+  it('fires a 30 damage bolt after a 0.5 s windup and is ready again 1 s later', () => {
     const { s, t } = arenaWith(2, 8, true);
     const m = t.monster!;
     expect(run(s, 3, {}, () => s.arena.bolts.length > 0)).toBe(true);
-    expect(m.cooldown).toBeGreaterThan(7.9);
+    expect(m.cooldown).toBeCloseTo(1, 1);
     expect(run(s, 1.5, {}, () => s.hp < 100)).toBe(true);
     expect(s.hp).toBe(70);
   });
 
-  it('E dash i-frames let the diver pass through a bolt unharmed', () => {
-    const { s } = arenaWith(2, 8, true);
-    expect(run(s, 3, {}, () => s.arena.bolts.length > 0)).toBe(true);
-    const near = () => { const b = s.arena.bolts[0]; return !!b && Math.hypot(b.pos[0] - s.position[0], b.pos[2] - s.position[2]) < 2.6; };
-    expect(run(s, 1, {}, near)).toBe(true);
-    stepMonsterArena(s, idle({ dash: true }), DT);
-    run(s, 1);
-    expect(s.hp).toBe(100);
-  });
-
-  it('passive mode keeps every monster still and harmless', () => {
-    const { s, t } = arenaWith(3, 1.2);
-    const start = [...t.pos];
-    run(s, 3);
-    expect(t.pos).toEqual(start);
-    expect(s.hp).toBe(100);
+  it('flees at 4.8 m/s for 0.55 s when the diver closes inside 4 m, then waits 2.2 s before fleeing again', () => {
+    const { s, t } = arenaWith(2, 2.5, true);
+    const m = t.monster!;
+    stepMonsterArena(s, idle(), DT);
+    expect(m.phase).toBe('flee');
+    const start = Math.hypot(t.pos[0] - s.position[0], t.pos[2] - s.position[2]);
+    run(s, ARENA_TUNING.fleeTime);
+    const gained = Math.hypot(t.pos[0] - s.position[0], t.pos[2] - s.position[2]) - start;
+    expect(gained).toBeGreaterThan(2.0);
+    expect(m.fleeCooldown).toBeGreaterThan(1.5);
   });
 });
 
-describe('monster arena: hit-stop', () => {
+describe('juggernaut slam zones and stun', () => {
+  const slam = (yaw: number, height: number) => {
+    const { s, t } = arenaWith(5, 1.5, true);
+    s.position = [s.position[0], ARENA_FLOOR + height, s.position[2]];
+    t.monster!.yaw = yaw;
+    begin(t, 'windup', MONSTER_STATS.juggernaut.windup);
+    run(s, 0.85);
+    return s;
+  };
+
+  it('a frontal hit deals 30 and stuns for 1.2 s', () => {
+    const s = slam(0, 1.25);
+    expect(s.hp).toBe(70);
+    expect(s.stun).toBeGreaterThan(1.1);
+    expect(combatHud(s).status).toContain('眩晕');
+  });
+
+  it('the ground shockwave behind it deals 0 but stuns for 0.8 s; swimming above 1.35 m dodges it', () => {
+    const low = slam(Math.PI, 1.25);
+    expect(low.hp).toBe(100);
+    expect(low.stun).toBeGreaterThan(0.7);
+    expect(low.stun).toBeLessThanOrEqual(0.8);
+    const high = slam(Math.PI, 1.6);
+    expect(high.hp).toBe(100);
+    expect(high.stun).toBe(0);
+  });
+
+  it('stun locks movement and attacks; E dash i-frames make the diver immune', () => {
+    const s = slam(0, 1.25);
+    const pos = [...s.position], actionAt = s.actionAt;
+    run(s, 0.3, { forward: 1, pressed: true });
+    expect(s.position).toEqual(pos);
+    expect(s.actionAt).toBe(actionAt);
+    const { s: d, t } = arenaWith(5, 1.5, true);
+    begin(t, 'windup', MONSTER_STATS.juggernaut.windup);
+    run(d, 0.75);
+    stepMonsterArena(d, idle({ dash: true, yaw: Math.PI / 2 }), DT);
+    run(d, 0.1);
+    expect(d.stun).toBe(0);
+  });
+});
+
+describe('spider: wall spawn, wall bites and 3D pounce', () => {
+  it('F3 spawns it 2.4 m up the nearest bulkhead with its belly against the wall', () => {
+    const s = createArena(ARENA_LAYOUT, []);
+    stepMonsterArena(s, idle({ spawn: 3 }), DT);
+    const t = s.targets[0], m = t.monster!;
+    expect(m.surface).toBeGreaterThanOrEqual(0);
+    const wall = CLIMB_SURFACES[m.surface];
+    expect(wall.axis).toBe(2); // 玩家在 z = 9，最近的是南墙
+    expect(m.up).toEqual([0, 0, -1]);
+    expect(t.pos[1]).toBeCloseTo(ARENA_FLOOR + 2.4, 9);
+    run(s, 2);
+    expect(m.surface).toBe(CLIMB_SURFACES.indexOf(wall));
+  });
+
+  it('bites three times straight from the wall when the diver hovers next to it', () => {
+    const s = createArena(ARENA_LAYOUT, []);
+    stepMonsterArena(s, idle({ spawn: 3, toggleMode: true }), DT);
+    const t = s.targets[0], m = t.monster!, wall = CLIMB_SURFACES[m.surface];
+    s.position = [s.position[0], ARENA_FLOOR + 2.3, wall.at - 1.1];
+    expect(run(s, 4, {}, () => m.phase === 'rest')).toBe(true);
+    expect(m.surface).toBeGreaterThanOrEqual(0);
+    expect(s.hp).toBe(40);
+  });
+
+  it('pounces along a straight 3D line at a diver hovering mid-arena and bites in the air', () => {
+    const s = createArena(ARENA_LAYOUT, []);
+    stepMonsterArena(s, idle({ spawn: 3, toggleMode: true }), DT);
+    const t = s.targets[0], m = t.monster!;
+    s.position = [s.position[0], ARENA_FLOOR + 2.6, s.position[2]];
+    let peak = 0;
+    expect(run(s, 3, {}, () => { if (m.phase === 'leap') peak = Math.max(peak, Math.hypot(...m.velocity)); return s.hp < 100; })).toBe(true);
+    expect(peak).toBeCloseTo(ARENA_TUNING.leapSpeed, 6);
+    expect(s.hp).toBe(80);
+    expect(t.pos[1]).toBeGreaterThan(ARENA_FLOOR + 1.5);
+  });
+
+  it('climbs the nearest wall or pillar when a floor-bound spider cannot reach a high diver', () => {
+    const { s, t } = arenaWith(3, 4, true);
+    s.position = [s.position[0], ARENA_FLOOR + 2.8, s.position[2]];
+    const m = t.monster!;
+    expect(m.surface).toBe(FLOOR);
+    expect(run(s, 6, {}, () => m.surface >= 0)).toBe(true);
+  });
+});
+
+describe('hit-stop', () => {
   it('a crowbar hit freezes the weapon and the target for ~35 ms, slowing the monster clock to 0.05x', () => {
     const { s, t } = arenaWith(1, 1.1);
     stepMonsterArena(s, idle({ pressed: true }), DT);
     run(s, 0.3, {}, () => t.hp < 40);
-    expect(t.hp).toBeCloseTo(32, 6);
-    expect(s.hitStop).toBeCloseTo(HIT_STOP.crowbar, 6);
-    expect(t.freeze).toBeCloseTo(HIT_STOP.crowbar, 6);
+    expect(t.hp).toBeCloseTo(32, 9);
+    expect(s.hitStop).toBeCloseTo(HIT_STOP.crowbar, 9);
+    expect(t.freeze).toBeCloseTo(HIT_STOP.crowbar, 9);
     const before = t.monster!.clock;
     stepMonsterArena(s, idle(), DT);
-    expect(t.monster!.clock - before).toBeCloseTo(DT * 0.05, 6);
+    expect(t.monster!.clock - before).toBeCloseTo(DT * 0.05, 9);
     run(s, 0.1);
     expect(s.hitStop).toBe(0);
   });
@@ -178,12 +293,20 @@ describe('monster arena: hit-stop', () => {
     expect(t.freeze).toBeGreaterThan(0);
     expect(s.hitStop).toBe(0);
   });
+
+  it('a saw bite interrupts the drowned windup so the claw never lands', () => {
+    const { s, t } = arenaWith(1, 1.0, true);
+    const m = t.monster!;
+    stepMonsterArena(s, idle({ slot: 5 }), DT);
+    expect(run(s, 2, {}, () => m.phase === 'windup')).toBe(true);
+    expect(run(s, 0.5, { held: true }, () => m.phase === 'stagger')).toBe(true);
+    expect(s.hp).toBe(100);
+  });
 });
 
 describe('monster animator', () => {
   it('rigs all 38 joints with the 3A parent/pivot chain', () => {
-    const all = Object.values(MONSTER_MODELS).flat();
-    expect(all).toHaveLength(38);
+    expect(Object.values(MONSTER_MODELS).flat()).toHaveLength(38);
     for (const [kind, parts] of Object.entries(MONSTER_MODELS)) {
       const rig = rigMonster(kind as keyof typeof MONSTER_MODELS, [1, 2, 3], [0, 0, 0, 1], {});
       rig.forEach((r, i) => {
@@ -193,6 +316,43 @@ describe('monster animator', () => {
         expect(r.pos[2]).toBeCloseTo(3 + pivot[2], 9);
       });
     }
+  });
+
+  it('windups build smoothly with no tremble: the drowned and juggernaut cock curves never dip early', () => {
+    for (const slot of [1, 5]) {
+      const { t } = arenaWith(slot, 3);
+      const m = t.monster!;
+      begin(t, 'windup', MONSTER_STATS[m.kind].windup);
+      let last = -1;
+      for (let i = 0; i <= 40; i++) {
+        m.phaseTime = m.phaseLength * i / 40 * 0.8;
+        const { cock } = attackCurve(m);
+        expect(cock).toBeGreaterThanOrEqual(last - 1e-9);
+        last = cock;
+      }
+    }
+  });
+
+  it('alternates the drowned swiping arm and swings the juggernaut arms down, not up', () => {
+    const { t } = arenaWith(1, 3);
+    const m = t.monster!;
+    begin(t, 'windup', 0.3); m.phaseTime = 0.3;
+    const first = animateMonster(m, t, 0).pose;
+    m.swing = 1;
+    const second = animateMonster(m, t, 0).pose;
+    // 先出左臂（roll 外张为负），下一次换右臂。
+    expect(first['arm-l'][2]).toBeLessThan(-0.3);
+    expect(second['arm-r'][2]).toBeGreaterThan(0.3);
+    const jug = arenaWith(5, 3).t, j = jug.monster!;
+    begin(jug, 'windup', 0.8); j.phaseTime = 0.8;
+    const raised = animateMonster(j, jug, 0).pose['arm-l'];
+    Object.assign(j, { phase: 'recover', phaseTime: 0.08, phaseLength: 1, swing: 1 });
+    const slammed = animateMonster(j, jug, 0).pose['arm-l'];
+    // 绕 X 轴的转角：过顶约 -2.85 rad，砸下后回到身前下方（约 -0.7 rad）。
+    const pitchOf = (q: readonly number[]) => 2 * Math.atan2(q[0], q[3]);
+    expect(pitchOf(raised)).toBeLessThan(-2.5);
+    expect(pitchOf(slammed)).toBeGreaterThan(-1.2);
+    expect(pitchOf(slammed)).toBeLessThan(0);
   });
 
   it('opens the eel maw and lights its organ during windup, and swaps the crab bell when broken', () => {

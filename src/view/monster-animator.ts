@@ -2,7 +2,7 @@ import { MONSTER_STATS } from '../data/arena-gallery.ts';
 import { MONSTER_MODELS, type MonsterModelId } from '../data/monster-models.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
 import { quatMul, turnY, type Quat } from '../logic/placement.ts';
-import type { MonsterState } from '../logic/monster-arena.ts';
+import { liveStats, type MonsterState } from '../logic/monster-arena.ts';
 
 /**
  * 3B-1 怪物程序化骨骼动画：按 MONSTER_MODELS 的真实 parent / pivot 关节链摆姿势，
@@ -27,6 +27,25 @@ export function rotateV(q: Readonly<Quat>, v: V3): V3 {
   return [a, b, c];
 }
 
+/** 由前方 fwd 与上方 up 构造整体朝向：模型 +Z → fwd，+Y → up（先正交化，fwd 优先）。 */
+export function basisQuat(fwd: readonly number[], up: readonly number[]): Quat {
+  const n = (v: number[]) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; };
+  const cross = (a: number[], b: number[]) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const z = n([...fwd]);
+  let x = cross([...up], z);
+  if (Math.hypot(x[0], x[1], x[2]) < 1e-4) x = cross([0, 0, 1], z);
+  if (Math.hypot(x[0], x[1], x[2]) < 1e-4) x = cross([1, 0, 0], z);
+  x = n(x);
+  const y = cross(z, x);
+  // 列向量 x, y, z 组成的旋转矩阵 → 四元数。
+  const [m00, m01, m02, m10, m11, m12, m20, m21, m22] = [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+  const tr = m00 + m11 + m22;
+  if (tr > 0) { const k = Math.sqrt(tr + 1) * 2; return [(m21 - m12) / k, (m02 - m20) / k, (m10 - m01) / k, k / 4]; }
+  if (m00 > m11 && m00 > m22) { const k = Math.sqrt(1 + m00 - m11 - m22) * 2; return [k / 4, (m01 + m10) / k, (m02 + m20) / k, (m21 - m12) / k]; }
+  if (m11 > m22) { const k = Math.sqrt(1 + m11 - m00 - m22) * 2; return [(m01 + m10) / k, k / 4, (m12 + m21) / k, (m02 - m20) / k]; }
+  const k = Math.sqrt(1 + m22 - m00 - m11) * 2;
+  return [(m02 + m20) / k, (m12 + m21) / k, k / 4, (m10 - m01) / k];
+}
 export interface MonsterView {
   /** 各关节相对父关节的局部旋转。 */
   pose: Record<string, Quat>;
@@ -40,20 +59,27 @@ export interface MonsterView {
 }
 export interface AnimTarget { shield: boolean; exposed: boolean; hp: number }
 
-/** 蓄力量 cock（0..1）与出手量 hit（0..1.18 过冲）。 */
+/**
+ * 蓄力量 cock（0..1）与出手量 hit（0..1.18 过冲）。各怪蓄力曲线不同、全程连贯无颤抖：
+ * 溺尸匀加速拧腰引臂；潜航傀沉肩后仰、到顶微微过冲再压稳（重物惯性）；巨蛛与狂暴蟹快速缓出。
+ */
 export function attackCurve(m: MonsterState): { cock: number; hit: number } {
-  const st = MONSTER_STATS[m.kind];
+  const st = liveStats(m);
   if (m.phase === 'windup') {
-    const u = m.phaseLength > 0 ? m.phaseTime / m.phaseLength : 1;
-    // 前 60% 缓出到位，后 40% 停在满蓄并微颤：给玩家读招的停顿。
-    const tremble = u > 0.6 ? Math.sin(m.clock * 46) * 0.035 : 0;
-    return { cock: outCubic(u / 0.6) + tremble, hit: 0 };
+    const u = m.phaseLength > 0 ? clamp(m.phaseTime / m.phaseLength) : 1;
+    let cock: number;
+    if (m.kind === 'juggernaut') cock = u < 0.82 ? 1.06 * smooth(u / 0.82) : 1.06 - 0.06 * smooth((u - 0.82) / 0.18);
+    else if (m.kind === 'drowned') cock = smooth(u) * (0.85 + 0.15 * u);
+    else if (m.kind === 'crab' && !m.rage) cock = 1 - (1 - u) ** 2.4;
+    else cock = outCubic(u);
+    return { cock, hit: 0 };
   }
   if (m.phase === 'recover') {
     const tau = m.phaseTime, length = Math.max(st.recover, 0.01);
-    const snap = tau < 0.07 ? 1.18 * inQuad(tau / 0.07) : 1 + 0.18 * Math.max(0, 1 - (tau - 0.07) / 0.13);
+    const rise = Math.min(0.07, length * 0.3);
+    const snap = tau < rise ? 1.18 * inQuad(tau / rise) : 1 + 0.18 * Math.max(0, 1 - (tau - rise) / 0.13);
     const back = smooth((tau - 0.45 * length) / (0.55 * length));
-    return { cock: Math.max(0, 1 - tau / 0.05), hit: snap * (1 - back) };
+    return { cock: Math.max(0, 1 - tau / Math.min(0.05, rise)), hit: snap * (1 - back) };
   }
   return { cock: 0, hit: 0 };
 }
@@ -71,48 +97,61 @@ function reaction(m: MonsterState) {
 
 const pose = (): Record<string, Quat> => ({});
 const set = (p: Record<string, Quat>, id: string, q: Quat) => { p[id] = p[id] ? quatMul(p[id], q) : q; };
+/** 本次出手用哪一侧：swing 在出手瞬间 +1，所以后摇阶段要退回上一侧。-1 = l，+1 = r。 */
+const swingSide = (m: MonsterState) => ((m.swing - (m.phase === 'recover' ? 1 : 0)) % 2 === 0 ? -1 : 1);
 
 export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number): MonsterView {
   const p = pose(), hidden = new Set<string>();
-  const st = MONSTER_STATS[m.kind];
+  const st = liveStats(m);
   const c = m.clock, w = clamp(m.speed / st.speed);
   const { cock, hit } = attackCurve(m);
   const rx = reaction(m);
   const offset: [number, number, number] = [rx.push[0], 0, rx.push[2]];
   let glow = 0;
+  let rootPitch = rx.pitch, rootYaw = rx.yaw, rootRoll = rx.roll;
   const root = MONSTER_MODELS[m.kind][0].id;
+  const engaged = m.phase === 'windup' || m.phase === 'recover';
   switch (m.kind) {
     case 'drowned': {
-      // 水下失重漂浮：整体起伏、微歪头、四肢慵懒划水；游动时躯干前倾、腿部打水。
+      // 水下失重漂浮；攻击为单臂左右交替斜向横扫：拧腰引臂向外后方 → 斜劈横扫过身前 + 躯干拧转前探。
       const g = m.stride * 2.4;
+      const side = swingSide(m);
       offset[1] += Math.sin(c * 1.3) * 0.05;
-      set(p, 'torso', rot(0.1 + 0.28 * w + Math.sin(c * 1.1) * 0.03 + 0.3 * cock + 0.38 * hit, Math.sin(c * 0.5) * 0.06, Math.sin(c * 0.6) * 0.07));
-      for (const [side, sgn] of [['l', -1], ['r', 1]] as const) {
-        const paddle = Math.sin(c * 1.6 + (sgn > 0 ? Math.PI : 0)) * 0.25 * (1 - cock);
+      set(p, 'torso', rot(0.1 + 0.28 * w + Math.sin(c * 1.1) * 0.03 + 0.08 * cock + 0.36 * hit,
+        Math.sin(c * 0.5) * 0.06 + side * (0.55 * cock - 0.5 * hit), Math.sin(c * 0.6) * 0.07 - side * 0.08 * hit));
+      for (const [id, sgn] of [['l', -1], ['r', 1]] as const) {
+        const paddle = Math.sin(c * 1.6 + (sgn > 0 ? Math.PI : 0)) * 0.25;
         const swim = Math.sin(g + (sgn > 0 ? Math.PI : 0)) * 0.4 * w;
-        // 蓄势：双臂向后外张；出手：向前下爪击。
-        set(p, 'arm-' + side, rot(-0.35 + paddle + swim * 0.5 + 1.0 * cock - 1.75 * hit, sgn * 0.2 * cock, sgn * (0.15 + 0.35 * cock - 0.2 * hit)));
-        set(p, 'leg-' + side, rot(Math.sin(c * 1.4 + (sgn > 0 ? 1.3 : 0)) * 0.16 + Math.sin(g + (sgn > 0 ? 0 : Math.PI)) * 0.45 * w - 0.15 * cock, 0, sgn * 0.04));
+        const rest = -0.35 + paddle + swim * 0.5;
+        if (engaged && sgn === side)
+          set(p, 'arm-' + id, rot(rest * (1 - cock) + 0.45 * cock - 1.25 * hit, sgn * 0.25 * cock, sgn * (0.15 + 1.35 * cock - 0.5 * hit)));
+        else if (engaged)
+          set(p, 'arm-' + id, rot(-0.55 + paddle * 0.3, 0, sgn * 0.12));
+        else set(p, 'arm-' + id, rot(rest, 0, sgn * 0.15));
+        set(p, 'leg-' + id, rot(Math.sin(c * 1.4 + (sgn > 0 ? 1.3 : 0)) * 0.16 + Math.sin(g + (sgn > 0 ? 0 : Math.PI)) * 0.45 * w
+          - (sgn === side ? 0.12 : 0) * hit, 0, sgn * 0.04));
       }
       break;
     }
     case 'eel': {
-      const charging = m.phase === 'windup';
+      const charging = m.phase === 'windup', fleeing = m.phase === 'flee';
       const fired = c - m.firedAt;
-      const amp = charging ? 0.05 : 0.2 + 0.16 * w;
-      const omega = charging ? 2 : 3 + 3.5 * w;
+      const amp = charging ? 0.05 : fleeing ? 0.62 : 0.2 + 0.16 * w;
+      const omega = charging ? 2 : fleeing ? 12 : 3 + 3.5 * w;
       const chain = ['seg-1', 'seg-2', 'seg-3', 'tail'];
       chain.forEach((id, i) => {
-        const wave = Math.sin(c * omega - (i + 1) * 1.1) * amp * (i === 3 ? 1.35 : 1);
-        // 蓄力时尾巴高频微颤稳姿。
-        const tremble = charging && i >= 2 ? Math.sin(c * 38 + i) * 0.05 : 0;
-        set(p, id, rot(Math.sin(c * omega * 0.5 - i) * 0.05, wave + tremble));
+        const wave = Math.sin(c * omega - (i + 1) * 1.1) * amp * (i === 3 ? 1.4 : 1);
+        // 蓄力时尾巴小幅摆动稳姿（低频、连贯）。
+        const steady = charging && i >= 2 ? Math.sin(c * 9 + i) * 0.04 : 0;
+        set(p, id, rot(Math.sin(c * omega * 0.5 - i) * (fleeing ? 0.2 : 0.05), wave + steady));
       });
       // 头部持续锁向玩家（俯仰），游动时轻微反向摆头。
       set(p, 'head', rot(-m.aim * (charging ? 1 : 0.4), Math.sin(c * omega) * -0.06 * (charging ? 0 : 1)));
+      // 受惊甩尾急退：整条身体翻滚一圈。
+      if (fleeing) rootRoll += Math.PI * 2 * smooth(m.phaseTime / Math.max(0.01, m.phaseLength));
       // 口瓣：静止模型是张开的，1 = 合拢，负值 = 猛烈外翻露出深喉。
       let mouth = 0.85 + 0.15 * Math.sin(c * 1.7);
-      if (charging) mouth = 1 - 2.3 * outCubic((m.phaseTime / Math.max(0.01, m.phaseLength)) / 0.4) + Math.sin(c * 50) * 0.08;
+      if (charging) mouth = 1 - 2.3 * outCubic((m.phaseTime / Math.max(0.01, m.phaseLength)) / 0.4);
       else if (fired >= 0 && fired < 0.45) mouth = fired < 0.1 ? -1.3 : -1.3 + 2.15 * smooth((fired - 0.1) / 0.35);
       const a = 16 * deg;
       set(p, 'lip-upper', rot(a * mouth)); set(p, 'jaw', rot(-a * 1.06 * mouth));
@@ -124,32 +163,47 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       break;
     }
     case 'spider': {
-      // 对角交错步态：l1 r2 l3 r4 一组，r1 l2 r3 l4 另一组。
+      // 对角交错步态：l1 r2 l3 r4 一组，r1 l2 r3 l4 另一组；贴墙时八足持续高频抓挠。
       const g = m.stride * Math.PI * 2 + c * 0.2;
-      const resting = m.phase === 'rest';
-      const lead = m.combo % 2 === 0 ? -1 : 1;
+      const resting = m.phase === 'rest', leaping = m.phase === 'leap', falling = m.phase === 'fall';
+      const onWall = m.surface >= 0;
+      const k = m.combo, jab = engaged && k < 2, pounce = engaged && k === 2;
+      const jabSide = k === 0 ? -1 : 1;
       offset[1] += Math.sin(c * 2) * 0.008 - (resting ? 0.05 : 0) + Math.abs(Math.sin(g)) * 0.02 * w;
-      offset[2] += 0.22 * hit;
-      set(p, 'body', rot(-0.22 * cock + 0.32 * hit + (resting ? Math.sin(c * 5) * 0.03 : 0)));
-      for (const [side, sgn] of [['l', -1], ['r', 1]] as const) {
+      let bodyPitch = resting ? Math.sin(c * 5) * 0.03 : 0;
+      if (jab) offset[2] += 0.12 * hit;
+      if (pounce) {
+        // 第 3 击：压低身姿 → 跃扑前窜 + 双螯牙猛咬。
+        offset[1] += -0.12 * cock + 0.14 * hit; offset[2] += 0.5 * hit;
+        bodyPitch += 0.2 * cock - 0.28 * hit;
+      }
+      if (leaping) bodyPitch -= 0.15;
+      set(p, 'body', rot(bodyPitch));
+      for (const [id, sgn] of [['l', -1], ['r', 1]] as const) {
+        const ahead = -sgn; // 左足正 yaw 向前、右足负 yaw 向前
         for (let i = 1; i <= 4; i++) {
           const group = (i + (sgn > 0 ? 1 : 0)) % 2;
           const ph = g + group * Math.PI;
           const swing = Math.cos(ph) * 0.34 * w;
-          const lift = Math.max(0, Math.sin(ph)) * 0.32 * w + (resting ? 0 : Math.sin(c * 3 + i) * 0.015);
-          let pitch = 0, yaw = -sgn * swing, roll = sgn * lift;
-          if (i <= 2) {
-            // 扑击：前两对长足高扬、交替猛扑。
-            const bias = i === 1 ? 1 : 0.6;
-            const k = bias * (sgn === lead ? 1 : 0.75);
-            pitch += (-0.55 * cock + 0.4 * hit) * k;
-            roll += sgn * (0.35 * cock - 0.12 * hit) * k;
-            yaw += -sgn * 0.15 * cock * k;
+          const scrabble = onWall ? Math.sin(c * 16 + i * 1.7 + sgn) * 0.07 : Math.sin(c * 3 + i) * 0.015;
+          const lift = Math.max(0, Math.sin(ph)) * 0.32 * w + (resting ? 0 : scrabble);
+          let pitch = 0, yaw = ahead * swing, roll = sgn * lift;
+          if (i === 1 && jab && sgn === jabSide) {
+            // 前 2 击：左右前足交替直刺戳击（先高抬后拉，再笔直向前下戳）。
+            pitch += -0.8 * cock + 0.38 * hit;
+            yaw += ahead * (-0.3 * cock + 0.6 * hit);
+            roll += sgn * 0.25 * cock;
+          } else if (i <= 2 && pounce) {
+            pitch += (-0.6 * cock + 0.3 * hit) * (i === 1 ? 1 : 0.6);
+            yaw += ahead * 0.35 * hit;
           }
-          set(p, `leg-${side}-${i}`, rot(pitch, yaw, roll));
+          if (leaping) { pitch += i <= 2 ? -0.7 : 0.25; yaw += ahead * (i <= 2 ? 0.4 : -0.35); }
+          if (falling) roll += sgn * Math.sin(c * 14 + i) * 0.3;
+          set(p, `leg-${id}-${i}`, rot(pitch, yaw, roll));
         }
-        // 双螯牙：蓄力张开，出手咬合。
-        set(p, 'fang-' + side, rot(-0.1 * cock, sgn * (0.5 * cock - 0.2 * hit)));
+        // 双螯牙：戳击时微张；第 3 击与飞扑时大张后猛咬合。
+        const open = pounce ? 0.65 * cock - 0.3 * hit : leaping ? 0.6 : jab ? 0.2 * cock : 0;
+        set(p, 'fang-' + id, rot(-0.1 * open, sgn * open));
       }
       break;
     }
@@ -158,35 +212,47 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       const broken = !t.shield;
       hidden.add(broken ? 'shell' : 'shell-broken');
       offset[1] += Math.abs(Math.sin(g)) * 0.03 * w + Math.sin(c * 1.4) * 0.006;
-      // 破盾后步态焦躁：抖动更快更大。
-      const fret = broken ? Math.sin(c * 7.5) * 0.06 : 0;
-      set(p, 'body', rot(-0.12 * cock + 0.16 * hit, Math.sin(g) * 0.04 * w + fret * 0.5, Math.sin(g) * 0.05 * w));
-      set(p, 'legs', rot(0, Math.sin(g * 2) * 0.09 * w, Math.sin(c * 1.4) * 0.01));
-      // 带盾巨螯护在胸前；破盾双螯失衡外张。
+      // 带壳巨螯护在胸前；破壳双螯失衡外张、全身焦躁高频扭动。
       const guardL = broken ? rot(-31 * deg, -26 * deg) : rot(-8 * deg, 12 * deg);
       const guardR = broken ? rot(19 * deg, 20 * deg) : rot(-12 * deg, -13 * deg);
-      // 后摇破绽：双螯外张，露出软腹。
-      const open = m.phase === 'recover' ? smooth(m.phaseTime / 0.12) * (1 - smooth((m.phaseTime - 0.7) / 0.2)) : 0;
-      set(p, 'claw-l', quatMul(guardL, rot(-1.0 * cock + 0.55 * hit + fret, -0.3 * cock - 0.35 * open, 0)));
-      set(p, 'claw-r', quatMul(guardR, rot(-0.75 * cock + 0.45 * hit - fret, 0.25 * cock + 0.35 * open, 0)));
+      if (!m.rage) {
+        // 带壳：单侧重螯（claw-l）大弧度横扫重拍，副钳护腹；后摇破绽双螯外张露腹。
+        const open = m.phase === 'recover' ? smooth((m.phaseTime - 0.22) / 0.15) * (1 - smooth((m.phaseTime - 0.7) / 0.2)) : 0;
+        const tuck = Math.max(cock, Math.min(1, hit));
+        set(p, 'body', rot(-0.1 * cock + 0.14 * hit, Math.sin(g) * 0.04 * w - 0.24 * cock + 0.3 * hit, Math.sin(g) * 0.05 * w));
+        set(p, 'claw-l', quatMul(guardL, rot(-0.55 * cock + 0.3 * hit, -0.75 * cock + 0.65 * hit - 0.5 * open, 0)));
+        set(p, 'claw-r', quatMul(guardR, rot(0.2 * tuck * (1 - open), -0.3 * tuck * (1 - open) + 0.5 * open, 0)));
+      } else {
+        // 狂暴：左右钳极速交替横扫乱砍，身体高频扭动前冲。
+        const side = swingSide(m);
+        const fret = Math.sin(c * 13) * 0.14;
+        offset[2] += 0.14 * hit;
+        set(p, 'body', rot(0.08 * hit, fret + side * (0.2 * cock - 0.25 * hit), Math.sin(c * 11) * 0.05 + Math.sin(g) * 0.06 * w));
+        const swingClaw = (sgn: number) => engaged && side === sgn
+          ? rot(-0.3 * cock + 0.15 * hit, sgn * (0.7 * cock - 0.8 * hit), 0) : rot(Math.sin(c * 9 + sgn) * 0.08, 0, 0);
+        set(p, 'claw-l', quatMul(guardL, swingClaw(-1)));
+        set(p, 'claw-r', quatMul(guardR, swingClaw(1)));
+      }
+      set(p, 'legs', rot(0, Math.sin(g * 2) * 0.09 * w, Math.sin(c * 1.4) * 0.01));
       break;
     }
     case 'juggernaut': {
+      // 大步沉重迈进；重砸：沉肩后仰、双臂重锚顺势高举过顶 → 自上而下全力砸向身前地面。
       const g = m.stride * 1.7;
-      offset[1] += -Math.abs(Math.sin(g)) * 0.05 * w - 0.07 * hit;
-      set(p, 'torso', rot(-0.18 * cock + 0.36 * hit + 0.05 * w, Math.sin(g) * 0.05 * w, Math.sin(g) * 0.04 * w + Math.sin(c * 0.8) * 0.01));
-      for (const [side, sgn] of [['l', -1], ['r', 1]] as const) {
+      const u = m.phase === 'windup' ? clamp(m.phaseTime / Math.max(0.01, m.phaseLength)) : 0;
+      offset[1] += -Math.abs(Math.sin(g)) * 0.05 * w - 0.08 * Math.sin(Math.PI * clamp(u / 0.45)) - 0.14 * hit;
+      set(p, 'torso', rot(-0.24 * cock + 0.55 * hit + 0.05 * w, Math.sin(g) * 0.05 * w, Math.sin(g) * 0.04 * w + Math.sin(c * 0.8) * 0.01));
+      for (const [id, sgn] of [['l', -1], ['r', 1]] as const) {
         const step = Math.sin(g + (sgn > 0 ? Math.PI : 0));
-        // 双臂高举过顶蓄力 → 向下重砸。
-        set(p, 'arm-' + side, rot(-step * 0.26 * w - 2.55 * cock + 1.95 * hit, 0, sgn * (0.06 + 0.12 * cock)));
-        set(p, 'leg-' + side, rot(step * 0.4 * w - 0.1 * hit, 0, 0));
+        set(p, 'arm-' + id, rot(-step * 0.26 * w * (1 - cock) - 2.85 * cock - 0.6 * hit, 0, sgn * (0.06 - 0.14 * cock)));
+        set(p, 'leg-' + id, rot(step * 0.4 * w - 0.22 * hit, 0, 0));
       }
       glow = m.phase === 'windup' ? 0.5 + 0.5 * Math.sin(c * 22) : 0;
       break;
     }
   }
   // 受击：后仰 / 扭转硬直；死亡：失力翻倒并沉底。
-  set(p, root, rot(rx.pitch, rx.yaw, rx.roll));
+  set(p, root, rot(rootPitch, rootYaw, rootRoll));
   let fade = 0;
   if (m.phase === 'dead') {
     const d = smooth(m.deathTime / 1.2);

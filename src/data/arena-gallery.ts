@@ -24,24 +24,34 @@ export interface MonsterStats {
 export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
   drowned: { name: '溺尸', hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9, reach: 1.25,
     size: [0.7, 1.78, 0.7], center: 0.9, mass: 1, turn: 4.2 },
-  // 纯远程：射程 10 m，前摇 0.5 s，无后摇，发射后 8 s 冷却。
-  eel: { name: '异化电鳗', hp: 50, damage: 30, speed: 2.2, windup: 0.5, recover: 0, reach: 10,
+  // 纯远程：射程 10 m，前摇 0.5 s，无后摇，发射后 1 s 冷却；被突脸（< 4 m）时受惊甩尾急退。
+  eel: { name: '异化电鳗', hp: 50, damage: 30, speed: 2.6, windup: 0.5, recover: 0, reach: 10,
     size: [1.3, 0.8, 1.3], center: 0.39, mass: 1.1, turn: 3.2 },
-  // 每次进攻连扑 3 次（每击前摇 0.2 / 后摇 0.3），之后 1.2 s 喘息；攻击期间以 50% 移速前压。
-  spider: { name: '深海巨蛛', hp: 100, damage: 20, speed: 3.2, windup: 0.2, recover: 0.3, reach: 1.35,
+  // 每次进攻连扑 3 次（每击前摇 0.2 / 后摇 0.3），之后 1.2 s 喘息；攻击期间以 50% 移速前压。可爬墙、飞扑。
+  spider: { name: '深海巨蛛', hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3, reach: 1.35,
     size: [1.5, 0.78, 1.5], center: 0.4, mass: 1.3, turn: 6.5 },
-  // 护盾减伤 80%；伸钳前摇为实现暂定 0.55 s，后摇 0.9 s 内护盾失效。
-  crab: { name: '锈钟寄居蟹', hp: 85, damage: 18, speed: 1.6, windup: 0.55, recover: 0.9, reach: 1.5,
+  // 护盾减伤 90%、5 点击破值；单侧重螯前摇为实现暂定 0.55 s，后摇 0.9 s 内护盾失效。破壳后见 CRAB_RAGE。
+  crab: { name: '锈钟寄居蟹', hp: 85, damage: 18, speed: 1.25, windup: 0.55, recover: 0.9, reach: 1.5,
     size: [1.4, 1.5, 1.4], center: 0.78, mass: 2.6, turn: 2.4 },
-  juggernaut: { name: '锈铁重装潜航傀', hp: 160, damage: 30, speed: 1.5, windup: 0.8, recover: 1.0, reach: 1.75,
+  juggernaut: { name: '锈铁重装潜航傀', hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.0, reach: 1.75,
     size: [1.15, 2.36, 1.15], center: 1.18, mass: 3.6, turn: 1.9 },
 };
+/** 寄居蟹破壳狂暴：移速暴涨、短前后摇左右钳交替乱砍、单次伤害减半，失壳后极易被击退。 */
+export const CRAB_RAGE = { speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 } as const;
 export const MONSTER_KINDS = Object.keys(MONSTER_STATS) as MonsterModelId[];
 export const ARENA_TUNING = {
   /** 巨蛛连扑次数与喘息、攻击期间前压移速倍率。 */
   spiderCombo: 3, spiderRest: 1.2, spiderPress: 0.5,
-  /** 电鳗：冷却、电弹速度与判定半径、游弋保持距离（实现暂定）。 */
-  eelCooldown: 8, boltSpeed: 15, boltRadius: 0.42, eelHold: [5.5, 8.5] as const,
+  /** 电鳗：冷却 1 s；电弹速度与判定半径、游弋保持距离为实现暂定。 */
+  eelCooldown: 1, boltSpeed: 15, boltRadius: 0.42, eelHold: [5.5, 8.5] as const,
+  /** 电鳗受惊甩尾急退：< 4 m 触发，4.8 m/s 斜向滑退 0.55 s，内置冷却 2.2 s。 */
+  fleeRange: 4, fleeSpeed: 4.8, fleeTime: 0.55, fleeCooldown: 2.2,
+  /** 潜航傀重砸：落锤点在前方 1.1 m 地面。正面区 ≤ 2.4 m、夹角 ≥ 0.35、离地 ≤ 2.2 m → 30 伤 + 1.2 s 眩晕；
+   *  否则落锤点 3.0 m 内且离地 ≤ 1.35 m → 0 伤 + 0.8 s 眩晕。 */
+  slamAhead: 1.1, slamFront: 2.4, slamFacing: 0.35, slamFrontHeight: 2.2, slamFrontStun: 1.2,
+  slamWave: 3.0, slamWaveHeight: 1.35, slamWaveStun: 0.8,
+  /** 巨蛛：墙面刷出高度、墙上近战距离、飞扑触发距离与速度、地面够不着的玩家离地高度（实现暂定除飞扑 7.5 m/s、6.5 m、1.8 m）。 */
+  wallSpawnHeight: 2.4, wallReach: 1.7, leapRange: 6.5, leapSpeed: 7.5, climbHeight: 1.8,
   /** 电锯打断前摇后的踉跄（实现暂定）。 */
   staggerTime: 0.45,
   /** 每次收招后的最短喘息（实现暂定）。 */
@@ -111,3 +121,24 @@ export function arenaGallery() {
   pieces.push({ key: 'plate', pos: [0, deck - .125, 0], deckSize: [2 * half + 2, .25, 2 * half + 2], turns: 0, outside: false, parts: () => new RoomParts('plate') });
   return { pieces, views: [{ eye: [0, deck + 1.25, 9] as V3, look: [0, deck + 1.25, 0] as V3 }] };
 }
+
+/**
+ * 巨蛛可攀爬的竖直面（世界坐标）：四面舱壁内侧与四根参照柱的四个侧面。
+ * axis 为法线所在水平轴（0 = X，2 = Z），sign 为法线朝向，at 为面所在坐标，span 为另一水平轴上的范围，top 为顶高。
+ */
+export interface ClimbSurface { axis: 0 | 2; sign: 1 | -1; at: number; span: readonly [number, number]; top: number }
+const wallFace = .18, pillarHalf = .3;
+const X0 = FREIGHTER_PREVIEW_X;
+export const CLIMB_SURFACES: readonly ClimbSurface[] = [
+  { axis: 2, sign: 1, at: -half + wallFace, span: [X0 - half + 1, X0 + half - 1], top: deck + 3.25 },
+  { axis: 2, sign: -1, at: half - wallFace, span: [X0 - half + 1, X0 + half - 1], top: deck + 3.25 },
+  { axis: 0, sign: 1, at: X0 - half + wallFace, span: [-half + 1, half - 1], top: deck + 3.25 },
+  { axis: 0, sign: -1, at: X0 + half - wallFace, span: [-half + 1, half - 1], top: deck + 3.25 },
+  ...([[-6.5, -5.5], [6.5, -5.5], [-6.5, 6.5], [6.5, 6.5]] as const).flatMap(([x, z]): ClimbSurface[] => [
+    { axis: 0, sign: 1, at: X0 + x + pillarHalf, span: [z, z], top: deck + 3.6 },
+    { axis: 0, sign: -1, at: X0 + x - pillarHalf, span: [z, z], top: deck + 3.6 },
+    { axis: 2, sign: 1, at: z + pillarHalf, span: [X0 + x, X0 + x], top: deck + 3.6 },
+    { axis: 2, sign: -1, at: z - pillarHalf, span: [X0 + x, X0 + x], top: deck + 3.6 },
+  ]),
+];
+export const surfaceNormal = (c: ClimbSurface): V3 => c.axis === 0 ? [c.sign, 0, 0] : [0, 0, c.sign];
