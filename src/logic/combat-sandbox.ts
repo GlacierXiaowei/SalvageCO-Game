@@ -158,12 +158,13 @@ export function moveTarget(s: CombatSandbox,t: Target,delta: Point): void {
  * poise 为本次击破值：护盾在身时（含后摇破绽）照样累加，满 5 先碎盾，这一下直接打进软腹。
  */
 function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: HitSource,stop: number=HIT_STOP[source],push=0,poise: number=SHIELD.hits[source]): void {
+  let bonus=0;
   if (t.shield) {
     t.poise=Math.min(SHIELD.poise,t.poise+poise);
-    if (t.poise>=SHIELD.poise-1e-9) breakShield(s,t);
+    if (t.poise>=SHIELD.poise-1e-9) bonus=breakShield(s,t);
   }
   const guarded=shielded(t);
-  const damage=amount*(guarded?1-SHIELD.reduction:1);
+  const damage=amount*(guarded?1-SHIELD.reduction:1)+bonus;
   t.hp=Math.max(0,t.hp-damage); t.hurt=0.2;
   t.lastHitAt=s.time; t.lastSource=source; t.lastHitDir=dir; t.lastHeavy=push>0; t.lastGuarded=guarded;
   s.lastHit={target:t,damage};
@@ -177,10 +178,12 @@ function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: Hit
   }
   s.events.push({id:++s.serial,kind:'hit',at:s.time,pos:t.pos,dir,source,shielded:guarded,stop,heavy:push>0});
 }
-function breakShield(s: CombatSandbox,t: Target): void {
-  if (!t.shield) return;
+/** 碎盾；实怪（寄居蟹）碎壳时本体额外承受 SHIELD.breakDamage，返回这份额外伤害。 */
+function breakShield(s: CombatSandbox,t: Target): number {
+  if (!t.shield) return 0;
   t.shield=false; t.exposed=false; effect(s,'break',t.pos,UP);
   s.hitStop=Math.max(s.hitStop,HIT_STOP.shieldBreak); t.freeze=Math.max(t.freeze,HIT_STOP.shieldBreak);
+  return t.monster?SHIELD.breakDamage:0;
 }
 function firstTarget(s: CombatSandbox, p: Point, d: Point, extent: Point=ZERO) {
   let time=wallTime(s,p,d,extent), target: Target|null=null;

@@ -29,6 +29,6 @@ export const HIT_STOP = {
  * 喷子击破值按与伤害相同的距离衰减：≤ 2.2 m 为 2.5，到 8.0 m 线性降到 1.0；钢矛突刺按蓄力比例 1.0–1.5。
  */
 export const SHIELD = {
-  reduction: 0.9, poise: 5,
+  reduction: 0.9, poise: 5, breakDamage: 20,
   hits: { crowbar: 0.5, harpoon: 0.5, lance: 1.0, thrust: 1.5, saw: 1.0, mine: 5.0, dash: 1.0, shotgun: 2.5, shotgunNear: 2.5, shotgunFar: 1.0 },
 } as const;

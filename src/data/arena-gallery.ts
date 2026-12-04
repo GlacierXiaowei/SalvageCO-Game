@@ -24,8 +24,8 @@ export interface MonsterStats {
 export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
   drowned: { name: '溺尸', hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9, reach: 1.25,
     size: [0.7, 1.78, 0.7], center: 0.9, mass: 1, turn: 4.2 },
-  // 纯远程：射程 10 m，前摇 0.5 s，无后摇，发射后 1 s 冷却；被突脸（< 4 m）时受惊甩尾急退。
-  eel: { name: '异化电鳗', hp: 50, damage: 30, speed: 2.6, windup: 0.5, recover: 0, reach: 10,
+  // 纯远程：射程 10 m，前摇 0.5 s，后摇 2.5 s（原地僵直，不急退），发射后 1 s 冷却；被突脸（< 4 m）时受惊甩尾急退。
+  eel: { name: '异化电鳗', hp: 50, damage: 30, speed: 2.6, windup: 0.5, recover: 2.5, reach: 10,
     size: [1.3, 0.8, 1.3], center: 0.39, mass: 1.1, turn: 3.2 },
   // 每次进攻连扑 3 次（每击前摇 0.2 / 后摇 0.3），之后 1.2 s 喘息；攻击期间以 50% 移速前压。可爬墙、飞扑。
   spider: { name: '深海巨蛛', hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3, reach: 1.35,
@@ -46,12 +46,14 @@ export const ARENA_TUNING = {
   eelCooldown: 1, boltSpeed: 15, boltRadius: 0.42, eelHold: [5.5, 8.5] as const,
   /** 电鳗受惊甩尾急退：< 4 m 触发，4.8 m/s 斜向滑退 0.55 s，内置冷却 2.2 s。 */
   fleeRange: 4, fleeSpeed: 4.8, fleeTime: 0.55, fleeCooldown: 2.2,
-  /** 潜航傀重砸：落锤点在前方 1.1 m 地面。正面区 ≤ 2.4 m、夹角 ≥ 0.35、离地 ≤ 2.2 m → 30 伤 + 1.2 s 眩晕；
+  /** 潜航傀重砸：落锤点在前方 1.1 m 地面。正面区 ≤ 2.4 m、夹角 ≥ 0.35、离地 ≤ 2.7 m → 30 伤 + 1.2 s 眩晕；
    *  否则落锤点 3.0 m 内且离地 ≤ 1.35 m → 0 伤 + 0.8 s 眩晕。 */
-  slamAhead: 1.1, slamFront: 2.4, slamFacing: 0.35, slamFrontHeight: 2.2, slamFrontStun: 1.2,
+  slamAhead: 1.1, slamFront: 2.4, slamFacing: 0.35, slamFrontHeight: 2.7, slamFrontStun: 1.2,
   slamWave: 3.0, slamWaveHeight: 1.35, slamWaveStun: 0.8,
-  /** 巨蛛：墙面刷出高度、墙上近战距离、飞扑触发距离与速度、地面够不着的玩家离地高度（实现暂定除飞扑 7.5 m/s、6.5 m、1.8 m）。 */
-  wallSpawnHeight: 2.4, wallReach: 1.7, leapRange: 6.5, leapSpeed: 7.5, climbHeight: 1.8,
+  /** 巨蛛：墙面刷出高度、墙上近战距离、飞扑触发距离 / 速度 / 冷却、地面够不着的玩家离地高度。 */
+  wallSpawnHeight: 2.4, wallReach: 1.7, leapRange: 4, leapSpeed: 7.5, leapCooldown: 4, climbHeight: 1.8,
+  /** 巨蛛墙上潜伏：玩家进入 5 m（三维）或打中它才惊醒；惊醒后玩家拉开到 8.5 m 外重新潜伏（实现暂定）。 */
+  lurkWake: 5, lurkSleep: 8.5,
   /** 电锯打断前摇后的踉跄（实现暂定）。 */
   staggerTime: 0.45,
   /** 每次收招后的最短喘息（实现暂定）。 */

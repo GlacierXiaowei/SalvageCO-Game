@@ -163,7 +163,7 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       break;
     }
     case 'spider': {
-      // 对角交错步态：l1 r2 l3 r4 一组，r1 l2 r3 l4 另一组；贴墙时八足持续高频抓挠。
+      // 对角交错步态：l1 r2 l3 r4 一组，r1 l2 r3 l4 另一组；贴墙静伏时八足不动，只有爬行才迈步。
       const g = m.stride * Math.PI * 2 + c * 0.2;
       const resting = m.phase === 'rest', leaping = m.phase === 'leap', falling = m.phase === 'fall';
       const onWall = m.surface >= 0;
@@ -185,7 +185,8 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
           const group = (i + (sgn > 0 ? 1 : 0)) % 2;
           const ph = g + group * Math.PI;
           const swing = Math.cos(ph) * 0.34 * w;
-          const scrabble = onWall ? Math.sin(c * 16 + i * 1.7 + sgn) * 0.07 : Math.sin(c * 3 + i) * 0.015;
+          // 贴墙只靠步态挪脚，静伏时八足不动；地面待机保留极轻的触地微动。
+          const scrabble = onWall ? 0 : Math.sin(c * 3 + i) * 0.015;
           const lift = Math.max(0, Math.sin(ph)) * 0.32 * w + (resting ? 0 : scrabble);
           let pitch = 0, yaw = ahead * swing, roll = sgn * lift;
           if (i === 1 && jab && sgn === jabSide) {
