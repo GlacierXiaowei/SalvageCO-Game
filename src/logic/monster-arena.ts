@@ -46,6 +46,10 @@ export interface MonsterState {
   velocity: Point; leapLeft: number; bit: boolean;
   /** 巨蛛飞扑独立冷却；墙上潜伏时是否已被惊醒。 */
   leapCooldown: number; alert: boolean;
+  /** 正在绕过棱角换到的墙 / 柱面下标，-1 表示没有在换面。 */
+  hopTo: number;
+  /** 绕障：正面被柱子挡住时偏转的侧向（±1，0 = 不绕）与剩余记忆时间。 */
+  detour: number; detourLeft: number;
   /** 寄居蟹破壳狂暴。 */
   rage: boolean;
 }
@@ -111,7 +115,7 @@ function alongSurface(up: Point, to: Point, fallback: Point): Point {
 }
 function attach(t: Target, m: MonsterState, index: number, lateral: number, y: number, look: Point): void {
   const c = CLIMB_SURFACES[index];
-  m.surface = index; m.up = surfaceNormal(c);
+  m.surface = index; m.up = surfaceNormal(c); m.hopTo = -1;
   t.pos = onSurface(c, lateral, y); t.size = SPIDER_WALL_SIZE(c);
   m.fwd = alongSurface(m.up, add(look, t.pos, -1), UP);
   t.velocity = ZERO; t.knock = ZERO;
@@ -119,7 +123,7 @@ function attach(t: Target, m: MonsterState, index: number, lateral: number, y: n
 /** 回到地面：恢复地面碰撞盒，朝向取当前前方的水平分量。 */
 export function landOnFloor(t: Target, m: MonsterState, at: Point = t.pos): void {
   const st = MONSTER_STATS[m.kind];
-  m.surface = FLOOR; m.up = UP; t.size = st.size;
+  m.surface = FLOOR; m.up = UP; t.size = st.size; m.hopTo = -1;
   const h = st.size[0] / 2;
   t.pos = [clamp(at[0], ARENA_BOUNDS.min[0] + h, ARENA_BOUNDS.max[0] - h), ARENA_FLOOR + st.center,
     clamp(at[2], ARENA_BOUNDS.min[2] + h, ARENA_BOUNDS.max[2] - h)];
@@ -136,7 +140,7 @@ function place(s: ArenaSandbox, p: ArenaPlacement): Target {
     clock: Math.random() * 10, yaw: p.yaw, fwd: forwardOf(p.yaw), up: UP, surface: FLOOR, aim: 0,
     combo: 0, swing: 0, cooldown: 0.6, stride: 0, speed: 0, react: null,
     deathTime: 0, firedAt: -10, strikeAt: -10, fleeDir: ZERO, fleeCooldown: 0, velocity: ZERO, leapLeft: 0, bit: false, rage: false,
-    leapCooldown: 0, alert: false,
+    leapCooldown: 0, alert: false, hopTo: -1, detour: 0, detourLeft: 0,
   };
   const t = spawnTarget({ id, label: st.name, pos: p.pos, size: st.size, shield: p.kind === 'crab', movable: false, hp: st.hp }, monster);
   if (p.surface !== undefined) {
@@ -199,11 +203,29 @@ function travel(s: ArenaSandbox, t: Target, m: MonsterState, dir: Point, speed: 
   const overlapY = Math.abs(s.position[1] - t.pos[1]) < t.size[1] / 2 + TUNING.playerRadius;
   if (overlapY && gapNext < minGap && gapNext < gapNow) delta = [0, delta[1], 0];
   delta = [delta[0], delta[1] + vertical * dt, delta[2]];
-  moveTarget(s, t, delta);
   const h = t.size[0] / 2;
-  t.pos = [clamp(t.pos[0], ARENA_BOUNDS.min[0] + h, ARENA_BOUNDS.max[0] - h), t.pos[1],
-    clamp(t.pos[2], ARENA_BOUNDS.min[2] + h, ARENA_BOUNDS.max[2] - h)];
-  const moved = Math.hypot(t.pos[0] - before[0], t.pos[2] - before[2]);
+  const go = (d: Point) => {
+    t.pos = before;
+    moveTarget(s, t, d);
+    t.pos = [clamp(t.pos[0], ARENA_BOUNDS.min[0] + h, ARENA_BOUNDS.max[0] - h), t.pos[1],
+      clamp(t.pos[2], ARENA_BOUNDS.min[2] + h, ARENA_BOUNDS.max[2] - h)];
+    return Math.hypot(t.pos[0] - before[0], t.pos[2] - before[2]);
+  };
+  const turned = (side: number): Point => {
+    const a = side * T.detourAngle, c = Math.cos(a), n = Math.sin(a);
+    return [delta[0] * c + delta[2] * n, delta[1], -delta[0] * n + delta[2] * c];
+  };
+  const want = Math.hypot(delta[0], delta[2]);
+  let moved = go(m.detourLeft > 0 ? turned(m.detour) : delta);
+  // 绕障：正面撞上柱子（沿切线也滑不动）时，向一侧偏转绕开一小段，并记住这一侧，防止左右抖。
+  if (want > 1e-5 && moved < want * 0.35) {
+    const sides = m.detour !== 0 ? [m.detour, -m.detour] : [1, -1];
+    for (const side of sides) {
+      const got = go(turned(side));
+      if (got >= want * 0.35) { moved = got; m.detour = side; m.detourLeft = T.detourMemory; break; }
+    }
+    if (moved < want * 0.35) moved = go(delta);
+  }
   m.stride += moved;
   return moved;
 }
@@ -249,8 +271,9 @@ function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   pushEffect(s, 'monsterStrike', add(t.pos, m.fwd, st.size[0] * 0.55), m.fwd, m.kind, false);
   if (m.kind === 'spider') {
     // 三维撕咬：墙上 / 地面都按真实距离判定；地面再看正面夹角。
-    const reach = m.surface >= 0 ? T.wallReach : engageRange(t, st.reach);
-    if (len(to) <= reach + 0.45 && (m.surface >= 0 || facing >= 0.2)) hurtPlayer(s, st.damage, t.pos, m.kind);
+    const bite = m.surface >= 0 ? len(to) <= T.wallReach + 0.45
+      : flat <= engageRange(t, st.reach) + 0.45 && facing >= 0.2 && playerHeight(s) <= T.climbHeight;
+    if (bite) hurtPlayer(s, st.damage, t.pos, m.kind);
     return;
   }
   const vertical = Math.abs(to[1]) <= t.size[1] / 2 + 0.9;
@@ -261,9 +284,42 @@ function startAttack(m: MonsterState): void {
   setPhase(m, 'windup', liveStats(m).windup);
 }
 
+/** 两个面的公共棱角两侧落点：a 面上靠近 b 的边缘点、b 面上靠近 a 的边缘点（同柱相邻侧面、相交舱壁才足够近）。 */
+function edges(a: ClimbSurface, b: ClimbSurface, y: number): [Point, Point] {
+  return [onSurface(a, b.at, y), onSurface(b, a.at, y)];
+}
+const adjacent = (a: ClimbSurface, b: ClimbSurface, y: number) => {
+  if (a.axis === b.axis) return false;
+  const [p, q] = edges(a, b, y);
+  return len(add(p, q, -1)) < 1.2;
+};
+/**
+ * 玩家贴着另一面墙 / 柱面时的换面路线：返回下一个要爬上的面（相邻面直接绕过棱角，对面先绕到侧面），
+ * 'down' = 不相邻，先下地再走过去；null = 留在当前面。
+ */
+function wallRoute(s: ArenaSandbox, t: Target, m: MonsterState): number | 'down' | null {
+  const cur = CLIMB_SURFACES[m.surface], y = t.pos[1];
+  const near = (c: ClimbSurface) => len(add(s.position, onSurface(c, s.position[lateralAxis(c)], s.position[1]), -1));
+  const hug = (c: ClimbSurface) => (s.position[c.axis] - c.at) * c.sign < 0 ? Infinity : near(c);
+  let best = -1, bestD = Infinity;
+  CLIMB_SURFACES.forEach((c, i) => { const d = hug(c); if (d < bestD) { bestD = d; best = i; } });
+  if (best < 0 || best === m.surface || bestD > T.wallReach + 0.6 || hug(cur) < bestD + 0.3) return null;
+  const goal = CLIMB_SURFACES[best];
+  if (adjacent(cur, goal, y)) return best;
+  // 同一根柱子的对面：先绕到同时挨着两面的侧面。
+  let via = -1, viaD = Infinity;
+  CLIMB_SURFACES.forEach((c, i) => {
+    if (i === m.surface || !adjacent(cur, c, y) || !adjacent(c, goal, y)) return;
+    const d = near(c);
+    if (d < viaD) { viaD = d; via = i; }
+  });
+  return via >= 0 ? via : 'down';
+}
+
 /**
  * 巨蛛贴墙：先静伏不动，玩家进入 5 m 或打中它才惊醒；惊醒后靠墙玩家直接在墙上三连咬，
- * 4 m 内蹬壁飞扑（独立 4 s 冷却），玩家贴地走远则爬下墙追，悬在高处则沿墙面贴近。
+ * 4 m 内蹬壁飞扑（独立 5 s 冷却），玩家贴地走远则爬下墙追，悬在高处则沿墙面贴近；
+ * 玩家贴到同一根柱子的另一侧 / 相交舱壁上时绕过棱角换面，贴到更远的面上则先下地。
  */
 function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number): void {
   const c = CLIMB_SURFACES[m.surface], lat = lateralAxis(c), st = MONSTER_STATS.spider;
@@ -271,9 +327,10 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
   const fromWall = (s.position[c.axis] - c.at) * c.sign;
   if (dist <= T.lurkWake) m.alert = true;
   else if (m.alert && m.phase === 'chase' && dist > T.lurkSleep && s.time - t.lastHitAt > 3) m.alert = false;
-  const goalY = fromWall > T.leapRange && playerHeight(s) <= T.climbHeight ? ARENA_FLOOR : s.position[1];
-  const goal = onSurface(c, s.position[lat], goalY);
-  const crawl = (speed: number) => {
+  const route = m.phase === 'chase' && m.alert && m.hopTo < 0 ? wallRoute(s, t, m) : null;
+  const down = route === 'down' || fromWall > T.leapRange && playerHeight(s) <= T.climbHeight;
+  const goalY = down ? ARENA_FLOOR : s.position[1];
+  const crawl = (speed: number, goal: Point = onSurface(c, s.position[lat], goalY)) => {
     const step = add(goal, t.pos, -1), d = len(step);
     if (d < 1e-4) return 0;
     const move = Math.min(d, speed * mdt);
@@ -287,6 +344,14 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
     case 'chase': {
       // 潜伏：伏在原处不跟随玩家走位。
       if (!m.alert) break;
+      if (m.hopTo >= 0) {
+        // 绕过棱角：沿两面落点间的短弦爬到新面上，身体法线取两面法线的中间。
+        const next = CLIMB_SURFACES[m.hopTo], [, entry] = edges(c, next, t.pos[1]);
+        m.up = unit(add(surfaceNormal(c), surfaceNormal(next)));
+        moved = crawl(st.speed, entry);
+        if (len(add(entry, t.pos, -1)) < 0.03) attach(t, m, m.hopTo, entry[lateralAxis(next)], entry[1], s.position);
+        break;
+      }
       if (m.cooldown === 0 && dist <= T.wallReach) { m.combo = 0; startAttack(m); break; }
       if (m.cooldown === 0 && m.leapCooldown === 0 && dist <= T.leapRange && fromWall > T.wallReach) {
         // 蹬壁飞扑：沿三维直线扑向玩家当前真实坐标。
@@ -297,8 +362,15 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
         setPhase(m, 'leap');
         break;
       }
+      if (typeof route === 'number') {
+        // 先沿当前面爬到公共棱角，再开始换面。
+        const [exit] = edges(c, CLIMB_SURFACES[route], t.pos[1]);
+        moved = crawl(st.speed, exit);
+        if (len(add(exit, t.pos, -1)) < 0.03) m.hopTo = route;
+        break;
+      }
       moved = crawl(st.speed);
-      // 玩家远离这面墙且贴近地面：爬到墙根后落回地面追咬。
+      // 玩家远离这面墙且贴近地面，或贴在够不着的远处墙面上：爬到墙根后落回地面。
       if (goalY === ARENA_FLOOR && t.pos[1] <= ARENA_FLOOR + 0.8) {
         landOnFloor(t, m, add(t.pos, surfaceNormal(c), 0.45));
         m.yaw = Math.atan2(to[0], to[2]); m.fwd = forwardOf(m.yaw);
@@ -356,7 +428,7 @@ function seekClimb(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number): bo
     const p = onSurface(c, s.position[lateralAxis(c)], ARENA_FLOOR);
     const base: [number, number, number] = [p[0], t.pos[1], p[2]];
     base[c.axis] = c.at + c.sign * (MONSTER_STATS.spider.size[0] / 2 + 0.05);
-    const d = Math.hypot(base[0] - t.pos[0], base[2] - t.pos[2]) + Math.hypot(base[0] - s.position[0], base[2] - s.position[2]);
+    const d = Math.hypot(base[0] - t.pos[0], base[2] - t.pos[2]) + 2 * Math.hypot(base[0] - s.position[0], base[2] - s.position[2]);
     if (d < cost) { cost = d; best = i; goal = base; }
   });
   const to: Point = [goal[0] - t.pos[0], 0, goal[2] - t.pos[2]];
@@ -418,6 +490,7 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
   const mdt = dt * scale;
   m.clock += mdt; m.phaseTime += mdt; m.cooldown = Math.max(0, m.cooldown - mdt);
   m.fleeCooldown = Math.max(0, m.fleeCooldown - mdt); m.leapCooldown = Math.max(0, m.leapCooldown - mdt);
+  m.detourLeft = Math.max(0, m.detourLeft - mdt);
   if (m.react) { m.react.age += mdt; if (m.react.age > 0.7) m.react = null; }
   // 寄居蟹碎壳：立刻进入狂暴，击退质量骤降。
   if (m.kind === 'crab' && !t.shield && !m.rage) {
@@ -473,18 +546,11 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
       const off = turnToward(m, wantYaw, st.turn, mdt);
       if (m.kind === 'eel') {
         if (flat < T.fleeRange && m.fleeCooldown === 0) { startFlee(m, to); break; }
-        const [near, far] = T.eelHold;
-        const dirSign = flat > far ? 1 : flat < near ? -1 : 0;
-        // 中距离游弋：保持 5.5–8.5 m，缓慢横移，不贴脸硬撞。
-        const side: Point = [-toward[2], 0, toward[0]];
-        const weave = Math.sin(m.clock * 0.7) * 0.45;
-        const dir = add(add(ZERO, toward, dirSign), side, weave);
-        const l = Math.hypot(dir[0], dir[2]) || 1;
-        moved = travel(s, t, m, add(ZERO, dir, 1 / l), st.speed * Math.min(1, l), mdt, climb);
+        moved = eelSwim(s, t, m, toward, flat, st.speed, mdt, climb);
         const mouth = add(t.pos, forwardOf(m.yaw), 1.05);
         const clear = wallTime(s, mouth, add(s.position, mouth, -1)) > 1;
         if (m.cooldown === 0 && dist <= st.reach && off < 0.35 && clear) startAttack(m);
-      } else if (m.kind === 'spider' && playerHeight(s) > T.climbHeight && dist > st.reach + 0.45) {
+      } else if (m.kind === 'spider' && playerHeight(s) > T.climbHeight) {
         // 玩家悬停在地面巨蛛够不着的高度：冲向最近墙面 / 钢柱爬上去。
         seekClimb(s, t, m, mdt);
         moved = st.speed * mdt;
@@ -505,6 +571,7 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
       break;
     }
     case 'recover': {
+      if (m.kind === 'eel') { turnToward(m, wantYaw, st.turn, mdt); moved = eelSwim(s, t, m, toward, flat, st.speed * eelRecoverPace(m.phaseTime), mdt, climb); }
       if (m.kind === 'spider') { turnToward(m, wantYaw, st.turn, mdt); moved = travel(s, t, m, toward, st.speed * T.spiderPress, mdt); }
       phaseEnd(s, t, m);
       break;
@@ -521,6 +588,23 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
   m.fwd = forwardOf(m.yaw);
   const speed = mdt > 0 ? moved / dt : 0;
   m.speed += (speed - m.speed) * Math.min(1, dt * 8);
+}
+
+/** 电鳗后摇移速倍率：前 1 s 50%，之后 1 s 线性回到 100%，最后 0.5 s 正常。 */
+export function eelRecoverPace(time: number): number {
+  const ramp = clamp((time - T.eelRecoverHold) / T.eelRecoverRamp, 0, 1);
+  return T.eelRecoverSlow + (1 - T.eelRecoverSlow) * ramp;
+}
+
+/** 电鳗中距离游弋：保持 5.5–8.5 m，缓慢横移，不贴脸硬撞。返回平面位移。 */
+function eelSwim(s: ArenaSandbox, t: Target, m: MonsterState, toward: Point, flat: number, speed: number, mdt: number, climb: number): number {
+  const [near, far] = T.eelHold;
+  const dirSign = flat > far ? 1 : flat < near ? -1 : 0;
+  const side: Point = [-toward[2], 0, toward[0]];
+  const weave = Math.sin(m.clock * 0.7) * 0.45;
+  const dir = add(add(ZERO, toward, dirSign), side, weave);
+  const l = Math.hypot(dir[0], dir[2]) || 1;
+  return travel(s, t, m, add(ZERO, dir, 1 / l), speed * Math.min(1, l), mdt, climb);
 }
 
 function startFlee(m: MonsterState, to: Point): void {

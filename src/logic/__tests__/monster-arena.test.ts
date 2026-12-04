@@ -3,7 +3,7 @@ import { ARENA_FLOOR, ARENA_LAYOUT, ARENA_TUNING, CLIMB_SURFACES, CRAB_RAGE, MON
 import { ARSENAL, HIT_STOP, SHIELD } from '../../data/combat-arsenal.ts';
 import { MONSTER_MODELS } from '../../data/monster-models.ts';
 import { combatHud, createCombatSandbox, shielded, stepCombatSandbox, type CombatLabInput, type Target } from '../combat-sandbox.ts';
-import { createArena, FLOOR, landOnFloor, liveStats, spawnArena, stepMonsterArena, type ArenaInput, type ArenaSandbox } from '../monster-arena.ts';
+import { createArena, eelRecoverPace, FLOOR, landOnFloor, liveStats, spawnArena, stepMonsterArena, type ArenaInput, type ArenaSandbox } from '../monster-arena.ts';
 import { animateMonster, attackCurve, rigMonster } from '../../view/monster-animator.ts';
 
 const DT = 1 / 60;
@@ -38,12 +38,12 @@ describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
   });
 
   it('spreads move speeds into five tiers and keeps hp, damage and timings', () => {
-    expect(MONSTER_STATS.juggernaut).toMatchObject({ hp: 160, damage: 30, speed: 1.15, windup: 0.8 });
-    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, speed: 1.25, recover: 0.9 });
+    expect(MONSTER_STATS.juggernaut).toMatchObject({ hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.5 });
+    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, speed: 1.25, recover: 1.8 });
     expect(MONSTER_STATS.drowned).toMatchObject({ hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9 });
     expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 30, speed: 2.6, reach: 10, windup: 0.5, recover: 2.5 });
     expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3 });
-    expect(ARENA_TUNING).toMatchObject({ leapRange: 4, leapCooldown: 4, slamFrontHeight: 2.7 });
+    expect(ARENA_TUNING).toMatchObject({ leapRange: 4, leapCooldown: 5, slamFrontHeight: 3.2, climbHeight: 1.7 });
     expect(SHIELD.breakDamage).toBe(20);
     expect(CRAB_RAGE).toMatchObject({ speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 });
     expect(ARENA_TUNING.eelCooldown).toBe(1);
@@ -140,7 +140,7 @@ describe('crab shell: 90% reduction and 5-point poise', () => {
     stepMonsterArena(s, idle({ pressed: true }), DT);
     run(s, 0.2);
     expect(t.hp).toBeCloseTo(85 - 8, 9);
-    run(s, 1.2, {}, () => m.phase !== 'recover');
+    run(s, 2, {}, () => m.phase !== 'recover');
     expect(shielded(t)).toBe(true);
   });
 
@@ -164,7 +164,7 @@ describe('crab shell: 90% reduction and 5-point poise', () => {
 });
 
 describe('eel: 2.5 s recovery and startled tail-flick retreat', () => {
-  it('fires a 30 damage bolt after a 0.5 s windup, then stays locked in a 2.5 s recovery', () => {
+  it('fires a 30 damage bolt after a 0.5 s windup, then recovers for 2.5 s without firing', () => {
     const { s, t } = arenaWith(2, 8, true);
     const m = t.monster!;
     expect(run(s, 3, {}, () => s.arena.bolts.length > 0)).toBe(true);
@@ -172,10 +172,25 @@ describe('eel: 2.5 s recovery and startled tail-flick retreat', () => {
     expect(m.phaseLength).toBe(2.5);
     expect(run(s, 1.5, {}, () => s.hp < 100)).toBe(true);
     expect(s.hp).toBe(70);
-    const at = [...t.pos];
     expect(run(s, 0.8, {}, () => m.phase !== 'recover')).toBe(false);
-    expect(t.pos).toEqual(at);
     expect(run(s, 2, {}, () => m.phase === 'chase')).toBe(true);
+    expect(m.cooldown).toBe(0);
+  });
+
+  it('swims at 50% speed for the first second of recovery, ramps back to 100% over the next second, then 0.5 s at full speed', () => {
+    expect(eelRecoverPace(0)).toBe(0.5);
+    expect(eelRecoverPace(0.99)).toBe(0.5);
+    expect(eelRecoverPace(1.5)).toBeCloseTo(0.75, 9);
+    expect(eelRecoverPace(2)).toBe(1);
+    expect(eelRecoverPace(2.4)).toBe(1);
+    const { s, t } = arenaWith(2, 8, true);
+    const m = t.monster!;
+    expect(run(s, 3, {}, () => m.phase === 'recover')).toBe(true);
+    const at = [...t.pos];
+    run(s, 0.9);
+    const slow = Math.hypot(t.pos[0] - at[0], t.pos[2] - at[2]);
+    expect(slow).toBeGreaterThan(0);
+    expect(slow).toBeLessThanOrEqual(MONSTER_STATS.eel.speed * 0.5 * 0.9 + 1e-6);
   });
 
   it('cannot tail-flick away while recovering, even when the diver closes inside 4 m', () => {
@@ -218,9 +233,9 @@ describe('juggernaut slam zones and stun', () => {
     expect(combatHud(s).status).toContain('眩晕');
   });
 
-  it('the frontal zone reaches 2.7 m above the floor', () => {
-    expect(slam(0, 2.6).hp).toBe(70);
-    expect(slam(0, 2.9).hp).toBe(100);
+  it('the frontal zone reaches 3.2 m above the floor', () => {
+    expect(slam(0, 3.1).hp).toBe(70);
+    expect(slam(0, 3.4).hp).toBe(100);
   });
 
   it('the ground shockwave behind it deals 0 but stuns for 0.8 s; swimming above 1.35 m dodges it', () => {
@@ -319,6 +334,41 @@ describe('spider: wall spawn, wall bites and 3D pounce', () => {
     s.position = [t.pos[0], t.pos[1], wall.at - 3];
     expect(run(s, 1.5, {}, () => m.phase === 'leap')).toBe(false);
     expect(run(s, 1, {}, () => m.phase === 'leap')).toBe(true);
+  });
+
+  it('a floor spider bites a diver hovering 1.6 m up, but climbs instead of snapping at a diver above 1.7 m', () => {
+    const { s, t } = arenaWith(3, 4, true);
+    s.position = [s.position[0], ARENA_FLOOR + 1.6, s.position[2]];
+    expect(run(s, 3, {}, () => s.hp < 100)).toBe(true);
+    const { s: high, t: h } = arenaWith(3, 4, true);
+    high.position = [high.position[0], ARENA_FLOOR + 1.8, high.position[2]];
+    const m = h.monster!;
+    expect(run(high, 1, {}, () => m.phase === 'windup')).toBe(false);
+    expect(t.monster!.surface).toBe(FLOOR);
+  });
+
+  it('crawls around a pillar corner to reach a diver hugging another face', () => {
+    const s = createArena(ARENA_LAYOUT, []);
+    stepMonsterArena(s, idle({ spawn: 3, toggleMode: true }), DT);
+    const t = s.targets[0], m = t.monster!;
+    const east = CLIMB_SURFACES.findIndex((c, i) => i >= 4 && c.axis === 0 && c.sign === 1);
+    const pillar = CLIMB_SURFACES[east], north = east + 3;
+    landOnFloor(t, m);
+    t.pos = [pillar.at + 0.4, ARENA_FLOOR + 2, pillar.span[0]];
+    Object.assign(m, { surface: east, up: [1, 0, 0], fwd: [0, 1, 0], alert: true, cooldown: 0 });
+    const face = CLIMB_SURFACES[north];
+    s.position = [pillar.at - 0.3, ARENA_FLOOR + 2, face.at - 1.5];
+    expect(run(s, 2, {}, () => m.surface === north)).toBe(true);
+    expect(run(s, 2, {}, () => s.hp < 100)).toBe(true);
+  });
+
+  it('walks around a pillar standing between it and the diver instead of pushing into it', () => {
+    const { s, t } = arenaWith(3, 4, true);
+    const p = CLIMB_SURFACES[4 + 4 * 3 + 3]; // (6.5, 6.5) 柱的 -Z 面
+    t.pos = [p.span[0], t.pos[1], p.at + 0.6 + 2.2];
+    s.position = [p.span[0], ARENA_FLOOR + 1.2, p.at - 1.2];
+    expect(run(s, 5, {}, () => s.hp < 100)).toBe(true);
+    expect(t.monster!.surface).toBe(FLOOR);
   });
 
   it('a floor spider bites a diver who just stands still', () => {
