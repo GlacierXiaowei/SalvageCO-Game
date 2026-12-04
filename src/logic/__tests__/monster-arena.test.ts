@@ -9,7 +9,7 @@ import { animateMonster, attackCurve, rigMonster } from '../../view/monster-anim
 const DT = 1 / 60;
 const idle = (o: Partial<ArenaInput> = {}): ArenaInput => ({
   forward: 0, right: 0, up: 0, sprint: false, yaw: 0, pitch: 0, held: false, pressed: false, released: false,
-  dash: false, reload: false, recover: false, reset: false, hurt: false, ...o,
+  dash: false, reload: false, reset: false, hurt: false, ...o,
 } as CombatLabInput);
 /** 刷单只怪，摆到玩家正前方 ahead 米处（玩家面朝 -Z）并面朝玩家；巨蛛先放回地面。 */
 function arenaWith(slot: number, ahead: number, active = false): { s: ArenaSandbox; t: Target } {
@@ -92,7 +92,7 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
     const { s, t } = arenaWith(4, 1.2);
     stepMonsterArena(s, idle({ slot: 5 }), DT);
     let bites = 0, stop = 0;
-    const broke = run(s, 1.6, { held: true }, () => { bites = s.events.filter(e => e.kind === 'sawHit').length; stop = s.hitStop; return !t.shield; });
+    const broke = run(s, 1.6, { held: true }, () => { bites = s.events.filter(e => e.source === 'saw').length; stop = s.hitStop; return !t.shield; });
     expect(broke).toBe(true);
     expect(bites).toBe(5);
     expect(stop).toBeGreaterThanOrEqual(HIT_STOP.shieldBreak - 1e-9);
@@ -472,6 +472,26 @@ describe('hit-stop', () => {
     expect(s.hitStop).toBe(0);
   });
 
+  it('bolts stay attached to a moving monster and can all be recovered once it dies', () => {
+    const { s, t } = arenaWith(1, 1);
+    t.hp = 30;
+    stepMonsterArena(s, idle({ slot: 3, pressed: true }), DT);
+    run(s, 0.4);
+    const bolt = s.projectiles[0];
+    expect(bolt.target).toBe(t);
+    expect(s.reserve).toBe(36);
+    t.pos = [t.pos[0] + 0.3, t.pos[1], t.pos[2]];
+    stepMonsterArena(s, idle(), DT);
+    expect(bolt.pos[0]).toBeCloseTo(t.pos[0]);
+
+    s.position = [t.pos[0], s.position[1], s.position[2]];
+    stepMonsterArena(s, idle({ pressed: true }), DT);
+    run(s, 0.4);
+    expect(t.hp).toBe(0);
+    expect(s.projectiles).toHaveLength(0);
+    expect([s.loaded, s.reserve]).toEqual([2, 38]);
+  });
+
   it('a saw bite interrupts the drowned windup so the claw never lands', () => {
     const { s, t } = arenaWith(1, 1.0, true);
     const m = t.monster!;
@@ -479,6 +499,37 @@ describe('hit-stop', () => {
     expect(run(s, 2, {}, () => m.phase === 'windup')).toBe(true);
     expect(run(s, 0.5, { held: true }, () => m.phase === 'stagger')).toBe(true);
     expect(s.hp).toBe(100);
+  });
+
+  it('saws flesh and shell together on one tick, interrupts both windups and pays once', () => {
+    const s = createArena(ARENA_LAYOUT, ['drowned', 'crab']);
+    stepMonsterArena(s, idle({ slot: 5, toggleMode: true }), DT);
+    const [drowned, crab] = s.targets;
+    const [x, , z] = s.position;
+    drowned.pos = [x - 0.4, drowned.pos[1], z - 1];
+    crab.pos = [x + 0.4, crab.pos[1], z - 1.55];
+    begin(drowned, 'windup', 0.3);
+    begin(crab, 'windup', 0.3);
+    run(s, 0.2, { held: true });
+    expect(drowned.hp).toBe(28);
+    expect(crab.hp).toBeCloseTo(84.4);
+    expect(crab.poise).toBe(1);
+    expect(s.targets.map(t => t.monster!.phase)).toEqual(['stagger', 'stagger']);
+    expect(s.events.filter(e => e.source === 'saw').map(e => [e.at, e.shielded])).toEqual([[s.time, false], [s.time, true]]);
+    expect(s.hitStop).toBe(0.018);
+    expect(s.sawSeconds).toBe(63.8);
+    expect(s.hp).toBe(100);
+  });
+
+  it('keeps the saw in front, inside the narrow reach, and on the open side of a wall', () => {
+    const positions: Target['pos'][] = [[-0.45, 0, -1.7], [0.3, 0, -1.2], [0.46, 0, -0.7], [0, 0, -1.71], [0, 0, 0.1]];
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [{ min: [0.1, -1, -0.82], max: [0.5, 1, -0.8] }],
+      targets: positions.map((pos, i) => ({
+        id: String(i), pos, size: [0.1, 0.1, 0.1], shield: false, movable: false, hp: 20,
+      })),
+    });
+    stepCombatSandbox(s, idle({ slot: 5, held: true }), 0.2);
+    expect(s.targets.map(t => t.hp)).toEqual([8, 20, 20, 20, 20]);
   });
 });
 

@@ -858,7 +858,7 @@ export async function createGuideUi(
       const stunned=combat.stun>0;
       combatStun.hidden=!stunned; combatStunVeil.hidden=!stunned;
       if(stunned) combatStun.textContent='眩晕 '+combat.stun.toFixed(1)+'s';
-      text('lab-location',combat.status+'\n'+(combat.keys??'1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位')+'　N '+(s!.nightVision?'夜视':'头灯'));
+      text('lab-location',combat.status+'\n'+combat.keys+'　N '+(s!.nightVision?'夜视':'头灯'));
     } else if (s?.roomLab) {
       const [x, y, z] = s.position;
       const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';

@@ -155,7 +155,8 @@ function place(s: ArenaSandbox, p: ArenaPlacement): Target {
 
 /** 在玩家前方按「前方距离 / 横向偏移」刷一组怪，全部面朝玩家；先清空场上怪物与电弹。巨蛛刷在最近一侧舱壁高处。 */
 function spawnSet(s: ArenaSandbox, set: readonly { kind: MonsterModelId; ahead: number; side: number }[]): void {
-  s.targets = []; s.arena.bolts = []; s.lastHit = null; s.sawTarget = null;
+  s.targets = []; s.arena.bolts = []; s.lastHit = null; s.sawTargets = [];
+  for (const p of s.projectiles) p.target = null;
   s.arena.placements = set.map(({ kind, ahead, side }) => kind === 'spider' ? wallPlacement(s) : placement(s, kind, ahead, side));
   for (const p of s.arena.placements) place(s, p);
 }
@@ -606,6 +607,8 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
   }
   const st = liveStats(m);
   const to = add(s.position, t.pos, -1), flat = Math.hypot(to[0], to[2]), dist = len(to);
+  // 电锯锯中血肉或护盾都会打断前摇，包括同一帧还受到其他武器伤害的情况。
+  if (t.lastSawAt === s.time && m.phase === 'windup') { setPhase(m, 'stagger', T.staggerTime); m.combo = 0; }
   if (t.lastHitAt === s.time) {
     const guarded = t.lastGuarded;
     let strength = guarded ? 0.14 : t.lastHeavy ? 1 : t.lastSource === 'saw' ? 0.3 : 0.55;
@@ -617,8 +620,6 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
       if (m.phase === 'windup') setPhase(m, 'stagger', 0.22);
     }
     if (!m.react || m.react.age > 0.08 || strength > m.react.strength) m.react = { dir: t.lastHitDir, strength, age: 0 };
-    // 电锯锯中血肉或护盾：打断普通 / 蓄力前摇。
-    if (t.lastSource === 'saw' && m.phase === 'windup') { setPhase(m, 'stagger', T.staggerTime); m.combo = 0; }
     if (m.kind === 'spider') { m.alert = true; m.retreat = false; m.gaveUp = false; m.idleFor = 0; }
     // 电鳗被贴脸打中：哪怕在蓄力也立刻甩尾急退；放电后 2.5 s 后摇僵直期间不能急退。
     if (m.kind === 'eel' && m.phase !== 'recover' && flat < T.fleeRange && m.fleeCooldown === 0 && s.arena.mode === 'active') startFlee(m, to);
@@ -775,6 +776,6 @@ export function arenaHud(s: ArenaSandbox) {
   return {
     ...hud,
     status: mode + '  ·  场上 ' + alive + ' 只  |  ' + hud.status,
-    keys: 'F1 溺尸　F2 电鳗　F3 巨蛛　F4 寄居蟹　F5 潜航傀　F6 全员　K 切换模式\n1–7 换装　E 突进　R 装填　F 回收　H 受伤　T 复位',
+    keys: 'F1 溺尸　F2 电鳗　F3 巨蛛　F4 寄居蟹　F5 潜航傀　F6 全员　K 切换模式\n' + hud.keys,
   };
 }

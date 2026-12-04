@@ -247,7 +247,7 @@ const player: Plugin = {
           if (session.panel && input.keyboard.justPressedCode('Escape')) closePanel(session);
           const enabled = active();
           frame = sampleInput(input, enabled);
-          fLatch.push(frame.pressed);
+          if (!lab) fLatch.push(frame.pressed);
           gLatch.push(frame.takeAll);
           attackLatch.push(frame.attack);
           reloadLatch.push(frame.reload);
@@ -276,7 +276,7 @@ const player: Plugin = {
           if (lab) {
             const labInput={...frame, yaw:state.yaw, pitch:state.pitch, held:labHeld, pressed:attackLatch.consume(),
               released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
-              reset:labEdges.reset.consume(), recover:fLatch.consume(), reload:reloadLatch.consume(), slot:labSlot};
+              reset:labEdges.reset.consume(), reload:reloadLatch.consume(), slot:labSlot};
             if (arena) stepMonsterArena(arena,{...labInput, spawn:arenaSpawn, toggleMode:arenaToggle.consume()},dt);
             else stepCombatSandbox(lab,labInput,dt);
             labSlot=undefined; arenaSpawn=undefined;

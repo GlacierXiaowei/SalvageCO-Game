@@ -189,12 +189,12 @@ describe('repair kit', () => {
 });
 
 import { ARSENAL } from '../../data/combat-arsenal.ts';
-import { createCombatSandbox, stepCombatSandbox, type CombatLabInput, type CombatLayout } from '../combat-sandbox.ts';
+import { combatHud, createCombatSandbox, stepCombatSandbox, type CombatLabInput, type CombatLayout } from '../combat-sandbox.ts';
 
 const idleLabInput = (overrides: Partial<CombatLabInput> = {}): CombatLabInput => ({
   forward: 0, right: 0, up: 0, sprint: false,
   yaw: 0, pitch: 0, held: false, pressed: false, released: false,
-  dash: false, reload: false, recover: false, reset: false, hurt: false,
+  dash: false, reload: false, reset: false, hurt: false,
   ...overrides,
 });
 
@@ -204,6 +204,62 @@ describe('combat sandbox arsenal tuning', () => {
     const s = createCombatSandbox(layout);
     expect(ARSENAL.saw.seconds).toBe(64);
     expect(s.sawSeconds).toBe(64);
+  });
+
+  it('starts with one reserve pack for each weapon and restores both full loads on reset', () => {
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [] });
+    expect(ARSENAL.harpoon).toMatchObject({ capacity: 16, reservePack: 24 });
+    expect(ARSENAL.shotgun).toMatchObject({ capacity: 8, reservePack: 12 });
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 36, 2, 18]);
+    stepCombatSandbox(s, idleLabInput({ slot: 3, pressed: true }), 0.016);
+    expect(combatHud(s).status).toContain('深海复合弓弩  ·  膛内 3/4 · 备用 36');
+    stepCombatSandbox(s, idleLabInput(), 0.3);
+    stepCombatSandbox(s, idleLabInput({ slot: 4, pressed: true }), 0.016);
+    expect(combatHud(s).status).toContain('膛内 1/2 · 备用 18');
+    stepCombatSandbox(s, idleLabInput({ reset: true }), 0.016);
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 36, 2, 18]);
+    expect(s.projectiles).toHaveLength(0);
+  });
+
+  it('automatically retrieves a wall bolt at 2 m in 3D after launch protection, up to 40 carried', () => {
+    const s = createCombatSandbox({
+      spawn: [0, 0, 0], solids: [{ min: [-3, -3, -1.5], max: [3, 3, -1.2] }], targets: [],
+    });
+    stepCombatSandbox(s, idleLabInput({ slot: 3, pressed: true }), 0.05);
+    expect(s.projectiles[0].flying).toBe(false);
+    stepCombatSandbox(s, idleLabInput(), 0.19);
+    expect(s.projectiles).toHaveLength(1);
+
+    s.position = [0, 1.61, 0];
+    stepCombatSandbox(s, idleLabInput(), 0.02);
+    expect(s.reserve).toBe(36);
+    s.position = [0, 1.6, 0];
+    s.reserve++;
+    stepCombatSandbox(s, idleLabInput({ yaw: Math.PI }), 0.016);
+    expect(s.projectiles).toHaveLength(1);
+    expect(s.loaded + s.reserve).toBe(40);
+
+    s.reserve--;
+    stepCombatSandbox(s, idleLabInput({ yaw: Math.PI }), 0.016);
+    expect(s.projectiles).toHaveLength(0);
+    expect(s.loaded + s.reserve).toBe(40);
+  });
+
+  it('completes six five-second repairs of 40 each and restores six uses on reset', () => {
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [] });
+    for (let remaining = 5; remaining >= 0; remaining--) {
+      stepCombatSandbox(s, idleLabInput({ slot: 7, hurt: true, pressed: true }), 4.99);
+      expect(s.hp).toBe(60);
+      expect(s.kits).toBe(remaining + 1);
+      stepCombatSandbox(s, idleLabInput(), 0.01);
+      expect(s.hp).toBe(100);
+      expect(s.kits).toBe(remaining);
+    }
+    stepCombatSandbox(s, idleLabInput({ pressed: true, hurt: true }), 5);
+    expect(s.hp).toBe(60);
+    expect(combatHud(s).status).toContain('剩余 0/6 次');
+    stepCombatSandbox(s, idleLabInput({ reset: true }), 0.016);
+    expect(combatHud(s).status).toContain('剩余 6/6 次');
   });
 
   it('uses a truncated cone (frustum) and 2.2 m full-damage sweet spot up to 8.0 m for the pneumatic shotgun', () => {
@@ -272,6 +328,25 @@ describe('combat sandbox arsenal tuning', () => {
 
 describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
   const dummy = (id: string, z: number, shield = false) => ({ id, pos: [0, 0, z] as [number, number, number], size: [0.72, 1.8, 0.72] as [number, number, number], shield, movable: false });
+
+  it.each([2, 3])('refunds exactly one charge as soon as a dash kills, starting with %i charges', (charges) => {
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [
+      { ...dummy('already dead', -0.4), hp: 0 }, dummy('survivor', -1),
+      { ...dummy('first kill', -2), hp: 20 }, { ...dummy('second kill', -3.6), hp: 20 },
+    ] });
+    s.charges = charges;
+    stepCombatSandbox(s, idleLabInput({ dash: true }), 0.025);
+    expect(s.charges).toBe(charges - 1);
+    while (s.targets[2].hp > 0 && s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
+    expect(s.rush).not.toBeNull();
+    expect(s.targets[2].hp).toBe(0);
+    expect(s.targets[3].hp).toBeGreaterThan(0);
+    expect(s.charges).toBe(charges);
+    while (s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
+    expect(s.targets[1].hp).toBeGreaterThan(0);
+    expect(s.targets[3].hp).toBe(0);
+    expect(s.charges).toBe(charges);
+  });
   const fullThrust = (layout: CombatLayout) => {
     const s = createCombatSandbox(layout);
     stepCombatSandbox(s, idleLabInput({ slot: 2, pressed: true, held: true }), 0.016);

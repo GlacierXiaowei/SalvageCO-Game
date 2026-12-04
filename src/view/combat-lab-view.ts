@@ -273,7 +273,7 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
     }
     case 'saw': {
       const k = blends.saw;
-      const amp = s.sawTarget ? 0.0055 : 0.0028;
+      const amp = s.sawTargets.length > 0 ? 0.0055 : 0.0028;
       // 开锯时向视野中前延伸并略侧转，展示锯盘与锯身侧面轮廓
       // 锯肉出伤瞬间：锯盘微卡顿 + 咬合微震（不整段卡死）。
       const bite = s.hitStop > 0 ? 0.006 : 0;
@@ -925,7 +925,7 @@ export const combatLabView: Plugin.Object<{}> = {
             }
           }
 
-          // 3. 深海鱼叉枪枪口压缩气团 & 命中高亮火花水花
+          // 3. 深海复合弓弩枪口压缩气团 & 命中高亮火花水花
           function emitHarpoonMuzzle(dir: Point): void {
             const { r, u } = basisOf(dir);
             const muzzle = weaponToWorld([0, 0.135, -0.60]);
@@ -1264,7 +1264,7 @@ export const combatLabView: Plugin.Object<{}> = {
               const tangA = weaponDirToWorld([sprinkle() * 0.25, 0.62, 0.78]);
               const tangB = weaponDirToWorld([sprinkle() * 0.25, -0.56, 0.82]);
               // 锯进无护盾的肉：金火花降到 1/4、蓝水花约 70%，改由持续血流唱主角。
-              const flesh = s.sawTarget !== null && !shielded(s.sawTarget);
+              const flesh = s.sawTargets.some(t => t.hp > 0 && !shielded(t));
               sawSprayTimer -= dt;
               if (sawSprayTimer <= 0) {
                 sawSprayTimer = flesh ? 0.034 : 0.024;
@@ -1528,7 +1528,7 @@ export const combatLabView: Plugin.Object<{}> = {
               }
               transform(e,p.pos,p.kind==='mine'?product(orient(p.dir),qx(p.age*1.8)):orient(p.dir));
 
-              // 飞行尾泡与鱼叉命中水花追踪
+              // 飞行尾泡与弩箭命中水花追踪
               const prev = projTrack.get(p.id);
               if (p.kind === 'harpoon') {
                 if (p.flying) {
@@ -1598,7 +1598,6 @@ export const combatLabView: Plugin.Object<{}> = {
                 player.punch = { fov: 6, pitch: 0.035, left: 0.25, duration: 0.25 };
               }
               else if(ev.kind==='harpoon') emitHarpoonMuzzle(d);
-              else if(ev.kind==='sawHit') emitSawHitSparks(frameCamPos,p,d,s.sawTarget!==null&&!shielded(s.sawTarget));
               else if(ev.kind==='blast') {
                 emitMineBubbleCloud(p);
                 // 3.3m 内满强度，3.3 → 9.0m 线性衰减，之外不震。
@@ -1622,7 +1621,7 @@ export const combatLabView: Plugin.Object<{}> = {
           const THAW_SHAKE:Partial<Record<string,number>>={crowbar:0.12,lance:0.18,dash:0.2};
           function releaseHit(ev:LabEvent){
             const p=ev.pos,d=ev.dir;
-            // 来源由逻辑层写在事件上：鱼叉/水雷/电锯各自已有命中特效，这里只补近战水花火花与血。
+            // 每个目标的特效由命中时的武器与护盾状态决定。
             const src = ev.source;
             const thaw = src ? THAW_SHAKE[src] : undefined;
             if (thaw) shakeCamera((ev.heavy ? thaw * 1.7 : thaw) * (ev.shielded ? 0.6 : 1), 0.12);
@@ -1635,7 +1634,8 @@ export const combatLabView: Plugin.Object<{}> = {
                 emitImpactBurst(surfacePoint(frameCamPos, p, d), d, k);
               }
             }
-            else if (src !== 'mine' && src !== 'saw' && src !== 'harpoon') emitMeleeHit(frameCamPos,p,d,!ev.shielded);
+            else if (src === 'saw') emitSawHitSparks(frameCamPos,p,d,!ev.shielded);
+            else if (src !== 'mine' && src !== 'harpoon') emitMeleeHit(frameCamPos,p,d,!ev.shielded);
             // 实怪钟壳挡格：跳弹火花 + 随击破进度增多的锈屑（木桩靶不带 poise，不受影响）。
             if (ev.shielded && ev.poise !== undefined && arena) emitShellDeflect(surfacePoint(frameCamPos,p,d),d,ev.poise);
             if (ev.kill) shakeCamera(0.32, 0.18);
