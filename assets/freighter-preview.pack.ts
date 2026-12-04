@@ -16,6 +16,9 @@ import type { ContainerKind } from '../src/data/config.ts';
 import type { ContainerPart } from '../src/data/game-models.ts';
 import { LAB_MESH_KEYS, MONSTER_MESHES } from '../src/data/game-models.ts';
 import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
+import type { ArenaSandbox } from '../src/logic/monster-arena.ts';
+import type { ShipAI } from '../src/logic/monster-ai.ts';
+import { len3, shipGallery } from '../src/data/arena-ship-gallery.ts';
 import { arenaGallery, ARENA_SCENERY } from '../src/data/arena-gallery.ts';
 import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
@@ -739,7 +742,7 @@ export const preview:Plugin.Object<Config>={
       const breach=q.get('room-lab')==='2.5c';
       const mediumLab=q.get('room-lab')==='2.5d', smallLab=q.get('room-lab')==='2.5e';
       const finale=q.get('room-lab')==='2.5f';
-      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','combat','monsters','arena'].includes(q.get('room-lab')??'');
+      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','combat','monsters','arena','ai'].includes(q.get('room-lab')??'');
       const text=q.get('seed');
       if(q.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -753,6 +756,12 @@ export const preview:Plugin.Object<Config>={
     type Material=ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>;
     await ctx.effect(async function*(){
       let arrangement:{pieces:Piece[]; views:View[];viewIds?:RoomModuleId[];stationIds?:string[]}|undefined, view=0, active=false,disposed=false,busy=false,failure:unknown,ready=false;
+      world.insertResource('salvage/ship-ai-layout',(seed:number)=>shipGallery(shipLayout(seed)));
+      yield ()=>world.removeResource('salvage/ship-ai-layout');
+      const seals:EntityHandle[]=[];
+      const releaseSeals=()=>{for(const body of seals.splice(0))world.despawn(body).unwrap();};
+      let shipAI:ShipAI|undefined;
+      const logicalDoor=(p:Piece)=>shipAI?.gallery.doors.find(d=>d.hinged&&len3(d.pos,add(p.framePos??p.pos,[originX,0,0]))<.1);
       let stopMonsterMist: (() => void) | undefined;
       const materials:Material[]=[];
       let deckMaterial:Material|undefined;
@@ -797,7 +806,8 @@ export const preview:Plugin.Object<Config>={
         if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
         const half=p.key.endsWith('-b')?1:.8125;
         const travel=p.openAngle??Math.PI/2;
-        let progress=p.opened?1:0;
+        const shared=p.opened!==undefined?logicalDoor(p):undefined;
+        let progress=shared?shared.progress:p.opened?1:0;
         const openAngle=progress*travel;
         const hingeSign=p.flipHinge?-1:1;
         let pivot=add(p.pos,rotate(doorCenterOffset(half,openAngle,p.hingeDepth??0,p.flipHinge),p.turns));
@@ -854,14 +864,15 @@ export const preview:Plugin.Object<Config>={
           nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
         }else entities.push(...spawnSolids());
         if(p.opened!==undefined)swings.set(p,dt=>{
-          const target=p.opened?1:0;
+          if(shared)p.opened=shared.opened;
+          const target=shared?shared.progress:p.opened?1:0;
           if(progress===target)return;
-          const next=progress+Math.sign(target-progress)*Math.min(dt/.25,Math.abs(target-progress));
+          const next=shared?target:progress+Math.sign(target-progress)*Math.min(dt/.25,Math.abs(target-progress));
           const ease=(t:number)=>travel*t*t*(3-2*t);
           // Sample the swept leaf, including slow frames. A blocked leaf can reverse immediately.
           const [dx,,dz]=rotate([player.position[0]-originX-p.pos[0],0,player.position[2]-p.pos[2]],(4-p.turns)%4);
           const depth=p.hingeDepth??0, hx=dx-depth,hz=hingeSign*dz+half;
-          if(player.position[1]>p.pos[1]-.35 && player.position[1]<p.pos[1]+2.55){
+          if(!shared&&player.position[1]>p.pos[1]-.35 && player.position[1]<p.pos[1]+2.55){
             const start=ease(progress),end=ease(next),steps=Math.max(1,Math.ceil(Math.abs(end-start)/.06));
             const clearance=(a:number)=>{
               const u=hx*Math.cos(a)-hz*Math.sin(a)+depth,v=hx*Math.sin(a)+hz*Math.cos(a);
@@ -909,6 +920,7 @@ export const preview:Plugin.Object<Config>={
         if(!player.roomLab){
           if(active){
             active=false;
+            if(shipAI){releaseSeals();shipAI=undefined;arrangement=undefined;}
             if (stopMonsterMist) { stopMonsterMist(); stopMonsterMist=undefined; arrangement=undefined; }
             for(const p of mounted.keys())release(p);
           }
@@ -929,6 +941,15 @@ export const preview:Plugin.Object<Config>={
             void mist.await().catch(error=>{failure=error;});
             stopMonsterMist=()=>{void mist.dispose();};
           }
+          if(query.get('room-lab')==='ai'){
+            shipAI=world.getResource<ArenaSandbox>('salvage/combat-lab').arena.ship!;
+            arrangement=shipAI.gallery;seed=player.roomLabSeed;
+            for(const {min,max} of shipAI.gallery.seals){
+              seals.push(world.spawn({component:Transform,data:{pos:min.map((v,i)=>(v+max[i])/2)}},
+                {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
+                {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:min.map((v,i)=>(max[i]-v)/2)}}).unwrap());
+            }
+          }
           arrangement??=query.get('room-lab')==='combat'?combatGallery():query.get('room-lab')==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);active=true;player.roomLabSeed=seed;
           const requested=query.get('room');
           if (monsters) jump(-1,MONSTER_OVERVIEW);
@@ -942,7 +963,7 @@ export const preview:Plugin.Object<Config>={
         const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
         const n=arrangement!.views.length;
         // 木桩靶场与实怪场：数字键、F、PageUp/Down 都归战斗沙盒，不做机位跳转。
-        const combat=query.get('room-lab')==='combat'||query.get('room-lab')==='arena';
+        const combat=!!shipAI||query.get('room-lab')==='combat'||query.get('room-lab')==='arena';
         if(!combat && input.justPressedCode('PageDown'))jump((view+1)%n);
         if(!combat && input.justPressedCode('PageUp'))jump(view===-1 && query.get('room-lab')==='monsters' ? n-1 : (view+n-1)%n);
         if(!preset){
@@ -967,9 +988,9 @@ export const preview:Plugin.Object<Config>={
             physics.bodies=[];
           }
         }
-        if(!combat && input.justPressedCode('KeyF')){
+        if((!combat||shipAI) && input.justPressedCode('KeyF')){
           const nearby=[...swings.keys()].filter(p=>doorDistance(p)<=3).sort((a,b)=>doorDistance(a)-doorDistance(b))[0];
-          if(nearby)nearby.opened=!nearby.opened;
+          if(nearby){const d=logicalDoor(nearby);if(d&&!d.locked)d.opened=!d.opened;else if(!d)nearby.opened=!nearby.opened;}
         }
         const dt=world.getResource(Time).delta;
         for(const animate of swings.values())animate(dt);
@@ -981,7 +1002,7 @@ export const preview:Plugin.Object<Config>={
         if(next){busy=true;void load(next).catch(e=>{failure=e;}).finally(()=>{busy=false;});}
       }}).unwrap();
       yield ()=>{
-        disposed=true;world.removeSystem(Update,'salvage-freighter-lab').unwrap();
+        releaseSeals();disposed=true;world.removeSystem(Update,'salvage-freighter-lab').unwrap();
         for(const p of mounted.keys())release(p);
         for(const m of materials)assetsApi.release(m).unwrap();
         if(deckMaterial!==undefined)assetsApi.release(deckMaterial).unwrap();

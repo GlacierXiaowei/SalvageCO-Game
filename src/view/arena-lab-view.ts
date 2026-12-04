@@ -88,6 +88,8 @@ function nlerp(a: Quat, b: Quat, k: number): Quat {
 interface Puff { entity: EntityHandle; pos: V3; drift: V3; age: number; life: number; size: number; angle: number; spin: number }
 
 export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
+  let current:ArenaSandbox|undefined;
+  const floorAt=(p:Point)=>current?.arena.ship?.nav.region(p)?.min[1]??ARENA_FLOOR;
   const meshes = new Map<string, M>();
   for (const kind of Object.keys(MONSTER_MODELS) as MonsterModelId[])
     for (const { id } of MONSTER_MODELS[kind]) {
@@ -136,7 +138,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       const drag = Math.exp(-2.4 * dt);
       p.vel = [p.vel[0] * drag, p.vel[1] * drag - 1.6 * dt, p.vel[2] * drag];
       let pos = add(p.pos, p.vel, dt);
-      const ground = ARENA_FLOOR + p.size[1] / 2;
+      const ground = floorAt(p.pos) + p.size[1] / 2;
       if (pos[1] <= ground) { pos = [pos[0], ground, pos[2]]; p.vel = [p.vel[0] * 0.5, 0, p.vel[2] * 0.5]; p.spin = add(p.spin, p.spin, -0.2) as V3; }
       p.pos = pos;
       p.rot = add(p.rot, p.spin, dt);
@@ -198,8 +200,8 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     if (!v) { v = build(t, m.kind); views.set(t, v); }
     // 模型脚底 = 盒心沿表面法线退回 center（地面法线朝上；巨蛛贴墙时为墙面法线）。
     const base: V3 = add(t.pos, m.up, -st.center);
-    const anim = animateMonster(m, t, base[1] - ARENA_FLOOR);
-    const goal = m.kind === 'spider' ? basisQuat(m.fwd, m.up) : turnY(m.yaw);
+    const anim = animateMonster(m, t, base[1] - floorAt(t.pos));
+    const goal = m.kind === 'spider'||m.surface===-3 ? basisQuat(m.fwd, m.up) : turnY(m.yaw);
     v.facing = v.facing ? nlerp(v.facing, goal, 1 - Math.exp(-14 * dt)) : goal;
     const facing = v.facing;
     const origin = add(base, rotateV(facing, anim.offset));
@@ -399,7 +401,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       }
       if (!v.collapsed && m.deathTime >= 1.0) {
         v.collapsed = true;
-        const ground: Point = [t.pos[0] + Math.sin(m.yaw) * 1.1, ARENA_FLOOR + 0.05, t.pos[2] + Math.cos(m.yaw) * 1.1];
+        const ground: Point = [t.pos[0] + Math.sin(m.yaw) * 1.1, floorAt(t.pos) + 0.05, t.pos[2] + Math.cos(m.yaw) * 1.1];
         shockwave(ground, 2.2); bubbles(ground, 30, 0.9, 2);
         // 砸地震动：4 m 内 0.55，4 → 9 m 二次方衰减到 0。
         const cam = d.camPos(), dist = Math.hypot(ground[0] - cam[0], ground[1] - cam[1], ground[2] - cam[2]);
@@ -477,14 +479,14 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
         if (ev.monster === 'juggernaut') {
           // 重砸：落锤点炸开一圈 3.0 m 贴地体素冲击波 + 水下气泡；镜头按三维距离震：
           // ≤ 3.0 m 强震 0.85，3.0 → 5.5 m 二次方衰减到 0，更远严格不震。
-          const ground: Point = [ev.pos[0], ARENA_FLOOR + 0.05, ev.pos[2]];
+          const ground: Point = [ev.pos[0], floorAt(ev.pos) + 0.05, ev.pos[2]];
           bubbles(ground, 34, 0.7, 2.4);
           shockwave(ground);
           const dist = Math.hypot(ground[0] - cam[0], ground[1] - cam[1], ground[2] - cam[2]);
           const near = ARENA_TUNING.slamWave, far = 5.5;
           const amp = dist <= near ? 0.85 : dist < far ? 0.85 * (1 - (dist - near) / (far - near)) ** 2 : 0;
           if (amp > 0) d.shakeCamera(amp, 0.36);
-        } else if (ev.monster === 'crab') bubbles([ev.pos[0], ARENA_FLOOR + 0.1, ev.pos[2]], 12, 0.4, 1.2);
+        } else if (ev.monster === 'crab') bubbles([ev.pos[0], floorAt(ev.pos) + 0.1, ev.pos[2]], 12, 0.4, 1.2);
         else bubbles(ev.pos, 6, 0.25, 0.8);
       } else if (ev.kind === 'bolt') {
         for (let k = 0; k < 16; k++) d.spawnSpark(ev.pos, [ev.dir[0] * between(1, 4) + jitter(), ev.dir[1] * between(1, 4) + jitter(), ev.dir[2] * between(1, 4) + jitter()], {
@@ -495,6 +497,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       }
     },
     draw(s: ArenaSandbox, dt: number): void {
+      current=s;
       // 眩晕：持续轻微的镜头震荡。
       if (s.stun > 0) d.shakeCamera(0.16 + 0.1 * Math.min(1, s.stun), 0.12);
       stepRings(dt);

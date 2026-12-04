@@ -2,6 +2,8 @@ import {
   ARENA_BOUNDS, ARENA_FLOOR, ARENA_SPAWN_DISTANCE, ARENA_SQUAD, ARENA_TUNING as T, CLIMB_SURFACES, CRAB_RAGE, MONSTER_KINDS,
   MONSTER_STATS, surfaceNormal, type ClimbSurface,
 } from '../data/arena-gallery.ts';
+import { ShipAI, hearsFight } from './monster-ai.ts';
+import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { ARSENAL } from '../data/combat-arsenal.ts';
 import type { MonsterModelId } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
@@ -54,10 +56,13 @@ export interface MonsterState {
   detour: number; detourLeft: number;
   /** 寄居蟹破壳狂暴。 */
   rage: boolean;
+  /** Ship spider folds its outer leg joints in narrow spaces. */
+  tuck?: number;
 }
 export interface Bolt { id: number; pos: Point; dir: Point; travelled: number }
 export interface ArenaPlacement { kind: MonsterModelId; pos: Point; yaw: number; surface?: number }
 export interface ArenaState {
+  ship?: ShipAI;
   mode: 'active' | 'passive';
   placements: ArenaPlacement[];
   bolts: Bolt[];
@@ -95,6 +100,21 @@ export function createArena(layout: CombatLayout, kinds: readonly MonsterModelId
   s.arena = { mode: 'passive', placements: [], bolts: [], spent: [], count: 0 };
   if (kinds.length) spawnSet(s, kinds.map(kind => ({ kind, ahead: ARENA_SPAWN_DISTANCE[kind], side: 0 })));
   return s;
+}
+
+export function createShipArena(gallery:ShipGallery):ArenaSandbox {
+  const ai=new ShipAI(gallery);
+  const s=createArena({spawn:gallery.spawn,targets:[],solids:ai.solids},[]);
+  s.arena.ship=ai;s.arena.mode='active';resetShipSquad(s,ai);return s;
+}
+function resetShipSquad(s:ArenaSandbox,ai:ShipAI){
+  ai.brains.clear();ai.resetDoors();s.targets=[];s.arena.bolts=[];s.arena.spent=[];
+  for(const [index,spec] of ai.gallery.squad.entries()){
+    const b=ai.spawn(spec.kind,spec.pos,spec.region,index);
+    const t=place(s,{kind:spec.kind,pos:b.patrolAnchor,yaw:index*Math.PI*.75});
+    ai.brains.set(t.id,b);t.monster!.surface=b.face;t.monster!.up=ai.normal(b.face);
+    if(b.face>=0)t.monster!.fwd=UP;
+  }
 }
 
 function restHeight(kind: MonsterModelId, playerY: number): number {
@@ -244,12 +264,14 @@ function turnToward(m: MonsterState, yaw: number, rate: number, dt: number): num
   return Math.abs(wrap(yaw - m.yaw));
 }
 
-const playerHeight = (s: CombatSandbox) => s.position[1] - ARENA_FLOOR;
+const floorAt=(s:ArenaSandbox,p:Point)=>s.arena.ship?.nav.region(p)?.min[1]??ARENA_FLOOR;
+const playerHeight = (s: ArenaSandbox) => s.position[1] - floorAt(s,s.position);
 
 /** 出伤瞬间：近战看距离与正面夹角，电鳗放出电弹，潜航傀按正面区 / 贴地冲击波分区结算。 */
 function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   const st = liveStats(m);
   m.strikeAt = m.clock; m.swing++;
+  if(s.arena.ship&&!s.arena.ship.nav.sight(t.pos,s.position))return;
   if (m.kind === 'eel') {
     const mouth = add(add(t.pos, forwardOf(m.yaw), 1.05), [0, 0.05, 0]);
     const dir = unit(add(s.position, mouth, -1));
@@ -261,7 +283,7 @@ function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   const to = add(s.position, t.pos, -1), flat = Math.hypot(to[0], to[2]);
   const facing = flat > 1e-4 ? (to[0] * Math.sin(m.yaw) + to[2] * Math.cos(m.yaw)) / flat : 1;
   if (m.kind === 'juggernaut') {
-    const impact: Point = [t.pos[0] + Math.sin(m.yaw) * T.slamAhead, ARENA_FLOOR, t.pos[2] + Math.cos(m.yaw) * T.slamAhead];
+    const impact: Point = [t.pos[0] + Math.sin(m.yaw) * T.slamAhead, floorAt(s,t.pos), t.pos[2] + Math.cos(m.yaw) * T.slamAhead];
     pushEffect(s, 'monsterStrike', impact, forwardOf(m.yaw), m.kind, true);
     const front = flat <= T.slamFront && facing >= T.slamFacing && playerHeight(s) <= T.slamFrontHeight;
     if (front) { if (hurtPlayer(s, st.damage, t.pos, m.kind, true)) stunPlayer(s, T.slamFrontStun); return; }
@@ -462,8 +484,12 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
   t.pos = add(t.pos, step, blocked <= 1 ? Math.max(0, blocked - 0.02) : 1);
   const flat: Point = [m.fwd[0], 0, m.fwd[2]];
   m.fwd = unit(add(m.fwd, flat, 4 * mdt), forwardOf(m.yaw));
-  if (t.pos[1] <= ARENA_FLOOR + st.center + 0.02 || blocked <= 1 && m.velocity[1] < 0 && t.pos[1] <= ARENA_FLOOR + 1) {
-    landOnFloor(t, m);
+  const floor=floorAt(s,t.pos);
+  if (t.pos[1] <= floor + st.center + 0.02 || blocked <= 1 && m.velocity[1] < 0 && (s.arena.ship||t.pos[1] <= floor+1)) {
+    if(s.arena.ship){
+      m.surface=FLOOR;m.up=UP;t.size=st.size;
+      const b=s.arena.ship.brains.get(t.id)!;b.face=FLOOR;b.path=[];b.repath=0;
+    }else landOnFloor(t, m);
     m.velocity = ZERO; m.combo = 0; m.cooldown = 0.3; m.leapCooldown = T.leapCooldown;
     // 飞扑后摇只是 5 s 内不能再扑，落地即可照常移动、撕咬。
     setPhase(m, 'chase');
@@ -576,7 +602,7 @@ function phaseEnd(s: ArenaSandbox, t: Target, m: MonsterState): void {
   }
 }
 
-function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): void {
+function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, alert=false): void {
   if (t.hp <= 0) {
     if (m.phase !== 'dead') {
       setPhase(m, 'dead'); m.deathTime = 0; t.exposed = false; t.velocity = ZERO; t.knock = ZERO;
@@ -588,7 +614,10 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
     if (m.surface === AIR) {
       m.velocity = add(m.velocity, UP, -7 * dt);
       t.pos = add(t.pos, m.velocity, dt);
-      if (t.pos[1] <= ARENA_FLOOR + MONSTER_STATS[m.kind].center) landOnFloor(t, m);
+      if(s.arena.ship){
+        const y=floorAt(s,t.pos)+MONSTER_STATS[m.kind].center+.13;
+        if(t.pos[1]<=y){t.pos=[t.pos[0],y,t.pos[2]];m.surface=FLOOR;m.velocity=ZERO;}
+      }else if (t.pos[1] <= ARENA_FLOOR + MONSTER_STATS[m.kind].center) landOnFloor(t, m);
     }
     m.deathTime += dt; m.clock += dt;
     return;
@@ -624,6 +653,7 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
     // 电鳗被贴脸打中：哪怕在蓄力也立刻甩尾急退；放电后 2.5 s 后摇僵直期间不能急退。
     if (m.kind === 'eel' && m.phase !== 'recover' && flat < T.fleeRange && m.fleeCooldown === 0 && s.arena.mode === 'active') startFlee(m, to);
   }
+  if(s.arena.ship){stepShipMonster(s,t,m,mdt,alert);return;}
   if (m.kind === 'spider' && s.arena.mode === 'active' && (m.alert || m.surface === FLOOR) && !m.retreat) {
     m.idleFor += m.phase === 'chase' ? mdt : 0;
     if (m.idleFor >= T.giveUp) { m.alert = false; m.retreat = true; m.gaveUp = true; m.idleFor = 0; m.hopTo = -1; }
@@ -701,6 +731,46 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
   m.speed += (speed - m.speed) * Math.min(1, dt * 8);
 }
 
+function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:boolean){
+  const ai=s.arena.ship!,b=ai.brains.get(t.id)!,st=liveStats(m),before=t.pos;
+  if(s.arena.mode==='passive'){m.speed=0;setPhase(m,'idle');return;}
+  const actor={pos:t.pos,yaw:m.yaw,face:b.face},to=add(s.position,t.pos,-1),dist=len(to);
+  if(m.surface===AIR){
+    stepAirSpider(s,t,m,dt);b.travelled+=len3(before,t.pos);return;
+  }
+  const attacking=['windup','recover','stagger','rest','flee'].includes(m.phase);
+  const ready=dist<=(m.surface>=0&&m.kind==='spider'?T.wallReach:engageRange(t,st.reach));
+  const attack=ai.tick(b,actor,s.position,dt,alert,attacking?0:st.speed,ready,
+    s.targets.filter(o=>o!==t&&o.hp>0).map(o=>o.pos),t.lastHitAt===s.time);
+  m.up=ai.normal(actor.face);m.surface=actor.face;t.pos=actor.pos;
+  if(m.kind==='spider'){
+    const narrow=ai.gallery.doors.some(d=>len3(t.pos,add(d.pos,UP,.8))<2.2)||
+      !ai.nav.clear(t.pos,t.pos,m.surface<0?[1.06,.39,1.06]:ai.nav.extent('spider',m.surface));
+    const tuck=m.tuck??0;m.tuck=tuck+(Number(narrow)-tuck)*Math.min(1,dt*12);
+  }
+  if(attack||attacking)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
+  else m.yaw=actor.yaw;
+  m.fwd=actor.face===-3?[0,-1,0]:actor.face>=0?alongSurface(m.up,attack?to:add(actor.pos,before,-1),m.fwd):forwardOf(m.yaw);
+  if(!attacking&&m.kind==='spider'&&b.phase==='chase'&&!ai.nav.region(t.pos)?.shaft&&
+    ai.nav.region(t.pos)===ai.nav.region(s.position)&&dist>st.reach&&canLeap(s,t,m,dist)&&b.travelled+dist<18){
+    const start=add(t.pos,m.up,m.surface>=0?.3:.15);
+    if(ai.nav.clear(start,s.position,[.45,.4,.45])){startLeap(t,m,to);return;}
+  }
+  if(attacking){
+    const dir=m.phase==='flee'?m.fleeDir:forwardOf(m.yaw);
+    const pace=m.phase==='flee'?T.fleeSpeed:m.phase==='recover'&&m.kind==='eel'?st.speed*eelRecoverPace(m.phaseTime):
+      (m.phase==='windup'||m.phase==='recover')&&m.kind==='spider'?st.speed*T.spiderPress:0;
+    const next=add(t.pos,dir,pace*dt);
+    if(pace&&ai.nav.canMove(m.kind,t.pos,next,b.face))t.pos=next;
+    phaseEnd(s,t,m);
+  }else if(attack){
+    if(m.phase!=='chase')setPhase(m,'chase');
+    if(m.kind==='eel'&&dist<T.fleeRange&&m.fleeCooldown===0)startFlee(m,to);
+    else if(m.cooldown===0&&Math.abs(wrap(Math.atan2(to[0],to[2])-m.yaw))<.5)startAttack(m);
+  }else if(m.phase!==(b.phase==='chase'?'chase':'idle'))setPhase(m,b.phase==='chase'?'chase':'idle');
+  const moved=len3(before,t.pos);m.stride+=moved;m.speed=dt>0?moved/dt:0;
+}
+
 /** 电鳗后摇移速倍率：前 1 s 50%，之后 1 s 线性回到 100%，最后 0.5 s 正常。 */
 export function eelRecoverPace(time: number): number {
   const ramp = clamp((time - T.eelRecoverHold) / T.eelRecoverRamp, 0, 1);
@@ -752,9 +822,14 @@ function stepBolts(s: ArenaSandbox, dt: number): void {
 
 export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): void {
   s.lookYaw = i.yaw;
-  const placements = s.arena.placements;
+  const placements = s.arena.placements,ai=s.arena.ship;
+  if(ai){
+    if(i.spawn===6)i={...i,reset:true};
+    ai.updateDoors(dt,[{pos:s.position,half:[.28,.3,.28]},...s.targets.filter(t=>t.hp>0).map(t=>({pos:t.pos,half:ai.nav.extent(t.monster!.kind,t.monster!.surface)}))]);
+  }
   stepCombatSandbox(s, i, dt);
   if (i.reset) {
+    if(ai){resetShipSquad(s,ai);return;}
     // T：满血满弹，并把当前这组怪按原站位重新刷出（满盾）。
     s.arena.bolts = [];
     s.targets = [];
@@ -762,10 +837,16 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
     for (const p of placements) place(s, p);
     return;
   }
-  if (i.spawn !== undefined) spawnArena(s, i.spawn);
+  if (!ai && i.spawn !== undefined) spawnArena(s, i.spawn);
   if (i.toggleMode) s.arena.mode = s.arena.mode === 'active' ? 'passive' : 'active';
   stepBolts(s, dt);
-  for (const t of s.targets) if (t.monster) stepMonster(s, t, t.monster, dt);
+  const noises=ai?s.events.filter(e=>e.id>ai.lastNoise&&['shotgun','harpoon','swing','stab','playerHit','monsterStrike','blast','bolt','hit'].includes(e.kind)).map(e=>e.pos):[];
+  if(ai)ai.lastNoise=s.serial;
+  const callers=ai?s.targets.filter(t=>t.hp>0&&ai.brains.get(t.id)!.phase==='chase'&&ai.nav.sight(t.pos,s.position)):[];
+  for(const t of s.targets)if(t.monster){
+    const pack=ai&&t.monster.kind==='spider'&&len3(t.pos,s.position)<=T.packRadius&&callers.some(o=>o!==t&&hearsFight(ai.nav,o.pos,t.pos));
+    stepMonster(s,t,t.monster,dt,!!ai&&(pack||noises.some(p=>hearsFight(ai.nav,p,t.pos))));
+  }
   s.targets = s.targets.filter(t => !t.monster || t.monster.phase !== 'dead' || t.monster.deathTime < T.corpseTime);
 }
 
@@ -773,6 +854,17 @@ export function arenaHud(s: ArenaSandbox) {
   const hud = combatHud(s);
   const alive = s.targets.filter(t => t.monster && t.hp > 0).length;
   const mode = s.arena.mode === 'active' ? '[K] 主动交战' : '[K] 木桩呆立';
+  const ai=s.arena.ship;
+  if(ai){
+    const nearest=s.targets.filter(t=>t.hp>0).sort((a,b)=>len3(a.pos,s.position)-len3(b.pos,s.position))[0];
+    let state='场上 0 只';
+    if(nearest){
+      const brain=ai.brains.get(nearest.id)!;
+      const phase=brain.phase==='patrol'?'巡逻':brain.phase==='chase'?'追击':'排查 '+brain.countdown.toFixed(1)+'s';
+      state=MONSTER_STATS[brain.kind].name+'　状态: '+phase+'　'+ai.nav.region(nearest.pos)!.name+'　锚点 '+len3(nearest.pos,brain.patrolAnchor).toFixed(1)+'m';
+    }
+    return {...hud,status:mode+'　'+state+' | '+hud.status,keys:'F 开关门　F6 重置编队与门　K 切换模式\n'+hud.keys};
+  }
   return {
     ...hud,
     status: mode + '  ·  场上 ' + alive + ' 只  |  ' + hud.status,

@@ -208,6 +208,10 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
           }
           if (leaping) { pitch += i <= 2 ? -0.7 : 0.25; yaw += ahead * (i <= 2 ? 0.4 : -0.35); }
           if (falling) roll += sgn * Math.sin(c * 14 + i) * 0.3;
+          if(m.tuck){
+            // Fold each pair towards its own end of the body and damp lateral stride at a jamb.
+            yaw=yaw*(1-m.tuck)+sgn*(i<=2?-1:1)*.83*m.tuck;
+          }
           set(p, `leg-${id}-${i}`, rot(pitch, yaw, roll));
         }
         // 双螯牙：戳击时微张；第 3 击与飞扑时大张后猛咬合。

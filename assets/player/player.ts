@@ -27,7 +27,8 @@ import { sampleInput } from './player-input.ts';
 import { COMBAT_LAYOUT } from '../../src/data/combat-gallery.ts';
 import { combatHud, createCombatSandbox, stepCombatSandbox } from '../../src/logic/combat-sandbox.ts';
 import { ARENA_LAYOUT } from '../../src/data/arena-gallery.ts';
-import { arenaHud, createArena, stepMonsterArena, type ArenaSandbox } from '../../src/logic/monster-arena.ts';
+import type { ShipGallery } from '../../src/data/arena-ship-gallery.ts';
+import { arenaHud, createArena, createShipArena, stepMonsterArena, type ArenaSandbox } from '../../src/logic/monster-arena.ts';
 
 /** 下潜请求被拒绝的原因，界面据此显示提示。 */
 type HubAlert = 'noContract' | 'cannotAfford';
@@ -94,13 +95,19 @@ const player: Plugin = {
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
       const labMode = new URLSearchParams(state.roomLabSearch).get('room-lab');
-      if (labMode === 'combat' || labMode === 'arena') {
+      if (labMode === 'combat' || labMode === 'arena' || labMode === 'ai') {
         if (!lab) {
-          if (labMode === 'arena') lab = arena = createArena(ARENA_LAYOUT);
+          if(labMode==='ai'){
+            const seed=new URLSearchParams(state.roomLabSearch).get('seed');
+            const n=seed===null?TUNING.seed:Number(seed);
+            if(!Number.isSafeInteger(n))throw new Error('Invalid room-lab seed');
+            const makeSlice=world.getResource<(seed:number)=>ShipGallery>('salvage/ship-ai-layout');
+            lab=arena=createShipArena(makeSlice(n));state.roomLabSeed=n;
+          }else if (labMode === 'arena') lab = arena = createArena(ARENA_LAYOUT);
           else lab = createCombatSandbox(COMBAT_LAYOUT);
           world.insertResource('salvage/combat-lab', lab);
         }
-        Object.assign(state, { roomLab:true, gallery:'deep', yaw:0, pitch:0, bagOpen:false, station:null });
+        Object.assign(state, { roomLab:true, gallery:'deep', yaw:labMode==='ai'?-Math.PI/2:0, pitch:0, bagOpen:false, station:null });
         teleport(lab.position);
         drain();
         syncGate();
