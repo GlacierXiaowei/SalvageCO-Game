@@ -306,7 +306,7 @@ const player: Plugin = {
           }
           if (freePreview()) {
             state.fovCue = { mode: 'normal', charge: 0 };
-            const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt, state.capacityKg);
+            const delta = swimDelta(state.yaw, state.pitch, frame, 0, dt * 2, state.capacityKg);
             pw.moveAndSlide(entity, vec3.create(...delta));
             state.position = readPosition();
             drain();

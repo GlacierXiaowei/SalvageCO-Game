@@ -569,8 +569,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant) {
     p.block([-3.875, 2.74, gz - U], [-3.48, 3.04, gz + U], dark, true);
   }
   });
-  // Room numbering and hazard stripes only (no EXIT box over ordinary bulkhead doorway).
-  p.decals.push({ decal: 'plate-03', pos: [-1.6, 1.72, -2.875 + DECAL_LIFT], yaw: Math.PI },
+  p.decals.push(
     { decal: 'lab-stripes', pos: [1.5, 1.25, -2.875 + DECAL_LIFT], yaw: Math.PI },
     { decal: 'algae-base', pos: [1.94, .22, 2.875 - DECAL_LIFT], yaw: 0 });
 
@@ -622,7 +621,7 @@ function cabinTools(p:RoomParts, turnBunk=false) {
   return {pt,slab,edge,pad,bar,disc,ring,taper};
 }
 
-function quarters(p: RoomParts) {
+function quarters(p: RoomParts,height:number,ship:boolean) {
   const {pt,slab,edge,pad,bar,disc,ring,taper}=cabinTools(p);
   const navy='paint-navy', wool='enamel-cream',wood='wood-walnut', brass='marine-brass', chrome='marine-steel';
   p.auditMark?.('facility','entry-divider');
@@ -739,12 +738,14 @@ function quarters(p: RoomParts) {
   bar([50,73,-40],[50,74,-33],1,dark);
   disc(1,51,64,-20,6,1,'med-white');p.lathe(pt(51,65,-20),5*U,5*U,h=>Math.sqrt(Math.max(0,25-(h/U)**2))*U,'med-white',true);
 
-  p.auditMark?.('facility','cabin-lamp');
-  p.translated([0,90*U,0],target=>{
-    const lamp=buildCeilingLamp(false);
-    target.model.shapes.push(...lamp.model.shapes);
-    target.solids.push(...lamp.solids);
-  });
+  if(!ship) {
+    p.auditMark?.('facility','cabin-lamp');
+    p.translated([0,height,0],target=>{
+      const lamp=buildCeilingLamp(false);
+      target.model.shapes.push(...lamp.model.shapes);
+      target.solids.push(...lamp.solids);
+    });
+  }
 
   p.auditMark?.('facility','desk');
   // The south desk ends before the eastern map-case anchor.
@@ -801,9 +802,10 @@ export function reserveMessObject(occupied:RoomSolid[], box:RoomSolid, anchor:V3
   throw Error(`Mess furnishing at ${box.min} has no free space on support ${span}`);
 }
 
-function diningTable(p: RoomParts, side: number) {
-  const z=side*.375, edge=11*U, left=-1.78125, right=1.8125, top=27*U;
-  for (const x of [-1.09,1.09]) {
+function diningTable(p: RoomParts, side: number, expanded=false) {
+  const z=side*.375, edge=expanded?.5:11*U, left=expanded?-3:-1.78125, right=expanded?3:1.8125, top=27*U;
+  const feet=expanded?[-2.25,0,2.25]:[-1.09,1.09];
+  for (const x of feet) {
     p.cbox([x-.22,0,z-.24],[x+.22,3*U,z+.24],U,'oxidized-steel');
     p.block([x-.10,2*U,z-.09],[x+.1,.73,z+.09],steel);
     p.solids.push({min:[x-.22,0,z-.24],max:[x+.22,3*U,z+.24]});
@@ -813,13 +815,14 @@ function diningTable(p: RoomParts, side: number) {
     }
     p.barnacles(x+.09,3*U,z+side*.15);
   }
-  for(const y of [.24,.36,.69]) p.block([-1.19,y,z-.08],[1.19,y+.05,z+.08],steel,false);
-  p.block([-1.125,.28,z-U],[1.125,.37,z+U],'oxidized-steel',false);
+  const rail=expanded?2.375:1.19;
+  for(const y of [.24,.36,.69]) p.block([-rail,y,z-.08],[rail,y+.05,z+.08],steel,false);
+  p.block([expanded?-2.3125:-1.125,.28,z-U],[expanded?2.3125:1.125,.37,z+U],'oxidized-steel',false);
   p.cbox([left,.72,z-edge],[right,top,z+edge],U,rim);
   p.carve([left+2*U,top-U,z-edge+U],[right-2*U,top,z+edge-U]);
   p.block([left+2*U,.75,z-edge+U],[right-2*U,top-U,z+edge-U],'wood-walnut',false);
   // A cell of exposed dark backing divides each staggered length of timber.
-  for(let row=0;row<4;row++) {
+  for(let row=0;row<(expanded?6:4);row++) {
     const lo=z-edge+(1+5*row)*U;
     const joint=side*(row%2?-.65:.44)+row*2*U;
     p.block([left+2*U,top-U,lo],[joint,top,lo+4*U],row===1?'wood-walnut':'table-oak',false);
@@ -834,12 +837,12 @@ function diningTable(p: RoomParts, side: number) {
   }
   p.relief([-.86,top-U,z-.13],[-.31,top,z+.13],[0,2],
     (x,v)=>Math.abs(x)/.27+Math.abs(v)/.13<1 && v>.035*Math.sin(16*x),'wood-walnut');
-  for(const [i,x] of [-1.35,-.48,.41,1.32].entries()) {
-    const swivel=z+side*.14, seatZ=side*.6875;
+  for(const seatSide of expanded?[-1,1]:[side])for(const [i,x] of (expanded?[-2.5,-1.5,-.5,.5,1.5,2.5]:[-1.35,-.48,.41,1.32]).entries()) {
+    const swivel=z+seatSide*.14, seatZ=expanded?z+seatSide*.78125:side*.6875;
     p.bar([x-.14,.72,swivel],[x-.14,.35,swivel],.046,steel);
     p.drum(1,[x-.14,.34,swivel],.078,.0625,'marine-brass');
     const fabric=i%2?'paint-navy':'cushion-burgundy';
-    if(i===2 && side>0) {
+    if(i===2 && side>0 && seatSide>0) {
       p.bar([x-.14,.34,swivel],[x-.08,.31,swivel+side*.06],.038,'oxidized-steel');
       p.drum(2,[x,.1875,seatZ],.1875,.046875,fabric);
       p.drum(2,[x,.1875,seatZ-.0625],.15625,U,'worn-steel');
@@ -1049,6 +1052,7 @@ function trayReturn(p:RoomParts) {
 
 function mess(p:RoomParts,hx:number,hz:number) {
   const dx=hx-4,dz=hz-3;
+  const expanded=hx===6&&hz===4;
   const furniture:RoomSolid[]=[], tabletop:RoomSolid[]=[];
   const along:readonly [number,number]=[-hx+.125,hx-.125], tableSpan:readonly [number,number]=[-1.78125,1.8125];
   const place=(occupied:RoomSolid[],span:readonly [number,number],min:V3,max:V3,anchor:V3,draw:(part:RoomParts)=>void,addCollider=false)=>{
@@ -1058,24 +1062,26 @@ function mess(p:RoomParts,hx:number,hz:number) {
       if(addCollider)part.solids.push({min,max});
     });
   };
-  const origin:V3=[0,0,0],top=27*U;
+  const top=27*U;
   for(const side of [-1,1]){
-    place(furniture,along,[-1.78125,0,side<0?-.875:U],[1.8125,top,side<0?-U:.875],origin,part=>diningTable(part,side));
+    const row:V3=[0,0,expanded?side*1.125:0];
+    place(furniture,along,[expanded?-3:-1.78125,0,side<0?-.875:U],[expanded?3:1.8125,top,side<0?-U:.875],row,part=>diningTable(part,side,expanded));
     const z=side*.375,x=side*.99,mugX=-side*1.38;
-    place(tabletop,tableSpan,[x-.25,top,z-.16],[x+.25,top+2*U,z+.16],origin,part=>messTray(part,side),true);
-    place(tabletop,tableSpan,[mugX-.094,top,z-.094],[mugX+.18,top+6*U,z+.094],origin,part=>messMug(part,mugX,top,z),true);
+    place(tabletop,tableSpan,[x-.25,top,z-.16],[x+.25,top+2*U,z+.16],row,part=>messTray(part,side),true);
+    place(tabletop,tableSpan,[mugX-.094,top,z-.094],[mugX+.18,top+6*U,z+.094],row,part=>messMug(part,mugX,top,z),true);
   }
-  place(tabletop,tableSpan,[-.70,top,.12],[-.15,1.26,.54],origin,soupUrn,true);
-  place(tabletop,tableSpan,[.10,top,.25],[.55,.94,.49],origin,soupLadle,true);
-  place(tabletop,tableSpan,[.09,top,-.60],[.46,1.14,-.33],origin,condimentBasket,true);
+  const south:V3=[0,0,expanded?1.125:0],north:V3=[0,0,-south[2]];
+  place(tabletop,tableSpan,[-.70,top,.12],[-.15,1.26,.54],south,soupUrn,true);
+  place(tabletop,tableSpan,[.10,top,.25],[.55,.94,.49],south,soupLadle,true);
+  place(tabletop,tableSpan,[.09,top,-.60],[.46,1.14,-.33],north,condimentBasket,true);
   place(furniture,along,[2.47,0,-2.84],[3.80,2,-1.94],[dx,0,-dz],messVending);
   place(furniture,along,[-3.79,0,-2.846],[-1.90,2.41,-1.98],[-dx,0,-dz],servingCounter);
   place(furniture,along,[2.28,.61,2.28],[3.42,1.93,2.84],[dx,0,dz],coffeeStation);
   place(furniture,along,[-3.42,0,2.32],[-2.13,1.37,2.82],[-dx,0,dz],trayReturn);
   // The backboards mount on the finished rib face. The compact hull carries them above head height.
   const lift=hz===3?.5625:0;
-  place(furniture,along,[-1.54,1.47,-2.94],[-.49,2.18,-2.81],[0,lift,-dz+2*U],menuBoard,true);
-  place(furniture,along,[-.11,1.65,-2.90625],[.41,2.17,-2.68],[0,lift,-dz+U],messClock,true);
+  place(furniture,along,[-1.54,1.47,-2.94],[-.49,2.18,-2.81],[expanded?-1.25:0,lift,-dz+2*U],menuBoard,true);
+  place(furniture,along,[-.11,1.65,-2.90625],[.41,2.17,-2.68],[expanded?2:0,lift,-dz+U],messClock,true);
   place(furniture,along,[-.55,1.48,2.80],[.94,2.18,2.94],[0,lift,dz-2*U],crewBoard,true);
 }
 
@@ -2196,7 +2202,8 @@ function rigging(p: RoomParts) {
   }
 }
 
-function sickbay(p: RoomParts) {
+function sickbay(p: RoomParts, height:number) {
+  const roof=height/U;
   const white='med-white', mint='med-mint', glass='med-glass', navy='med-navy';
   const green='med-green', coral='med-coral', amber='med-amber', blue='med-cobalt';
   // Shop dimensions below are 1/32 m cells. +Z faces the pharmacy and X joins the doors.
@@ -2321,8 +2328,8 @@ function sickbay(p: RoomParts) {
   bottle(53,26,-81,1.5,5,blue);
   // Articulated light and a tilted retaining ring. The missing lens reveals the dark socket.
   stationX=-53; stationZ=-17;
-  disc(1,-45,88,-41,5,2,white);
-  tube([-45,88,-41],[-45,77,-41],2,rim);
+  disc(1,-45,roof-2,-41,5,2,white);
+  tube([-45,roof-3,-41],[-45,77,-41],2,rim);
   tube([-45,77,-41],[-30,74,-34],1.6,rim);
   tube([-30,74,-34],[-22,66,-46],1.6,rim);
   for(const [x,y,z] of [[-45,77,-41],[-30,74,-34],[-22,66,-46]])disc(2,x,y,z,3,2,mint);
@@ -2530,12 +2537,12 @@ function sickbay(p: RoomParts) {
     const faceZ=191-x;
     slab(x,8,Math.min(faceZ-7,86),x+1,11,89,steel);
     slab(x,11,Math.min(faceZ-7,86),x+1,12,89,rim);
-    if(faceZ<89)slab(x,12,faceZ,x+1,90,89,mint);
+    if(faceZ<89)slab(x,12,faceZ,x+1,roof,89,mint);
   }
-  slab(102,8,89,121,90,90,steel);
-  slab(121,8,69,122,90,90,steel);
+  slab(102,8,89,121,roof,90,steel);
+  slab(121,8,69,122,roof,90,steel);
   // Keep the return faces forward of the hull's 6U bumper; close their outer ends onto bare steel.
-  for(const [low,high] of [[8,39],[42,90]]){
+  for(const [low,high] of [[8,39],[42,roof]]){
     slab(102,low,90,104,high,92,steel);
     slab(122,low,69,124,high,71,steel);
   }
@@ -2543,8 +2550,8 @@ function sickbay(p: RoomParts) {
     disc(1,x,13,z,3.5,1,steel);
     disc(1,x,15,z,2.4,1,'marine-brass');
     for(const dx of [-2,2])for(const dz of [-2,2])disc(1,x+dx,14.5,z+dz,.8,.5,rim);
-    tube([x,15,z],[x,88,z],1.5,'copper-pipe');
-    chamfer(x-3,86,z-3,x+3,90,z+3,rim);
+    tube([x,15,z],[x,roof-2,z],1.5,'copper-pipe');
+    chamfer(x-3,roof-4,z-3,x+3,roof,z+3,rim);
     for(const y of [24,53,74]){
       slab(x-1,y-1,z+1,x+1,y+1,z+5,steel);
       disc(1,x,y,z,2.3,1,rim);
@@ -2562,7 +2569,7 @@ function sickbay(p: RoomParts) {
   chamfer(-20,1,56,-16,3,60,navy);
 }
 
-function electrical(room: RoomParts, ship=false) {
+function electrical(room: RoomParts, height:number, ship:boolean) {
   let p=ship?new RoomParts('switchboards'):room;
   const jade='switchboard-jade', blue='battery-cobalt', rubber='rubber-carbon', copper='busbar-copper';
   const zinc='galvanized-pipe', brass='marine-brass', yellow='safety-yellow', red='red';
@@ -2660,8 +2667,8 @@ function electrical(room: RoomParts, ship=false) {
   }
   p.block([1.54,.12,-2.60],[1.75,.18,-2.53],brass);
   p.block([1.70,.14,-2.60],[1.77,.50,-2.53],brass);
-  p.cbox([1.32,2.62,-2.62],[1.67,2.8125,-2.29],U,zinc,true);
-  p.bar([1.50,1.11,-2.51],[1.50,2.64,-2.51],.052,rubber,true);
+  p.cbox([1.32,height-.1875,-2.62],[1.67,height,-2.29],U,zinc,true);
+  p.bar([1.50,1.11,-2.51],[1.50,height-.16,-2.51],.052,rubber,true);
   p.block([1.29,.61,-1.72],[1.58,.91,-1.68],yellow);
   p.relief([1.29,.61,-1.68],[1.58,.91,-1.65],[0,1],(u,v)=>Math.abs(u-v*.55+(v>0?.035:-.035))<.031,rubber);
   p.solids.push({min:[1.29,.61,-1.68],max:[1.58,.91,-1.65]});
@@ -3072,7 +3079,7 @@ function frozenFish(p: RoomParts, x: number, railY: number, z: number, length: n
   p.solids.push({ min: [snap(x - .18), snap(bot), snap(z - .11)], max: [snap(x + .18), snap(top), snap(z + .11)] });
 }
 
-function freezer(p: RoomParts) {
+function freezer(p: RoomParts,height:number) {
   for (const side of ['port', 'starboard'] as const) {
     const zFace = side === 'port' ? -3 : 3;
     wainscot(p, side, zFace, -3.875, 3.875, .22, 1.18, 'enamel-cream', rim, [-2, 2]);
@@ -3234,7 +3241,7 @@ function freezer(p: RoomParts) {
 
   // NE high-mounted dead dual-fan evaporator cooler (hangers forward of ceiling copper-pipe at z = -2.53).
   for (const x of [2.31, 3.49]) for (const z of [-2.36, -2.14])
-    p.block([x - .03, 2.62, z - .03], [x + .03, 3.0, z + .03], steel, true);
+    p.block([x - .03, 2.62, z - .03], [x + .03, height, z + .03], steel, true);
   p.rbox([2.25, 2.10, -2.75], [3.55, 2.62, -2.06], U, rim, true);
   p.cbox([2.23, 2.04, -2.76], [3.57, 2.12, -2.04], U / 2, 'worn-steel', true);
   for (const fx of [2.60, 3.20]) {
@@ -3444,6 +3451,141 @@ function captainChair(p: RoomParts, cx: number, cz: number) {
   p.cbox([cx+.20,1.14,cz-.29],[cx+.32,1.23,cz+.29],U,'wood-walnut',true);
 }
 
+function upholsteredSofa(p:RoomParts,left:number,width:number,front:number,depth:number,seats:number) {
+  const right=left+width;
+  const z=(offset:number)=>front+offset*depth/.825;
+  const bounds=(x:number,y:number,a:number,end:number,top:number,b:number):[V3,V3]=>
+    [[x,y,Math.min(z(a),z(b))],[end,top,Math.max(z(a),z(b))]];
+  for(const x of [left+.12,right-.12])for(const offset of [.095,.705]){
+    p.cbox(...bounds(x-.055,0,offset-.055,x+.055,.22,offset+.055),U/2,'wood-dark',true);
+    p.block(...bounds(x-.055,.06,offset-.055,x+.055,.10,offset+.055),'safety-yellow',true);
+  }
+  p.cbox(...bounds(left,.19,.005,right,.38,.815),2*U,'wood-walnut',true);
+  p.block(...bounds(left+.07,.25,0,right-.06,.31,U),'table-oak',true);
+  const cushionWidth=(width-.30-.03*(seats-1))/seats;
+  for(let i=0;i<seats;i++){
+    const x=left+.15+i*(cushionWidth+.03),end=x+cushionWidth;
+    p.rbox(...bounds(x,.375,.015,end,.53,.605),2*U,'paint-navy',true);
+    p.rbox(...bounds(x,.47,.505,end,.94,.755),2*U,'paint-navy',true);
+    p.relief(...bounds(x+.10,.57,.505,end-.10,.86,.545),[0,1],
+      (u,v)=>Math.abs(Math.abs(u)-.14)<.02&&Math.abs(v)<.025,'vending-cyan');
+  }
+  p.cbox(...bounds(left+.02,.35,.735,right-.02,.98,.825),U,'wood-walnut',true);
+  for(const x of [left+.01,right-.13]){
+    for(const offset of [.115,.625])
+      p.block(...bounds(x+.031,.36,offset,x+.094,.62,offset+.09),'wood-walnut',true);
+    p.rbox(...bounds(x,.60,.005,x+.13,.72,.745),U,'table-oak',true);
+  }
+}
+
+export function buildCrewLoungeFurniture(p:RoomParts) {
+  // Insets leave the north ribs and the east wall's skirting clear.
+  for(const x of [-3.5,0])upholsteredSofa(p,x,3,-.25,-.75,3);
+  loungeWaterDispenser(p);
+}
+
+/** Long side-deck bench, measured from its forward, inboard corner. */
+export function officerBench(p:RoomParts){
+  const length=4.375, wood='chart-walnut', pad='seat-charcoal';
+  for(const x of [.25,length/2,length-.25]){
+    p.cbox([x-.125,0,.0625],[x+.125,.0625,.5],U,'instrument-steel',true);
+    p.block([x-.09375,.0625,.125],[x+.09375,.25,.4375],'console-ink');
+  }
+  p.cbox([0,.25,0],[length,.34375,.5625],U,wood,true);
+  for(let i=0;i<4;i++){
+    const x=.0625+i*1.0625;
+    p.rbox([x,.34375,0],[x+1.03125,.453125,.5],2*U,pad,true);
+    p.rbox([x,.453125,.5],[x+1.03125,1.03125,.59375],2*U,pad,true);
+  }
+  for(const x of [0,2.125,length-.09375]){
+    p.block([x,.34375,.25],[x+.09375,.65625,.375],'instrument-steel');
+    p.cbox([x,.65625,.0625],[x+.09375,.75,.53125],U,wood,true);
+  }
+}
+
+/** Shallow open emergency locker. Vests face east into the muster area. */
+export function lifejacketLocker(p:RoomParts){
+  p.cbox([0,0,0],[.25,.125,1.5],U,'wall-skirt',true);
+  p.block([0,.125,0],[U,1.90625,1.5],'marine-steel');
+  for(const z of [0,1.4375])p.block([U,.125,z],[.25,1.90625,z+.0625],'door-frame');
+  p.cbox([0,1.90625,0],[.28125,2.03125,1.5],U,'enamel-cream',true);
+  p.block([U,.40625,.0625],[.25,.46875,1.4375],'marine-steel');
+  for(const z of [.3125,.75,1.1875]){
+    p.bar([.0625,1.78125,z],[.15625,1.78125,z],U,'marine-brass',true);
+    for(const side of [-1,1]){
+      const edge=z+side*.09375;
+      p.rbox([.09375,.9375,edge-.0625],[.21875,1.625,edge+.0625],U,'retro-coral',true);
+      p.bar([.15625,1.5625,edge],[.125,1.75,z],U,'retro-coral',true);
+      p.block([.21875,1.4375,edge-.0625],[.25,1.5,edge+.0625],'enamel-cream');
+    }
+    p.block([.1875,1.0625,z-.15625],[.25,1.125,z+.15625],'wall-skirt');
+    p.block([.25,1.0625,z-U],[.28125,1.125,z+U],'marine-brass');
+  }
+}
+
+function loungeWaterDispenser(p:RoomParts){
+  // The cream enamel and coral fascia follow the mess's drinks cabinet.
+  // Four panels leave the west-facing cup recess open in both mesh and collision.
+  const front=3.15625,back=3.78125,z0=.34375,z1=.96875;
+  p.cbox([front,0,z0],[back,.125,z1],U,dark,true);
+  p.rbox([front,.125,z0],[back,.8125,z1],2*U,'enamel-cream',true);
+  p.rbox([front,1.21875,z0],[back,1.46875,z1],2*U,'enamel-cream',true);
+  for(const z of [z0,z1-.09375])
+    p.block([front,.8125,z],[back,1.21875,z+.09375],'enamel-cream',true);
+  p.block([front+.21875,.8125,z0+.09375],[back,1.21875,z1-.09375],dark,true);
+  p.cbox([front-U,1.21875,z0+U],[front+U,1.40625,z1-U],U,'retro-coral',true);
+  p.cbox([front,.8125,z0+.09375],[front+.21875,.875,z1-.09375],U,'worn-steel',true);
+  for(let z=z0+.15625;z<z1-.125;z+=2*U)
+    p.block([front+U,.875,z],[front+.1875,.90625,z+U],'wall-skirt',false);
+  for(const [z,paint] of [[.53125,'cargo-blue'],[.78125,'retro-coral']] as const){
+    p.block([front-U,1.28125,z-U],[front,1.34375,z+U],paint,true);
+    p.drum(1,[front+.125,1.15625,z],U,.0625,'safety-yellow',true);
+  }
+  p.lathe([front+.34375,1.46875,.65625],.50,.1875,y=>
+    y<.06?.125:y<.14?.125+(y-.06)*.78125:y<.4375?.1875:.15625,'tube-seafoam',true);
+  p.drum(1,[front+.34375,1.96875,.65625],.125,U,'enamel-cream',true);
+}
+
+/** Coordinates relative to the lounge centre (44, -4). */
+export function buildL0TeaLounge(p:RoomParts){
+  for(const left of [-5,2]){
+    upholsteredSofa(p,left,3,-3,-.75,3);
+    const cx=left+1.5;
+    p.cbox([cx-1,.47,-2],[cx+1,.56,-1],2*U,'wood-walnut',true);
+    for(let row=0;row<4;row++)
+      p.block([cx-.9375,.56,-1.96875+row*.25],[cx+.9375,.59375,-1.75+row*.25],
+        row%2?'table-oak':'wood-walnut',true);
+    for(const x of [cx-.78,cx+.78])for(const z of [-1.81,-1.19]){
+      p.cbox([x-.0625,0,z-.0625],[x+.0625,.47,z+.0625],U,'door-frame',true);
+      p.drum(1,[x,U,z],.09375,U,'marine-brass',true);
+    }
+  }
+  p.translated([2,0,1.34375],loungeWaterDispenser);
+  // West-facing cabinet: separate door surround, recessed shelves and coin return.
+  const front=5.125,back=5.78,z0=2.5625,z1=3.4375;
+  p.cbox([front,0,z0],[back,.1875,z1],U,dark,true);
+  p.rbox([front+.125,.1875,z0],[back,2.03,z1],2*U,'enamel-cream',true);
+  for(const [y,h] of [[.1875,.65],[1.65,2.0]])
+    p.cbox([front,y,z0],[front+.125,h,z1],U,'retro-coral',true);
+  for(const z of [z0,z1-.09375])
+    p.block([front,.65,z],[front+.125,1.65,z+.09375],'worn-steel',true);
+  p.block([front+.094,.65,z0+.094],[front+.125,1.65,z1-.094],dark,true);
+  for(let i=0;i<3;i++){
+    const y=.69+i*.3125;
+    p.block([front,y,z0+.094],[front+.094,y+U,z1-.094],steel,true);
+    for(let j=0;j<3;j++)
+      p.drum(1,[front+.0625,y+.14,z0+.22+j*.1875],.0625,.09375,
+        ['retro-coral','cargo-blue','machine-olive'][(i+j)%3],true);
+  }
+  p.block([front-U,.32,z0+.14],[front,.49,z1-.25],dark,true);
+  for(const y of [1.03,1.16,1.29])
+    p.block([front-U,y,z1-.094],[front,y+.063,z1-U],'safety-yellow',true);
+  p.decals.push({decal:'mess-soda',pos:[front-DECAL_LIFT,1.84,3],yaw:Math.PI/2});
+  p.cbox([5.72,1.40,-.5],[5.84,2.18,.5],U,'wood-walnut',true);
+  p.block([5.69,1.47,-.44],[5.72,2.12,.44],'table-oak',true);
+  p.decals.push({decal:'crew-notices',pos:[5.6875-DECAL_LIFT,1.79,0],yaw:Math.PI/2});
+}
+
 function chartRoom(p: RoomParts) {
   for (const side of ['port', 'starboard'] as const) {
     const zFace = side === 'port' ? -3 : 3;
@@ -3530,24 +3672,7 @@ function chartRoom(p: RoomParts) {
   captainChair(p,2.29,.59);
 
   // Two separately upholstered seats face the library across the entry. The western cabinet is within arm's reach.
-  for (const x of [-2.99,-1.42]) for (const z of [1.97,2.58]) {
-    p.cbox([x-.055,0,z-.055],[x+.055,.22,z+.055],U/2,'wood-dark',true);
-    p.block([x-.055,.06,z-.055],[x+.055,.10,z+.055],'safety-yellow',true);
-  }
-  p.cbox([-3.11,.19,1.88],[-1.30,.38,2.69],2*U,'wood-walnut',true);
-  p.block([-3.04,.25,1.875],[-1.36,.31,1.90625],'table-oak',true);
-  for (const x of [-2.96,-2.19]) {
-    p.rbox([x,.375,1.89],[x+.74,.53,2.48],2*U,'paint-navy',true);
-    p.rbox([x,.47,2.38],[x+.74,.94,2.63],2*U,'paint-navy',true);
-    p.relief([x+.10,.57,2.38],[x+.64,.86,2.42],[0,1],
-      (u,v)=>Math.abs(Math.abs(u)-.14)<.02 && Math.abs(v)<.025,'vending-cyan');
-  }
-  p.cbox([-3.09,.35,2.61],[-1.32,.98,2.70],U,'wood-walnut',true);
-  for (const x of [-3.10,-1.43]) {
-    for (const z of [1.99,2.50])
-      p.block([x+.031,.36,z],[x+.094,.62,z+.09],'wood-walnut',true);
-    p.rbox([x,.60,1.88],[x+.13,.72,2.62],U,'table-oak',true);
-  }
+  upholsteredSofa(p,-3.11,1.81,1.875,.825,2);
 
   p.cbox([-3.72,0,2.10],[-3.24,.12,2.66],U,'wood-dark',true);
   // Three-sided cabinet with an open cubby above the drawer; the empty shelf has no collision volume.
@@ -4303,17 +4428,19 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
 
   }
   else if(id==='CON-03'){
-    if(shipVariant==='top')stairOpeningRail(p);
-    else stairs(p,height,shipVariant);
+    if(shipVariant!=='top')stairs(p,height,shipVariant);
+    if(shipVariant==='middle'||shipVariant==='top')stairOpeningRail(p,shipVariant==='middle');
   }
   else if(shaft&&grid)shaftLadder(p,shaftRise,true,true);
   else if(shaft)shaftInterior(p,shaftRise,!!shipVariant);
   else if(id==='RM-L01' && shipVariant)return p; // Its B1 grating is installed with the deck.
-  else if(id==='RM-S04')electrical(p,!!grid);
+  else if(id==='RM-S04')electrical(p,height,!!grid);
+  else if(id==='RM-S01')quarters(p,height,!!grid);
+  else if(id==='RM-S03')sickbay(p,height);
+  else if(id==='RM-M02')freezer(p,height);
   else if(id==='RM-L03')engineRoom(p,shipVariant==='ship');
-  else ({'RM-S01':quarters,
-    'CON-02':junction,'RM-S02':rigging,'RM-S03':sickbay,
-    'RM-S05':stash,'RM-M02':freezer,'RM-M03':workshop,
+  else ({'CON-02':junction,'RM-S02':rigging,
+    'RM-S05':stash,'RM-M03':workshop,
     'RM-M04':chartRoom,'RM-L01':freight})[id](p);
   return p;
 }
@@ -4335,18 +4462,26 @@ export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
   {id:'RM-L02',offset:[-18,0,-4],doors:{'stern:4':'open'}},
 ];
 
-function stairOpeningRail(p:RoomParts){
+function stairOpeningRail(p:RoomParts,middle:boolean){
   const x0=snap(-2.16),x1=snap(2.24),z0=snap(-.88),z1=snap(.88);
   // The west end is the exit from the flight below. Keep its channel flush.
   p.block([x0-2*U,-4*U,z0],[x0,0,z1],steel);
   for(const z of [z0-2*U,z1]){
-    p.block([x0,-4*U,z],[x1+2*U,0,z+2*U],steel);
-    p.block([x0,0,z],[x1+2*U,.125,z+U],'safety-yellow');
-    for(const x of [x0,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
-    for(const h of [.5,1])p.block([x0,h,z],[x1+2*U,h+2*U,z+2*U],rim);
+    const short=middle && z===z1, end=short?snap(-.96):x1+2*U;
+    p.block([x0,-4*U,z],[end,0,z+2*U],steel);
+    p.block([x0,0,z],[end,.125,z+U],'safety-yellow');
+    for(const x of short?[x0,end-2*U]:[x0,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
+    for(const h of [.5,1])p.block([x0,h,z],[end,h+2*U,z+2*U],rim);
+    if(middle)for(let x=x0+.125;x+.125<end;x+=.375)
+      p.block([x,0,z],[x+.125,.125,z+U],'console-ink',false);
   }
   p.block([x1,-4*U,z0],[x1+2*U,0,z1],steel);
   p.block([x1,0,z0],[x1+U,.125,z1],'safety-yellow');
+  if(middle){
+    p.block([x1,0,z1-2*U],[x1+2*U,1.0625,z1],steel);
+    for(let z=z0+.125;z+.125<z1;z+=.375)
+      p.block([x1,0,z],[x1+U,.125,z+.125],'console-ink',false);
+  }
   for(const h of [.5,1])p.block([x1,h,z0],[x1+2*U,h+2*U,z1],rim);
 }
 

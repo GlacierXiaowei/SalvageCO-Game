@@ -83,18 +83,43 @@ export const HEADLAMP = {
   minScale: 0.50, nearDist: 0.8, farDist: 4.5, dimRate: 8, brightenRate: 2.5,
 } as const;
 /**
- * 画面效果（美术铁律 11）：只用基础光照，不投影、不加光晕；保留屏幕空间环境光遮蔽，给接缝、凹槽、物体相接的地方一点立体感。
- * directLightingStrength 控制接缝处主光受遮蔽的比例。
- * 大厅、潜水、样张预览都开。数值为实现暂定。
+ * 画面渲染管线配置（现行实机定案，保持既有画面表现不变）：
+ * - antialias: 默认 'fxaa'（后续设置页提供 3 档：'none' 关 / 'fxaa' 低 / 'msaa' 高）。
+ * - ssr: 禁用屏幕空间反射（体素全哑光且无反射需求）。
+ * - ao: 半分辨率 GTAO 轻柔接触阴影，显式锁定 'high' 保持既有画面（后续设置页提供 'medium' / 'high' 两档，不提供关闭）。
+ * - sunShadow: 主光低分辨率 2 级联软阴影（夜视仪模式下关闭）；头灯与点光不投影。
  */
-export const RENDER = { ao: { radius: 0.25, intensity: 0.35, resolutionScale: 0.5, directLightingStrength: 0.15 } } as const;
+export const RENDER = {
+  antialias: 'fxaa' as 'none' | 'fxaa' | 'msaa',
+  ssr: false,
+  ao: {
+    algorithm: 'gtao' as 'ssao' | 'gtao',
+    quality: 'high' as 'low' | 'medium' | 'high',
+    radius: 0.25,
+    intensity: 0.35,
+    resolutionScale: 0.5,
+    directLightingStrength: 0.15,
+  },
+  sunShadow: {
+    castShadow: true,
+    mapSize: 512,
+    cascadeCount: 2,
+    shadowDistance: 36,
+    normalBias: 0.06,
+  },
+} as const;
 /**
  * 水下低能见度剔除（性能硬约束 13）：潜水时相机的远裁剪面收到「雾的尽头 + farMargin」，再远的东西已经完全沉进雾色里，
  * 引擎的视锥剔除直接把它们（沉船的分块、远处的容器）丢掉。大厅里用 TUNING.cameraFar。
  */
 export const CULLING = { farMargin: 4 } as const;
-/** 相机输出：Neutral 色调映射。实现暂定。 */
-export const CAMERA_OUTPUT = { exposure: 1.0 } as const;
+/** 相机输出：Neutral 色调映射、禁用 3D LUT 与 Bloom 泛光（与现行实机一致）。 */
+export const CAMERA_OUTPUT = {
+  tonemap: 'neutral' as const,
+  exposure: 1.0,
+  bloom: false,
+  bloomIntensity: 0,
+} as const;
 // 新手引导（2026-11-10 新增方向）：每一步由玩家真的做了那件事来推进，阈值实现暂定。
 export const TUTORIAL = { turnRadians: 1.2, walkMeters: 3, swimDepth: 6 } as const;
 // 装备升级：负重上限可升级【已确认】（GDD §7.1）；潜水服耐久升级与全部档位、价格为实现暂定。

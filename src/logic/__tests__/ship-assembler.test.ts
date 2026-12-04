@@ -48,9 +48,12 @@ describe('assembleShip', () => {
       expect(r.doors).toHaveLength(1);
       expect(r.doors[0]).toMatchObject({ pos: [-38,r.pos[1]+0.125,0], width: 1.8, passage: 'clear', state: 'open' });
     }
-    const placeholders = rooms.filter(r => ['n1','n2','n3'].includes(r.junction ?? ''));
-    for (const r of placeholders) {
-      expect(r.doors[0]).toMatchObject({state:'sealed', passage:'blocked'});
+    const cabins = rooms.filter(r => ['n1','n2','n3'].includes(r.junction ?? ''));
+    expect(cabins).toHaveLength(3);
+    for (const r of cabins) {
+      const door = r.doors[0];
+      expect(door).toMatchObject({state:'open',type:'A',normal:[0,0,1]});
+      expect(Array.isArray(door.peer) && rooms[door.peer[0]].junction).toBe('westCorridor');
       expect([...chests,...waves].some(item => item.room === rooms.indexOf(r))).toBe(false);
     }
     const turn = rooms.find(r => r.junction === 'southTurn')!;
@@ -90,6 +93,70 @@ describe('assembleShip', () => {
     path('engineTurn','engineControl',47,-3);
     expect(b1.flatMap(r=>r.doors).every(d=>d.state==='open' && Array.isArray(d.peer))).toBe(true);
   });
+  it('joins the OEcxM tailhouse through both kitchen doors and the open northern lounge', () => {
+    const { rooms } = assembleShip(42, 'A');
+    const deck = rooms.filter(r => r.deck === 'L0');
+    const bySite = (site: string) => deck.find(r => (r.junction ?? r.module) === site)!;
+    const target = (site: string, x: number, z: number) => {
+      const door = bySite(site).doors.find(d => d.pos[0] === x && d.pos[2] === z)!;
+      expect(door.state).toBe('open');
+      if (!Array.isArray(door.peer)) return door.peer;
+      const peer = rooms[door.peer[0]];
+      return peer.junction ?? peer.module;
+    };
+    expect(bySite('RM-M01')).toMatchObject({pos:[44,-28,4],size:[12,4,8]});
+    expect(bySite('RM-M02')).toMatchObject({pos:[31,-28,-1],size:[6,4,8],turns:3});
+    expect(bySite('RM-M02').doors).toHaveLength(1);
+    expect(bySite('CON-03').doors).toHaveLength(1);
+    expect(bySite('CON-04').doors).toHaveLength(1);
+    expect(bySite('l0V5').doors).toHaveLength(0);
+    expect(target('CON-04',-38,0)).toBe('deck');
+    expect(target('l0Pump',-39,-6)).toBe('deck');
+    expect(target('l0Entrance',16,0)).toBe('deck');
+    expect(target('l0Entrance',20,0)).toBe('CON-03');
+    expect(bySite('l0NorthHall').doors.some(d=>d.pos[0]===24 && d.pos[2]===-3)).toBe(false);
+    expect(target('l0Entrance',18,-3)).toBe('l0NorthHall');
+    expect(target('l0NorthHall',28,-6.5)).toBe('l0ColdBypass');
+    expect(target('l0ColdBypass',34,-6.5)).toBe('l0NorthMerge');
+    expect(target('l0NorthMerge',38,-5)).toBe('l0Lounge');
+    expect(target('l0Lounge',44,0)).toBe('RM-M01');
+    expect(target('l0Entrance',18,3)).toBe('l0SouthLink');
+    expect(target('l0Kitchen',20,5.5)).toBe('l0SouthLink');
+    expect(target('l0Kitchen',34,5.5)).toBe('l0Service');
+    expect(target('l0Kitchen',31,3)).toBe('RM-M02');
+    expect(target('l0Service',38,4)).toBe('RM-M01');
+    expect(deck.flatMap(r=>r.doors).every(d=>d.state==='open')).toBe(true);
+  });
+
+  it('joins both upper decks at their drawn doors and keeps the bridge corridor open', () => {
+    const { rooms } = assembleShip(4,'A');
+    for (const deck of ['L+1','L+2'] as const) {
+      const upper = rooms.filter(room => room.deck === deck);
+      const exits = upper.flatMap(room => room.doors.filter(d => d.peer === 'deck')
+        .map(d => [d.pos[0], d.pos[2], d.width ?? 1.6]));
+      const expected = deck === 'L+1' ? [[31,-6,2],[41,6,2],[48,-3,1.6]]
+        : [[17,-6,2],[17,6,2],[34,-4,1.6]];
+      expect(exits.sort((a,b)=>a[0]-b[0] || a[1]-b[1])).toEqual(expected);
+      expect(upper.flatMap(room => room.doors).every(d => d.state === 'open' &&
+        (Array.isArray(d.peer) || d.peer === 'deck'))).toBe(true);
+      expect(upper.every(room => room.size[1] === 4)).toBe(true);
+    }
+    const officerStair = rooms.find(r => r.deck==='L+1' && r.module==='CON-03')!;
+    expect(officerStair.doors.map(d=>[d.pos[0],d.pos[2]])).toEqual([[20,0]]);
+    expect(rooms.find(r=>r.junction==='l1NorthStair')!.doors.some(d=>d.pos[0]===24 && d.pos[2]===-3)).toBe(false);
+    const fixed = rooms.filter(r => r.deck.startsWith('L+') && r.module.startsWith('RM'));
+    expect(fixed.map(r => [r.module,r.pos,r.size,r.turns,r.doors.map(d=>[d.pos[0],d.pos[2]])])).toEqual([
+      ['RM-S01',[31,-24,0],[6,4,4],1,[[31,-2]]],
+      ['RM-S01',[46,-24,3],[4,4,6],0,[[44,3]]],
+      ['RM-S03',[44,-24,-3],[8,4,6],0,[[40,-3],[48,-3]]],
+      ['RM-M04',[31,-20,2],[6,4,8],1,[[31,-2]]],
+    ]);
+    const bridge = rooms.find(room => room.junction === 'l2Bridge')!;
+    expect(bridge.doors.find(d=>d.pos[0]===20 && d.pos[2]===-4.5)).toMatchObject({width:3,passage:'clear'});
+    const stairs = rooms.find(room => room.deck==='L+2' && room.module==='CON-03')!;
+    expect(stairs.doors.map(d=>[d.pos[0],d.pos[2]])).toEqual([[24,-3]]);
+  });
+
   it('reproduces the entire ship from a seed and contract', () => {
     expect(assembleShip(101, 'A')).toEqual(assembleShip(101, 'A'));
     expect(assembleShip(101 + 2 ** 32, 'A').rooms).toEqual(assembleShip(101, 'A').rooms);

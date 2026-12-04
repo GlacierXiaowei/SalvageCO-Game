@@ -1,5 +1,5 @@
 import { bowModels } from './l0-bow.ts';
-import { cargoModels, l0HatchPlacement } from './l0-cargo.ts';
+import { cargoModels, inwardFreightSlots, L0_FREIGHT_HEIGHT, L0_HATCH_BEARING, l0FreightSlots, l0HatchPlacement, mountedFreight } from './l0-cargo.ts';
 import { riggingModels } from './l0-rigging.ts';
 import { RoomParts } from './room-models.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -9,12 +9,60 @@ export const l0DeckModels: Record<string, () => RoomParts> = {
 };
 
 const deck = -28, forecastle = -26;
-type DisplayPiece = {
+export type DisplayPiece = {
   key: string; pos: V3; turns: number; parts: () => RoomParts; outside: boolean;
   plates?: { pos: V3; size: V3 }[];
+  slot?: string; tier?: number;
 };
 
-// Exhibition coordinates only. The candidate matrix and ship assembly belong to phase 2B.
+export function l0ShipDeck(seed:number):DisplayPiece[] {
+  const pieces:DisplayPiece[]=[];
+  const mount=(key:string,pos:V3,turns=0)=>{
+    const piece:DisplayPiece={key,pos,turns,parts:l0DeckModels[key],outside:true};
+    pieces.push(piece);
+    return piece;
+  };
+  mount('l0-wave-wall',[-52.25,forecastle,0]);
+  mount('l0-foremast',[-50,forecastle,-.5]);
+  mount('l0-windlass-port',[-46.75,forecastle,-2]);
+  mount('l0-windlass-starboard',[-46.75,forecastle,2]);
+  mount('l0-mooring-winch',[-49.75,forecastle,4.75]);
+  mount('l0-spare-anchor',[-50.25,forecastle,-6],1);
+  for(const [z0,z1] of [[-10.25,-8],[-2,4],[6,10.25]])
+    mount('l0-step-'+(z1-z0),[-45,deck,(z0+z1)/2]);
+  for(const z of [-3,5]){
+    mount('l0-step-backing',[-45,deck,z]);
+    mount('l0-bow-stairs',[-43.75,deck,z]);
+  }
+  mount('l0-v6-companionway',[-40,deck,0]);
+  mount('l0-liferaft-cradle',[-40.5,deck,7.5]);
+  mount('l0-fire-cabinet',[-37.75,deck,6]);
+  mount('l0-cable-spool',[-37.75,deck,8.25]);
+  for(const z of [6,7,8,9])mount('l0-strapped-crate',[-35.75,deck,z]);
+  for(const z of [-5.5,5.5])mount('l0-stern-bitts',[52.25,deck,z]);
+
+  for(const number of [1,2] as const){
+    const x=number===1?-22:-6;
+    for(const {key,at} of l0HatchPlacement(number)) mount(key,[x+at[0],deck+at[1],-1+at[2]]);
+  }
+  mount('l0-crane-1',[-33,deck,-1],3);
+  mount('l0-crane-2',[4,deck,-1]);
+  for(const side of ['north','south'])mount('l0-bridge-'+side,[7.5,deck,0]);
+  const inward=inwardFreightSlots(seed);
+  for(const [index,site] of l0FreightSlots.entries()){
+    const x=site.x+3,z=site.z+1.25;
+    const base=deck+(site.hatch?L0_HATCH_BEARING:0);
+    if(site.hatch) mount('l0-hatch-bearers',[x,base-.125,z]);
+    for(const [tier,{key,turns}] of mountedFreight(seed,site,index,inward).entries()){
+      const box=mount(key,[x,base+tier*L0_FREIGHT_HEIGHT,z],turns);
+      box.slot=site.id;
+      box.tier=tier;
+    }
+  }
+  return pieces;
+}
+
+// Isolated 2A exhibition coordinates.
 export function l0DeckGallery() {
   const pieces: DisplayPiece[] = [];
   function mount(key: string, pos: V3, turns = 0) {

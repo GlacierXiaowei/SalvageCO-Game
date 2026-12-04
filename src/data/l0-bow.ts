@@ -1,4 +1,5 @@
-import { RoomParts } from './room-models.ts';
+import { buildCeilingLamp, RoomParts } from './room-models.ts';
+import { onWall } from './decals.ts';
 import { VOXEL_UNIT, type V3 } from './voxel-shapes.ts';
 
 const U = VOXEL_UNIT.standard;
@@ -53,9 +54,45 @@ function studs(p: RoomParts, xs: number[], zs: number[], y: number) {
   for (const x of xs) for (const z of zs) drum(p, 1, [x,y,z], 1.8, 1, zinc);
 }
 
+// The latch needs one cell of running clearance. On the hinge side the web
+// meets the leaf at its forward corner, which is also the runtime pivot.
+function deckDoorFrame(wide:boolean){
+  const p=new RoomParts(wide?'l0-door-frame-b':'l0-door-frame-a');
+  const half=wide?32:26, head=wide?78:74;
+  plate(p,[-4,0,-half-5],[4,4,half+5],'marine-steel');
+  for(const [back,front,inset,outer] of [[-4,-3,0,5],[-3,3,2,3],[3,4,0,5]]){
+    plate(p,[back,4,-half-outer],[front,head,-half-inset],frame);
+    plate(p,[back,4,half+Math.max(1,inset)],[front,head,half+outer],frame);
+    plate(p,[back,head+inset,-half-5],[front,head+outer,half+5],frame);
+  }
+  for(const y of [14,38,62])
+    plate(p,[0,y,-half-2],[2,y+5,-half],zinc);
+  return p;
+}
+
+export const beamSillKey=(wide:boolean,recessed:boolean)=>
+  `beam-sill-${wide?'b':'a'}${recessed?'-recessed':''}`;
+function beamSill(wide:boolean,recessed:boolean){
+  const p=new RoomParts(beamSillKey(wide,recessed));
+  const half=wide?32:26;
+  // The side tabs meet the recessed webs between the jamb flanges.
+  plate(p,[-4,0,-half],[recessed?8:4,4,half],'marine-steel');
+  plate(p,[-3,0,-half-2],[3,4,-half],'marine-steel');
+  plate(p,[-3,0,half],[3,4,half+2],'marine-steel');
+  return p;
+}
+
 function companionway() {
   const p = new RoomParts('l0-v6-companionway');
-  // Welded coaming follows all four walls and leaves the shaft open below.
+  // Four butt-jointed plates leave a 48 × 46 cell well under the north-wall ladder.
+  for(const [x,z,a,b] of [[-64,-64,-24,64],[24,-64,64,64],[-24,-64,24,-57],[-24,-11,24,64]])
+    plate(p,[x,-4,z],[a,0,b],'deck-plate-b');
+  for(const [x,z,a,b] of [[-26,-59,-24,-9],[24,-59,26,-9],[-24,-59,24,-57],[-24,-11,24,-9]]){
+    plate(p,[x,0,z],[a,3,b],rim);
+    plate(p,[x,3,z],[a,4,b],yellow);
+  }
+  for(let x=-22;x<22;x+=6)
+    plate(p,[x,0,-8],[x+3,1,-5],shadow);
   for (const [lo, hi] of [
     [[-64,0,-64],[-59,84,64]], [[-59,0,-64],[59,84,-59]],
     [[-59,0,59],[59,84,64]], [[59,0,-64],[64,84,-27]],
@@ -69,10 +106,17 @@ function companionway() {
     for (const x of [-55,0,55]) plate(p,[x-2,4,z0],[x+2,83,z1],rim);
     const z = sign*28;
     plate(p,[57,0,z-2],[64,76,z+2],frame);
-    plate(p,[-59,0,sign<0?-59:53],[59,4,sign<0?-53:59],shadow);
+    if(sign>0)plate(p,[-59,0,53],[59,4,59],shadow);
+    else for(const [x0,x1] of [[-59,-26],[26,59]])
+      plate(p,[x0,0,-59],[x1,4,-53],shadow);
   }
   plate(p,[57,0,-26],[64,4,26],frame);
   plate(p,[57,74,-30],[64,78,30],frame);
+  p.translated(pt(0,84,0), mount => {
+    const lamp = buildCeilingLamp(false);
+    mount.model.shapes.push(...lamp.model.shapes);
+    mount.solids.push(...lamp.solids);
+  });
   // An unbroken outer eave seals the wall heads. Each half of the folded
   // 3.5 m roof climbs toward the raised longitudinal seam.
   plate(p,[-64,84,-64],[64,88,64],'deck-plate-b');
@@ -101,6 +145,7 @@ function companionway() {
     for (const y of [4,40]) tube(p,[x,y,-59],[x,y,-52],1.3,frame);
   }
   for (const y of [6,16,26,36]) tube(p,[-10,y,-52],[10,y,-52],1.4,rim);
+  p.decals.push(onWall('deck-l0','+x',-59*U,0,1.875));
   return p;
 }
 
@@ -111,16 +156,21 @@ function foremast() {
   p.lathe(pt(0,4,0),13*U,11*U,y=>(11-5*y/(13*U))*U,rim,true);
   drum(p,1,[0,61,0],6,45,'wall-top');
   for (const y of [19,66,102]) drum(p,1,[0,y,0],7,1.5,frame);
+  // A three-metre topmast carries the bent spar and both yard lights above
+  // the three-high cargo stacks on the bridge's line of sight.
+  const topmast=96;
+  drum(p,1,[0,106+topmast/2,0],6,topmast/2,'wall-top');
+  for(const y of [106,154,198])drum(p,1,[0,y,0],7,1.5,frame);
   // The upper spar is kinked 45° from vertical along the +X/+Z diagonal.
-  const spar = (s: number): V3 => [s/Math.SQRT2,106+s,s/Math.SQRT2];
+  const spar = (s: number): V3 => [s/Math.SQRT2,106+topmast+s,s/Math.SQRT2];
   for (let i=0;i<8;i++) {
     p.spike(pt(...spar(i*9)),pt(...spar((i+1)*9)),(6-i*.35)*U,(6-(i+1)*.35)*U,i===0?oxide:'wall-top',true);
   }
   for (const x of [-6,6]) {
-    tube(p,[x,10,-8],[x,101,-8],1.15,zinc);
-    for (const y of [27,61,95]) tube(p,[x,y,-8],[x*.6,y,-3],1.3,frame);
+    tube(p,[x,10,-8],[x,101+topmast,-8],1.15,zinc);
+    for (const y of [27,61,95,129,163,197]) tube(p,[x,y,-8],[x*.6,y,-3],1.3,frame);
   }
-  for (let y=14;y<102;y+=10) tube(p,[-6,y,-8],[6,y,-8],1.05,rim);
+  for (let y=14;y<102+topmast;y+=10) tube(p,[-6,y,-8],[6,y,-8],1.05,rim);
   const [cx,cy,cz] = spar(48);
   tube(p,[cx,cy,cz-28],[cx,cy,cz+28],2.2,frame);
   for (const s of [-1,1]) {
@@ -327,7 +377,74 @@ function strappedCrate() {
   return p;
 }
 
+function bowStairs() {
+  const p=new RoomParts('l0-bow-stairs');
+  // Eight nosings rise westward to the forecastle. The stringers are open underneath.
+  for(let i=0;i<8;i++){
+    const x=40-(i+1)*10, y=(i+1)*8;
+    plate(p,[x,y-3,-32],[x+10,y,32],'deck-plate-b');
+    plate(p,[x+8,y-3,-32],[x+10,y,32],i===0||i===7?yellow:rim);
+    for(const z of [-29,26]) plate(p,[x,y-6,z],[x+10,y-3,z+3],frame);
+  }
+  for(const z of [-30,30]){
+    tube(p,[38,2,z],[-38,62,z],2,frame);
+    for(const [x,y] of [[35,8],[-5,40],[-35,64]])
+      tube(p,[x,y,z],[x,y+27,z],1.6,zinc);
+    tube(p,[35,35,z],[-35,91,z],1.7,zinc);
+    tube(p,[35,21,z],[-35,77,z],1.25,rim);
+  }
+  return p;
+}
+
+function forecastleStep(span:number,behindStairs=false){
+  const p=new RoomParts(behindStairs?'l0-step-backing':'l0-step-'+span), end=span*16;
+  // X=0 is the step face. The upper deck sheet covers its top quarter metre.
+  plate(p,[-5,0,-end],[0,56,end],'wall-mid');
+  plate(p,[-2,0,-end],[1,7,end],shadow);
+  if(behindStairs)return p;
+  for(let z=-end+9;z<end;z+=32){
+    plate(p,[0,7,z-2],[2,56,z+2],frame);
+    plate(p,[2,7,z-3],[3,56,z+3],rim);
+  }
+  return p;
+}
+
+function waveWall(){
+  const p=new RoomParts('l0-wave-wall');
+  // A shallow chevron with the nose facing the bow. Each folded bay meets its neighbour.
+  for(const side of [-1,1]) for(let i=0;i<14;i++){
+    const z=side>0?i*16:-(i+1)*16;
+    const x=-24+2*i, top=42-Math.floor(i/4)*2;
+    plate(p,[x,0,z],[x+4,top,z+16],'wall-mid');
+    plate(p,[x-1,top-2,z],[x+5,top,z+16],rim);
+    if(i%3===1){
+      tube(p,[x+3,top-3,z+8],[x+14,3,z+8],2,frame);
+      plate(p,[x+2,0,z+4],[x+17,3,z+12],frame,1);
+    }
+  }
+  return p;
+}
+
+function sternBitts(){
+  const p=new RoomParts('l0-stern-bitts');
+  plate(p,[-24,0,-12],[24,3,12],frame,2);
+  for(const x of [-12,12]){
+    drum(p,1,[x,5,0],9,2,rim);
+    drum(p,1,[x,14,0],7,8,'machine-petrol');
+    drum(p,1,[x,23,0],9,2,frame);
+    drum(p,1,[x,25,0],8,1,yellow);
+  }
+  return p;
+}
+
 export const bowModels: Record<string, () => RoomParts> = {
+  'l0-step-backing':()=>forecastleStep(2,true),
+  'l0-bow-stairs':bowStairs, 'l0-wave-wall':waveWall, 'l0-stern-bitts':sternBitts,
+  ...Object.fromEntries([2.25,6,4.25].map(span=>['l0-step-'+span,()=>forecastleStep(span)])),
+  'l0-door-frame-a':()=>deckDoorFrame(false),
+  'l0-door-frame-b':()=>deckDoorFrame(true),
+  ...Object.fromEntries([false,true].flatMap(wide=>[false,true].map(recessed=>
+    [beamSillKey(wide,recessed),()=>beamSill(wide,recessed)]))),
   'l0-v6-companionway': companionway,
   'l0-foremast': foremast,
   'l0-windlass-port': () => windlass(-1),

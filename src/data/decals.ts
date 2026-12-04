@@ -23,6 +23,8 @@ const hash = (n: number) => { const s = Math.sin(n * 91.7 + 47.3) * 43758.5453; 
 /** 楼层牌的 3×5 像素字形。 */
 const GLYPHS: Record<string, string[]> = {
   'B': ['110', '101', '110', '101', '110'],
+  'L': ['100', '100', '100', '100', '111'],
+  '+': ['000', '010', '111', '010', '000'],
   '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'],
   '2': ['111', '001', '111', '100', '111'], '3': ['111', '001', '111', '001', '111'],
   '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'],
@@ -58,7 +60,7 @@ function algae(id: string, width: number, height: number, seed: number): Decal {
 
 /** 甲板号牌：黄黑警示条边框、深色底、白色数字（每笔 2×2 像素）。 */
 function deckPlate(id: string, text: string): Decal {
-  const width = 24, height = 16, scale = 2, border = 2;
+  const width = text.length > 2 ? 30 : 24, height = 16, scale = 2, border = 2;
   const textWidth = text.length * 3 * scale + (text.length - 1) * scale;
   const left = Math.floor((width - textWidth) / 2), top = Math.floor((height - 5 * scale) / 2);
   return { id, width, height, pixel: (x, y) => {
@@ -83,7 +85,27 @@ function warningSign(id: string): Decal {
   } };
 }
 
+function exitSign(id:string, chipped:boolean):Decal {
+  const rows=['111010101110111','100010100100010','110001000100010','100010100100010','111010101110010'];
+  return {id,width:32,height:10,pixel:(x,y)=>{
+    if(chipped && x>=27+Math.floor(y/2))return null;
+    return rows[y>>1][(x>>1)-1]==='1'?'glove':null;
+  }};
+}
+
 export const DECALS: readonly Decal[] = [
+  { id:'crew-notices', width:26, height:18, pixel:(x,y)=>{
+    if(x>=2&&x<=12&&y>=2&&y<=15){
+      if(y===3&&x===7)return 'retro-coral';
+      if(y>=6&&y%3===0&&x>=4&&x<=10)return 'door-frame';
+      return 'enamel-cream';
+    }
+    if(x>=15&&x<=24&&y>=4&&y<=14){
+      if(y<12&&Math.abs(x-19)<=Math.floor((y-5)/2))return x===19&&y>=8?'glove':'hazard';
+      return 'wall-top';
+    }
+    return null;
+  }},
   { id: 'mess-menu', width: 28, height: 18, pixel: (x,y) => {
     if (y === 5 && x > 2 && x < 25) return 'table-oak';
     if (y >= 1 && y <= 3 && x > 7 && x < 20 && (x+y)%5 !== 0) return 'enamel-cream';
@@ -109,12 +131,8 @@ export const DECALS: readonly Decal[] = [
   { id:'lab-first-aid',width:19,height:19,pixel:(x,y)=>
     ((x>=7 && x<=11 && y>=3 && y<=15) || (y>=7 && y<=11 && x>=3 && x<=15))?'kelp-green':'wall-top' },
   { id: 'lab-stripes', width: 42, height: 8, pixel: (x,y) => ((x+y)>>2)%2 ? 'hazard' : 'glove' },
-  { id: 'lab-exit', width: 32, height: 10, pixel: (x,y) => {
-    const rows = ['111010101110111','100010100100010','110001000100010','100010100100010','111010101110010'];
-    const col = Math.floor(x / 2) - 1;
-    if (x >= 27 + Math.floor(y / 2)) return null;
-    return rows[y >> 1][col] === '1' ? 'glove' : null;
-  } },
+  exitSign('lab-exit',true),
+  exitSign('lab-exit-intact',false),
   rustStreak('rust-porthole', 14, 36, 3),
   rustStreak('rust-rivet', 6, 22, 11),
   rustStreak('rust-rivet-2', 5, 16, 17),
@@ -122,6 +140,9 @@ export const DECALS: readonly Decal[] = [
   deckPlate('plate-03', '03'),
   deckPlate('deck-b1', 'B1'),
   deckPlate('deck-b2', 'B2'),
+  deckPlate('deck-l0', 'L0'),
+  deckPlate('deck-l1', 'L+1'),
+  deckPlate('deck-l2', 'L+2'),
   warningSign('warning'),
   // 沉船里各舱门口的号牌。
   ...['01', '02', '04', '05', '06', '07', '08', '09', '10'].map(text => deckPlate(`plate-${text}`, text)),
