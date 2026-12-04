@@ -325,7 +325,9 @@ export function createModalStack(
     const top = topModal();
     const data = target.dataset;
     if (top && action === 'confirm-abort') {
-      leaveModal(top, () => {
+      const closing = [...modalStack];
+      void Promise.all(closing.map(entry => leaveModal(entry))).then(results => {
+        if (deps.disposed || !results.every(Boolean)) return;
         clearModalStack();
         post({ action: 'abort' });
         render();

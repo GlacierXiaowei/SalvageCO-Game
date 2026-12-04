@@ -9,35 +9,20 @@ export const RESULT_QUALITY = {
   red: COLORS.accentMagenta,
 } as const;
 
-export const RESULT_VFX_COLORS = {
-  'cyan': '#00E5FF',
-  'aqua': '#22D3EE',
-  'ice': '#38BDF8',
-  'foam': '#A5F3FC',
-  'gold': COLORS.hazardYellow,
-  'rose': '#FDA4AF',
-  'white-glow': 'rgba(255, 255, 255, 0.72)',
-  'cyan-glow': 'rgba(0, 229, 255, 0.68)',
-  'aqua-glow': 'rgba(34, 211, 238, 0.6)',
-  'ice-glow': 'rgba(56, 189, 248, 0.56)',
-  'foam-glow': 'rgba(165, 243, 252, 0.62)',
-  'gold-glow': 'rgba(255, 211, 72, 0.75)',
-  'magenta-glow': 'rgba(255, 70, 123, 0.68)',
-  'rose-glow': 'rgba(253, 164, 175, 0.62)',
-} as const;
-
 const PAGE_SWITCH_DELAY_MS = 180;
 const PAGE_SWITCH_MS = 960;
 const RANK_SETTLE_PAUSE_MS = 420;
 
 export const RESULT_MOTION = {
-  hudExitMs: 360,
-  hudCenterExitMs: 320,
-  hudTopExitOffset: -180,
-  hudBottomExitOffset: 220,
-  hudCenterExitOffset: -420,
-  oceanVeilMs: 340,
-  introStartDelayMs: 720,
+  hudExitMs: 440,
+  hudCenterExitMs: 380,
+  hudTopExitOffset: -320,
+  hudBottomExitOffset: 240,
+  hudCenterExitOffset: -460,
+  oceanVeilDelayMs: 140,
+  oceanVeilMs: 620,
+  introStartDelayMs: 760,
+  introClickGuardMs: 550,
   slamMs: 440,
   slamImpactMs: 240,
   slamImpactOffset: 0.55,
@@ -48,17 +33,6 @@ export const RESULT_MOTION = {
   charStepMs: 45,
   charRevealMs: 240,
   charRevealOffset: 8,
-  vfxCoreMs: 540,
-  vfxShockMs: 760,
-  vfxShockOuterMs: 920,
-  vfxShockStaggerMs: 55,
-  vfxStreakMs: 1360,
-  vfxSplashMs: 1620,
-  vfxSplashOuterMs: 1740,
-  vfxMistMs: 1900,
-  vfxRippleMs: 1500,
-  vfxRippleStaggerMs: 160,
-  vfxShardMs: 1480,
   curtainStartMs: 2800,
   curtainMs: 960,
   stripeMs: 820,
@@ -118,7 +92,6 @@ export const RESULT_LAYOUT = {
   'dot-left': 48, 'dot-top': 56, 'dot-right-x': 1720, 'dot-right-y': 960,
   'dot-step-x': 24, 'dot-step-y': 22, 'dot-size': 6,
   'intro-title-y': 430, 'intro-subtitle-y': 520,
-  'vfx-center-x': 960, 'vfx-center-y': 465,
   'title-y': 96, 'title-font': 72, 'subtitle-y': 186, 'subtitle-font': 26, 'tracking': 2.5,
   'rescue-font': 28, 'sales-y': 317, 'sales-font': 48,
   'items-y': 437, 'item-w': 172, 'item-h': 178, 'icon': 54, 'item-gap': 6, 'row-gap': 28, 'column-gap': 32,
@@ -133,9 +106,6 @@ export const RESULT_LAYOUT = {
 export const RESULT_CSS_VARIABLES = {
   ...Object.fromEntries(
     Object.entries(RESULT_LAYOUT).map(([name, value]) => ['--fx-result-' + name, value + 'px']),
-  ),
-  ...Object.fromEntries(
-    Object.entries(RESULT_VFX_COLORS).map(([name, value]) => ['--fx-result-vfx-' + name, value]),
   ),
   '--fx-result-curtain-time': `${RESULT_MOTION.curtainMs}ms`,
   '--fx-result-stripe-time': `${RESULT_MOTION.stripeMs}ms`,

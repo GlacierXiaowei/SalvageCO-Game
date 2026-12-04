@@ -79,19 +79,28 @@ export const camera: Plugin = {
           if (player.entity === null) return;
           hasLens ??= world.hasComponent(camera, Camera);
           applyEffects(true);
+          const nowMs = performance.now();
+          const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
+          lastMs = nowMs;
           const matrix = readPresentationWorldMatrix(world, player.entity);
           const p = matrix ? [matrix[12], matrix[13], matrix[14]] : [...player.position];
           applyAir(p[1]);
-          const { yaw, pitch } = player;
+          let { yaw, pitch } = player;
+          const shake = player.resultShake;
+          if (shake && shake.left > 0) {
+            shake.left = Math.max(0, shake.left - dt);
+            const k = shake.dur > 0 ? (shake.left / shake.dur) ** 2 : 0;
+            const t = nowMs * 0.055;
+            yaw += Math.sin(t * 1.13) * 0.022 * shake.amp * k;
+            pitch += Math.cos(t * 1.47) * 0.018 * shake.amp * k;
+            if (shake.left <= 0) player.resultShake = null;
+          }
           const forward = forwardOf(yaw, pitch);
           const target = [p[0] + forward[0], p[1] + forward[1], p[2] + forward[2]];
           const rotation = quat.fromLookAt(quat.create(), p, target, [0, 1, 0]);
           world.set(camera, Transform, { pos: p, quat: Array.from(rotation) }).unwrap();
           // 头灯在视线下方，沿自己的光轴后移，使光锥仍从眼前展开，并按前方墙距平滑调光。
           if (lamp !== undefined) {
-            const nowMs = performance.now();
-            const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
-            lastMs = nowMs;
             const back = HEADLAMP.setback;
             const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
             world.set(lamp, Transform, { pos: [p[0] - direction[0] * back, p[1] - direction[1] * back, p[2] - direction[2] * back] }).unwrap();

@@ -26,8 +26,9 @@ interface AnimateRecord {
 function mount(reduced = false) {
   const win = parseHTML('<html><body></body></html>');
   const doc = win.document;
-  let now = 0, id = 0;
+  let now = 0, id = 0, timerId = 0;
   const frames = new Map<number, FrameRequestCallback>();
+  const timers = new Map<number, { at: number; cb: () => void }>();
   const animateCalls: AnimateRecord[] = [];
   if (!reduced) {
     win.HTMLElement.prototype.animate = function (keyframes: Keyframe[], timing: KeyframeAnimationOptions) {
@@ -63,6 +64,8 @@ function mount(reduced = false) {
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame(cb: FrameRequestCallback) { frames.set(++id, cb); return id; },
     cancelAnimationFrame(key: number) { frames.delete(key); },
+    setTimeout(cb: () => void, ms = 0) { const key = ++timerId; timers.set(key, { at: now + ms, cb }); return key; },
+    clearTimeout(key: number) { timers.delete(key); },
   }) });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   const host = doc.createElement('div');
@@ -70,13 +73,17 @@ function mount(reduced = false) {
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = '<main data-slot="stage"><section data-slot="result-card"></section></main>';
   const view = createGuideView({ host, signal: new AbortController().signal, dispose() {}, resourceUrl: (src: string) => ({ ok: true, value: src }) }, doc.body, () => false);
+  const onSlamImpact = vi.fn();
   const onCurtainCovered = vi.fn();
-  const flow = createDiveResult(view, { onCurtainCovered });
+  const flow = createDiveResult(view, { onSlamImpact, onCurtainCovered });
   const root = view.slot('result-card');
   const text = (selector: string) => root.querySelector(selector)?.textContent;
   const settleMicro = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
   const frame = async (ms: number = RESULT_MOTION.levelMs) => {
     now += ms;
+    for (const [key, item] of [...timers]) {
+      if (item.at <= now) { timers.delete(key); item.cb(); }
+    }
     for (const rec of animateCalls) {
       if (!rec.done && rec.endAt <= now) rec.finish();
     }
@@ -84,7 +91,7 @@ function mount(reduced = false) {
     for (const [key, cb] of [...frames]) { frames.delete(key); cb(now); }
     await settleMicro();
   };
-  return { flow, root, text, frame, frames, animateCalls, onCurtainCovered };
+  return { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -100,7 +107,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   const r = publicSession(s).settlement!;
   expect([r.meritBefore, r.sales, r.meritAfter]).toEqual([5000, 94000, 99000]);
 
-  const { flow, root, text, frame, frames, animateCalls, onCurtainCovered } = mount();
+  const { flow, root, text, frame, frames, animateCalls, onSlamImpact, onCurtainCovered } = mount();
   flow.enter(r);
   expect(root.dataset.resultActive).toBe('true');
   expect(flow.isIntroPlaying()).toBe(true);
@@ -111,9 +118,12 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(text('.result-item-name')).toBe('[古董] 航海罗盘');
   expect(text('.result-item-price')).toBe('¥ 75,000');
   expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
-  expect(root.querySelectorAll('.result-vfx-shock')).toHaveLength(2);
-  expect(root.querySelectorAll('.result-vfx-streak').length).toBeGreaterThanOrEqual(16);
-  expect(root.querySelectorAll('.result-vfx-voxel').length).toBeGreaterThanOrEqual(36);
+
+  // Ocean veil uses a single continuous animation starting at opacity 0 (never snapping dark at t=0).
+  const veilCalls = animateCalls.filter(call => call.el.classList.contains('result-ocean-veil'));
+  expect(veilCalls).toHaveLength(1);
+  expect(veilCalls[0].frames[0]?.opacity).toBe('0');
+  expect(onSlamImpact).not.toHaveBeenCalled();
 
   // Only the Z-axis title slam uses temporary scale transform (cleared on finish); all other text uses integer layout props.
   const itemCalls = animateCalls.filter(call => call.el.classList.contains('result-item'));
@@ -136,8 +146,10 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
     }
   }
 
-  // Before white curtain reaches top, 3D scene is NOT released yet, and title slam has already cleared its transform.
+  // Before white curtain reaches top, 3D scene is NOT released yet, slam impact fired once, and title slam cleared its transform.
   await frame(RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - 50);
+  expect(onSlamImpact).toHaveBeenCalledTimes(1);
+  expect(onSlamImpact).toHaveBeenCalledWith('success');
   expect(onCurtainCovered).not.toHaveBeenCalled();
   expect(root.dataset.resultCurtain).toBeUndefined();
   expect(root.querySelector<HTMLElement>('.result-title')?.style.getPropertyValue('transform')).toBe('');
@@ -228,7 +240,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(frames.size).toBe(0);
 });
 
-it('spawns rescue voxel ripples and supports skipIntro fast-forward to Page 1 final state', async () => {
+it('triggers rescue 3D shockwave cue at slam impact, animates rescue heading via margin-top, and supports guarded skipIntro', async () => {
   const s = createSession(4);
   s.screen = 'dive';
   s.dive.phase = 'failure';
@@ -237,26 +249,39 @@ it('spawns rescue voxel ripples and supports skipIntro fast-forward to Page 1 fi
   finishDive(s);
   const r = publicSession(s).settlement!;
 
-  const { flow, root, text, frames, onCurtainCovered } = mount();
+  const { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered } = mount();
   flow.enter(r);
-  expect(root.querySelectorAll('.result-vfx-ring')).toHaveLength(4);
-  expect(root.querySelectorAll('.result-vfx-voxel').length).toBeGreaterThanOrEqual(20);
+  const headingCall = animateCalls.find(call => call.el.classList.contains('result-items-heading'));
+  expect(headingCall).toBeDefined();
+  expect(headingCall?.frames.every(f => f.top === undefined)).toBe(true);
+  expect(headingCall?.frames[0]?.marginTop).toBe(`${RESULT_MOTION.salesOffset}px`);
   expect(flow.isIntroPlaying()).toBe(true);
   expect(onCurtainCovered).not.toHaveBeenCalled();
 
-  // Fast-forward snaps curtain, fires onCurtainCovered once, clears VFX, and keeps Page 1 open.
+  // Early residual click during guard window does not skip intro.
+  root.click();
+  expect(flow.isIntroPlaying()).toBe(true);
+  expect(onCurtainCovered).not.toHaveBeenCalled();
+
+  // Slam impact fires the rescue 3D VFX cue at impactAt.
+  await frame(RESULT_MOTION.introStartDelayMs + RESULT_MOTION.slamImpactMs);
+  expect(onSlamImpact).toHaveBeenCalledTimes(1);
+  expect(onSlamImpact).toHaveBeenCalledWith('rescue');
+
+  // Fast-forward snaps curtain, fires onCurtainCovered once, clears timers, and keeps Page 1 open.
   flow.skipIntro();
   expect(flow.isIntroPlaying()).toBe(false);
   expect(onCurtainCovered).toHaveBeenCalledTimes(1);
   expect(root.dataset.resultCurtain).toBe('covered');
   expect(root.dataset.resultSkip).toBe('true');
-  expect(root.querySelector('.result-vfx')?.childElementCount).toBe(0);
   expect(text('.result-sales')).toBe('带出总价值  ¥ 1,500');
   expect(root.querySelector('[data-ui-action="result-next"]')).not.toBeNull();
   expect(frames.size).toBe(0);
+  expect(timers.size).toBe(0);
 
   flow.leave();
   expect(frames.size).toBe(0);
+  expect(timers.size).toBe(0);
 });
 
 it.each(['oxygen', 'breach'] as const)('settles %s immediately in reduced-motion with muted zero-gain styling and recovered items', failure => {

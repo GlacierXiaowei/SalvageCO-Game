@@ -1,4 +1,4 @@
-.result-screen, .result-card, .result-ocean-veil, .result-curtain, .result-vfx, .result-item-accent {
+.result-screen, .result-card, .result-ocean-veil, .result-curtain, .result-item-accent {
   position: absolute;
   inset: 0;
 }
@@ -6,7 +6,7 @@
 .result-card { font-weight: 900; color: var(--fx-color-ink); overflow: hidden; }
 .result-ocean-veil {
   z-index: 1;
-  background: rgba(11, 22, 34, 0.36);
+  background: rgba(11, 22, 34, 0.34);
   pointer-events: none;
   opacity: 0;
 }
@@ -17,96 +17,15 @@
   opacity: 0;
   transform: translateY(100%);
 }
-.result-vfx { z-index: 4; pointer-events: none; overflow: hidden; }
-.result-vfx-core,
-.result-vfx-shock,
-.result-vfx-streak,
-.result-vfx-voxel,
-.result-vfx-ring {
-  position: absolute;
-  left: var(--fx-result-vfx-center-x);
-  top: var(--fx-result-vfx-center-y);
-  opacity: 0;
-}
-.result-vfx-core {
-  width: 260px;
-  height: 150px;
-  margin-left: -130px;
-  margin-top: -75px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--fx-color-white) 0%, var(--fx-result-vfx-cyan-glow) 44%, transparent 74%);
-  transform-origin: center;
-}
-.result-vfx-shock {
-  width: 240px;
-  height: 136px;
-  margin-left: -120px;
-  margin-top: -68px;
-  border: 4px solid var(--fx-color-white);
-  clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px);
-  box-shadow: 0 0 24px var(--fx-result-vfx-cyan-glow), inset 0 0 14px var(--fx-result-vfx-white-glow);
-  transform-origin: center;
-}
-.result-vfx-shock--cyan {
-  width: 224px;
-  height: 128px;
-  margin-left: -112px;
-  margin-top: -64px;
-  border-width: 3px;
-  border-color: var(--fx-result-vfx-cyan);
-  box-shadow: 0 0 30px var(--fx-result-vfx-cyan-glow), inset 0 0 16px var(--fx-result-vfx-cyan-glow);
-}
-.result-vfx-streak {
-  transform-origin: 0% 50%;
-  clip-path: polygon(0 50%, 18% 0, 100% 24%, 100% 76%, 18% 100%);
-}
-.result-vfx-streak--white {
-  background: linear-gradient(90deg, transparent 0%, var(--fx-result-vfx-foam) 38%, var(--fx-color-white) 100%);
-  box-shadow: 0 0 14px var(--fx-result-vfx-white-glow);
-}
-.result-vfx-streak--cyan {
-  background: linear-gradient(90deg, transparent 0%, var(--fx-result-vfx-ice) 35%, var(--fx-result-vfx-cyan) 100%);
-  box-shadow: 0 0 16px var(--fx-result-vfx-cyan-glow);
-}
-.result-vfx-streak--ice {
-  background: linear-gradient(90deg, transparent 0%, var(--fx-result-vfx-aqua) 40%, var(--fx-result-vfx-ice) 100%);
-  box-shadow: 0 0 14px var(--fx-result-vfx-ice-glow);
-}
-.result-vfx-streak--foam {
-  background: linear-gradient(90deg, transparent 0%, var(--fx-result-vfx-foam) 45%, var(--fx-color-white) 100%);
-  box-shadow: 0 0 12px var(--fx-result-vfx-foam-glow);
-}
-.result-vfx-voxel { border: 0; transform-origin: center; }
-.result-vfx-voxel--mist { border-radius: 2px; }
-.result-vfx-voxel--white { background: var(--fx-color-white); box-shadow: 0 0 12px var(--fx-result-vfx-white-glow); }
-.result-vfx-voxel--cyan { background: var(--fx-result-vfx-cyan); box-shadow: 0 0 14px var(--fx-result-vfx-cyan-glow); }
-.result-vfx-voxel--aqua { background: var(--fx-result-vfx-aqua); box-shadow: 0 0 12px var(--fx-result-vfx-aqua-glow); }
-.result-vfx-voxel--ice { background: var(--fx-result-vfx-ice); box-shadow: 0 0 12px var(--fx-result-vfx-ice-glow); }
-.result-vfx-voxel--foam { background: var(--fx-result-vfx-foam); box-shadow: 0 0 10px var(--fx-result-vfx-foam-glow); }
-.result-vfx-voxel--gold { background: var(--fx-result-vfx-gold); box-shadow: 0 0 14px var(--fx-result-vfx-gold-glow); }
-.result-vfx-voxel--magenta { background: var(--fx-color-accent-magenta); box-shadow: 0 0 14px var(--fx-result-vfx-magenta-glow); }
-.result-vfx-voxel--rose { background: var(--fx-result-vfx-rose); box-shadow: 0 0 12px var(--fx-result-vfx-rose-glow); }
-.result-vfx-ring {
-  width: 440px;
-  height: 180px;
-  margin-left: -220px;
-  margin-top: -90px;
-  border: 4px solid var(--fx-color-accent-magenta);
-  clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 18px, 100% calc(100% - 18px), calc(100% - 18px) 100%, 18px 100%, 0 calc(100% - 18px), 0 18px);
-  box-shadow: 0 0 24px var(--fx-result-vfx-magenta-glow), inset 0 0 14px var(--fx-result-vfx-magenta-glow);
-  transform-origin: center;
-}
-.result-vfx-ring--white {
-  width: 468px;
-  height: 196px;
-  margin-left: -234px;
-  margin-top: -98px;
-  border-color: var(--fx-color-white);
-  border-width: 3px;
-  box-shadow: 0 0 22px var(--fx-result-vfx-white-glow), inset 0 0 12px var(--fx-result-vfx-white-glow);
-}
 .result-items { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
 .result-item-accent { pointer-events: none; opacity: 0; }
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-sales,
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-items-heading,
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-item,
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-empty,
+.result-card[data-result-active="true"]:not([data-result-intro="settled"]):not([data-result-skip="true"]) .result-continue {
+  opacity: 0;
+}
 .result-card::before, .result-card::after {
   content: ''; position: absolute; z-index: 3; width: var(--fx-result-stripe-w); height: var(--fx-result-stripe-h);
 }
@@ -227,12 +146,12 @@
 }
 
 @keyframes result-stripe-tl {
-  from { transform: translate(-100%, -100%); }
-  to { transform: translate(0, 0); }
+  from { opacity: 0; transform: translate(-100%, -100%); }
+  to { opacity: 1; transform: translate(0, 0); }
 }
 @keyframes result-stripe-br {
-  from { transform: translate(100%, 100%); }
-  to { transform: translate(0, 0); }
+  from { opacity: 0; transform: translate(100%, 100%); }
+  to { opacity: 1; transform: translate(0, 0); }
 }
 @keyframes result-dots-top {
   from { opacity: 0; transform: translateY(calc(0px - var(--fx-result-dots-offset))); }

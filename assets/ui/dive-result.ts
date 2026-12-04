@@ -2,7 +2,6 @@ import { ITEMS } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { DIVER_LEVELS } from '../../src/logic/diver-profile.ts';
 import { popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
-import { createResultVfx } from './dive-result-vfx.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
 import { ITEM_ICONS } from './registry.ts';
@@ -12,6 +11,7 @@ import { tweenFrames, type TweenHandle } from './tween.ts';
 type Settlement = NonNullable<State['settlement']>;
 type ResultView = Pick<GuideView, 'uiCtx' | 'rebuild' | 'el' | 'win' | 'reducedMotion'>;
 export interface DiveResultOptions {
+  readonly onSlamImpact?: (outcome: 'success' | 'rescue') => void;
   readonly onCurtainCovered?: () => void;
   readonly onSkipHudExit?: () => void;
 }
@@ -57,7 +57,7 @@ function itemList(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
   if (rescued) {
     const heading = el('h2', 'result-items-heading', '带出的物品');
     list.append(heading);
-    if (!reduced) slideIn(track, heading, 'top', RESULT_MOTION.salesOffset, RESULT_MOTION.headerMs, RESULT_MOTION.salesDelayMs, 'result-item');
+    if (!reduced) slideIn(track, heading, 'margin-top', RESULT_MOTION.salesOffset, RESULT_MOTION.headerMs, RESULT_MOTION.salesDelayMs, 'result-item');
   }
   const rows = el('div', 'result-rows');
   const items = r.items.slice(0, rescued ? 1 : 9);
@@ -114,7 +114,7 @@ function itemList(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
   if (!items.length) {
     const empty = el('p', 'result-empty', '未带出藏品');
     rows.append(empty);
-    if (!reduced) slideIn(track, empty, 'top', RESULT_MOTION.rescueItemOffset, RESULT_MOTION.rescueItemMs, RESULT_MOTION.rescueItemDelayMs, 'result-item');
+    if (!reduced) slideIn(track, empty, 'margin-top', RESULT_MOTION.rescueItemOffset, RESULT_MOTION.rescueItemMs, RESULT_MOTION.rescueItemDelayMs, 'result-item');
   }
   list.append(rows);
   return list;
@@ -261,10 +261,12 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   let active: Settlement | null = null;
   let phase: 'idle' | 'items' | 'rank' = 'idle';
   let introSettled = false;
+  let introEnteredAt = 0;
   let curtainCovered = false;
   let stopRoll: (() => void) | undefined;
   let salesFrame: number | undefined;
-  let vfx: ReturnType<typeof createResultVfx> | null = null;
+  let impactTimer: number | undefined;
+  let clickCleanup: (() => void) | undefined;
   let rootNode: HTMLElement | null = null;
   let veilNode: HTMLElement | null = null;
   let curtainNode: HTMLElement | null = null;
@@ -288,6 +290,11 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
     salesFrame = undefined;
   }
 
+  function cancelImpactTimer() {
+    if (impactTimer !== undefined) view.win.clearTimeout(impactTimer);
+    impactTimer = undefined;
+  }
+
   function cancelBucket(bucket: Set<TweenHandle>) {
     for (const handle of [...bucket]) handle.cancel();
     bucket.clear();
@@ -302,8 +309,8 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
 
   function snapPage1ToEnd(r: Settlement) {
     cancelSalesRoll();
+    cancelImpactTimer();
     cancelBucket(page1Tweens);
-    vfx?.clear();
     if (rootNode) {
       rootNode.dataset.resultSkip = 'true';
       rootNode.dataset.resultIntro = 'settled';
@@ -329,6 +336,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
     if (itemsNode) {
       for (const node of itemsNode.querySelectorAll<HTMLElement>('.result-items-heading, .result-item, .result-empty')) {
         node.style.removeProperty('top');
+        node.style.removeProperty('margin-top');
         node.style.removeProperty('opacity');
       }
       for (const icon of itemsNode.querySelectorAll<HTMLElement>('.pop-slot-icon')) {
@@ -356,6 +364,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       active = r;
       phase = 'items';
       curtainCovered = false;
+      introEnteredAt = view.win.performance.now();
       const reduced = view.reducedMotion();
       introSettled = reduced;
       const trackBase = trackIn(page1Tweens);
@@ -364,6 +373,8 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         page1Tasks.push(handle.finished);
         return trackBase(handle);
       };
+      clickCleanup?.();
+      clickCleanup = undefined;
       view.rebuild('result-card', 'active', parent => {
         const ok = r.outcome === 'success';
         rootNode = parent;
@@ -375,10 +386,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         veilNode.setAttribute('aria-hidden', 'true');
         curtainNode = view.el('div', 'result-curtain');
         curtainNode.setAttribute('aria-hidden', 'true');
-        const vfxLayer = view.el('div', 'result-vfx');
-        vfxLayer.setAttribute('aria-hidden', 'true');
-        vfx = createResultVfx(view, vfxLayer, track1);
-        parent.append(veilNode, curtainNode, vfxLayer);
+        parent.append(veilNode, curtainNode);
         decorations(view, parent);
 
         titleNode = view.el('h1', 'result-title', ok ? ZH.success : r.failure === 'breach' ? '装备密封破损' : '氧气耗尽');
@@ -400,12 +408,15 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
           : RESULT_MOTION.rescueContinueDelayMs;
         buttonNode.style.setProperty('--fx-result-continue-shadow-delay', `${continueDelay + RESULT_MOTION.continueShadowOffsetMs}ms`);
         parent.append(titleNode, subtitleNode, salesNode, itemsNode, buttonNode);
-        parent.addEventListener('click', event => {
+        const onCardClick = (event: MouseEvent) => {
           if (phase !== 'items' || introSettled) return;
+          if (view.win.performance.now() - introEnteredAt < RESULT_MOTION.introClickGuardMs) return;
           const target = event.target as Element | null;
           if (target?.closest?.('[data-ui-action="result-next"]')) return;
           skipIntro();
-        });
+        };
+        parent.addEventListener('click', onCardClick);
+        clickCleanup = () => parent.removeEventListener('click', onCardClick);
 
         if (reduced) {
           parent.dataset.resultSkip = 'true';
@@ -418,12 +429,19 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
 
         const addTask = (handle: TweenHandle) => handle;
 
-        // Act 1: Ocean veil + central Z-axis slam + luminous center VFX + character-by-character subtitle
+        // Single continuous ocean veil curve (0 -> 1 smooth fade-in -> hold -> 0 with curtain)
+        const veilDelay = RESULT_MOTION.oceanVeilDelayMs;
+        const veilTotalMs = RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - veilDelay;
+        const veilInOffset = RESULT_MOTION.oceanVeilMs / veilTotalMs;
+        const veilHoldOffset = (RESULT_MOTION.curtainStartMs - veilDelay) / veilTotalMs;
         addTask(track1(tweenFrames(veilNode, ['opacity'], [
           { opacity: '0', easing: RESULT_MOTION.enterEasing },
-          { opacity: '1' },
-        ], { channel: 'result-veil', duration: RESULT_MOTION.oceanVeilMs, delay: RESULT_MOTION.introStartDelayMs, end: { opacity: '1' } })));
+          { offset: veilInOffset, opacity: '1', easing: 'linear' },
+          { offset: veilHoldOffset, opacity: '1', easing: RESULT_MOTION.curtainEasing },
+          { opacity: '0' },
+        ], { channel: 'result-veil', duration: veilTotalMs, delay: veilDelay, end: { opacity: '0' } })));
 
+        // Act 1: Central Z-axis slam + 3D camera-space planar voxel VFX + character-by-character subtitle
         const slamHandle = addTask(track1(tweenFrames(titleNode, ['transform', 'opacity'], [
           { transform: `scale(${RESULT_MOTION.slamStartScale})`, opacity: '0', easing: RESULT_MOTION.slamDropEasing },
           { offset: RESULT_MOTION.slamImpactOffset, transform: `scale(${RESULT_MOTION.slamImpactScale})`, opacity: '1', easing: RESULT_MOTION.enterEasing },
@@ -437,7 +455,14 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         });
 
         const impactAt = RESULT_MOTION.introStartDelayMs + RESULT_MOTION.slamImpactMs;
-        vfx.trigger(ok ? 'success' : 'rescue', impactAt);
+        if (typeof view.win.setTimeout === 'function') {
+          impactTimer = view.win.setTimeout(() => {
+            impactTimer = undefined;
+            if (active === r && phase === 'items' && !introSettled) {
+              options.onSlamImpact?.(ok ? 'success' : 'rescue');
+            }
+          }, impactAt);
+        }
         subtitleChars.forEach((charNode, idx) => {
           const handle = addTask(track1(tweenFrames(charNode, ['top', 'opacity'], [
             { top: `${RESULT_MOTION.charRevealOffset}px`, opacity: '0', easing: RESULT_MOTION.enterEasing },
@@ -451,11 +476,6 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         });
 
         // Act 2: Curtain bottom-to-top fade push + title/subtitle rise & color transition
-        addTask(track1(tweenFrames(veilNode, ['opacity'], [
-          { opacity: '1', easing: RESULT_MOTION.curtainEasing },
-          { opacity: '0' },
-        ], { channel: 'result-veil-out', duration: RESULT_MOTION.curtainMs, delay: RESULT_MOTION.curtainStartMs, end: { opacity: '0' } })));
-
         const curtainHandle = addTask(track1(tweenFrames(curtainNode, ['transform', 'opacity'], [
           { transform: 'translateY(100%)', opacity: '0', easing: RESULT_MOTION.curtainEasing },
           { transform: 'translateY(0%)', opacity: '1' },
@@ -598,10 +618,11 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       introSettled = false;
       curtainCovered = false;
       cancelSalesRoll();
+      cancelImpactTimer();
       cancelBucket(page1Tweens);
       cancelBucket(page2Tweens);
-      vfx?.clear();
-      vfx = null;
+      clickCleanup?.();
+      clickCleanup = undefined;
       stopRoll?.();
       stopRoll = undefined;
       rootNode = veilNode = curtainNode = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;

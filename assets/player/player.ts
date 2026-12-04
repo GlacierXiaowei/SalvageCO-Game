@@ -44,6 +44,7 @@ const player: Plugin = {
     let pauseOpen = false;
     let resultBackdropActive = false;
     let resultBackdropTimer: ReturnType<typeof setTimeout> | undefined;
+    let resultVfxSeq = 0;
     const clearResultBackdropTimer = () => {
       if (resultBackdropTimer !== undefined) {
         clearTimeout(resultBackdropTimer);
@@ -53,9 +54,13 @@ const player: Plugin = {
     const releaseResultBackdrop = () => {
       clearResultBackdropTimer();
       resultBackdropActive = false;
+      state.resultVfxCue = { id: ++resultVfxSeq, outcome: 'clear' };
+      state.resultShake = null;
     };
     const activateResultBackdrop = () => {
       clearResultBackdropTimer();
+      state.resultVfxCue = null;
+      state.resultShake = null;
       if (!state.sceneReady || state.sceneFailed || (fixedEntity === null && state.sceneMode !== 'dive')) {
         resultBackdropActive = false;
         return;
@@ -65,9 +70,11 @@ const player: Plugin = {
         resultBackdropTimer = undefined;
         if (!resultBackdropActive) return;
         resultBackdropActive = false;
+        state.resultVfxCue = { id: ++resultVfxSeq, outcome: 'clear' };
+        state.resultShake = null;
         syncStage();
         send();
-      }, 5000);
+      }, 6500);
     };
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
@@ -256,6 +263,12 @@ const player: Plugin = {
           toHub();
         } else if (data.action === 'abort' && diving()) {
           if (abortDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; drain(); }
+        } else if (data.action === 'result-vfx' && session.screen === 'result' && resultBackdropActive) {
+          if (data.outcome === 'success' || data.outcome === 'rescue' || data.outcome === 'clear') {
+            state.resultVfxCue = { id: ++resultVfxSeq, outcome: data.outcome };
+            state.resultShake = data.outcome === 'rescue' ? { amp: 0.30, left: 0.26, dur: 0.26 } : null;
+          }
+          return;
         } else if (data.action === 'result-release-scene') releaseResultBackdrop();
         else if (data.action === 'pause' && diving()) pauseOpen = true;
         else if (data.action === 'resume' && diving()) pauseOpen = false;
