@@ -269,7 +269,12 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       for (const side of ['l', 'r'] as const) for (let i = 1; i <= 4; i++)
         set(p, `leg-${side}-${i}`, rot(0, 0, (side === 'l' ? 1 : -1) * -1.0 * d));
       offset[1] -= 0.25 * d + sink;
-    } else if (m.kind === 'crab') { set(p, root, rot(0.15 * d, 0, 0.55 * d)); offset[1] -= 0.18 * d + sink; }
+    } else if (m.kind === 'crab') {
+      set(p, root, rot(0.15 * d, 0, 0.55 * d)); offset[1] -= 0.18 * d + sink;
+      // 钟壳失去支撑，从背上向一侧翻落。
+      const slip = smooth((m.deathTime - 0.15) / 0.6);
+      for (const id of ['shell', 'shell-broken']) set(p, id, rot(-0.35 * slip, 0, -1.25 * slip));
+    }
     else { set(p, root, rot(1.25 * d, 0, 0.12 * d)); offset[1] -= 0.4 * d + sink; offset[2] += 0.5 * d; }
     fade = smooth((m.deathTime - 2.2) / 0.9);
   }

@@ -39,7 +39,7 @@ describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
 
   it('spreads move speeds into five tiers and keeps hp, damage and timings', () => {
     expect(MONSTER_STATS.juggernaut).toMatchObject({ hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.9 });
-    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, speed: 1.25, recover: 1.8 });
+    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, speed: 1.4, windup: 0.3, recover: 1.5 });
     expect(MONSTER_STATS.drowned).toMatchObject({ hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9 });
     expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 25, speed: 2.6, reach: 10, windup: 0.5, recover: 2.5 });
     expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3 });
@@ -53,21 +53,23 @@ describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
   });
 });
 
-describe('crab shell: 90% reduction and 5-point poise', () => {
-  it('cuts crowbar 8 → 0.8 and lance 20 → 2.0, adding 0.5 / 1.0 poise shown on the HUD', () => {
+describe('crab shell: 95% reduction and 5-point poise', () => {
+  it('cuts crowbar 8 → 0.4 and lance 20 → 1.0, adding 0.5 / 1.0 poise shown on the HUD', () => {
     const { s, t } = arenaWith(4, 1.3);
     stepMonsterArena(s, idle({ pressed: true }), DT);
     run(s, 0.3);
-    expect(t.hp).toBeCloseTo(85 - 0.8, 9);
+    expect(t.hp).toBeCloseTo(85 - 0.4, 9);
     expect(t.poise).toBeCloseTo(0.5, 9);
-    expect(s.events.find(e => e.kind === 'hit')?.shielded).toBe(true);
+    const hit = s.events.find(e => e.kind === 'hit');
+    expect(hit?.shielded).toBe(true);
+    expect(hit?.poise).toBeCloseTo(0.1, 9);
     expect(combatHud(s).hit).toContain('护盾 4.5/5');
     run(s, 0.4);
     stepMonsterArena(s, idle({ slot: 2 }), DT);
     stepMonsterArena(s, idle({ pressed: true, held: true }), DT);
     stepMonsterArena(s, idle({ released: true }), DT);
     run(s, 0.3);
-    expect(t.hp).toBeCloseTo(85 - 0.8 - 2.0, 9);
+    expect(t.hp).toBeCloseTo(85 - 0.4 - 1.0, 9);
     expect(t.poise).toBeCloseTo(1.5, 9);
     expect(t.shield).toBe(true);
   });
@@ -128,7 +130,7 @@ describe('crab shell: 90% reduction and 5-point poise', () => {
     stepMonsterArena(harpoon.s, idle({ slot: 3, pressed: true }), DT);
     run(harpoon.s, 0.5);
     expect(harpoon.t.poise).toBeCloseTo(0.5, 9);
-    expect(harpoon.t.hp).toBeCloseTo(85 - 1.5, 9);
+    expect(harpoon.t.hp).toBeCloseTo(85 - 0.75, 9);
   });
 
   it('loses shell protection only during the claw recovery window', () => {
@@ -399,6 +401,41 @@ describe('spider: wall spawn, wall bites and 3D pounce', () => {
     let climbed = false;
     expect(run(s, 5, {}, () => { climbed ||= t.monster!.surface >= 0; return s.hp < 100; })).toBe(true);
     expect(climbed).toBe(true);
+  });
+
+  it('really leaves the floor when pouncing up at a diver hovering 4.2 m overhead (no one-frame twitch)', () => {
+    const { s, t } = arenaWith(3, 3, true);
+    const m = t.monster!;
+    s.position = [s.position[0], ARENA_FLOOR + 4.2, s.position[2]];
+    let peak = -Infinity;
+    expect(run(s, 3, {}, () => { peak = Math.max(peak, t.pos[1]); return s.hp < 100; })).toBe(true);
+    expect(peak).toBeGreaterThan(ARENA_FLOOR + 2.4);
+    expect(m.leapCooldown).toBe(0);
+    expect(run(s, 2, {}, () => m.surface === FLOOR)).toBe(true);
+  });
+
+  it('gives up after 12 s without a chance to strike and goes back to lurk 2.4 m up the nearest wall', () => {
+    const { s, t } = arenaWith(3, 2, true);
+    const m = t.monster!;
+    s.position = [s.position[0], ARENA_FLOOR + 6.5, s.position[2] - 2];
+    expect(run(s, 11, {}, () => m.retreat)).toBe(false);
+    expect(run(s, 2, {}, () => m.retreat)).toBe(true);
+    expect(run(s, 12, {}, () => m.surface >= 0 && !m.retreat)).toBe(true);
+    expect(m.alert).toBe(false);
+    expect(t.pos[1]).toBeCloseTo(ARENA_FLOOR + ARENA_TUNING.wallSpawnHeight, 6);
+    // 失去兴趣后不再被「别的怪在追」拉回，只有被打中或进入视线范围才会再参战。
+    stepMonsterArena(s, idle(), DT);
+    expect(m.alert).toBe(false);
+  });
+
+  it('the killing blow gets a longer 0.1 s hit-stop and is flagged for the kill effect', () => {
+    const { s, t } = arenaWith(1, 1.1);
+    t.hp = 1;
+    stepMonsterArena(s, idle({ pressed: true }), DT);
+    run(s, 0.3, {}, () => t.hp <= 0);
+    expect(t.freeze).toBeGreaterThan(HIT_STOP.crowbar);
+    expect(s.events.find(e => e.kind === 'hit')?.kill).toBe(true);
+    expect(HIT_STOP.kill).toBe(0.1);
   });
 
   it('a floor spider bites a diver who just stands still', () => {

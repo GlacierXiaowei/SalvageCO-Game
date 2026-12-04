@@ -18,8 +18,14 @@ fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
   } else if (material.effectKind < 2.5) {
     let pulse = pow(0.5+0.5*cos(p.z*78.0 - t*(4.0+level*5.0)),3.0);
     emission = vec3<f32>(0.1,0.85,0.52)*(0.21 + 0.36*level + 0.33*pulse);
-  } else {
+  } else if (material.effectKind < 3.5) {
     emission = vec3<f32>(0.95,0.57,0.19);
+  } else if (material.effectKind < 4.5) {
+    // 实怪受击 / 击杀白闪：保留体素本色，叠一层白热自发光。
+    emission = vec3<f32>(1.0,0.93,0.82)*level;
+  } else {
+    // 寄居蟹钟壳挡格：冷白金属反光。
+    emission = vec3<f32>(0.62,0.82,1.0)*level;
   }
   return SurfaceData(pigment,input.vertexNormalWS,0.0,1.0,emission,1.0,1.0,0.0);
 }

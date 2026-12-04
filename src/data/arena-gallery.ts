@@ -30,8 +30,8 @@ export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
   // 每次进攻连扑 3 次（每击前摇 0.2 / 后摇 0.3），之后 1.2 s 喘息；攻击期间以 50% 移速前压。可爬墙、飞扑。
   spider: { name: '深海巨蛛', hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3, reach: 1.35,
     size: [1.5, 0.78, 1.5], center: 0.4, mass: 1.3, turn: 6.5 },
-  // 护盾减伤 90%、5 点击破值；单侧重螯前摇为实现暂定 0.55 s，后摇 1.8 s 内护盾失效。破壳后见 CRAB_RAGE。
-  crab: { name: '锈钟寄居蟹', hp: 85, damage: 18, speed: 1.25, windup: 0.55, recover: 1.8, reach: 1.5,
+  // 护盾减伤 95%、5 点击破值；单侧重螯前摇 0.3 s，后摇 1.5 s 内护盾失效。破壳后见 CRAB_RAGE。
+  crab: { name: '锈钟寄居蟹', hp: 85, damage: 18, speed: 1.4, windup: 0.3, recover: 1.5, reach: 1.5,
     size: [1.4, 1.5, 1.4], center: 0.78, mass: 2.6, turn: 2.4 },
   juggernaut: { name: '锈铁重装潜航傀', hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.9, reach: 1.75,
     size: [1.15, 2.36, 1.15], center: 1.18, mass: 3.6, turn: 1.9 },
@@ -56,6 +56,8 @@ export const ARENA_TUNING = {
   wallSpawnHeight: 2.4, wallReach: 1.7, leapRange: 5.5, leapSpeed: 7.5, leapCooldown: 5,
   /** 巨蛛参战：视线内进入飞扑距离、被打中，或场上已有别的怪在追玩家且玩家在 12 m 内（实现暂定）。参战后不再潜伏。 */
   packRadius: 12,
+  /** 巨蛛失去兴趣：参战后连续 12 s 没出手（咬 / 扑）也没挨打，就回最近的墙面高处重新潜伏；之后不再被「别的怪在追」拉入战斗。 */
+  giveUp: 12,
   /** 地面绕障（巨蛛除外，它直接爬上挡路的柱面翻过去）：正面被挡时朝同一侧偏转 75° 走 0.45 s 再回到直线追击（实现暂定）。 */
   detourAngle: 75 * Math.PI / 180, detourMemory: 0.45,
   /** 电锯打断前摇后的踉跄（实现暂定）。 */

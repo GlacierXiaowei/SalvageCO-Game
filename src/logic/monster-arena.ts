@@ -48,6 +48,8 @@ export interface MonsterState {
   leapCooldown: number; alert: boolean;
   /** 正在绕过棱角换到的墙 / 柱面下标，-1 表示没有在换面。 */
   hopTo: number;
+  /** 巨蛛：参战后多久没出手；正在撤回墙面潜伏；已失去过兴趣（不再被群体追击拉入战斗）。 */
+  idleFor: number; retreat: boolean; gaveUp: boolean;
   /** 绕障：正面被柱子挡住时偏转的侧向（±1，0 = 不绕）与剩余记忆时间。 */
   detour: number; detourLeft: number;
   /** 寄居蟹破壳狂暴。 */
@@ -140,7 +142,7 @@ function place(s: ArenaSandbox, p: ArenaPlacement): Target {
     clock: Math.random() * 10, yaw: p.yaw, fwd: forwardOf(p.yaw), up: UP, surface: FLOOR, aim: 0,
     combo: 0, swing: 0, cooldown: 0.6, stride: 0, speed: 0, react: null,
     deathTime: 0, firedAt: -10, strikeAt: -10, fleeDir: ZERO, fleeCooldown: 0, velocity: ZERO, leapLeft: 0, bit: false, rage: false,
-    leapCooldown: 0, alert: false, hopTo: -1, detour: 0, detourLeft: 0,
+    leapCooldown: 0, alert: false, hopTo: -1, detour: 0, detourLeft: 0, idleFor: 0, retreat: false, gaveUp: false,
   };
   const t = spawnTarget({ id, label: st.name, pos: p.pos, size: st.size, shield: p.kind === 'crab', movable: false, hp: st.hp }, monster);
   if (p.surface !== undefined) {
@@ -280,6 +282,7 @@ function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
 }
 
 function startAttack(m: MonsterState): void {
+  m.idleFor = 0;
   setPhase(m, 'windup', liveStats(m).windup);
 }
 
@@ -333,7 +336,8 @@ const canLeap = (s: ArenaSandbox, t: Target, m: MonsterState, dist: number) =>
 function startLeap(t: Target, m: MonsterState, to: Point): void {
   const dir = unit(to);
   m.velocity = add(ZERO, dir, T.leapSpeed); m.leapLeft = len(to) + 1.5; m.bit = false;
-  if (m.surface >= 0) t.pos = add(t.pos, m.up, 0.3);
+  t.pos = add(t.pos, m.up, m.surface >= 0 ? 0.3 : 0.15);
+  m.idleFor = 0;
   m.surface = AIR; m.fwd = dir; m.up = UP; m.hopTo = -1; t.size = [1.2, 0.9, 1.2];
   setPhase(m, 'leap');
 }
@@ -345,12 +349,13 @@ function startLeap(t: Target, m: MonsterState, to: Point): void {
  */
 function spiderEngage(s: ArenaSandbox, t: Target, m: MonsterState): void {
   if (m.alert) return;
+  const join = () => { m.alert = true; m.retreat = false; m.gaveUp = false; m.idleFor = 0; };
   const to = add(s.position, t.pos, -1), dist = len(to);
   const facing = m.surface < 0 || dot(to, m.up) > 0;
   const seen = dist <= T.leapRange && facing && clearLine(s, add(t.pos, m.up, 0.3));
-  const pack = dist <= T.packRadius && s.targets.some(o => o !== t && o.hp > 0 && o.monster
+  const pack = !m.gaveUp && dist <= T.packRadius && s.targets.some(o => o !== t && o.hp > 0 && o.monster
     && (o.monster.kind === 'spider' ? o.monster.alert : o.monster.phase !== 'idle'));
-  if (seen || pack) m.alert = true;
+  if (seen || pack) join();
 }
 
 /**
@@ -385,8 +390,15 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
   let moved = 0;
   switch (m.phase) {
     case 'chase': {
-      // 未参战：伏在原处不跟随玩家走位。
-      if (!m.alert) break;
+      // 未参战：伏在原处不跟随玩家走位；失去兴趣时先爬回离地 2.4 m 处再潜伏。
+      if (!m.alert) {
+        if (m.retreat) {
+          const perch = onSurface(c, t.pos[lat], ARENA_FLOOR + T.wallSpawnHeight);
+          moved = crawl(st.speed * 0.6, perch);
+          if (len(add(perch, t.pos, -1)) < 0.03) m.retreat = false;
+        }
+        break;
+      }
       if (m.hopTo >= 0) {
         // 绕过棱角：沿两面落点间的短弦爬到新面上，身体法线取两面法线的中间。
         const next = CLIMB_SURFACES[m.hopTo], [, entry] = edges(c, next, t.pos[1]);
@@ -455,6 +467,28 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
     // 飞扑后摇只是 5 s 内不能再扑，落地即可照常移动、撕咬。
     setPhase(m, 'chase');
   }
+}
+
+/** 失去兴趣的地面巨蛛：走到最近的墙 / 柱爬上去（之后在墙上爬回离地 2.4 m 潜伏）。 */
+function retreatToWall(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number): number {
+  const st = MONSTER_STATS.spider;
+  let best = -1, gap = Infinity, base: Point = t.pos;
+  CLIMB_SURFACES.forEach((c, i) => {
+    const p: [number, number, number] = [0, t.pos[1], 0];
+    p[c.axis] = c.at + c.sign * (st.size[0] / 2 + 0.05);
+    p[lateralAxis(c)] = clamp(t.pos[lateralAxis(c)], c.span[0], c.span[1]);
+    const d = Math.hypot(p[0] - t.pos[0], p[2] - t.pos[2]);
+    if (d < gap) { gap = d; best = i; base = p; }
+  });
+  if (best < 0) return 0;
+  const c = CLIMB_SURFACES[best];
+  if (gap <= 0.4 || m.speed < st.speed * 0.2 && gap <= 1.2 && m.phaseTime > 0.3) {
+    attach(t, m, best, base[lateralAxis(c)], ARENA_FLOOR + 0.9, s.position);
+    return 0;
+  }
+  const way: Point = [(base[0] - t.pos[0]) / gap, 0, (base[2] - t.pos[2]) / gap];
+  turnToward(m, Math.atan2(way[0], way[2]), st.turn, mdt);
+  return travel(s, t, m, way, st.speed * 0.6, mdt);
 }
 
 /** 地面巨蛛正面撞上的可攀爬面（墙 / 柱），没有返回 -1。 */
@@ -585,9 +619,13 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
     if (!m.react || m.react.age > 0.08 || strength > m.react.strength) m.react = { dir: t.lastHitDir, strength, age: 0 };
     // 电锯锯中血肉或护盾：打断普通 / 蓄力前摇。
     if (t.lastSource === 'saw' && m.phase === 'windup') { setPhase(m, 'stagger', T.staggerTime); m.combo = 0; }
-    if (m.kind === 'spider') m.alert = true;
+    if (m.kind === 'spider') { m.alert = true; m.retreat = false; m.gaveUp = false; m.idleFor = 0; }
     // 电鳗被贴脸打中：哪怕在蓄力也立刻甩尾急退；放电后 2.5 s 后摇僵直期间不能急退。
     if (m.kind === 'eel' && m.phase !== 'recover' && flat < T.fleeRange && m.fleeCooldown === 0 && s.arena.mode === 'active') startFlee(m, to);
+  }
+  if (m.kind === 'spider' && s.arena.mode === 'active' && (m.alert || m.surface === FLOOR) && !m.retreat) {
+    m.idleFor += m.phase === 'chase' ? mdt : 0;
+    if (m.idleFor >= T.giveUp) { m.alert = false; m.retreat = true; m.gaveUp = true; m.idleFor = 0; m.hopTo = -1; }
   }
   if (m.kind === 'spider' && m.surface !== FLOOR) {
     t.velocity = ZERO; t.knock = ZERO;
@@ -624,7 +662,8 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number): v
         const clear = wallTime(s, mouth, add(s.position, mouth, -1)) > 1;
         if (m.cooldown === 0 && dist <= st.reach && off < 0.35 && clear) startAttack(m);
       } else if (m.kind === 'spider') {
-        moved = stepFloorSpider(s, t, m, mdt, to, off, toward);
+        if (m.retreat) spiderEngage(s, t, m);
+        moved = m.retreat ? retreatToWall(s, t, m, mdt) : stepFloorSpider(s, t, m, mdt, to, off, toward);
       } else {
         if (flat > st.reach * 0.85) moved = travel(s, t, m, toward, st.speed * (off < 1.2 ? 1 : 0.35), mdt, climb);
         else if (m.kind === 'drowned') moved = travel(s, t, m, ZERO, 0, mdt, climb);

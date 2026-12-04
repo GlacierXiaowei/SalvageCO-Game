@@ -32,6 +32,8 @@ export interface ArenaDeps<M, X> {
   remove(e: EntityHandle): void;
   setMaterials(e: EntityHandle, mats: X[]): void;
   vox: X[]; hurt: X; box: M; sparkMat: X;
+  /** 受击短白闪、击杀强白闪、钟壳挡格冷白反光。 */
+  flash: { hit: X; kill: X; shell: X };
   spawnParticle(pos: Point, vel: Point, o: SpawnOpts): void;
   spawnSpark(pos: Point, vel: Point, o: SpawnOpts): void;
   shakeCamera(amp: number, duration: number): void;
@@ -46,6 +48,9 @@ const ARC_VIOLET: Point = [1.7, 0.75, 2.8];
 const ARC_CYAN: Point = [0.85, 2.2, 2.9];
 const ARC_WHITE: Point = [2.6, 2.4, 3.0];
 const BUBBLE: Point = [0.62, 0.86, 1.05];
+/** 击杀点缀配色：溺尸墨雾、巨蛛体液、寄居蟹锈屑、潜航傀蒸汽、白热闪芯。 */
+const INK: Point = [0.05, 0.04, 0.07], ICHOR: Point = [0.42, 0.62, 0.18], RUST: Point = [0.34, 0.17, 0.07];
+const STEAM: Point = [0.82, 0.9, 1.0], HOT_WHITE: Point = [2.4, 2.2, 1.9];
 
 /** 体表微粒的身体代理椭球（模型静止空间：中心、半径）。 */
 const SKIN: Record<MonsterModelId, readonly { c: V3; r: V3 }[]> = {
@@ -59,13 +64,16 @@ const CRAB_CORE: { c: V3; r: V3 }[] = [{ c: [0, 0.86, 0.1], r: [0.42, 0.3, 0.42]
 
 interface PartView { id: string; entity: EntityHandle; light?: { entity: EntityHandle; at: V3; color: string; intensity: number; range: number } }
 interface MonsterViewState {
-  kind: MonsterModelId; parts: PartView[]; bar: EntityHandle; flashing: boolean;
+  kind: MonsterModelId; parts: PartView[]; bar: EntityHandle; flashing: Flash;
+  /** 死亡演出：潜航傀倒地冲击是否已放、尸体化泡计时。 */
+  collapsed: boolean; dissolveTimer: number;
   grainTimer: number; mistTimer: number; visorTimer: number; arcTimer: number; shown: Set<string>;
   /** 平滑后的整体朝向（巨蛛在地面 / 墙面 / 空中之间切换时插值）。 */
   facing: Quat | null;
 }
 /** 重砸冲击波：一圈贴地体素水雾块从落锤点扩到 3.0 m。 */
-interface Ring { cubes: EntityHandle[]; center: V3; age: number }
+interface Ring { cubes: EntityHandle[]; center: V3; age: number; reach: number }
+type Flash = 'none' | 'hit' | 'kill' | 'shell';
 const RING_CUBES = 40, RING_LIFE = 0.6, RING_GROW = 0.32;
 /** 归一化插值（带半球修正）：足够平滑且稳定。 */
 function nlerp(a: Quat, b: Quat, k: number): Quat {
@@ -102,7 +110,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       return { id, entity: e, light: { entity: lamp, at: add(l.at, model.pivot, -1), color: l.color, intensity: l.intensity, range: l.range } };
     });
     const bar = d.entity('arena-hp-' + t.id, d.box, [d.hurt], t.pos);
-    return { kind, parts, bar, flashing: false, grainTimer: between(0, 0.1), mistTimer: between(1, 2.4), visorTimer: between(2, 3), arcTimer: 0, shown: new Set(), facing: null };
+    return { kind, parts, bar, flashing: 'none', collapsed: false, dissolveTimer: 0, grainTimer: between(0, 0.1), mistTimer: between(1, 2.4), visorTimer: between(2, 3), arcTimer: 0, shown: new Set(), facing: null };
   }
   function drop(v: MonsterViewState): void {
     for (const p of v.parts) { if (p.light) world.despawn(p.light.entity).unwrap(); d.remove(p.entity); }
@@ -147,10 +155,14 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     const origin = add(base, rotateV(facing, anim.offset));
     const rig = rigMonster(m.kind, origin, facing, anim.pose);
     const scale = 1 - anim.fade;
-    // 受击红闪：只在血肉吃伤时（护盾挡下只出金属火花，不闪红）。
-    const flash = t.hurt > 0.04 && !t.lastGuarded && t.hp > 0;
+    // 闪光：致命一击全身强白闪 0.12 s；血肉受击短白闪 0.1 s；钟壳挡下只让壳闪 0.08 s 冷白。
+    const flash: Flash = t.hp <= 0 ? (m.deathTime < 0.12 ? 'kill' : 'none')
+      : t.hurt > 0.12 && t.lastGuarded ? 'shell' : t.hurt > 0.1 && !t.lastGuarded ? 'hit' : 'none';
     if (flash !== v.flashing) {
-      for (const p of v.parts) d.setMaterials(p.entity, flash ? d.vox.map(() => d.hurt) : d.vox);
+      for (const p of v.parts) {
+        const lit = flash === 'shell' ? p.id === 'shell' : flash !== 'none';
+        d.setMaterials(p.entity, lit ? d.vox.map(() => d.flash[flash as 'hit' | 'kill' | 'shell']) : d.vox);
+      }
       v.flashing = flash;
     }
     for (let i = 0; i < rig.length; i++) {
@@ -162,7 +174,9 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
         const lightAt = add(r.pos, rotateV(r.quat, p.light.at));
         world.set(p.light.entity, Transform, { pos: [...lightAt] }).unwrap();
         const boost = m.kind === 'eel' ? 1 + 3.5 * anim.glow : 1 + 4 * anim.glow;
-        world.set(p.light.entity, PointLight, { color: lightColor(p.light.color), intensity: on && t.hp > 0 ? p.light.intensity * boost : 0,
+        // 电鳗死后器官灯 0.8 s 内慢慢熄灭，其余怪死即熄。
+        const life = t.hp > 0 ? 1 : m.kind === 'eel' ? Math.max(0, 1 - m.deathTime / 0.8) : 0;
+        world.set(p.light.entity, PointLight, { color: lightColor(p.light.color), intensity: on ? p.light.intensity * boost * life : 0,
           range: p.light.range * (1 + anim.glow) }).unwrap();
       }
     }
@@ -174,7 +188,20 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     const barAt = add(add(t.pos, [0, t.size[1] / 2 + 0.28, 0]), right, -0.36 * (1 - ratio));
     d.transform(v.bar, t.hp > 0 ? barAt : [t.pos[0], t.pos[1] - 50, t.pos[2]], fy, [Math.max(0.002, 0.72 * ratio), 0.035, 0.04]);
 
-    if (t.hp <= 0) return;
+    if (t.hp <= 0) {
+      // 潜航傀倒地：砸起一圈 1.6 m 小冲击波。
+      if (m.kind === 'juggernaut' && !v.collapsed && m.deathTime >= 1.0) {
+        v.collapsed = true;
+        const ground: Point = [t.pos[0] + Math.sin(m.yaw) * 1.1, ARENA_FLOOR + 0.05, t.pos[2] + Math.cos(m.yaw) * 1.1];
+        shockwave(ground, 1.6); bubbles(ground, 18, 0.6, 1.6);
+      }
+      // 尸体沉底消散时化成一串气泡。
+      if (m.deathTime > 2.2 && m.deathTime < 3.1) {
+        v.dissolveTimer -= dt;
+        while (v.dissolveTimer <= 0) { v.dissolveTimer += 0.03; bubbles(add(t.pos, [0, -0.2, 0]), 1, st.size[0] * 0.5, 0.3); }
+      }
+      return;
+    }
     // 变异氛围：活着才冒。
     const rootPart = MONSTER_MODELS[m.kind][0], rootRig = rig[0];
     const skins = m.kind === 'crab' && !t.shield ? CRAB_CORE : SKIN[m.kind];
@@ -264,9 +291,9 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     void dt;
   }
 
-  function shockwave(center: Point): void {
+  function shockwave(center: Point, reach: number = ARENA_TUNING.slamWave): void {
     const cubes = Array.from({ length: RING_CUBES }, (_, i) => d.entity('arena-shockwave', d.box, [waveMats[i % 2]], center));
-    rings.push({ cubes, center: [...center] as V3, age: 0 });
+    rings.push({ cubes, center: [...center] as V3, age: 0, reach });
   }
   function stepRings(dt: number): void {
     for (let r = rings.length - 1; r >= 0; r--) {
@@ -274,7 +301,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       ring.age += dt;
       if (ring.age >= RING_LIFE) { for (const e of ring.cubes) d.remove(e); rings.splice(r, 1); continue; }
       const grow = 1 - (1 - Math.min(1, ring.age / RING_GROW)) ** 3;
-      const radius = 0.35 + (ARENA_TUNING.slamWave - 0.35) * grow;
+      const radius = 0.35 + (ring.reach - 0.35) * grow;
       const fade = 1 - Math.max(0, (ring.age - RING_GROW) / (RING_LIFE - RING_GROW));
       ring.cubes.forEach((e, i) => {
         const a = i / RING_CUBES * Math.PI * 2;
@@ -283,6 +310,36 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
         d.transform(e, pos, [0, Math.sin(-a / 2), 0, Math.cos(-a / 2)], [size * 1.3, size * 0.7, size]);
       });
     }
+  }
+  /** 击杀：通用白热闪芯 + 大团气泡，再按怪物种类加点缀。 */
+  function deathBurst(at: Point, kind: MonsterModelId): void {
+    for (let i = 0; i < 14; i++) d.spawnSpark(at, [jitter() * 3.2, jitter() * 3.2, jitter() * 3.2], {
+      life: between(0.12, 0.22), size0: between(0.05, 0.09), size1: 0.015, color: HOT_WHITE, drag: 6, buoyancy: 0, alpha: 1,
+    });
+    bubbles(at, 34, 0.6, 1.4);
+    const cloud = (color: Point, count: number, size: [number, number], grow: number, life: [number, number], alpha: number, rise: number) => {
+      for (let i = 0; i < count; i++) d.spawnParticle(add(at, [jitter() * 0.3, jitter() * 0.3, jitter() * 0.3]),
+        [jitter() * 0.6, rise + jitter() * 0.2, jitter() * 0.6], {
+          life: between(...life), size0: between(...size), size1: grow, color, drag: 2.5, buoyancy: 0.15, wobble: 0.08, alpha, fadeExp: 1.2,
+        });
+    };
+    if (kind === 'drowned') cloud(INK, 10, [0.12, 0.2], 0.48, [1.6, 2.2], 0.8, 0.1);
+    else if (kind === 'eel') {
+      for (let i = 0; i < 26; i++) d.spawnSpark(at, [jitter() * 5, jitter() * 5, jitter() * 5], {
+        life: between(0.12, 0.3), size0: between(0.04, 0.07), size1: 0.012, color: i % 3 === 0 ? ARC_WHITE : i % 2 ? ARC_CYAN : ARC_VIOLET, drag: 7, buoyancy: 0, alpha: 1,
+      });
+    } else if (kind === 'spider') {
+      for (let i = 0; i < 18; i++) d.spawnParticle(at, [jitter() * 2.4, between(0.4, 2.0), jitter() * 2.4], {
+        life: between(0.6, 1.0), size0: between(0.035, 0.06), size1: 0.02, color: ICHOR, drag: 5, buoyancy: -0.4, wobble: 0.04, alpha: 0.95, fadeExp: 1.2,
+      });
+    } else if (kind === 'crab') {
+      for (let i = 0; i < 16; i++) d.spawnParticle(add(at, [0, 0.4, 0]), [jitter() * 2, between(0.6, 2.2), jitter() * 2], {
+        life: between(0.8, 1.3), size0: between(0.03, 0.05), size1: 0.02, color: RUST, drag: 4, buoyancy: -0.8, wobble: 0.02, alpha: 1, fadeExp: 1,
+      });
+      for (let i = 0; i < 10; i++) d.spawnSpark(add(at, [0, 0.5, 0]), [jitter() * 3, between(0.5, 2.5), jitter() * 3], {
+        life: between(0.12, 0.2), size0: 0.045, size1: 0.01, color: i % 2 ? [2.4, 1.2, 0.35] : HOT_WHITE, drag: 5, buoyancy: -2, alpha: 1,
+      });
+    } else if (kind === 'juggernaut') cloud(STEAM, 14, [0.1, 0.16], 0.4, [1.0, 1.5], 0.45, 0.9);
   }
   function bubbles(at: Point, count: number, spread: number, speed: number): void {
     for (let i = 0; i < count; i++) {
@@ -318,7 +375,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
           life: between(0.12, 0.25), size0: between(0.05, 0.08), size1: 0.015, color: k % 2 ? ARC_WHITE : ARC_CYAN, drag: 6, buoyancy: 0, alpha: 1,
         });
       } else if (ev.kind === 'death') {
-        bubbles(ev.pos, 26, 0.5, 1.2);
+        deathBurst(ev.pos, ev.monster as MonsterModelId);
       }
     },
     draw(s: ArenaSandbox, dt: number): void {

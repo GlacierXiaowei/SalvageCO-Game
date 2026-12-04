@@ -409,6 +409,9 @@ export const combatLabView: Plugin.Object<{}> = {
           };
           const blade=copy(effectSource,{effectKind:0,activity:0}), tip=copy(effectSource,{effectKind:1,activity:0});
           const serum=copy(effectSource,{effectKind:2,activity:0}), hurt=copy(effectSource,{effectKind:3,activity:1});
+          // 实怪场：受击短白闪、击杀强白闪、钟壳挡格冷白反光。
+          const flashHit=copy(effectSource,{effectKind:4,activity:0.75}), flashKill=copy(effectSource,{effectKind:4,activity:1.6}),
+            flashShell=copy(effectSource,{effectKind:5,activity:1.1});
           const entity=(name:string,m:Mesh,mats:Mat[],pos:Point,parent?:EntityHandle) => {
             const e=world.spawn({component:Name,data:{value:name}},{component:Transform,data:{pos:[...pos]}},
               {component:MeshFilter,data:{assetHandle:m}},{component:MeshRenderer,data:{materials:mats}},
@@ -1188,6 +1191,36 @@ export const combatLabView: Plugin.Object<{}> = {
             }
           }
 
+          // 7. 钟壳挡格：沿反弹方向弹开的橙白跳弹火花 + 一颗短亮芯 + 锈屑（击破进度越高越多，接近 5 点时明显变多）。
+          function emitShellDeflect(hitPt: Point, dir: Point, poise: number): void {
+            spawnSpark(hitPt, [0, 0, 0], { life: 0.06, size0: 0.16, size1: 0.05, color: SPARK_WHITE_CORE, drag: 0, buoyancy: 0, alpha: 1 });
+            for (let i = 0; i < 18; i++) {
+              const rd = randDir();
+              const back = randRange(1.6, 3.2), side = randRange(2.0, 4.4);
+              spawnSpark(hitPt, [-dir[0] * back + rd[0] * side, rd[1] * side * 0.7 + 0.6, -dir[2] * back + rd[2] * side], {
+                life: randRange(0.10, 0.20), size0: randRange(0.03, 0.055), size1: 0.01,
+                color: i < 5 ? SPARK_WHITE_CORE : i % 2 ? SPARK_HOT_ORANGE : SPARK_GOLD,
+                drag: 5.5, buoyancy: -2.4, alpha: 1, fadeExp: 0.7,
+              });
+            }
+            const chips = 1 + Math.round(Math.min(1, poise) * 5);
+            for (let i = 0; i < chips; i++) {
+              const sh = shards[shardCursor];
+              shardCursor = (shardCursor + 1) % SHARD_CAPACITY;
+              const rd = randDir();
+              sh.active = true;
+              sh.px = hitPt[0]; sh.py = hitPt[1]; sh.pz = hitPt[2];
+              sh.vx = -dir[0] * randRange(0.8, 1.6) + rd[0] * randRange(0.6, 1.4);
+              sh.vy = randRange(0.5, 1.4);
+              sh.vz = -dir[2] * randRange(0.8, 1.6) + rd[2] * randRange(0.6, 1.4);
+              sh.rx = Math.random() * Math.PI * 2; sh.ry = Math.random() * Math.PI * 2; sh.rz = Math.random() * Math.PI * 2;
+              sh.vrx = sprinkle() * 12; sh.vry = sprinkle() * 12; sh.vrz = sprinkle() * 12;
+              sh.sx = randRange(0.035, 0.06); sh.sy = randRange(0.03, 0.05); sh.sz = randRange(0.015, 0.025);
+              sh.age = 0; sh.life = randRange(0.8, 1.2);
+              transform(sh.entity, [sh.px, sh.py, sh.pz], eulerQuat(sh.rx, sh.ry, sh.rz), [sh.sx, sh.sy, sh.sz]);
+            }
+          }
+
           // 目标生物受击出血：短促外喷的鲜红血滴（高水阻、缓沉）+ 几团慢慢扩散漂移的暗红血雾。
           // light 为电锯连续切割用的小剂量版本（每 0.2s 结算一次，避免糊屏）。
           function emitBlood(hitPt: Point, dir: Point, light: boolean): void {
@@ -1604,6 +1637,9 @@ export const combatLabView: Plugin.Object<{}> = {
               }
             }
             else if (src !== 'mine' && src !== 'saw' && src !== 'harpoon') emitMeleeHit(frameCamPos,p,d,!ev.shielded);
+            // 实怪钟壳挡格：跳弹火花 + 随击破进度增多的锈屑（木桩靶不带 poise，不受影响）。
+            if (ev.shielded && ev.poise !== undefined && arena) emitShellDeflect(surfacePoint(frameCamPos,p,d),d,ev.poise);
+            if (ev.kill) shakeCamera(0.32, 0.18);
             if (!ev.shielded) {
               const at: Vec = src === 'mine' ? add(p, d, -0.34) : surfacePoint(frameCamPos, p, d);
               emitBlood(at, d, src === 'saw');
@@ -1612,7 +1648,7 @@ export const combatLabView: Plugin.Object<{}> = {
           let arena: Awaited<ReturnType<typeof createArenaRenderer<Mesh,Mat>>> | undefined;
           const sandbox=world.getResource<CombatSandbox>(RESOURCE);
           if('arena' in sandbox) arena=await createArenaRenderer<Mesh,Mat>({
-            world, vox, hurt, box, sparkMat:sparksMat,
+            world, vox, hurt, box, sparkMat:sparksMat, flash:{hit:flashHit,kill:flashKill,shell:flashShell},
             loadMesh:async key=>keep((await registry.load(assetGuid(PACKAGE_IDS.models,key),'mesh')).unwrap()),
             loadMaterial:mat,
             entity:(name,m,mats,pos,parent)=>entity(name,m,mats,pos,parent), transform, remove,

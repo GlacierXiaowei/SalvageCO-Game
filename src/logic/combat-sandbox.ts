@@ -43,6 +43,8 @@ interface LabEvent {
   source?: HitSource; shielded?: boolean;
   /** 'hit'：本次顿挫秒数（显示层在解冻时才放血花与微震）；'playerHit' / 'monsterStrike'：出手的怪物种类。 */
   stop?: number; heavy?: boolean; monster?: string;
+  /** 'hit'：护盾仍在时本次命中后的击破进度 0..1（显示层按它加多锈屑）；是否为击杀实怪的一击。 */
+  poise?: number; kill?: boolean;
 }
 /** 冲刺按指数衰减的速度走完 distance：起步最快，末速为初速的 falloff 倍。 */
 interface Rush {
@@ -168,6 +170,8 @@ function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: Hit
   t.hp=Math.max(0,t.hp-damage); t.hurt=0.2;
   t.lastHitAt=s.time; t.lastSource=source; t.lastHitDir=dir; t.lastHeavy=push>0; t.lastGuarded=guarded;
   s.lastHit={target:t,damage};
+  const kill=t.monster!==undefined&&t.hp<=0;
+  if (kill) stop=Math.max(stop,HIT_STOP.kill);
   // 远程（鱼叉 / 水雷）只顿被击目标，手里的武器不顿。
   if (source!=='harpoon' && source!=='mine') s.hitStop=Math.max(s.hitStop,stop);
   t.freeze=Math.max(t.freeze,stop);
@@ -176,7 +180,8 @@ function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: Hit
     const flat=Math.hypot(dir[0],dir[2])||1;
     t.knock=add(t.knock,[dir[0]/flat,0.12,dir[2]/flat],push/t.monster.mass);
   }
-  s.events.push({id:++s.serial,kind:'hit',at:s.time,pos:t.pos,dir,source,shielded:guarded,stop,heavy:push>0});
+  s.events.push({id:++s.serial,kind:'hit',at:s.time,pos:t.pos,dir,source,shielded:guarded,stop,heavy:push>0,
+    poise:t.shield?t.poise/SHIELD.poise:undefined,kill});
 }
 /** 碎盾；实怪（寄居蟹）碎壳时本体额外承受 SHIELD.breakDamage，返回这份额外伤害。 */
 function breakShield(s: CombatSandbox,t: Target): number {
