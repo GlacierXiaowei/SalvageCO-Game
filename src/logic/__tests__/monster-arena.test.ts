@@ -479,7 +479,7 @@ describe('hit-stop', () => {
     run(s, 0.4);
     const bolt = s.projectiles[0];
     expect(bolt.target).toBe(t);
-    expect(s.reserve).toBe(36);
+    expect(s.reserve).toBe(12);
     t.pos = [t.pos[0] + 0.3, t.pos[1], t.pos[2]];
     stepMonsterArena(s, idle(), DT);
     expect(bolt.pos[0]).toBeCloseTo(t.pos[0]);
@@ -489,7 +489,7 @@ describe('hit-stop', () => {
     run(s, 0.4);
     expect(t.hp).toBe(0);
     expect(s.projectiles).toHaveLength(0);
-    expect([s.loaded, s.reserve]).toEqual([2, 38]);
+    expect([s.loaded, s.reserve]).toEqual([2, 14]);
   });
 
   it('a saw bite interrupts the drowned windup so the claw never lands', () => {

@@ -89,7 +89,7 @@ const body: Point = [radius,radius,radius];
 const remaining = (v: number, dt: number) => v - dt < 1e-8 ? 0 : v - dt;
 /** 解冻击退初速（m/s，按怪物质量折算）：仅重武器与 E 技能。 */
 const KNOCK = { shotgun: 5.2, thrust: 3.4, mine: 4.0, dash: 1.6 } as const;
-const HARPOON_TOTAL = A.harpoon.capacity + A.harpoon.reservePack;
+const HARPOON_TOTAL = A.harpoon.capacity;
 const SHOTGUN_TOTAL = A.shotgun.capacity + A.shotgun.reservePack;
 
 export function createCombatSandbox(layout: CombatLayout): CombatSandbox {

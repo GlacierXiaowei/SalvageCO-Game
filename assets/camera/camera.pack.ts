@@ -89,11 +89,11 @@ export const camera: Plugin = {
           if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
           // 动态视角 FOV：恒定 70°；钢矛蓄力与电锯开锯同档聚焦到 54°（体力半途耗尽时 charge 停涨，焦距锁住不回弹）；
-          // E 技能冲刺期间拉宽到 80° 出速度感；喷子开火叠加一次瞬间弹宽（punch）。
-          const baseFov: number = TUNING.cameraFov, focusFov = 54, dashFov = 80;
+          // E 技能冲刺期间快速拉宽到 85° 出速度感（极短缓动入场 + 柔和回正）；喷子开火叠加一次瞬间弹宽（punch）。
+          const baseFov: number = TUNING.cameraFov, focusFov = 54, dashFov = 85;
           const cue = player.fovCue;
           let targetFov: number = baseFov;
-          let tau = lastFocusMode === 'charge' ? 0.08 : lastFocusMode === 'dash' ? 0.10 : 0.09;
+          let tau = lastFocusMode === 'charge' ? 0.08 : lastFocusMode === 'dash' ? 0.12 : 0.09;
           if (cue?.mode === 'charge') {
             lastFocusMode = 'charge';
             const c = Math.min(1, Math.max(0, cue.charge));
@@ -107,7 +107,7 @@ export const camera: Plugin = {
           } else if (cue?.mode === 'dash') {
             lastFocusMode = 'dash';
             targetFov = dashFov;
-            tau = 0.04;
+            tau = 0.02;
           }
           currentFov += (targetFov - currentFov) * (1 - Math.exp(-dt / tau));
           if (Math.abs(targetFov - currentFov) < 0.01) {

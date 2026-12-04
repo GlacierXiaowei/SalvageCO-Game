@@ -206,22 +206,22 @@ describe('combat sandbox arsenal tuning', () => {
     expect(s.sawSeconds).toBe(64);
   });
 
-  it('starts with one reserve pack for each weapon and restores both full loads on reset', () => {
+  it('starts with built-in crossbow bolts and one shotgun reserve pack and restores both on reset', () => {
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [] });
-    expect(ARSENAL.harpoon).toMatchObject({ capacity: 16, reservePack: 24 });
+    expect(ARSENAL.harpoon.capacity).toBe(16);
     expect(ARSENAL.shotgun).toMatchObject({ capacity: 8, reservePack: 12 });
-    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 36, 2, 18]);
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 18]);
     stepCombatSandbox(s, idleLabInput({ slot: 3, pressed: true }), 0.016);
-    expect(combatHud(s).status).toContain('深海复合弓弩  ·  膛内 3/4 · 备用 36');
+    expect(combatHud(s).status).toContain('深海复合弓弩  ·  膛内 3/4 · 备用 12');
     stepCombatSandbox(s, idleLabInput(), 0.3);
     stepCombatSandbox(s, idleLabInput({ slot: 4, pressed: true }), 0.016);
     expect(combatHud(s).status).toContain('膛内 1/2 · 备用 18');
     stepCombatSandbox(s, idleLabInput({ reset: true }), 0.016);
-    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 36, 2, 18]);
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 18]);
     expect(s.projectiles).toHaveLength(0);
   });
 
-  it('automatically retrieves a wall bolt at 2 m in 3D after launch protection, up to 40 carried', () => {
+  it('automatically retrieves a wall bolt at 2 m in 3D after launch protection, up to 16 carried', () => {
     const s = createCombatSandbox({
       spawn: [0, 0, 0], solids: [{ min: [-3, -3, -1.5], max: [3, 3, -1.2] }], targets: [],
     });
@@ -232,17 +232,17 @@ describe('combat sandbox arsenal tuning', () => {
 
     s.position = [0, 1.61, 0];
     stepCombatSandbox(s, idleLabInput(), 0.02);
-    expect(s.reserve).toBe(36);
+    expect(s.reserve).toBe(12);
     s.position = [0, 1.6, 0];
     s.reserve++;
     stepCombatSandbox(s, idleLabInput({ yaw: Math.PI }), 0.016);
     expect(s.projectiles).toHaveLength(1);
-    expect(s.loaded + s.reserve).toBe(40);
+    expect(s.loaded + s.reserve).toBe(16);
 
     s.reserve--;
     stepCombatSandbox(s, idleLabInput({ yaw: Math.PI }), 0.016);
     expect(s.projectiles).toHaveLength(0);
-    expect(s.loaded + s.reserve).toBe(40);
+    expect(s.loaded + s.reserve).toBe(16);
   });
 
   it('completes six five-second repairs of 40 each and restores six uses on reset', () => {
