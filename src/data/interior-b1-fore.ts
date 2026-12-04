@@ -2,7 +2,8 @@ import type { RoomParts } from './room-models.ts';
 import { VOXEL_UNIT, type V3 } from './voxel-shapes.ts';
 
 const U = VOXEL_UNIT.standard;
-const frame = 'fore-slate', green = 'fore-seagreen', steel = 'fore-inox', iron = 'fore-forging';
+const frame = 'fore-slate', plate = 'fore-plate', steel = 'fore-inox', iron = 'fore-forging';
+const flange = 'fore-flange', base = 'fore-base', emergency = 'fore-emergency';
 const graphite = 'console-ink', rubber = 'crt-off', white = 'fore-label', red = 'fore-primer';
 const ochre = 'fore-ochre', blue = 'fore-navy', canvas = 'fore-webbing';
 
@@ -38,15 +39,15 @@ const shelves=[5,28,51,74] as const;
 function rack(s:Fixture, half:number, depth:number, top:number, sump=false) {
   for(const x of [-half,half-2]) for(const z of [-depth,depth-2]){
     s.box([x,0,z],[x+2,top,z+2],frame);
-    s.box([x-1,0,z-1],[x+3,2,z+3],iron);
+    s.box([x-1,0,z-1],[x+3,2,z+3],base);
   }
   for(const x of [-half,half-2]){
     s.rod([x+1,8,-depth],[x+1,top-3,depth-1],1,steel);
-    s.box([x,top-2,-depth],[x+2,top,depth],green);
+    s.box([x,top-2,-depth],[x+2,top,depth],plate);
   }
   for(const y of shelves){
-    s.box([-half,y-2,-depth],[half,y,depth],green);
-    s.box([-half,y-2,depth-1],[half,y+1,depth+1],frame);
+    s.box([-half,y-2,-depth],[half,y,depth],flange);
+    s.box([-half,y-2,depth-1],[half,y+1,depth+1],plate);
     s.rod([-half,y+5,depth],[half,y+5,depth],1,steel);
   }
   s.box([-half,top-2,-depth],[half,top,-depth+2],frame);
@@ -77,9 +78,9 @@ function thinner(s:Fixture,x:number,y:number) {
 }
 
 function brushBox(s:Fixture,x:number,y:number){
-  s.bevel([x-7,y,-5],[x+7,y+6,5],green);
+  s.bevel([x-7,y,-5],[x+7,y+6,5],blue);
   for(const a of [-4,0,4]){
-    s.rod([x+a,y+5,0],[x+a+1,y+10,0],1,'board-maple');
+    s.rod([x+a,y+5,0],[x+a+1,y+10,0],1,'fore-timber');
     s.box([x+a-1,y+9,-1],[x+a+2,y+12,2],steel);
     s.box([x+a-1,y+12,-1],[x+a+2,y+15,2],canvas);
   }
@@ -107,7 +108,7 @@ function mixBench(s:Fixture){
   s.bevel([-30,31,-12],[30,34,12],steel);
   s.box([-29,34,-12],[29,38,-10],steel);
   // Open mixing pot, immersed paddle, scale with a raised weighing pan.
-  s.disc(1,[-16,35,0],7,1,green);
+  s.disc(1,[-16,35,0],7,1,plate);
   for(let y=36;y<48;y+=2)s.ring(1,[-16,y,0],6.4,1.2,steel);
   s.rod([-17,36,0],[-12,54,1],1,graphite);
   s.bevel([2,34,-4],[19,38,7],frame);
@@ -127,17 +128,17 @@ export function buildPaintLocker(p:RoomParts,height:number) {
   const vent=fixture(p,88,-18,1), top=height/U;
   vent.disc(1,[0,(top+21)/2,0],5,(top-21)/2,steel);
   for(const y of [24,46,77,top-2])vent.disc(1,[0,y,0],6.5,1.5,frame);
-  vent.bevel([-8,12,-6],[8,27,7],green);
+  vent.bevel([-8,12,-6],[8,27,7],frame);
   for(let y=15;y<26;y+=3)vent.box([-6,y,7],[6,y+1,9],steel);
   const spill=fixture(p,76,-77);
-  spill.turn([0,0,0],21,8,y=>y<2||y>18?8:7,green);
+  spill.turn([0,0,0],21,8,y=>y<2||y>18?8:7,blue);
   spill.disc(1,[0,21,0],8,1,ochre);
   spill.box([-3,7,-7],[3,14,-6],white,false);
 }
 
 function pump(s:Fixture,x:number,y:number){
-  s.bevel([x-11,y,-8],[x+12,y+2,8],iron);
-  s.disc(2,[x+3,y+10,0],8,6,green);
+  s.bevel([x-11,y,-8],[x+12,y+2,8],base);
+  s.disc(2,[x+3,y+10,0],8,6,emergency);
   s.disc(2,[x+3,y+10,7],5,2,steel);
   s.disc(2,[x+3,y+10,9],3,1,rubber);
   s.disc(0,[x-5,y+9,0],5,5,frame);
@@ -150,12 +151,12 @@ function wedges(s:Fixture,x:number,y:number){
   for(let row=0;row<3;row++)for(let j=0;j<3-row;j++){
     const a=x+j*6+row*3, base=y+row*4;
     // Three decreasing runs give each timber a broad heel and thin toe.
-    for(let k=0;k<3;k++)s.box([a,base,-8+6*k],[a+5,base+4-k,-2+6*k],'board-maple');
+    for(let k=0;k<3;k++)s.box([a,base,-8+6*k],[a+5,base+4-k,-2+6*k],'fore-timber');
   }
 }
 
 function shore(s:Fixture,y:number,z:number) {
-  s.disc(0,[-9,y,z],3.5,17,green);
+  s.disc(0,[-9,y,z],3.5,17,plate);
   s.disc(0,[16,y,z],2.1,9,steel);
   for(const x of [-26,26])s.box([x-1,y-5,z-5],[x+1,y+5,z+5],frame);
   s.disc(0,[8,y,z],4,2,ochre);
@@ -180,7 +181,7 @@ function rescueStores(s:Fixture,west:boolean){
     for(const x of [-16,15])pump(s,x,5);
     // Rolled discharge hose: spiral face, cheeks, bearing blocks and coupling.
     for(const x of [-17,16]){
-      s.bevel([x-10,28,-7],[x+10,31,7],green);
+      s.bevel([x-10,28,-7],[x+10,31,7],plate);
       s.disc(2,[x,39,0],10,5,frame);
       s.disc(2,[x,39,5],9,1,canvas);
       for(const r of [3,6,9])s.ring(2,[x,39,6],r,.8,graphite);
@@ -190,7 +191,7 @@ function rescueStores(s:Fixture,west:boolean){
     }
     for(const z of [-5,5])shore(s,56,z);
     for(const x of [-18,15]){
-      s.bevel([x-13,74,-8],[x+13,87,8],green,2);
+      s.bevel([x-13,74,-8],[x+13,87,8],plate,2);
       s.box([x-13,83,-8],[x+13,85,9],frame);
       for(const a of [-7,7])s.box([x+a-1,81,8],[x+a+1,86,10],steel);
     }
@@ -201,7 +202,7 @@ function breathingSets(s:Fixture){
   for(const y of [24,49,67])s.box([-24,y,-2],[24,y+3,2],frame);
   for(const [i,x] of [-16,0,16].entries()){
     s.bevel([x-5,24,1],[x+5,61,5],graphite);
-    s.turn([x,28,8],29,5.5,y=>y<3?3+y*.8:y>23?Math.max(2,5.5-(y-23)*.6):5.5,i===1?steel:ochre);
+    s.turn([x,28,8],29,5.5,y=>y<3?3+y*.8:y>23?Math.max(2,5.5-(y-23)*.6):5.5,i===1?'fore-bottle-silver':ochre);
     s.disc(1,[x,43,8],5.8,1.5,frame);
     s.disc(1,[x,58,8],2,2,steel);
     s.rod([x,59,8],[x+6,59,8],1.2,red);
@@ -213,7 +214,10 @@ function stretcher(s:Fixture){
   for(const x of [-23,23])s.bevel([x-2,33,-2],[x+2,61,4],frame);
   for(const y of [36,55])s.rod([-33,y,5],[33,y,5],1.6,steel);
   for(const x of [-28,28])s.rod([x,36,5],[x,55,5],1.2,steel);
-  s.round([-28,37,4],[28,55,7],green);
+  s.round([-28,37,4],[28,55,7],blue);
+  s.box([-4,42,7],[4,50,8],white,false);
+  s.box([-3,45,8],[3,47,9],emergency,false);
+  s.box([-1,43,8],[1,49,9],emergency,false);
   s.round([17,38,7],[26,54,9],canvas);
   for(const x of [-15,8])s.box([x-2,36,7],[x+2,55,8],graphite);
 }
@@ -225,24 +229,24 @@ function planBoard(s:Fixture){
   for(const [a,b] of [[-18,18],[-16,17],[-14,16]])s.box([a,70+(a+18)/2,2],[b,71+(a+18)/2,3],blue,false);
   s.box([-13,68,2],[14,69,3],blue,false);
   s.box([5,73,2],[13,76,3],blue,false);
-  for(let a=-12;a<16;a+=5)s.box([a,69,2],[a+1,74,3],green,false);
+  for(let a=-12;a<16;a+=5)s.box([a,69,2],[a+1,74,3],plate,false);
   s.box([-17,78,2],[-4,80,3],blue,false);
   s.box([-16,65,2],[-10,66,3],red,false);
 }
 
 function toolBoard(s:Fixture){
   s.bevel([-24,27,-2],[24,75,1],frame);
-  s.box([-22,29,1],[22,73,2],green);
+  s.box([-22,29,1],[22,73,2],plate);
   // Hammer head, two cutter jaws with pivot, and a flared axe bit.
-  s.rod([-15,33,4],[-13,63,4],1.6,'board-maple');
+  s.rod([-15,33,4],[-13,63,4],1.6,'fore-timber');
   s.bevel([-19,61,3],[-7,66,7],iron);
   for(const sign of [-1,1]){
     s.rod([sign*5,34,5],[0,55,5],1.2,red);
     s.cone([0,55,5],[sign*3,61,5],2,1,steel);
   }
   s.disc(2,[0,55,6],2,1,iron);
-  s.rod([12,33,5],[15,64,5],1.5,'board-maple');
-  s.bevel([10,60,3],[18,65,7],red);
+  s.rod([12,33,5],[15,64,5],1.5,'fore-timber');
+  s.bevel([10,60,3],[18,65,7],emergency);
   s.bevel([17,58,3],[21,66,7],steel);
 }
 
@@ -263,16 +267,16 @@ function chainBin(p:RoomParts,x:number,z:number) {
     const width=Math.min(radius,36-Math.max(Math.abs(b),Math.abs(b+1)));
     for(const sign of [-1,1]){
       const a=sign<0?-width:width-2;
-      s.box([a,1,b],[a+2,25,b+1],green);
+      s.box([a,1,b],[a+2,25,b+1],frame);
       const lip=sign<0?-width-1:width-3;
-      s.box([lip,24,b],[lip+4,27,b+1],steel);
+      s.box([lip,24,b],[lip+4,27,b+1],flange);
     }
     s.box([-width,0,b],[width,2,b+1],iron);
   }
   for(const sign of [-1,1]){
     const b=sign<0?-25:23;
-    s.box([-12,1,b],[12,25,b+2],green);
-    s.box([-12,24,b-1],[12,27,b+3],steel);
+    s.box([-12,1,b],[12,25,b+2],frame);
+    s.box([-12,24,b-1],[12,27,b+3],flange);
     for(const a of [-8,8])s.box([a-1,2,b-1],[a+1,24,b+3],frame);
   }
   for(let layer=0;layer<4;layer++){
@@ -304,18 +308,63 @@ function hangingChain(p:RoomParts,x:number,z:number,top:number){
   for(const a of [-5,5])for(const b of [-5,5])s.disc(1,[a,top-2,b],1,1,iron);
 }
 
-function serviceStage(p:RoomParts,x:number,z:number,turn:1|3){
-  const s=fixture(p,x,z,turn);
-  for(const a of [-21,21]){
-    s.bevel([a-2,44,-7],[a+2,63,-4],frame);
-    s.rod([a,45,-6],[a,61,12],1.6,green);
-    s.rod([a,63,12],[a,83,12],1.1,steel);
+// Two wall saddles hold the horizontal header; the clamped riser meets the roof.
+function washHeader(s:Fixture,top:number){
+  for(const a of [-29,26]){
+    s.bevel([a-3,44,-8],[a+3,52,-5],base);
+    s.box([a-2,46,-5],[a+2,50,1],plate);
   }
-  for(const b of [-5,11])s.box([-24,60,b],[24,63,b+2],frame);
-  for(let a=-24;a<24;a+=3)s.box([a,63,-6],[a+2,65,14],steel);
-  s.rod([-21,83,12],[21,83,12],1.2,green);
-  for(const a of [-22,-10])s.rod([a,2,13],[a,63,13],1.1,steel);
-  for(let y=6;y<62;y+=8)s.rod([-22,y,13],[-10,y,13],1.1,steel);
+  s.disc(0,[0,47,1],2.6,31,steel);
+  s.disc(1,[-30,(47+top)/2,1],2.6,(top-47)/2,steel);
+  for(const y of [65,94,top-1]){
+    s.box([-32,y-1,-8],[-28,y+1,1],frame);
+    s.disc(1,[-30,y,1],3.6,1,flange);
+  }
+  for(const a of [-17,18]){
+    s.disc(0,[a,47,1],4,4,plate);
+    s.disc(2,[a,47,6],2,4,steel);
+    s.ring(2,[a,47,11],5.5,1.2,emergency);
+    s.rod([a-5,47,11],[a+5,47,11],1,emergency);
+    s.rod([a,42,11],[a,52,11],1,emergency);
+    s.disc(2,[a,47,12],1.4,1,steel);
+    s.cone([a,44,2],[a,36,7],2.4,1.4,steel);
+  }
+}
+
+function chainBench(s:Fixture){
+  for(const a of [-24,21])for(const b of [-10,8]){
+    s.bevel([a-1,0,b-1],[a+4,2,b+4],base);
+    s.box([a,2,b],[a+3,31,b+3],frame);
+  }
+  s.box([-24,6,-10],[24,9,11],plate);
+  s.box([-26,28,-11],[26,31,12],frame);
+  s.bevel([-27,31,-12],[27,34,13],flange);
+  // Bolted bench vise with two parallel jaws and a transverse screw handle.
+  s.bevel([7,34,0],[21,36,11],base);
+  s.bevel([9,36,2],[19,41,10],blue);
+  for(const b of [0,8])s.box([8,40,b],[20,44,b+2],steel);
+  s.disc(2,[14,38,12],2,3,iron);
+  s.rod([10,35,15],[18,41,15],1,steel);
+}
+
+function shackleStand(s:Fixture){
+  for(const a of [-21,18]){
+    s.bevel([a-2,0,-10],[a+5,3,12],base);
+    s.box([a,3,-1],[a+3,59,3],frame);
+    s.rod([a+1,4,9],[a+1,19,1],1.6,plate);
+  }
+  s.box([-22,6,-2],[22,10,2],plate);
+  s.bevel([-23,54,-2],[23,60,4],flange);
+  // Two bow shackles, with an open throat between the jaws and a removable pin.
+  for(const a of [-10,10]){
+    s.rod([a,57,3],[a,56,9],2,base);
+    for(const side of [-1,1]){
+      s.rod([a,54,8],[a+side*6,50,8],2.3,iron);
+      s.rod([a+side*6,50,8],[a+side*6,39,8],2.3,iron);
+      s.disc(0,[a+side*6,38,8],3,2,plate);
+    }
+    s.disc(0,[a,38,8],1.6,9,steel);
+  }
 }
 
 export function buildAnchorLocker(p:RoomParts,height:number){
@@ -325,36 +374,21 @@ export function buildAnchorLocker(p:RoomParts,height:number){
     chainBin(p,-66,side*71);
     hangingChain(p,-85,side*71,height/U);
   }
-  serviceStage(p,-85,0,3);
-  serviceStage(p,85,29,1);
-  const wash=fixture(p,-85,0,3);
-  wash.disc(0,[0,93,1],2.5,31,green);
-  for(const a of [-24,19]){
-    wash.disc(0,[a,93,1],3.5,1.5,steel);
-    wash.rod([a,93,1],[a,86,8],1.8,steel);
-    wash.ring(2,[a,86,10],4,1.1,red);
-    wash.rod([a-4,86,10],[a+4,86,10],.8,red);
-    wash.cone([a,86,4],[a+5,80,9],2,1,steel);
-  }
+  washHeader(fixture(p,-85,0,3),height/U);
+  chainBench(fixture(p,77,-5,1));
+  shackleStand(fixture(p,80,66,1));
   const reel=fixture(p,77,-60,1);
   for(const a of [-16,16]){
-    reel.bevel([a-3,0,-10],[a+3,4,11],frame);
-    for(const b of [-8,8])reel.rod([a,3,b],[a,25,0],2.4,green);
+    reel.bevel([a-3,0,-10],[a+3,4,11],base);
+    for(const b of [-8,8])reel.rod([a,3,b],[a,25,0],2.4,base);
     reel.disc(0,[a,25,0],15,1.5,frame);
   }
   reel.disc(0,[0,25,0],12,15,canvas);
   for(let a=-13;a<=13;a+=3)reel.ring(0,[a,25,0],11.7,1.4,canvas);
   reel.disc(0,[0,25,0],3,20,steel);
-  const spares=fixture(p,85,-59,1);
-  spares.box([-22,77,-4],[22,82,1],green);
-  for(const a of [-14,0,14]){
-    spares.rod([a,80,0],[a,78,5],1.5,steel);
-    spares.ring(2,[a,73,5],5.2,1.8,iron);
-    spares.disc(0,[a,77,5],1.8,6,steel);
-  }
   const lane=fixture(p,0,0);
-  // Low raised tread plate, tread relief is part of its collision envelope.
-  lane.bevel([-21,0,-46],[21,2,88],frame);
-  p.relief(lane.at(-20,2,-45),lane.at(21,3,87),[0,2],
-    (a,b)=>(Math.round((a+b)/U)+384)%12<2 && (Math.round((a-b)/U)+384)%12<6,'fore-hullgray');
+  // Offset the plate to clear the inboard lips of both wells.
+  lane.bevel([-36,0,-93],[48,2,99],'fore-deck-plate');
+  p.relief(lane.at(-35,2,-92),lane.at(47,3,98),[0,2],
+    (a,b)=>(Math.round((a+b)/U)+384)%12<2 && (Math.round((a-b)/U)+384)%12<6,'fore-tread');
 }
