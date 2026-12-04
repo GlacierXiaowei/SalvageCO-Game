@@ -1,0 +1,529 @@
+[
+  {
+    "id": "contract-1",
+    "checks": [
+      {
+        "screen": "dive",
+        "tool": "crowbar",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": []
+      },
+      {
+        "screen": "dive",
+        "tool": "harpoon",
+        "shots": 1,
+        "spears": 5,
+        "loaded": false,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": []
+      },
+      {
+        "screen": "dive",
+        "tool": "harpoon",
+        "shots": 1,
+        "spears": 5,
+        "loaded": false,
+        "hits": 0,
+        "durability": 82,
+        "pointer": true,
+        "events": []
+      }
+    ],
+    "loadTimelineDropped": 0,
+    "nativeWarmup": {
+      "requested": 0,
+      "completed": 0,
+      "failed": 0,
+      "elapsedMs": 0
+    },
+    "countersBefore": [
+      32,
+      12
+    ],
+    "countersAfter": [
+      32,
+      12
+    ],
+    "framesWithPending": 0,
+    "pendingRecipes": [],
+    "eventsAfterSamplingStartMs": {},
+    "gameplayPipelineSpans": [],
+    "raf": {
+      "base": {
+        "frames": 1,
+        "p95Ms": 0.5,
+        "maxMs": 0.5
+      },
+      "dive": {
+        "frames": 343,
+        "p95Ms": 10.8,
+        "maxMs": 272.7
+      },
+      "fire": {
+        "frames": 145,
+        "p95Ms": 10.7,
+        "maxMs": 13.9
+      },
+      "bite": {
+        "frames": 231,
+        "p95Ms": 10.1,
+        "maxMs": 15.9
+      }
+    }
+  },
+  {
+    "id": "contract-2",
+    "checks": [
+      {
+        "screen": "dive",
+        "tool": "crowbar",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": []
+      },
+      {
+        "screen": "dive",
+        "tool": "harpoon",
+        "shots": 1,
+        "spears": 6,
+        "loaded": false,
+        "hits": 1,
+        "durability": 82,
+        "pointer": true,
+        "events": []
+      },
+      {
+        "screen": "dive",
+        "tool": "harpoon",
+        "shots": 1,
+        "spears": 6,
+        "loaded": false,
+        "hits": 1,
+        "durability": 82,
+        "pointer": true,
+        "events": []
+      }
+    ],
+    "loadTimelineDropped": 0,
+    "nativeWarmup": {
+      "requested": 0,
+      "completed": 0,
+      "failed": 0,
+      "elapsedMs": 0
+    },
+    "countersBefore": [
+      32,
+      12
+    ],
+    "countersAfter": [
+      32,
+      12
+    ],
+    "framesWithPending": 0,
+    "pendingRecipes": [],
+    "eventsAfterSamplingStartMs": {},
+    "gameplayPipelineSpans": [],
+    "raf": {
+      "base": {
+        "frames": 1,
+        "p95Ms": 0.4,
+        "maxMs": 0.4
+      },
+      "dive": {
+        "frames": 346,
+        "p95Ms": 11,
+        "maxMs": 240.4
+      },
+      "aim": {
+        "frames": 2,
+        "p95Ms": 6.8,
+        "maxMs": 6.8
+      },
+      "fire": {
+        "frames": 141,
+        "p95Ms": 10.1,
+        "maxMs": 12.4
+      },
+      "bite": {
+        "frames": 129,
+        "p95Ms": 10.3,
+        "maxMs": 14.5
+      }
+    }
+  },
+  {
+    "id": "lab-1",
+    "checks": [
+      {
+        "screen": "base",
+        "tool": "crowbar",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": []
+      },
+      {
+        "screen": "base",
+        "tool": "mine",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": [
+          "throw",
+          "blast",
+          "hit",
+          "break"
+        ]
+      },
+      {
+        "screen": "base",
+        "tool": "shotgun",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": [
+          "throw",
+          "blast",
+          "hit",
+          "break",
+          "shotgun"
+        ]
+      }
+    ],
+    "loadTimelineDropped": 0,
+    "nativeWarmup": {
+      "requested": 0,
+      "completed": 0,
+      "failed": 0,
+      "elapsedMs": 0
+    },
+    "countersBefore": [
+      30,
+      14
+    ],
+    "countersAfter": [
+      31,
+      16
+    ],
+    "framesWithPending": 28,
+    "pendingRecipes": [
+      {
+        "identity": "sha256:e3539c46e86fb961698af77189e2808fedf99f150e6b65c85091ce7aa6f93606",
+        "label": "pbr-pipeline-sha256:782484ba701154e068e2801f410af20791319ee454fe945d9dd5e6573b8d38c6",
+        "topology": "triangle-list",
+        "fragment": "fs_gbuffer",
+        "origin": "runtime",
+        "preload": "absent",
+        "stage": "compiling"
+      },
+      {
+        "identity": "sha256:8f05ded09476e069ddf791337dc9eb2a3128b7d3b3db658969fb9f34e467ce23",
+        "label": "pbr-pipeline-sha256:58cabe02d25491b82c9c8dcdde5a8994dca024186bd7c45fcfbc700f6acede7c-shadow-caster",
+        "topology": "triangle-list",
+        "fragment": "fs_shadow",
+        "origin": "runtime",
+        "preload": "absent",
+        "stage": "compiling"
+      }
+    ],
+    "eventsAfterSamplingStartMs": {},
+    "gameplayPipelineSpans": [
+      {
+        "name": "pbr-pipeline-sha256:58cabe02d25491b82c9c8dcdde5a8994dca024186bd7c45fcfbc700f6acede7c-shadow-caster",
+        "startMs": 2605.9,
+        "durationMs": 127.7,
+        "mode": "async",
+        "kind": "render"
+      },
+      {
+        "name": "pbr-pipeline-sha256:782484ba701154e068e2801f410af20791319ee454fe945d9dd5e6573b8d38c6",
+        "startMs": 2605.8,
+        "durationMs": 220.1,
+        "mode": "async",
+        "kind": "render"
+      },
+      {
+        "name": "pbr-pipeline-sha256:f0555433f6bc9e4b6290aec1a9101041bc1cb860733d495d0820776d416096d9-hdr",
+        "startMs": 2852.8,
+        "durationMs": 0,
+        "mode": "sync",
+        "kind": "render"
+      }
+    ],
+    "raf": {
+      "base": {
+        "frames": 1,
+        "p95Ms": 0.7,
+        "maxMs": 0.7
+      },
+      "dive": {
+        "frames": 342,
+        "p95Ms": 12.6,
+        "maxMs": 22.9
+      },
+      "mine": {
+        "frames": 73,
+        "p95Ms": 13.6,
+        "maxMs": 41.4
+      },
+      "shotgun": {
+        "frames": 180,
+        "p95Ms": 11.6,
+        "maxMs": 366.5
+      }
+    }
+  },
+  {
+    "id": "lab-2",
+    "checks": [
+      {
+        "screen": "base",
+        "tool": "crowbar",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": []
+      },
+      {
+        "screen": "base",
+        "tool": "mine",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": [
+          "throw",
+          "blast",
+          "hit",
+          "break"
+        ]
+      },
+      {
+        "screen": "base",
+        "tool": "shotgun",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": [
+          "throw",
+          "blast",
+          "hit",
+          "break",
+          "shotgun"
+        ]
+      }
+    ],
+    "loadTimelineDropped": 0,
+    "nativeWarmup": {
+      "requested": 0,
+      "completed": 0,
+      "failed": 0,
+      "elapsedMs": 0
+    },
+    "countersBefore": [
+      30,
+      14
+    ],
+    "countersAfter": [
+      31,
+      16
+    ],
+    "framesWithPending": 26,
+    "pendingRecipes": [
+      {
+        "identity": "sha256:e3539c46e86fb961698af77189e2808fedf99f150e6b65c85091ce7aa6f93606",
+        "label": "pbr-pipeline-sha256:782484ba701154e068e2801f410af20791319ee454fe945d9dd5e6573b8d38c6",
+        "topology": "triangle-list",
+        "fragment": "fs_gbuffer",
+        "origin": "runtime",
+        "preload": "absent",
+        "stage": "compiling"
+      },
+      {
+        "identity": "sha256:8f05ded09476e069ddf791337dc9eb2a3128b7d3b3db658969fb9f34e467ce23",
+        "label": "pbr-pipeline-sha256:58cabe02d25491b82c9c8dcdde5a8994dca024186bd7c45fcfbc700f6acede7c-shadow-caster",
+        "topology": "triangle-list",
+        "fragment": "fs_shadow",
+        "origin": "runtime",
+        "preload": "absent",
+        "stage": "compiling"
+      }
+    ],
+    "eventsAfterSamplingStartMs": {
+      "throw": 2467.2,
+      "blast": 2594.2,
+      "hit": 2594.2,
+      "break": 2594.2,
+      "shotgun": 3336.1
+    },
+    "gameplayPipelineSpans": [
+      {
+        "name": "pbr-pipeline-sha256:58cabe02d25491b82c9c8dcdde5a8994dca024186bd7c45fcfbc700f6acede7c-shadow-caster",
+        "startMs": 2593,
+        "durationMs": 150,
+        "mode": "async",
+        "kind": "render"
+      },
+      {
+        "name": "pbr-pipeline-sha256:782484ba701154e068e2801f410af20791319ee454fe945d9dd5e6573b8d38c6",
+        "startMs": 2592.7,
+        "durationMs": 231.8,
+        "mode": "async",
+        "kind": "render"
+      },
+      {
+        "name": "pbr-pipeline-sha256:f0555433f6bc9e4b6290aec1a9101041bc1cb860733d495d0820776d416096d9-hdr",
+        "startMs": 2851.3,
+        "durationMs": 0,
+        "mode": "sync",
+        "kind": "render"
+      }
+    ],
+    "raf": {
+      "base": {
+        "frames": 1,
+        "p95Ms": 0.9,
+        "maxMs": 0.9
+      },
+      "dive": {
+        "frames": 361,
+        "p95Ms": 10.9,
+        "maxMs": 17.6
+      },
+      "mine": {
+        "frames": 72,
+        "p95Ms": 16,
+        "maxMs": 38
+      },
+      "shotgun": {
+        "frames": 164,
+        "p95Ms": 13.1,
+        "maxMs": 406.9
+      }
+    }
+  },
+  {
+    "id": "lab-native",
+    "checks": [
+      {
+        "screen": "base",
+        "tool": "crowbar",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": []
+      },
+      {
+        "screen": "base",
+        "tool": "mine",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": [
+          "throw",
+          "blast",
+          "hit",
+          "break"
+        ]
+      },
+      {
+        "screen": "base",
+        "tool": "shotgun",
+        "shots": 0,
+        "spears": 6,
+        "loaded": true,
+        "hits": 0,
+        "durability": 100,
+        "pointer": true,
+        "events": [
+          "throw",
+          "blast",
+          "hit",
+          "break",
+          "shotgun"
+        ]
+      }
+    ],
+    "loadTimelineDropped": 0,
+    "nativeWarmup": {
+      "requested": 3,
+      "completed": 3,
+      "failed": 0,
+      "elapsedMs": 664
+    },
+    "countersBefore": [
+      30,
+      17
+    ],
+    "countersAfter": [
+      30,
+      17
+    ],
+    "framesWithPending": 0,
+    "pendingRecipes": [],
+    "eventsAfterSamplingStartMs": {
+      "throw": 2494.6,
+      "blast": 2624.2,
+      "hit": 2624.2,
+      "break": 2624.2,
+      "shotgun": 3399.2
+    },
+    "gameplayPipelineSpans": [],
+    "raf": {
+      "base": {
+        "frames": 1,
+        "p95Ms": 1,
+        "maxMs": 1
+      },
+      "dive": {
+        "frames": 357,
+        "p95Ms": 11.2,
+        "maxMs": 18.4
+      },
+      "mine": {
+        "frames": 118,
+        "p95Ms": 14.4,
+        "maxMs": 44.1
+      },
+      "shotgun": {
+        "frames": 153,
+        "p95Ms": 15.9,
+        "maxMs": 29.2
+      }
+    }
+  }
+]

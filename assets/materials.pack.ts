@@ -1,6 +1,6 @@
 import { definePack } from '@forgeax/engine/pack/source';
 import { Materials } from '@forgeax/engine/render';
-import { ok } from '@forgeax/engine/types';
+import { ok, RenderQueue } from '@forgeax/engine/types';
 import { LIT, UNLIT, VOXEL_SURFACES, WATER } from '../src/data/palette.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 
@@ -8,6 +8,20 @@ import { PACKAGE_IDS } from './shared/asset-refs.ts';
 export { MATERIAL_NAMES } from '../src/data/palette.ts';
 
 const { matte, metal, gloss, glow } = VOXEL_SURFACES;
+const waterBlend = {
+  depthWriteEnabled: false, cullMode: 'none',
+  blend: {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+  },
+} as const;
+const sparkBlend = {
+  depthWriteEnabled: false, cullMode: 'none',
+  blend: {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one', operation: 'add' },
+    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+  },
+} as const;
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.materials, name: 'Salvage / Plain surfaces',
   build: () => ok({
@@ -20,5 +34,27 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
+    'material/lab-hardware': Materials.standard({
+      surfaceModule: 'salvage_lab::active_hardware',
+      parameters: [{ name: 'effectKind', type: 'f32' }, { name: 'activity', type: 'f32' }],
+      values: { effectKind: 0, activity: 0 } }),
+    'material/lab-shell': Materials.standard({
+      surfaceModule: 'salvage_lab::pressure_shell', queue: RenderQueue.Transparent, renderState: waterBlend,
+      parameters: [{ name: 'effectKind', type: 'f32' }], values: { effectKind: 0 } }),
+    'material/lab-droplets': Materials.unlit([1, 1, 1, 1], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-sparks': Materials.unlit([1, 1, 1, 1], { queue: RenderQueue.Transparent, renderState: sparkBlend }),
+    // 震荡水雷体素水雾块：半透明无光照，多块叠加出体积感（线性 RGB，浅亮海蓝 / 青白泡沫）。
+    'material/lab-mist-sea': Materials.unlit([0.22, 0.62, 0.95, 0.46], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-mist-foam': Materials.unlit([0.70, 0.92, 1.0, 0.38], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-mist-mutant': Materials.unlit([0.66, 0.14, 0.56, 0.42], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-mist-spore': Materials.unlit([0.88, 0.34, 0.72, 0.34], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    // E 技能体素潮浪的深蓝浪身（与上面两块水雾材质混排，叠出厚水的层次）。
+    'material/lab-wave-deep': Materials.unlit([0.08, 0.40, 0.88, 0.52], { queue: RenderQueue.Transparent, renderState: waterBlend }),
+    'material/lab-shard-steel': Materials.lambert({ baseColor: [0.141, 0.184, 0.198, 1] }),
+    'material/lab-shard-rust': Materials.lambert({ baseColor: [0.080, 0.065, 0.053, 1] }),
+    'material/lab-shard-brass': Materials.lambert({ baseColor: [0.397, 0.231, 0.044, 1] }),
+    // 实怪死亡瓦解碎块：变异血肉（暗紫红）与甲壳（深蓝黑）。
+    'material/lab-shard-flesh': Materials.lambert({ baseColor: [0.20, 0.08, 0.14, 1] }),
+    'material/lab-shard-chitin': Materials.lambert({ baseColor: [0.045, 0.06, 0.11, 1] }),
   }),
 });

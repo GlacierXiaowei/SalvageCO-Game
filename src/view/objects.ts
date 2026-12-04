@@ -1,23 +1,35 @@
-import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
+import { FixedUpdate, Time, Update, type EntityHandle, type World } from '@forgeax/engine/ecs';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { MeshFilter, MeshRenderer, PointLight } from '@forgeax/engine/render';
-import { Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
+import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
-import { ITEMS } from '../data/config.ts';
-import { CONTAINER_MODELS, containerMeshKey, itemMeshKey } from '../data/game-models.ts';
+import { ITEMS, type ContainerKind } from '../data/config.ts';
+import { CONTAINER_MODELS, containerSolids, type ContainerPart, containerMeshKey, itemMeshKey } from '../data/game-models.ts';
 import { lightColor } from '../data/palette.ts';
-import { containerCenter, containerSize, type Container, type GroundItem } from '../logic/dive.ts';
-import { ITEM_AURA, ITEM_SPIN, containerPoint, containerPose, itemLift, turnY } from '../logic/placement.ts';
+import { type Container, type GroundItem } from '../logic/dive.ts';
+import { ITEM_AURA, ITEM_SPIN, containerPose, itemLift, turnY } from '../logic/placement.ts';
 import type {} from './types.ts';
 
 interface ContainerView { lid: EntityHandle; last: number }
 interface ItemView { mesh: EntityHandle; light: EntityHandle | null; phase: number }
 
-/**
- * 容器和散落物品的显示层：体素模型（src/data/game-models.ts、item-models.ts），摆放由 src/logic/placement.ts 算。
- * 每个容器是箱体、箱盖（或柜门）两个网格，加一个只管碰撞的方盒；箱缝发光的带一盏同色点光（美术铁律 22）。
- * 只读 src/logic/dive.ts 的状态，不改规则。
- */
+/** Child transforms keep mechanical parts and gem lights aligned in both the dive and the gallery. */
+export function attachContainerPart(world:World, parent:EntityHandle, kind:ContainerKind, part:ContainerPart) {
+  const shape = CONTAINER_MODELS[kind];
+  const pivot = part==='lid' ? shape.hinge : [0,0,0];
+  const local = (p:readonly number[]) => p.map((v,i)=>v-pivot[i]);
+  for (const {min,max} of containerSolids(kind,part)) {
+    world.spawn({component:ChildOf,data:{parent}},
+      {component:Transform,data:{pos:local(min.map((v,i)=>(v+max[i])/2))}},
+      {component:RigidBody,data:{type:part==='lid'?RigidBodyTypeValue.kinematic:RigidBodyTypeValue.static}},
+      {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((v,i)=>(v-min[i])/2)}}).unwrap();
+  }
+  const lamps = part==='body' && shape.light ? [shape.light] : shape[part].lights ?? [];
+  for (const lamp of lamps) world.spawn({component:ChildOf,data:{parent}},
+    {component:Transform,data:{pos:local(lamp.at)}},
+    {component:PointLight,data:{color:lightColor(lamp.color),intensity:lamp.intensity,range:lamp.range}}).unwrap();
+}
+
 export const objects: Plugin.Object<{ meshes: Record<string, string>; materials: string[] }> = {
   name: 'salvage/objects', inject: ['world', 'assets', 'salvagePlayer'],
   async apply(ctx, config) {
@@ -56,17 +68,11 @@ export const objects: Plugin.Object<{ meshes: Record<string, string>; materials:
 
       const makeContainer = (c: Container) => {
         const shape = CONTAINER_MODELS[c.kind], pose = containerPose(c.pos, shape, c.lid);
-        model(`${c.id}-body`, containerMeshKey(c.kind, 'body'), pose.body.pos, pose.body.quat);
+        const body = model(`${c.id}-body`, containerMeshKey(c.kind, 'body'), pose.body.pos, pose.body.quat);
         const lid = model(`${c.id}-lid`, containerMeshKey(c.kind, 'lid'), pose.lid.pos, pose.lid.quat);
         containers.set(c.id, { lid, last: c.lid });
-        // 碰撞用一个方盒：尺寸是规则层的 CONTAINER_SIZE，和准星判定用的是同一个盒子。
-        keep(world.spawn(
-          { component: Name, data: { value: `${c.id}-solid` } },
-          { component: Transform, data: { pos: [...containerCenter(c)], scale: [...containerSize(c.kind)] } },
-          { component: RigidBody, data: { type: RigidBodyTypeValue.static } },
-          { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: [0.5, 0.5, 0.5] } },
-        ).unwrap());
-        if (shape.light) light(containerPoint(c.pos, shape.light.at), shape.light.color, shape.light.intensity, shape.light.range);
+        attachContainerPart(world,body,c.kind,'body');
+        attachContainerPart(world,lid,c.kind,'lid');
       };
       const makeItem = (item: GroundItem, index: number): ItemView => {
         const lift = itemLift(item.id), phase = index * 1.7;

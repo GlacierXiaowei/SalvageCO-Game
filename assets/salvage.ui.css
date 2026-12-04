@@ -1048,6 +1048,162 @@ button.pop-slot {
   background: var(--fx-color-hazard-yellow);
 }
 
+.combat-lab-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.combat-lab-overlay .combat-lab-reticle {
+  width: 60px;
+  height: 4px;
+  margin: -2px 0 0 -30px;
+}
+
+.combat-lab-overlay .combat-lab-reticle::before,
+.combat-lab-overlay .combat-lab-reticle::after {
+  width: 22px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+/* 命中标记：准星两段横线中间的空心处打一个 ✕（作为准星的居中子元素，准星大小 / 位置怎么改都跟着居中）。 */
+.combat-hitmark {
+  --combat-hitmark-size: 10px;
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: var(--combat-hitmark-size);
+  height: var(--combat-hitmark-size);
+  color: rgba(255, 255, 255, 0.95);
+  opacity: 0;
+  pointer-events: none;
+}
+.combat-hitmark::before,
+.combat-hitmark::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 2px;
+  margin-top: -1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.combat-hitmark::after { transform: rotate(-45deg); }
+.combat-hitmark.shell { color: rgba(150, 180, 205, 0.95); }
+.combat-hitmark.kill { color: rgba(255, 52, 52, 1); }
+.combat-hitmark.active { animation: combat-hitmark 180ms ease-out; }
+.combat-hitmark.kill.active { animation-duration: 360ms; }
+@keyframes combat-hitmark {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.combat-spear-bar {
+  position: absolute;
+  left: 50%;
+  top: 554px;
+  width: 60px;
+  height: 6px;
+  transform: translateX(-50%);
+  background: #334155;
+}
+
+.combat-spear-bar[hidden],
+.combat-action-hud[hidden] {
+  display: none;
+}
+
+.combat-spear-fill {
+  width: 0;
+  height: 100%;
+  background: var(--fx-color-white);
+}
+
+.combat-hit {
+  position: absolute;
+  left: 50%;
+  top: 576px;
+  transform: translateX(-50%);
+  color: var(--fx-color-hazard-yellow);
+  font-size: 16px;
+  font-weight: 900;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.combat-action-hud {
+  position: absolute;
+  left: 50%;
+  top: 816px;
+  width: 440px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.combat-action-label {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 23px;
+  color: var(--fx-color-white);
+  text-shadow: 0 2px 0 rgba(11, 22, 34, 0.72);
+}
+
+.combat-action-bar {
+  position: relative;
+  width: 440px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.lab-location.combat { white-space: pre-line; }
+/* 实怪场：玩家被怪物打中时的屏幕边缘红闪。 */
+.combat-hurt-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(214, 18, 34, 0.55) 100%);
+}
+.combat-hurt-flash.active { animation: combat-hurt-flash 420ms ease-out; }
+/* 眩晕：边缘失焦暗角脉动 + 中上方状态字。 */
+.combat-stun-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 38%, rgba(70, 52, 96, 0.62) 100%);
+  animation: combat-stun-pulse 520ms ease-in-out infinite alternate;
+}
+.combat-stun {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #f4e9ff;
+  background: rgba(40, 26, 60, 0.72);
+  border: 1px solid rgba(206, 160, 255, 0.6);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.combat-stun-veil[hidden], .combat-stun[hidden] { display: none; }
+@keyframes combat-stun-pulse {
+  0% { opacity: 0.55; }
+  100% { opacity: 1; }
+}
+@keyframes combat-hurt-flash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 .focus {
   position: absolute;
   left: 50%;

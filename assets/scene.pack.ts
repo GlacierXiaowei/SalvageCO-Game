@@ -1,10 +1,10 @@
 import { definePack } from '@forgeax/engine/pack/source';
 import { CharacterController, Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
-import { Camera, DirectionalLight, Fog, FogModeValue, MeshFilter, MeshRenderer, PointLight, Skylight, SpotLight, perspective, ANTIALIAS_FXAA, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
+import { Camera, DirectionalLight, Fog, FogModeValue, MeshFilter, MeshRenderer, PointLight, Skylight, SpotLight, perspective, ANTIALIAS_FXAA, ANTIALIAS_MSAA, ANTIALIAS_NONE, BLOOM_DISABLED, BLOOM_ENABLED, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
 import { ChildOf, Name, Transform } from '@forgeax/engine/scene';
 import { ok, type SceneAsset, type SceneEntity } from '@forgeax/engine/types';
 import { assetGuid, guidText, PACKAGE_IDS } from './shared/asset-refs.ts';
-import { ATMOSPHERE, CAMERA_OUTPUT, HEADLAMP, TUNING } from '../src/data/config.ts';
+import { ATMOSPHERE, CAMERA_OUTPUT, HEADLAMP, LIGHT_COLORS, RENDER, TUNING } from '../src/data/config.ts';
 import { HUB_BOAT, HUB_LIGHTS, HUB_ORIGIN, HUB_SPAWN, hubSolids } from '../src/data/hub.ts';
 import { HUB_CHUNKS } from '../src/data/hub-model.ts';
 
@@ -104,6 +104,9 @@ function galleryEntities(): Record<string, SceneEntity> {
   }
   return out;
 }
+const ANTIALIAS_VALUE = { none: ANTIALIAS_NONE, fxaa: ANTIALIAS_FXAA, msaa: ANTIALIAS_MSAA } as const;
+const TONEMAP_VALUE = { neutral: TONEMAP_NEUTRAL } as const;
+
 /**
  * 一个场景里放两块互不可见的区域：沉船（原点附近）和作业平台大厅（HUB_ORIGIN，在相机远裁剪面之外）。
  * 玩家在大厅出生；下水和回平台都是传送，大气由 src/view/atmosphere.ts 按画面切换。
@@ -131,10 +134,10 @@ export function makeScene(): SceneAsset {
       PointLight: { color: l.color, intensity: l.intensity, range: l.range },
     } }])),
     sun: { components: { DirectionalLight: {
-      direction: [-0.42, -0.8, -0.43], color: [0.84, 0.92, 0.96], intensity: air.sun,
-      castShadow: true, mapSize: 512, cascadeCount: 2, shadowDistance: 36, normalBias: 0.06,
+      direction: [-0.42, -0.8, -0.43], color: [...LIGHT_COLORS.sun], intensity: air.sun,
+      ...RENDER.sunShadow,
     } } },
-    ambient: { components: { Skylight: { color: [0.84, 0.92, 0.96], groundColor: [0.06, 0.11, 0.15], intensity: air.sky } } },
+    ambient: { components: { Skylight: { color: [...LIGHT_COLORS.sky], groundColor: [...LIGHT_COLORS.ground], intensity: air.sky } } },
     fog: { components: { Fog: { mode: FogModeValue.linear, color: air.fogColor, near: air.fogNear, far: air.fogFar } } },
     // 头灯（GDD §12.1 探照灯）：位置和朝向每帧跟随相机；大厅里强度为 0。
     headlamp: { components: { Name: { value: 'Headlamp' }, Transform: { pos: HUB_SPAWN },
@@ -142,7 +145,10 @@ export function makeScene(): SceneAsset {
         innerConeDeg: HEADLAMP.innerConeDeg, outerConeDeg: HEADLAMP.outerConeDeg, castShadow: false } } },
     camera: { components: { Name: { value: 'Main Camera' }, Transform: { pos: HUB_SPAWN },
       Camera: { ...perspective({ fov: TUNING.cameraFov * Math.PI / 180, aspect: 16 / 9, near: 0.08, far: TUNING.cameraFar }),
-        antialias: ANTIALIAS_FXAA, tonemap: TONEMAP_NEUTRAL, exposure: CAMERA_OUTPUT.exposure, bloom: 0, bloomIntensity: 0,
+        antialias: ANTIALIAS_VALUE[RENDER.antialias], tonemap: TONEMAP_VALUE[CAMERA_OUTPUT.tonemap],
+        exposure: CAMERA_OUTPUT.exposure,
+        bloom: CAMERA_OUTPUT.bloom ? BLOOM_ENABLED : BLOOM_DISABLED,
+        bloomIntensity: CAMERA_OUTPUT.bloomIntensity,
         clearColor: [...air.fogColor, 1] } } },
     // 球形碰撞体：水里朝任意方向游，大厅里在地面上滚动式滑行。重力由玩家插件在大厅里自己积分。
     player: { components: {

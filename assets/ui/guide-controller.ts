@@ -5,12 +5,13 @@ import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH, itemName, money, short, type KeyHint } from '../../src/data/zh.ts';
 import type { publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
+import type { combatHud } from '../../src/logic/combat-sandbox.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import {
   createUiFactoryContext, popBackButton, popButton, popCashCapsule, popCloseButton, popConfirmModal, popExpandButton,
   popFilterButton, popKeycap, popPagerButton, popPanel, popPotentialEntry, popProgressBar,
-  popSidebarTab, popSquareSlot, popTopTimer, popUnfinishedModal,
+  popSidebarTab, popSquareSlot, popTopTimer, popUnfinishedModal, vectorPath,
 } from './components.ts';
 import {
   ALL_REGISTERED_RESOURCES, BG_PLATES, ITEM_ICONS, LOADING_PATTERNS, PLACEHOLDERS,
@@ -21,7 +22,7 @@ import { formatHubMoney, renderHubMenu, renderHubPage } from './hub-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import { renderStartOverlay, renderStartPage } from './start-pages.ts';
 import type { SlotName } from './slots.ts';
-import { LOADING_THEMES, applyDesignTokens, computeStageScale, type LoadingThemeId } from './tokens.ts';
+import { COLORS, LOADING_THEMES, STROKES, applyDesignTokens, chamferPolygonPath, computeStageScale, type LoadingThemeId } from './tokens.ts';
 
 type State = ReturnType<typeof publicSession> & {
   channel: string;
@@ -43,6 +44,7 @@ type State = ReturnType<typeof publicSession> & {
   roomLab: boolean;
   roomLabSeed: number;
   nightVision?: boolean;
+  combatLab?: ReturnType<typeof combatHud> | null;
 };
 
 type ReturnModal = 'esc-menu' | 'settings' | 'hub-menu';
@@ -204,6 +206,18 @@ export async function createGuideUi(
   applyDesignTokens(mounted.host);
 
   const shadow = mounted.host.shadowRoot!;
+  const combatOverlay=shadow.querySelector<HTMLElement>('.combat-lab-overlay')!;
+  const combatSpearBar=combatOverlay.querySelector<HTMLElement>('[data-combat-spear-bar]')!;
+  const combatSpearFill=combatOverlay.querySelector<HTMLElement>('[data-combat-spear-fill]')!;
+  const combatAction=combatOverlay.querySelector<HTMLElement>('[data-combat-action]')!;
+  const combatLabel=combatOverlay.querySelector<HTMLElement>('[data-combat-label]')!;
+  const combatBar=combatOverlay.querySelector<HTMLElement>('[data-combat-bar]')!;
+  const combatHit=combatOverlay.querySelector<HTMLElement>('[data-combat-hit]')!;
+  const combatHurt=combatOverlay.querySelector<HTMLElement>('[data-combat-hurt]')!;
+  const combatStun=combatOverlay.querySelector<HTMLElement>('[data-combat-stun]')!;
+  const combatStunVeil=combatOverlay.querySelector<HTMLElement>('[data-combat-stun-veil]')!;
+  const combatMark=combatOverlay.querySelector<HTMLElement>('[data-combat-hitmark]')!;
+  let lastHurtAt=-10, lastMarkAt=-10;
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
   const rawSearch = win.location.search;
@@ -212,6 +226,8 @@ export async function createGuideUi(
   const wantRoomLab = searchParams.has('room-lab');
   const kitTheme = searchParams.get('ui-kit');
   const isPreview = wantGallery || wantRoomLab;
+  // 实怪场的 F1–F6 是刷怪键：拦下浏览器默认行为（F5 刷新、F1 帮助、F3 查找）。
+  const arenaLab = searchParams.get('room-lab') === 'arena';
   if (searchParams.get('ui-preview') === '1') showcaseOpen = true;
 
   const resolveUrl = (reference: string): string => {
@@ -219,6 +235,25 @@ export async function createGuideUi(
     return resolved.ok ? resolved.value : reference;
   };
   const uiCtx = createUiFactoryContext(doc, resolveUrl);
+  let combatBarRatio = 0;
+  let combatBarColor: string = COLORS.hazardYellow;
+  let lastCombatBarKey = '';
+  uiCtx.draw(combatBar, (w, h) => {
+    const outline = chamferPolygonPath(w, h, 7);
+    const pad = 5;
+    const fillH = h - pad * 2;
+    const fillWidth = (w - pad * 2 - 4) * combatBarRatio;
+    const tip = Math.min(8, fillWidth / 2);
+    const cut = Math.min(4, fillWidth - tip, fillH);
+    const fill = fillWidth > 0 ? vectorPath(
+      `M${pad} ${pad} h${fillWidth} l${-tip} ${fillH} H${pad + cut} l${-cut} ${-cut} Z`,
+      combatBarColor,
+    ) : '';
+    return {
+      stroke: STROKES.detail,
+      markup: vectorPath(outline, COLORS.darkTrack, COLORS.darkCooldownStroke, STROKES.detail) + fill,
+    };
+  });
 
   const slots = new Map<SlotName, HTMLElement>();
   const slot = (name: SlotName): HTMLElement => {
@@ -260,6 +295,7 @@ export async function createGuideUi(
 
   let diving = false;
   const onKeyDown = (event: KeyboardEvent) => {
+    if (arenaLab && /^F[1-6]$/.test(event.code)) event.preventDefault();
     if (loading) return;
     if (latestState?.screen === 'base' && !isPreview && !activeModal && !showcaseOpen &&
         !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -782,7 +818,48 @@ export async function createGuideUi(
     const s = latestState;
     show('nv-vignette', !!s?.nightVision && (s.roomLab || !!s.gallery || s.screen === 'dive'));
     show('lab-location', !!s?.roomLab);
-    if (s?.roomLab) {
+    const combat=s?.combatLab;
+    combatOverlay.hidden=!combat;
+    slot('lab-location').classList.toggle('combat',!!combat);
+    if(combat) {
+      combatSpearBar.hidden=!combat.spear.active;
+      combatSpearFill.style.width=(combat.spear.progress*100)+'%';
+      combatAction.hidden=!combat.bar;
+      if(combat.bar) {
+        combatLabel.textContent=combat.bar.label;
+        combatBarRatio=Math.max(0,Math.min(1,combat.bar.progress));
+        combatBarColor=combat.bar.tone==='white'?COLORS.white:COLORS.hazardYellow;
+        const barKey=`${combatBarRatio.toFixed(4)}|${combatBarColor}`;
+        if(barKey!==lastCombatBarKey){
+          lastCombatBarKey=barKey;
+          uiCtx.refresh(combatBar);
+        }
+      } else {
+        lastCombatBarKey='';
+      }
+      combatHit.textContent=combat.hit;
+      // 被怪物打中：屏幕边缘红闪（重放 CSS 动画）。
+      if(combat.hurtAt!==lastHurtAt){
+        if(combat.hurtAt>lastHurtAt && combat.time-combat.hurtAt<0.3){
+          combatHurt.classList.remove('active'); void combatHurt.offsetWidth; combatHurt.classList.add('active');
+        }
+        lastHurtAt=combat.hurtAt;
+      }
+      // 打中目标：准星中央 ✕ 闪一下（白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。
+      if(combat.markAt!==lastMarkAt){
+        if(combat.markAt>lastMarkAt && combat.time-combat.markAt<0.3){
+          combatMark.classList.remove('active','shell','kill'); void combatMark.offsetWidth;
+          if(combat.mark!=='flesh') combatMark.classList.add(combat.mark);
+          combatMark.classList.add('active');
+        }
+        lastMarkAt=combat.markAt;
+      }
+      // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。
+      const stunned=combat.stun>0;
+      combatStun.hidden=!stunned; combatStunVeil.hidden=!stunned;
+      if(stunned) combatStun.textContent='眩晕 '+combat.stun.toFixed(1)+'s';
+      text('lab-location',combat.status+'\n'+combat.keys+'　N '+(s!.nightVision?'夜视':'头灯'));
+    } else if (s?.roomLab) {
       const [x, y, z] = s.position;
       const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
       text('lab-location', `种子 ${s.roomLabSeed}   X ${(x - FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);

@@ -7,6 +7,7 @@ import { lightColor } from '../data/palette.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
 import { BOARDING, DIVE_BOUNDS, SUB_DIVE } from '../data/room-modules.ts';
 import { add, rotate, doorCenterOffset, type Piece } from '../logic/freighter-layout.ts';
+import { attachContainerPart } from './objects.ts';
 import type {} from './types.ts';
 
 export type Config={meshes:Record<string,string>;materials:string[];deckMaterial:string;decals:Record<string,{mesh:string;mat:string}>};
@@ -95,6 +96,15 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const position=(v:V3)=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
       pivot[1]+v[1],pivot[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
 
+    if(p.deckSize){
+      const pos=add(p.pos,[originX,0,0]);
+      entities.push(world.spawn({component:Transform,data:{pos,scale:p.deckSize}},
+        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}}).unwrap());
+      entities.push(world.spawn({component:Transform,data:{pos}},
+        {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
+        {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:p.deckSize.map(n=>n/2)}}).unwrap());
+      return;
+    }
     if(p.plates){
       for(const plate of p.plates)entities.push(world.spawn(
         {component:Transform,data:{pos:add(plate.pos,[originX,0,0]),scale:plate.size}},
@@ -106,9 +116,10 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const matteCabin=/^rm-m0[234]\//.test(p.key) ||
       (mediumLab && (p.key.startsWith('ceiling-lamp') || p.key.startsWith('inspection-door')));
     entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
-      {component:Transform,data:{pos:position([0,0,0]),quat}},
+      {component:Transform,data:{pos:position([0,0,0]),quat:p.meshQuat??quat}},
       {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
         materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}}).unwrap());
+    if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
     const spawnSolids=()=>parts.solids.map(({min,max})=>{

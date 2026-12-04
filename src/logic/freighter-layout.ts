@@ -8,6 +8,9 @@ import { beamSillKey } from '../data/l0-bow.ts';
 import { RoomParts, labReducer, watertightFrame } from '../data/room-models.ts';
 import { onWall } from '../data/decals.ts';
 import { type V3 } from '../data/voxel-shapes.ts';
+import type { ContainerKind } from '../data/config.ts';
+import type { ContainerPart } from '../data/game-models.ts';
+import type { Quat } from './placement.ts';
 import { INSPECTION_DOOR_KEYS, FRAME_COUNT, frameKey, beamDoorFrame, wideFrame, inspectionDoor } from '../../assets/room-lab.pack.ts';
 import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers } from '../data/room-models.ts';
 import { SUB_DIVE } from '../data/room-modules.ts';
@@ -19,6 +22,7 @@ export const rotate=(p:V3,t:number):V3=>{
 };
 export const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 export type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number;
+  exhibit?:{kind:ContainerKind;part:ContainerPart}; meshQuat?:Quat; deckSize?:V3;
   framePos?:V3; plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number};
 export function doorCenterOffset(half:number,angle:number,hingeDepth:number,flip=false):V3 {
   const sin=Math.sin(angle),cos=Math.cos(angle);

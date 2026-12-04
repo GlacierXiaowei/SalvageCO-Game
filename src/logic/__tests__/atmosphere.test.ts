@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATMOSPHERE, CAMERA_OUTPUT, DARKNESS, HEADLAMP, TUNING } from '../../data/config.ts';
+import { ATMOSPHERE, CAMERA_OUTPUT, DARKNESS, HEADLAMP, RENDER, TUNING } from '../../data/config.ts';
 import { SHIP } from '../../data/ship.ts';
 import { airAt, darkness, facingQuat, forwardOf, headlampScale, stepSmooth } from '../atmosphere.ts';
 
@@ -86,5 +86,18 @@ describe('facing', () => {
     const dimmed = stepSmooth(1, HEADLAMP.minScale, 0.05);
     const brightened = stepSmooth(HEADLAMP.minScale, 1, 0.05);
     expect(1 - dimmed).toBeGreaterThan(brightened - HEADLAMP.minScale);
+  });
+  it('keeps single-source render defaults aligned with current visuals', () => {
+    expect(RENDER.antialias).toBe('fxaa');
+    expect(RENDER.ssr).toBe(false);
+    expect(RENDER.ao).toEqual({
+      algorithm: 'gtao', quality: 'high',
+      radius: 0.25, intensity: 0.35, resolutionScale: 0.5, directLightingStrength: 0.15,
+    });
+    expect(RENDER.sunShadow).toEqual({
+      castShadow: true, mapSize: 512, cascadeCount: 2, shadowDistance: 36, normalBias: 0.06,
+    });
+    expect(CAMERA_OUTPUT).toEqual({ tonemap: 'neutral', exposure: 1.0, bloom: false, bloomIntensity: 0 });
+    expect(airAt('dive', SHIP.deck).castShadow).toBe(RENDER.sunShadow.castShadow);
   });
 });

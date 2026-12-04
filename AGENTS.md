@@ -98,13 +98,15 @@ expected start, not an environment failure.
 | Blocked checks, Linux headless, release | [delivery guide](https://github.com/ForgeaXGame/forgeax-engine-harness/blob/main/docs/engine/skills/forgeax-engine-sdk/references/game-delivery.md) |
 | Scripted playthrough and acceptance | `forgeax project play` in the CLI skill quick contract; edit `scripts/playthrough.mjs` |
 
-## Deep Salvage Co. navigation
+## Deep Salvage Co. navigation & project SSOT
 
-Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID before searching broadly. The [workspace index](../INDEX.md) locates the matching design documents and system cards.
+> **项目最高本体声明**：《深海回收公司》的全部核心规则与铁律均存放在根目录 [../CLAUDE.md](../CLAUDE.md)（若你由 `AGENTS.md` 自动拉起，同样必须先完整读取 [../CLAUDE.md](../CLAUDE.md) 与 [../AGENTS.md](../AGENTS.md)）。
+
+Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID before searching broadly. The [workspace index](../INDEX.md) locates the matching design documents and system cards (and all rendering/lighting/performance SSOT docs).
 
 ## 项目级交付与验收覆盖规则（Deep Salvage Co. 2026-11-24 固化）
 
 以下规则在本项目范围内**覆盖**上文引擎默认的 `project play` / `dev verify` 验收流程：
 
-1. **3D 建模后的实机自查**：Codex 可以使用有头或无头浏览器运行本地 room-lab、操作相机或角色，并逐点截图。提交 3D 改动前，必须打开实际运行最终构建所截的图，检查本次改动有无穿模、错位或断接，并随交付附上截图路径。Claude Code 环境禁用自动截图（含无头截图及通过 project play、dev verify 等间接自动截图），可由负责人手动复验。
-2. **经济迭代与构建命令**：单舱精修迭代期仅运行 `pnpm typecheck`（按需辅以 `node --import tsx scripts/scene-stats.ts --room-lab=...`）；最终交付前运行一次 `FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json` 重建静态预览产物即可，**无需运行全量 `forgeax project check`**。
+1. **3D 建模与 UI 的实机自查**：Codex 与 Claude Code 均可按需使用有头或无头浏览器运行本地预览/room-lab、操作相机并截图自查（鼓励启用 Claude 识图自查；3D 排查推荐使用 `node --import tsx scripts/room-audit.ts` 输出类似 CAD 平面图的正交 CT 切片供 Codex 检查穿模与对齐）。提交 3D/UI 改动前，核对实际构建截图无穿模、错位或断接，并附截图/预览链接。
+2. **经济迭代与构建命令**：单舱精修迭代期仅运行 `pnpm typecheck`（按需辅以 `node --import tsx scripts/scene-stats.ts --room-lab=...`）；交付前运行一次 `FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json` 重建静态预览产物即可，`forgeax project check` 按需运行、不做每次硬性要求。**流畅度与 FPS 由负责人本机实机验收，AI 无需自动监控帧率。**
