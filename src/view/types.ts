@@ -40,10 +40,6 @@ export interface SalvagePlayer extends Dive {
   roomLabSearch?: string;
   /** 预览/实机夜视仪开关（按 N 切换，或 URL 传 &nv=1 默认开启）。 */
   nightVision: boolean;
-  /** 结算开场 3D 平面体素特效触发信号（仅在 result 3D 背景期由 UI 砸字时刻下发）。 */
-  resultVfxCue?: { id: number; outcome: 'success' | 'rescue' | 'clear' } | null;
-  /** 紧急救援砸字瞬间的短促镜头微震（撤离成功不震）。 */
-  resultShake?: { amp: number; left: number; dur: number } | null;
   /** session.screen 决定当前是大厅（base）、潜水（dive）还是结算（result）。 */
   session: Session;
   /** 直接选合同出发（测试与调试入口）；付不起或未解锁时返回 false 且不改变任何状态。 */

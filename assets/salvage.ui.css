@@ -7843,7 +7843,7 @@ button.pop-slot {
   }
 }
 
-.result-screen, .result-card, .result-ocean-veil, .result-curtain, .result-item-accent {
+.result-screen, .result-card, .result-ocean-veil, .result-vfx-canvas, .result-curtain, .result-item-accent {
   position: absolute;
   inset: 0;
 }
@@ -7855,8 +7855,15 @@ button.pop-slot {
   pointer-events: none;
   opacity: 0;
 }
-.result-curtain {
+.result-vfx-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
   z-index: 2;
+  pointer-events: none;
+}
+.result-curtain {
+  z-index: 3;
   background: var(--fx-color-white);
   pointer-events: none;
   opacity: 0;
@@ -7872,7 +7879,7 @@ button.pop-slot {
   opacity: 0;
 }
 .result-card::before, .result-card::after {
-  content: ''; position: absolute; z-index: 3; width: var(--fx-result-stripe-w); height: var(--fx-result-stripe-h);
+  content: ''; position: absolute; z-index: 4; width: var(--fx-result-stripe-w); height: var(--fx-result-stripe-h);
 }
 .result-card::before {
   left: 0; top: 0; background: var(--fx-color-accent-cyan);
@@ -7893,7 +7900,7 @@ button.pop-slot {
 .result-card[data-result-curtain="covered"]:not([data-result-skip="true"])::after {
   animation: result-stripe-br var(--fx-result-stripe-time) var(--fx-result-settle-ease) var(--fx-result-stripe-stagger) backwards;
 }
-.result-dots { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: calc(var(--fx-result-dot-step-y) - var(--fx-result-dot-size)); }
+.result-dots { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: calc(var(--fx-result-dot-step-y) - var(--fx-result-dot-size)); }
 .result-dots--top { left: var(--fx-result-dot-left); top: var(--fx-result-dot-top); }
 .result-dots--bottom { left: var(--fx-result-dot-right-x); top: var(--fx-result-dot-right-y); }
 .result-card:not([data-result-curtain="covered"]) .result-dot-row { opacity: 0; }
@@ -8012,6 +8019,9 @@ button.pop-slot {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .result-vfx-canvas {
+    display: none;
+  }
   .result-title,
   .result-subtitle {
     transition: none;

@@ -9,7 +9,6 @@ import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
 import type { Monster } from '../logic/combat.ts';
 import { activeDiveTool } from '../logic/dive.ts';
-import { createResultVfx3D } from './result-vfx.ts';
 import { reportViewAssetProgress } from './types.ts';
 
 interface MonsterView { root: EntityHandle; light: EntityHandle | null; pos: [number, number, number]; yaw: number; pitch: number; dead: number }
@@ -147,15 +146,11 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
         }).unwrap();
       }
 
-      const resultVfx = await createResultVfx3D(world, assets, camera);
-      yield () => resultVfx.dispose();
-
       world.addSystem(Update, {
         name: 'salvage-combat-view', after: [FixedUpdate], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
           const dt = world.getResource(Time).delta;
           clock += dt;
-          resultVfx.step(state, dt);
           if (state.session.screen !== 'dive') { if (monsters.size || spears.size) clearDive(); clearHand(); return; }
           if (seed !== state.seed) { clearDive(); seed = state.seed; }
           for (const m of state.combat.monsters) updateMonster(m, dt);
