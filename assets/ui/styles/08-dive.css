@@ -4,6 +4,16 @@
   inset: 0;
 }
 
+.dive-screen[data-hud-exiting="true"] {
+  pointer-events: none;
+}
+
+.dive-screen[data-hud-exiting="true"] .hurt,
+.dive-screen[data-hud-exiting="true"] .hit,
+.dive-screen[data-hud-exiting="true"] .dive-inventory {
+  display: none;
+}
+
 .hurt {
   position: absolute;
   inset: 0;

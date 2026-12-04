@@ -8,7 +8,7 @@ import { toSave } from '../../../src/logic/save.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { createGuideView } from '../guide-view.ts';
 import { createDiveResult } from '../dive-result.ts';
-import { RESULT_MOTION, STAGE } from '../tokens.ts';
+import { RESULT_LAYOUT, RESULT_MOTION, STAGE } from '../tokens.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -18,6 +18,9 @@ interface AnimateRecord {
   el: HTMLElement;
   frames: Keyframe[];
   timing: KeyframeAnimationOptions;
+  endAt: number;
+  done: boolean;
+  finish(): void;
 }
 
 function mount(reduced = false) {
@@ -28,12 +31,29 @@ function mount(reduced = false) {
   const animateCalls: AnimateRecord[] = [];
   if (!reduced) {
     win.HTMLElement.prototype.animate = function (keyframes: Keyframe[], timing: KeyframeAnimationOptions) {
-      animateCalls.push({ el: this, frames: keyframes, timing });
       let settle!: () => void;
       const finished = new Promise<void>(resolve => { settle = resolve; });
+      const delay = typeof timing.delay === 'number' ? timing.delay : 0;
+      const duration = typeof timing.duration === 'number' ? timing.duration : 0;
+      const rec: AnimateRecord = {
+        el: this,
+        frames: keyframes,
+        timing,
+        endAt: delay + duration,
+        done: false,
+        finish() {
+          if (rec.done) return;
+          rec.done = true;
+          settle();
+        },
+      };
+      animateCalls.push(rec);
       return {
         finished,
-        cancel() { settle(); },
+        cancel() {
+          rec.done = true;
+          settle();
+        },
       } as unknown as Animation;
     };
   }
@@ -50,19 +70,26 @@ function mount(reduced = false) {
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = '<main data-slot="stage"><section data-slot="result-card"></section></main>';
   const view = createGuideView({ host, signal: new AbortController().signal, dispose() {}, resourceUrl: (src: string) => ({ ok: true, value: src }) }, doc.body, () => false);
-  const flow = createDiveResult(view);
+  const onCurtainCovered = vi.fn();
+  const flow = createDiveResult(view, { onCurtainCovered });
   const root = view.slot('result-card');
   const text = (selector: string) => root.querySelector(selector)?.textContent;
-  const frame = (ms: number = RESULT_MOTION.levelMs) => {
+  const settleMicro = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+  const frame = async (ms: number = RESULT_MOTION.levelMs) => {
     now += ms;
+    for (const rec of animateCalls) {
+      if (!rec.done && rec.endAt <= now) rec.finish();
+    }
+    await settleMicro();
     for (const [key, cb] of [...frames]) { frames.delete(key); cb(now); }
+    await settleMicro();
   };
-  return { flow, root, text, frame, frames, animateCalls };
+  return { flow, root, text, frame, frames, animateCalls, onCurtainCovered };
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('animates layered page-1 entrance, switches cleanly without rebuilding frame, and eases through level-up bursts', () => {
+it('animates 4-act settlement entrance, releases curtain once covered, slides pages horizontally, and eases through level-up bursts', async () => {
   const s = createSession(1);
   s.screen = 'dive';
   s.company.profile.merit = 5000;
@@ -73,40 +100,56 @@ it('animates layered page-1 entrance, switches cleanly without rebuilding frame,
   const r = publicSession(s).settlement!;
   expect([r.meritBefore, r.sales, r.meritAfter]).toEqual([5000, 94000, 99000]);
 
-  const { flow, root, text, frame, frames, animateCalls } = mount();
+  const { flow, root, text, frame, frames, animateCalls, onCurtainCovered } = mount();
   flow.enter(r);
   expect(root.dataset.resultActive).toBe('true');
+  expect(flow.isIntroPlaying()).toBe(true);
   expect(text('.result-title')).toBe('撤离成功');
+  expect(text('.result-subtitle')).toBe('EXTRACTION COMPLETE');
+  expect(root.querySelectorAll('.result-char')).toHaveLength('EXTRACTION COMPLETE'.length);
   expect([...root.querySelectorAll('.result-item-row')].map(row => row.childElementCount)).toEqual([5, 4]);
   expect(text('.result-item-name')).toBe('[古董] 航海罗盘');
   expect(text('.result-item-price')).toBe('¥ 75,000');
   expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
+  expect(root.querySelectorAll('.result-vfx-voxel').length).toBeGreaterThanOrEqual(16);
 
-  // Text-containing elements never receive transform or filter animations; item staggers by itemStaggerMs.
+  // Text-containing elements never receive transform or filter animations; pure graphics use transform.
   const itemCalls = animateCalls.filter(call => call.el.classList.contains('result-item'));
   expect(itemCalls).toHaveLength(9);
   expect(itemCalls[0].timing.delay).toBe(RESULT_MOTION.itemBaseDelayMs);
   expect(itemCalls[1].timing.delay).toBe(RESULT_MOTION.itemBaseDelayMs + RESULT_MOTION.itemStaggerMs);
   expect(animateCalls.some(call => call.el.classList.contains('result-item-accent'))).toBe(true);
+  expect(animateCalls.some(call => call.el.classList.contains('result-curtain'))).toBe(true);
   for (const call of animateCalls) {
     if (call.el.classList.contains('result-title') || call.el.classList.contains('result-subtitle')
-      || call.el.classList.contains('result-sales') || call.el.classList.contains('result-item')
-      || call.el.classList.contains('result-continue')) {
+      || call.el.classList.contains('result-char') || call.el.classList.contains('result-sales')
+      || call.el.classList.contains('result-item') || call.el.classList.contains('result-continue')) {
       expect(call.frames.every(f => f.transform === undefined && f.filter === undefined)).toBe(true);
     }
   }
 
-  // Sales value rolls up ease-out and hops on settle.
-  frame(RESULT_MOTION.salesDelayMs);
-  frame(RESULT_MOTION.salesRollMs / 2);
+  // Before white curtain reaches top, 3D scene is NOT released yet.
+  await frame(RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - 50);
+  expect(onCurtainCovered).not.toHaveBeenCalled();
+  expect(root.dataset.resultCurtain).toBeUndefined();
+
+  // Curtain finishes covering -> triggers onCurtainCovered once.
+  await frame(50);
+  expect(onCurtainCovered).toHaveBeenCalledTimes(1);
+  expect(root.dataset.resultCurtain).toBe('covered');
+
+  // Sales value rolls up ease-out over salesRollMs and hops on settle.
+  await frame(RESULT_MOTION.salesRollMs / 2);
   const midSales = Number((text('.result-sales') ?? '').replace(/[^\d]/g, ''));
   expect(midSales).toBeGreaterThan(r.sales / 2);
   expect(midSales).toBeLessThan(r.sales);
-  frame(RESULT_MOTION.salesRollMs / 2);
+  await frame(RESULT_MOTION.salesRollMs / 2);
   expect(text('.result-sales')).toBe('带出总价值  ¥ 94,000');
   expect(animateCalls.some(call => call.el.classList.contains('result-sales') && call.frames.some(f => f.marginTop === `-${RESULT_MOTION.salesHopOffset}px`))).toBe(true);
+  await frame(RESULT_MOTION.salesHopMs + 300);
+  expect(flow.isIntroPlaying()).toBe(false);
 
-  // Page 1 -> Page 2 keeps header/dots/continue DOM nodes intact while swapping middle content.
+  // Page 1 -> Page 2 keeps header/dots/continue DOM nodes intact while sliding horizontally along integer `left`.
   const persistentTitle = root.querySelector('.result-title');
   const persistentSales = root.querySelector('.result-sales');
   const persistentContinue = root.querySelector<HTMLButtonElement>('.result-continue');
@@ -116,32 +159,39 @@ it('animates layered page-1 entrance, switches cleanly without rebuilding frame,
   expect(root.querySelector('.result-sales')).toBe(persistentSales);
   expect(root.querySelector('.result-continue')).toBe(persistentContinue);
   expect(persistentContinue?.dataset.uiAction).toBe('base');
-  expect(animateCalls.some(call => call.el.classList.contains('result-items'))).toBe(true);
-  expect(animateCalls.some(call => call.el.classList.contains('result-rank') && call.frames.every(f => f.transform === undefined))).toBe(true);
+  const itemsExit = animateCalls.find(call => call.el.classList.contains('result-items'));
+  expect(itemsExit?.frames[0]?.left).toBe('0px');
+  expect(itemsExit?.frames[1]?.left).toBe(`${RESULT_MOTION.pageExitOffset}px`);
+  expect(itemsExit?.frames.every(f => f.transform === undefined)).toBe(true);
+  const rankEnter = animateCalls.find(call => call.el.classList.contains('result-rank'));
+  expect(rankEnter?.frames[0]?.left).toBe(`${RESULT_LAYOUT['card-x'] + RESULT_MOTION.pageEnterOffset}px`);
+  expect(rankEnter?.frames[1]?.left).toBe(`${RESULT_LAYOUT['card-x']}px`);
+  expect(rankEnter?.timing.delay).toBe(RESULT_MOTION.pageEnterDelayMs);
+  expect(rankEnter?.frames.every(f => f.transform === undefined)).toBe(true);
 
   const caption = () => text('.profile-merit-number');
   const badge = () => text('.result-level');
   const rankCard = () => root.querySelector<HTMLElement>('.result-rank')!;
   expect(rankCard().dataset.zeroGain).toBeUndefined();
   expect(caption()).toBe('5,000 / 25,000');
-  frame(RESULT_MOTION.rankRollDelayMs);
+  await frame(RESULT_MOTION.rankRollDelayMs);
   expect(caption()).toBe('5,000 / 25,000');
 
   // Non-linear ease-out midpoint exceeds linear midpoint (15,000).
-  frame(RESULT_MOTION.levelMs / 2);
+  await frame(RESULT_MOTION.levelMs / 2);
   const midMerit = Number((caption() ?? '').split('/')[0].replace(/[^\d]/g, ''));
   expect(midMerit).toBeGreaterThan(15000);
   expect(midMerit).toBeLessThan(25000);
 
-  // Reaches 100%, enters highlight pause (120-160ms) before jumping to LV02.
-  frame(RESULT_MOTION.levelMs / 2);
+  // Reaches 100%, enters highlight pause before jumping to LV02.
+  await frame(RESULT_MOTION.levelMs / 2);
   expect(root.querySelector('.profile-merit-fill')?.getAttribute('style')).toContain('100%');
   expect(rankCard().dataset.levelBurst).toBe('true');
   expect(badge()).toBe('LV01');
-  frame(RESULT_MOTION.levelUpPauseMs / 2);
+  await frame(RESULT_MOTION.levelUpPauseMs / 2);
   expect(badge()).toBe('LV01');
   animateCalls.length = 0;
-  frame(RESULT_MOTION.levelUpPauseMs / 2);
+  await frame(RESULT_MOTION.levelUpPauseMs / 2);
   expect(rankCard().dataset.levelBurst).toBeUndefined();
   expect(badge()).toBe('LV02');
   expect(root.querySelector('.profile-merit-fill')?.getAttribute('style')).toContain('width:0%');
@@ -152,27 +202,50 @@ it('animates layered page-1 entrance, switches cleanly without rebuilding frame,
   }
 
   // Finishes LV02 -> LV03 jump.
-  frame(RESULT_MOTION.levelMs);
-  frame(RESULT_MOTION.levelUpPauseMs);
-  frame(RESULT_MOTION.levelMs);
+  await frame(RESULT_MOTION.levelMs);
+  await frame(RESULT_MOTION.levelUpPauseMs);
+  await frame(RESULT_MOTION.levelMs);
   expect([badge(), text('.result-rank-name'), caption()]).toEqual(['LV03', '正式打捞员', '99,000 / 180,000']);
   expect(text('.result-rank-path')).toBe('LV01  →  LV03');
   expect(frames.size).toBe(0);
 
-  // Interrupting Page 1 entrance mid-flight snaps sales cleanly and leaves zero dangling frames after leave().
+  // Interrupting Page 1 entrance mid-flight via skipIntro or leave cleans all frames and VFX.
   flow.leave();
   expect(root.dataset.resultActive).toBeUndefined();
-  flow.enter(r);
-  expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
-  flow.next();
-  expect(text('.result-sales')).toBe('带出总价值  ¥ 94,000');
-  flow.leave();
   expect(frames.size).toBe(0);
-  flow.enter(r);
-  expect(root.querySelector('[data-ui-action="result-next"]')).not.toBeNull();
 });
 
-it.each(['oxygen', 'breach'] as const)('settles %s with muted zero-gain styling and actual recovered items', failure => {
+it('spawns rescue voxel ripples and supports skipIntro fast-forward to Page 1 final state', async () => {
+  const s = createSession(4);
+  s.screen = 'dive';
+  s.dive.phase = 'failure';
+  s.dive.failure = 'oxygen';
+  s.dive.safetyBox = { item: plain('watch') };
+  finishDive(s);
+  const r = publicSession(s).settlement!;
+
+  const { flow, root, text, frames, onCurtainCovered } = mount();
+  flow.enter(r);
+  expect(root.querySelectorAll('.result-vfx-ring')).toHaveLength(3);
+  expect(flow.isIntroPlaying()).toBe(true);
+  expect(onCurtainCovered).not.toHaveBeenCalled();
+
+  // Fast-forward snaps curtain, fires onCurtainCovered once, clears VFX, and keeps Page 1 open.
+  flow.skipIntro();
+  expect(flow.isIntroPlaying()).toBe(false);
+  expect(onCurtainCovered).toHaveBeenCalledTimes(1);
+  expect(root.dataset.resultCurtain).toBe('covered');
+  expect(root.dataset.resultSkip).toBe('true');
+  expect(root.querySelector('.result-vfx')?.childElementCount).toBe(0);
+  expect(text('.result-sales')).toBe('带出总价值  ¥ 1,500');
+  expect(root.querySelector('[data-ui-action="result-next"]')).not.toBeNull();
+  expect(frames.size).toBe(0);
+
+  flow.leave();
+  expect(frames.size).toBe(0);
+});
+
+it.each(['oxygen', 'breach'] as const)('settles %s immediately in reduced-motion with muted zero-gain styling and recovered items', failure => {
   const s = createSession(2);
   s.screen = 'dive';
   s.dive.phase = 'failure';
@@ -183,8 +256,11 @@ it.each(['oxygen', 'breach'] as const)('settles %s with muted zero-gain styling 
     s.dive.safetyBox = { item: plain('watch') };
   }
   finishDive(s);
-  const { flow, root, text, frames } = mount(true);
+  const { flow, root, text, frames, onCurtainCovered } = mount(true);
   flow.enter(publicSession(s).settlement!);
+  expect(flow.isIntroPlaying()).toBe(false);
+  expect(onCurtainCovered).toHaveBeenCalledTimes(1);
+  expect(root.dataset.resultCurtain).toBe('covered');
   expect(text('.result-title')).toBe(failure === 'breach' ? '装备密封破损' : '氧气耗尽');
   expect(text('.result-subtitle')).toBe('你呼叫了紧急救援');
   if (failure === 'breach') {
@@ -201,14 +277,17 @@ it.each(['oxygen', 'breach'] as const)('settles %s with muted zero-gain styling 
   expect(frames.size).toBe(0);
 });
 
-it('activates result continue with Space pressKey motion across both pages', async () => {
+it('scatters dive HUD on entry, keeps 3D canvas visible without prompt until curtain/skip, and handles Space across pages', async () => {
   const win = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = win.document;
   const startedAt = performance.now();
-  const animateCalls: AnimateRecord[] = [];
+  const animateRecords: Array<{ el: HTMLElement; frames: Keyframe[]; timing: KeyframeAnimationOptions; finish(): void }> = [];
   win.HTMLElement.prototype.animate = function (keyframes: Keyframe[], timing: KeyframeAnimationOptions) {
-    animateCalls.push({ el: this, frames: keyframes, timing });
-    return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    let settle!: () => void;
+    const finished = new Promise<void>(resolve => { settle = resolve; });
+    const rec = { el: this, frames: keyframes, timing, finish() { settle(); } };
+    animateRecords.push(rec);
+    return { finished, cancel() { settle(); } } as unknown as Animation;
   };
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
     location: { search: '' },
@@ -224,9 +303,6 @@ it('activates result continue with Space pressKey motion across both pages', asy
 
   const s = createSession(3);
   s.screen = 'dive';
-  s.dive.phase = 'failure';
-  s.dive.failure = 'oxygen';
-  finishDive(s);
   const posted: Array<Record<string, unknown>> = [];
   const port = new EventTarget();
   Object.assign(port, {
@@ -242,26 +318,68 @@ it('activates result continue with Space pressKey motion across both pages', asy
 
   try {
     const shadow = ui.host.shadowRoot!;
-    const sendState = () => port.dispatchEvent(new MessageEvent('message', { data: {
+    const canvas = doc.querySelector<HTMLElement>('canvas#app')!;
+    const sendState = (sceneMode: 'dive' | 'none') => port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(s), channel: 'salvage/state', saveLoaded: true, save: toSave(s, true),
-      newGameSequence: 0, coach: null, sceneMode: 'none',
+      newGameSequence: 0, coach: null, sceneMode, sceneReady: sceneMode === 'dive', sceneFailed: false,
+      pointerLocked: s.screen === 'dive', position: [0, 0, 0], yaw: 0, pitch: 0,
+      chart: { deck: 1, room: null, zone: null, explored: [] }, bagOpen: false, alert: null,
+      coachIndex: 0, coachTotal: 0, gallery: null, roomLab: false, roomLabSeed: 0,
     } }));
-    sendState();
-    await vi.waitFor(() => expect(shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')?.hidden).toBe(true), { interval: 5 });
-    sendState();
+
+    // Boot loading curtain finishes on initial dive state.
+    sendState('dive');
+    await vi.waitFor(() => {
+      for (const rec of [...animateRecords]) rec.finish();
+      expect(shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')?.hidden).toBe(true);
+    }, { interval: 5 });
+
+    // Transition dive -> result while 3D scene is temporarily kept as backdrop.
+    s.dive.phase = 'failure';
+    s.dive.failure = 'oxygen';
+    finishDive(s);
+    animateRecords.length = 0;
+    sendState('dive');
+
+    const diveSlot = shadow.querySelector<HTMLElement>('[data-slot="dive"]')!;
+    const promptSlot = shadow.querySelector<HTMLElement>('[data-slot="prompt"]')!;
+    expect(diveSlot.hidden).toBe(false);
+    expect(diveSlot.dataset.hudExiting).toBe('true');
+    expect(canvas.style.visibility).toBe('visible');
+    expect(promptSlot.hidden).toBe(true);
+    expect(posted.some(m => m.action === 'result-release-scene')).toBe(false);
+    expect(animateRecords.some(r => r.el.classList.contains('dive-timer') && r.frames[1]?.marginTop === `${RESULT_MOTION.hudTopExitOffset}px`)).toBe(true);
+    expect(animateRecords.some(r => r.el.classList.contains('dive-health') && r.frames[1]?.marginTop === `${RESULT_MOTION.hudBottomExitOffset}px`)).toBe(true);
+    expect(animateRecords.some(r => r.el.classList.contains('reticle') && r.frames[1]?.marginLeft === `${RESULT_MOTION.hudCenterExitOffset}px`)).toBe(true);
+
+    // First Space during opening fast-forwards intro, releases 3D scene, hides canvas & dive HUD, stays on Page 1.
+    doc.dispatchEvent(Object.assign(new win.Event('keydown', { cancelable: true }), { code: 'Space' }));
+    expect(posted.some(m => m.action === 'result-release-scene')).toBe(true);
+    expect(canvas.style.visibility).toBe('hidden');
+    expect(diveSlot.hidden).toBe(true);
+    expect(promptSlot.hidden).toBe(true);
 
     const btn = shadow.querySelector<HTMLButtonElement>('[data-ui-action="result-next"]')!;
     expect(btn).not.toBeNull();
+
+    // Second Space triggers pressKey -> switches to Page 2.
     doc.dispatchEvent(Object.assign(new win.Event('keydown', { cancelable: true }), { code: 'Space' }));
     expect(btn.classList.contains('is-key-pressed')).toBe(true);
     doc.dispatchEvent(Object.assign(new win.Event('keyup', { cancelable: true }), { code: 'Space' }));
-    await vi.waitFor(() => expect(btn.dataset.uiAction).toBe('base'), { interval: 5 });
+    await vi.waitFor(() => {
+      for (const rec of [...animateRecords]) rec.finish();
+      expect(btn.dataset.uiAction).toBe('base');
+    }, { interval: 5 });
     expect(posted.some(m => m.action === 'base')).toBe(false);
 
+    // Third Space triggers pressKey -> posts base.
     doc.dispatchEvent(Object.assign(new win.Event('keydown', { cancelable: true }), { code: 'Space' }));
     expect(btn.classList.contains('is-key-pressed')).toBe(true);
     doc.dispatchEvent(Object.assign(new win.Event('keyup', { cancelable: true }), { code: 'Space' }));
-    await vi.waitFor(() => expect(posted.some(m => m.action === 'base')).toBe(true), { interval: 5 });
+    await vi.waitFor(() => {
+      for (const rec of [...animateRecords]) rec.finish();
+      expect(posted.some(m => m.action === 'base')).toBe(true);
+    }, { interval: 5 });
   } finally {
     ui.dispose();
   }

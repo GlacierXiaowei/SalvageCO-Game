@@ -2,6 +2,7 @@ import { ITEMS } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { DIVER_LEVELS } from '../../src/logic/diver-profile.ts';
 import { popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
+import { createResultVfx } from './dive-result-vfx.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
 import { ITEM_ICONS } from './registry.ts';
@@ -10,6 +11,10 @@ import { tweenFrames, type TweenHandle } from './tween.ts';
 
 type Settlement = NonNullable<State['settlement']>;
 type ResultView = Pick<GuideView, 'uiCtx' | 'rebuild' | 'el' | 'win' | 'reducedMotion'>;
+export interface DiveResultOptions {
+  readonly onCurtainCovered?: () => void;
+  readonly onSkipHudExit?: () => void;
+}
 const levelAt = (merit: number) => DIVER_LEVELS.reduce((level, row) => merit >= row.merit ? row : level, DIVER_LEVELS[0]);
 const levelCode = (level: number) => 'LV' + String(level).padStart(2, '0');
 const isFeaturedItem = (quality: keyof typeof RESULT_QUALITY, antique?: boolean) =>
@@ -46,7 +51,7 @@ function itemList(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
   if (rescued) {
     const heading = el('h2', 'result-items-heading', '带出的物品');
     list.append(heading);
-    if (!reduced) slideIn(track, heading, 'top', RESULT_MOTION.subtitleOffset, RESULT_MOTION.headerMs, RESULT_MOTION.salesDelayMs, 'result-item');
+    if (!reduced) slideIn(track, heading, 'top', RESULT_MOTION.salesOffset, RESULT_MOTION.headerMs, RESULT_MOTION.salesDelayMs, 'result-item');
   }
   const rows = el('div', 'result-rows');
   const items = r.items.slice(0, rescued ? 1 : 9);
@@ -78,7 +83,7 @@ function itemList(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
           const iconImg = icon.querySelector<HTMLElement>('.pop-slot-icon');
           if (iconImg) {
             const iconHandle = track(tweenFrames(iconImg, ['transform'], [
-              { transform: 'scale(0.88)', easing: RESULT_MOTION.enterEasing },
+              { transform: 'scale(0.86)', easing: RESULT_MOTION.enterEasing },
               { offset: 0.45, transform: `scale(${RESULT_MOTION.featuredPopScale})`, easing: RESULT_MOTION.enterEasing },
               { transform: 'scale(1)' },
             ], { channel: 'result-item-icon', duration: RESULT_MOTION.featuredPopMs, delay, end: { transform: 'scale(1)' } }));
@@ -246,17 +251,23 @@ function decorations(view: ResultView, root: HTMLElement) {
   }
 }
 
-export function createDiveResult(view: ResultView) {
+export function createDiveResult(view: ResultView, options: DiveResultOptions = {}) {
   let active: Settlement | null = null;
   let phase: 'idle' | 'items' | 'rank' = 'idle';
+  let introSettled = false;
+  let curtainCovered = false;
   let stopRoll: (() => void) | undefined;
   let salesFrame: number | undefined;
+  let vfx: ReturnType<typeof createResultVfx> | null = null;
   let rootNode: HTMLElement | null = null;
+  let veilNode: HTMLElement | null = null;
+  let curtainNode: HTMLElement | null = null;
   let titleNode: HTMLElement | null = null;
   let subtitleNode: HTMLElement | null = null;
   let salesNode: HTMLElement | null = null;
   let itemsNode: HTMLElement | null = null;
   let buttonNode: HTMLButtonElement | null = null;
+  let subtitleChars: HTMLElement[] = [];
   const page1Tweens = new Set<TweenHandle>();
   const page2Tweens = new Set<TweenHandle>();
 
@@ -276,45 +287,196 @@ export function createDiveResult(view: ResultView) {
     bucket.clear();
   }
 
-  function settleHeader(r: Settlement) {
+  function notifyCurtainCovered() {
+    if (curtainCovered) return;
+    curtainCovered = true;
+    if (rootNode) rootNode.dataset.resultCurtain = 'covered';
+    options.onCurtainCovered?.();
+  }
+
+  function snapPage1ToEnd(r: Settlement) {
+    cancelSalesRoll();
+    cancelBucket(page1Tweens);
+    vfx?.clear();
+    if (rootNode) {
+      rootNode.dataset.resultSkip = 'true';
+      rootNode.dataset.resultIntro = 'settled';
+    }
+    notifyCurtainCovered();
+    if (veilNode) veilNode.style.setProperty('opacity', '0');
+    if (curtainNode) {
+      curtainNode.style.setProperty('transform', 'translateY(0%)');
+      curtainNode.style.setProperty('opacity', '1');
+    }
     for (const node of [titleNode, subtitleNode, salesNode, buttonNode]) {
       if (!node) continue;
+      node.style.removeProperty('top');
       node.style.removeProperty('margin-top');
       node.style.removeProperty('opacity');
       node.style.removeProperty('color');
     }
+    for (const ch of subtitleChars) {
+      ch.style.removeProperty('top');
+      ch.style.removeProperty('opacity');
+    }
+    if (itemsNode) {
+      for (const node of itemsNode.querySelectorAll<HTMLElement>('.result-items-heading, .result-item, .result-empty')) {
+        node.style.removeProperty('top');
+        node.style.removeProperty('opacity');
+      }
+      for (const icon of itemsNode.querySelectorAll<HTMLElement>('.pop-slot-icon')) {
+        icon.style.removeProperty('transform');
+      }
+      for (const accent of itemsNode.querySelectorAll<HTMLElement>('.result-item-accent')) {
+        accent.style.setProperty('opacity', '0');
+      }
+    }
     if (salesNode) salesNode.textContent = '带出总价值  ¥ ' + money(r.sales);
+    introSettled = true;
+  }
+
+  function skipIntro() {
+    if (!active || phase !== 'items' || introSettled) return;
+    options.onSkipHudExit?.();
+    snapPage1ToEnd(active);
   }
 
   return {
+    isIntroPlaying: () => phase === 'items' && !introSettled,
+    skipIntro,
     enter(r: Settlement) {
       if (active) return;
       active = r;
       phase = 'items';
-      const track1 = trackIn(page1Tweens);
+      curtainCovered = false;
+      const reduced = view.reducedMotion();
+      introSettled = reduced;
+      const trackBase = trackIn(page1Tweens);
+      const page1Tasks: Promise<unknown>[] = [];
+      const track1 = (handle: TweenHandle) => {
+        page1Tasks.push(handle.finished);
+        return trackBase(handle);
+      };
       view.rebuild('result-card', 'active', parent => {
         const ok = r.outcome === 'success';
-        const reduced = view.reducedMotion();
         rootNode = parent;
         parent.dataset.outcome = ok ? 'success' : 'rescue';
         parent.dataset.phase = 'items';
         parent.dataset.resultActive = 'true';
+
+        veilNode = view.el('div', 'result-ocean-veil');
+        veilNode.setAttribute('aria-hidden', 'true');
+        curtainNode = view.el('div', 'result-curtain');
+        curtainNode.setAttribute('aria-hidden', 'true');
+        const vfxLayer = view.el('div', 'result-vfx');
+        vfxLayer.setAttribute('aria-hidden', 'true');
+        vfx = createResultVfx(view, vfxLayer, track1);
+        parent.append(veilNode, curtainNode, vfxLayer);
         decorations(view, parent);
 
         titleNode = view.el('h1', 'result-title', ok ? ZH.success : r.failure === 'breach' ? '装备密封破损' : '氧气耗尽');
-        subtitleNode = view.el('p', 'result-subtitle', ok ? 'EXTRACTION COMPLETE' : '你呼叫了紧急救援');
+        const subtitleText = ok ? 'EXTRACTION COMPLETE' : '你呼叫了紧急救援';
+        subtitleNode = view.el('p', 'result-subtitle');
+        subtitleChars = [];
+        for (const ch of subtitleText) {
+          const span = view.el('span', 'result-char', ch);
+          subtitleChars.push(span);
+          subtitleNode.append(span);
+        }
         salesNode = view.el('p', 'result-sales', '带出总价值  ¥ ' + (r.sales > 0 && !reduced ? '0' : money(r.sales)));
         itemsNode = itemList(view, r, track1);
         buttonNode = popButton(view.uiCtx, { label: '继续', tier: 'm', className: 'result-continue', action: 'result-next' });
+        const continueDelay = ok ? RESULT_MOTION.continueDelayMs : RESULT_MOTION.rescueContinueDelayMs;
+        buttonNode.style.setProperty('--fx-result-continue-shadow-delay', `${continueDelay + RESULT_MOTION.continueShadowOffsetMs}ms`);
         parent.append(titleNode, subtitleNode, salesNode, itemsNode, buttonNode);
+        parent.addEventListener('click', event => {
+          if (phase !== 'items' || introSettled) return;
+          const target = event.target as Element | null;
+          if (target?.closest?.('[data-ui-action="result-next"]')) return;
+          skipIntro();
+        });
 
-        if (reduced) return;
-        slideIn(track1, titleNode, 'margin-top', RESULT_MOTION.titleOffset, RESULT_MOTION.headerMs, RESULT_MOTION.titleDelayMs, 'result-header');
-        slideIn(track1, subtitleNode, 'margin-top', RESULT_MOTION.subtitleOffset, RESULT_MOTION.headerMs, RESULT_MOTION.subtitleDelayMs, 'result-header');
-        slideIn(track1, salesNode, 'margin-top', RESULT_MOTION.salesOffset, RESULT_MOTION.headerMs, RESULT_MOTION.salesDelayMs, 'result-header');
-        slideIn(track1, buttonNode, 'margin-top', RESULT_MOTION.continueOffset, RESULT_MOTION.continueMs, RESULT_MOTION.continueDelayMs, 'result-continue');
+        if (reduced) {
+          parent.dataset.resultSkip = 'true';
+          parent.dataset.resultIntro = 'settled';
+          curtainNode.style.setProperty('transform', 'translateY(0%)');
+          curtainNode.style.setProperty('opacity', '1');
+          notifyCurtainCovered();
+          return;
+        }
+
+        const addTask = (handle: TweenHandle) => handle;
+
+        // Act 1: Ocean veil + central heavy slam + voxel VFX + character-by-character subtitle
+        addTask(track1(tweenFrames(veilNode, ['opacity'], [
+          { opacity: '0', easing: RESULT_MOTION.enterEasing },
+          { opacity: '1' },
+        ], { channel: 'result-veil', duration: RESULT_MOTION.oceanVeilMs, delay: RESULT_MOTION.introStartDelayMs, end: { opacity: '1' } })));
+
+        addTask(track1(tweenFrames(titleNode, ['margin-top', 'opacity'], [
+          { marginTop: `${RESULT_MOTION.slamDropOffset}px`, opacity: '0', easing: RESULT_MOTION.slamDropEasing },
+          { offset: 0.62, marginTop: `${RESULT_MOTION.slamBounceOffset}px`, opacity: '1', easing: RESULT_MOTION.enterEasing },
+          { offset: 0.82, marginTop: `${RESULT_MOTION.slamReboundOffset}px`, opacity: '1', easing: RESULT_MOTION.enterEasing },
+          { marginTop: '0px', opacity: '1' },
+        ], { channel: 'result-slam', duration: RESULT_MOTION.slamMs, delay: RESULT_MOTION.introStartDelayMs, end: { 'margin-top': '0px', opacity: '1' } })));
+
+        const impactAt = RESULT_MOTION.introStartDelayMs + RESULT_MOTION.slamImpactMs;
+        vfx.trigger(ok ? 'success' : 'rescue', impactAt);
+        subtitleChars.forEach((charNode, idx) => {
+          const handle = addTask(track1(tweenFrames(charNode, ['top', 'opacity'], [
+            { top: `${RESULT_MOTION.charRevealOffset}px`, opacity: '0', easing: RESULT_MOTION.enterEasing },
+            { top: '0px', opacity: '1' },
+          ], { channel: 'result-char', duration: RESULT_MOTION.charRevealMs, delay: impactAt + idx * RESULT_MOTION.charStepMs, end: { top: '0px', opacity: '1' } })));
+          void handle.finished.then(completed => {
+            if (!completed || !charNode.isConnected) return;
+            charNode.style.removeProperty('top');
+            charNode.style.removeProperty('opacity');
+          });
+        });
+
+        // Act 2: Curtain bottom-to-top fade push + title/subtitle rise & color transition
+        addTask(track1(tweenFrames(veilNode, ['opacity'], [
+          { opacity: '1', easing: RESULT_MOTION.curtainEasing },
+          { opacity: '0' },
+        ], { channel: 'result-veil-out', duration: RESULT_MOTION.curtainMs, delay: RESULT_MOTION.curtainStartMs, end: { opacity: '0' } })));
+
+        const curtainHandle = addTask(track1(tweenFrames(curtainNode, ['transform', 'opacity'], [
+          { transform: 'translateY(100%)', opacity: '0', easing: RESULT_MOTION.curtainEasing },
+          { transform: 'translateY(0%)', opacity: '1' },
+        ], { channel: 'result-curtain', duration: RESULT_MOTION.curtainMs, delay: RESULT_MOTION.curtainStartMs, end: { transform: 'translateY(0%)', opacity: '1' } })));
+        void curtainHandle.finished.then(completed => {
+          if (completed && active === r && phase === 'items') notifyCurtainCovered();
+        });
+
+        const titleRiseEnd: Record<string, string> = ok ? { top: `${RESULT_LAYOUT['title-y']}px`, color: COLORS.ink } : { top: `${RESULT_LAYOUT['title-y']}px` };
+        const titleRise = addTask(track1(tweenFrames(titleNode, ok ? ['top', 'color'] : ['top'], ok
+          ? [{ top: `${RESULT_LAYOUT['intro-title-y']}px`, color: COLORS.white, easing: RESULT_MOTION.curtainEasing }, { top: `${RESULT_LAYOUT['title-y']}px`, color: COLORS.ink }]
+          : [{ top: `${RESULT_LAYOUT['intro-title-y']}px`, easing: RESULT_MOTION.curtainEasing }, { top: `${RESULT_LAYOUT['title-y']}px` }],
+        { channel: 'result-title-rise', duration: RESULT_MOTION.curtainMs, delay: RESULT_MOTION.curtainStartMs, end: titleRiseEnd })));
+        void titleRise.finished.then(completed => {
+          if (!completed || !titleNode?.isConnected) return;
+          titleNode.style.removeProperty('top');
+          titleNode.style.removeProperty('color');
+        });
+
+        const subRiseEnd: Record<string, string> = ok ? { top: `${RESULT_LAYOUT['subtitle-y']}px` } : { top: `${RESULT_LAYOUT['subtitle-y']}px`, color: COLORS.ink };
+        const subRise = addTask(track1(tweenFrames(subtitleNode, ok ? ['top'] : ['top', 'color'], ok
+          ? [{ top: `${RESULT_LAYOUT['intro-subtitle-y']}px`, easing: RESULT_MOTION.curtainEasing }, { top: `${RESULT_LAYOUT['subtitle-y']}px` }]
+          : [{ top: `${RESULT_LAYOUT['intro-subtitle-y']}px`, color: COLORS.white, easing: RESULT_MOTION.curtainEasing }, { top: `${RESULT_LAYOUT['subtitle-y']}px`, color: COLORS.ink }],
+        { channel: 'result-subtitle-rise', duration: RESULT_MOTION.curtainMs, delay: RESULT_MOTION.curtainStartMs, end: subRiseEnd })));
+        void subRise.finished.then(completed => {
+          if (!completed || !subtitleNode?.isConnected) return;
+          subtitleNode.style.removeProperty('top');
+          subtitleNode.style.removeProperty('color');
+        });
+
+        // Act 3: Sales roll + staggered items + continue button
+        addTask(slideIn(track1, salesNode, 'margin-top', RESULT_MOTION.salesOffset, RESULT_MOTION.headerMs, RESULT_MOTION.salesDelayMs, 'result-header'));
+        addTask(slideIn(track1, buttonNode, 'margin-top', RESULT_MOTION.continueOffset, RESULT_MOTION.continueMs, continueDelay, 'result-continue'));
 
         if (r.sales > 0) {
+          let resolveSales!: () => void;
+          page1Tasks.push(new Promise<void>(resolve => { resolveSales = resolve; }));
           const since = view.win.performance.now();
           const rollSales = (now: number) => {
             const elapsed = now - since - RESULT_MOTION.salesDelayMs;
@@ -331,28 +493,34 @@ export function createDiveResult(view: ResultView) {
               return;
             }
             salesFrame = undefined;
-            if (!salesNode || !salesNode.isConnected) return;
+            if (!salesNode || !salesNode.isConnected) { resolveSales(); return; }
             const hop = track1(tweenFrames(salesNode, ['margin-top', 'color'], [
               { marginTop: '0px', color: RESULT_QUALITY.gold, easing: RESULT_MOTION.enterEasing },
               { offset: 0.35, marginTop: `-${RESULT_MOTION.salesHopOffset}px`, color: RESULT_QUALITY.gold, easing: RESULT_MOTION.enterEasing },
               { marginTop: '0px', color: COLORS.ink },
             ], { channel: 'result-sales-hop', duration: RESULT_MOTION.salesHopMs, end: { 'margin-top': '0px', color: COLORS.ink } }));
             void hop.finished.then(completed => {
-              if (!completed || !salesNode?.isConnected) return;
-              salesNode.style.removeProperty('margin-top');
-              salesNode.style.removeProperty('color');
+              if (completed && salesNode?.isConnected) {
+                salesNode.style.removeProperty('margin-top');
+                salesNode.style.removeProperty('color');
+              }
+              resolveSales();
             });
           };
           salesFrame = view.win.requestAnimationFrame(rollSales);
         }
+
+        void Promise.all(page1Tasks).then(() => {
+          if (active !== r || phase !== 'items' || introSettled) return;
+          introSettled = true;
+          if (rootNode) rootNode.dataset.resultIntro = 'settled';
+        });
       });
     },
     next() {
       if (!active || phase !== 'items' || !rootNode || !buttonNode) return;
       phase = 'rank';
-      cancelSalesRoll();
-      cancelBucket(page1Tweens);
-      settleHeader(active);
+      snapPage1ToEnd(active);
       rootNode.dataset.phase = 'rank';
       buttonNode.dataset.uiAction = 'base';
       buttonNode.focus({ preventScroll: true });
@@ -374,13 +542,13 @@ export function createDiveResult(view: ResultView) {
 
       if (leaving?.isConnected) {
         leaving.inert = true;
-        const exitHandle = track2(tweenFrames(leaving, ['top', 'opacity'], [
-          { top: '0px', opacity: '1', easing: RESULT_MOTION.exitEasing },
-          { top: `${-RESULT_MOTION.pageExitOffset}px`, opacity: '0' },
+        const exitHandle = track2(tweenFrames(leaving, ['left', 'opacity'], [
+          { left: '0px', opacity: '1', easing: RESULT_MOTION.pageSwitchEasing },
+          { left: `${RESULT_MOTION.pageExitOffset}px`, opacity: '0' },
         ], {
           channel: 'result-page',
           duration: RESULT_MOTION.pageLeaveMs,
-          end: { top: `${-RESULT_MOTION.pageExitOffset}px`, opacity: '0' },
+          end: { left: `${RESULT_MOTION.pageExitOffset}px`, opacity: '0' },
         }));
         void exitHandle.finished.then(() => {
           if (!leaving.isConnected) return;
@@ -389,18 +557,19 @@ export function createDiveResult(view: ResultView) {
         });
       }
 
-      const enterHandle = track2(tweenFrames(card, ['margin-top', 'opacity'], [
-        { marginTop: `${RESULT_MOTION.pageEnterOffset}px`, opacity: '0', easing: RESULT_MOTION.enterEasing },
-        { marginTop: '0px', opacity: '1' },
+      const cardX = RESULT_LAYOUT['card-x'];
+      const enterHandle = track2(tweenFrames(card, ['left', 'opacity'], [
+        { left: `${cardX + RESULT_MOTION.pageEnterOffset}px`, opacity: '0', easing: RESULT_MOTION.enterEasing },
+        { left: `${cardX}px`, opacity: '1' },
       ], {
         channel: 'result-page',
         duration: RESULT_MOTION.pageMs,
         delay: RESULT_MOTION.pageEnterDelayMs,
-        end: { 'margin-top': '0px', opacity: '1' },
+        end: { left: `${cardX}px`, opacity: '1' },
       }));
       void enterHandle.finished.then(completed => {
         if (!completed || !card.isConnected) return;
-        card.style.removeProperty('margin-top');
+        card.style.removeProperty('left');
         card.style.removeProperty('opacity');
       });
     },
@@ -408,14 +577,22 @@ export function createDiveResult(view: ResultView) {
       if (!active) return;
       active = null;
       phase = 'idle';
+      introSettled = false;
+      curtainCovered = false;
       cancelSalesRoll();
       cancelBucket(page1Tweens);
       cancelBucket(page2Tweens);
+      vfx?.clear();
+      vfx = null;
       stopRoll?.();
       stopRoll = undefined;
-      rootNode = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;
+      rootNode = veilNode = curtainNode = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;
+      subtitleChars = [];
       view.rebuild('result-card', '', parent => {
         delete parent.dataset.resultActive;
+        delete parent.dataset.resultCurtain;
+        delete parent.dataset.resultIntro;
+        delete parent.dataset.resultSkip;
         delete parent.dataset.phase;
         delete parent.dataset.outcome;
       });

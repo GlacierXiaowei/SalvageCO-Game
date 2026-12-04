@@ -35,6 +35,8 @@ export async function createGuideUi(
   let launching3d = false;
   let deferRouteRender = false;
   let diving = false;
+  let resultCurtainCovered = false;
+  let prevScreen: State['screen'] | null = null;
   const equipmentPage = createEquipmentPageState();
   const transitionQueue = createSingleFlightQueue();
 
@@ -77,7 +79,10 @@ export async function createGuideUi(
         return;
       }
       if (router.handleAction(action, target)) return;
-      if (action === 'result-next') diveResult.next();
+      if (action === 'result-next') {
+        if (diveResult.isIntroPlaying()) diveResult.skipIntro();
+        else diveResult.next();
+      }
       else if (action === 'accept') post({ action, contract: data.contract });
       else if (action === 'launch') transitionQueue.enqueue(async () => {
         launching3d = true;
@@ -103,6 +108,8 @@ export async function createGuideUi(
       else if (action === 'safety-remove') post({ action });
       else if (action === 'panel') post({ action, panel: data.panel });
       else if (action === 'base') transitionQueue.enqueue(() => playLoadingTransition(() => {
+        diveHud.cancelExit();
+        resultCurtainCovered = false;
         diveResult.leave();
         basePage = 'hub';
         post({ action });
@@ -118,7 +125,20 @@ export async function createGuideUi(
 
   const view: GuideView = createGuideView(mounted, uiRoot, () => loadingFlow.loading);
   const { shadow, doc, win, uiCtx, slot, text, show, rebuild, resolveUrl, popMotion, stageObserver } = view;
-  const diveResult = createDiveResult(view);
+  const diveResult = createDiveResult(view, {
+    onCurtainCovered() {
+      if (disposed || latestState?.screen !== 'result') return;
+      resultCurtainCovered = true;
+      post({ action: 'result-release-scene' });
+      applyRouteBackground();
+    },
+    onSkipHudExit() {
+      if (diveHud.isExiting()) {
+        diveHud.cancelExit();
+        show('dive', false);
+      }
+    },
+  });
   const rawSearch = win.location.search;
   const searchParams = new URLSearchParams(rawSearch);
   const wantGallery = searchParams.has('gallery');
@@ -129,7 +149,7 @@ export async function createGuideUi(
   const wantShowcase = searchParams.get('ui-preview') === '1';
   let showcaseOpen = wantShowcase;
   const { buildShowcase, updateShowcase } = createShowcase(view, kitTheme);
-  const { renderHud, renderPrompt, handleInventoryAction, notifyBagRemoved } = createDiveHud({
+  const diveHud = createDiveHud({
     ...view,
     onOpenSafetyConfirm(index) {
       if (diving && latestState?.bagOpen && latestState.safetyBox !== null && latestState.bag.items[index]) {
@@ -140,6 +160,7 @@ export async function createGuideUi(
       post({ action: 'swap-loadout', from, to });
     },
   });
+  const { renderHud, renderPrompt, handleInventoryAction, notifyBagRemoved } = diveHud;
   const loadingFlow: ReturnType<typeof createLoadingFlow> = createLoadingFlow(view, {
     get latestState() { return latestState; },
     get disposed() { return disposed; },
@@ -248,15 +269,22 @@ export async function createGuideUi(
         const button = slot(basePage).querySelector<HTMLButtonElement>(selector)!;
         popMotion.pressKey(button, event.code, () => button.click());
       }
-    } else if (latestState?.screen === 'result' && latestState.sceneMode === 'none' && !isPreview && !top && !showcaseOpen &&
+    } else if (latestState?.screen === 'result' && !isPreview && !top && !showcaseOpen &&
         !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      const activeButton = shadow.activeElement instanceof HTMLButtonElement ? shadow.activeElement : null;
-      const allowSpace = !activeButton || activeButton.classList.contains('result-continue');
-      if (event.code === 'Space' && allowSpace) {
-        const button = slot('result-card').querySelector<HTMLButtonElement>('.result-continue');
-        if (button) {
+      if (diveResult.isIntroPlaying()) {
+        if (event.code === 'Space') {
           event.preventDefault();
-          popMotion.pressKey(button, event.code, () => button.click());
+          diveResult.skipIntro();
+        }
+      } else {
+        const activeButton = shadow.activeElement instanceof HTMLButtonElement ? shadow.activeElement : null;
+        const allowSpace = !activeButton || activeButton.classList.contains('result-continue');
+        if (event.code === 'Space' && allowSpace) {
+          const button = slot('result-card').querySelector<HTMLButtonElement>('.result-continue');
+          if (button) {
+            event.preventDefault();
+            popMotion.pressKey(button, event.code, () => button.click());
+          }
         }
       }
     }
@@ -346,9 +374,10 @@ export async function createGuideUi(
     const background = slot('bg-layer');
     applyBgPlate(background, image, plate, resolveUrl);
     if (plate !== BG_PLATES.corePotential) delete background.dataset.potentialFocused;
-    const hideCanvas = !launching3d && !wantGallery && !wantRoomLab &&
-      plate !== null && plate.mode === 'image' &&
-      (!s || (!s.gallery && !s.roomLab && s.sceneMode === 'none'));
+    const hideCanvas = !launching3d && !wantGallery && !wantRoomLab && (
+      (plate !== null && plate.mode === 'image' && (!s || (!s.gallery && !s.roomLab && s.sceneMode === 'none')))
+      || (s?.screen === 'result' && (resultCurtainCovered || s.sceneMode === 'none'))
+    );
     syncCanvasVisibility(doc, !hideCanvas);
     return image;
   }
@@ -369,7 +398,10 @@ export async function createGuideUi(
     else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'safety-confirm')) {
       clearModalStack();
     }
-    if (s.screen !== 'result' || s.sceneMode !== 'none' || s.gallery || s.roomLab) diveResult.leave();
+    if (s.screen !== 'result' || s.gallery || s.roomLab) {
+      resultCurtainCovered = false;
+      diveResult.leave();
+    }
     latestState = s;
     if (s.screen === 'base') syncEquipmentTransactions(equipmentPage, s.company.equipment);
     checkLoadingReady();
@@ -402,6 +434,9 @@ export async function createGuideUi(
 
     if (previewRequestPending || s?.gallery || s?.roomLab) {
       diving = false;
+      diveHud.cancelExit();
+      resultCurtainCovered = false;
+      prevScreen = s?.screen ?? null;
       router.cancelTreasure();
       clearModalStack();
       renderLocalModals();
@@ -419,8 +454,21 @@ export async function createGuideUi(
     const start = base && basePage === 'start';
     const hub = base && basePage === 'hub';
     const dive = s?.screen === 'dive';
-    const resultScreen = s?.screen === 'result' && s.sceneMode === 'none';
+    const resultScreen = s?.screen === 'result';
     diving = dive;
+    if (!resultScreen) resultCurtainCovered = false;
+    if (resultScreen && prevScreen === 'dive' && !view.reducedMotion()) {
+      show('dive', true);
+      diveHud.startExit(() => {
+        if (!disposed && latestState?.screen !== 'dive') show('dive', false);
+      });
+    } else if (dive) {
+      diveHud.cancelExit();
+      show('dive', true);
+    } else if (!diveHud.isExiting()) {
+      show('dive', false);
+    }
+    prevScreen = s?.screen ?? null;
 
     applyRouteBackground();
     show('hub', hub);
@@ -428,7 +476,6 @@ export async function createGuideUi(
     show('equipment', base && basePage === 'equipment');
     show('prep', base && basePage === 'prep');
     show('cockpit', base && basePage === 'cockpit');
-    show('dive', dive);
     show('result', resultScreen);
     if (resultScreen && s.settlement) diveResult.enter(s.settlement);
     show('inventory', !!(dive && s?.bagOpen));
@@ -471,6 +518,7 @@ export async function createGuideUi(
     ...mounted,
     dispose() {
       disposed = true;
+      diveHud.cancelExit();
       diveResult.leave();
       win.removeEventListener('keydown', blockTransitionKey, true);
       router.cancelContractRefresh();

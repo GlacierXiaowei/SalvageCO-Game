@@ -42,12 +42,39 @@ const player: Plugin = {
     let pendingTool: number | undefined;
     let pickupStepLatch = 0;
     let pauseOpen = false;
+    let resultBackdropActive = false;
+    let resultBackdropTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearResultBackdropTimer = () => {
+      if (resultBackdropTimer !== undefined) {
+        clearTimeout(resultBackdropTimer);
+        resultBackdropTimer = undefined;
+      }
+    };
+    const releaseResultBackdrop = () => {
+      clearResultBackdropTimer();
+      resultBackdropActive = false;
+    };
+    const activateResultBackdrop = () => {
+      clearResultBackdropTimer();
+      if (!state.sceneReady || state.sceneFailed || (fixedEntity === null && state.sceneMode !== 'dive')) {
+        resultBackdropActive = false;
+        return;
+      }
+      resultBackdropActive = true;
+      resultBackdropTimer = setTimeout(() => {
+        resultBackdropTimer = undefined;
+        if (!resultBackdropActive) return;
+        resultBackdropActive = false;
+        syncStage();
+        send();
+      }, 5000);
+    };
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
     const freePreview = () => session.screen === 'base' && (state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
       if (session.screen === 'dive') return 'dive';
-      if (session.screen === 'result') return 'none';
+      if (session.screen === 'result') return resultBackdropActive ? 'dive' : 'none';
       return state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : 'none';
     };
     const stageAvailable = () => state.sceneReady && (fixedEntity !== null
@@ -82,6 +109,7 @@ const player: Plugin = {
     };
     /** 新的一局已经生成：把它平铺到 state 上（显示层和其他插件一直持有同一个对象），并把潜水员放到小船边。 */
     function enterDive(): void {
+      releaseResultBackdrop();
       pauseOpen = false;
       Object.assign(state, session.dive, { yaw: 0, pitch: TUNING.initialPitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false });
       alert = null;
@@ -118,6 +146,7 @@ const player: Plugin = {
       syncStage();
     }
     function toHub(): void {
+      releaseResultBackdrop();
       pauseOpen = false;
       Object.assign(state, { yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false });
       teleport(HUB_SPAWN);
@@ -182,6 +211,7 @@ const player: Plugin = {
     ctx.effect(function* () {
       yield ctx.provide('salvagePlayer', state);
       syncGate();
+      yield () => clearResultBackdropTimer();
       yield () => host.setPointerLockAllowed?.(false);
       // 调试与取景入口（`forgeax dev eval` 里用 world.getResource('salvage/debug')）
       world.insertResource('salvage/debug', {
@@ -225,8 +255,9 @@ const player: Plugin = {
           state.sceneFailed = false;
           toHub();
         } else if (data.action === 'abort' && diving()) {
-          if (abortDive(session)) { state.bagOpen = false; pauseOpen = false; drain(); }
-        } else if (data.action === 'pause' && diving()) pauseOpen = true;
+          if (abortDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; drain(); }
+        } else if (data.action === 'result-release-scene') releaseResultBackdrop();
+        else if (data.action === 'pause' && diving()) pauseOpen = true;
         else if (data.action === 'resume' && diving()) pauseOpen = false;
         else if (data.action === 'toggle-bag' && diving() && !pauseOpen) state.bagOpen = !state.bagOpen;
         else if (data.action === 'panel' && (data.panel === 'board' || data.panel === 'gear')) openPanel(session, data.panel);
@@ -351,7 +382,7 @@ const player: Plugin = {
                 if (reveal(session.explored, state.position) || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
                   hudAge = TUNING.hudInterval;
                 }
-                if (finishDive(session)) { state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
+                if (finishDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
               }
             }
           }
