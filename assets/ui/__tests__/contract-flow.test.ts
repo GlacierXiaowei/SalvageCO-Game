@@ -612,7 +612,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   };
 
   tab('shop');
-  expect(v.queryAll('.equipment-product')).toHaveLength(20);
+  expect(v.queryAll('.equipment-product')).toHaveLength(23);
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
   product('repair').click();
@@ -689,7 +689,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   const prep = v.queryAll('.prep-panel--tools .prep-slot').map(slot => slot.title);
   expect(prep).toHaveLength(8);
   expect(prep[6]).toBe('便携修复器');
-  expect(prep[7]).toBe('撬棍');
+  expect(prep[7]).toBe('精密撬棍');
 
   // Entering equipment from prep syncs updates back to prep, and entering from hub still returns to hub.
   v.click('prep-open-gear');

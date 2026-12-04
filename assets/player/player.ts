@@ -1,3 +1,4 @@
+import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { previewParams } from '../shared/preview-route.ts';
 import { type EntityHandle, FixedTime, FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { FRAME_START_SCAN_SYSTEM_NAME, INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
@@ -14,7 +15,7 @@ import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { canSprint, dropItem, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
+import { nearbyGroundItems, canSprint, dropItem, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
@@ -55,7 +56,8 @@ const player: Plugin = {
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch();
     // 渲染帧里选中的道具，固定步消费一次。
     let pendingTool: number | undefined;
-    let pickupStepLatch = 0;
+    let pickupStepLatch = 0, wheelLatch = 0;
+    const releaseLatch = createEdgeLatch();
     let pauseOpen = false;
     let resultBackdropActive = false;
     let resultBackdropTimer: ReturnType<typeof setTimeout> | undefined;
@@ -95,7 +97,7 @@ const player: Plugin = {
         send();
       }, 6500);
     };
-    const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; };
+    const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0; releaseLatch.consume(); };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
     const freePreview = () => session.screen === 'base' && (state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
@@ -398,6 +400,8 @@ const player: Plugin = {
           gLatch.push(frame.takeAll);
           attackLatch.push(frame.attack);
           reloadLatch.push(frame.reload);
+          releaseLatch.push(frame.attackReleased);
+          wheelLatch += frame.wheelStep;
           if (frame.toolSlot !== undefined) pendingTool = frame.toolSlot;
           if (frame.pickupStep !== 0) pickupStepLatch += frame.pickupStep;
           if (enabled) {
@@ -468,23 +472,43 @@ const player: Plugin = {
               if (diving() && !pauseOpen) {
                 const sprint = frame.sprint && canSprint(state);
                 const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
-                const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag), dt, state.capacityKg);
+                const combat = state.combat;
+                combat.layout.traceWall = (pos, d) => {
+                  const length = Math.hypot(...d);
+                  if (!length) return Infinity;
+                  const hit = pw.raycast(vec3.create(...pos), vec3.create(d[0]/length,d[1]/length,d[2]/length), length, 0xffff_0001);
+                  return hit ? hit.timeOfImpact / length : Infinity;
+                };
+                const speed = combat.rush ? 0 : combat.charging || combat.sawing ? ARSENAL.saw.moveScale : 1;
+                const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag), dt * speed, state.capacityKg);
                 pw.moveAndSlide(entity, vec3.create(...delta));
                 state.position = readPosition();
                 recordDiveDepth(session, state.position[1]);
                 const pressed = fLatch.consume(), takeAll = gLatch.consume();
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
                 if (pressed && active() && !target) state.toggleFreighterDoor?.();
-                const tool = pendingTool; pendingTool = undefined;
-                const pickupStep = pickupStepLatch; pickupStepLatch = 0;
+                let tool = pendingTool, pickupStep = pickupStepLatch;
+                if (wheelLatch) {
+                  if (nearbyGroundItems(state, state.position).length) pickupStep += wheelLatch;
+                  else if (tool === undefined) tool = ((state.activeSlot + wheelLatch) % 4 + 4) % 4;
+                }
+                pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0;
                 const attack = attackLatch.consume();
                 if (attack || tool !== undefined) toolUsed = true;
                 sprinting = sprint && moving;
                 const prevSelected = state.selectedPickupUid;
                 stepDive(state, dt, state.position, target, frame.interact, pressed, {
-                  takeAll, sprinting, attack, reload: reloadLatch.consume(), toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
+                  takeAll, sprinting, moving, attack, attackHeld: frame.attackHeld, attackReleased: releaseLatch.consume(), reload: reloadLatch.consume(), toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
-                if (reveal(session.explored, state.position) || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
+                if (combat.position !== state.position) {
+                  const from = state.position, to = combat.position;
+                  pw.moveAndSlide(entity, vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]));
+                  state.position = readPosition();
+                  combat.position = state.position;
+                }
+                state.fovCue = combat.charging ? { mode: 'charge', charge: combat.charge }
+                  : { mode: combat.sawing ? 'saw' : sprinting ? 'sprint' : 'normal', charge: 0 };
+                if (reveal(session.explored, state.position) || tool !== undefined || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
                   hudAge = TUNING.hudInterval;
                 }
                 if (finishDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }

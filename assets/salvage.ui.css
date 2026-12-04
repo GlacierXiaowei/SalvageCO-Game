@@ -1012,7 +1012,6 @@
   --fx-dive-map-legend-height: 32px;
   --fx-dive-map-legend-key: 24px;
   --fx-dive-map-legend-gap: 6px;
-  --fx-dive-coach-y: 158px;
   --fx-dive-stamina-x: 412px;
   --fx-dive-stamina-y: 472px;
   --fx-dive-stamina-width: 28px;
@@ -6598,38 +6597,6 @@ button.pop-slot {
 
 .dive-detail-btn--save {
   width: var(--fx-dive-detail-save-width);
-}
-
-.coach {
-  position: absolute;
-  top: var(--fx-dive-coach-y);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 25;
-}
-
-.coach-card {
-  padding: 12px 20px;
-  background: var(--fx-color-white);
-  border: var(--fx-stroke-control) solid var(--fx-color-ink);
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-}
-
-.coach-step {
-  font-family: var(--fx-font-ui-condensed);
-  font-size: 14px;
-  font-weight: 900;
-  color: var(--fx-color-accent-cyan);
-}
-
-.coach-title {
-  font-size: 20px;
-  font-weight: 900;
-}
-
-.coach-body {
-  font-size: 16px;
-  color: var(--fx-color-text-muted);
 }
 
 .prompt {

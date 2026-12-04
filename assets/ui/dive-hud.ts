@@ -1,3 +1,4 @@
+import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
@@ -98,13 +99,13 @@ export function createDiveHud(deps: DiveHudDeps) {
     const loadout = s.loadout ?? toolsFallback;
     const selected = s.loadout ? s.activeSlot : toolsFallback.findIndex(item => item.id === s.tool);
     const overweight = s.kg > s.capacityKg;
-    const emptyHarpoon = loadout[selected]?.id === 'harpoon' && s.spears === 0;
+    const emptyHarpoon = loadout[selected]?.id === 'harpoon' && s.spears === 0 || loadout[selected]?.id === 'shotgun' && s.shotgunAmmo === 0;
     rebuild('dive-status', `${overweight}|${emptyHarpoon}`, parent => {
       if (overweight) parent.append(warning('超重', 'dive-warning--weight'));
       if (emptyHarpoon) parent.append(warning('无子弹', 'dive-warning--ammo'));
     });
 
-    let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonReloadRatio}`;
+    let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonReloadRatio}|${s.shotgunAmmo}|${s.mines}|${s.sawRatio}`;
     for (let i = 0; i < hud.toolSlots; i++) {
       const item = loadout[i];
       toolsKey += `|${item ? `${item.id}:${item.icon}` : ''}`;
@@ -112,13 +113,14 @@ export function createDiveHud(deps: DiveHudDeps) {
     rebuild('dive-tools', toolsKey, parent => {
       for (let i = 0; i < hud.toolSlots; i++) {
         const item = loadout[i];
-        const count = item?.id === 'harpoon' ? `${s.spears}/${COMBAT.harpoon.spears}`
+        const count = item?.id === 'harpoon' ? `${s.spears}/${ARSENAL.harpoon.capacity}`
+          : item?.id === 'shockMine' ? `×${s.mines}` : item?.id === 'shotgun' ? String(s.shotgunAmmo)
           : item?.id === 'repair' ? `×${s.kits}` : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
           iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
           label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
           iconTint: i === selected ? COLORS.hazardYellow : COLORS.white,
-          durabilityRatio: item?.id === 'harpoon' ? s.harpoonReloadRatio : undefined }));
+          durabilityRatio: item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio : undefined }));
       }
     });
 
@@ -310,7 +312,6 @@ export function createDiveHud(deps: DiveHudDeps) {
     const runId = exitRunId;
     diveRoot.dataset.hudExiting = 'true';
     show('prompt', false);
-    show('coach', false);
     show('inventory', false);
     for (const group of HUD_EXIT_GROUPS) {
       const camel = group.prop === 'margin-top' ? 'marginTop' : 'marginLeft';
@@ -347,7 +348,6 @@ export function createDiveHud(deps: DiveHudDeps) {
     if (dive && exiting) clearExitState();
     if (!dive && exiting) {
       renderPrompt(false, '');
-      show('coach', false);
       return;
     }
     const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
@@ -357,19 +357,6 @@ export function createDiveHud(deps: DiveHudDeps) {
       !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen),
       s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单' : ZH.resume,
     );
-
-    const showCoach = dive && !!s?.coach && s.coach !== 'welcome' && !overlay;
-    show('coach', showCoach);
-    if (showCoach && s?.coach) {
-      rebuild('coach-card', s.coach, parent => {
-        const copy = ZH.coach[s.coach!];
-        parent.append(
-          el('div', 'coach-step', ZH.coachStep(s.coachIndex, s.coachTotal - 1)),
-          el('div', 'coach-title', copy.title),
-          el('div', 'coach-body', copy.body),
-        );
-      });
-    }
 
     if (dive && s) {
       renderDive(s, firstPerson);

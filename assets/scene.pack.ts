@@ -128,7 +128,7 @@ function makeRigEntities(): Record<string, SceneEntity> {
     player: { components: {
       Name: { value: 'Diver' }, Transform: { pos: SUB_DIVE.spawn },
       RigidBody: { type: RigidBodyTypeValue.kinematic, gravityScale: 0 },
-      Collider: { shape: ColliderShapeValue.sphere, radius: TUNING.playerRadius },
+      Collider: { shape: ColliderShapeValue.sphere, radius: TUNING.playerRadius, collisionGroups: 0x0002_ffff },
       CharacterController: { offset: 0.02, snapToGroundDist: 0, autoStepMaxHeight: 0 },
     } },
   };

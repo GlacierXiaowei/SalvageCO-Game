@@ -44,6 +44,13 @@ async function mount() {
   return { state, query, render: () => hud.renderHud(state, false), shadow, hud, swaps, safetyConfirmCalls, document };
 }
 
+it('omits the retired coach card during the return tutorial step', async () => {
+  const { state, render, query } = await mount();
+  Object.assign(state, { coach: 'return', coachIndex: 12, coachTotal: 13 });
+  render();
+  expect(query('[data-slot="coach"], [data-slot="coach-card"]')).toBeNull();
+});
+
 it('updates the stable clock and switches its pulse and amount at the low-oxygen boundary', async () => {
   const { state, query, render } = await mount();
   Object.assign(state, { oxygen: 582, value: 42800 });
@@ -224,7 +231,7 @@ it('keeps the N keycap yellow-on-dark when night vision is active and aligns HUD
   expect(hudCss).toMatch(/data-night-vision="false"\][^}]*opacity:\s*0\.52/);
 
   expect(DIVE_HUD).toMatchObject({
-    timerX: 840, timerY: 24, cashX: 860, cashY: 98, coachY: 158,
+    timerX: 840, timerY: 24, cashX: 860, cashY: 98,
     mapX: 24, mapY: 24, slotY: 956, potentialX: 24, lightX: 1738, bagX: 1824, toolX: 795,
     healthX: 740, healthY: 913, warningX: 620, warningY: 914, statusX: 780, statusY: 876,
     openingLabelY: 726, openingMeterY: 756, toolLabelY: 800, toolMeterY: 829,
@@ -282,7 +289,7 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(permSlots).toHaveLength(4);
   expect(permSlots.map(n => n.querySelector('.pop-slot-key')?.textContent)).toEqual(['1', '2', '3', '4']);
   expect(permSlots[1].querySelector('.pop-slot-bar')).toBeTruthy();
-  expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('6/6');
+  expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('16/16');
 
   // Click reserve slot 4 then permanent slot 3 to trigger swap.
   const reserve0 = shadow.querySelector<HTMLElement>('.dive-inv-grid--reserve .dive-inv-slot[data-loadout-index="4"]')!;

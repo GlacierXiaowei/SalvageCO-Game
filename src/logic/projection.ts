@@ -1,3 +1,5 @@
+import { ARSENAL } from '../data/combat-arsenal.ts';
+import { weaponProgress } from './combat-sandbox.ts';
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
 import type { Dive } from './dive.ts';
 import { contractMerit, diverProfileView } from './diver-profile.ts';
@@ -18,6 +20,8 @@ const publicItem = (loot: Loot): PublicItem =>
  * 未开启容器的内容、古董的隐藏鉴定倍率都不能从这里漏出去（GDD §6.2、§6.4）。
  */
 export function publicDive(dive: Dive) {
+  const c = dive.combat;
+  const bar = weaponProgress(c);
   return {
     seed: dive.seed, contract: dive.contract, oxygen: dive.oxygen, phase: dive.phase, failure: dive.failure,
     enteredWater: dive.enteredWater, full: dive.full,
@@ -28,8 +32,11 @@ export function publicDive(dive: Dive) {
     notice: dive.notice ? { dropped: { ...dive.notice.dropped, price: faceValue(dive.notice.dropped) },
       taken: { ...dive.notice.taken, price: faceValue(dive.notice.taken) } } : null,
     // 道具栏状态。怪物的位置和诱饵不在这里：鮟鱇靠的就是玩家看不出它是怪（GDD §12.4）。
-    tool: dive.combat.tool, loaded: dive.combat.loaded, reloading: dive.combat.reload > 0, spears: dive.combat.spears,
-    harpoonReloadRatio: dive.combat.loaded ? 1 : dive.combat.reload > 0 ? 1 - dive.combat.reload / COMBAT.harpoon.reload : 0,
+    tool: c.tool, loaded: c.loaded > 0, reloading: c.reloadLeft > 0, spears: c.loaded + c.reserve,
+    shotgunAmmo: c.shotgunLoaded + c.shotgunReserve, mines: c.mines, sawRatio: c.sawSeconds / ARSENAL.saw.seconds,
+    harpoonReloadRatio: c.tool === 'harpoon' && c.reloadLeft > 0 ? 1 - c.reloadLeft / ARSENAL.harpoon.reload : Number(c.loaded > 0),
+    ...(c.charging ? { spearCharge: c.charge } : {}),
+    ...(bar ? { diveToolProgress: { label: bar.label, ratio: bar.progress, recovering: bar.tone === 'white' } } : {}),
     kits: dive.combat.kits, hits: dive.combat.hits, activeSlot: dive.activeSlot,
     loadout: dive.loadout?.map(key => key === null ? null : carriedToolView(key)) ?? null,
     bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),

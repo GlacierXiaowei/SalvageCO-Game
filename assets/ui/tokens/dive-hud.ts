@@ -12,7 +12,6 @@ const pixels = {
   meterInset: 5, badgeX: 364, badgeY: 7, badgeWidth: 66, badgeHeight: 16, badgeFont: 13, badgeCut: 4,
   mapX: 24, mapY: 24, mapSize: 248, mapPadding: 14, mapPlayerSize: 16, mapChestSize: 12,
   mapLegendX: 170, mapLegendY: 210, mapLegendWidth: 70, mapLegendHeight: 32, mapLegendKey: 24, mapLegendGap: 6,
-  coachY: 158,
   staminaX: 412, staminaY: 472, staminaWidth: 28, staminaHeight: 136,
   slotY: 956, slotSize: SIZES.slotHud, slotGap: 14, toolX: 795, potentialX: 24, lightX: 1738, bagX: 1824,
   slotIcon: 36, wingIcon: 42, potentialIcon: 32, lightIconWidth: 40, lightIconHeight: 32, bagIconWidth: 40, bagIconHeight: 45,

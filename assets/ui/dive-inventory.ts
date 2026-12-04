@@ -1,3 +1,4 @@
+import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
@@ -168,9 +169,10 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     const canSwap = s.loadout !== null;
     const isSwapSelected = selectedLoadoutSlot === slotIndex;
     const isActive = s.activeSlot === slotIndex;
-    const countText = item?.id === 'harpoon' ? `${s.spears}/${COMBAT.harpoon.spears}`
+    const countText = item?.id === 'harpoon' ? `${s.spears}/${ARSENAL.harpoon.capacity}`
+      : item?.id === 'shotgun' ? String(s.shotgunAmmo) : item?.id === 'shockMine' ? `×${s.mines}`
       : item?.id === 'repair' ? `×${s.kits}` : undefined;
-    const durabilityRatio = item?.id === 'harpoon' ? s.harpoonReloadRatio : undefined;
+    const durabilityRatio = item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio : undefined;
     const node = popSquareSlot(uiCtx, {
       size: 'bag',
       theme: 'dark',
@@ -257,7 +259,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     if (selectedLoadoutSlot !== null && !s.loadout) selectedLoadoutSlot = null;
 
     const key = JSON.stringify([
-      s.seed, s.bag.items, lootSlots, s.safetyBox, s.loadout, s.activeSlot, s.spears, s.kits,
+      s.seed, s.bag.items, lootSlots, s.safetyBox, s.loadout, s.activeSlot, s.spears, s.kits, s.shotgunAmmo, s.sawRatio, s.mines,
       s.harpoonReloadRatio, selectedBagIndex, selectedLoadoutSlot,
     ]);
     rebuild('inventory', key, parent => {

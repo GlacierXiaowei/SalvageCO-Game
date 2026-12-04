@@ -50,8 +50,6 @@ export const SLOT_NAMES = [
   'result',
   'result-card',
   // 水下引导
-  'coach',
-  'coach-card',
   // 全局暗幕、弹窗容器与组件样板预览台
   'scrim',
   'modal-layer',

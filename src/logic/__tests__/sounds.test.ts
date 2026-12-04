@@ -120,8 +120,7 @@ describe('sound cues', () => {
     expect(cuesOf(session, step({ tool: 'harpoon' }))).toEqual(['tool']);
     for (let i = 0; i < 60; i++) step({})();
     expect(cuesOf(session, step({ attack: true }))).toEqual(['fire']);
-    // 枪里没有叉子时扣扳机没有反应，也就没有声音。
-    for (let i = 0; i < 30; i++) step({})();
+    // 冷却内不可重复射击，随后可以主动装填弹匣。
     expect(cuesOf(session, step({ attack: true }))).toEqual([]);
     expect(cuesOf(session, step({ reload: true }))).toEqual(['reload']);
     expect(cuesOf(session, step({ reload: true }))).toEqual([]);
@@ -134,7 +133,8 @@ describe('sound cues', () => {
     const dive = session.dive;
     expect(cuesOf(session, () => damage(dive, COMBAT.angler.damage))).toEqual(['bite']);
     stepDive(dive, 1 / 60, HERE, null, false, false, { tool: 'repair' });
-    expect(cuesOf(session, () => stepDive(dive, 1 / 60, HERE, null, false, false, { attack: true }))).toEqual(['repair']);
+    stepDive(dive, 1 / 60, HERE, null, false, false, { attack: true });
+    expect(cuesOf(session, () => stepDive(dive, 5, HERE, null, false, false))).toEqual(['repair']);
   });
 
   it('marks hits, opened containers, pickups, swaps, drops and a full bag', () => {

@@ -1,3 +1,4 @@
+import { LAB_NAMES } from '../data/combat-arsenal.ts';
 import { ITEMS, COMBAT, UPGRADES, type ItemId, type Quality, type UpgradeId } from '../data/config.ts';
 import { itemName } from '../data/zh.ts';
 import type { Company, SoldItem } from './economy.ts';
@@ -29,7 +30,9 @@ export type EquipmentProduct = { id: string; name: string; category: ProductCate
 const weapon = (id: string, name: string, price: number, icon = id): EquipmentProduct => ({ id, name, category: 'weapon', price, icon });
 const item = (id: string, name: string, price: number, icon = id): EquipmentProduct => ({ id, name, category: 'item', price, icon });
 export const SHOP_PRODUCTS: readonly EquipmentProduct[] = [
-  weapon('crowbar', '撬棍', 400), weapon('harpoon', '鱼叉枪', 1200), weapon('divingKnife', '潜水刀', 600),
+  weapon('crowbar', LAB_NAMES.crowbar, 400), weapon('harpoon', LAB_NAMES.harpoon, 1200), weapon('lance', LAB_NAMES.lance, 12000, 'shockSpear'),
+  weapon('shotgun', LAB_NAMES.shotgun, 48000, 'harpoon'), weapon('saw', LAB_NAMES.saw, 90000, 'divingKnife'),
+  weapon('divingKnife', '潜水刀', 600),
   weapon('shockSpear', '电击矛', 2400), weapon('anchorHook', '磁力锚钩', 3200, 'harpoon'),
   item('shockMine', '震荡水雷×4', 800), item('repair', '便携修复器', 800), item('strongOxygen', '强效氧气瓶', 500, 'oxygenTank'),
   item('sonarBeacon', '声呐信标', 650), item('flare', '照明信号弹', 300), item('sealant', '防水密封胶', 450, 'repair'),

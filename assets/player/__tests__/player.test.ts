@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { sampleInput } from '../player-input.ts';
 import type { InputSnapshot } from '@forgeax/engine/input';
 const snapshot = (down: (code: string) => boolean, just: (code: string) => boolean, click = false) =>
-  ({ keyboard: { downCode: down, justPressedCode: just }, mouse: { justPressed: (i: number) => click && i === 0 } }) as unknown as InputSnapshot;
+  ({ keyboard: { downCode: down, justPressedCode: just }, mouse: { button: () => click, justReleased: () => false, justPressed: (i: number) => click && i === 0 } }) as unknown as InputSnapshot;
 it('freezes movement while unlocked but leaves Tab available', () => {
   const all = snapshot(() => true, () => true, true);
   expect(sampleInput(all, false)).toMatchObject({ forward: 0, up: 0, interact: false, pressed: false, takeAll: false,

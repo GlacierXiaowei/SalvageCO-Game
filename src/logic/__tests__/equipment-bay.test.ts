@@ -157,6 +157,7 @@ describe('equipment bay', () => {
     expect(s.dive.loadout).toEqual(['fixed:crowbar', 'fixed:harpoon', 'product:repair', 'product:flare', null, null, null, 'product:repair']);
     damage(s.dive, 20);
     stepDive(s.dive, 0, [0, -5, 4], null, false, false, { toolSlot: 7, attack: true });
+    stepDive(s.dive, 5, [0, -5, 4], null, false, false);
     expect(s.dive.combat.kits).toBe(1);
     expect(s.dive.loadout?.[7]).toBeNull();
     expect(toSave(s, true).equipment.carried).toEqual(s.dive.loadout);

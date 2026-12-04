@@ -175,7 +175,7 @@ export default definePack({
     // 两个显示插件用的都是体素网格（assets/models.pack.ts）和四个体素材质。
     'plugin/combat-view': {
       kind: 'plugin', module: { specifier: './world.pack.ts', export: 'combatView' },
-      config: { meshes: meshRefs('mesh/angler/', 'mesh/tool/', 'mesh/hand', 'mesh/spear'), materials: VOXEL_MATERIAL_REFS },
+      config: { meshes: meshRefs('mesh/angler/'), materials: VOXEL_MATERIAL_REFS },
     },
     'plugin/objects': {
       kind: 'plugin', module: { specifier: './world.pack.ts', export: 'objects' },

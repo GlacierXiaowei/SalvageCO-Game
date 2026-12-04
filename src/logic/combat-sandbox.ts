@@ -10,7 +10,7 @@ export interface CombatTargetSpec {
   /** HUD 显示名（实怪场里 id 带流水号，显示名不带）与初始血量（缺省沿用木桩靶 85 / 160）。 */
   label?: string; hp?: number;
 }
-export interface CombatLayout { spawn: Point; solids: readonly Box[]; targets: readonly CombatTargetSpec[] }
+export interface CombatLayout { traceWall?: (from: Point, delta: Point) => number; spawn: Point; solids: readonly Box[]; targets: readonly CombatTargetSpec[] }
 export interface CombatLabInput extends SwimInput {
   yaw: number; pitch: number; held: boolean; pressed: boolean; released: boolean; dash: boolean;
   reload: boolean; reset: boolean; hurt: boolean; slot?: number;
@@ -63,7 +63,7 @@ export interface CombatSandbox {
   loaded: number; reserve: number; reloadLeft: number; shotgunLoaded: number; shotgunReserve: number; sawSeconds: number; sawHeat: number;
   sawRunTime: number; sawBilled: number;
   overheated: boolean; sawing: boolean; sawTargets: Target[]; sawTick: number; mines: number; kits: number;
-  repairTime: number; repairing: boolean; hp: number; charges: number; recharging: number; rush: Rush | null;
+  repairTime: number; repairing: boolean; hp: number; maxHp: number; charges: number; recharging: number; rush: Rush | null;
   /** 喷子后坐力：沿开火反方向的速度，与游泳位移叠加，按水阻指数衰减。 */
   recoilVel: Point;
   targets: Target[]; projectiles: Projectile[]; events: LabEvent[]; serial: number; lastHit: {target: Target; damage: number} | null;
@@ -99,7 +99,7 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     loaded:A.harpoon.clip, reserve:HARPOON_TOTAL-A.harpoon.clip, reloadLeft:0,
     shotgunLoaded:A.shotgun.clip, shotgunReserve:SHOTGUN_TOTAL-A.shotgun.clip,
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTargets:[], sawTick:0,
-    mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max,
+    mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max, maxHp:DURABILITY.max,
     charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
     targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, markAt:-10, mark:'flesh', stun:0,
   };
@@ -129,6 +129,7 @@ function entry(p: Point, delta: Point, b: Box, extent: Point = ZERO, allowExit =
   return Math.max(0,near);
 }
 export function wallTime(s: CombatSandbox,p: Point,d: Point,extent: Point=ZERO,allowExit=false): number {
+  if (s.layout.traceWall) return s.layout.traceWall(p,d);
   let t=Infinity;
   for (const box of s.layout.solids) t=Math.min(t,entry(p,d,box,extent,allowExit));
   return t;
@@ -393,7 +394,7 @@ function press(s: CombatSandbox,dir: Point): void {
         s.pendingStrike={kind:'mine',left:A.mine.throwDelay};
       }
       break;
-    case 'repair': if(s.kits>0 && s.hp<DURABILITY.max) s.repairing=true; break;
+    case 'repair': if(s.kits>0 && s.hp<s.maxHp) s.repairing=true; break;
   }
 }
 function stepPendingStrike(s: CombatSandbox, dir: Point, dt: number): void {
@@ -535,7 +536,15 @@ function stepStamina(s: CombatSandbox,sprinting: boolean,dt: number): void {
     if(s.stamina>=STAMINA.resumeAt) s.exhausted=false;
   }
 }
-export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number): void {
+/** 切到空槽时也要取消未完成的蓄力、挥击、装填和修复。 */
+export function equipWeapon(s: CombatSandbox, tool: LabTool | undefined): void {
+  if (tool !== undefined && tool === s.tool) return;
+  if (tool !== undefined) s.tool = tool;
+  s.switchedAt=s.time; s.actionAt=-10; s.pendingStrike=null;
+  s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0; s.reloadLeft=0;
+  s.sawing=false; s.sawRunTime=0; s.sawBilled=0; s.sawTargets=[]; s.sawTick=0;
+}
+export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number, externalSwim?: { moving: boolean; sprinting: boolean }): void {
   if(i.reset) {
     const time=s.time,serial=s.serial,tool=s.tool;
     Object.assign(s,createCombatSandbox(s.layout),{time,serial,tool,switchedAt:time});
@@ -546,11 +555,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
   // 眩晕：吞掉移动、冲刺、开火、换弹、技能与切换道具输入（视角由调用方减速）。
   if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined};
   refillTimers(s,dt); stepTargets(s,dt);
-  if(i.slot!==undefined && LAB_TOOLS[i.slot-1]!==s.tool) {
-    s.tool=LAB_TOOLS[i.slot-1]; s.switchedAt=s.time; s.actionAt=-10; s.pendingStrike=null;
-    s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0; s.reloadLeft=0;
-    s.sawing=false; s.sawRunTime=0; s.sawBilled=0;
-  }
+  if(i.slot!==undefined) equipWeapon(s,LAB_TOOLS[i.slot-1]);
   const dir:Point=[Math.sin(i.yaw)*Math.cos(i.pitch),Math.sin(i.pitch),-Math.cos(i.yaw)*Math.cos(i.pitch)];
   if(i.reload) reload(s);
   if(i.dash && s.charges>0 && !s.rush) startRush(s,'dash',dir);
@@ -560,8 +565,8 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
     s.lanceHoldTime+=dt;
     if(s.lanceHoldTime>=A.lance.chargeDelay) s.charging=true;
   }
-  const moving=i.forward!==0 || i.right!==0 || i.up!==0;
-  const sprinting=i.sprint && moving && !s.exhausted && s.stamina>0 && !s.rush;
+  const moving=externalSwim?.moving ?? (i.forward!==0 || i.right!==0 || i.up!==0);
+  const sprinting=externalSwim?.sprinting ?? (i.sprint && moving && !s.exhausted && s.stamina>0 && !s.rush);
   stepStamina(s,sprinting,dt);
   if(s.lanceHeld && (i.released||!i.held)) {
     if(!s.charging || s.charge<=1e-4) stabLance(s,dir);
@@ -571,9 +576,9 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
   if(s.rush) stepRush(s,s.rush,dt);
   else {
     const recoiling=s.recoilVel!==ZERO;
-    if(moving || recoiling) {
+    if((moving && !externalSwim) || recoiling) {
       const moveScale=(sawingNow || s.charging)?A.saw.moveScale:1;
-      const swim=moving?add(ZERO,swimDelta(i.yaw,i.pitch,{...i,sprint:sprinting},0,dt),moveScale):ZERO;
+      const swim=moving && !externalSwim?add(ZERO,swimDelta(i.yaw,i.pitch,{...i,sprint:sprinting},0,dt),moveScale):ZERO;
       const push=add(ZERO,s.recoilVel,dt), delta=add(swim,push);
       const before=s.position;
       s.position=slide(s,s.position,delta,body);
@@ -594,22 +599,14 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
     else {
       s.repairTime+=dt;
       if(s.repairTime>=A.repair.time-1e-8) {
-        s.kits--; s.hp=Math.min(DURABILITY.max,s.hp+A.repair.heal); s.repairing=false; s.repairTime=0;
+        s.kits--; s.hp=Math.min(s.maxHp,s.hp+A.repair.heal); s.repairing=false; s.repairTime=0;
         effect(s,'heal',s.position,UP);
       }
     }
   }
   stepProjectiles(s,dt);
 }
-export function combatHud(s: CombatSandbox) {
-  const extras:Record<LabTool,string>={
-    crowbar:'单段挥击', lance:'蓄力 '+Math.round(s.charge*100)+'%',
-    harpoon:'膛内 '+s.loaded+'/'+A.harpoon.clip+' · 备用 '+s.reserve,
-    shotgun:'膛内 '+s.shotgunLoaded+'/'+A.shotgun.clip+' · 备用 '+s.shotgunReserve,
-    saw:'耐久 '+s.sawSeconds.toFixed(1)+'s · 能量 '+Math.round((1-s.sawHeat)*100)+'%',
-    mine:'库存 '+s.mines+'/4', repair:'剩余 '+s.kits+'/'+A.repair.capacity+' 次',
-  };
-  const spearActive=s.tool==='lance' && s.charging;
+export function weaponProgress(s: CombatSandbox) {
   let bar: {label:string;progress:number;tone:'yellow'|'white'} | null=null;
   if(s.tool==='saw') {
     if(s.sawing) bar={label:'电锯发动中',progress:1-s.sawHeat,tone:'yellow'};
@@ -621,6 +618,18 @@ export function combatHud(s: CombatSandbox) {
       : {label:'弩箭装填中',progress:1-s.reloadLeft/A.harpoon.reload,tone:'white'};
   }
   if(s.repairing) bar={label:'便携修复中',progress:s.repairTime/A.repair.time,tone:'white'};
+  return bar;
+}
+export function combatHud(s: CombatSandbox) {
+  const extras:Record<LabTool,string>={
+    crowbar:'单段挥击', lance:'蓄力 '+Math.round(s.charge*100)+'%',
+    harpoon:'膛内 '+s.loaded+'/'+A.harpoon.clip+' · 备用 '+s.reserve,
+    shotgun:'膛内 '+s.shotgunLoaded+'/'+A.shotgun.clip+' · 备用 '+s.shotgunReserve,
+    saw:'耐久 '+s.sawSeconds.toFixed(1)+'s · 能量 '+Math.round((1-s.sawHeat)*100)+'%',
+    mine:'库存 '+s.mines+'/4', repair:'剩余 '+s.kits+'/'+A.repair.capacity+' 次',
+  };
+  const spearActive=s.tool==='lance' && s.charging;
+  const bar=weaponProgress(s);
   const last=s.lastHit;
   const integrity=(t: Target)=>'护盾 '+(SHIELD.poise-t.poise).toFixed(1)+'/'+SHIELD.poise;
   const guard=last?(last.target.shield?integrity(last.target)+(last.target.exposed?' · 后摇破绽':''):'无护盾'):'';

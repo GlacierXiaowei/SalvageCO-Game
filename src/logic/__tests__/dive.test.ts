@@ -1,3 +1,4 @@
+import { ARSENAL } from '../../data/combat-arsenal.ts';
 import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
@@ -269,7 +270,8 @@ it('the crowbar kills the angler before it breaches the suit, and a repair kit r
   const hurt = d.durability;
   stepDive(d, 1, pos, null, false, false, { tool: 'repair' });
   stepDive(d, 0.1, pos, null, false, false, { attack: true });
-  expect(d.durability).toBe(Math.min(d.maxDurability, hurt + COMBAT.repairKit.restore));
+  stepDive(d, 5, pos, null, false, false);
+  expect(d.durability).toBe(Math.min(d.maxDurability, hurt + ARSENAL.repair.heal));
   expect(d.combat.kits).toBe(0);
   // 没有修复器了，再按也没有效果。
   const after = d.durability;
