@@ -151,12 +151,11 @@ function tallyOffice(p: RoomParts) {
 }
 
 function washroom(p: RoomParts) {
-  // Grid units below are 1/32 m. The north fittings end at z=-33 and the
-  // cubicles begin at z=13, leaving 46 cells of uninterrupted cross aisle.
+  // Grid units are 1/32 m. The shower trays start at z=11, opposite fittings ending at -33.
   const u = 1 / 32;
   type Point = [number,number,number];
   const at = (x:number,y:number,z:number):Point => [x*u,y*u,z*u];
-  const tile='wash-porcelain', panel='partition-aqua', inox='galley-inox', trim='galley-brushed';
+  const tile='wash-porcelain', panel='wash-partition', inox='galley-inox', trim='galley-brushed';
   const plate = (x:number,y:number,z:number,X:number,Y:number,Z:number,paint:string) =>
     p.block(at(x,y,z),at(X,Y,Z),paint);
   const rounded = (x:number,y:number,z:number,X:number,Y:number,Z:number,r:number,paint:string,solid=true) =>
@@ -165,14 +164,15 @@ function washroom(p: RoomParts) {
     p.drum(axis,at(x,y,z),r*u,half*u,paint,true);
   const rod = (a:Point,b:Point,r:number,paint:string) => p.bar(at(...a),at(...b),r*u,paint,true);
 
-  for (const [x,height,front] of [[-87,61,14],[-46,61,14],[-5,61,14],[37,53,18],[79,53,18]]) {
+  const height=69;
+  for (const [x,front] of [[-87,13],[-46,13],[-5,13],[37,12],[79,12]]) {
     for (const z of [front+2,47]) {
       plate(x-2,0,z-2,x+2,1,z+2,inox);
       plate(x-1,1,z-1,x+1,8,z+1,trim);
     }
-    p.cbox(at(x-1,7,front),at(x+1,height,50),u,panel,true);
-    plate(x-1,7,front-1,x+1,height,front,inox);
-    plate(x-1,height,front-1,x+1,height+1,50,inox);
+    p.cbox(at(x-1,7,front+1),at(x+1,height,50),u,panel,true);
+    plate(x-1,7,front,x+1,height,front+1,inox);
+    plate(x-1,height,front,x+1,height+1,50,inox);
     for (const y of [14,height-8]) plate(x-1,y,50,x+1,y+2,52,trim);
   }
 
@@ -200,18 +200,29 @@ function washroom(p: RoomParts) {
     const hinge=x-18, dx=index===0?8:25, dz=index===0?25:8, steps=Math.max(dx,dz);
     for (let n=0;n<steps;n++) {
       const x0=hinge+Math.round(n*dx/steps), z0=15+Math.round(n*dz/steps);
-      plate(x0-1,7,z0-1,x0+2,53,z0+2,panel);
-      plate(x0-1,53,z0-1,x0+2,54,z0+2,inox);
+      plate(x0-1,7,z0-1,x0+2,64,z0+2,panel);
+      plate(x0-1,64,z0-1,x0+2,65,z0+2,inox);
     }
-    for (const y of [13,46]) disc(1,hinge-1,y,15,1.2,2,'valve-bronze');
+    for (const y of [13,58]) disc(1,hinge-1,y,15,1.2,2,'valve-bronze');
     plate(hinge+dx-2,31,12+dz,hinge+dx+1,34,15+dz,trim);
-    plate(x+12,7,14,x+19,54,16,panel);
-    plate(x+12,54,14,x+19,55,16,inox);
+    plate(x+12,7,14,x+19,64,16,panel);
+    plate(x+12,64,14,x+19,65,16,inox);
   }
 
   for (const x of [16,58]) {
+    // The steel rail seats in both partitions. The curtain gathers
+    // against the far jamb, leaving 22 of the 40 clear cells open for entry.
+    rod([x-20,67,16],[x+20,67,16],1,inox);
+    for(const side of [-1,1]) disc(0,x+side*19.5,67,16,2,0.5,trim);
+    for(let fold=0;fold<3;fold++){
+      const start=x+2+6*fold;
+      p.ring(0,at(start+3,65,16),2*u,u,inox,true);
+      for(const [offset,depth] of [0,1,2,2,1,0].entries()){
+        plate(start+offset,5+Number(depth===2),13+depth,start+offset+1,64,15+depth,'shower-curtain');
+      }
+    }
     // Slotted grate over a recessed channel in the raised shower pan.
-    plate(x-19,0,17,x+19,2,28,'pot-lip');
+    plate(x-19,0,11,x+19,2,28,'pot-lip');
     plate(x-19,0,34,x+19,2,49,'pot-lip');
     plate(x-19,0,28,x-9,2,34,'pot-lip');
     plate(x+9,0,28,x+19,2,34,'pot-lip');
@@ -264,8 +275,10 @@ function washroom(p: RoomParts) {
     disc(2,x,45,-46,2,1.5,'valve-bronze');
     rod([x,45,-45],[x+3,46,-45],1,inox);
   }
-  rounded(-63,17,-49,-61,43,-33,1,panel);
-  for (const y of [20,36]) plate(-64,y,-52,-60,y+3,-49,trim);
+  for(const x of [-62,-32]){
+    rounded(x-1,16,-49,x+1,48,-33,1,panel);
+    for (const y of [20,40]) plate(x-2,y,-52,x+2,y+3,-49,trim);
+  }
 
   // Two recessed basins on a wall-hung vanity, each with its own exposed trap.
   for (const a of [39,83]) {

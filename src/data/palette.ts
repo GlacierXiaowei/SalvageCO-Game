@@ -260,6 +260,9 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'cast-iron': maritimePaint(0x414c56, 'metal'),
   'oil-can': maritimePaint(0xad6336, 'matte'),
   'packing-film': maritimePaint(0xb3c6ce, 'matte'),
+  // --- Stage 4C2 ---
+  'wash-partition': maritimePaint(0x9fb3c0, 'matte'),
+  'shower-curtain': maritimePaint(0xd5e0e6, 'matte'),
 };
 /**
  * 可交互的东西和场景要一眼分得开（负责人 11-11）：可交互的模型更细，颜色也更饱和、更亮一点。

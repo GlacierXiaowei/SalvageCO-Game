@@ -563,7 +563,10 @@ export function makePart(spec:Spec,shaftRise?:number) {
     if(id==='RM-L02'&&side==='starboard')fitOpening(p,[-2,3.625,5.25],[2,7.75,6]);
     if(id==='RM-L03'){
       if(side==='bow')fitOpening(p,[-8,3.625,-6],[-7.25,7.75,-3]);
-      if(side==='stern')fitOpening(p,[7.25,3.625,-6],[8,7.75,4]);
+      if(side==='stern'){
+        fitOpening(p,[7.25,3.625,-6],[8,7.75,-3]);
+        fitOpening(p,[7.25,3.875,-3],[8,7.75,4]);
+      }
     }
   }
   if(spec.variant){
