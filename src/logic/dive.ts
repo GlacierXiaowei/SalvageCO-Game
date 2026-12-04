@@ -5,7 +5,7 @@ import { CHEST_BERTHS, CONTAINER_SIZE, LOOSE_ITEMS, OBJECT_TUNING, ORDINARY_BERT
   shipSolids, type Berth, type Point } from '../data/ship.ts';
 import { addItem, createBag, dropAt, loseAll, swapCheapest, type Bag } from './inventory.ts';
 import { createRng, faceValue, plain, rollKind, type Loot, type Rng } from './loot.ts';
-import { distance, segmentBlocked } from './navigation.ts';
+import { distance, extractionDistance, segmentBlocked } from './navigation.ts';
 import { createOpening, stepOpening, type Opening } from './opening.ts';
 
 export interface Container extends Berth { kind: ContainerKind; test: boolean; opening: Opening; contents: Loot[]; lid: number }
@@ -100,7 +100,7 @@ export function containerCenter(c: Container): Point {
   return [c.pos[0], c.pos[1] + containerSize(c.kind)[1] / 2, c.pos[2]];
 }
 export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number): Target | null {
-  if (distance(position, TUNING.ladder) < TUNING.interactDistance) return { type: 'boat', id: 'boat' };
+  if (extractionDistance(position) < TUNING.interactDistance) return { type: 'boat', id: 'boat' };
   const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
   let nearest: number = TUNING.interactDistance;
   let target: Target | null = null;
@@ -206,7 +206,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   if (dive.oxygen === 0) { rescue(dive, 'oxygen'); return; }
   dive.target = target;
   if (pressed || input.takeAll) dive.full = false;
-  if (pressed && target?.type === 'boat' && distance(position, TUNING.ladder) < TUNING.interactDistance) {
+  if (pressed && target?.type === 'boat' && extractionDistance(position) < TUNING.interactDistance) {
     dive.phase = 'success'; return;
   }
   if (pressed && target?.type === 'item') {

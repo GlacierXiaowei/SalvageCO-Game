@@ -1,0 +1,228 @@
+import type { Plugin } from '@forgeax/engine/plugin';
+import { type EntityHandle } from '@forgeax/engine/ecs';
+import { MeshFilter, MeshRenderer, PointLight } from '@forgeax/engine/render';
+import { Name, Transform } from '@forgeax/engine/scene';
+import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
+import { lightColor } from '../data/palette.ts';
+import type { V3 } from '../data/voxel-shapes.ts';
+import { BOARDING, DIVE_BOUNDS, SUB_DIVE } from '../data/room-modules.ts';
+import { add, rotate, doorCenterOffset, type Piece } from '../logic/freighter-layout.ts';
+import type {} from './types.ts';
+
+export type Config={meshes:Record<string,string>;materials:string[];deckMaterial:string;decals:Record<string,{mesh:string;mat:string}>};
+
+type Context=Parameters<Plugin.Object<Config>['apply']>[0];
+export function seaBarriers(){
+  const {min,max}=DIVE_BOUNDS;
+  return [0,1,2].flatMap(axis=>[-1,1].map(side=>{
+    const size=max.map((v,i)=>i===axis?1:v-min[i]);
+    const pos=max.map((v,i)=>i===axis?(side<0?min[i]-.5:v+.5):(v+min[i])/2);
+    return {pos,size};
+  }));
+}
+
+export function isEntryPiece(p:Piece){
+  if(p.key==='submarine')return true;
+  const [x,y,z]=p.pos;
+  if(/^(freeboard-|b2-).*port$/.test(p.key))return Math.abs(x-BOARDING[0])<=12;
+  // Seabed coordinates are the south-west corner of each 32 m tile.
+  if(p.key.startsWith('seabed-'))return [SUB_DIVE.spawn,BOARDING].some(([px,,pz])=>
+    px>=x && px<x+32 && pz>=z && pz<z+32);
+  if(p.key.startsWith('weather-'))return x<=BOARDING[0] && BOARDING[0]<x+16 && y===BOARDING[1];
+  return Math.hypot(x-BOARDING[0],y-BOARDING[1],z-BOARDING[2])<=10;
+}
+
+export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],originX:number,mediumLab:boolean,
+  report?:(loaded:number,total:number)=>void){
+  const {world,assets:assetsApi,salvagePlayer:player}=ctx;
+  if(!assetsApi)throw new Error('Freighter requires assets');
+  type Mesh=ReturnType<Awaited<ReturnType<typeof assetsApi.load<'mesh'>>>['unwrap']>;
+  type Material=ReturnType<Awaited<ReturnType<typeof assetsApi.load<'material'>>>['unwrap']>;
+  let disposed=false,ready=false,failure:unknown;
+  const mounted=new Map<Piece,{entities:EntityHandle[];handles:(Mesh|Material)[]}>();
+  const walls=originX===0?seaBarriers().map(({pos,size})=>world.spawn(
+    {component:Transform,data:{pos}},{component:RigidBody,data:{type:RigidBodyTypeValue.static}},
+    {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:size.map(v=>v/2)}}).unwrap()):[];
+  const pending=new Set<Piece>();
+  const priority=originX===0?pieces.filter(isEntryPiece).sort((a,b)=>Number(b.key==='submarine')-Number(a.key==='submarine')):[];
+  const entryPieces=new Set(priority);
+  const remaining=new Set(priority);
+  const shared:Material[]=[];
+  async function material(guid:string){
+    const handle=(await assetsApi!.load(assetsApi!.parseGuid(guid),'material')).unwrap();
+    if(disposed)assetsApi!.release(handle).unwrap();
+    else shared.push(handle);
+    return handle;
+  }
+  const surfaces=Promise.all([...config.materials,config.deckMaterial].map(material));
+  report?.(0,priority.length);
+  const nearbyPhysics=new Map<Piece,{create:()=>EntityHandle[];distance:()=>number;bodies:EntityHandle[]}>();
+  const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
+  const swings=new Map<Piece,(dt:number)=>void>();
+  const doorDistance=(p:Piece)=>{
+    const [x,y,z]=p.framePos??p.pos;
+    return Math.hypot(x+originX-player.position[0],y+1.10-player.position[1],z-player.position[2]);
+  };
+  const release=(p:Piece)=>{
+    const entry=mounted.get(p)!;
+    swings.delete(p);
+    const freight=nearbyPhysics.get(p);
+    if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
+    for(const e of entry.entities) world.despawn(e).unwrap();
+    for(const handle of entry.handles)assetsApi!.release(handle).unwrap();
+    mounted.delete(p);
+  };
+
+  async function load(p:Piece){
+    const palette=await surfaces;
+    if(disposed)return;
+    const materials=palette.slice(0,-1),deckMaterial=palette[palette.length-1];
+    const entry={entities:[] as EntityHandle[],handles:[] as (Mesh|Material)[]};
+    const {entities,handles}=entry;
+    const mesh=(await assetsApi!.load(assetsApi!.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
+    if(disposed){assetsApi!.release(mesh).unwrap();return;}
+    mounted.set(p,entry);
+    handles.push(mesh);
+    const half=p.key.endsWith('-b')?1:.8125;
+    const travel=p.openAngle??Math.PI/2;
+    let progress=p.opened?1:0;
+    const openAngle=progress*travel;
+    const hingeSign=p.flipHinge?-1:1;
+    let pivot=add(p.pos,rotate(doorCenterOffset(half,openAngle,p.hingeDepth??0,p.flipHinge),p.turns));
+    const parts=p.parts();
+    let yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*openAngle;
+    let quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+    const position=(v:V3)=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
+      pivot[1]+v[1],pivot[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
+
+    if(p.plates){
+      for(const plate of p.plates)entities.push(world.spawn(
+        {component:Transform,data:{pos:add(plate.pos,[originX,0,0]),scale:plate.size}},
+        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}},
+        {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
+        {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:[.5,.5,.5]}}).unwrap());
+      return;
+    }
+    const matteCabin=/^rm-m0[234]\//.test(p.key) ||
+      (mediumLab && (p.key.startsWith('ceiling-lamp') || p.key.startsWith('inspection-door')));
+    entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
+      {component:Transform,data:{pos:position([0,0,0]),quat}},
+      {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
+        materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}}).unwrap());
+    const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
+    if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
+    const spawnSolids=()=>parts.solids.map(({min,max})=>{
+      const local:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
+      const entity=world.spawn({component:Transform,data:{pos:position(local),quat}},
+        {component:RigidBody,data:{type:p.opened===undefined?RigidBodyTypeValue.static:RigidBodyTypeValue.kinematic}},
+        {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap();
+      if(p.opened!==undefined)moving.push({entity,local,heading:0});
+      return entity;
+    });
+    if(p.outside && /^(seabed-|b2-|freeboard-|l0-freight-)/.test(p.key)){
+      // Hull strips and mud tiles have off-centre origins. Keep the exact
+      // solids active around the diver, even at a neighbouring tile corner.
+      const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+      for(const {min,max} of parts.solids)for(let i=0;i<3;i++){
+        low[i]=Math.min(low[i],min[i]);high[i]=Math.max(high[i],max[i]);
+      }
+      const distance=p.key.startsWith('l0-freight-')?()=>gap(p):()=>Math.hypot(...player.position.map((v,i)=>{
+        const q=v-p.pos[i]-(i===0?originX:0);return Math.max(low[i]-q,0,q-high[i]);
+      }));
+      nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
+    }else entities.push(...spawnSolids());
+    if(p.opened!==undefined)swings.set(p,dt=>{
+      const target=p.opened?1:0;
+      if(progress===target)return;
+      const next=progress+Math.sign(target-progress)*Math.min(dt/.25,Math.abs(target-progress));
+      const ease=(t:number)=>travel*t*t*(3-2*t);
+      // Sample the swept leaf, including slow frames. A blocked leaf can reverse immediately.
+      const [dx,,dz]=rotate([player.position[0]-originX-p.pos[0],0,player.position[2]-p.pos[2]],(4-p.turns)%4);
+      const depth=p.hingeDepth??0, hx=dx-depth,hz=hingeSign*dz+half;
+      if(player.position[1]>p.pos[1]-.35 && player.position[1]<p.pos[1]+2.55){
+        const start=ease(progress),end=ease(next),steps=Math.max(1,Math.ceil(Math.abs(end-start)/.06));
+        const clearance=(a:number)=>{
+          const u=hx*Math.cos(a)-hz*Math.sin(a)+depth,v=hx*Math.sin(a)+hz*Math.cos(a);
+          return Math.hypot(u,Math.max(0,-v,v-2*half));
+        };
+        let previous=clearance(start);
+        for(let i=1;i<=steps;i++){
+          const d=clearance(start+(end-start)*i/steps);
+          if(d<.38 && d<previous)return;
+          previous=d;
+        }
+      }
+      progress=next;
+      const angle=ease(next);
+      pivot=add(p.pos,rotate(doorCenterOffset(half,angle,depth,p.flipHinge),p.turns));
+      yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*angle;
+      quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+      for(const {entity,local,heading} of moving){
+        const a=(yaw+heading)/2;
+        world.set(entity,Transform,{pos:position(local),quat:heading?[0,Math.sin(a),0,Math.cos(a)]:quat}).unwrap();
+      }
+    });
+    for(const l of parts.model.lights??[]) entities.push(world.spawn({component:Transform,data:{pos:position(l.at)}},
+      {component:PointLight,data:{intensity:l.intensity,color:lightColor(l.color),range:l.range}}).unwrap());
+
+    for(const d of parts.decals){
+      const refs=config.decals[d.decal];
+      const dm=(await assetsApi!.load(assetsApi!.parseGuid(refs.mesh),'mesh')).unwrap();
+      if(mounted.get(p)!==entry){assetsApi!.release(dm).unwrap();return;}
+      handles.push(dm);
+      const mat=(await assetsApi!.load(assetsApi!.parseGuid(refs.mat),'material')).unwrap();
+      if(mounted.get(p)!==entry){assetsApi!.release(mat).unwrap();return;}
+      handles.push(mat);
+      const angle=(yaw+d.yaw)/2;
+      entities.push(world.spawn({component:Transform,data:{pos:position(d.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
+        {component:MeshFilter,data:{assetHandle:dm}},{component:MeshRenderer,data:{materials:[mat]}}).unwrap());
+      if(p.opened!==undefined)moving.push({entity:entities[entities.length-1],local:d.pos,heading:d.yaw});
+    }
+  }
+  return {
+    get mounted(){return mounted.size;}, get ready(){return ready;},
+    toggleDoor(){
+      const nearby=[...swings.keys()].filter(p=>doorDistance(p)<=3).sort((a,b)=>doorDistance(a)-doorDistance(b))[0];
+      if(nearby)nearby.opened=!nearby.opened;
+    },
+    update(dt:number,range:(p:Piece)=>number){
+      if(failure)throw failure;
+      for(const physics of nearbyPhysics.values()){
+        const distance=physics.distance();
+        if(distance<9&&!physics.bodies.length)physics.bodies=physics.create();
+        else if(distance>12&&physics.bodies.length){
+          for(const body of physics.bodies)world.despawn(body).unwrap();
+          physics.bodies=[];
+        }
+      }
+
+      for(const animate of swings.values())animate(dt);
+      const keepEntry=!ready||Math.hypot(...player.position.map((v,i)=>v-SUB_DIVE.spawn[i]))<12;
+      for(const p of mounted.keys()){
+        if(entryPieces.has(p)&&keepEntry)continue;
+        if(gap(p)>range(p)+5)release(p);
+      }
+      const candidates=remaining.size?[...remaining]:
+        pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b));
+      if(originX!==0)ready=!candidates.length&&!pending.size;
+      for(const p of candidates){
+        if(pending.size>=4)break;
+        if(pending.has(p))continue;
+        pending.add(p);
+        void load(p).then(()=>{
+          if(disposed)return;
+          if(remaining.delete(p)){
+            ready=remaining.size===0;
+            report?.(priority.length-remaining.size,priority.length);
+          }
+        }).catch(e=>{failure=e;}).finally(()=>pending.delete(p));
+      }
+    },
+    dispose(){
+      disposed=true;
+      for(const wall of walls)world.despawn(wall).unwrap();
+      for(const p of mounted.keys())release(p);
+      for(const handle of shared)assetsApi.release(handle).unwrap();
+    },
+  };
+}

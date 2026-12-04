@@ -8,6 +8,8 @@ import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId, type Tool } from '..
 import { type GalleryStop } from '../../src/data/gallery.ts';
 import { LAB_ORIGIN, LAB_VIEWS } from '../../src/data/room-models.ts';
 import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
+import { SUB_DIVE } from '../../src/data/room-modules.ts';
+import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
@@ -50,17 +52,20 @@ const player: Plugin = {
       const allowed = (diving() && !state.bagOpen && !pauseOpen) || freePreview();
       if (allowed !== gate) { gate = allowed; host.setPointerLockAllowed?.(allowed); }
     };
+    let pendingTeleport: readonly [number, number, number] | undefined;
     const teleport = (to: readonly [number, number, number]) => {
       state.position = to;
       const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
+      pendingTeleport = undefined;
       if (pw?.hasBody(entity)) pw.teleport(entity, vec3.create(...to));
+      else pendingTeleport = to;
     };
-    /** 新的一局已经生成：把它平铺到 state 上（显示层和其他插件一直持有同一个对象），并把潜水员放到小船边。 */
+    /** 新的一局已经生成：把它平铺到 state 上（显示层和其他插件一直持有同一个对象），并把潜水员放到潜艇舱口旁。 */
     function enterDive(): void {
       pauseOpen = false;
-      Object.assign(state, session.dive, { yaw: 0, pitch: TUNING.initialPitch, bagOpen: false, message: '', station: null });
+      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null });
       session.dive = state;
-      teleport(TUNING.spawn);
+      teleport(SUB_DIVE.spawn);
       drain();
       syncGate();
     }
@@ -131,6 +136,7 @@ const player: Plugin = {
         bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
         station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
         roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
+        extractionMeters: diving() ? extractionDistance(state.position) : null,
         chart: publicChart(session.explored, state.position),
         coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
         saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
@@ -224,6 +230,7 @@ const player: Plugin = {
         fn() {
           const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
           if (!pw.hasBody(entity)) return;
+          if (pendingTeleport) teleport(pendingTeleport);
           if (labRequested) { enterRoomLab(); labRequested = false; }
           const dt = world.getResource(FixedTime).delta;
           const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
@@ -244,6 +251,7 @@ const player: Plugin = {
             state.position = readPosition();
             const pressed = fLatch.consume(), takeAll = gLatch.consume();
             const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
+            if (pressed && active() && !target) state.toggleFreighterDoor?.();
             const tool = pendingTool; pendingTool = undefined;
             const attack = attackLatch.consume();
             if (attack || tool) toolUsed = true;

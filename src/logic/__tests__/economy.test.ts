@@ -1,3 +1,4 @@
+import { SUB_DIVE } from '../../data/room-modules.ts';
 import { describe, expect, it } from 'vitest';
 import { CONTRACTS, CONTRACT_ORDER, ECONOMY, RULES } from '../../data/config.ts';
 import { createDive, damage, sceneValue, stepDive } from '../dive.ts';
@@ -140,7 +141,7 @@ describe('session loop', () => {
     expect(startDive(s, 'A')).toBe(false);
     expect(finishDive(s)).toBe(null);
     addItem(s.dive.bag, plain('coins'));
-    stepDive(s.dive, 0.1, TUNING.ladder, { type: 'boat', id: 'boat' }, false, true);
+    stepDive(s.dive, 0.1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
     const settlement = finishDive(s)!;
     expect(settlement.sales).toBe(150000);
     expect(s.screen).toBe('result');

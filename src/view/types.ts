@@ -26,6 +26,8 @@ export interface SalvagePlayer extends Dive {
   gallery: GalleryStop | null;
   roomLab: boolean;
   roomLabSeed: number;
+  toggleFreighterDoor?: () => void;
+  reportLoadProgress?: (percent: number, stage?: string) => void;
   roomLabSearch?: string;
   /** 预览/实机夜视仪开关（按 N 切换，或 URL 传 &nv=1 默认开启）。 */
   nightVision: boolean;

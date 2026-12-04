@@ -1,3 +1,4 @@
+import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
 import { CHEST_BERTHS, MONSTER_DENS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS } from '../../data/ship.ts';
@@ -162,9 +163,9 @@ it('dropping leaves the item in the world where it can be picked up again', () =
 it('oxygen starts in water, continues without input, and rescue clears the bag', () => {
   const d = createDive(1);
   addItem(d.bag, plain('ruby'));
-  stepDive(d, 10, TUNING.spawn, null, false, false);
-  expect(d.oxygen).toBe(600);
-  stepDive(d, 420, [0, -1, 4], null, false, false);
+  stepDive(d, 10, SUB_DIVE.spawn, null, false, false);
+  expect(d.oxygen).toBe(590);
+  stepDive(d, 410, [0, -1, 4], null, false, false);
   expect(d.oxygen).toBe(180);
   stepDive(d, 180, [0, -1, 4], null, false, false);
   expect(d.phase).toBe('failure');
@@ -214,14 +215,16 @@ it('can leave immediately, but cannot extract remotely; success preserves loot a
   addItem(d.bag, plain('silver'));
   stepDive(d, 1, [50, -30, 0], { type: 'boat', id: 'boat' }, false, true);
   expect(d.phase).toBe('playing');
-  stepDive(d, 1, TUNING.ladder, { type: 'boat', id: 'boat' }, false, true);
+  stepDive(d, 1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
   expect(d.phase).toBe('success');
   expect(bagValue(d.bag)).toBe(5000);
   const oxygen = d.oxygen;
-  stepDive(d, 600, TUNING.ladder, null, false, false);
+  stepDive(d, 600, SUB_DIVE.extraction, null, false, false);
   expect(d.oxygen).toBe(oxygen);
   const fresh = createDive(2);
-  stepDive(fresh, 0.1, TUNING.spawn, { type: 'boat', id: 'boat' }, false, true);
+  stepDive(fresh, 0.1, SUB_DIVE.spawn, { type: 'boat', id: 'boat' }, false, true);
+  expect(fresh.phase).toBe('playing');
+  stepDive(fresh, 0.1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
   expect(fresh.phase).toBe('success');
 });
 it('selection cannot reach loot through a deck', () => {
