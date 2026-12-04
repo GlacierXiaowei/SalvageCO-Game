@@ -113,4 +113,4 @@ Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID befo
 
 - 改 UI 样式只读、改 `assets/ui/styles/*.css`，然后运行 `pnpm run ui:css`。禁止直接 Read 或编辑自动生成的 `assets/salvage.ui.css`；用 `pnpm run ui:css:check` 检查产物。
 - 改 Token 走 `assets/ui/tokens/*.ts`，对外从 `assets/ui/tokens.ts` 导入。
-- 单份源码目标不超过 600 行。超过 500 行先按符号定位，只读相关区间，禁止全量盲读。
+- 单份 UI 非测试源码软目标建议不超过 600 行，单测硬上限 900 行（防巨型文件回潮，同时保留复杂状态机与动画分片的正常可读性）；超过 500 行先按符号定位，只读相关区间，禁止全量盲读。
