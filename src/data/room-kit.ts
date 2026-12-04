@@ -151,28 +151,31 @@ const detailSmall=(id:string)=>id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
 const isUpperEngineRoof=(p:RoomParts,h:number)=>p.model.id==='RM-L03'&&h===7.75;
 const ceilingPipeZ=(p:RoomParts,hz:number,h:number)=>isUpperEngineRoof(p,h)?hz-19*U:-hz+15*U;
 
-function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number){
+function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number,frames?:readonly number[]){
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
   const small=detailSmall(p.model.id);
   const cabin=p.model.id==='RM-S01'||p.model.id==='RM-S02';
   const mess=p.model.id==='RM-M01';
-  const solidPipe=p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail||small||cabin||isUpperEngineRoof(p,h);
+  const solidPipe=frames!==undefined||p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail||small||cabin||isUpperEngineRoof(p,h);
   // The single datum clears the beam flange and the tapered end of its knee.
-  const y=h-8*U,z=ceilingPipeZ(p,hz,h);
-  const end=hx-(mess?.75:6*U);
+  const y=h-8*U,z=frames?-hz+.6875:ceilingPipeZ(p,hz,h);
+  const end=hx-(frames?.4375:mess?.75:6*U);
   p.drum(0,[0,y,z],1.5*U,end,'copper-pipe',solidPipe);
   for(const sign of [-1,1]){
     if(mess){
       const x=sign*(end+2*U),wall=-hz+(hz<=3?U:4*U);
       p.cbox([x-3*U,y-3*U,wall],[x+3*U,y+3*U,z+2*U],U,'worn-steel');
     }else{
-      const x=sign*(hx-4*U);
+      const x=sign*(end+2*U);
       p.block([Math.min(x,x-sign*2*U),y-3*U,z-3*U],
         [Math.max(x,x-sign*2*U),y+3*U,z+3*U],'worn-steel',solidPipe);
     }
   }
-  if(p.model.id==='CON-03'||medDetail||small||cabin){
-    for(const x of cabin?[.625]:small?[-1.35,1.35]:[-2.7,0,2.7]){
+  if(frames || p.model.id==='CON-03'||medDetail||small||cabin){
+    const ends=[-hx,...(frames??[]),hx];
+    const clamps=frames ? ends.slice(1).flatMap((right,i)=>right-ends[i]>.5?[snap((right+ends[i])/2)]:[])
+      : cabin?[.625]:small?[-1.35,1.35]:[-2.7,0,2.7];
+    for(const x of clamps){
       for(const side of [-1,1]){
         const leg=z+side*2*U;
         p.block([x-U,y-2*U,leg-U/2],[x+U,h,leg+U/2],'worn-steel',false);
@@ -185,9 +188,9 @@ function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number){
 
 }
 
-function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly number[]){
+function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly number[],frames?:readonly number[],grilleOnly=false){
   p.auditMark?.('service','ceiling pipe and clamps');
-  if(p.model.id!=='RM-S04')ceilingPipe(p,hx,hz,h);
+  if(!grilleOnly && p.model.id!=='RM-S04')ceilingPipe(p,hx,hz,h,frames);
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
   const mess=p.model.id==='RM-M01';
   const grilleZ=hz-.625;
@@ -195,7 +198,7 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly
     :p.model.id==='CON-03'?[-1.1,1.1]:mess||medDetail?[-hx*.34,hx*.34]:[0];
   for(const planned of plannedGrilles){
     p.auditMark?.('service',`ceiling grille x=${planned}`);
-    const x=snap([planned,planned+.65,planned-.65].find(n=>beams.every(b=>Math.abs(b-n)>.34))!);
+    const x=snap([planned,planned+.65,planned-.65].find(n=>(frames??beams).every(b=>Math.abs(b-n)>.34))!);
     p.block([x-.25,h,grilleZ-4*U],[x+.25,h+4*U,grilleZ+4*U],'wall-skirt',false);
     p.carve([x-.25+U,h,grilleZ-3*U],[x+.25-U,h+3*U,grilleZ+3*U]);
     for(let n=-3;n<=3;n++)
@@ -205,7 +208,7 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly
 
 export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   drawLamp:(p:RoomParts,x:number,h:number,z:number)=>void,wear:number|FrameWear=0,
-  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[];noServices?:boolean}) {
+  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[];serviceFrames?:readonly number[];grilleOnly?:boolean}) {
   const topY=opts?.topY??h+4*U, hole=opts?.hole, pad=opts?.inset??0;
   p.auditMark?.('base','ceiling plate');
   const minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
@@ -267,7 +270,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     }
     throw new Error(`No clear ceiling bay for ${name} in ${p.model.id}`);
   };
-  if(!opts?.noServices)ceilingServices(p,hx,hz,h,beams);
+  ceilingServices(p,hx,hz,h,beams,opts?.serviceFrames,opts?.grilleOnly);
   if(!opts?.noLamp){
     p.auditMark?.('service','ceiling lamp');
     const lampSites:V3[]=[.8,-.8,1.5,-1.5,0].map(x=>[x,h,0]);

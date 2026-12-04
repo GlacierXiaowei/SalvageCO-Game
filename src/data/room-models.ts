@@ -3487,17 +3487,21 @@ export function buildCrewLoungeFurniture(p:RoomParts) {
 
 /** Long side-deck bench, measured from its forward, inboard corner. */
 export function officerBench(p:RoomParts){
-  for(const x of [.25,2.25,4.25]){
-    p.cbox([x-.09375,0,.03125],[x+.09375,.0625,.25],U,'door-frame',true);
-    p.block([x-.0625,.0625,.125],[x+.0625,.4375,.21875],'marine-steel');
-    p.bar([x,.1875,.1875],[x,.40625,.03125],U,'wall-rib',true);
+  const length=4.375, wood='chart-walnut', pad='seat-charcoal';
+  for(const x of [.25,length/2,length-.25]){
+    p.cbox([x-.125,0,.0625],[x+.125,.0625,.5],U,'instrument-steel',true);
+    p.block([x-.09375,.0625,.125],[x+.09375,.25,.4375],'console-ink');
   }
-  for(const z of [0,.15625]){
-    p.cbox([0,.4375,z],[4.5,.53125,z+.125],U,'table-oak',true);
-    for(const x of [.25,2.25,4.25])p.drum(1,[x,.53125,z+.0625],U,U/2,'worn-steel',false);
+  p.cbox([0,.25,0],[length,.34375,.5625],U,wood,true);
+  for(let i=0;i<4;i++){
+    const x=.0625+i*1.0625;
+    p.rbox([x,.34375,0],[x+1.03125,.453125,.5],2*U,pad,true);
+    p.rbox([x,.453125,.5],[x+1.03125,1.03125,.59375],2*U,pad,true);
   }
-  for(const x of [.25,2.25,4.25])p.block([x-U,.5,.25],[x+U,.875,.28125],'marine-steel');
-  p.cbox([0,.6875,.21875],[4.5,.84375,.25],U,'wood-walnut',true);
+  for(const x of [0,2.125,length-.09375]){
+    p.block([x,.34375,.25],[x+.09375,.65625,.375],'instrument-steel');
+    p.cbox([x,.65625,.0625],[x+.09375,.75,.53125],U,wood,true);
+  }
 }
 
 /** Shallow open emergency locker. Vests face east into the muster area. */
@@ -4425,8 +4429,8 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
 
   }
   else if(id==='CON-03'){
-    if(shipVariant==='top')stairOpeningRail(p);
-    else stairs(p,height,shipVariant);
+    if(shipVariant!=='top')stairs(p,height,shipVariant);
+    if(shipVariant==='middle'||shipVariant==='top')stairOpeningRail(p,shipVariant==='middle');
   }
   else if(shaft&&grid)shaftLadder(p,shaftRise,true,true);
   else if(shaft)shaftInterior(p,shaftRise,!!shipVariant);
@@ -4459,18 +4463,26 @@ export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
   {id:'RM-L02',offset:[-18,0,-4],doors:{'stern:4':'open'}},
 ];
 
-function stairOpeningRail(p:RoomParts){
+function stairOpeningRail(p:RoomParts,middle:boolean){
   const x0=snap(-2.16),x1=snap(2.24),z0=snap(-.88),z1=snap(.88);
   // The west end is the exit from the flight below. Keep its channel flush.
   p.block([x0-2*U,-4*U,z0],[x0,0,z1],steel);
   for(const z of [z0-2*U,z1]){
-    p.block([x0,-4*U,z],[x1+2*U,0,z+2*U],steel);
-    p.block([x0,0,z],[x1+2*U,.125,z+U],'safety-yellow');
-    for(const x of [x0,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
-    for(const h of [.5,1])p.block([x0,h,z],[x1+2*U,h+2*U,z+2*U],rim);
+    const short=middle && z===z1, end=short?snap(-.96):x1+2*U;
+    p.block([x0,-4*U,z],[end,0,z+2*U],steel);
+    p.block([x0,0,z],[end,.125,z+U],'safety-yellow');
+    for(const x of short?[x0,end-2*U]:[x0,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
+    for(const h of [.5,1])p.block([x0,h,z],[end,h+2*U,z+2*U],rim);
+    if(middle)for(let x=x0+.125;x+.125<end;x+=.375)
+      p.block([x,0,z],[x+.125,.125,z+U],'console-ink',false);
   }
   p.block([x1,-4*U,z0],[x1+2*U,0,z1],steel);
   p.block([x1,0,z0],[x1+U,.125,z1],'safety-yellow');
+  if(middle){
+    p.block([x1,0,z1-2*U],[x1+2*U,1.0625,z1],steel);
+    for(let z=z0+.125;z+.125<z1;z+=.375)
+      p.block([x1,0,z],[x1+U,.125,z+.125],'console-ink',false);
+  }
   for(const h of [.5,1])p.block([x1,h,z0],[x1+2*U,h+2*U,z1],rim);
 }
 

@@ -118,13 +118,14 @@ function recessedDisplay(p:RoomParts,z:number,radar:boolean){
   p.drum(1,[front,counterTop+U,z+.28],.055,U,brass,true);
 }
 
-function bridgeChair(p:RoomParts){
-  p.cbox([-.21,0,-.23],[.21,.0625,.23],U,ink,true);
-  p.lathe([0,.0625,0],.34,.10,h=>h<.10?.10:.065,trim,true);
-  p.bar([0,.375,0],[.03,.47,0],.075,enamel,true);
-  p.rbox([-.25,.40625,-.265625],[.1875,.53125,.265625],2*U,cushion,true);
-  for(const z of [-.17,.17])p.bar([.10,.51,z],[.21875,.86,z],U,trim,true);
-  p.rbox([.125,.625,-.25],[.25,1.0,.25],2*U,cushion,true);
+function bridgeChair(p:RoomParts, faceNorth=false){
+  const at=(x:number,y:number,z:number):V3=>faceNorth?[z,y,x]:[x,y,z];
+  p.cbox(at(-.21,0,-.23),at(.21,.0625,.23),U,ink,true);
+  p.lathe(at(0,.0625,0),.34,.10,h=>h<.10?.10:.065,trim,true);
+  p.bar(at(0,.375,0),at(.03,.47,0),.075,enamel,true);
+  p.rbox(at(-.25,.40625,-.265625),at(.1875,.53125,.265625),2*U,cushion,true);
+  for(const z of [-.17,.17])p.bar(at(.10,.51,z),at(.21875,.86,z),U,trim,true);
+  p.rbox(at(.125,.625,-.25),at(.25,1.0,.25),2*U,cushion,true);
 }
 
 function watchTable(p:RoomParts){
@@ -181,7 +182,10 @@ export function buildBridgeInterior(p:RoomParts){
   p.cbox([-1.94,0,-1.55],[-.82,U,1.55],U,rubber,true);
   p.relief([-1.89,U,-1.49],[-.88,2*U,1.49],[0,2],(x,z)=>Math.round((x+z)/U)%5===0,ink);
   p.translated([-1.5625,U,0],bridgeChair);
+  p.translated([-1.5625,0,-3.125],bridgeChair);
   watchTable(p);
+  // At the end of the chart table the chair clears both longitudinal aisles.
+  p.translated([.625,0,1.9375],q=>bridgeChair(q,true));
   aftInstruments(p);
 }
 

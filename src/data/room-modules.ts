@@ -192,7 +192,8 @@ export function fixedRoomSockets(module: RoomModuleId, deck: Deck): readonly Soc
   if (deck === 'L0' && module === 'RM-M01') return [socket('bow',size), {...socket('port',size),width:2}];
   if (deck === 'L+1' && module === 'RM-S03') return [socket('bow',size), {...socket('stern',size),exterior:true}];
   if (module === 'CON-04') return [{ ...socket('stern', size), width: 1.8, passage: 'clear' }];
-  if (module === 'CON-03') return deck === 'L+2' ? doors(size, 'port') : doors(size, 'bow', 'port');
+  if (module === 'CON-03') return deck === 'L+2' ? doors(size, 'port')
+    : deck === 'L0' || deck === 'L+1' ? doors(size, 'bow') : doors(size, 'bow', 'port');
   if (deck === 'B2') {
     switch (module) {
       case 'RM-L01': return [socket('bow', size, 1), ...longDoors(size, 'stern')];
@@ -285,7 +286,7 @@ export const L0_JUNCTIONS = {
   l0Pump: planSite(-45,-39,-8,-4,[['stern',-6,1.5,'door']]),
   l0Entrance: planSite(16,20,-3,3,[['bow',0,2,'door'],['stern',0],['port',18,4],['starboard',18,4]]),
   l0SouthLink: planSite(16,20,3,8,[['port',18,4],['stern',5.5,1.5,'door']]),
-  l0NorthHall: planSite(16,28,-8,-3,[['starboard',18,4],['starboard',24],['stern',-6.5,3]]),
+  l0NorthHall: planSite(16,28,-8,-3,[['starboard',18,4],['stern',-6.5,3]]),
   l0ColdBypass: planSite(28,34,-8,-5,[['bow',-6.5,3],['stern',-6.5,3]]),
   l0NorthMerge: planSite(34,38,-8,-2,[['bow',-6.5,3],['stern',-5,6]]),
   l0V5: planSite(34,38,-2,2,[]),
@@ -296,7 +297,7 @@ export const L0_JUNCTIONS = {
 export type L0JunctionId = keyof typeof L0_JUNCTIONS;
 export const L1_JUNCTIONS = {
   l1Foyer: planSite(18,20,-6,6,[['stern',-4.5,3],['stern',0],['stern',4.5,3]]),
-  l1NorthStair: planSite(20,28,-6,-3,[['bow',-4.5,3],['starboard',24],['stern',-4.5,3]]),
+  l1NorthStair: planSite(20,28,-6,-3,[['bow',-4.5,3],['stern',-4.5,3]]),
   l1NorthShaft: planSite(28,38,-6,-2,[['bow',-4.5,3],['port',31,2,'exit'],['starboard',31],['stern',-4,4]]),
   l1Southwest: planSite(20,28,3,6,[['bow',4.5,3],['stern',4.5]]),
   l1Cross: planSite(38,40,-6,0,[['bow',-4,4],['stern',-3],['starboard',39,2]]),

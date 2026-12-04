@@ -706,6 +706,26 @@ async function auditShip(seed:number){
     probe('B2-door-clearance',x+','+z,pos(x-dx,floor+.25,z-dz),pos(x+dx,floor+1.85,z+dz),fixed);
   }
   const deckY=SHIP_SHELLS.L0.floor;
+  // Five deck elevations, two boundaries. Distinguish a framed passage from solid steel.
+  for(const [deck,west,north] of [['B2',0,0],['B1',0,1],['L0',0,-1],['L+1',0,-1],['L+2',-1,1]] as const){
+    const y=SHIP_SHELLS[deck].floor;
+    for(const [x,z,expected] of [[20,0,west],[24,-3,north]]){
+      const at=pieces.filter(p=>p.pos[0]===x && p.pos[2]===z);
+      const leaves=at.filter(p=>p.opened!==undefined && p.pos[1]===y+.125);
+      const frames=at.filter(p=>p.pos[1]===y && /frame|doorway/.test(p.key) && !p.key.includes('sill'));
+      if(leaves.length!==Math.max(0,expected)||frames.length!==(expected<0?0:1))
+        record('V4-door',deck,frames.length+' frames / '+leaves.length+' leaves',pos(x,y,z));
+      if(expected<0)for(const offset of [-.046875,.046875]){
+        // L+2 west faces open exterior on one side.
+        if(x===20 && offset<0)continue;
+        for(const side of [-.5625,0,.5625])for(const h of [.375,1.125,2]){
+          const v=pos(x+(x===20?offset:side),y+h,z+(x===20?side:offset));
+          if(![...near({min:v,max:add(v,pos(.005,.005,.005))})].some(b=>fixed(b.part)))
+            record('V4-wall',deck,'missing infill',v);
+        }
+      }
+    }
+  }
   // Independent transcription of the two approved plan boards (x0,x1,z0,z1).
   const upperPlans={
     'L+1':[[18,20,-6,6],[20,28,-6,-3],[28,38,-6,-2],[20,28,3,6],[38,40,-6,0],[38,44,0,6],
@@ -724,7 +744,7 @@ async function auditShip(seed:number){
       if(d.state!=='open'||d.passage==='clear')continue;
       const [x,,z]=d.pos,dx=d.normal[0]?.25:.36,dz=d.normal[2]?.25:.36;
       probe('upper-door-clearance',deck+' '+x+','+z,pos(x-dx,y+.32,z-dz),pos(x+dx,y+1.9,z+dz),fixed);
-      if(pieces.filter(p=>p.opened!==undefined&&p.pos[1]===y+.125&&p.pos[0]===x&&p.pos[2]===z).length!==1)
+      if(pieces.filter(p=>p.opened!==undefined&&p.pos[1]===y+.125&&p.pos[0]===x&&p.pos[2]===z).length!==(deck==='L+1'&&x===20&&z===0?0:1))
         record('upper-door-leaf',deck,r.module,d.pos);
     }
   }
@@ -765,7 +785,7 @@ async function auditShip(seed:number){
   probe('L0-V6-dive','north ladder',pos(-40.35,-31.875,-1.49),pos(-39.65,-26.05,-.79),fixed);
   for(const [name,x,z,acrossX] of [
     ['V6 east',-38,0,1],['pump east',-39,-6,1],['main entrance',16,0,1],['V4 west',20,0,1],
-    ['V4 north',24,-3,0],['cold south',31,3,0],['kitchen west',20,5.5,1],['kitchen east',34,5.5,1],
+    ['cold south',31,3,0],['kitchen west',20,5.5,1],['kitchen east',34,5.5,1],
     ['mess west',38,4,1],['mess north',44,0,0],
   ] as const){
     const dx=acrossX?.32:.4,dz=acrossX?.4:.32;
@@ -773,7 +793,7 @@ async function auditShip(seed:number){
     probe('L0-door-clearance',name,path.min,path.max,fixed);
     if(name==='V6 east')continue; // Integral open doorway.
     const matches=pieces.filter(p=>p.opened!==undefined && p.pos[0]===x && p.pos[2]===z && p.pos[1]===deckY+.125);
-    if(matches.length!==1)record('L0-door-mount',name,'expected one flush leaf',path.min);
+    if(matches.length!==(name==='V4 west'?0:1))record('L0-door-mount',name,'unexpected leaf count',path.min);
   }
   for(const [name,x0,x1,z0,z1] of [
     ['starboard lane',-31,14,5.6,6.5],

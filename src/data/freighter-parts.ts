@@ -9,9 +9,10 @@ import { onWall } from './decals.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 
 export const ROOM_GROUPS = {
-  junctions:['CON-01','CON-02','CON-03','CON-04'],
-  small:['RM-S01','RM-S02','RM-S03','RM-S04','RM-S05'],
-  medium:['RM-M01','RM-M02','RM-M03','RM-M04'],
+  // Keep the furnished junctions within the per-pack cooking budget.
+  junctions:['CON-02','CON-04'],
+  small:['CON-01','RM-S01','RM-S02','RM-S03','RM-S04','RM-S05'],
+  medium:['CON-03','RM-M01','RM-M02','RM-M03','RM-M04'],
   freight:['RM-L01'], breach:['RM-L02'], engine:['RM-L03'],
 } as const satisfies Record<string,readonly RoomModuleId[]>;
 type Spec = {l0?:boolean; upper?:'L+1'|'L+2'; grid?:DeckGrid; id:RoomModuleId; side:Side|'interior'; sockets:readonly Socket[]; mask:number; shaftX?:number;
@@ -38,7 +39,7 @@ function builtJunction(id:B2JunctionId){
     southTurn: [], portGallery: [21.75, 25.75], starboardGallery: [21.75, 25.75],
   }[id].map(x => x - site.x);
   precisionCeiling(p, hx, hz, ceiling, () => {}, frameWear(id,site.x,site.z,'ceiling'), {
-    topY: 3.875, inset: cabin ? .125 : 0, noLamp: true, noServices: true, beamStations: stations,
+    topY: 3.875, inset: cabin ? .125 : 0, noLamp: true, serviceFrames: stations, grilleOnly: id==='n2', beamStations: stations,
   });
   const acrossTurn = 18.75 - site.x;
   if (id === 'westCorridor') {
@@ -270,7 +271,7 @@ function buildB1Junction(id:B1JunctionId){
     p.block([-hx,-.375,-hz],[-hx+.125,-.125,hz],'wall-top');
   }
   // The roof plate meets the next deck's upper lamina at +3.875.
-  precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{topY:3.875,noLamp:true,noServices:true,beamStations:[]});
+  precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{topY:3.875,noLamp:true,serviceFrames:frames,grilleOnly:['anchorLocker','paintLocker','engineControl'].includes(id),beamStations:[]});
   for(const x of frames){
     if(id==='crewLounge')continue;
     let north=site.z-hz,south=site.z+hz;
@@ -391,7 +392,7 @@ function buildL0Junction(id:L0JunctionId){
     p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
   }
   const ceiling=site.size[1]-.25;
-  precisionCeiling(p,hx,hz,ceiling,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,noServices:true,beamStations:[]});
+  precisionCeiling(p,hx,hz,ceiling,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,serviceFrames:frames,grilleOnly:id==='l0Kitchen',beamStations:[]});
   const roofWear=frameWear(id,site.x,site.z,'ceiling');
   for(const x of frames){
     // At X=18 the north hall, entrance and service link form one open bay.
@@ -473,8 +474,8 @@ function buildUpperJunction(id:UpperJunctionId){
     const seed=(Math.imul(Math.round(grid.x*32),73)^Math.imul(Math.round(grid.z*32),193))>>>0;
     p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
   }
-  precisionCeiling(p,hx,hz,roof,()=>{},0,{topY:3.875,noLamp:true,noServices:true,beamStations:[]});
   const frames=upperFrames[id].map(x=>x-site.x);
+  precisionCeiling(p,hx,hz,roof,()=>{},0,{topY:3.875,noLamp:true,serviceFrames:frames,grilleOnly:id==='l1Briefing',beamStations:[]});
   for(const x of frames){
     if(id==='l1Cross')continue;
     if(id==='l1Muster'&&x+site.x===39)
@@ -500,7 +501,13 @@ function buildUpperJunction(id:UpperJunctionId){
     p.precisionPatina(side,face,half,openings);
   }
   for(const [x,z,sx,sz] of upperCorners[id]??[])closeOutsideCorner(p,x-site.x,z-site.z,sx,sz);
-  if(id==='l1Southwest')p.translated([21-site.x,0,5.5-site.z],officerBench);
+  if(id==='l1Southwest'){
+    // Recess the bench into the lining, leaving one steel cell behind the back.
+    fitOpening(p,[21-site.x,0,5.375-site.z],[25.375-site.x,1.0625,5.96875-site.z]);
+    // Flush the opposing rib tips across the seating bay: 5.375 - 3.15625 m clear.
+    fitOpening(p,[21-site.x,0,3.15625-site.z],[25.375-site.x,2.1875,3.25-site.z]);
+    p.translated([21-site.x,0,5.375-site.z],officerBench);
+  }
   if(id==='l1Muster')p.translated([38.21875-site.x,0,-site.z],lifejacketLocker);
   if(['l1NorthShaft','l1Cross','l1Muster','l1Briefing'].includes(id))
     fitOpening(p,[34-1/32-site.x,-.125,-2-1/32-site.z],[38+1/32-site.x,3.875,2+1/32-site.z]);

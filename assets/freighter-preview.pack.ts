@@ -1,5 +1,5 @@
 import { definePack } from '@forgeax/engine/pack/source';
-import { type EntityHandle, FixedUpdate, Update } from '@forgeax/engine/ecs';
+import { type EntityHandle, FixedUpdate, Time, Update } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
@@ -36,7 +36,7 @@ const rotate=(p:V3,t:number):V3=>{
 };
 const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number;
-  plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number};
+  framePos?:V3; plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number};
 export function doorCenterOffset(half:number,angle:number,hingeDepth:number,flip=false):V3 {
   const sin=Math.sin(angle),cos=Math.cos(angle);
   return [hingeDepth*(1-cos)+half*sin,0,(flip?-1:1)*(hingeDepth*sin+half*(cos-1))];
@@ -420,8 +420,8 @@ export function shipLayout(seed:number) {
       const beamSill=frame.key.startsWith('beam-doorway-')
         ? {key:sillKey,parts:l0DeckModels[sillKey],pos:sill,turns,outside:false}:undefined;
       if(beamSill)pieces.push(beamSill);
-      if((room.module==='CON-03'&&peer?.junction==='westCorridor')||
-         (room.junction==='westCorridor'&&peer?.module==='CON-03'))continue;
+      const stair=room.module==='CON-03'||peer?.module==='CON-03';
+      if(stair && (room.deck==='B2'||door.normal[0]!==0))continue;
       if(wide!==peerWide && door.peer!=='deck'){
         const sign=wide?door.normal:door.normal.map(n=>-n);
         pieces.push({key:'ship-reducer',pos:sill,turns:sign[0]>0?0:sign[0]<0?2:sign[2]>0?1:3,
@@ -457,7 +457,7 @@ export function shipLayout(seed:number) {
       const mountDepth=tallyDoor||controlDoor?.1875:recessed?.0625:0;
       const leafPos=add(door.pos,rotate([mountDepth,0,0],leafTurns));
       const flipHinge=recessed||[room,peer].some(r=>r?.module==='RM-L03');
-      pieces.push({key:leaf.model.id,pos:leafPos,turns:leafTurns,flipHinge,
+      pieces.push({key:leaf.model.id,pos:leafPos,framePos:door.pos,turns:leafTurns,flipHinge,
         openAngle:tallyDoor?5*Math.PI/6:undefined,hingeDepth:deckFrameDoor?.0625:tallyDoor?1/32:0,parts:()=>leaf,outside:false,opened:false});
     }
   }
@@ -746,11 +746,17 @@ export const preview:Plugin.Object<Config>={
       // Draw the complete box canyon from above. Only nearby boxes need individual steel colliders.
       const nearbyPhysics=new Map<Piece,{create:()=>EntityHandle[];distance:()=>number;bodies:EntityHandle[]}>();
       const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
+      const swings=new Map<Piece,(dt:number)=>void>();
+      const doorDistance=(p:Piece)=>{
+        const [x,y,z]=p.framePos??p.pos;
+        return Math.hypot(x+originX-player.position[0],y+1.10-player.position[1],z-player.position[2]);
+      };
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter inspection',
         read:()=>({seed,view,active,ready,mounted:mounted.size,opened:arrangement?.pieces.filter(p=>p.opened).length??0})});
       if(unregister)yield unregister;
       const release=(p:Piece)=>{
         const entry=mounted.get(p)!;
+        swings.delete(p);
         const freight=nearbyPhysics.get(p);
         if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
         for(const e of entry.entities) world.despawn(e).unwrap();
@@ -775,11 +781,14 @@ export const preview:Plugin.Object<Config>={
         const mesh=(await assetsApi.load(assetsApi.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
         if(disposed||!active){assetsApi.release(mesh).unwrap();return;}
         const half=p.key.endsWith('-b')?1:.8125;
-        const openAngle=p.opened?p.openAngle??Math.PI/2:0;
+        const travel=p.openAngle??Math.PI/2;
+        let progress=p.opened?1:0;
+        const openAngle=progress*travel;
         const hingeSign=p.flipHinge?-1:1;
-        const pivot=add(p.pos,rotate(doorCenterOffset(half,openAngle,p.hingeDepth??0,p.flipHinge),p.turns));
-        const entities:EntityHandle[]=[],parts=p.parts(),yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*openAngle;
-        const quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+        let pivot=add(p.pos,rotate(doorCenterOffset(half,openAngle,p.hingeDepth??0,p.flipHinge),p.turns));
+        const entities:EntityHandle[]=[],parts=p.parts();
+        let yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*openAngle;
+        let quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
         const position=(v:V3)=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
           pivot[1]+v[1],pivot[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
         mounted.set(p,{mesh,entities});
@@ -797,9 +806,16 @@ export const preview:Plugin.Object<Config>={
           {component:Transform,data:{pos:position([0,0,0]),quat}},
           {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
             materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}}).unwrap());
-        const spawnSolids=()=>parts.solids.map(({min,max})=>world.spawn({component:Transform,data:{pos:position([(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2]),quat}},
-          {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
-          {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap());
+        const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
+        if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
+        const spawnSolids=()=>parts.solids.map(({min,max})=>{
+          const local:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
+          const entity=world.spawn({component:Transform,data:{pos:position(local),quat}},
+            {component:RigidBody,data:{type:p.opened===undefined?RigidBodyTypeValue.static:RigidBodyTypeValue.kinematic}},
+            {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap();
+          if(p.opened!==undefined)moving.push({entity,local,heading:0});
+          return entity;
+        });
         if(p.outside && /^(seabed-|b2-|freeboard-|l0-freight-)/.test(p.key)){
           // Hull strips and mud tiles have off-centre origins. Keep the exact
           // solids active around the diver, even at a neighbouring tile corner.
@@ -812,6 +828,37 @@ export const preview:Plugin.Object<Config>={
           }));
           nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
         }else entities.push(...spawnSolids());
+        if(p.opened!==undefined)swings.set(p,dt=>{
+          const target=p.opened?1:0;
+          if(progress===target)return;
+          const next=progress+Math.sign(target-progress)*Math.min(dt/.25,Math.abs(target-progress));
+          const ease=(t:number)=>travel*t*t*(3-2*t);
+          // Sample the swept leaf, including slow frames. A blocked leaf can reverse immediately.
+          const [dx,,dz]=rotate([player.position[0]-originX-p.pos[0],0,player.position[2]-p.pos[2]],(4-p.turns)%4);
+          const depth=p.hingeDepth??0, hx=dx-depth,hz=hingeSign*dz+half;
+          if(player.position[1]>p.pos[1]-.35 && player.position[1]<p.pos[1]+2.55){
+            const start=ease(progress),end=ease(next),steps=Math.max(1,Math.ceil(Math.abs(end-start)/.06));
+            const clearance=(a:number)=>{
+              const u=hx*Math.cos(a)-hz*Math.sin(a)+depth,v=hx*Math.sin(a)+hz*Math.cos(a);
+              return Math.hypot(u,Math.max(0,-v,v-2*half));
+            };
+            let previous=clearance(start);
+            for(let i=1;i<=steps;i++){
+              const d=clearance(start+(end-start)*i/steps);
+              if(d<.38 && d<previous)return;
+              previous=d;
+            }
+          }
+          progress=next;
+          const angle=ease(next);
+          pivot=add(p.pos,rotate(doorCenterOffset(half,angle,depth,p.flipHinge),p.turns));
+          yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*angle;
+          quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+          for(const {entity,local,heading} of moving){
+            const a=(yaw+heading)/2;
+            world.set(entity,Transform,{pos:position(local),quat:heading?[0,Math.sin(a),0,Math.cos(a)]:quat}).unwrap();
+          }
+        });
         for(const l of parts.model.lights??[]) entities.push(world.spawn({component:Transform,data:{pos:position(l.at)}},
           {component:PointLight,data:{intensity:l.intensity,color:lightColor(l.color),range:l.range}}).unwrap());
         for(const d of parts.decals){
@@ -827,6 +874,7 @@ export const preview:Plugin.Object<Config>={
           const decal=decalAssets.get(d.decal)!,angle=(yaw+d.yaw)/2;
           entities.push(world.spawn({component:Transform,data:{pos:position(d.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
             {component:MeshFilter,data:{assetHandle:decal.mesh}},{component:MeshRenderer,data:{materials:[decal.mat]}}).unwrap());
+          if(p.opened!==undefined)moving.push({entity:entities[entities.length-1],local:d.pos,heading:d.yaw});
         }
       }
       world.addSystem(Update,{name:'salvage-freighter-lab',
@@ -875,20 +923,11 @@ export const preview:Plugin.Object<Config>={
           }
         }
         if(input.justPressedCode('KeyF')){
-          const nearby=[...mounted.keys()].filter(p=>p.opened!==undefined&&gap(p)<3).sort((a,b)=>gap(a)-gap(b))[0];
-          if(nearby){
-            const dx=player.position[0]-originX-nearby.pos[0],dz=player.position[2]-nearby.pos[2];
-            const [across,,along]=rotate([dx,0,dz],(4-nearby.turns)%4),half=nearby.key.endsWith('-b')?1:.8125;
-            const angle=nearby.openAngle??Math.PI/2;
-            const fromHinge=(nearby.flipHinge?-along:along)+half;
-            const hingeDepth=nearby.hingeDepth??0;
-            const alongLeaf=(across-hingeDepth)*Math.sin(angle)+fromHinge*Math.cos(angle);
-            const acrossLeaf=(across-hingeDepth)*Math.cos(angle)-fromHinge*Math.sin(angle)+hingeDepth;
-            const occupied=nearby.opened?Math.abs(across)<.45&&Math.abs(along)<half+.4:
-              Math.abs(acrossLeaf)<.45&&alongLeaf>-.4&&alongLeaf<2*half+.4;
-            if(!occupied){nearby.opened=!nearby.opened;release(nearby);}
-          }
+          const nearby=[...swings.keys()].filter(p=>doorDistance(p)<=3).sort((a,b)=>doorDistance(a)-doorDistance(b))[0];
+          if(nearby)nearby.opened=!nearby.opened;
         }
+        const dt=world.getResource(Time).delta;
+        for(const animate of swings.values())animate(dt);
         const range=(p:Piece)=>query.get('room-lab')==='l0'?35:heavy||breach||mediumLab||smallLab||finale?48:(p.outside||exterior&&p.pos[1]>=SHIP_SHELLS.L0.floor)?(exterior?160:47):p.key.startsWith('rm-l')?48:21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;

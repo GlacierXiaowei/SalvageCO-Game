@@ -107,14 +107,14 @@ describe('assembleShip', () => {
     expect(bySite('RM-M01')).toMatchObject({pos:[44,-28,4],size:[12,4,8]});
     expect(bySite('RM-M02')).toMatchObject({pos:[31,-28,-1],size:[6,4,8],turns:3});
     expect(bySite('RM-M02').doors).toHaveLength(1);
-    expect(bySite('CON-03').doors).toHaveLength(2);
+    expect(bySite('CON-03').doors).toHaveLength(1);
     expect(bySite('CON-04').doors).toHaveLength(1);
     expect(bySite('l0V5').doors).toHaveLength(0);
     expect(target('CON-04',-38,0)).toBe('deck');
     expect(target('l0Pump',-39,-6)).toBe('deck');
     expect(target('l0Entrance',16,0)).toBe('deck');
     expect(target('l0Entrance',20,0)).toBe('CON-03');
-    expect(target('CON-03',24,-3)).toBe('l0NorthHall');
+    expect(bySite('l0NorthHall').doors.some(d=>d.pos[0]===24 && d.pos[2]===-3)).toBe(false);
     expect(target('l0Entrance',18,-3)).toBe('l0NorthHall');
     expect(target('l0NorthHall',28,-6.5)).toBe('l0ColdBypass');
     expect(target('l0ColdBypass',34,-6.5)).toBe('l0NorthMerge');
@@ -141,6 +141,9 @@ describe('assembleShip', () => {
         (Array.isArray(d.peer) || d.peer === 'deck'))).toBe(true);
       expect(upper.every(room => room.size[1] === 4)).toBe(true);
     }
+    const officerStair = rooms.find(r => r.deck==='L+1' && r.module==='CON-03')!;
+    expect(officerStair.doors.map(d=>[d.pos[0],d.pos[2]])).toEqual([[20,0]]);
+    expect(rooms.find(r=>r.junction==='l1NorthStair')!.doors.some(d=>d.pos[0]===24 && d.pos[2]===-3)).toBe(false);
     const fixed = rooms.filter(r => r.deck.startsWith('L+') && r.module.startsWith('RM'));
     expect(fixed.map(r => [r.module,r.pos,r.size,r.turns,r.doors.map(d=>[d.pos[0],d.pos[2]])])).toEqual([
       ['RM-S01',[31,-24,0],[6,4,4],1,[[31,-2]]],

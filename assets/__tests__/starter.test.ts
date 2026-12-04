@@ -38,5 +38,5 @@ it('imports the authored Chinese HUD and all SVG/PNG companions through the engi
     },
     decodeImage: async () => { throw new Error('UI keeps raw companions'); },
   });
-  expect(imported.ok, JSON.stringify(imported)).toBe(true);
+  expect(imported.ok, imported.ok ? undefined : JSON.stringify(imported.error)).toBe(true);
 });
