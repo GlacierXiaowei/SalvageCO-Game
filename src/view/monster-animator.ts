@@ -63,6 +63,9 @@ export interface AnimTarget { shield: boolean; exposed: boolean; hp: number }
  * 蓄力量 cock（0..1）与出手量 hit（0..1.18 过冲）。各怪蓄力曲线不同、全程连贯无颤抖：
  * 溺尸匀加速拧腰引臂；潜航傀沉肩后仰、到顶微微过冲再压稳（重物惯性）；巨蛛与狂暴蟹快速缓出。
  */
+/** 后摇里真正做动作的时长；其余时间静止（破绽窗口）。 */
+const RECOVER_MOTION: Partial<Record<MonsterState['kind'], number>> = { crab: 0.9, juggernaut: 1.0 };
+
 export function attackCurve(m: MonsterState): { cock: number; hit: number } {
   const st = liveStats(m);
   if (m.phase === 'windup') {
@@ -75,7 +78,9 @@ export function attackCurve(m: MonsterState): { cock: number; hit: number } {
     return { cock, hit: 0 };
   }
   if (m.phase === 'recover') {
-    const tau = m.phaseTime, length = Math.max(st.recover, 0.01);
+    // 砸下与收回按原节奏（寄居蟹 0.9 s、潜航傀 1.0 s）做完，后摇多出来的时间停在收回后的姿势上，不拖成慢动作蓄力。
+    const motion = m.rage ? st.recover : RECOVER_MOTION[m.kind] ?? st.recover;
+    const tau = m.phaseTime, length = Math.max(Math.min(st.recover, motion), 0.01);
     const rise = Math.min(0.07, length * 0.3);
     const snap = tau < rise ? 1.18 * inQuad(tau / rise) : 1 + 0.18 * Math.max(0, 1 - (tau - rise) / 0.13);
     const back = smooth((tau - 0.45 * length) / (0.55 * length));

@@ -25,7 +25,7 @@ export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
   drowned: { name: '溺尸', hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9, reach: 1.25,
     size: [0.7, 1.78, 0.7], center: 0.9, mass: 1, turn: 4.2 },
   // 纯远程：射程 10 m，前摇 0.5 s，后摇 2.5 s（含原 1 s 冷却；期间减速游弋、不放电、不急退）；被突脸（< 4 m）时受惊甩尾急退。
-  eel: { name: '异化电鳗', hp: 50, damage: 30, speed: 2.6, windup: 0.5, recover: 2.5, reach: 10,
+  eel: { name: '异化电鳗', hp: 50, damage: 25, speed: 2.6, windup: 0.5, recover: 2.5, reach: 10,
     size: [1.3, 0.8, 1.3], center: 0.39, mass: 1.1, turn: 3.2 },
   // 每次进攻连扑 3 次（每击前摇 0.2 / 后摇 0.3），之后 1.2 s 喘息；攻击期间以 50% 移速前压。可爬墙、飞扑。
   spider: { name: '深海巨蛛', hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3, reach: 1.35,
@@ -33,7 +33,7 @@ export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
   // 护盾减伤 90%、5 点击破值；单侧重螯前摇为实现暂定 0.55 s，后摇 1.8 s 内护盾失效。破壳后见 CRAB_RAGE。
   crab: { name: '锈钟寄居蟹', hp: 85, damage: 18, speed: 1.25, windup: 0.55, recover: 1.8, reach: 1.5,
     size: [1.4, 1.5, 1.4], center: 0.78, mass: 2.6, turn: 2.4 },
-  juggernaut: { name: '锈铁重装潜航傀', hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.5, reach: 1.75,
+  juggernaut: { name: '锈铁重装潜航傀', hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.9, reach: 1.75,
     size: [1.15, 2.36, 1.15], center: 1.18, mass: 3.6, turn: 1.9 },
 };
 /** 寄居蟹破壳狂暴：移速暴涨、短前后摇左右钳交替乱砍、单次伤害减半，失壳后极易被击退。 */
@@ -48,16 +48,15 @@ export const ARENA_TUNING = {
   fleeRange: 4, fleeSpeed: 4.8, fleeTime: 0.55, fleeCooldown: 2.2,
   /** 电鳗后摇减速：前 1 s 移速 50%，之后 1 s 线性恢复到 100%，最后 0.5 s 正常速度。 */
   eelRecoverSlow: 0.5, eelRecoverHold: 1, eelRecoverRamp: 1,
-  /** 潜航傀重砸：落锤点在前方 1.1 m 地面。正面区 ≤ 2.4 m、夹角 ≥ 0.35、离地 ≤ 3.2 m → 30 伤 + 1.2 s 眩晕；
-   *  否则落锤点 3.0 m 内且离地 ≤ 1.35 m → 0 伤 + 0.8 s 眩晕。 */
-  slamAhead: 1.1, slamFront: 2.4, slamFacing: 0.35, slamFrontHeight: 3.2, slamFrontStun: 1.2,
-  slamWave: 3.0, slamWaveHeight: 1.35, slamWaveStun: 0.8,
-  /** 巨蛛：墙面刷出高度、墙上近战距离、飞扑触发距离 / 速度 / 冷却。
-   *  climbHeight：地面咬击能够到的玩家离地高度（1.7 m），玩家更高时直接上墙。 */
-  wallSpawnHeight: 2.4, wallReach: 1.7, leapRange: 4, leapSpeed: 7.5, leapCooldown: 5, climbHeight: 1.7,
-  /** 巨蛛墙上潜伏：玩家进入 5 m（三维）或打中它才惊醒；惊醒后玩家拉开到 8.5 m 外重新潜伏（实现暂定）。 */
-  lurkWake: 5, lurkSleep: 8.5,
-  /** 地面绕障：正面被挡时朝同一侧偏转 75° 走 0.45 s 再回到直线追击（实现暂定）。 */
+  /** 潜航傀重砸：落锤点在前方 1.1 m 地面。正面区 ≤ 2.4 m、夹角 ≥ 0.35、离地 ≤ 3.5 m → 30 伤 + 1.6 s 眩晕；
+   *  否则落锤点 3.0 m 内且离地 ≤ 1.35 m → 0 伤 + 1.2 s 眩晕。 */
+  slamAhead: 1.1, slamFront: 2.4, slamFacing: 0.35, slamFrontHeight: 3.5, slamFrontStun: 1.6,
+  slamWave: 3.0, slamWaveHeight: 1.35, slamWaveStun: 1.2,
+  /** 巨蛛：墙面刷出高度、墙上近战距离、飞扑触发距离 / 速度；落地后 5 s 内不能再扑（期间照常移动）。 */
+  wallSpawnHeight: 2.4, wallReach: 1.7, leapRange: 5.5, leapSpeed: 7.5, leapCooldown: 5,
+  /** 巨蛛参战：视线内进入飞扑距离、被打中，或场上已有别的怪在追玩家且玩家在 12 m 内（实现暂定）。参战后不再潜伏。 */
+  packRadius: 12,
+  /** 地面绕障（巨蛛除外，它直接爬上挡路的柱面翻过去）：正面被挡时朝同一侧偏转 75° 走 0.45 s 再回到直线追击（实现暂定）。 */
   detourAngle: 75 * Math.PI / 180, detourMemory: 0.45,
   /** 电锯打断前摇后的踉跄（实现暂定）。 */
   staggerTime: 0.45,
