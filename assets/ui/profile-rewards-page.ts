@@ -147,7 +147,7 @@ function renderRewardCard(ctx: UiFactoryContext, level: Level) {
     fill: () => card.getAttribute('aria-pressed') === 'true' ? PC.selected : COLORS.white,
     shadow: () => card.getAttribute('aria-pressed') === 'true' ? COLORS.hazardYellow : COLORS.accentCyan,
   });
-  const statusLabel = el(ctx, 'span', 'profile-reward-status');
+  const statusLabel = el(ctx, 'span', 'profile-reward-status', level.title);
   face.append(levelBadge(ctx, level.level), statusLabel);
   const art = el(ctx, 'div', 'profile-reward-art');
   const iconBox = ctx.drawPlate(art, 'xs', { fill: () => card.getAttribute('aria-pressed') === 'true' ? PC.warm : PC.paper });
@@ -156,9 +156,15 @@ function renderRewardCard(ctx: UiFactoryContext, level: Level) {
   if (level.money) iconBox.append(moneyIcon(ctx));
   if (level.tickets) iconBox.append(ticketIcon(ctx, level.tickets));
   const [title, description] = rewardCardCopy(level);
+  const threshold = el(ctx, 'strong', 'profile-reward-threshold');
+  const thresholdText = el(ctx, 'span', 'profile-reward-threshold-text', level.merit ? '功勋 ' + yen(level.merit) : '已达成');
+  const thresholdDot = el(ctx, 'span', 'profile-reward-threshold-dot');
+  thresholdDot.setAttribute('aria-hidden', 'true');
+  thresholdDot.hidden = true;
+  threshold.append(thresholdText, thresholdDot);
   face.append(art, el(ctx, 'strong', 'profile-reward-name', title),
     el(ctx, 'span', 'profile-reward-description', description),
-    el(ctx, 'strong', 'profile-reward-threshold', level.merit ? '功勋 ' + yen(level.merit) : '已达成'));
+    threshold);
   return {
     card,
     sync(profile: DiverProfileView, selectedLevel: number): boolean {
@@ -167,8 +173,8 @@ function renderRewardCard(ctx: UiFactoryContext, level: Level) {
       const justClaimed = prevStatus === 'claimable' && status === 'claimed';
       if (prevStatus !== status) {
         card.dataset.rewardStatus = status;
-        statusLabel.textContent = STATUS_TEXT[status];
       }
+      thresholdDot.hidden = status !== 'claimable';
       const pressed = String(level.level === selectedLevel);
       if (card.getAttribute('aria-pressed') !== pressed) {
         card.setAttribute('aria-pressed', pressed);

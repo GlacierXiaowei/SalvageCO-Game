@@ -146,6 +146,9 @@
   .profile-rewards-dot:not([hidden]) {
     animation: none;
   }
+  .profile-reward-threshold-dot:not([hidden]) {
+    animation: none;
+  }
 
   .profile-cover-menu-item,
   .profile-avatar-option > .pop-shadow,

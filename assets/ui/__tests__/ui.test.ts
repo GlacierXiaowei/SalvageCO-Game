@@ -300,6 +300,15 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   view.click('profile-rewards');
   await view.openDialog('等级与奖励');
   expect(view.canvas.style.visibility).toBe('hidden');
+  const card1 = view.query('.profile-reward-card[data-level="1"]')!;
+  const card2 = view.query('.profile-reward-card[data-level="2"]')!;
+  const card3 = view.query('.profile-reward-card[data-level="3"]')!;
+  expect(card1.querySelector('.profile-reward-status')?.textContent).toBe('实习打捞员');
+  expect(card2.querySelector('.profile-reward-status')?.textContent).toBe('见习潜水员');
+  expect(card3.querySelector('.profile-reward-status')?.textContent).toBe('正式打捞员');
+  expect(card1.querySelector<HTMLElement>('.profile-reward-threshold-dot')?.hidden).toBe(true);
+  expect(card2.querySelector<HTMLElement>('.profile-reward-threshold-dot')?.hidden).toBe(false);
+  expect(card3.querySelector<HTMLElement>('.profile-reward-threshold-dot')?.hidden).toBe(true);
   view.click('profile-reward-select', '[data-level="1"]');
   expect(view.query('.profile-reward-detail')?.textContent?.replace(/\s+/g, ' ')).toBe('Lv. 01 C 级合同许可');
   view.click('profile-reward-select', '[data-level="2"]');
@@ -310,6 +319,8 @@ it('shows the selected promotion details, claims a reward, and returns to the di
     const claim = view.query('[data-ui-action="profile-claim"][data-level="2"]') as HTMLButtonElement;
     expect(claim.textContent).toContain('已领取');
     expect(claim.disabled).toBe(true);
+    expect(card2.querySelector('.profile-reward-status')?.textContent).toBe('见习潜水员');
+    expect(card2.querySelector<HTMLElement>('.profile-reward-threshold-dot')?.hidden).toBe(true);
   });
   view.click('profile-back');
   await view.openDialog('潜水员档案');

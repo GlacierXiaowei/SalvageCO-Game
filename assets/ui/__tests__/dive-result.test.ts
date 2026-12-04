@@ -7,7 +7,7 @@ import { plain } from '../../../src/logic/loot.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { createGuideView } from '../guide-view.ts';
-import { createDiveResult } from '../dive-result.ts';
+import { createDiveResult, salesRollDuration } from '../dive-result.ts';
 import { RESULT_LAYOUT, RESULT_MOTION, STAGE } from '../tokens.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
@@ -111,45 +111,55 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(text('.result-item-name')).toBe('[古董] 航海罗盘');
   expect(text('.result-item-price')).toBe('¥ 75,000');
   expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
-  expect(root.querySelectorAll('.result-vfx-voxel').length).toBeGreaterThanOrEqual(16);
+  expect(root.querySelectorAll('.result-vfx-shock')).toHaveLength(2);
+  expect(root.querySelectorAll('.result-vfx-streak').length).toBeGreaterThanOrEqual(16);
+  expect(root.querySelectorAll('.result-vfx-voxel').length).toBeGreaterThanOrEqual(36);
 
-  // Text-containing elements never receive transform or filter animations; pure graphics use transform.
+  // Only the Z-axis title slam uses temporary scale transform (cleared on finish); all other text uses integer layout props.
   const itemCalls = animateCalls.filter(call => call.el.classList.contains('result-item'));
   expect(itemCalls).toHaveLength(9);
   expect(itemCalls[0].timing.delay).toBe(RESULT_MOTION.itemBaseDelayMs);
   expect(itemCalls[1].timing.delay).toBe(RESULT_MOTION.itemBaseDelayMs + RESULT_MOTION.itemStaggerMs);
   expect(animateCalls.some(call => call.el.classList.contains('result-item-accent'))).toBe(true);
   expect(animateCalls.some(call => call.el.classList.contains('result-curtain'))).toBe(true);
+  const titleCalls = animateCalls.filter(call => call.el.classList.contains('result-title'));
+  const titleSlam = titleCalls.find(call => call.frames.some(f => f.transform === `scale(${RESULT_MOTION.slamStartScale})`));
+  const titleRise = titleCalls.find(call => call.frames.some(f => f.top !== undefined));
+  expect(titleSlam).toBeDefined();
+  expect(titleSlam?.frames.some(f => f.transform === `scale(${RESULT_MOTION.slamImpactScale})`)).toBe(true);
+  expect(titleRise?.frames.every(f => f.transform === undefined && f.filter === undefined)).toBe(true);
   for (const call of animateCalls) {
-    if (call.el.classList.contains('result-title') || call.el.classList.contains('result-subtitle')
+    if (call.el.classList.contains('result-subtitle')
       || call.el.classList.contains('result-char') || call.el.classList.contains('result-sales')
       || call.el.classList.contains('result-item') || call.el.classList.contains('result-continue')) {
       expect(call.frames.every(f => f.transform === undefined && f.filter === undefined)).toBe(true);
     }
   }
 
-  // Before white curtain reaches top, 3D scene is NOT released yet.
+  // Before white curtain reaches top, 3D scene is NOT released yet, and title slam has already cleared its transform.
   await frame(RESULT_MOTION.curtainStartMs + RESULT_MOTION.curtainMs - 50);
   expect(onCurtainCovered).not.toHaveBeenCalled();
   expect(root.dataset.resultCurtain).toBeUndefined();
+  expect(root.querySelector<HTMLElement>('.result-title')?.style.getPropertyValue('transform')).toBe('');
 
   // Curtain finishes covering -> triggers onCurtainCovered once.
   await frame(50);
   expect(onCurtainCovered).toHaveBeenCalledTimes(1);
   expect(root.dataset.resultCurtain).toBe('covered');
 
-  // Sales value rolls up ease-out over salesRollMs and hops on settle.
-  await frame(RESULT_MOTION.salesRollMs / 2);
+  // Sales value rolls up ease-out over dynamic rollMs and hops in gold on settle.
+  const rollMs = salesRollDuration(9, false);
+  await frame(rollMs / 2);
   const midSales = Number((text('.result-sales') ?? '').replace(/[^\d]/g, ''));
   expect(midSales).toBeGreaterThan(r.sales / 2);
   expect(midSales).toBeLessThan(r.sales);
-  await frame(RESULT_MOTION.salesRollMs / 2);
+  await frame(rollMs / 2);
   expect(text('.result-sales')).toBe('带出总价值  ¥ 94,000');
   expect(animateCalls.some(call => call.el.classList.contains('result-sales') && call.frames.some(f => f.marginTop === `-${RESULT_MOTION.salesHopOffset}px`))).toBe(true);
   await frame(RESULT_MOTION.salesHopMs + 300);
   expect(flow.isIntroPlaying()).toBe(false);
 
-  // Page 1 -> Page 2 keeps header/dots/continue DOM nodes intact while sliding horizontally along integer `left`.
+  // Page 1 -> Page 2 glides both full-stage sheets side by side along integer `left` after the 180ms pause.
   const persistentTitle = root.querySelector('.result-title');
   const persistentSales = root.querySelector('.result-sales');
   const persistentContinue = root.querySelector<HTMLButtonElement>('.result-continue');
@@ -161,13 +171,16 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(persistentContinue?.dataset.uiAction).toBe('base');
   const itemsExit = animateCalls.find(call => call.el.classList.contains('result-items'));
   expect(itemsExit?.frames[0]?.left).toBe('0px');
-  expect(itemsExit?.frames[1]?.left).toBe(`${RESULT_MOTION.pageExitOffset}px`);
-  expect(itemsExit?.frames.every(f => f.transform === undefined)).toBe(true);
+  expect(itemsExit?.frames[1]?.left).toBe(`${-RESULT_MOTION.pageSlideWidth}px`);
+  expect(itemsExit?.timing.delay).toBe(RESULT_MOTION.pageSwitchDelayMs);
+  expect(itemsExit?.timing.duration).toBe(RESULT_MOTION.pageSwitchMs);
+  expect(itemsExit?.frames.every(f => f.transform === undefined && f.opacity === undefined)).toBe(true);
   const rankEnter = animateCalls.find(call => call.el.classList.contains('result-rank'));
-  expect(rankEnter?.frames[0]?.left).toBe(`${RESULT_LAYOUT['card-x'] + RESULT_MOTION.pageEnterOffset}px`);
+  expect(rankEnter?.frames[0]?.left).toBe(`${RESULT_MOTION.pageSlideWidth + RESULT_LAYOUT['card-x']}px`);
   expect(rankEnter?.frames[1]?.left).toBe(`${RESULT_LAYOUT['card-x']}px`);
-  expect(rankEnter?.timing.delay).toBe(RESULT_MOTION.pageEnterDelayMs);
-  expect(rankEnter?.frames.every(f => f.transform === undefined)).toBe(true);
+  expect(rankEnter?.timing.delay).toBe(RESULT_MOTION.pageSwitchDelayMs);
+  expect(rankEnter?.timing.duration).toBe(RESULT_MOTION.pageSwitchMs);
+  expect(rankEnter?.frames.every(f => f.transform === undefined && f.opacity === undefined)).toBe(true);
 
   const caption = () => text('.profile-merit-number');
   const badge = () => text('.result-level');
@@ -226,7 +239,8 @@ it('spawns rescue voxel ripples and supports skipIntro fast-forward to Page 1 fi
 
   const { flow, root, text, frames, onCurtainCovered } = mount();
   flow.enter(r);
-  expect(root.querySelectorAll('.result-vfx-ring')).toHaveLength(3);
+  expect(root.querySelectorAll('.result-vfx-ring')).toHaveLength(4);
+  expect(root.querySelectorAll('.result-vfx-voxel').length).toBeGreaterThanOrEqual(20);
   expect(flow.isIntroPlaying()).toBe(true);
   expect(onCurtainCovered).not.toHaveBeenCalled();
 

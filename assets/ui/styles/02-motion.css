@@ -421,7 +421,8 @@
   transition: border-color var(--fx-eq-slot-highlight-time) ease-out, background-color var(--fx-eq-slot-highlight-time) ease-out, opacity var(--fx-eq-slot-highlight-time) ease-out;
 }
 .hub-profile-reward-dot:not([hidden]),
-.profile-rewards-dot:not([hidden]) {
+.profile-rewards-dot:not([hidden]),
+.profile-reward-threshold-dot:not([hidden]) {
   animation: profile-dot-pulse var(--fx-profile-dot-pulse-time) ease-in-out infinite;
 }
 @keyframes profile-dot-pulse {

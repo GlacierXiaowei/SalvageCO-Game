@@ -20,6 +20,12 @@ const levelCode = (level: number) => 'LV' + String(level).padStart(2, '0');
 const isFeaturedItem = (quality: keyof typeof RESULT_QUALITY, antique?: boolean) =>
   Boolean(antique || quality === 'purple' || quality === 'gold' || quality === 'red');
 
+export function salesRollDuration(itemCount: number, rescued: boolean): number {
+  if (rescued) return RESULT_MOTION.salesRollRescueMs;
+  const raw = RESULT_MOTION.salesRollBaseMs + itemCount * RESULT_MOTION.salesRollPerItemMs;
+  return Math.min(RESULT_MOTION.salesRollMaxMs, Math.max(RESULT_MOTION.salesRollMinMs, raw));
+}
+
 function slideIn(
   track: (handle: TweenHandle) => TweenHandle,
   node: HTMLElement,
@@ -312,6 +318,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       if (!node) continue;
       node.style.removeProperty('top');
       node.style.removeProperty('margin-top');
+      node.style.removeProperty('transform');
       node.style.removeProperty('opacity');
       node.style.removeProperty('color');
     }
@@ -386,7 +393,11 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         salesNode = view.el('p', 'result-sales', '带出总价值  ¥ ' + (r.sales > 0 && !reduced ? '0' : money(r.sales)));
         itemsNode = itemList(view, r, track1);
         buttonNode = popButton(view.uiCtx, { label: '继续', tier: 'm', className: 'result-continue', action: 'result-next' });
-        const continueDelay = ok ? RESULT_MOTION.continueDelayMs : RESULT_MOTION.rescueContinueDelayMs;
+        const displayedCount = Math.min(r.items.length, ok ? 9 : 1);
+        const rollMs = salesRollDuration(displayedCount, !ok);
+        const continueDelay = ok
+          ? Math.min(RESULT_MOTION.continueMaxDelayMs, Math.max(RESULT_MOTION.continueDelayMs, RESULT_MOTION.salesDelayMs + rollMs - RESULT_MOTION.continueLeadMs))
+          : RESULT_MOTION.rescueContinueDelayMs;
         buttonNode.style.setProperty('--fx-result-continue-shadow-delay', `${continueDelay + RESULT_MOTION.continueShadowOffsetMs}ms`);
         parent.append(titleNode, subtitleNode, salesNode, itemsNode, buttonNode);
         parent.addEventListener('click', event => {
@@ -407,18 +418,23 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
 
         const addTask = (handle: TweenHandle) => handle;
 
-        // Act 1: Ocean veil + central heavy slam + voxel VFX + character-by-character subtitle
+        // Act 1: Ocean veil + central Z-axis slam + luminous center VFX + character-by-character subtitle
         addTask(track1(tweenFrames(veilNode, ['opacity'], [
           { opacity: '0', easing: RESULT_MOTION.enterEasing },
           { opacity: '1' },
         ], { channel: 'result-veil', duration: RESULT_MOTION.oceanVeilMs, delay: RESULT_MOTION.introStartDelayMs, end: { opacity: '1' } })));
 
-        addTask(track1(tweenFrames(titleNode, ['margin-top', 'opacity'], [
-          { marginTop: `${RESULT_MOTION.slamDropOffset}px`, opacity: '0', easing: RESULT_MOTION.slamDropEasing },
-          { offset: 0.62, marginTop: `${RESULT_MOTION.slamBounceOffset}px`, opacity: '1', easing: RESULT_MOTION.enterEasing },
-          { offset: 0.82, marginTop: `${RESULT_MOTION.slamReboundOffset}px`, opacity: '1', easing: RESULT_MOTION.enterEasing },
-          { marginTop: '0px', opacity: '1' },
-        ], { channel: 'result-slam', duration: RESULT_MOTION.slamMs, delay: RESULT_MOTION.introStartDelayMs, end: { 'margin-top': '0px', opacity: '1' } })));
+        const slamHandle = addTask(track1(tweenFrames(titleNode, ['transform', 'opacity'], [
+          { transform: `scale(${RESULT_MOTION.slamStartScale})`, opacity: '0', easing: RESULT_MOTION.slamDropEasing },
+          { offset: RESULT_MOTION.slamImpactOffset, transform: `scale(${RESULT_MOTION.slamImpactScale})`, opacity: '1', easing: RESULT_MOTION.enterEasing },
+          { offset: RESULT_MOTION.slamReboundOffset, transform: `scale(${RESULT_MOTION.slamReboundScale})`, opacity: '1', easing: RESULT_MOTION.enterEasing },
+          { transform: 'scale(1)', opacity: '1' },
+        ], { channel: 'result-slam', duration: RESULT_MOTION.slamMs, delay: RESULT_MOTION.introStartDelayMs, end: { transform: 'scale(1)', opacity: '1' } })));
+        void slamHandle.finished.then(completed => {
+          if (!completed || !titleNode?.isConnected) return;
+          titleNode.style.removeProperty('transform');
+          titleNode.style.removeProperty('opacity');
+        });
 
         const impactAt = RESULT_MOTION.introStartDelayMs + RESULT_MOTION.slamImpactMs;
         vfx.trigger(ok ? 'success' : 'rescue', impactAt);
@@ -484,7 +500,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
               salesFrame = view.win.requestAnimationFrame(rollSales);
               return;
             }
-            const rawT = Math.min(1, elapsed / RESULT_MOTION.salesRollMs);
+            const rawT = Math.min(1, elapsed / rollMs);
             const easedT = sampleCubicBezier(RESULT_MOTION.enterEasing, rawT);
             const value = rawT >= 1 ? r.sales : Math.floor(r.sales * easedT);
             if (salesNode) salesNode.textContent = '带出总价值  ¥ ' + money(value);
@@ -496,7 +512,8 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
             if (!salesNode || !salesNode.isConnected) { resolveSales(); return; }
             const hop = track1(tweenFrames(salesNode, ['margin-top', 'color'], [
               { marginTop: '0px', color: RESULT_QUALITY.gold, easing: RESULT_MOTION.enterEasing },
-              { offset: 0.35, marginTop: `-${RESULT_MOTION.salesHopOffset}px`, color: RESULT_QUALITY.gold, easing: RESULT_MOTION.enterEasing },
+              { offset: 0.28, marginTop: `-${RESULT_MOTION.salesHopOffset}px`, color: RESULT_QUALITY.gold, easing: RESULT_MOTION.enterEasing },
+              { offset: 0.62, marginTop: '0px', color: RESULT_QUALITY.gold, easing: RESULT_MOTION.enterEasing },
               { marginTop: '0px', color: COLORS.ink },
             ], { channel: 'result-sales-hop', duration: RESULT_MOTION.salesHopMs, end: { 'margin-top': '0px', color: COLORS.ink } }));
             void hop.finished.then(completed => {
@@ -540,15 +557,17 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         return;
       }
 
+      const slideWidth = RESULT_MOTION.pageSlideWidth;
       if (leaving?.isConnected) {
         leaving.inert = true;
-        const exitHandle = track2(tweenFrames(leaving, ['left', 'opacity'], [
-          { left: '0px', opacity: '1', easing: RESULT_MOTION.pageSwitchEasing },
-          { left: `${RESULT_MOTION.pageExitOffset}px`, opacity: '0' },
+        const exitHandle = track2(tweenFrames(leaving, ['left'], [
+          { left: '0px', easing: RESULT_MOTION.pageSwitchEasing },
+          { left: `${-slideWidth}px` },
         ], {
           channel: 'result-page',
-          duration: RESULT_MOTION.pageLeaveMs,
-          end: { left: `${RESULT_MOTION.pageExitOffset}px`, opacity: '0' },
+          duration: RESULT_MOTION.pageSwitchMs,
+          delay: RESULT_MOTION.pageSwitchDelayMs,
+          end: { left: `${-slideWidth}px` },
         }));
         void exitHandle.finished.then(() => {
           if (!leaving.isConnected) return;
@@ -558,19 +577,18 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       }
 
       const cardX = RESULT_LAYOUT['card-x'];
-      const enterHandle = track2(tweenFrames(card, ['left', 'opacity'], [
-        { left: `${cardX + RESULT_MOTION.pageEnterOffset}px`, opacity: '0', easing: RESULT_MOTION.enterEasing },
-        { left: `${cardX}px`, opacity: '1' },
+      const enterHandle = track2(tweenFrames(card, ['left'], [
+        { left: `${slideWidth + cardX}px`, easing: RESULT_MOTION.pageSwitchEasing },
+        { left: `${cardX}px` },
       ], {
         channel: 'result-page',
-        duration: RESULT_MOTION.pageMs,
-        delay: RESULT_MOTION.pageEnterDelayMs,
-        end: { left: `${cardX}px`, opacity: '1' },
+        duration: RESULT_MOTION.pageSwitchMs,
+        delay: RESULT_MOTION.pageSwitchDelayMs,
+        end: { left: `${cardX}px` },
       }));
       void enterHandle.finished.then(completed => {
         if (!completed || !card.isConnected) return;
         card.style.removeProperty('left');
-        card.style.removeProperty('opacity');
       });
     },
     leave() {

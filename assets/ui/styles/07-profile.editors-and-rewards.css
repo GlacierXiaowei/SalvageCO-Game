@@ -205,7 +205,17 @@
   inset: 0;
 }
 .profile-reward-card .profile-level-badge { position: absolute; left: var(--fx-profile-reward-card-inset); top: var(--fx-profile-reward-card-inset); }
-.profile-reward-card .profile-reward-status { position: absolute; right: var(--fx-profile-reward-card-inset); top: var(--fx-font-size-section); }
+.profile-reward-card .profile-reward-status,
+.profile-reward-card[data-reward-status] .profile-reward-status {
+  position: absolute;
+  right: var(--fx-profile-reward-card-inset);
+  top: var(--fx-font-size-section);
+  color: var(--fx-color-ink);
+  white-space: nowrap;
+}
+.profile-reward-card[data-reward-status="locked"] .profile-reward-status {
+  color: var(--fx-color-text-muted);
+}
 .profile-reward-art {
   position: absolute;
   left: var(--fx-profile-reward-card-inset);
@@ -228,8 +238,7 @@
 .profile-reward-yen { inset: 23% 11% 13% 27%; font-size: var(--fx-font-size-title-lg); }
 .profile-reward-quantity { inset: 61% 4% 15% 53%; font-size: var(--fx-font-size-caption); }
 .profile-reward-name,
-.profile-reward-description,
-.profile-reward-threshold {
+.profile-reward-description {
   position: absolute;
   left: var(--fx-profile-reward-card-inset);
   width: var(--fx-profile-reward-art-w);
@@ -244,14 +253,38 @@
   color: var(--fx-color-text-muted);
 }
 .profile-reward-threshold {
+  position: absolute;
+  left: var(--fx-profile-reward-card-inset);
   top: var(--fx-profile-reward-threshold-y);
+  width: var(--fx-profile-reward-art-w);
   height: var(--fx-profile-reward-threshold-h);
   display: grid;
   place-items: center;
+  overflow: visible;
   font-size: var(--fx-font-size-tab-xs);
   font-weight: 900;
   color: var(--fx-color-text-muted);
   background: var(--fx-profile-color-row);
+}
+.profile-reward-threshold-text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.profile-reward-threshold-dot[hidden] { display: none; }
+.profile-reward-threshold-dot {
+  position: absolute;
+  right: calc(0px - var(--fx-profile-dot-size) / 2);
+  top: calc(0px - var(--fx-profile-dot-size) / 2);
+  width: var(--fx-profile-dot-size);
+  height: var(--fx-profile-dot-size);
+  border: var(--fx-profile-dot-border) solid var(--fx-color-white);
+  border-radius: 50%;
+  background: var(--fx-profile-color-signal);
+  pointer-events: none;
+  transform-origin: center;
+  z-index: 2;
 }
 .profile-reward-card[aria-pressed="true"] .profile-reward-threshold {
   color: var(--fx-color-hazard-yellow);
