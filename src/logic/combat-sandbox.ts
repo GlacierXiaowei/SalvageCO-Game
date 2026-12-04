@@ -71,6 +71,8 @@ export interface CombatSandbox {
   hitStop: number;
   /** 玩家最近一次被怪物打中的时间（HUD 红闪）。 */
   hurtAt: number;
+  /** 最近一次打中目标的时间与结果（准星中央 ✕ 命中标记：白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。 */
+  markAt: number; mark: 'flesh' | 'shell' | 'kill';
   /** 玩家眩晕剩余秒数：期间锁定移动、冲刺、开火与技能，只保留慢速转视角。 */
   stun: number;
   /** 实怪场刷怪用的玩家水平朝向。 */
@@ -97,7 +99,7 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTarget:null, contact:0, tick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max,
     charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
-    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, stun:0,
+    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, markAt:-10, mark:'flesh', stun:0,
   };
 }
 export function spawnTarget(t: CombatTargetSpec, monster?: MonsterState): Target {
@@ -171,6 +173,7 @@ function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: Hit
   t.lastHitAt=s.time; t.lastSource=source; t.lastHitDir=dir; t.lastHeavy=push>0; t.lastGuarded=guarded;
   s.lastHit={target:t,damage};
   const kill=t.monster!==undefined&&t.hp<=0;
+  s.markAt=s.time; s.mark=kill?'kill':guarded?'shell':'flesh';
   if (kill) stop=Math.max(stop,HIT_STOP.kill);
   // 远程（鱼叉 / 水雷）只顿被击目标，手里的武器不顿。
   if (source!=='harpoon' && source!=='mine') s.hitStop=Math.max(s.hitStop,stop);
@@ -600,5 +603,5 @@ export function combatHud(s: CombatSandbox) {
   const hit=last?(last.target.label??last.target.id)+'  −'+last.damage.toFixed(1)+'  ·  HP '+last.target.hp.toFixed(1)+'  ·  '+guard:'';
   const status=(s.stun>0?'眩晕 '+s.stun.toFixed(1)+'s  ·  ':'')+'['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool]+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
   return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar,
-    keys:null as string|null, hurtAt:s.hurtAt, time:s.time, stun:s.stun};
+    keys:null as string|null, hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark as string, time:s.time, stun:s.stun};
 }

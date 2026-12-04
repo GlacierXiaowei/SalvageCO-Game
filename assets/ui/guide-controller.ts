@@ -216,7 +216,8 @@ export async function createGuideUi(
   const combatHurt=combatOverlay.querySelector<HTMLElement>('[data-combat-hurt]')!;
   const combatStun=combatOverlay.querySelector<HTMLElement>('[data-combat-stun]')!;
   const combatStunVeil=combatOverlay.querySelector<HTMLElement>('[data-combat-stun-veil]')!;
-  let lastHurtAt=-10;
+  const combatMark=combatOverlay.querySelector<HTMLElement>('[data-combat-hitmark]')!;
+  let lastHurtAt=-10, lastMarkAt=-10;
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
   const rawSearch = win.location.search;
@@ -843,6 +844,15 @@ export async function createGuideUi(
           combatHurt.classList.remove('active'); void combatHurt.offsetWidth; combatHurt.classList.add('active');
         }
         lastHurtAt=combat.hurtAt;
+      }
+      // 打中目标：准星中央 ✕ 闪一下（白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。
+      if(combat.markAt!==lastMarkAt){
+        if(combat.markAt>lastMarkAt && combat.time-combat.markAt<0.3){
+          combatMark.classList.remove('active','shell','kill'); void combatMark.offsetWidth;
+          if(combat.mark!=='flesh') combatMark.classList.add(combat.mark);
+          combatMark.classList.add('active');
+        }
+        lastMarkAt=combat.markAt;
       }
       // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。
       const stunned=combat.stun>0;

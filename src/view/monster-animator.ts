@@ -63,6 +63,9 @@ export interface AnimTarget { shield: boolean; exposed: boolean; hp: number }
  * 蓄力量 cock（0..1）与出手量 hit（0..1.18 过冲）。各怪蓄力曲线不同、全程连贯无颤抖：
  * 溺尸匀加速拧腰引臂；潜航傀沉肩后仰、到顶微微过冲再压稳（重物惯性）；巨蛛与狂暴蟹快速缓出。
  */
+/** 死亡瓦解开始时刻（倒地演出之后）；显示层在这一刻把尸体碎成体素碎块。 */
+export const DISSOLVE_AT = 1.25;
+
 /** 后摇里真正做动作的时长；其余时间静止（破绽窗口）。 */
 const RECOVER_MOTION: Partial<Record<MonsterState['kind'], number>> = { crab: 0.9, juggernaut: 1.0 };
 
@@ -276,7 +279,7 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       for (const id of ['shell', 'shell-broken']) set(p, id, rot(-0.35 * slip, 0, -1.25 * slip));
     }
     else { set(p, root, rot(1.25 * d, 0, 0.12 * d)); offset[1] -= 0.4 * d + sink; offset[2] += 0.5 * d; }
-    fade = smooth((m.deathTime - 2.2) / 0.9);
+    fade = smooth((m.deathTime - DISSOLVE_AT) / 0.3);
   }
   return { pose: p, offset, hidden, glow, fade };
 }

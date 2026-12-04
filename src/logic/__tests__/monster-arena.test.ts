@@ -63,6 +63,7 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
     const hit = s.events.find(e => e.kind === 'hit');
     expect(hit?.shielded).toBe(true);
     expect(hit?.poise).toBeCloseTo(0.1, 9);
+    expect(s.mark).toBe('shell');
     expect(combatHud(s).hit).toContain('护盾 4.5/5');
     run(s, 0.4);
     stepMonsterArena(s, idle({ slot: 2 }), DT);
@@ -435,6 +436,8 @@ describe('spider: wall spawn, wall bites and 3D pounce', () => {
     run(s, 0.3, {}, () => t.hp <= 0);
     expect(t.freeze).toBeGreaterThan(HIT_STOP.crowbar);
     expect(s.events.find(e => e.kind === 'hit')?.kill).toBe(true);
+    expect(s.mark).toBe('kill');
+    expect(combatHud(s).mark).toBe('kill');
     expect(HIT_STOP.kill).toBe(0.1);
   });
 

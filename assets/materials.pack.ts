@@ -53,5 +53,8 @@ export default definePack({
     'material/lab-shard-steel': Materials.lambert({ baseColor: [0.141, 0.184, 0.198, 1] }),
     'material/lab-shard-rust': Materials.lambert({ baseColor: [0.080, 0.065, 0.053, 1] }),
     'material/lab-shard-brass': Materials.lambert({ baseColor: [0.397, 0.231, 0.044, 1] }),
+    // 实怪死亡瓦解碎块：变异血肉（暗紫红）与甲壳（深蓝黑）。
+    'material/lab-shard-flesh': Materials.lambert({ baseColor: [0.20, 0.08, 0.14, 1] }),
+    'material/lab-shard-chitin': Materials.lambert({ baseColor: [0.045, 0.06, 0.11, 1] }),
   }),
 });
