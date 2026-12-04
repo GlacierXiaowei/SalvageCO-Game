@@ -248,6 +248,7 @@ function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:nu
   return {mid:(left+right)/2,width:right-left,sill,top:head,open:true,raw:true};
 }
 
+import { furnishB1Aft } from './interior-b1-aft.ts';
 function buildB1Junction(id:B1JunctionId){
   const site=B1_JUNCTIONS[id],p=new RoomParts('CON-02'),hx=site.size[0]/2,hz=site.size[2]/2;
   if(gratedB1(id)){b1Grate(p,id);return p;}
@@ -263,6 +264,11 @@ function buildB1Junction(id:B1JunctionId){
     });
   }
   const frames=b1Frames(id);
+  if(id==='engineTurn'){
+    // Close the exposed edge below the landing. Its west face butts against
+    // the engine-room wall at x=44, clear of the grating and its stringers.
+    p.block([-hx,-.375,-hz],[-hx+.125,-.125,hz],'wall-top');
+  }
   // The roof plate meets the next deck's upper lamina at +3.875.
   precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{topY:3.875,noLamp:true,noServices:true,beamStations:[]});
   for(const x of frames){
@@ -313,6 +319,7 @@ function buildB1Junction(id:B1JunctionId){
   if(id==='paintLocker')buildPaintLocker(p,b1Roof);
   if(id==='damageControl')buildDamageControl(p);
   if(id==='crewLounge')buildCrewLoungeFurniture(p);
+  furnishB1Aft(p,id);
   return p;
 }
 
@@ -572,7 +579,10 @@ export function makePart(spec:Spec,shaftRise?:number) {
     if(id==='RM-L02'&&side==='starboard')fitOpening(p,[-2,3.625,5.25],[2,7.75,6]);
     if(id==='RM-L03'){
       if(side==='bow')fitOpening(p,[-8,3.625,-6],[-7.25,7.75,-3]);
-      if(side==='stern')fitOpening(p,[7.25,3.625,-6],[8,7.75,4]);
+      if(side==='stern'){
+        fitOpening(p,[7.25,3.625,-6],[8,7.75,-3]);
+        fitOpening(p,[7.25,3.875,-3],[8,7.75,4]);
+      }
     }
   }
   if(spec.variant){
