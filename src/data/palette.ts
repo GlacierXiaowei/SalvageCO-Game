@@ -260,6 +260,25 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'cast-iron': maritimePaint(0x414c56, 'metal'),
   'oil-can': maritimePaint(0xad6336, 'matte'),
   'packing-film': maritimePaint(0xb3c6ce, 'matte'),
+  // --- Stage 4C1 ---
+  'fore-slate': maritimePaint(0x3b4b58, 'matte'),
+  'fore-plate': maritimePaint(0x5a6b78, 'matte'),
+  'fore-inox': maritimePaint(0x8899a6, 'matte'),
+  'fore-forging': maritimePaint(0x35434c, 'matte'),
+  'fore-chain-edge': maritimePaint(0x546471, 'matte'),
+  'fore-label': maritimePaint(0xd8e1dd, 'matte'),
+  'fore-primer': maritimePaint(0x984e42, 'matte'),
+  'fore-ochre': maritimePaint(0xd19b2a, 'matte'),
+  'fore-navy': maritimePaint(0x354f69, 'matte'),
+  'fore-webbing': maritimePaint(0x7f8d83, 'matte'),
+  'fore-flange': maritimePaint(0x7c8d9a, 'matte'),
+  'fore-base': maritimePaint(0x2e3a45, 'matte'),
+  'fore-emergency': maritimePaint(0xc93e38, 'matte'),
+  'fore-bottle-silver': maritimePaint(0x95a5b0, 'matte'),
+  'fore-timber': maritimePaint(0xc9955b, 'matte'),
+  'fore-deck-plate': maritimePaint(0x465662, 'matte'),
+  'fore-tread': maritimePaint(0x738490, 'matte'),
+  'fore-hullgray': maritimePaint(0x71818d, 'matte'),
 };
 /**
  * 可交互的东西和场景要一眼分得开（负责人 11-11）：可交互的模型更细，颜色也更饱和、更亮一点。
