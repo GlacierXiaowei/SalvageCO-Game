@@ -539,7 +539,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant) {
     }
   }
   // Mid-landing: chamfered steel deck, anti-slip edge, under-ribs, gusseted H-columns, and outer guardrails.
-  const midX1 = 3.34;
+  const midX1 = 3.78125; // Flush with the east bulkhead's collision face.
   p.cbox([xEnd, 1.46875, -.76], [midX1, 1.625, highZ], U, steel, true);
   p.block([xEnd + .0625, 1.5625, -.70], [midX1 - .0625, 1.625, highZ - .0625], 'deck-plate-a', false);
   p.block([xEnd, 1.5625, -.76], [xEnd + 2 * U, 1.625, highZ], 'safety-yellow', false);
@@ -547,7 +547,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant) {
     p.block([xEnd + .06, 1.375, lz], [midX1 - .06, 1.46875, lz + .125], dark, true);
   for (const z of [-.76, highZ - .21875]) {
     p.cbox([midX1 - .21875, 0, z], [midX1, 1.46875, z + .21875], U / 2, dark, true);
-    p.block([midX1 - .25, 0, z - U], [midX1 + U, 3 * U, z + .25], 'worn-steel', true);
+    p.block([midX1 - .25, 0, z - U], [midX1, 3 * U, z + .25], 'worn-steel', true);
     p.bar([midX1 - .20, 1.06, z + .11], [xEnd + .38, 1.44, z + .11], .055, steel, true);
   }
   for (const lz of [-.70, .33, 1.37, highZ - .06])

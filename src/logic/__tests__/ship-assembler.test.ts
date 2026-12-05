@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONTRACT_ORDER } from '../../data/config.ts';
+import { makePart, placedSpecs } from '../../data/freighter-parts.ts';
 import { ROOM_MODULES } from '../../data/room-modules.ts';
 import { assembleShip } from '../ship-assembler.ts';
 
@@ -155,6 +156,21 @@ describe('assembleShip', () => {
     expect(bridge.doors.find(d=>d.pos[0]===20 && d.pos[2]===-4.5)).toMatchObject({width:3,passage:'clear'});
     const stairs = rooms.find(room => room.deck==='L+2' && room.module==='CON-03')!;
     expect(stairs.doors.map(d=>[d.pos[0],d.pos[2]])).toEqual([[24,-3]]);
+  });
+
+  it('leaves at least 1.38 m between the V4 turn posts and east guardrail', () => {
+    const { rooms } = assembleShip(4, 'A');
+    const room = rooms.find(r => r.deck === 'B1' && r.module === 'CON-03')!;
+    const spec = placedSpecs(room, rooms).find(s => s.side === 'interior')!;
+    const { solids } = makePart(spec);
+    const widths = [0.7375, 0.9625].map(z => {
+      const atRail = solids.filter(b =>
+        b.min[1] < 2.045 && b.max[1] > 2.045 && b.min[2] < z && b.max[2] > z);
+      const west = atRail.filter(b => b.max[0] < 2.75).sort((a, b) => b.max[0] - a.max[0])[0];
+      const east = atRail.filter(b => b.min[0] > 2.75).sort((a, b) => a.min[0] - b.min[0])[0];
+      return east.min[0] - west.max[0];
+    });
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(1.38);
   });
 
   it('reproduces the entire ship from a seed and contract', () => {
