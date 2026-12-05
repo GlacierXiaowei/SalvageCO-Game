@@ -2,7 +2,7 @@ import {beforeAll,beforeEach,describe,expect,it} from 'vitest';
 import {shipLayout} from '../../../assets/freighter-preview.pack.ts';
 import {shipGallery,len3,type ShipGallery} from '../../data/arena-ship-gallery.ts';
 import type {Point} from '../../data/ship.ts';
-import {MONSTER_STATS} from '../../data/arena-gallery.ts';
+import {MONSTER_SCALE,MONSTER_STATS} from '../../data/arena-gallery.ts';
 import {ShipAI,brainAt,perceives,hearsFight} from '../monster-ai.ts';
 import {bodies,shaftMode,fitsDoor} from '../ship-nav3d.ts';
 import {createShipArena,arenaHud,stepMonsterArena} from '../monster-arena.ts';
@@ -84,7 +84,7 @@ describe('实船 B2 四门 + B1 楼梯厅',()=>{
     expect(b.phase).toBe('patrol');expect(len3(b.patrolAnchor,n.p)).toBeGreaterThan(1);
   });
   it('重傀在标准门前停止，巨蛛有从实墙潜伏位转入走廊的合法路径',()=>{
-    expect(bodies.juggernaut.width).toBe(1.78);expect(MONSTER_STATS.juggernaut.size[0]).toBe(1.15);
+    expect(bodies.juggernaut.width).toBe(1.78*MONSTER_SCALE.juggernaut);expect(MONSTER_STATS.juggernaut.size[0]).toBe(1.15*MONSTER_SCALE.juggernaut);
     const j=ai.spawn('juggernaut',[806,-34.6,3.5],'RM-M03',0);
     const r=ai.nav.path('juggernaut',j.patrolAnchor,[806,-34.6,-1]);
     expect(r.reached).toBe(false);expect(r.steps.every(n=>n.r.id==='RM-M03')).toBe(true);

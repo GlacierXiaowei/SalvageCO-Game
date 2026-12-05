@@ -1,13 +1,19 @@
 import { voxelizeModel } from './voxelize.ts';
+import { MONSTER_SCALE, MONSTER_STATS } from '../data/arena-gallery.ts';
 import { MONSTER_MODELS, type MonsterModelId as Kind } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
 import { inside, len3, offset, type Box, type Passage, type Region, type ShipGallery } from '../data/arena-ship-gallery.ts';
 
 type Vec=[number,number,number];
-export const bodies:Record<Kind,{width:number;height:number;mode:'swim3d'|'wall'|'floor'}>={
-  drowned:{width:.8,height:1.78,mode:'swim3d'},eel:{width:.45,height:.45,mode:'swim3d'},
-  spider:{width:1.46,height:.78,mode:'wall'},crab:{width:1.51,height:1.5,mode:'floor'},
-  juggernaut:{width:1.78,height:2.36,mode:'floor'}
+type Body={width:number;height:number;mode:'swim3d'|'wall'|'floor'};
+const scaledBody=(kind:Kind,width:number,height:number,mode:Body['mode']):Body=>{
+  const scale=MONSTER_SCALE[kind];
+  return {width:width*scale,height:height*scale,mode};
+};
+export const bodies:Record<Kind,Body>={
+  drowned:scaledBody('drowned',.8,1.78,'swim3d'),eel:scaledBody('eel',.45,.45,'swim3d'),
+  spider:scaledBody('spider',1.46,.78,'wall'),crab:scaledBody('crab',1.51,1.5,'floor'),
+  juggernaut:scaledBody('juggernaut',1.78,2.36,'floor')
 };
 export const fitsDoor=(kind:Kind,d:Passage)=>!d.locked&&bodies[kind].width<=d.width&&bodies[kind].height<=d.height;
 export function shaftMode(kind:Kind,shaft:'V4'|'V6'){
@@ -67,7 +73,8 @@ function swimmerBands(){
       bands.set(band,Math.max(r,bands.get(band)??0));
     }
   }
-  return [...bands].map(([i,r])=>({dy:i*.2+.1-.9,e:[r,.1,r] as Vec}));
+  const scale=MONSTER_SCALE.drowned;
+  return [...bands].map(([i,r])=>({dy:(i*.2+.1)*scale-MONSTER_STATS.drowned.center,e:[r*scale,.1*scale,r*scale] as Vec}));
 }
 let profile:ReturnType<typeof swimmerBands>;
 class Heap {
@@ -107,7 +114,7 @@ export class ShipNav {
     for(let i=0;i<3;i++){lo[i]=Math.min(a[i],b[i])-e[i];hi[i]=Math.max(a[i],b[i])+e[i];}
     this.cells(lo,hi,key=>{if(ok&&this.staticBins.get(key)?.some(box=>{
       if(!sweep(a,b,box,e))return false;
-      if(e[0]!==.4||e[1]!==.89)return true;
+      if(e[0]!==bodies.drowned.width/2||e[1]!==bodies.drowned.height/2)return true;
       profile??=swimmerBands();
       return profile.some(({dy,e})=>sweep(offset(a,[0,dy,0]),offset(b,[0,dy,0]),box,e));
     }))ok=false;});

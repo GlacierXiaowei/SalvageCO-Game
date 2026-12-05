@@ -87,7 +87,8 @@ export class ShipAI {
       this.plan(b,a.pos,n.p);b.relocating=true;
     }
     if(!b.path.length){
-      const r=this.nav.region(a.pos)!;
+      const r=this.nav.region(a.pos);
+      if(!r)return;
       if(r.shaft&&!(b.kind==='spider'&&a.face>=0)||this.gallery.doors.some(d=>len3(offset(d.pos,[0,1,0]),a.pos)<1.25))return;
       b.patrolAnchor=a.pos;b.home=r.id;b.phase='patrol';b.wait=0;b.aimFace=undefined;b.travelled=0;b.relocating=false;
     }

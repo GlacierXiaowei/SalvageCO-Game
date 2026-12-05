@@ -1,7 +1,7 @@
 import type { EntityHandle, World } from '@forgeax/engine/ecs';
 import { PointLight } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
-import { ARENA_FLOOR, MONSTER_STATS } from '../data/arena-gallery.ts';
+import { ARENA_FLOOR, MONSTER_SCALE, MONSTER_STATS } from '../data/arena-gallery.ts';
 import { monsterMeshKey } from '../data/game-models.ts';
 import { MONSTER_MODELS, MUTATION_SITES, type MonsterModelId } from '../data/monster-models.ts';
 import { lightColor } from '../data/palette.ts';
@@ -170,8 +170,9 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
   }
 
   // 模型静止空间里的一点 → 世界：沿根关节变换（与 rigMonster 一致）。
-  function rootPoint(rootPos: V3, rootQuat: Quat, pivot: V3, local: V3): V3 {
-    return add(rootPos, rotateV(rootQuat, add(local, pivot, -1)));
+  function rootPoint(rootPos: V3, rootQuat: Quat, pivot: V3, local: V3, scale = 1): V3 {
+    const rel: V3 = [(local[0] - pivot[0]) * scale, (local[1] - pivot[1]) * scale, (local[2] - pivot[2]) * scale];
+    return add(rootPos, rotateV(rootQuat, rel));
   }
   function emitPuff(origin: V3, spore: boolean): void {
     const heading = between(0, Math.PI * 2), radius = between(0.045, 0.12);
@@ -196,6 +197,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
 
   function drawMonster(t: Target, dt: number): void {
     const m = t.monster!, st = MONSTER_STATS[m.kind];
+    const modelScale = MONSTER_SCALE[m.kind];
     let v = views.get(t);
     if (!v) { v = build(t, m.kind); views.set(t, v); }
     // 模型脚底 = 盒心沿表面法线退回 center（地面法线朝上；巨蛛贴墙时为墙面法线）。
@@ -204,9 +206,10 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     const goal = m.kind === 'spider'||m.surface===-3 ? basisQuat(m.fwd, m.up) : turnY(m.yaw);
     v.facing = v.facing ? nlerp(v.facing, goal, 1 - Math.exp(-14 * dt)) : goal;
     const facing = v.facing;
-    const origin = add(base, rotateV(facing, anim.offset));
-    const rig = rigMonster(m.kind, origin, facing, anim.pose);
+    const origin = add(base, rotateV(facing, anim.offset), modelScale);
+    const rig = rigMonster(m.kind, origin, facing, anim.pose, modelScale);
     const scale = 1 - anim.fade;
+    const meshScale = scale * modelScale;
     // 闪光：血肉吃伤（含致命一击）全身黄闪；钟壳挡下只给钟壳叠一层淡冷蓝 0.1 s。
     const flash: Flash = t.hurt > 0.04 && !t.lastGuarded && !v.dissolved ? 'hit'
       : t.hurt > 0.1 && t.lastGuarded && t.hp > 0 ? 'shell' : 'none';
@@ -220,10 +223,10 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     for (let i = 0; i < rig.length; i++) {
       const r = rig[i], p = v.parts[i];
       const hide = anim.hidden.has(r.id) || scale <= 0.01;
-      d.transform(p.entity, hide ? [r.pos[0], r.pos[1] - 50, r.pos[2]] : r.pos, r.quat, hide ? [0.001, 0.001, 0.001] : [scale, scale, scale]);
+      d.transform(p.entity, hide ? [r.pos[0], r.pos[1] - 50, r.pos[2]] : r.pos, r.quat, hide ? [0.001, 0.001, 0.001] : [meshScale, meshScale, meshScale]);
       if (p.light) {
         const on = !hide;
-        const lightAt = add(r.pos, rotateV(r.quat, p.light.at));
+        const lightAt = add(r.pos, rotateV(r.quat, p.light.at), modelScale);
         world.set(p.light.entity, Transform, { pos: [...lightAt] }).unwrap();
         const boost = m.kind === 'eel' ? 1 + 3.5 * anim.glow : 1 + 4 * anim.glow;
         // 电鳗死后器官灯 0.8 s 内慢慢熄灭，其余怪死即熄。
@@ -254,7 +257,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       const a = between(0, Math.PI * 2), up = between(-0.15, 1);
       const side = Math.sqrt(1 - up * up);
       const local: V3 = [e.c[0] + e.r[0] * side * Math.cos(a), e.c[1] + e.r[1] * up, e.c[2] + e.r[2] * side * Math.sin(a)];
-      const at = rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, local);
+      const at = rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, local, modelScale);
       d.spawnParticle(at, [jitter() * 0.02, 0.15, jitter() * 0.02], {
         life: between(1.6, 1.9), size0: between(0.014, 0.026), size1: 0.01, color: SPORE,
         drag: 0, buoyancy: 0, wobble: 0.03, alpha: 0.62, fadeExp: 0.8,
@@ -264,23 +267,23 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     if (v.mistTimer <= 0) {
       v.mistTimer = between(1.5, 2.8);
       const site = m.kind === 'crab' ? (t.shield ? MUTATION_SITES.crabShell : MUTATION_SITES.crabCore) : MUTATION_SITES[m.kind];
-      emitPuff(rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, [...site]), Math.random() < 0.38);
+      emitPuff(rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, [...site], modelScale), Math.random() < 0.38);
     }
     if (m.kind === 'juggernaut') {
       v.visorTimer -= dt;
       if (v.visorTimer <= 0) {
         v.visorTimer = between(2.2, 3.2);
-        emitPuff(rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, add(MUTATION_SITES.visor, [0, 0, 0.085])), Math.random() < 0.38);
+        emitPuff(rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, add(MUTATION_SITES.visor, [0, 0, 0.085]), modelScale), Math.random() < 0.38);
       }
       // 蓄力重砸：面罩紫光微闪。
       if (m.phase === 'windup' && Math.random() < dt * 14) {
-        const visor = rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, add(MUTATION_SITES.visor, [jitter() * 0.08, jitter() * 0.03, 0.1]));
+        const visor = rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, add(MUTATION_SITES.visor, [jitter() * 0.08, jitter() * 0.03, 0.1]), modelScale);
         d.spawnSpark(visor, [jitter() * 0.3, between(0.1, 0.4), jitter() * 0.3], { life: between(0.18, 0.3), size0: 0.035, size1: 0.01, color: ARC_VIOLET, drag: 4, buoyancy: 0.4, alpha: 0.95 });
       }
     }
     // 电鳗蓄力：紫蓝聚能粒子向口中汇聚 + 电弧火花。
     if (m.kind === 'eel' && m.phase === 'windup') {
-      const mouth = rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, [0, 0.42, 1.12]);
+      const mouth = rootPoint(rootRig.pos, rootRig.quat, rootPart.model.pivot, [0, 0.42, 1.12], modelScale);
       v.arcTimer -= dt;
       while (v.arcTimer <= 0) {
         v.arcTimer += 0.014;
@@ -360,7 +363,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     const a = between(0, Math.PI * 2), up = between(-0.9, 1), side = Math.sqrt(1 - up * up);
     const n: V3 = [side * Math.cos(a), up, side * Math.sin(a)];
     const local: V3 = [e.c[0] + e.r[0] * n[0], e.c[1] + e.r[1] * n[1], e.c[2] + e.r[2] * n[2]];
-    return { at: rootPoint(rootPos, rootQuat, pivot, local), out: rotateV(rootQuat, n) as V3 };
+    return { at: rootPoint(rootPos, rootQuat, pivot, local, MONSTER_SCALE[kind]), out: rotateV(rootQuat, n) as V3 };
   }
   /**
    * 死亡演出：倒地（动画）→ 1.25 s 瓦解成一地体素碎块并消失。
@@ -391,7 +394,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       if (m.deathTime < 0.9) {
         v.steamTimer -= dt;
         const fwd: V3 = [Math.sin(m.yaw), 0, Math.cos(m.yaw)];
-        const helm = rootPoint(rootPos, rootQuat, MONSTER_MODELS.juggernaut[0].model.pivot, [0, 1.9, 0.25]);
+        const helm = rootPoint(rootPos, rootQuat, MONSTER_MODELS.juggernaut[0].model.pivot, [0, 1.9, 0.25], MONSTER_SCALE[kind]);
         while (v.steamTimer <= 0) {
           v.steamTimer += 0.02;
           d.spawnParticle(helm, [fwd[0] * between(3, 5) + jitter() * 0.5, between(0.2, 0.8), fwd[2] * between(3, 5) + jitter() * 0.5], {

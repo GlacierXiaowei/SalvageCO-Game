@@ -1,6 +1,6 @@
 import {
   ARENA_BOUNDS, ARENA_FLOOR, ARENA_SPAWN_DISTANCE, ARENA_SQUAD, ARENA_TUNING as T, CLIMB_SURFACES, CRAB_RAGE, MONSTER_KINDS,
-  MONSTER_STATS, surfaceNormal, type ClimbSurface,
+  MONSTER_SCALE, MONSTER_STATS, surfaceNormal, type ClimbSurface,
 } from '../data/arena-gallery.ts';
 import { ShipAI, hearsFight } from './monster-ai.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
@@ -86,7 +86,10 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const forwardOf = (yaw: number): Point => [Math.sin(yaw), 0, Math.cos(yaw)];
 const walkers = (kind: MonsterModelId) => kind !== 'eel' && kind !== 'drowned';
-const SPIDER_WALL_SIZE = (c: ClimbSurface): Point => c.axis === 0 ? [0.78, 1.5, 1.5] : [1.5, 1.5, 0.78];
+const SPIDER_WALL_SIZE = (c: ClimbSurface): Point => {
+  const [width, height, depth] = MONSTER_STATS.spider.size;
+  return c.axis === 0 ? [height, width, depth] : [width, depth, height];
+};
 const lateralAxis = (c: ClimbSurface) => (c.axis === 0 ? 2 : 0) as 0 | 2;
 
 /** 当前生效的数值：寄居蟹破壳后换成狂暴档。 */
@@ -273,7 +276,7 @@ function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   m.strikeAt = m.clock; m.swing++;
   if(s.arena.ship&&!s.arena.ship.nav.sight(t.pos,s.position))return;
   if (m.kind === 'eel') {
-    const mouth = add(add(t.pos, forwardOf(m.yaw), 1.05), [0, 0.05, 0]);
+    const mouth = add(add(t.pos, forwardOf(m.yaw), 1.05 * MONSTER_SCALE.eel), [0, 0.05, 0]);
     const dir = unit(add(s.position, mouth, -1));
     s.arena.bolts.push({ id: ++s.serial, pos: mouth, dir, travelled: 0 });
     pushEffect(s, 'bolt', mouth, dir);
@@ -361,7 +364,7 @@ function startLeap(t: Target, m: MonsterState, to: Point): void {
   m.velocity = add(ZERO, dir, T.leapSpeed); m.leapLeft = len(to) + 1.5; m.bit = false;
   t.pos = add(t.pos, m.up, m.surface >= 0 ? 0.3 : 0.15);
   m.idleFor = 0;
-  m.surface = AIR; m.fwd = dir; m.up = UP; m.hopTo = -1; t.size = [1.2, 0.9, 1.2];
+  m.surface = AIR; m.fwd = dir; m.up = UP; m.hopTo = -1; t.size = add(ZERO, [1.2, 0.9, 1.2], MONSTER_SCALE.spider);
   setPhase(m, 'leap');
 }
 
@@ -745,7 +748,7 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   m.up=ai.normal(actor.face);m.surface=actor.face;t.pos=actor.pos;
   if(m.kind==='spider'){
     const narrow=ai.gallery.doors.some(d=>len3(t.pos,add(d.pos,UP,.8))<2.2)||
-      !ai.nav.clear(t.pos,t.pos,m.surface<0?[1.06,.39,1.06]:ai.nav.extent('spider',m.surface));
+      !ai.nav.clear(t.pos,t.pos,m.surface<0?add(ZERO,[1.06,.39,1.06],MONSTER_SCALE.spider):ai.nav.extent('spider',m.surface));
     const tuck=m.tuck??0;m.tuck=tuck+(Number(narrow)-tuck)*Math.min(1,dt*12);
   }
   if(attack||attacking)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
@@ -861,7 +864,8 @@ export function arenaHud(s: ArenaSandbox) {
     if(nearest){
       const brain=ai.brains.get(nearest.id)!;
       const phase=brain.phase==='patrol'?'巡逻':brain.phase==='chase'?'追击':'排查 '+brain.countdown.toFixed(1)+'s';
-      state=MONSTER_STATS[brain.kind].name+'　状态: '+phase+'　'+ai.nav.region(nearest.pos)!.name+'　锚点 '+len3(nearest.pos,brain.patrolAnchor).toFixed(1)+'m';
+      const region=ai.nav.region(nearest.pos)?.name??ai.gallery.regions.find(r=>r.id===brain.home)?.name??'舱外';
+      state=MONSTER_STATS[brain.kind].name+'　状态: '+phase+'　'+region+'　锚点 '+len3(nearest.pos,brain.patrolAnchor).toFixed(1)+'m';
     }
     return {...hud,status:mode+'　'+state+' | '+hud.status,keys:'F 开关门　F6 重置编队与门　K 切换模式\n'+hud.keys};
   }

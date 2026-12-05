@@ -290,13 +290,17 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
 
 export interface RiggedPart { id: string; pos: V3; quat: Quat }
 /** 与 specimen() 相同的父子层级：子关节 = 父关节位置 + 父旋转 ·（子 pivot − 父 pivot），旋转逐级相乘。 */
-export function rigMonster(kind: MonsterModelId, base: V3, facing: Quat, p: Readonly<Record<string, Quat>>): RiggedPart[] {
+export function rigMonster(kind: MonsterModelId, base: V3, facing: Quat, p: Readonly<Record<string, Quat>>, scale = 1): RiggedPart[] {
   const joints = new Map<string, { pos: V3; quat: Quat; rest: V3 }>();
   const root = { pos: base, quat: facing, rest: [0, 0, 0] as V3 };
   const out: RiggedPart[] = [];
   for (const { id, parent, model } of MONSTER_MODELS[kind]) {
     const j = parent === null ? root : joints.get(parent)!;
-    const rel: V3 = [model.pivot[0] - j.rest[0], model.pivot[1] - j.rest[1], model.pivot[2] - j.rest[2]];
+    const rel: V3 = [
+      (model.pivot[0] - j.rest[0]) * scale,
+      (model.pivot[1] - j.rest[1]) * scale,
+      (model.pivot[2] - j.rest[2]) * scale,
+    ];
     const d = rotateV(j.quat, rel);
     const pos: V3 = [j.pos[0] + d[0], j.pos[1] + d[1], j.pos[2] + d[2]];
     const quat = quatMul(j.quat, p[id] ?? IDENTITY);

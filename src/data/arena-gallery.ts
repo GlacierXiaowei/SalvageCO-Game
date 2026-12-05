@@ -21,20 +21,30 @@ export interface MonsterStats {
   /** 转向角速度 rad/s（实现暂定）。 */
   turn: number;
 }
+export const MONSTER_SCALE: Record<MonsterModelId, number> = {
+  drowned: 0.95, eel: 0.9, spider: 0.8, crab: 0.82, juggernaut: 0.95,
+};
+
+function scaledStats(kind: MonsterModelId, stats: MonsterStats): MonsterStats {
+  const scale = MONSTER_SCALE[kind];
+  const [x, y, z] = stats.size;
+  return { ...stats, size: [x * scale, y * scale, z * scale], center: stats.center * scale };
+}
+
 export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
-  drowned: { name: '溺尸', hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9, reach: 1.25,
-    size: [0.7, 1.78, 0.7], center: 0.9, mass: 1, turn: 4.2 },
+  drowned: scaledStats('drowned', { name: '溺尸', hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9, reach: 1.25,
+    size: [0.7, 1.78, 0.7], center: 0.9, mass: 1, turn: 4.2 }),
   // 纯远程：射程 10 m，前摇 0.5 s，后摇 2.5 s（含原 1 s 冷却；期间减速游弋、不放电、不急退）；被突脸（< 4 m）时受惊甩尾急退。
-  eel: { name: '异化电鳗', hp: 50, damage: 25, speed: 2.6, windup: 0.5, recover: 2.5, reach: 10,
-    size: [1.3, 0.8, 1.3], center: 0.39, mass: 1.1, turn: 3.2 },
+  eel: scaledStats('eel', { name: '异化电鳗', hp: 50, damage: 25, speed: 2.6, windup: 0.5, recover: 2.5, reach: 10,
+    size: [1.3, 0.8, 1.3], center: 0.39, mass: 1.1, turn: 3.2 }),
   // 每次进攻连扑 3 次（每击前摇 0.2 / 后摇 0.3），之后 1.2 s 喘息；攻击期间以 50% 移速前压。可爬墙、飞扑。
-  spider: { name: '深海巨蛛', hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3, reach: 1.35,
-    size: [1.5, 0.78, 1.5], center: 0.4, mass: 1.3, turn: 6.5 },
+  spider: scaledStats('spider', { name: '深海巨蛛', hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3, reach: 1.35,
+    size: [1.5, 0.78, 1.5], center: 0.4, mass: 1.3, turn: 6.5 }),
   // 护盾减伤 95%、5 点击破值；单侧重螯前摇 0.3 s，后摇 1.5 s 内护盾失效。破壳后见 CRAB_RAGE。
-  crab: { name: '锈钟寄居蟹', hp: 85, damage: 18, speed: 1.4, windup: 0.3, recover: 1.5, reach: 1.5,
-    size: [1.4, 1.5, 1.4], center: 0.78, mass: 2.6, turn: 2.4 },
-  juggernaut: { name: '锈铁重装潜航傀', hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.9, reach: 1.75,
-    size: [1.15, 2.36, 1.15], center: 1.18, mass: 3.6, turn: 1.9 },
+  crab: scaledStats('crab', { name: '锈钟寄居蟹', hp: 85, damage: 18, speed: 1.4, windup: 0.3, recover: 1.5, reach: 1.5,
+    size: [1.4, 1.5, 1.4], center: 0.78, mass: 2.6, turn: 2.4 }),
+  juggernaut: scaledStats('juggernaut', { name: '锈铁重装潜航傀', hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.9, reach: 1.75,
+    size: [1.15, 2.36, 1.15], center: 1.18, mass: 3.6, turn: 1.9 }),
 };
 /** 寄居蟹破壳狂暴：移速暴涨、短前后摇左右钳交替乱砍、单次伤害减半，失壳后极易被击退。 */
 export const CRAB_RAGE = { speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 } as const;

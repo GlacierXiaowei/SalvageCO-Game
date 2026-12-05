@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_FLOOR, ARENA_LAYOUT, ARENA_TUNING, CLIMB_SURFACES, CRAB_RAGE, MONSTER_STATS } from '../../data/arena-gallery.ts';
+import { ARENA_FLOOR, ARENA_LAYOUT, ARENA_TUNING, CLIMB_SURFACES, CRAB_RAGE, MONSTER_SCALE, MONSTER_STATS } from '../../data/arena-gallery.ts';
 import { ARSENAL, HIT_STOP, SHIELD } from '../../data/combat-arsenal.ts';
 import { MONSTER_MODELS } from '../../data/monster-models.ts';
 import { combatHud, createCombatSandbox, shielded, stepCombatSandbox, type CombatLabInput, type Target } from '../combat-sandbox.ts';
 import { createArena, eelRecoverPace, FLOOR, landOnFloor, liveStats, spawnArena, stepMonsterArena, type ArenaInput, type ArenaSandbox } from '../monster-arena.ts';
 import { animateMonster, attackCurve, rigMonster } from '../../view/monster-animator.ts';
+import { bodies } from '../ship-nav3d.ts';
 
 const DT = 1 / 60;
 const idle = (o: Partial<ArenaInput> = {}): ArenaInput => ({
@@ -148,7 +149,7 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
   });
 
   it('turns into a 2.6 m/s, 9-damage, 0.15 s windup glass cannon once the shell breaks', () => {
-    const { s, t } = arenaWith(4, 8, true);
+    const { s, t } = arenaWith(4, 9, true);
     stepMonsterArena(s, idle({ slot: 6 }), DT);
     stepMonsterArena(s, idle({ pressed: true }), DT);
     expect(run(s, 3, {}, () => !t.shield)).toBe(true);
@@ -534,6 +535,26 @@ describe('hit-stop', () => {
 });
 
 describe('monster animator', () => {
+  it('scales all five hitboxes, ship sections and joints by the same factor without changing hp or damage', () => {
+    const originals = [
+      ['drowned', [0.7, 1.78, 0.7], 0.9, [0.8, 1.78], 40, 8],
+      ['eel', [1.3, 0.8, 1.3], 0.39, [0.45, 0.45], 50, 25],
+      ['spider', [1.5, 0.78, 1.5], 0.4, [1.46, 0.78], 100, 20],
+      ['crab', [1.4, 1.5, 1.4], 0.78, [1.51, 1.5], 85, 18],
+      ['juggernaut', [1.15, 2.36, 1.15], 1.18, [1.78, 2.36], 160, 30],
+    ] as const;
+    for (const [kind, size, center, [width, height], hp, damage] of originals) {
+      const scale = MONSTER_SCALE[kind];
+      expect(MONSTER_STATS[kind]).toMatchObject({ size: size.map(x => x * scale), center: center * scale, hp, damage });
+      expect(bodies[kind]).toMatchObject({ width: width * scale, height: height * scale });
+      const base = [1, 2, 3] as [number, number, number];
+      const rig = rigMonster(kind, base, [0, 0, 0, 1], {}, scale);
+      rig.forEach((joint, i) => MONSTER_MODELS[kind][i].model.pivot.forEach((x, axis) => {
+        expect(joint.pos[axis]).toBeCloseTo(base[axis] + x * scale, 9);
+      }));
+    }
+  });
+
   it('rigs all 38 joints with the 3A parent/pivot chain', () => {
     expect(Object.values(MONSTER_MODELS).flat()).toHaveLength(38);
     for (const [kind, parts] of Object.entries(MONSTER_MODELS)) {
