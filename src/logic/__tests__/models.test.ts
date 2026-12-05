@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COMBAT, TUNING, type ContainerKind, type ItemId } from '../../data/config.ts';
-import { ANGLER_LIGHT, CONTAINER_MODELS, DIVE_BOAT, GAME_MESHES, HAND_VIEW, LURE_COLORS, anglerMeshKey, anglerModel, containerMeshKey,
+import { ANGLER_LIGHT, CONTAINER_MODELS, DIVE_BOAT, GAME_MESHES, HAND_MESH, HAND_VIEW, LAB_MESH_KEYS, LURE_COLORS, anglerMeshKey, anglerModel, containerMeshKey,
   handModel, itemMeshKey, toolMeshKey, toolModel, type ContainerModel } from '../../data/game-models.ts';
 import { hubSolids } from '../../data/hub.ts';
 import { ITEM_MODELS } from '../../data/item-models.ts';
@@ -11,6 +11,7 @@ import { facingQuat } from '../atmosphere.ts';
 import { LURES } from '../combat.ts';
 import { ITEM_AURA, containerFacing, containerPoint, containerPose, itemLift } from '../placement.ts';
 import { meshVoxels } from '../voxel-mesh.ts';
+import { HAND_STYLES } from '../../data/combat-arsenal.ts';
 import { modelBounds, voxelizeModel } from '../voxelize.ts';
 
 const glows = (model: VoxelModel) =>
@@ -113,8 +114,13 @@ describe('monster, hand and boat', () => {
   });
   it('holds the hand and tool in front of the camera near plane and close to the diver, not out in the scene', () => {
     // 相机近裁剪面 0.08（assets/scene.pack.ts）；手和工具离眼睛不超过 1.5 米。
-    const [, handHi] = modelBounds(handModel());
-    expect(HAND_VIEW.pivot[2] + handHi[2]).toBeLessThan(-0.08);
+    for (const style of HAND_STYLES) {
+      expect(LAB_MESH_KEYS).toContain(HAND_MESH[style]);
+      const model = GAME_MESHES[HAND_MESH[style]];
+      expect(model.id).toBe(handModel(style).id);
+      const [, handHi] = modelBounds(model);
+      expect(HAND_VIEW.pivot[2] + handHi[2], style).toBeLessThan(-0.08);
+    }
     for (const tool of COMBAT.tools) {
       // 按显示层静止时的摆法算工具包围盒八个角在相机空间里的位置：工具先缩放、绕 X 倾斜，挂在拳心；手再按朝向转。
       const held = toolModel(tool, true), pivot = held.model.pivot ?? [0, 0, 0];

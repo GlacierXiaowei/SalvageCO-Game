@@ -195,7 +195,7 @@ describe('combat sandbox arsenal tuning', () => {
     expect(s.projectiles).toHaveLength(0);
   });
 
-  it('uses the same empty hand and harmless swing in the range and a dive', () => {
+  it('uses the same empty hand and slot transitions in the range and a dive', () => {
     const lab = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[]});
     stepCombatSandbox(lab,idleLabInput({slot:8,pressed:true}),.01);
     expect(lab.hand).toBe('empty');
@@ -209,6 +209,26 @@ describe('combat sandbox arsenal tuning', () => {
       expect(d.combat.hand).toBe(hand);
     }
   });
+  it.each([[false, 2], [true, 0.1]] as const)('punches after windup, respects cooldown and adds no poise (shield=%s)', (shield, damage) => {
+    const s = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[
+      {id:'dummy',pos:[0,0,-1.2],size:[.5,1,.5],shield,movable:true},
+    ]});
+    const target = s.targets[0], hp = target.hp;
+    const step = (dt: number, pressed = false) => stepCombatSandbox(s,idleLabInput({slot:8,pressed}),dt);
+    step(.01,true);
+    const started = s.emptySwingAt;
+    step(.09,true);
+    expect(target.hp).toBe(hp);
+    step(.011,true);
+    expect(target.hp).toBeCloseTo(hp-damage);
+    expect(target).toMatchObject({shield, poise:0, lastSource:'fist', lastHeavy:false});
+    expect(s.hitStop).toBeCloseTo(.02);
+    step(.29,true);
+    expect(s.emptySwingAt).toBe(started);
+    step(.01,true);
+    expect(s.emptySwingAt).toBe(s.time);
+  });
+
   it('only transfers the bolts needed to fill the magazine', () => {
     const s = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[]});
     const fire = () => stepCombatSandbox(s,idleLabInput({slot:3,pressed:true}),.31);

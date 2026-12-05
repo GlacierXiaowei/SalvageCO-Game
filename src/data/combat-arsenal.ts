@@ -6,7 +6,12 @@ export const LAB_NAMES = {
   saw: '深海液压破拆锯', mine: '震荡水雷', repair: '便携修复器', goggles: '全景夜视仪',
 } as const;
 
+export const HAND_STYLES = ['a', 'b', 'c'] as const;
+export type HandStyle = typeof HAND_STYLES[number];
+export const HAND_NAMES = { a: '冰白科考', b: '深海战术潜蓝', c: '极简素白轻潜' } as const;
+
 export const ARSENAL = {
+  fist: { damage: 2, range: 1.45, cooldown: 0.40, hitDelay: 0.10 },
   crowbar: { damage: 8, range: 1.7, cooldown: 0.4, hitDelay: 0.15 },
   // 蓄力突刺：冲刺 0.90→3.60m、0.26→0.50s，速度前快后慢（末速为初速 falloff 倍）；矛尖前探 thrustReach 在出矛 reachRamp 内伸满，对齐视觉矛尖约 2.4m。
   lance: { damage: 20, multiplier: 1.5, range: 2.45, minRush: 0.90, rushRange: 3.6, thrustReach: 2.35, reachRamp: 0.08, falloff: 0.35, cooldown: 0.7, chargeDelay: 0.15, stabDelay: 0.14, windup: 0.8, stamina: 25, travelTime: 0.50, moveScale: 0.8 },
@@ -20,6 +25,7 @@ export const ARSENAL = {
 
 /** 打击顿挫（秒）：命中瞬间冻结手持武器与被击目标的动画（不冻视角与移动），解冻时才放击退、血花与微震。 */
 export const HIT_STOP = {
+  fist: 0.02,
   crowbar: 0.035, lance: 0.045, thrust: 0.065, shotgun: 0.055, saw: 0.018,
   harpoon: 0.03, mine: 0.05, dash: 0.04, shieldBreak: 0.08,
   /** 击杀实怪的那一下：加长顿挫。 */
@@ -32,5 +38,5 @@ export const HIT_STOP = {
  */
 export const SHIELD = {
   reduction: 0.95, poise: 5, breakDamage: 20,
-  hits: { crowbar: 0.5, harpoon: 0.5, lance: 1.0, thrust: 1.5, saw: 1.0, mine: 5.0, dash: 1.0, shotgun: 2.5, shotgunNear: 2.5, shotgunFar: 1.0 },
+  hits: { fist: 0, crowbar: 0.5, harpoon: 0.5, lance: 1.0, thrust: 1.5, saw: 1.0, mine: 5.0, dash: 1.0, shotgun: 2.5, shotgunNear: 2.5, shotgunFar: 1.0 },
 } as const;

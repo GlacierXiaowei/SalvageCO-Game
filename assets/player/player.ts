@@ -51,7 +51,7 @@ const player: Plugin = {
     let arenaSpawn: number | undefined;
     const arenaToggle = createEdgeLatch();
     const targetBodies = new Map<string,EntityHandle>();
-    const labEdges = { release:createEdgeLatch(), dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
+    const labEdges = { cycleHand:createEdgeLatch(), release:createEdgeLatch(), dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
     let labSlot: number | undefined, labHeld = false;
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch();
     // 渲染帧里选中的道具，固定步消费一次。
@@ -163,11 +163,17 @@ const player: Plugin = {
     }
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
-      const labMode = new URLSearchParams(state.roomLabSearch).get('room-lab');
+      const params = new URLSearchParams(state.roomLabSearch);
+      const labMode = params.get('room-lab');
       if (labMode === 'combat' || labMode === 'arena') {
         if (!lab) {
           if (labMode === 'arena') lab = arena = createArena(ARENA_LAYOUT);
-          else lab = createCombatSandbox(COMBAT_LAYOUT);
+          else {
+            lab = createCombatSandbox(COMBAT_LAYOUT);
+            const style = params.get('hand');
+            if (style === 'b' || style === 'c') lab.handStyle = style;
+            lab.hand = 'empty';
+          }
           world.insertResource('salvage/combat-lab', lab);
         }
         Object.assign(state, { roomLab:true, gallery:'deep', yaw:0, pitch:0, bagOpen:false, station:null });
@@ -249,7 +255,7 @@ const player: Plugin = {
       station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
       roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
       extractionMeters: diving() ? extractionDistance(state.position) : null,
-      combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
+      combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab, true) : null,
       sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
       sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
       chart: publicChart(session.explored, state.position),
@@ -378,6 +384,7 @@ const player: Plugin = {
             for (let i=1;i<=8;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
             const enabled=active();
             labHeld=enabled && input.mouse.button(0);
+            if (!arena) labEdges.cycleHand.push(input.keyboard.justPressedCode('KeyV'));
             labEdges.release.push(enabled && input.mouse.justReleased(0));
             labEdges.dash.push(enabled && input.keyboard.justPressedCode('KeyE'));
             labEdges.hurt.push(enabled && input.keyboard.justPressedCode('KeyH'));
@@ -435,7 +442,7 @@ const player: Plugin = {
                   released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
                   reset:labEdges.reset.consume(), reload:reloadLatch.consume(), slot:labSlot};
                 if (arena) stepMonsterArena(arena,{...labInput, spawn:arenaSpawn, toggleMode:arenaToggle.consume()},dt);
-                else stepCombatSandbox(lab,labInput,dt);
+                else stepCombatSandbox(lab,{...labInput,cycleHand:labEdges.cycleHand.consume()},dt);
                 labSlot=undefined; arenaSpawn=undefined;
                 state.fovCue = lab.rush?.kind === 'dash'
                   ? { mode: 'dash', charge: 0 }
