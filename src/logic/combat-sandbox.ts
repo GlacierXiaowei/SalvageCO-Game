@@ -416,6 +416,45 @@ function stepPendingStrike(s: CombatSandbox, dir: Point, dt: number): void {
     effect(s, 'throw', s.position, dir);
   }
 }
+function sawContact(origin: Point, dir: Point, target: Target): Point {
+  const { min, max } = boxOf(target);
+  const lo = add(min, origin, -1), hi = add(max, origin, -1);
+  const axes = [0, 1, 2] as const;
+  // The closest point to the ray is the box clamp of p = dir * t.
+  // Between face crossings, the squared distance from p to the box is quadratic.
+  const cuts = [0];
+  for (const i of axes) {
+    if (dir[i] === 0) continue;
+    for (const edge of [lo[i], hi[i]]) {
+      const t = edge / dir[i];
+      if (t > 0) cuts.push(t);
+    }
+  }
+  cuts.sort((a, b) => a - b);
+  // A ray starting inside the box first meets its surface at the exit.
+  if (axes.every(i => lo[i] < 0 && hi[i] > 0)) return add(ZERO, dir, cuts[1]);
+
+  let t = 0;
+  for (let j = 1; j < cuts.length; j++) {
+    const start = cuts[j - 1], end = cuts[j];
+    const mid = start + (end - start) / 2;
+    let weightedEdge = 0, weight = 0;
+    for (const i of axes) {
+      const p = mid * dir[i];
+      if (p >= lo[i] && p <= hi[i]) continue;
+      weightedEdge += dir[i] * (p < lo[i] ? lo[i] : hi[i]);
+      weight += dir[i] * dir[i];
+    }
+    t = weight > 0 ? Math.max(start, Math.min(end, weightedEdge / weight)) : start;
+    if (t < end) break;
+  }
+  return [
+    Math.max(lo[0], Math.min(hi[0], t * dir[0])),
+    Math.max(lo[1], Math.min(hi[1], t * dir[1])),
+    Math.max(lo[2], Math.min(hi[2], t * dir[2])),
+  ];
+}
+
 function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
   s.sawing=s.tool==='saw' && held && !s.rush && s.sawSeconds>0 && !s.overheated;
   if(!s.sawing) {
@@ -439,11 +478,7 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
   }
   s.sawTargets=s.targets.filter(t=>{
     if (t.hp<=0) return false;
-    // 在目标碰撞盒高度内取靠近准星的点，保留对高矮目标身体的判定。
-    const to=add(t.pos,s.position,-1);
-    const aimY=dir[1]*dot(to,dir);
-    const halfHeight=t.size[1]/2;
-    const contact: Point=[to[0],Math.min(to[1]+halfHeight,Math.max(to[1]-halfHeight,aimY)),to[2]];
+    const contact=sawContact(s.position,dir,t);
     const depth=dot(contact,dir);
     return depth>=0 && depth<=A.saw.range && length(add(contact,dir,-depth))<=A.saw.radius
       && wallTime(s,s.position,contact)>1;

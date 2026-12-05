@@ -522,8 +522,8 @@ describe('hit-stop', () => {
     expect(s.hp).toBe(100);
   });
 
-  it('keeps the saw in front, inside the narrow reach, and on the open side of a wall', () => {
-    const positions: Target['pos'][] = [[-0.45, 0, -1.7], [0.3, 0, -1.2], [0.46, 0, -0.7], [0, 0, -1.71], [0, 0, 0.1]];
+  it('keeps the saw in front, within range and radius, and on the open side of a wall', () => {
+    const positions: Target['pos'][] = [[-0.79, 0, -2.44], [0.3, 0, -1.2], [0.81, 0, -0.7], [0, 0, -2.46], [0, 0, 0.1]];
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [{ min: [0.1, -1, -0.82], max: [0.5, 1, -0.8] }],
       targets: positions.map((pos, i) => ({
         id: String(i), pos, size: [0.1, 0.1, 0.1], shield: false, movable: false, hp: 20,
@@ -531,6 +531,15 @@ describe('hit-stop', () => {
     });
     stepCombatSandbox(s, idle({ slot: 5, held: true }), 0.2);
     expect(s.targets.map(t => t.hp)).toEqual([8, 20, 20, 20, 20]);
+  });
+
+  it('saws the near face of a long box whose center is out of range', () => {
+    const s = createCombatSandbox({
+      spawn: [0, 0, 0], solids: [],
+      targets: [{ id: 'long', pos: [0, 0, -3.5], size: [0.4, 0.4, 3], shield: false, movable: false, hp: 20 }],
+    });
+    stepCombatSandbox(s, idle({ slot: 5, held: true }), 0.2);
+    expect(s.targets[0].hp).toBe(8);
   });
 });
 
