@@ -1456,7 +1456,10 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 const angle = Math.PI * sweep;
                 const lift = age < followEnd ? 0.08 * Math.sin(angle) : -0.04 * Math.sin(Math.PI * recovery) ** 2;
                 const [x,y,z] = HAND_VIEW.knuckles;
-                transform(hand, [x - 0.245 * (1 - Math.cos(angle)), y + lift - 0.18 * sweep * sweep + bob * 0.002, z - 0.075 * sweep],
+                // Reach the target at contact, then draw the arm back as the wrist finishes its swing.
+                const reachPhase = age < hitDelay ? clamp(age / hitDelay) : 1 - clamp((age - hitDelay) / (cooldown - hitDelay));
+                const reach = 0.15 * (1 - Math.cos(Math.PI * reachPhase)) / 2;
+                transform(hand, [x - 0.245 * (1 - Math.cos(angle)), y + lift - 0.18 * sweep * sweep + bob * 0.002, z - reach],
                   eulerQuat(-0.76 + 0.55 * sweep, 0.54 - 0.92 * sweep, -0.76 + 2.04 * sweep));
               } else {
                 const [x,y,z] = LAB_MODELS[5].pos;
