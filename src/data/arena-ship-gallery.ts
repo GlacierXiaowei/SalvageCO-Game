@@ -27,7 +27,7 @@ function rotate([x,y,z]:Point,q:number):Point {
   return ([[x,y,z],[-z,y,x],[-x,y,-z],[z,y,-x]] as Point[])[q];
 }
 const idOf=(r:PlacedRoom)=>r.junction??(r.module==='CON-03'?r.deck+'-V4':r.module);
-const names:Record<string,string>={westCorridor:'B2 主走廊','RM-M03':'工坊','RM-S04':'电工室',n1:'档案室',n2:'储藏室','B2-V4':'V4 下梯厅','B1-V4':'V4 上梯厅',b1StairLobby:'B1 楼梯走廊'};
+const names:Record<string,string>={westCorridor:'B2 主走廊','RM-L02':'破口货舱','RM-M03':'工坊','RM-S04':'电工室',n1:'档案室',n2:'储藏室','B2-V4':'V4 下梯厅','B1-V4':'V4 上梯厅',b1StairLobby:'B1 楼梯走廊'};
 function faces(regions:Region[],solids:Box[],doors:Passage[]) {
   const result:Face[]=[];
   for(const b of solids){
@@ -78,6 +78,16 @@ export function shipGallery(layout:Ship):ShipGallery {
   // Upper flight continues to L0 in the full ship. Cap the upper boundary, including its well.
   const upper=regions.find(r=>r.id==='B1-V4')!;
   seals.push({min:[upper.min[0],upper.max[1]-.125,upper.min[2]],max:upper.max});
+  // Cap RM-L02's hull breach and upper B1 catwalk openings so neither player nor monsters exit the slice.
+  const hold=regions.find(r=>r.id==='RM-L02');
+  if(hold){
+    seals.push(
+      {min:[hold.min[0]+3.8,hold.min[1],hold.min[2]-.16],max:[hold.max[0]-3.8,hold.min[1]+3.6,hold.min[2]+.04]},
+      {min:[hold.min[0]-.16,hold.min[1]+3.5,hold.max[2]-2.2],max:[hold.min[0]+.04,hold.max[1],hold.max[2]]},
+      {min:[hold.max[0]-.04,hold.min[1]+3.5,hold.max[2]-2.2],max:[hold.max[0]+.16,hold.max[1],hold.max[2]]},
+      {min:[hold.min[0]+5.8,hold.min[1]+3.5,hold.max[2]-.04],max:[hold.max[0]-5.8,hold.max[1],hold.max[2]+.16]},
+    );
+  }
   const pieces=layout.pieces.filter(p=>{
     if(p.outside)return false;
     if(rooms.some(r=>len3(r.pos,p.pos)<.01))return true;
@@ -94,7 +104,7 @@ export function shipGallery(layout:Ship):ShipGallery {
   }
   const eye:Point=[15,-34.6,-1],specs:[MonsterModelId,string,Point][]=[
     ['drowned','westCorridor',[8,-34.65,-1]],['eel','westCorridor',[17,-33.8,-1]],
-    ['juggernaut','RM-M03',[6,-34.65,3.5]],['spider','RM-M03',[4,-33.6,4]],
+    ['juggernaut','RM-L02',[-1,-34.8,-2.5]],['spider','RM-M03',[4,-33.6,4]],
     ['crab','RM-S04',[12,-35,3]],['drowned','n1',[5,-34.6,-5]],['spider','n2',[11,-33.6,-5]],
     ['drowned','b1StairLobby',[24,-30.6,-4.5]]];
   return {pieces,views:[{eye,look:[8,-34.6,-1]}],regions,solids,seals,doors,surfaces:faces(regions,solids.slice(seals.length),doors),spawn:world(eye),

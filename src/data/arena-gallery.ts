@@ -22,7 +22,7 @@ export interface MonsterStats {
   turn: number;
 }
 export const MONSTER_SCALE: Record<MonsterModelId, number> = {
-  drowned: 0.95, eel: 0.9, spider: 0.8, crab: 0.82, juggernaut: 0.95,
+  drowned: 0.85, eel: 0.88, spider: 0.78, crab: 0.80, juggernaut: 0.95,
 };
 
 function scaledStats(kind: MonsterModelId, stats: MonsterStats): MonsterStats {

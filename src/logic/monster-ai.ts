@@ -1,185 +1,513 @@
 import { surfaceNormal } from '../data/arena-gallery.ts';
-import { len3,offset,type Box,type ShipGallery } from '../data/arena-ship-gallery.ts';
+import { len3, offset, type Box, type Passage, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import type { MonsterModelId as Kind } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
-import { ShipNav,leafBoxes,type Node } from './ship-nav3d.ts';
+import { ShipNav, bodies, doorBox, doorClosed, type Node } from './ship-nav3d.ts';
 
-export const PATROL_RADIUS:Record<Kind,number>={drowned:4.5,eel:8,crab:5.5,juggernaut:6.5,spider:0};
-const leash=18;
+export const PATROL_RADIUS: Record<Kind, number> = { drowned: 4.5, eel: 8, crab: 5.5, juggernaut: 6.5, spider: 0 };
+export const CHASE_LEASH = 18;
+export const INVESTIGATE_TIME = 5.0;
+export const DOOR_TAUNT_RANGE = 2.6;
+const HEAR_RANGE = 12;
+const LIVE_RANGE = 16;
+
 export interface Brain {
-  kind:Kind; phase:'patrol'|'chase'|'investigate'; patrolAnchor:Point; home:string; lastKnownPos:Point;
-  path:Node[]; target:Point; face:number; unseen:number; wait:number; travelled:number; countdown:number;
-  repath:number; refresh:number; stuck:number; sample:Point; bias:number; aimFace?:number; relocating:boolean;
+  kind: Kind;
+  phase: 'patrol' | 'chase' | 'investigate';
+  patrolAnchor: Point;
+  home: string;
+  lastKnownPos: Point;
+  path: Node[];
+  target: Point;
+  face: number;
+  unseen: number;
+  wait: number;
+  travelled: number;
+  countdown: number;
+  repath: number;
+  refresh: number;
+  stuck: number;
+  stuckCount: number;
+  sample: Point;
+  bias: number;
+  aimFace?: number;
+  relocating: boolean;
+  probing: boolean;
+  wanderWait: number;
+  lookPhase: number;
+  lastPlayerPos: Point | null;
+  lastPlayerDir: Point;
+  evading: boolean;
+  evadeTimer: number;
+  doorBlocked: Passage | null;
 }
-export interface Actor {pos:Point;yaw:number;face:number}
-const horizontal=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
-export function perceives(nav:ShipNav,k:Kind,actor:Actor,player:Point){
-  const p=actor.pos;if(Math.abs(p[1]-player[1])>1.8||!nav.sight(p,player))return false;
-  if(len3(p,player)<=1.25)return true;
-  const h=horizontal(p,player),reach=k==='eel'?10:k==='spider'&&actor.face>=0?5.5:9;
-  return h<=reach&&((player[0]-p[0])*Math.sin(actor.yaw)+(player[2]-p[2])*Math.cos(actor.yaw)>=h*Math.cos(65*Math.PI/180));
+
+export interface Actor { pos: Point; yaw: number; face: number }
+
+const horizontal = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+export function perceives(nav: ShipNav, k: Kind, actor: Actor, player: Point) {
+  const p = actor.pos;
+  if (Math.abs(p[1] - player[1]) > 1.8 || !nav.sight(p, player)) return false;
+  if (len3(p, player) <= 1.25) return true;
+  const h = horizontal(p, player), reach = k === 'eel' ? 10 : k === 'spider' && actor.face >= 0 ? 5.5 : 9;
+  return h <= reach && ((player[0] - p[0]) * Math.sin(actor.yaw) + (player[2] - p[2]) * Math.cos(actor.yaw) >= h * Math.cos(65 * Math.PI / 180));
 }
-export function hearsFight(nav:ShipNav,source:Point,at:Point){
-  const a=nav.region(source),b=nav.region(at);
-  if(!a||!b||Math.abs(source[1]-at[1])>1.8||!nav.sight(source,at))return false;
-  if(a===b)return true;
-  return b.corridor&&len3(source,at)<=12&&nav.gallery.doors.some(d=>d.rooms.includes(a.id)&&d.rooms.includes(b.id));
+
+export function hearsFight(nav: ShipNav, source: Point, at: Point) {
+  const a = nav.region(source), b = nav.region(at);
+  if (!a || !b || Math.abs(source[1] - at[1]) > 1.8) return false;
+  if (a === b) return len3(source, at) <= HEAR_RANGE;
+  // Room combat carries into the directly connected corridor (even through a closed unlocked door).
+  if (!a.corridor && b.corridor) {
+    return nav.gallery.doors.some(d => !d.locked && d.rooms.includes(a.id) && d.rooms.includes(b.id)
+      && Math.min(len3(source, at), len3(d.pos, at)) <= HEAR_RANGE);
+  }
+  // Corridor combat never leaks through closed walls into side rooms; only an already-open door with clear LOS carries in.
+  if (a.corridor && !b.corridor) {
+    return len3(source, at) <= HEAR_RANGE && nav.sight(source, at) &&
+      nav.gallery.doors.some(d => !doorClosed(d) && !d.locked && d.rooms.includes(a.id) && d.rooms.includes(b.id));
+  }
+  return false;
 }
-export function brainAt(k:Kind,n:Node,ordinal:number):Brain{
-  return {kind:k,phase:'patrol',patrolAnchor:n.p,home:n.r.id,lastKnownPos:n.p,path:[],target:n.p,face:n.face,
-    unseen:0,wait:0,travelled:0,countdown:3,repath:0,refresh:.25+(ordinal%8)/80,stuck:0,sample:n.p,bias:ordinal,
-    relocating:false};
+
+export function brainAt(k: Kind, n: Node, ordinal: number): Brain {
+  return {
+    kind: k, phase: 'patrol', patrolAnchor: n.p, home: n.r.id, lastKnownPos: n.p, path: [], target: n.p, face: n.face,
+    unseen: 0, wait: 0, travelled: 0, countdown: INVESTIGATE_TIME, repath: 0, refresh: .25 + (ordinal % 8) / 80,
+    stuck: 0, stuckCount: 0, sample: n.p, bias: ordinal, relocating: false, probing: false, wanderWait: 0, lookPhase: 0,
+    lastPlayerPos: null, lastPlayerDir: [0, 0, 0], evading: false, evadeTimer: 0, doorBlocked: null,
+  };
 }
+
 export class ShipAI {
-  lastNoise=0;
-  readonly nav:ShipNav;
-  readonly solids:Box[];
-  readonly brains=new Map<string,Brain>();
-  constructor(readonly gallery:ShipGallery,readonly random= Math.random){
-    this.nav=new ShipNav(gallery);this.solids=[...gallery.solids];this.updateDoors(0);
+  lastNoise = 0;
+  readonly nav: ShipNav;
+  readonly solids: Box[];
+  readonly brains = new Map<string, Brain>();
+
+  constructor(readonly gallery: ShipGallery, readonly random = Math.random) {
+    this.nav = new ShipNav(gallery);
+    this.solids = [...gallery.solids];
+    this.updateDoors(0);
   }
-  updateDoors(dt:number,occupants:readonly {pos:Point;half:Point}[]=[]){
-    this.solids.length=this.gallery.solids.length;
-    for(const d of this.gallery.doors.filter(d=>d.hinged)){
-      const old=d.progress;
-      d.progress+=Math.sign(Number(d.opened)-old)*Math.min(Math.abs(Number(d.opened)-old),dt/.25);
-      let boxes=leafBoxes(d);
-      if(old!==d.progress&&occupants.some(o=>boxes.some(b=>o.pos.every((x,i)=>x+o.half[i]>b.min[i]&&x-o.half[i]<b.max[i])))){
-        d.progress=old;boxes=leafBoxes(d);
+
+  /** Doors only block movement and sight when fully closed (!opened && progress <= 0.05). */
+  updateDoors(dt: number, _occupants: readonly { pos: Point; half: Point }[] = []) {
+    this.solids.length = this.gallery.solids.length;
+    for (const d of this.gallery.doors) {
+      if (!d.hinged) continue;
+      const goal = Number(d.opened);
+      d.progress += Math.sign(goal - d.progress) * Math.min(Math.abs(goal - d.progress), dt / .25);
+      if (doorClosed(d)) this.solids.push(doorBox(d));
+    }
+  }
+
+  resetDoors() {
+    for (const d of this.gallery.doors) if (d.hinged) { d.opened = false; d.progress = 0; }
+    this.updateDoors(0);
+  }
+
+  spawn(k: Kind, pos: Point, region: string, ordinal: number) {
+    const n = this.nav.nearest(k, pos, n => n.r.id === region && this.nav.safe(n) && (k !== 'spider' || n.face >= 0))!;
+    return brainAt(k, n, ordinal);
+  }
+
+  private plan(b: Brain, p: Point, to: Point, patrol = false) {
+    const route = this.nav.path(b.kind, p, to, d => !patrol || d.opened || horizontal(d.pos, b.patrolAnchor) <= PATROL_RADIUS[b.kind], b.bias, b.aimFace);
+    b.path = route.steps;
+    while (b.path.length && len3(p, b.path[0].p) < .05 && b.face === b.path[0].face) b.path.shift();
+    if (b.path.length > 1 && b.path[0].face === b.face && b.path[1].face === b.face &&
+      this.nav.clear(p, b.path[1].p, this.nav.extent(b.kind, b.face))) {
+      const d0 = b.path[0].door;
+      if (!d0) b.path.shift();
+      else if (d0 === b.path[1].door) {
+        const lat = d0.normal[0] ? 2 : 0;
+        if (Math.abs(p[lat] - d0.pos[lat]) <= .2) b.path.shift();
       }
-      this.solids.push(...boxes);
     }
+    b.target = to;
+    return route.reached;
   }
-  resetDoors(){for(const d of this.gallery.doors)if(d.hinged){d.opened=false;d.progress=0;}this.updateDoors(0);}
-  spawn(k:Kind,pos:Point,region:string,ordinal:number){
-    const n=this.nav.nearest(k,pos,n=>n.r.id===region&&this.nav.safe(n)&&(k!=='spider'||n.face>=0))!;
-    return brainAt(k,n,ordinal);
-  }
-  private plan(b:Brain,p:Point,to:Point,patrol=false){
-    const route=this.nav.path(b.kind,p,to,d=>!patrol||d.opened||horizontal(d.pos,b.patrolAnchor)<=PATROL_RADIUS[b.kind],b.bias,b.aimFace);
-    b.path=route.steps;
-    while(b.path.length&&len3(p,b.path[0].p)<.04&&b.face===b.path[0].face)b.path.shift();
-    if(b.path.length>1&&!b.path[0].door&&b.path[0].face===b.face&&b.path[1].face===b.face&&this.nav.clear(p,b.path[1].p,this.nav.extent(b.kind,b.face)))b.path.shift();
-    b.target=to;return route.reached;
-  }
-  private patrol(b:Brain,a:Actor,dt:number){
-    if(b.path.length||b.kind==='spider')return;
-    if(b.wait>0){b.wait-=dt;return;}
-    const radius=PATROL_RADIUS[b.kind];
-    const choices=this.nav.nodes(b.kind).filter(n=>!n.door&&!n.r.shaft&&n.face<0&&len3(n.p,b.patrolAnchor)<=radius&&len3(n.p,a.pos)>.8);
-    if(choices.length){
-      const depths=(b.kind==='eel'||b.kind==='drowned')?choices.filter(n=>Math.abs(n.p[1]-a.pos[1])>=.45):choices;
-      const pool=depths.length?depths:choices;
-      const n=pool[Math.floor(this.random()*pool.length)];
-      this.plan(b,a.pos,n.p,true);
-    }
-    b.wait=1+1.2*this.random();
-  }
-  private investigate(b:Brain,a:Actor){
-    b.phase='investigate';b.countdown=3;b.relocating=false;b.aimFace=undefined;
-    if(!b.path.length&&len3(a.pos,b.lastKnownPos)>.1)this.plan(b,a.pos,b.lastKnownPos);
-  }
-  private newHome(b:Brain,a:Actor){
-    if(!b.relocating){
-      const n=this.nav.refuge(b.kind,a.pos,b.kind==='spider');
-      if(!n)return;
-      b.aimFace=n.face;
-      this.plan(b,a.pos,n.p);b.relocating=true;
-    }
-    if(!b.path.length){
-      const r=this.nav.region(a.pos);
-      if(!r)return;
-      if(r.shaft&&!(b.kind==='spider'&&a.face>=0)||this.gallery.doors.some(d=>len3(offset(d.pos,[0,1,0]),a.pos)<1.25))return;
-      b.patrolAnchor=a.pos;b.home=r.id;b.phase='patrol';b.wait=0;b.aimFace=undefined;b.travelled=0;b.relocating=false;
-    }
-  }
-  tick(b:Brain,a:Actor,player:Point,dt:number,alert:boolean,speed:number,canAttack:boolean,others:readonly Point[],hit=false){
-    const seen=perceives(this.nav,b.kind,a,player),live=len3(player,a.pos)<=14;
-    if(b.phase!=='chase'&&(hit||alert||seen)&&
-      (hit||b.phase==='patrol'||live&&b.travelled+len3(a.pos,player)<leash&&this.nav.path(b.kind,a.pos,player).reached)){
-      if(b.phase==='patrol'){
-        const home=this.nav.path(b.kind,b.patrolAnchor,a.pos).steps;
-        b.travelled=home.reduce((d,n,i)=>d+(i?len3(home[i-1].p,n.p):0),0);
+
+  /** Clip a planned polyline so no point strays beyond CHASE_LEASH net distance from patrolAnchor. */
+  private clipToLeash(b: Brain, from: Point) {
+    const anchor = b.patrolAnchor;
+    let prev = from;
+    let prevDist = this.nav.anchorDistance(b.kind, anchor, prev);
+    if (prevDist >= CHASE_LEASH - .02) { b.path.length = 0; return; }
+    let count = 0;
+    for (const n of b.path) {
+      const seg = len3(prev, n.p);
+      // Fast bound: straight-line distance from anchor is a lower bound; use anchorDistance when approaching leash.
+      const straight = len3(anchor, n.p);
+      const d = straight > CHASE_LEASH - 3 ? this.nav.anchorDistance(b.kind, anchor, n.p) : Math.min(CHASE_LEASH, prevDist + seg);
+      if (d > CHASE_LEASH && seg > 1e-4) {
+        const ratio = Math.max(0, Math.min(1, (CHASE_LEASH - prevDist) / Math.max(d - prevDist, 1e-4)));
+        const clipped = offset(prev, offset(n.p, prev, -1), ratio);
+        if (len3(prev, clipped) > .05) { b.path[count] = { ...n, p: clipped }; count++; }
+        break;
       }
-      b.phase='chase';b.relocating=false;b.unseen=0;b.repath=0;b.lastKnownPos=a.pos;b.path=[];b.aimFace=undefined;
+      prev = n.p; prevDist = d; count++;
     }
-    if(b.phase==='chase'){
-      const visible=this.nav.sight(a.pos,player);
-      b.unseen=visible?0:b.unseen+dt;
-      if(!live||b.unseen>=3||b.travelled>=leash-.02){
-        if(b.travelled>=leash-.02){b.lastKnownPos=a.pos;b.path=[];}
-        this.investigate(b,a);
+    b.path.length = count;
+  }
+
+  /** Extend last seen position ~1.35m along player's last fleeing direction, keeping it clear and within leash. */
+  private probeForward(b: Brain, a: Actor, base: Point): Point {
+    const dir = b.lastPlayerDir;
+    const flat = Math.hypot(dir[0], dir[2]);
+    const e = this.nav.extent(b.kind, a.face < 0 ? -1 : a.face);
+    if (flat > .1) {
+      const u: Point = [dir[0] / flat, 0, dir[2] / flat];
+      for (const dist of [1.4, 1.0, .6]) {
+        const cand = offset(base, u, dist);
+        const r = this.nav.region(cand);
+        if (r && !r.shaft && this.nav.clear(base, cand, e) && this.nav.hasHeadroom(b.kind, cand, r) &&
+          this.nav.anchorDistance(b.kind, b.patrolAnchor, cand) <= CHASE_LEASH) return cand;
       }
-      else if((b.repath-=dt)<=0&&(!b.path.length||visible&&len3(player,b.target)>.35)){
-        b.repath=b.refresh;
-        const observed=visible||alert||hit;
-        const target=observed?player:b.lastKnownPos;
-        // Route towards the observation, then clip the polyline at the remaining path budget.
-        const reached=this.plan(b,a.pos,target);
-        let prev=a.pos,left=leash-b.travelled,count=0;
-        for(const n of b.path){
-          const d=len3(prev,n.p);
-          if(d>left){b.path[count]={...n,p:offset(prev,offset(n.p,prev,-1),left/d)};count++;break;}
-          left-=d;prev=n.p;count++;
+    }
+    if (this.nav.anchorDistance(b.kind, b.patrolAnchor, base) <= CHASE_LEASH) return base;
+    // Clamp base toward patrolAnchor inside CHASE_LEASH.
+    const route = this.nav.path(b.kind, b.patrolAnchor, base);
+    if (route.steps.length) {
+      let acc = 0, prev = b.patrolAnchor;
+      for (const n of route.steps) {
+        const seg = len3(prev, n.p);
+        if (acc + seg >= CHASE_LEASH) return offset(prev, offset(n.p, prev, -1), Math.max(0, (CHASE_LEASH - acc) / Math.max(seg, 1e-4)));
+        acc += seg; prev = n.p;
+      }
+      return prev;
+    }
+    return a.pos;
+  }
+
+  private enterInvestigate(b: Brain, a: Actor, dest: Point, probe: boolean) {
+    b.phase = 'investigate';
+    b.countdown = INVESTIGATE_TIME;
+    b.relocating = false;
+    b.evading = false;
+    b.evadeTimer = 0;
+    b.aimFace = undefined;
+    b.wanderWait = .35;
+    b.lookPhase = 0;
+    b.lastKnownPos = dest;
+    if (probe && len3(a.pos, dest) > .25) {
+      b.probing = true;
+      this.plan(b, a.pos, dest);
+      this.clipToLeash(b, a.pos);
+      if (b.path.length) b.lastKnownPos = b.path[b.path.length - 1].p;
+      else b.probing = false;
+    } else {
+      b.probing = false;
+      b.path = [];
+    }
+  }
+
+  private pickWander(b: Brain, a: Actor) {
+    if (b.kind === 'spider' && a.face >= 0) return;
+    const r = this.nav.region(a.pos);
+    if (!r || r.shaft) return;
+    const center = b.lastKnownPos;
+    const choices = this.nav.nodes(b.kind).filter(n =>
+      n.r === r && !n.door && !n.r.shaft && n.face < 0 &&
+      horizontal(n.p, center) >= 1.0 && horizontal(n.p, center) <= 2.5 &&
+      len3(n.p, a.pos) >= .8 && this.nav.safe(n));
+    const pool = choices.length ? choices : this.nav.nodes(b.kind).filter(n =>
+      n.r === r && !n.door && !n.r.shaft && n.face < 0 &&
+      horizontal(n.p, center) <= 2.6 && len3(n.p, a.pos) >= .6);
+    if (!pool.length) return;
+    const pick = pool[Math.floor(this.random() * pool.length)];
+    this.plan(b, a.pos, pick.p, false);
+  }
+
+  private patrol(b: Brain, a: Actor, dt: number) {
+    if (b.path.length || b.kind === 'spider') return;
+    if (b.wait > 0) { b.wait -= dt; return; }
+    const radius = PATROL_RADIUS[b.kind];
+    const choices = this.nav.nodes(b.kind).filter(n =>
+      !n.door && !n.r.shaft && n.face < 0 && len3(n.p, b.patrolAnchor) <= radius && len3(n.p, a.pos) > .8);
+    if (choices.length) {
+      const depths = (b.kind === 'eel' || b.kind === 'drowned') ? choices.filter(n => Math.abs(n.p[1] - a.pos[1]) >= .45) : choices;
+      const pool = depths.length ? depths : choices;
+      const n = pool[Math.floor(this.random() * pool.length)];
+      this.plan(b, a.pos, n.p, true);
+    }
+    b.wait = 1 + 1.2 * this.random();
+  }
+
+  private newHome(b: Brain, a: Actor) {
+    if (!b.relocating) {
+      const n = this.nav.refuge(b.kind, a.pos, b.kind === 'spider') ?? this.nav.refuge(b.kind, a.pos, false);
+      if (!n) return;
+      b.aimFace = n.face;
+      this.plan(b, a.pos, n.p);
+      b.relocating = true;
+    }
+    if (!b.path.length) {
+      const r = this.nav.region(a.pos);
+      if (!r) return;
+      if (r.shaft && !(b.kind === 'spider' && a.face >= 0) ||
+        this.gallery.doors.some(d => len3(offset(d.pos, [0, 1, 0]), a.pos) < 1.25)) {
+        b.relocating = false;
+        return;
+      }
+      b.patrolAnchor = a.pos;
+      b.home = r.id;
+      b.phase = 'patrol';
+      b.wait = 0;
+      b.aimFace = undefined;
+      b.travelled = 0;
+      b.relocating = false;
+      b.probing = false;
+      b.evading = false;
+      b.doorBlocked = null;
+    }
+  }
+
+  private stepToward(b: Brain, a: Actor, step: Node, stride: number, dt: number, others: readonly Point[]) {
+    const delta = offset(step.p, a.pos, -1), distance = len3(step.p, a.pos);
+    if (distance <= .001) return;
+    let next = offset(a.pos, delta, stride / distance);
+    // Gentle doorway centering pull keeps wide walkers (crab/spider) aligned down the doorway centerline.
+    if (step.door) {
+      const lat = step.door.normal[0] ? 2 : 0;
+      const pull = (step.door.pos[lat] - next[lat]) * Math.min(1, dt * 6);
+      const centered: [number, number, number] = [next[0], next[1], next[2]];
+      centered[lat] += pull;
+      next = centered;
+    } else if (!step.r.shaft && step.face < 0) {
+      for (const other of others) {
+        const gap = len3(a.pos, other);
+        if (gap > .001 && gap < .95) next = offset(next, offset(a.pos, other, -1), (.95 - gap) * 1.15 * dt / gap);
+      }
+    }
+    const rNext = this.nav.region(next);
+    if (bodies[b.kind].mode === 'swim3d' && rNext && !rNext.shaft) {
+      const maxY = this.nav.maxSwimY(b.kind, next, rNext);
+      if (next[1] > maxY) next = [next[0], maxY, next[2]];
+    }
+    const face = step.face === a.face ? step.face : distance > .55 ? a.face : step.face;
+    const before = a.pos;
+    if (this.nav.canMove(b.kind, a.pos, next, face)) {
+      a.pos = next;
+    } else {
+      // Axis-separated slide along dominant axes first.
+      const axes = Math.abs(delta[0]) >= Math.abs(delta[2]) ? [0, 2, 1] : [2, 0, 1];
+      for (const axis of axes) {
+        const q: [number, number, number] = [a.pos[0], a.pos[1], a.pos[2]];
+        q[axis] = next[axis];
+        if (this.nav.canMove(b.kind, a.pos, q, face)) a.pos = q;
+      }
+      // If still mostly blocked, probe local steering angles around the obstacle.
+      if (len3(before, a.pos) < stride * .3 && face < 0) {
+        const flat = Math.hypot(delta[0], delta[2]);
+        if (flat > 1e-4) {
+          const sign = b.bias % 2 === 0 ? 1 : -1;
+          const angles = [.48, -.48, .96, -.96, 1.42, -1.42];
+          let bestPos: Point | null = null, bestScore = Infinity;
+          for (const rad of angles) {
+            const ang = rad * sign, c = Math.cos(ang), s = Math.sin(ang);
+            const dx = (delta[0] * c - delta[2] * s) / flat * stride;
+            const dz = (delta[0] * s + delta[2] * c) / flat * stride;
+            const dy = bodies[b.kind].mode === 'swim3d' ? Math.min(next[1] - before[1], -.08 * stride) : next[1] - before[1];
+            const cand: Point = [before[0] + dx, before[1] + dy, before[2] + dz];
+            if (this.nav.canMove(b.kind, before, cand, face)) {
+              const score = len3(cand, step.p);
+              if (score < bestScore) { bestScore = score; bestPos = cand; }
+            }
+          }
+          if (bestPos) a.pos = bestPos;
         }
-        b.path.length=count;
-        if(observed)b.lastKnownPos=b.path.at(-1)?.p??a.pos;
-        if(!reached||(!b.path.length&&!visible)){b.phase='investigate';b.countdown=3;b.relocating=false;}
       }
     }
-    if(b.phase==='investigate'&&!b.path.length){
-      b.countdown=Math.max(0,b.countdown-dt);
-      if(b.countdown===0)this.newHome(b,a);
-    }
-    if(b.phase==='patrol')this.patrol(b,a,dt);
-    if(canAttack&&b.phase==='chase'&&this.nav.sight(a.pos,player))return true;
-    const step=b.path[0];if(!step||speed===0)return false;
-    const door=step.door;
-    if(door?.hinged&&!door.locked){
-      if(len3(offset(door.pos,[0,door.height/2,0]),a.pos)<=1.6)door.opened=true;
-      if(door.opened&&door.progress<1){
-        const extent=this.nav.extent(b.kind,a.face);
-        const swept=Array.from({length:21},(_,i)=>i/20).flatMap(progress=>leafBoxes({...door,progress}));
-        const blocks=(p:Point)=>swept.some(box=>p.every((x,i)=>x+extent[i]+.03>box.min[i]&&x-extent[i]-.03<box.max[i]));
-        if(blocks(a.pos)){
-          const room=this.nav.region(a.pos);
-          const stand=this.nav.nearest(b.kind,a.pos,n=>n.r===room&&!n.door&&!blocks(n.p)&&this.nav.canMove(b.kind,a.pos,n.p,a.face));
-          if(stand){const d=len3(stand.p,a.pos);a.pos=offset(a.pos,offset(stand.p,a.pos,-1),Math.min(1,speed*dt/d));}
-          return false;
-        }
-        if(door.progress<.65)return false;
-      }
-    }
-    const delta=offset(step.p,a.pos,-1),distance=len3(step.p,a.pos);
-    let stride=Math.min(distance,speed*(b.phase==='patrol'?.75:1)*dt);
-    if(b.phase==='chase')stride=Math.min(stride,Math.max(0,leash-b.travelled));
-    const before=a.pos;
-    if(distance>.001){
-      let next=offset(a.pos,delta,stride/distance);
-      if(!step.door&&!step.r.shaft&&step.face<0){
-        for(const other of others){
-          const gap=len3(a.pos,other);
-          if(gap>.001&&gap<.9)next=offset(next,offset(a.pos,other,-1),(.9-gap)*dt/gap);
+    a.face = face;
+    if (horizontal(before, a.pos) > .0001) a.yaw = Math.atan2(a.pos[0] - before[0], a.pos[2] - before[2]);
+  }
+
+  tick(b: Brain, a: Actor, player: Point, dt: number, alert: boolean, speed: number, canAttack: boolean,
+    others: readonly Point[], hit = false, alertPos: Point | null = null) {
+    // Self-heal if nudged slightly off nav clearance (e.g., doorway scrape or knockback).
+    const safe = this.nav.projectSafe(b.kind, a.pos, a.face);
+    if (safe.projected) { a.pos = safe.pos; a.face = safe.face; b.face = safe.face; }
+
+    const visible = this.nav.sight(a.pos, player);
+    const seen = perceives(this.nav, b.kind, a, player);
+    const live = len3(player, a.pos) <= LIVE_RANGE;
+    if (visible && (b.phase === 'chase' || seen || hit)) {
+      if (b.lastPlayerPos) {
+        const dx = player[0] - b.lastPlayerPos[0], dz = player[2] - b.lastPlayerPos[2];
+        const fl = Math.hypot(dx, dz);
+        if (fl > .02) {
+          const ux = dx / fl, uz = dz / fl;
+          b.lastPlayerDir = [b.lastPlayerDir[0] * .4 + ux * .6, 0, b.lastPlayerDir[2] * .4 + uz * .6];
         }
       }
-      const face=step.face===a.face?step.face:distance>.55?a.face:step.face;
-      if(this.nav.canMove(b.kind,a.pos,next,face))a.pos=next;
-      else for(const axis of [0,2,1]){
-        const q=[...a.pos] as [number,number,number];q[axis]=next[axis];
-        if(this.nav.canMove(b.kind,a.pos,q,face))a.pos=q;
-      }
-      a.face=face;
-      if(horizontal(before,a.pos)>.0001)a.yaw=Math.atan2(a.pos[0]-before[0],a.pos[2]-before[2]);
+      b.lastPlayerPos = player;
     }
-    if(len3(a.pos,step.p)<.045){a.face=step.face;b.path.shift();}
-    b.face=a.face;
-    if(b.phase==='chase')b.travelled+=len3(a.pos,before);
-    b.stuck+=dt;
-    if(b.stuck>=.6){
-      if(len3(a.pos,b.sample)<.12&&b.path.length){b.bias++;this.plan(b,a.pos,b.target,b.phase==='patrol');}
-      b.sample=a.pos;b.stuck=0;
+
+    // Wake up / resume chase on sight, hit, or combat sound/ally call.
+    if (b.phase !== 'chase' && (hit || alert || seen)) {
+      const targetPos = (seen || hit || visible) ? player : (alertPos ?? player);
+      const anchorDistNow = this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos);
+      const anchorDistTarget = this.nav.anchorDistance(b.kind, b.patrolAnchor, targetPos);
+      const withinBudget = hit || b.phase === 'patrol' ||
+        ((live || !!alertPos) && anchorDistNow < CHASE_LEASH - .15 && (anchorDistTarget <= CHASE_LEASH + 1.5 || this.nav.path(b.kind, a.pos, targetPos).reached));
+      if (withinBudget) {
+        b.travelled = anchorDistNow;
+        b.phase = 'chase';
+        b.relocating = false;
+        b.probing = false;
+        b.evading = false;
+        b.evadeTimer = 0;
+        b.unseen = 0;
+        b.repath = 0;
+        b.lastKnownPos = targetPos;
+        b.path = [];
+        b.aimFace = undefined;
+      }
+    }
+
+    let attackReady = false;
+    if (b.phase === 'chase') {
+      const aRegion = this.nav.region(a.pos), pRegion = this.nav.region(player);
+      const blocker = this.nav.blockingDoor(b.kind, aRegion, pRegion);
+      b.doorBlocked = blocker ?? null;
+
+      if (blocker && aRegion) {
+        const doorDist = horizontal(player, blocker.pos);
+        const closed = doorClosed(blocker);
+        if (!closed && doorDist <= DOOR_TAUNT_RANGE) {
+          // Player taunting right outside the doorway: rush the threshold and punish with slam/attack!
+          b.evading = false;
+          b.evadeTimer = 0;
+          b.unseen = 0;
+          if ((b.repath -= dt) <= 0 || !b.path.length) {
+            b.repath = b.refresh;
+            const stand = this.nav.nearest(b.kind, offset(blocker.pos, [0, bodies[b.kind].height / 2, 0]), n => n.r === aRegion && !n.door);
+            if (stand && len3(a.pos, stand.p) > .35) this.plan(b, a.pos, stand.p);
+          }
+          if (canAttack && (visible || len3(a.pos, blocker.pos) <= 2.15)) attackReady = true;
+        } else if (hit || visible || b.evading) {
+          // Player sniping from afar outside an impassable door: immediately sidestep to LOS-broken cover inside the room!
+          b.unseen = 0;
+          if (!b.evading || ((hit || visible) && !b.path.length)) {
+            const cover = this.nav.findCover(b.kind, a.pos, player, aRegion);
+            b.evading = true;
+            b.evadeTimer = 3.2;
+            if (cover && len3(a.pos, cover.p) > .25) this.plan(b, a.pos, cover.p);
+            else b.path = [];
+          } else if (!b.path.length) {
+            b.evadeTimer -= dt;
+            if (b.evadeTimer <= 0) {
+              this.enterInvestigate(b, a, a.pos, false);
+            }
+          }
+        } else {
+          // Player unseen behind impassable door: briefly investigate inside the room.
+          b.unseen += dt;
+          if (b.unseen >= 2.0) this.enterInvestigate(b, a, a.pos, false);
+        }
+      } else {
+        b.evading = false;
+        b.unseen = visible ? 0 : b.unseen + dt;
+        const anchorDist = b.repath <= 0 ? this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos) : b.travelled;
+        b.travelled = anchorDist;
+        const playerOutOfLeash = b.travelled >= CHASE_LEASH - .05 &&
+          this.nav.anchorDistance(b.kind, b.patrolAnchor, player) > CHASE_LEASH;
+        if (!live || b.unseen >= 3 || playerOutOfLeash) {
+          const probeDest = this.probeForward(b, a, b.lastPlayerPos ?? b.lastKnownPos);
+          this.enterInvestigate(b, a, probeDest, true);
+        } else if ((b.repath -= dt) <= 0 && (!b.path.length || (visible && len3(player, b.target) > .35) || (alert && alertPos && len3(alertPos, b.target) > .6))) {
+          b.repath = b.refresh;
+          b.travelled = this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos);
+          const observed = visible || alert || hit;
+          const chaseGoal = visible || hit ? player : (alertPos ?? b.lastKnownPos);
+          const reached = this.plan(b, a.pos, chaseGoal);
+          this.clipToLeash(b, a.pos);
+          if (observed) b.lastKnownPos = b.path.length ? b.path[b.path.length - 1].p : (visible ? player : chaseGoal);
+          if (!reached && !b.path.length && !visible) {
+            const probeDest = this.probeForward(b, a, b.lastKnownPos);
+            this.enterInvestigate(b, a, probeDest, true);
+          }
+        }
+        if (canAttack && b.phase === 'chase' && !b.evading && visible) attackReady = true;
+      }
+    }
+
+    if (b.phase === 'investigate') {
+      if (b.probing) {
+        if (!b.path.length || len3(a.pos, b.lastKnownPos) <= .35) {
+          b.probing = false;
+          b.path = [];
+          b.wanderWait = .25;
+          b.lookPhase = 0;
+        }
+      } else {
+        b.countdown = Math.max(0, b.countdown - dt);
+        if (b.countdown > 0) {
+          b.lookPhase += dt;
+          if (!b.path.length) {
+            // Gently scan left and right while pausing between investigative steps.
+            a.yaw = wrapAngle(a.yaw + Math.cos(b.lookPhase * 2.1) * 1.15 * dt);
+            b.wanderWait -= dt;
+            if (b.wanderWait <= 0) {
+              this.pickWander(b, a);
+              b.wanderWait = .65 + .65 * this.random();
+            }
+          }
+        } else {
+          if (!b.relocating) b.path = [];
+          this.newHome(b, a);
+        }
+      }
+    }
+
+    if (b.phase === 'patrol') this.patrol(b, a, dt);
+    if (attackReady) return true;
+
+    const step = b.path[0];
+    if (!step || speed === 0) return false;
+
+    // Proactively push open any unlocked hinged door along the immediate path; never stall or auto-close.
+    for (let i = 0; i < Math.min(2, b.path.length); i++) {
+      const door = b.path[i].door;
+      if (door?.hinged && !door.locked && !door.opened && len3(offset(door.pos, [0, door.height / 2, 0]), a.pos) <= 1.85) {
+        door.opened = true;
+      }
+    }
+
+    const paceMult = b.phase === 'patrol' ? .75 : (b.phase === 'investigate' && !b.probing && !b.relocating) ? .5 : 1;
+    const distance = len3(step.p, a.pos);
+    const stride = Math.min(distance, speed * paceMult * dt);
+    const before = a.pos;
+    this.stepToward(b, a, step, stride, dt, others);
+
+    if (len3(a.pos, step.p) < .065) { a.face = step.face; b.path.shift(); }
+    b.face = a.face;
+    if (b.phase === 'chase' && this.nav.region(a.pos) === this.nav.region(b.patrolAnchor) &&
+      this.nav.clear(b.patrolAnchor, a.pos, this.nav.extent(b.kind))) {
+      b.travelled = len3(b.patrolAnchor, a.pos);
+    }
+
+    b.stuck += dt;
+    if (b.stuck >= .45) {
+      if (len3(a.pos, b.sample) < .10 && b.path.length) {
+        b.stuckCount++;
+        b.bias++;
+        if (b.stuckCount >= 2 && b.path.length > 1) b.path.shift();
+        this.plan(b, a.pos, b.target, b.phase === 'patrol');
+      } else {
+        b.stuckCount = 0;
+      }
+      b.sample = a.pos;
+      b.stuck = 0;
     }
     return false;
   }
-  normal(face:number):Point{return face===-3?[-1,0,0]:face>=0?surfaceNormal(this.gallery.surfaces[face]):[0,1,0];}
+
+  normal(face: number): Point {
+    return face === -3 ? [-1, 0, 0] : face >= 0 ? surfaceNormal(this.gallery.surfaces[face]) : [0, 1, 0];
+  }
 }

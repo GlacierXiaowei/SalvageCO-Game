@@ -22,9 +22,8 @@ export function shaftMode(kind:Kind,shaft:'V4'|'V6'){
   return null;
 }
 export interface Node {p:Point;r:Region;id:number;face:number;door?:Passage}
-interface Graph { nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point> }
+interface Graph { nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point>; compSize:Int32Array }
 const bin=(x:number,y:number,z:number)=>(x*128+y)*128+z;
-const rotateAcross=(turns:number,sign:number):Point=>[[-0,0,sign],[-sign,0,0],[0,0,-sign],[sign,0,0]][turns] as Vec;
 const mix=(a:Point,b:Point,t:number):Point=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
 
 const extents=(k:Kind,axis?:0|2):Vec=>{
@@ -41,7 +40,10 @@ function sweep(a:Point,b:Point,box:Box,e:Point){
   }
   return true;
 }
-function doorBox(d:Passage):Box{
+export const SWIM_HEADROOM = 0.22;
+export const doorClosed = (d: Passage) => d.hinged && !d.opened && d.progress <= 0.05;
+const swimTopExtent = (k: Kind) => Math.max(bodies[k].height / 2, MONSTER_STATS[k].size[1] / 2);
+export function doorBox(d:Passage):Box{
   const half:Point=d.normal[0]?[.07,d.height/2,d.width/2]:[d.width/2,d.height/2,.07];
   const c=offset(d.pos,[0,d.height/2,0]);return {min:offset(c,half,-1),max:offset(c,half)};
 }
@@ -120,15 +122,41 @@ export class ShipNav {
     }))ok=false;});
     return ok;
   }
+  ceilingAt(k:Kind,p:Point,r:Region){
+    const rad=bodies[k].width/2+.14;
+    let top=r.max[1];
+    this.cells([p[0]-rad,p[1],p[2]-rad],[p[0]+rad,r.max[1],p[2]+rad],key=>{
+      for(const b of this.staticBins.get(key)??[]){
+        if(b.min[1]<=p[1]||b.min[1]>=top)continue;
+        if(b.max[0]>p[0]-rad&&b.min[0]<p[0]+rad&&b.max[2]>p[2]-rad&&b.min[2]<p[2]+rad)top=b.min[1];
+      }
+    });
+    return top;
+  }
+  maxSwimY(k:Kind,p:Point,r=this.region(p)){
+    if(!r)return p[1];
+    if(r.shaft)return r.max[1]-bodies[k].height/2;
+    return this.ceilingAt(k,p,r)-swimTopExtent(k)-SWIM_HEADROOM;
+  }
+  hasHeadroom(k:Kind,p:Point,r=this.region(p)){
+    if(!r||r.shaft||bodies[k].mode!=='swim3d')return true;
+    return p[1]<=this.maxSwimY(k,p,r)+1e-4;
+  }
   sight(a:Point,b:Point){
-    return this.clear(a,b,[0,0,0])&&!this.gallery.doors.some(d=>d.hinged&&(
-      d.progress<.65&&sweep(a,b,doorBox(d),[0,0,0])||leafBoxes(d).some(box=>sweep(a,b,box,[0,0,0]))));
+    return this.clear(a,b,[0,0,0])&&!this.gallery.doors.some(d=>doorClosed(d)&&sweep(a,b,doorBox(d),[0,0,0]));
   }
   extent(k:Kind,face=-1){return face===-3?[bodies[k].height/2,bodies[k].width/2,bodies[k].width/2] as Vec:extents(k,face<0?undefined:this.gallery.surfaces[face].axis);}
-  canMove(k:Kind,a:Point,b:Point,face=-1){
+  isValid(k:Kind,p:Point,face=-1){
+    const r=this.region(p);if(!r)return false;
+    if(bodies[k].mode==='swim3d'&&!r.shaft&&!this.hasHeadroom(k,p,r))return false;
     const e=this.extent(k,face);
-    return !!this.region(b)&&this.clear(a,b,e)&&!this.gallery.doors.some(d=>d.hinged&&len3(a,d.pos)<4&&
-      (d.progress<.65&&sweep(a,b,doorBox(d),e)||leafBoxes(d).some(box=>sweep(a,b,box,e))));
+    return this.clear(p,p,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(p,d.pos)<3&&sweep(p,p,doorBox(d),e));
+  }
+  canMove(k:Kind,a:Point,b:Point,face=-1){
+    const r=this.region(b);if(!r)return false;
+    if(bodies[k].mode==='swim3d'&&!r.shaft&&!this.hasHeadroom(k,b,r))return false;
+    const e=this.extent(k,face);
+    return this.clear(a,b,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(a,d.pos)<4&&sweep(a,b,doorBox(d),e));
   }
   // Swimmers follow the two real V4 runs and their east return landing. The adjacent
   // void under the stairs is swimmable locally but is not an inter-deck shortcut.
@@ -153,7 +181,7 @@ export class ShipNav {
     return Math.abs(z)<.68&&h>=1.95+(2.24-x)*.70;
   }
   private build(k:Kind):Graph{
-    const g:Graph={nodes:[],edges:[],bins:new Map(),hinges:new Map()},e=extents(k),mode=bodies[k].mode;
+    const g:Graph={nodes:[],edges:[],bins:new Map(),hinges:new Map(),compSize:new Int32Array(0)},e=extents(k),mode=bodies[k].mode;
     const add=(p:Point,r:Region,face=-1,door?:Passage)=>{
       const n:Node={p,r,id:g.nodes.length,face,door};g.nodes.push(n);g.edges.push([]);
       const key=bin(Math.floor(p[0]),Math.floor(p[1]),Math.floor(p[2]));
@@ -168,8 +196,13 @@ export class ShipNav {
             const p:Point=[x,r.min[1]+h+e[1],z];
             if(this.horizontalClearance(p,e[1]*2)>=e[0]){add(p,r);break;}
           }
-        }else for(let y=r.min[1]+(r.shaft ? .125 : e[1]+.2);y<r.max[1]-(r.shaft?0:e[1]);y+=r.shaft ? .125 : .5){
-          const p:Point=[x,y,z];if(this.onStairRoute(p,r,k)&&this.clear(p,p,e))add(p,r);
+        }else{
+          const yStart=r.min[1]+(r.shaft?.125:e[1]+.2);
+          const yCap=r.shaft?r.max[1]:r.max[1]-swimTopExtent(k)-SWIM_HEADROOM;
+          const tall=r.max[1]-r.min[1]>5;
+          for(let y=yStart;y<yCap;y+=r.shaft?.125:tall&&y>r.min[1]+3.2?1:.5){
+            const p:Point=[x,y,z];if(this.onStairRoute(p,r,k)&&this.clear(p,p,e)&&this.hasHeadroom(k,p,r))add(p,r);
+          }
         }
       }
     }
@@ -203,7 +236,8 @@ export class ShipNav {
       const neighbours=this.near(g,n.p,k==='spider'?2:1);
       for(const m of neighbours){
         const landing=(n.face<0)!==(m.face<0);
-        if(m.id>=n.id||m.door||len3(m.p,n.p)>(landing?2.05:.89))continue;
+        const tallEdge=mode==='swim3d'&&!n.r.shaft&&n.r.max[1]-n.r.min[1]>5&&Math.max(n.p[1],m.p[1])>n.r.min[1]+3.1;
+        if(m.id>=n.id||m.door||len3(m.p,n.p)>(landing?2.05:tallEdge?1.25:.89))continue;
         if(n.r.id==='B2-V4'&&m.r===n.r&&mode==='swim3d'){
           const landingX=n.r.min[0]+6.24, divider=n.r.min[2]+3.85;
           if((n.p[2]-divider)*(m.p[2]-divider)<0&&Math.max(n.p[0],m.p[0])<landingX&&
@@ -228,26 +262,41 @@ export class ShipNav {
           const hinge=mix(n.p,m.p,.5);
           if(!this.clear(n.p,hinge,this.extent(k,n.face))||!this.clear(hinge,m.p,this.extent(k,m.face)))continue;
           g.hinges.set(n.id+'/'+m.id,hinge);g.hinges.set(m.id+'/'+n.id,hinge);
-        }else if(!this.clear(n.p,m.p,this.extent(k,n.face))||(m.face!==n.face&&!this.clear(n.p,m.p,this.extent(k,m.face))))continue;
+        }else if(!this.clear(n.p,m.p,this.extent(k,n.face))||(m.face!==n.face&&!this.clear(n.p,m.p,this.extent(k,m.face)))||
+          (mode==='swim3d'&&!n.r.shaft&&!this.hasHeadroom(k,mix(n.p,m.p,.5),n.r)))continue;
         link(n,m);
       }
     }
     for(const d of this.gallery.doors){
       if(!fitsDoor(k,d))continue;
-      const hinge=rotateAcross(d.turns,d.flip?1:-1);
-      const center=offset(offset(d.pos,[0,e[1]+.13,0]),hinge,d.hinged&&d.width-bodies[k].width<.17?-.035:0);
+      const center=offset(d.pos,[0,e[1]+.13,0]);
       const a=this.gallery.regions.find(r=>r.id===d.rooms[0])!,b=this.gallery.regions.find(r=>r.id===d.rooms[1])!;
       const middle=add(center,a,-1,d);
       for(const [side,r] of [[-1,a],[1,b]] as const){
-        const p=offset(center,d.normal,.9*side);
-        if(!this.clear(center,p,e))continue;
+        const p=[.85,.72,1.0].map(dist=>offset(center,d.normal,dist*side)).find(q=>inside(q,r)&&this.clear(center,q,e));
+        if(!p)continue;
         const end=add(p,r,-1,d);link(end,middle);
+        const lat=d.normal[0]?2:0;
         for(const n of this.near(g,p,2)){
-          if(n.door||n.face>=0||n.r!==r||len3(p,n.p)>1.35||!this.clear(p,n.p,e))continue;
+          if(n.door||n.face>=0||n.r!==r||len3(p,n.p)>1.55||!this.clear(p,n.p,e))continue;
           link(n,end);
+          // Connect centered threshold nodes straight to doorway middle so repathing near a door never backtracks!
+          if(len3(center,n.p)<=1.05&&Math.abs(n.p[lat]-center[lat])<=.22&&this.clear(center,n.p,e))link(n,middle);
         }
       }
     }
+    // Compute connected component sizes so isolated pockets between furniture/crates never become landing or nav traps.
+    const compSize=new Int32Array(g.nodes.length);
+    const seen=new Uint8Array(g.nodes.length);
+    for(let i=0;i<g.nodes.length;i++){
+      if(seen[i])continue;
+      const comp:number[]=[i];seen[i]=1;
+      for(let q=0;q<comp.length;q++){
+        for(const nb of g.edges[comp[q]])if(!seen[nb]){seen[nb]=1;comp.push(nb);}
+      }
+      for(const id of comp)compSize[id]=comp.length;
+    }
+    g.compSize=compSize;
     this.graphs.set(k,g);return g;
   }
   private graph(k:Kind){return this.graphs.get(k)??this.build(k);}
@@ -265,13 +314,105 @@ export class ShipNav {
     for(const n of this.nodes(k)){const v=len3(p,n.p);if(v<d&&accept(n)){d=v;nearest=n;}}
     return nearest;
   }
+  isReachableNode(k:Kind,n:Node){
+    const g=this.graph(k);
+    return g.edges[n.id].length>0&&g.compSize[n.id]>=3;
+  }
   safe(n:Node){
     return !n.r.shaft&&!n.door&&this.gallery.doors.every(d=>Math.hypot(
       n.p[0]-d.pos[0],n.p[2]-d.pos[2])>1.35||Math.abs(n.p[1]-d.pos[1])>3.6);
   }
+  startNode(k:Kind,from:Point,preferredFace?:number){
+    const r=this.region(from);
+    const live=(n:Node)=>this.isReachableNode(k,n);
+    if(r){
+      const matchFace=(n:Node)=>preferredFace===undefined||(preferredFace<0?n.face<0:n.face>=0);
+      const exact=this.nearest(k,from,n=>n.r===r&&live(n)&&matchFace(n)&&this.clear(from,n.p,this.extent(k,n.face)));
+      if(exact)return exact;
+      const clearAny=this.nearest(k,from,n=>n.r===r&&live(n)&&this.clear(from,n.p,this.extent(k,n.face)));
+      if(clearAny)return clearAny;
+      const sameFace=this.nearest(k,from,n=>n.r===r&&live(n)&&matchFace(n));
+      if(sameFace)return sameFace;
+      const sameRoom=this.nearest(k,from,n=>n.r===r&&live(n));
+      if(sameRoom)return sameRoom;
+      const anyRoom=this.nearest(k,from,n=>n.r===r);
+      if(anyRoom)return anyRoom;
+    }
+    return this.nearest(k,from,live)??this.nearest(k,from,()=>true);
+  }
+  projectSafe(k:Kind,pos:Point,face=-1):{pos:Point;face:number;projected:boolean}{
+    if(this.isValid(k,pos,face))return {pos,face,projected:false};
+    const r=this.region(pos);
+    if(r){
+      const base:Point=bodies[k].mode==='swim3d'&&!r.shaft?[pos[0],Math.min(pos[1],this.maxSwimY(k,pos,r)),pos[2]]:pos;
+      if(this.isValid(k,base,face))return {pos:base,face,projected:true};
+      const dirs:readonly [number,number][]=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
+      for(const rad of [.08,.18,.32,.5]){
+        for(const [dx,dz] of dirs){
+          const cand:Point=[base[0]+dx*rad,base[1],base[2]+dz*rad];
+          if(this.isValid(k,cand,face))return {pos:cand,face,projected:true};
+        }
+      }
+    }
+    const fallback=this.startNode(k,pos,face);
+    return fallback?{pos:fallback.p,face:fallback.face,projected:true}:{pos,face,projected:false};
+  }
+  blockingDoor(k:Kind,from?:Region,to?:Region){
+    if(!from||!to||from===to)return undefined;
+    return this.gallery.doors.find(d=>d.rooms.includes(from.id)&&d.rooms.includes(to.id)&&!fitsDoor(k,d));
+  }
+  anchorDistance(k:Kind,anchor:Point,pos:Point){
+    const ra=this.region(anchor),rb=this.region(pos);
+    if(ra&&ra===rb&&this.clear(anchor,pos,this.extent(k)))return len3(anchor,pos);
+    const route=this.path(k,anchor,pos);
+    if(!route.reached||!route.steps.length)return len3(anchor,pos);
+    let total=len3(anchor,route.steps[0].p);
+    for(let i=1;i<route.steps.length;i++)total+=len3(route.steps[i-1].p,route.steps[i].p);
+    return total+len3(route.steps[route.steps.length-1].p,pos);
+  }
+  rayClearance(k:Kind,from:Point,dir:Point,maxDist:number,face=-1){
+    const step=.25;let prev=from,moved=0;
+    while(moved+1e-4<maxDist){
+      const d=Math.min(step,maxDist-moved);
+      const next=offset(prev,dir,d);
+      if(!this.canMove(k,prev,next,face))break;
+      prev=next;moved+=d;
+    }
+    return moved;
+  }
+  connectedGround(k:Kind,pos:Point){
+    const r=this.region(pos);if(!r)return undefined;
+    const e=this.extent(k,-1);
+    return this.nearest(k,pos,n=>n.r===r&&!n.door&&n.face<0&&this.isReachableNode(k,n)&&
+      Math.hypot(n.p[0]-pos[0],n.p[2]-pos[2])<=.75&&Math.abs(n.p[1]-pos[1])<=.48&&this.clear(pos,n.p,e));
+  }
+  findCover(k:Kind,from:Point,threat:Point,room=this.region(from)){
+    if(!room)return undefined;
+    const g=this.graph(k),start=this.startNode(k,from,-1);
+    if(!start||start.r!==room)return undefined;
+    const open=[start.id],seen=new Set(open);
+    let best:Node|undefined,bestScore=Infinity;
+    const bodyHalf=bodies[k].width/2*.6;
+    while(open.length){
+      const n=g.nodes[open.pop()!];
+      if(n.r===room&&!n.door&&n.face<0&&!this.sight(n.p,threat)){
+        const toT=offset(threat,n.p,-1),flat=Math.hypot(toT[0],toT[2])||1;
+        const px=-toT[2]/flat*bodyHalf,pz=toT[0]/flat*bodyHalf;
+        const fullHidden=!this.sight([n.p[0]+px,n.p[1],n.p[2]+pz],threat)&&!this.sight([n.p[0]-px,n.p[1],n.p[2]-pz],threat);
+        const dist=len3(n.p,from);
+        const score=dist+(fullHidden?0:3.5)+(dist<.9?1.2:0);
+        if(score<bestScore){bestScore=score;best=n;}
+      }
+      for(const id of g.edges[n.id]){
+        const m=g.nodes[id];
+        if(!seen.has(id)&&m.r===room&&!m.door&&m.face<0){seen.add(id);open.push(id);}
+      }
+    }
+    return best;
+  }
   refuge(k:Kind,from:Point,perch=false){
     const graph=this.graph(k),room=this.region(from);
-    const start=this.nearest(k,from,n=>n.r===room&&this.clear(from,n.p,this.extent(k,n.face)));
+    const start=this.startNode(k,from);
     if(!start)return;
     const open=[start.id],seen=new Set(open);
     let best:Node|undefined,score=Infinity;
@@ -290,8 +431,8 @@ export class ShipNav {
   }
   path(k:Kind,from:Point,to:Point,allow:(d:Passage)=>boolean=()=>true,bias=0,goalFace?:number){
     const g=this.graph(k),r=this.region(from),target=this.region(to);
-    const start=this.nearest(k,from,n=>n.r===r&&this.clear(from,n.p,this.extent(k,n.face)));
-    const barrier=r&&target&&this.gallery.doors.find(d=>d.rooms.includes(r.id)&&d.rooms.includes(target.id)&&r!==target&&!fitsDoor(k,d));
+    const start=this.startNode(k,from);
+    const barrier=this.blockingDoor(k,r,target);
     const goal=barrier?this.nearest(k,offset(barrier.pos,[0,bodies[k].height/2,0]),n=>n.r===r&&!n.door):
       this.nearest(k,to,n=>n.r===target&&(goalFace===undefined||n.face===goalFace));
     if(!start||!goal)return {steps:[] as Node[],reached:false};

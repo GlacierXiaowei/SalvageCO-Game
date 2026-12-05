@@ -766,7 +766,7 @@ export const preview:Plugin.Object<Config>={
       const materials:Material[]=[];
       let deckMaterial:Material|undefined;
       const decalAssets=new Map<string,{mesh:Mesh;mat:Material}>();
-      const mounted=new Map<Piece,{mesh:Mesh;entities:EntityHandle[];}>();
+      const mounted=new Map<Piece,{mesh:Mesh;entities:EntityHandle[];doorSolids?:EntityHandle[]}>();
       // Draw the complete box canyon from above. Only nearby boxes need individual steel colliders.
       const nearbyPhysics=new Map<Piece,{create:()=>EntityHandle[];distance:()=>number;bodies:EntityHandle[]}>();
       const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
@@ -783,6 +783,7 @@ export const preview:Plugin.Object<Config>={
         swings.delete(p);
         const freight=nearbyPhysics.get(p);
         if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
+        if(entry.doorSolids){for(const body of entry.doorSolids.splice(0))world.despawn(body).unwrap();}
         for(const e of entry.entities) world.despawn(e).unwrap();
         assetsApi.release(entry.mesh).unwrap();
         mounted.delete(p);
@@ -843,15 +844,21 @@ export const preview:Plugin.Object<Config>={
         if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
         const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
         if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
-        const spawnSolids=()=>parts.solids.map(({min,max})=>{
+        const spawnSolids=(asDoor=false)=>parts.solids.map(({min,max})=>{
           const local:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
-          const entity=world.spawn({component:Transform,data:{pos:position(local),quat}},
-            {component:RigidBody,data:{type:p.opened===undefined?RigidBodyTypeValue.static:RigidBodyTypeValue.kinematic}},
+          return world.spawn({component:Transform,data:{pos:position(local),quat}},
+            {component:RigidBody,data:{type:asDoor?RigidBodyTypeValue.kinematic:RigidBodyTypeValue.static}},
             {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap();
-          if(p.opened!==undefined)moving.push({entity,local,heading:0});
-          return entity;
         });
-        if(p.outside && /^(seabed-|b2-|freeboard-|l0-freight-)/.test(p.key)){
+        const doorSolids:EntityHandle[]=[];
+        const syncDoorSolids=(closed:boolean)=>{
+          if(closed&&!doorSolids.length)doorSolids.push(...spawnSolids(true));
+          else if(!closed&&doorSolids.length){for(const body of doorSolids.splice(0))world.despawn(body).unwrap();}
+        };
+        if(p.opened!==undefined){
+          mounted.get(p)!.doorSolids=doorSolids;
+          syncDoorSolids(!((shared?shared.opened:p.opened)||progress>.05));
+        }else if(p.outside && /^(seabed-|b2-|freeboard-|l0-freight-)/.test(p.key)){
           // Hull strips and mud tiles have off-centre origins. Keep the exact
           // solids active around the diver, even at a neighbouring tile corner.
           const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
@@ -865,27 +872,15 @@ export const preview:Plugin.Object<Config>={
         }else entities.push(...spawnSolids());
         if(p.opened!==undefined)swings.set(p,dt=>{
           if(shared)p.opened=shared.opened;
-          const target=shared?shared.progress:p.opened?1:0;
+          const openedNow=shared?shared.opened:!!p.opened;
+          const target=shared?shared.progress:openedNow?1:0;
+          syncDoorSolids(!(openedNow||progress>.05||target>.05));
           if(progress===target)return;
           const next=shared?target:progress+Math.sign(target-progress)*Math.min(dt/.25,Math.abs(target-progress));
           const ease=(t:number)=>travel*t*t*(3-2*t);
-          // Sample the swept leaf, including slow frames. A blocked leaf can reverse immediately.
-          const [dx,,dz]=rotate([player.position[0]-originX-p.pos[0],0,player.position[2]-p.pos[2]],(4-p.turns)%4);
-          const depth=p.hingeDepth??0, hx=dx-depth,hz=hingeSign*dz+half;
-          if(!shared&&player.position[1]>p.pos[1]-.35 && player.position[1]<p.pos[1]+2.55){
-            const start=ease(progress),end=ease(next),steps=Math.max(1,Math.ceil(Math.abs(end-start)/.06));
-            const clearance=(a:number)=>{
-              const u=hx*Math.cos(a)-hz*Math.sin(a)+depth,v=hx*Math.sin(a)+hz*Math.cos(a);
-              return Math.hypot(u,Math.max(0,-v,v-2*half));
-            };
-            let previous=clearance(start);
-            for(let i=1;i<=steps;i++){
-              const d=clearance(start+(end-start)*i/steps);
-              if(d<.38 && d<previous)return;
-              previous=d;
-            }
-          }
+          const depth=p.hingeDepth??0;
           progress=next;
+          syncDoorSolids(!(openedNow||progress>.05));
           const angle=ease(next);
           pivot=add(p.pos,rotate(doorCenterOffset(half,angle,depth,p.flipHinge),p.turns));
           yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*angle;
@@ -994,7 +989,7 @@ export const preview:Plugin.Object<Config>={
         }
         const dt=world.getResource(Time).delta;
         for(const animate of swings.values())animate(dt);
-        const range=(p:Piece)=>(combat||query.get('room-lab')==='l0'||query.get('room-lab')==='containers'||query.get('room-lab')==='monsters')?35:heavy||breach||mediumLab||smallLab||finale?48:(p.outside||exterior&&p.pos[1]>=SHIP_SHELLS.L0.floor)?(exterior?160:47):p.key.startsWith('rm-l')?48:21;
+        const range=(p:Piece)=>shipAI?55:(combat||query.get('room-lab')==='l0'||query.get('room-lab')==='containers'||query.get('room-lab')==='monsters')?35:heavy||breach||mediumLab||smallLab||finale?48:(p.outside||exterior&&p.pos[1]>=SHIP_SHELLS.L0.floor)?(exterior?160:47):p.key.startsWith('rm-l')?48:21;
         for(const p of mounted.keys())if(gap(p)>range(p)+5)release(p);
         if(busy)return;
         const next=arrangement!.pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b))[0];

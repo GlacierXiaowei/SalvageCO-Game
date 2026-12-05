@@ -2,7 +2,8 @@ import {
   ARENA_BOUNDS, ARENA_FLOOR, ARENA_SPAWN_DISTANCE, ARENA_SQUAD, ARENA_TUNING as T, CLIMB_SURFACES, CRAB_RAGE, MONSTER_KINDS,
   MONSTER_SCALE, MONSTER_STATS, surfaceNormal, type ClimbSurface,
 } from '../data/arena-gallery.ts';
-import { ShipAI, hearsFight } from './monster-ai.ts';
+import { DOOR_TAUNT_RANGE, ShipAI, hearsFight } from './monster-ai.ts';
+import { bodies, doorClosed } from './ship-nav3d.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { ARSENAL } from '../data/combat-arsenal.ts';
 import type { MonsterModelId } from '../data/monster-models.ts';
@@ -108,7 +109,88 @@ export function createArena(layout: CombatLayout, kinds: readonly MonsterModelId
 export function createShipArena(gallery:ShipGallery):ArenaSandbox {
   const ai=new ShipAI(gallery);
   const s=createArena({spawn:gallery.spawn,targets:[],solids:ai.solids},[]);
-  s.arena.ship=ai;s.arena.mode='active';resetShipSquad(s,ai);return s;
+  s.arena.ship=ai;s.arena.mode='active';
+  s.moveTarget=(_s,t,delta)=>moveShipKnockback(ai,t,delta);
+  resetShipSquad(s,ai);return s;
+}
+function moveShipKnockback(ai:ShipAI,t:Target,delta:Point):Point{
+  const m=t.monster;if(!m)return t.pos;
+  const b=ai.brains.get(t.id),face=b?.face??m.surface;
+  if(face>=0){t.velocity=ZERO;return t.pos;}
+  const swimmer=m.kind==='eel'||m.kind==='drowned';
+  const req:Point=[delta[0],swimmer?delta[1]:0,delta[2]];
+  const dist=len(req);
+  if(dist<1e-6)return t.pos;
+  const steps=Math.max(1,Math.ceil(dist/.1));
+  const step:Point=[req[0]/steps,req[1]/steps,req[2]/steps];
+  let cur:Point=t.pos;
+  const vel:[number,number,number]=[t.velocity[0],swimmer?t.velocity[1]:0,t.velocity[2]];
+  for(let i=0;i<steps;i++){
+    const cand:[number,number,number]=[cur[0]+step[0],cur[1]+step[1],cur[2]+step[2]];
+    const rCand=ai.nav.region(cand);
+    if(swimmer&&rCand&&!rCand.shaft){
+      const minY=rCand.min[1]+bodies[m.kind].height/2+.14,maxY=ai.nav.maxSwimY(m.kind,cand,rCand);
+      cand[1]=clamp(cand[1],minY,Math.max(minY,maxY));
+    }
+    if(ai.nav.canMove(m.kind,cur,cand,face)){cur=cand;continue;}
+    for(const axis of [0,2,1] as const){
+      if(Math.abs(step[axis])<1e-6)continue;
+      const q:[number,number,number]=[cur[0],cur[1],cur[2]];
+      q[axis]=cand[axis];
+      if(ai.nav.canMove(m.kind,cur,q,face))cur=q;
+      else vel[axis]=0;
+    }
+  }
+  t.velocity=vel;
+  const safe=ai.nav.projectSafe(m.kind,cur,face);
+  if(safe.projected){cur=safe.pos;m.surface=safe.face;if(b)b.face=safe.face;}
+  if(b){b.path=[];b.repath=0;}
+  return cur;
+}
+function stepShipSlide(ai:ShipAI,k:MonsterModelId,pos:Point,dir:Point,dist:number,face:number,targetY?:number):Point{
+  const rNow=ai.nav.region(pos);
+  let dy=0;
+  if(targetY!==undefined&&rNow&&!rNow.shaft){
+    const minY=rNow.min[1]+bodies[k].height/2+.16,maxY=ai.nav.maxSwimY(k,pos,rNow);
+    const goalY=clamp(targetY,minY,Math.max(minY,maxY));
+    dy=clamp(goalY-pos[1],-dist*.55,dist*.55);
+  }
+  const cand:[number,number,number]=[pos[0]+dir[0]*dist,pos[1]+dy,pos[2]+dir[2]*dist];
+  const rCand=ai.nav.region(cand);
+  if(bodies[k].mode==='swim3d'&&rCand&&!rCand.shaft){
+    const maxY=ai.nav.maxSwimY(k,cand,rCand);
+    if(cand[1]>maxY)cand[1]=maxY;
+  }
+  if(ai.nav.canMove(k,pos,cand,face))return cand;
+  let cur:Point=pos;
+  const axes=Math.abs(dir[0])>=Math.abs(dir[2])?[0,2,1]:[2,0,1];
+  for(const axis of axes){
+    const q:[number,number,number]=[cur[0],cur[1],cur[2]];
+    q[axis]=cand[axis];
+    if(ai.nav.canMove(k,cur,q,face))cur=q;
+  }
+  return cur;
+}
+function pickShipEelDir(ai:ShipAI,pos:Point,away:Point,preferSide:number):Point{
+  const angles=[0,25,-25,50,-50,75,-75,100,-100,125,-125];
+  let best:Point=away,bestScore=-Infinity;
+  for(const deg of angles){
+    const rad=(deg*preferSide)*Math.PI/180,c=Math.cos(rad),sn=Math.sin(rad);
+    const d:Point=[away[0]*c-away[2]*sn,0,away[0]*sn+away[2]*c];
+    const clear=ai.nav.rayClearance('eel',pos,d,3.6,-1);
+    const align=d[0]*away[0]+d[2]*away[2];
+    const score=clear*1.35+align*1.55;
+    if(score>bestScore){bestScore=score;best=d;}
+  }
+  return best;
+}
+function startShipFlee(ai:ShipAI,t:Target,m:MonsterState,to:Point):void{
+  const flat=Math.hypot(to[0],to[2])||1;
+  const away:Point=[-to[0]/flat,0,-to[2]/flat];
+  const side=m.swing%2===0?1:-1;
+  m.fleeDir=pickShipEelDir(ai,t.pos,away,side);
+  m.fleeCooldown=T.fleeCooldown;m.swing++;
+  setPhase(m,'flee',T.fleeTime);
 }
 function resetShipSquad(s:ArenaSandbox,ai:ShipAI){
   ai.brains.clear();ai.resetDoors();s.targets=[];s.arena.bolts=[];s.arena.spent=[];
@@ -274,7 +356,7 @@ const playerHeight = (s: ArenaSandbox) => s.position[1] - floorAt(s,s.position);
 function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   const st = liveStats(m);
   m.strikeAt = m.clock; m.swing++;
-  if(s.arena.ship&&!s.arena.ship.nav.sight(t.pos,s.position))return;
+  if(s.arena.ship&&m.kind!=='juggernaut'&&!s.arena.ship.nav.sight(t.pos,s.position))return;
   if (m.kind === 'eel') {
     const mouth = add(add(t.pos, forwardOf(m.yaw), 1.05 * MONSTER_SCALE.eel), [0, 0.05, 0]);
     const dir = unit(add(s.position, mouth, -1));
@@ -287,6 +369,8 @@ function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   const facing = flat > 1e-4 ? (to[0] * Math.sin(m.yaw) + to[2] * Math.cos(m.yaw)) / flat : 1;
   if (m.kind === 'juggernaut') {
     const impact: Point = [t.pos[0] + Math.sin(m.yaw) * T.slamAhead, floorAt(s,t.pos), t.pos[2] + Math.cos(m.yaw) * T.slamAhead];
+    const impactEye: Point = [impact[0], impact[1] + 0.9, impact[2]];
+    if (s.arena.ship && !s.arena.ship.nav.sight(t.pos, s.position) && !s.arena.ship.nav.sight(impactEye, s.position)) return;
     pushEffect(s, 'monsterStrike', impact, forwardOf(m.yaw), m.kind, true);
     const front = flat <= T.slamFront && facing >= T.slamFacing && playerHeight(s) <= T.slamFrontHeight;
     if (front) { if (hurtPlayer(s, st.damage, t.pos, m.kind, true)) stunPlayer(s, T.slamFrontStun); return; }
@@ -488,11 +572,51 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
   const flat: Point = [m.fwd[0], 0, m.fwd[2]];
   m.fwd = unit(add(m.fwd, flat, 4 * mdt), forwardOf(m.yaw));
   const floor=floorAt(s,t.pos);
-  if (t.pos[1] <= floor + st.center + 0.02 || blocked <= 1 && m.velocity[1] < 0 && (s.arena.ship||t.pos[1] <= floor+1)) {
-    if(s.arena.ship){
-      m.surface=FLOOR;m.up=UP;t.size=st.size;
-      const b=s.arena.ship.brains.get(t.id)!;b.face=FLOOR;b.path=[];b.repath=0;
-    }else landOnFloor(t, m);
+  if(s.arena.ship){
+    const ai=s.arena.ship,b=ai.brains.get(t.id)!,groundY=floor+st.center+.13,region=ai.nav.region(t.pos);
+    // If blocked on top of a crate/shelf/table above true floor, never finalize landing there:
+    // attach to an adjacent climbable wall or slide smoothly off toward the nearest walkable floor node!
+    if(blocked<=1&&m.velocity[1]<0&&t.pos[1]>groundY+.35&&m.phaseTime<1.35){
+      const wall=region?ai.nav.nearest('spider',t.pos,n=>n.r===region&&n.face>=0&&ai.nav.isReachableNode('spider',n)&&len3(n.p,t.pos)<=.85):undefined;
+      if(wall){
+        t.pos=wall.p;m.surface=wall.face;m.up=ai.normal(wall.face);t.size=SPIDER_WALL_SIZE(ai.gallery.surfaces[wall.face]);
+        b.face=wall.face;b.path=[];b.repath=0;m.velocity=ZERO;m.combo=0;m.cooldown=.3;m.leapCooldown=T.leapCooldown;
+        setPhase(m,'chase');return;
+      }
+      const drop=region?ai.nav.nearest('spider',t.pos,n=>n.r===region&&!n.door&&n.face<0&&ai.nav.isReachableNode('spider',n)):undefined;
+      if(drop){
+        const dx=drop.p[0]-t.pos[0],dz=drop.p[2]-t.pos[2],fl=Math.hypot(dx,dz);
+        if(fl>.05){
+          const slideStep:Point=[dx/fl*4.5*mdt,0,dz/fl*4.5*mdt];
+          const w=wallTime(s,t.pos,slideStep,[.42,.36,.42]);
+          t.pos=add(t.pos,slideStep,w<=1?Math.max(0,w-.02):1);
+          m.velocity=[dx/fl*2.4,Math.min(m.velocity[1],-1.2),dz/fl*2.4];
+        }
+      }
+      return;
+    }
+    if(t.pos[1]<=groundY+.35||m.phaseTime>=1.35){
+      const ground=ai.nav.connectedGround('spider',t.pos);
+      if(ground){
+        const safe=ai.nav.projectSafe('spider',t.pos,FLOOR);
+        t.pos=safe.pos;m.surface=safe.face;m.up=ai.normal(safe.face);t.size=safe.face>=0?SPIDER_WALL_SIZE(ai.gallery.surfaces[safe.face]):st.size;
+        b.face=safe.face;
+      }else{
+        const fallback=region?ai.nav.nearest('spider',t.pos,n=>n.r===region&&!n.door&&n.face<0&&ai.nav.isReachableNode('spider',n))
+          ??ai.nav.nearest('spider',t.pos,n=>n.r===region&&n.face>=0&&ai.nav.isReachableNode('spider',n))
+          :ai.nav.startNode('spider',t.pos,FLOOR);
+        if(fallback){
+          t.pos=fallback.p;m.surface=fallback.face;m.up=ai.normal(fallback.face);
+          t.size=fallback.face>=0?SPIDER_WALL_SIZE(ai.gallery.surfaces[fallback.face]):st.size;b.face=fallback.face;
+        }else{m.surface=FLOOR;m.up=UP;t.size=st.size;b.face=FLOOR;}
+      }
+      b.path=[];b.repath=0;m.velocity=ZERO;m.combo=0;m.cooldown=.3;m.leapCooldown=T.leapCooldown;
+      setPhase(m,'chase');
+    }
+    return;
+  }
+  if (t.pos[1] <= floor + st.center + 0.02 || blocked <= 1 && m.velocity[1] < 0 && t.pos[1] <= floor + 1) {
+    landOnFloor(t, m);
     m.velocity = ZERO; m.combo = 0; m.cooldown = 0.3; m.leapCooldown = T.leapCooldown;
     // 飞扑后摇只是 5 s 内不能再扑，落地即可照常移动、撕咬。
     setPhase(m, 'chase');
@@ -605,7 +729,7 @@ function phaseEnd(s: ArenaSandbox, t: Target, m: MonsterState): void {
   }
 }
 
-function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, alert=false): void {
+function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, alert=false, alertPos: Point | null = null): void {
   if (t.hp <= 0) {
     if (m.phase !== 'dead') {
       setPhase(m, 'dead'); m.deathTime = 0; t.exposed = false; t.velocity = ZERO; t.knock = ZERO;
@@ -654,9 +778,12 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, al
     if (!m.react || m.react.age > 0.08 || strength > m.react.strength) m.react = { dir: t.lastHitDir, strength, age: 0 };
     if (m.kind === 'spider') { m.alert = true; m.retreat = false; m.gaveUp = false; m.idleFor = 0; }
     // 电鳗被贴脸打中：哪怕在蓄力也立刻甩尾急退；放电后 2.5 s 后摇僵直期间不能急退。
-    if (m.kind === 'eel' && m.phase !== 'recover' && flat < T.fleeRange && m.fleeCooldown === 0 && s.arena.mode === 'active') startFlee(m, to);
+    if (m.kind === 'eel' && m.phase !== 'recover' && flat < T.fleeRange && m.fleeCooldown === 0 && s.arena.mode === 'active') {
+      if (s.arena.ship) startShipFlee(s.arena.ship, t, m, to);
+      else startFlee(m, to);
+    }
   }
-  if(s.arena.ship){stepShipMonster(s,t,m,mdt,alert);return;}
+  if(s.arena.ship){stepShipMonster(s,t,m,mdt,alert,alertPos);return;}
   if (m.kind === 'spider' && s.arena.mode === 'active' && (m.alert || m.surface === FLOOR) && !m.retreat) {
     m.idleFor += m.phase === 'chase' ? mdt : 0;
     if (m.idleFor >= T.giveUp) { m.alert = false; m.retreat = true; m.gaveUp = true; m.idleFor = 0; m.hopTo = -1; }
@@ -734,24 +861,32 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, al
   m.speed += (speed - m.speed) * Math.min(1, dt * 8);
 }
 
-function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:boolean){
+function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:boolean,alertPos:Point|null){
   const ai=s.arena.ship!,b=ai.brains.get(t.id)!,st=liveStats(m),before=t.pos;
   if(s.arena.mode==='passive'){m.speed=0;setPhase(m,'idle');return;}
-  const actor={pos:t.pos,yaw:m.yaw,face:b.face},to=add(s.position,t.pos,-1),dist=len(to);
+  const actor={pos:t.pos,yaw:m.yaw,face:b.face},to=add(s.position,t.pos,-1),dist=len(to),flat=Math.hypot(to[0],to[2])||1;
+  const away:Point=[-to[0]/flat,0,-to[2]/flat];
   if(m.surface===AIR){
-    stepAirSpider(s,t,m,dt);b.travelled+=len3(before,t.pos);return;
+    stepAirSpider(s,t,m,dt);
+    b.travelled=ai.nav.anchorDistance(m.kind,b.patrolAnchor,t.pos);
+    return;
   }
   const attacking=['windup','recover','stagger','rest','flee'].includes(m.phase);
-  const ready=dist<=(m.surface>=0&&m.kind==='spider'?T.wallReach:engageRange(t,st.reach));
-  const attack=ai.tick(b,actor,s.position,dt,alert,attacking?0:st.speed,ready,
-    s.targets.filter(o=>o!==t&&o.hp>0).map(o=>o.pos),t.lastHitAt===s.time);
+  const sight=ai.nav.sight(t.pos,s.position);
+  const blocker=ai.nav.blockingDoor(m.kind,ai.nav.region(t.pos),ai.nav.region(s.position));
+  const tauntSlam=m.kind==='juggernaut'&&!!blocker&&!doorClosed(blocker)&&
+    Math.hypot(s.position[0]-blocker.pos[0],s.position[2]-blocker.pos[2])<=DOOR_TAUNT_RANGE&&len3(t.pos,blocker.pos)<=2.15;
+  const eelHold=m.kind==='eel'&&b.phase==='chase'&&!b.evading&&sight&&dist<=T.eelHold[1];
+  const ready=tauntSlam||dist<=(m.surface>=0&&m.kind==='spider'?T.wallReach:engageRange(t,st.reach));
+  const attack=ai.tick(b,actor,s.position,dt,alert,attacking||eelHold?0:st.speed,ready,
+    s.targets.filter(o=>o!==t&&o.hp>0).map(o=>o.pos),t.lastHitAt===s.time,alertPos);
   m.up=ai.normal(actor.face);m.surface=actor.face;t.pos=actor.pos;
   if(m.kind==='spider'){
     const narrow=ai.gallery.doors.some(d=>len3(t.pos,add(d.pos,UP,.8))<2.2)||
       !ai.nav.clear(t.pos,t.pos,m.surface<0?add(ZERO,[1.06,.39,1.06],MONSTER_SCALE.spider):ai.nav.extent('spider',m.surface));
     const tuck=m.tuck??0;m.tuck=tuck+(Number(narrow)-tuck)*Math.min(1,dt*12);
   }
-  if(attack||attacking)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
+  if(attack||attacking||eelHold)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
   else m.yaw=actor.yaw;
   m.fwd=actor.face===-3?[0,-1,0]:actor.face>=0?alongSurface(m.up,attack?to:add(actor.pos,before,-1),m.fwd):forwardOf(m.yaw);
   if(!attacking&&m.kind==='spider'&&b.phase==='chase'&&!ai.nav.region(t.pos)?.shaft&&
@@ -759,16 +894,52 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     const start=add(t.pos,m.up,m.surface>=0?.3:.15);
     if(ai.nav.clear(start,s.position,[.45,.4,.45])){startLeap(t,m,to);return;}
   }
+  const eelGoalY=s.position[1]-.1;
   if(attacking){
-    const dir=m.phase==='flee'?m.fleeDir:forwardOf(m.yaw);
-    const pace=m.phase==='flee'?T.fleeSpeed:m.phase==='recover'&&m.kind==='eel'?st.speed*eelRecoverPace(m.phaseTime):
-      (m.phase==='windup'||m.phase==='recover')&&m.kind==='spider'?st.speed*T.spiderPress:0;
-    const next=add(t.pos,dir,pace*dt);
-    if(pace&&ai.nav.canMove(m.kind,t.pos,next,b.face))t.pos=next;
+    if(m.kind==='eel'&&m.phase==='flee'){
+      const next=stepShipSlide(ai,'eel',t.pos,m.fleeDir,T.fleeSpeed*dt,b.face,eelGoalY);
+      if(len3(t.pos,next)<T.fleeSpeed*dt*.35){
+        m.fleeDir=pickShipEelDir(ai,t.pos,away,m.swing%2===0?1:-1);
+        t.pos=stepShipSlide(ai,'eel',t.pos,m.fleeDir,T.fleeSpeed*dt,b.face,eelGoalY);
+      }else t.pos=next;
+    }else if(m.kind==='eel'&&m.phase==='recover'){
+      const pace=st.speed*eelRecoverPace(m.phaseTime);
+      const [nearHold,farHold]=T.eelHold;
+      let moveDir:Point;
+      if(dist<nearHold)moveDir=pickShipEelDir(ai,t.pos,away,m.swing%2===0?1:-1);
+      else if(dist>farHold&&sight)moveDir=[-away[0],0,-away[2]];
+      else{
+        const weave=Math.sin(m.clock*.7);
+        const side:Point=[-away[2]*(weave>=0?1:-1),0,away[0]*(weave>=0?1:-1)];
+        moveDir=ai.nav.rayClearance('eel',t.pos,side,1.2,-1)>.5?side:[-side[0],0,-side[2]];
+      }
+      t.pos=stepShipSlide(ai,'eel',t.pos,moveDir,pace*(dist>=nearHold&&dist<=farHold?.6:1)*dt,b.face,eelGoalY);
+    }else{
+      const dir=m.phase==='flee'?m.fleeDir:forwardOf(m.yaw);
+      const pace=m.phase==='flee'?T.fleeSpeed:
+        (m.phase==='windup'||m.phase==='recover')&&m.kind==='spider'?st.speed*T.spiderPress:0;
+      if(pace)t.pos=stepShipSlide(ai,m.kind,t.pos,dir,pace*dt,b.face);
+    }
     phaseEnd(s,t,m);
+  }else if(eelHold&&b.phase==='chase'){
+    if(m.phase!=='chase')setPhase(m,'chase');
+    if(dist<T.fleeRange&&m.fleeCooldown===0){startShipFlee(ai,t,m,to);}
+    else{
+      const [nearHold]=T.eelHold;
+      if(dist<nearHold){
+        const retreat=pickShipEelDir(ai,t.pos,away,m.swing%2===0?1:-1);
+        t.pos=stepShipSlide(ai,'eel',t.pos,retreat,st.speed*dt,b.face,eelGoalY);
+      }else{
+        const weave=Math.sin(m.clock*.7);
+        const side:Point=[-away[2]*(weave>=0?1:-1),0,away[0]*(weave>=0?1:-1)];
+        const dir:Point=ai.nav.rayClearance('eel',t.pos,side,1.2,-1)>.5?side:[-side[0],0,-side[2]];
+        t.pos=stepShipSlide(ai,'eel',t.pos,dir,st.speed*.6*dt,b.face,eelGoalY);
+      }
+      if(m.cooldown===0&&dist<=st.reach&&Math.abs(wrap(Math.atan2(to[0],to[2])-m.yaw))<.5)startAttack(m);
+    }
   }else if(attack){
     if(m.phase!=='chase')setPhase(m,'chase');
-    if(m.kind==='eel'&&dist<T.fleeRange&&m.fleeCooldown===0)startFlee(m,to);
+    if(m.kind==='eel'&&dist<T.fleeRange&&m.fleeCooldown===0)startShipFlee(ai,t,m,to);
     else if(m.cooldown===0&&Math.abs(wrap(Math.atan2(to[0],to[2])-m.yaw))<.5)startAttack(m);
   }else if(m.phase!==(b.phase==='chase'?'chase':'idle'))setPhase(m,b.phase==='chase'?'chase':'idle');
   const moved=len3(before,t.pos);m.stride+=moved;m.speed=dt>0?moved/dt:0;
@@ -843,12 +1014,21 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
   if (!ai && i.spawn !== undefined) spawnArena(s, i.spawn);
   if (i.toggleMode) s.arena.mode = s.arena.mode === 'active' ? 'passive' : 'active';
   stepBolts(s, dt);
-  const noises=ai?s.events.filter(e=>e.id>ai.lastNoise&&['shotgun','harpoon','swing','stab','playerHit','monsterStrike','blast','bolt','hit'].includes(e.kind)).map(e=>e.pos):[];
+  const noises=ai?s.events.filter(e=>e.id>ai.lastNoise&&['shotgun','harpoon','swing','stab','playerHit','monsterStrike','blast','bolt','hit','saw'].includes(e.kind)).map(e=>e.pos):[];
   if(ai)ai.lastNoise=s.serial;
-  const callers=ai?s.targets.filter(t=>t.hp>0&&ai.brains.get(t.id)!.phase==='chase'&&ai.nav.sight(t.pos,s.position)):[];
+  const callers=ai?s.targets.filter(t=>t.hp>0&&ai.brains.get(t.id)!.phase==='chase'&&!ai.brains.get(t.id)!.evading&&
+    (ai.nav.sight(t.pos,s.position)||t.monster!.phase==='windup'||t.monster!.phase==='recover')):[];
   for(const t of s.targets)if(t.monster){
-    const pack=ai&&t.monster.kind==='spider'&&len3(t.pos,s.position)<=T.packRadius&&callers.some(o=>o!==t&&hearsFight(ai.nav,o.pos,t.pos));
-    stepMonster(s,t,t.monster,dt,!!ai&&(pack||noises.some(p=>hearsFight(ai.nav,p,t.pos))));
+    let alertPos:Point|null=null;
+    if(ai){
+      const heardNoise=noises.find(p=>hearsFight(ai.nav,p,t.pos));
+      if(heardNoise)alertPos=heardNoise;
+      else{
+        const caller=callers.find(o=>o!==t&&hearsFight(ai.nav,o.pos,t.pos));
+        if(caller)alertPos=caller.pos;
+      }
+    }
+    stepMonster(s,t,t.monster,dt,!!alertPos,alertPos);
   }
   s.targets = s.targets.filter(t => !t.monster || t.monster.phase !== 'dead' || t.monster.deathTime < T.corpseTime);
 }
@@ -863,7 +1043,7 @@ export function arenaHud(s: ArenaSandbox) {
     let state='场上 0 只';
     if(nearest){
       const brain=ai.brains.get(nearest.id)!;
-      const phase=brain.phase==='patrol'?'巡逻':brain.phase==='chase'?'追击':'排查 '+brain.countdown.toFixed(1)+'s';
+      const phase=brain.phase==='patrol'?'巡逻':brain.phase==='chase'?(brain.evading?'规避':'追击'):'排查 '+brain.countdown.toFixed(1)+'s';
       const region=ai.nav.region(nearest.pos)?.name??ai.gallery.regions.find(r=>r.id===brain.home)?.name??'舱外';
       state=MONSTER_STATS[brain.kind].name+'　状态: '+phase+'　'+region+'　锚点 '+len3(nearest.pos,brain.patrolAnchor).toFixed(1)+'m';
     }

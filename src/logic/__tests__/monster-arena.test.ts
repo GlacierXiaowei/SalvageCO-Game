@@ -129,7 +129,7 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
     run(dash.s, 0.4);
     expect(dash.t.poise).toBeCloseTo(1.0, 9);
     const harpoon = arenaWith(4, 5);
-    stepMonsterArena(harpoon.s, idle({ slot: 3, pressed: true }), DT);
+    stepMonsterArena(harpoon.s, idle({ slot: 3, pitch: -0.1, pressed: true }), DT);
     run(harpoon.s, 0.5);
     expect(harpoon.t.poise).toBeCloseTo(0.5, 9);
     expect(harpoon.t.hp).toBeCloseTo(85 - 0.75, 9);

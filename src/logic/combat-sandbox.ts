@@ -77,6 +77,8 @@ export interface CombatSandbox {
   stun: number;
   /** 实怪场刷怪用的玩家水平朝向。 */
   lookYaw?: number;
+  /** 可选的目标击退位移裁剪器（实船模式用于防穿墙、防卡门框、防越界）。 */
+  moveTarget?: (s: CombatSandbox, t: Target, delta: Point) => Point;
 }
 const ZERO: Point = [0, 0, 0], UP: Point = [0, 1, 0];
 const add = (a: Point, b: Point, k = 1): Point => [a[0]+b[0]*k, a[1]+b[1]*k, a[2]+b[2]*k];
@@ -514,7 +516,7 @@ function stepTargets(s: CombatSandbox, dt: number): void {
     t.hurt=remaining(t.hurt,dt);
     if(length(t.velocity)>0.01) {
       const delta=add(ZERO,t.velocity,dt*(t.slow>0?A.mine.slowFactor:1));
-      t.pos=slide(s,t.pos,delta,add(ZERO,t.size,0.5),t);
+      t.pos=s.moveTarget?s.moveTarget(s,t,delta):slide(s,t.pos,delta,add(ZERO,t.size,0.5),t);
       t.velocity=add(ZERO,t.velocity,Math.exp(-2.6*dt));
     }
     t.slow=remaining(t.slow,dt);
