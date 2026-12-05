@@ -1441,13 +1441,23 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
               const bob = Math.sin(s.time * 1.7);
               if (s.hand === 'empty') {
                 const age = s.time - s.emptySwingAt;
-                const peak = ARSENAL.fist.hitDelay;
-                const swing = age < peak ? inOut(age / peak) : 1 - inOut((age - peak) / (0.34 - peak));
-                // Sweep the knuckles in camera space. The crest lies between rest and contact.
-                const angle = Math.PI * swing;
+                const { hitDelay, cooldown } = ARSENAL.fist;
+                const followEnd = hitDelay + 0.035;
+                const recovery = clamp((age - followEnd) / (cooldown - followEnd));
+                let sweep: number;
+                if (age < hitDelay) {
+                  // Accelerate into contact, then carry the wrist through the last quarter turn.
+                  sweep = 0.76 * (1 - Math.cos(clamp(age / hitDelay) * Math.PI / 2));
+                } else if (age < followEnd) {
+                  sweep = 0.76 + 0.24 * Math.sin((age - hitDelay) / (followEnd - hitDelay) * Math.PI / 2);
+                } else {
+                  sweep = (1 + Math.cos(Math.PI * recovery)) / 2;
+                }
+                const angle = Math.PI * sweep;
+                const lift = age < followEnd ? 0.08 * Math.sin(angle) : -0.04 * Math.sin(Math.PI * recovery) ** 2;
                 const [x,y,z] = HAND_VIEW.knuckles;
-                transform(hand, [x - 0.20 * (1 - Math.cos(angle)), y + 0.09 * Math.sin(angle) + bob * 0.002, z - 0.075 * swing],
-                  eulerQuat(-0.76 + 0.14 * swing, 0.54 - 0.63 * swing, -0.76 + 1.40 * swing));
+                transform(hand, [x - 0.245 * (1 - Math.cos(angle)), y + lift - 0.18 * sweep * sweep + bob * 0.002, z - 0.075 * sweep],
+                  eulerQuat(-0.76 + 0.55 * sweep, 0.54 - 0.92 * sweep, -0.76 + 2.04 * sweep));
               } else {
                 const [x,y,z] = LAB_MODELS[5].pos;
                 transform(hand, [x,y+bob*0.007,z], facingQuat(HAND_VIEW.yaw, HAND_VIEW.pitch+bob*0.007));
