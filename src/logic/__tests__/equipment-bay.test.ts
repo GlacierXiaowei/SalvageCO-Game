@@ -11,6 +11,27 @@ import { applySave, parseSave, toSave } from '../save.ts';
 import { createSession, finishDive, launch, cancelFailedLaunch } from '../session.ts';
 
 describe('equipment bay', () => {
+  it('prices twelve shells and keeps the partial pack through settlement, storage and reload', () => {
+    const s = createSession(2), c = s.company;
+    c.money = 200000;
+    expect(buyEquipmentProducts(c,['shotgun','shellPack'])).toBe(true);
+    expect(c.money).toBe(200000-48000-28800);
+    equipFromBagToCarried(c,'product:shotgun');
+    equipFromBagToCarried(c,'product:shellPack');
+    const offer=s.board[0]; s.selectedOfferId=offer.id;
+    expect(launch(s,offer.id)).toBe(true);
+    const tick=(dt:number, input={})=>stepDive(s.dive,dt,[0,-9,38],null,false,false,input);
+    tick(1.2,{toolSlot:2,attack:true});tick(1.2,{attack:true});
+    tick(.01,{reload:true});tick(1.5);
+    const saved = parseSave(toSave(s,true));
+    expect(saved?.equipment?.carried[3]).toBe('product:shellPack:10');
+    s.dive.phase='success'; finishDive(s);
+    unequipCarriedSlot(c,3);
+    const packs=equipmentView(c).stock.filter(item=>item.id==='shellPack');
+    expect(packs.map(item=>item.key)).toEqual(['product:shellPack:10']);
+    expect(equipFromBagToCarried(c,packs[0].key)).toBe(true);
+    expect(parseSave(toSave(s,true))?.equipment?.carried[3]).toBe(packs[0].key);
+  });
   it.each([
     ['suit', [100, 105, 110, 115, 125], [5000, 10000, 50000, 100000]],
     ['helmet', [600, 690, Infinity], [10000, 50000]],

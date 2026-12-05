@@ -1,4 +1,3 @@
-import { activeDiveTool } from '../logic/dive.ts';
 import { DIVE_BOUNDS } from '../data/room-modules.ts';
 import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
 import { createMeshBuilder } from '@forgeax/engine/geometry';
@@ -8,7 +7,8 @@ import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/
 import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import { resolveGameEntity } from '../../assets/shared/scene-refs.ts';
 import { ARSENAL, LAB_TOOLS } from '../data/combat-arsenal.ts';
-import { LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
+import { packRounds } from '../logic/shell-packs.ts';
+import { UTILITY_POUCH_MESH, SHELL_PACK_MESH, HAND_MESH, HAND_VIEW, LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
 import { VOXEL_SURFACE_ORDER, lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
@@ -1331,7 +1331,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             // 3. 近战水流微泡（撬棍挥击 / 钢矛刺击 / 钢矛蓄力突刺，纯净亮蓝 + 放大颗粒）
             const age = s.time - s.actionAt;
             const crowbarSweep = s.tool === 'crowbar' && age >= 0.07 && age <= 0.22;
-            const lanceStab = s.tool === 'lance' && blends.lanceMode === 'stab' && age >= 0.05 && age <= 0.19;
+            const lanceStab = s.hand==='weapon' && s.tool === 'lance' && blends.lanceMode === 'stab' && age >= 0.05 && age <= 0.19;
             const lanceThrust = s.rush?.kind === 'thrust';
             if (crowbarSweep || lanceStab || lanceThrust) {
               meleeTrailTimer -= dt;
@@ -1429,8 +1429,20 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           }
 
           function displayHand(s:CombatSandbox,dt:number) {
-            if (dive && !activeDiveTool(player.session.dive)) {
-              if (tool !== undefined) { remove(tool); tool = undefined; parts.length = 0; shown = ''; }
+            if (s.hand !== 'weapon') {
+              const key = s.hand === 'empty' ? HAND_MESH
+                : packRounds(s.ammoSlots[player.activeSlot]) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;
+              if (shown !== key) {
+                if (tool !== undefined) remove(tool);
+                parts.length = 0;
+                tool = entity(key, meshes.get(key)!, vox, ZERO, hand);
+                shown = key;
+              }
+              const swing = s.hand === 'empty' ? kickCurve(s.time - s.emptySwingAt, 0.10, 0.34) : 0;
+              const bob = Math.sin(s.time * 1.7) * 0.007;
+              const [x,y,z] = s.hand === 'empty' ? HAND_VIEW.pivot : LAB_MODELS[5].pos;
+              transform(hand, [x - swing * 0.09, y + bob + swing * 0.055, z - swing * 0.11],
+                facingQuat(HAND_VIEW.yaw + swing * 0.26, HAND_VIEW.pitch + bob + swing * 0.18));
               return;
             }
             const model=LAB_MODELS[LAB_TOOLS.indexOf(s.tool)],age=s.time-s.actionAt;

@@ -36,7 +36,7 @@ export function createCombat(contract: ContractId, rng: Rng, kits = 0): Combat {
     min: [pos[0]-size[0]/2,pos[1]-size[1]/2,pos[2]-size[2]/2],
     max: [pos[0]+size[0]/2,pos[1]+size[1]/2,pos[2]+size[2]/2],
   })), targets: [] });
-  weapons.shotgunReserve -= ARSENAL.shotgun.reservePack;
+  weapons.ammoSlots = [];
   return { ...weapons, kits: Math.max(0, Math.min(COMBAT.repairKit.carryMax,kits)),
     targets: monsters, monsters, hits: 0, shotCount: 0, swing: 0 };
 }

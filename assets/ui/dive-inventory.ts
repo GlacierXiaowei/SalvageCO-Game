@@ -1,4 +1,4 @@
-import { ARSENAL } from '../../src/data/combat-arsenal.ts';
+import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
@@ -169,7 +169,8 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     const canSwap = s.loadout !== null;
     const isSwapSelected = selectedLoadoutSlot === slotIndex;
     const isActive = s.activeSlot === slotIndex;
-    const countText = item?.id === 'harpoon' ? `${s.spears}/${ARSENAL.harpoon.capacity}`
+    const countText = item?.id === 'harpoon' ? String(s.spears)
+      : item?.id === SHELL_PACK ? String(packRounds(s.loadout![slotIndex]!.key))
       : item?.id === 'shotgun' ? String(s.shotgunAmmo) : item?.id === 'shockMine' ? `×${s.mines}`
       : item?.id === 'repair' ? `×${s.kits}` : undefined;
     const durabilityRatio = item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio : undefined;

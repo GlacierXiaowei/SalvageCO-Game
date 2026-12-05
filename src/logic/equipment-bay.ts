@@ -1,4 +1,5 @@
-import { LAB_NAMES } from '../data/combat-arsenal.ts';
+import { packRounds, SHELL_PACK } from './shell-packs.ts';
+import { ARSENAL, LAB_NAMES } from '../data/combat-arsenal.ts';
 import { ITEMS, COMBAT, UPGRADES, type ItemId, type Quality, type UpgradeId } from '../data/config.ts';
 import { itemName } from '../data/zh.ts';
 import type { Company, SoldItem } from './economy.ts';
@@ -34,6 +35,7 @@ export const SHOP_PRODUCTS: readonly EquipmentProduct[] = [
   weapon('shotgun', LAB_NAMES.shotgun, 48000, 'harpoon'), weapon('saw', LAB_NAMES.saw, 90000, 'divingKnife'),
   weapon('divingKnife', '潜水刀', 600),
   weapon('shockSpear', '电击矛', 2400), weapon('anchorHook', '磁力锚钩', 3200, 'harpoon'),
+  item(SHELL_PACK, '气动霰弹组', ARSENAL.shotgun.shellRepairPrice * ARSENAL.shotgun.reservePack, 'spareTool'),
   item('shockMine', '震荡水雷×4', 800), item('repair', '便携修复器', 800), item('strongOxygen', '强效氧气瓶', 500, 'oxygenTank'),
   item('sonarBeacon', '声呐信标', 650), item('flare', '照明信号弹', 300), item('sealant', '防水密封胶', 450, 'repair'),
   item('grapple', '磁力抓钩', 950, 'harpoon'), item('buoy', '应急浮标', 350, 'shockMine'),
@@ -177,6 +179,21 @@ export function unequipCarriedSlot(c: Company, slotIndex: number): boolean {
   return true;
 }
 
+/** Replace the launched packs with the ones that actually came back, including partial packs. */
+export function ownedAfterDive(bay: EquipmentBay, loadout: readonly CarriedSlot[]) {
+  const owned = { ...bay.owned };
+  function adjust(key: CarriedSlot, delta: number) {
+    if (key === null || !packRounds(key)) return;
+    const id = key.slice('product:'.length);
+    const count = (owned[id] ?? 0) + delta;
+    if (count === 0) delete owned[id];
+    else owned[id] = count;
+  }
+  for (const key of bay.carried) adjust(key, -1);
+  for (const key of loadout) adjust(key, 1);
+  return owned;
+}
+
 export function keepOwnedRepairSlots(carried: readonly CarriedSlot[], kits: number): CarriedSlot[] {
   return carried.map(key => key === REPAIR_KIT_KEY && kits-- <= 0 ? null : key);
 }
@@ -218,16 +235,17 @@ export type EquipmentBayView = {
 const toolView = ({ id, name, category, icon }: EquipmentProduct, key: string): EquipmentToolView => ({ id, name, category, icon, key });
 
 export function carriedToolView(key: string): EquipmentToolView {
-  return toolView(products.get(key.slice(key.indexOf(':') + 1))!, key);
+  const rounds = packRounds(key);
+  const product = products.get(rounds ? SHELL_PACK : key.slice(key.indexOf(':') + 1))!;
+  return rounds ? { ...toolView(product, key), name: product.name + ' ×' + rounds } : toolView(product, key);
 }
 
 function equipmentStock(c: Company): EquipmentStockView[] {
   const { owned, carried } = c.equipment;
   const fixed = fixedProducts.filter(p => !carried.includes(fixedKey(p.id))).map(p => toolView(p, fixedKey(p.id)));
-  const uncarried = SHOP_PRODUCTS.flatMap(p => {
-    const key = productKey(p.id);
-    const count = p.id === 'repair' ? c.kits : (owned[p.id] ?? 0);
-    return Array.from({ length: count - countCarried(carried, key) }, () => toolView(p, key));
+  const uncarried = Object.entries({ ...owned, repair: c.kits }).flatMap(([id,count]) => {
+    const key = productKey(id);
+    return Array.from({ length: count - countCarried(carried, key) }, () => carriedToolView(key));
   });
   return [...fixed, ...uncarried, ...c.equipment.loot.map(
     ({ key, id, antique, value }): EquipmentStockView => ({ key, id, name: itemName({ id, antique }),
@@ -271,7 +289,7 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
   }
   const owned: EquipmentBay['owned'] = {};
   for (const [id, count] of Object.entries(raw.owned)) {
-    if (id === 'repair' || !products.has(id) || !whole(count, 1)) return null;
+    if (id === 'repair' || (!products.has(id) && !packRounds(productKey(id))) || !whole(count, 1)) return null;
     owned[id] = count;
   }
   if (raw.carried.length > CARRY_MAX) return null;

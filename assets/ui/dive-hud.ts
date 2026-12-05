@@ -1,4 +1,5 @@
-import { ARSENAL } from '../../src/data/combat-arsenal.ts';
+import { ammoLabel } from '../../src/logic/combat-sandbox.ts';
+import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
@@ -99,22 +100,23 @@ export function createDiveHud(deps: DiveHudDeps) {
     const loadout = s.loadout ?? toolsFallback;
     const selected = s.loadout ? s.activeSlot : toolsFallback.findIndex(item => item.id === s.tool);
     const overweight = s.kg > s.capacityKg;
-    const emptyHarpoon = loadout[selected]?.id === 'harpoon' && s.spears === 0 || loadout[selected]?.id === 'shotgun' && s.shotgunAmmo === 0;
+    const emptyHarpoon = loadout[selected]?.id === 'harpoon' && s.spears === 0 || loadout[selected]?.id === 'shotgun' && s.shotgunMag + s.shotgunReserve === 0;
     rebuild('dive-status', `${overweight}|${emptyHarpoon}`, parent => {
       if (overweight) parent.append(warning('超重', 'dive-warning--weight'));
       if (emptyHarpoon) parent.append(warning('无子弹', 'dive-warning--ammo'));
     });
 
-    let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonReloadRatio}|${s.shotgunAmmo}|${s.mines}|${s.sawRatio}`;
+    let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonReloadRatio}|${s.harpoonMag}|${s.harpoonReserve}|${s.shotgunMag}|${s.shotgunReserve}|${s.mines}|${s.sawRatio}`;
     for (let i = 0; i < hud.toolSlots; i++) {
       const item = loadout[i];
-      toolsKey += `|${item ? `${item.id}:${item.icon}` : ''}`;
+      toolsKey += `|${item ? `${item.id}:${item.icon}:${item.name}` : ''}`;
     }
     rebuild('dive-tools', toolsKey, parent => {
       for (let i = 0; i < hud.toolSlots; i++) {
         const item = loadout[i];
-        const count = item?.id === 'harpoon' ? `${s.spears}/${ARSENAL.harpoon.capacity}`
-          : item?.id === 'shockMine' ? `×${s.mines}` : item?.id === 'shotgun' ? String(s.shotgunAmmo)
+        const count = item?.id === 'harpoon' ? ammoLabel(s.harpoonMag, s.harpoonReserve)
+          : item?.id === 'shockMine' ? `×${s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
+          : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key))
           : item?.id === 'repair' ? `×${s.kits}` : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
           iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,

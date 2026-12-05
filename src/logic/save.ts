@@ -3,7 +3,7 @@ import { ROOM_IDS } from './minimap.ts';
 import { createCorePotentialState, parseCorePotentialState, type CorePotentialState } from './core-potential.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
 import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
-import { equipmentLevel, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
+import { equipmentLevel, ownedAfterDive, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 import { createTreasureState, TREASURE_PITY_CAPS, TREASURE_SKINS, type TreasureState } from './treasure-gacha.ts';
 
@@ -35,7 +35,7 @@ export function toSave(session: Session, tutorialDone: boolean) {
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
     equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
-      durability: { ...bay.durability }, owned: { ...bay.owned },
+      durability: { ...bay.durability }, owned: loadout ? ownedAfterDive(bay, loadout) : { ...bay.owned },
       carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })) },
     profile: copyDiverProfile(company.profile),
     potential: { ...company.potential },

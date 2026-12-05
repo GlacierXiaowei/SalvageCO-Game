@@ -612,7 +612,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   };
 
   tab('shop');
-  expect(v.queryAll('.equipment-product')).toHaveLength(23);
+  expect(v.queryAll('.equipment-product')).toHaveLength(24);
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
   product('repair').click();

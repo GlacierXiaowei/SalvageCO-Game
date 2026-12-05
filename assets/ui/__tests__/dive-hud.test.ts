@@ -1,3 +1,5 @@
+import { publicDive } from '../../../src/logic/projection.ts';
+import { createDive, stepDive, type DiveInput } from '../../../src/logic/dive.ts';
 import { SUB_DIVE } from '../../../src/data/room-modules.ts';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -246,6 +248,25 @@ it('keeps the N keycap yellow-on-dark when night vision is active and aligns HUD
   expect(leftCue.x - DIVE_HUD.exitSize / 2).toBeCloseTo(24);
 });
 
+it('shows magazine / combined reserve on the belt and individual gun and pack totals in I', async () => {
+  const { state, render, shadow } = await mount();
+  const d = createDive(1,{contract:'C', loadout:['product:shotgun','fixed:harpoon','product:shellPack',null,null,null,null,null]});
+  state.bagOpen = true;
+  const counts = (selector: string) => Array.from(shadow.querySelectorAll(selector), n=>n.textContent);
+  const check = (belt: string, gun: string, pack: string) => {
+    Object.assign(state, publicDive(d));
+    render();
+    expect(counts('.dive-tools .pop-slot-count')).toEqual([belt,'4/12',pack]);
+    expect(counts('.dive-inv-slot--permanent .pop-slot-count')).toEqual([gun,'16',pack]);
+  };
+  const tick = (dt:number,input:DiveInput) => stepDive(d,dt,[0,-9,38],null,false,false,input);
+  check('2/18','8','12');
+  tick(1.2,{attack:true}); tick(1.2,{attack:true});
+  check('0/18','6','12');
+  tick(.01,{reload:true}); tick(1.5,{});
+  check('2/16','8','10');
+});
+
 it('renders the three-section underwater I inventory, quality borders, loadout swap, and safety box states', async () => {
   const { state, query, render, shadow, hud, swaps } = await mount();
   state.bagOpen = true;
@@ -289,7 +310,7 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(permSlots).toHaveLength(4);
   expect(permSlots.map(n => n.querySelector('.pop-slot-key')?.textContent)).toEqual(['1', '2', '3', '4']);
   expect(permSlots[1].querySelector('.pop-slot-bar')).toBeTruthy();
-  expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('16/16');
+  expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('16');
 
   // Click reserve slot 4 then permanent slot 3 to trigger swap.
   const reserve0 = shadow.querySelector<HTMLElement>('.dive-inv-grid--reserve .dive-inv-slot[data-loadout-index="4"]')!;

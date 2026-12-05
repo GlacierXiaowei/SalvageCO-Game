@@ -184,15 +184,61 @@ describe('combat sandbox arsenal tuning', () => {
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [] });
     expect(ARSENAL.harpoon.capacity).toBe(16);
     expect(ARSENAL.shotgun).toMatchObject({ capacity: 8, reservePack: 12 });
-    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 18]);
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 6]);
     stepCombatSandbox(s, idleLabInput({ slot: 3, pressed: true }), 0.016);
-    expect(combatHud(s).status).toContain('深海复合弓弩  ·  膛内 3/4 · 备用 12');
+    expect(combatHud(s).status).toContain('深海复合弓弩  ·  3/12');
     stepCombatSandbox(s, idleLabInput(), 0.3);
     stepCombatSandbox(s, idleLabInput({ slot: 4, pressed: true }), 0.016);
-    expect(combatHud(s).status).toContain('膛内 1/2 · 备用 18');
+    expect(combatHud(s).status).toContain('1/18');
     stepCombatSandbox(s, idleLabInput({ reset: true }), 0.016);
-    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 18]);
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 6]);
     expect(s.projectiles).toHaveLength(0);
+  });
+
+  it('uses the same empty hand and harmless swing in the range and a dive', () => {
+    const lab = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[]});
+    stepCombatSandbox(lab,idleLabInput({slot:8,pressed:true}),.01);
+    expect(lab.hand).toBe('empty');
+    expect(lab.emptySwingAt).toBe(lab.time);
+    expect(lab.events).toHaveLength(0);
+    stepCombatSandbox(lab,idleLabInput({slot:1}),.01);
+    expect(lab.hand).toBe('weapon');
+    const d = createDive(1,{contract:'C', loadout:[null,'fixed:harpoon','product:flare']});
+    for (const [slot, hand] of [[0,'empty'],[1,'weapon'],[2,'item']] as const) {
+      stepDive(d,.01,[0,-9,38],null,false,false,{toolSlot:slot,attack:true});
+      expect(d.combat.hand).toBe(hand);
+    }
+  });
+  it('only transfers the bolts needed to fill the magazine', () => {
+    const s = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[]});
+    const fire = () => stepCombatSandbox(s,idleLabInput({slot:3,pressed:true}),.31);
+    const refill = () => {
+      stepCombatSandbox(s,idleLabInput({reload:true}),.01);
+      stepCombatSandbox(s,idleLabInput(),ARSENAL.harpoon.reload);
+    };
+    expect([s.loaded,s.reserve]).toEqual([4,12]);
+    fire(); fire();
+    expect([s.loaded,s.reserve]).toEqual([2,12]);
+    refill();
+    expect([s.loaded,s.reserve]).toEqual([4,10]);
+    fire(); fire(); refill();
+    expect([s.loaded,s.reserve]).toEqual([4,8]);
+  });
+  it('reloads from multiple carried packs in slot order, then from the gun', () => {
+    const d = createDive(1,{contract:'C',loadout:['product:shotgun',null,null,null,null,null,'product:shellPack','product:shellPack:1']});
+    const c = d.combat;
+    const tick = (dt:number,input:DiveInput={}) => stepDive(d,dt,[0,-9,38],null,false,false,input);
+    const cycle = () => {tick(1.2,{attack:true});tick(1.2,{attack:true});tick(.01,{reload:true});tick(1.5);};
+    const empty = createDive(1,{contract:'C',loadout:['product:shotgun']});
+    expect(publicDive(empty).shotgunReserve).toBe(6);
+    swapLoadoutSlots(d,6,3);
+    for(let i=0;i<6;i++) cycle();
+    expect(d.loadout![3]).toBeNull();
+    expect(c.shotgunReserve).toBe(6);
+    expect(publicDive(d).shotgunReserve).toBe(7);
+    cycle();
+    expect(d.loadout![7]).toBeNull();
+    expect([c.shotgunLoaded,c.shotgunReserve]).toEqual([2,5]);
   });
 
   it('automatically retrieves a wall bolt at 2 m in 3D after launch protection, up to 16 carried', () => {

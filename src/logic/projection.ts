@@ -1,3 +1,4 @@
+import { packReserve } from './shell-packs.ts';
 import { ARSENAL } from '../data/combat-arsenal.ts';
 import { weaponProgress } from './combat-sandbox.ts';
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
@@ -33,6 +34,8 @@ export function publicDive(dive: Dive) {
       taken: { ...dive.notice.taken, price: faceValue(dive.notice.taken) } } : null,
     // 道具栏状态。怪物的位置和诱饵不在这里：鮟鱇靠的就是玩家看不出它是怪（GDD §12.4）。
     tool: c.tool, loaded: c.loaded > 0, reloading: c.reloadLeft > 0, spears: c.loaded + c.reserve,
+    harpoonMag: c.loaded, harpoonReserve: c.reserve,
+    shotgunMag: c.shotgunLoaded, shotgunReserve: c.shotgunReserve + packReserve(c.ammoSlots),
     shotgunAmmo: c.shotgunLoaded + c.shotgunReserve, mines: c.mines, sawRatio: c.sawSeconds / ARSENAL.saw.seconds,
     harpoonReloadRatio: c.tool === 'harpoon' && c.reloadLeft > 0 ? 1 - c.reloadLeft / ARSENAL.harpoon.reload : Number(c.loaded > 0),
     ...(c.charging ? { spearCharge: c.charge } : {}),

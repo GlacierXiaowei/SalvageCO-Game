@@ -107,7 +107,10 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const loadout = opts.loadout ? [...opts.loadout] : null;
   const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null)) : 0;
   const initialTool = loadout && toolAt(loadout[activeSlot]);
-  if (initialTool) equipWeapon(combat, initialTool);
+  if (loadout) {
+    combat.ammoSlots = loadout;
+    equipWeapon(combat, initialTool ?? undefined, loadout[activeSlot] !== null);
+  }
   const maxDurability = opts.maxDurability ?? DURABILITY.max;
   const maxOxygen = opts.oxygenSeconds ?? RULES.oxygenSeconds;
   return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
@@ -247,7 +250,7 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
   if (dive.loadout[from] === null && dive.loadout[to] === null) return false;
   [dive.loadout[from], dive.loadout[to]] = [dive.loadout[to], dive.loadout[from]];
   const tool = activeDiveTool(dive);
-  equipWeapon(dive.combat, tool);
+  equipWeapon(dive.combat, tool, dive.loadout[dive.activeSlot] !== null);
   return true;
 }
 
@@ -287,7 +290,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     if (dive.loadout) {
       if (dive.activeSlot !== input.toolSlot) {
         dive.activeSlot = input.toolSlot;
-        equipWeapon(combat, activeDiveTool(dive));
+        equipWeapon(combat, activeDiveTool(dive), dive.loadout[dive.activeSlot] !== null);
       }
     } else if (COMBAT.tools[input.toolSlot]) equipWeapon(combat, COMBAT.tools[input.toolSlot]);
   }
@@ -299,13 +302,14 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   combat.stamina = dive.stamina; combat.staminaIdle = dive.staminaIdle; combat.exhausted = dive.exhausted;
   stepCombatSandbox(combat, {
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
-    held: !!equipped && !!input.attackHeld, pressed: !!equipped && !!input.attack,
+    held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
     released: !!equipped && !!input.attackReleased, reload: !!equipped && !!input.reload,
     reset: false, hurt: false, dash: false,
   }, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;
   if (combat.kits < kits && dive.loadout) dive.loadout[dive.activeSlot] = null;
+  if (dive.loadout && dive.loadout[dive.activeSlot] === null) equipWeapon(combat, undefined);
   for (const event of combat.events) if (event.id > serial) {
     if (event.kind === 'hit') combat.hits++;
     if (event.kind === 'shotgun' || event.kind === 'harpoon') combat.shotCount++;

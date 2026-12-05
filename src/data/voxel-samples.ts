@@ -254,14 +254,41 @@ function gridModel(id: string, shapes: Shape[], pivot?: V3): VoxelModel {
 }
 const rubber='rubber-carbon', alloy='steel-bright', pearl='med-white', deepSteel='platinum-deep';
 
+function dial(x: number, y: number, z: number, radius: number): Shape[] {
+  const shapes = [barrel(1,[x,y,z],radius,1.4,'brass'), barrel(1,[x,y+1.5,z],radius-1,.6,pearl)];
+  for (const a of [-2.25,-1.45,-.65,.15,.95,1.75,2.3]) {
+    const dx=Math.sin(a), dz=-Math.cos(a);
+    shapes.push(link([x+dx*(radius-1.7),y+2,z+dz*(radius-1.7)],
+      [x+dx*(radius-1),y+2,z+dz*(radius-1)],.56,'paint-navy'));
+  }
+  shapes.push(link([x,y+2.1,z],[x+radius*.47,y+2.1,z-radius*.37],.64,'paint-red'));
+  return shapes;
+}
+
 export function diverGauntlet(): VoxelModel {
   const shapes: Shape[] = [
-    // 哑光潜水服小臂 + 1 道简洁黄铜腕环 + 深炭黑一体连指手套（严格 3 色）
-    taper([0,0,6],[0,1.5,-18],5.2,4.0,'suit'),
-    barrel(2,[0,1.5,-19.2],4.4,1.2,'brass'),
-    pad([-3.5,-1.5,-29],[3.5,4.4,-20.2],1.4,'glove'),
-    link([-2.6,3.4,-26.5],[-2.9,4.5,-21.8],1.2,'glove'),
+    taper([1,-1,6],[0,2,-21],5.8,4.25,'suit'),
+    pad([-3.2,1,-17],[4.5,6,4],2,'paint-navy'),
+    plate([-3,4,-15],[3.8,7,2],1.2,'med-cobalt'),
+    plate([-2,6,-13],[3,7.6,-11],.35,'enamel-cream'),
+    plate([-2,6,-8],[3,7.6,-6],.35,'enamel-cream'),
+    barrel(2,[0,2,-18],4.8,1.6,rubber), barrel(2,[0,2,-21],5.1,1.35,'brass'),
+    barrel(2,[0,2,-22.8],4.6,.8,'worn-steel'),
+    pad([.2,1,-30],[4.5,7.1,-22],1.7,rubber),
+    plate([2,5,-29],[4.5,7.6,-23],1.15,'paint-navy'),
+    link([-2.7,5.8,-27],[-3.3,7,-23.6],1.35,rubber),
+    link([-3.3,7,-23.6],[-.4,7.3,-23.1],1.4,'worn-steel'),
+    ...dial(0,6,-16.7,3.5)
   ];
+  // Four separate curled fingers wrap the handle and keep an open socket through the fist.
+  for(let i=0;i<4;i++){
+    const y=1+i*1.8, z=-28.7-i*.35;
+    shapes.push(link([2.9,y,z],[.2,y,z-1.7],1.15,rubber),
+      link([.2,y,z-1.7],[-2.6,y,z-.2],1.1,'glove'),
+      link([-2.6,y,z-.2],[-2.8,y,z+1.5],1.05,'glove'),
+      pad([2,y-.6,z-1],[3.8,y+.6,z+.5],.4,'worn-steel'));
+  }
+  for(const side of [-1,1]) shapes.push(link([side*3.5,2,4],[side*4,2,-15],.85,'canvas'));
   return gridModel('hand',shapes);
 }
 

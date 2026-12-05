@@ -375,7 +375,7 @@ const player: Plugin = {
           }
           if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) state.nightVision = !state.nightVision;
           if (lab) {
-            for (let i=1;i<=7;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
+            for (let i=1;i<=8;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
             const enabled=active();
             labHeld=enabled && input.mouse.button(0);
             labEdges.release.push(enabled && input.mouse.justReleased(0));

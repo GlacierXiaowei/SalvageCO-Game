@@ -5,7 +5,7 @@ import { loseAll } from './inventory.ts';
 import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipFromBagToCarried, equipmentLimits,
   keepOwnedRepairSlots, moveCarriedSlot, repairAllEquipment, repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems,
   sortEquipmentStock, unequipCarriedSlot, upgradeEquipment,
-  type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
+  ownedAfterDive, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { generateContractBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
 import { toggleEquipPotential, upgradeCorePotential, type PotentialUpgradeResult } from './core-potential.ts';
@@ -143,6 +143,7 @@ export function finishDive(session: Session): Settlement | null {
   session.launchRepair = null;
   // 道具栏不属于战利品背包，紧急救援也不丢（GDD §7.3）。
   session.company.kits += session.dive.combat.kits;
+  if (session.dive.loadout) session.company.equipment.owned = ownedAfterDive(session.company.equipment, session.dive.loadout);
   session.company.equipment.carried = session.dive.loadout ?? keepOwnedRepairSlots(session.company.equipment.carried, session.company.kits);
   session.dive.combat.kits = 0;
   session.screen = 'result';
