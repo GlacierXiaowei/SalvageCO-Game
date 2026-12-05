@@ -260,11 +260,11 @@ export function diverGauntlet(style: HandStyle = 'a'): VoxelModel {
   const sleeve = style === 'b' ? 'suit-abyss' : 'suit-silver';
   const seal = style === 'b' ? 'suit-silver' : 'suit-blue';
   const shapes = [
-    box(metres(-4,-21,-4), metres(4,-10,4), sleeve),
+    box(metres(-4,-35,-4), metres(4,-10,4), sleeve),
     box(metres(-4,-9,-4), metres(4,-9,4), seal),
     box(metres(-4,-8,-4), metres(4,0,4), 'suit-carbon'),
   ];
-  if (style === 'a') shapes.push(box(metres(-4,-21,2), metres(-4,-10,3), seal));
+  if (style === 'a') shapes.push(box(metres(-4,-35,2), metres(-4,-10,3), seal));
   return gridModel(style === 'a' ? 'hand' : 'hand-'+style, shapes);
 }
 
