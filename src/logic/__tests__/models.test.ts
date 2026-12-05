@@ -120,6 +120,10 @@ describe('monster, hand and boat', () => {
       expect(model.id).toBe(handModel(style).id);
       const [, handHi] = modelBounds(model);
       expect(HAND_VIEW.pivot[2] + handHi[2], style).toBeLessThan(-0.08);
+      // A rotation cannot put any voxel nearer the camera than its distance from the knuckles.
+      const [handLo] = modelBounds(model);
+      const radius = Math.hypot(...handLo.map((v,i) => Math.max(Math.abs(v), Math.abs(handHi[i])) + model.unit/2));
+      expect(HAND_VIEW.knuckles[2] + radius, style).toBeLessThan(-0.08);
     }
     for (const tool of COMBAT.tools) {
       // 按显示层静止时的摆法算工具包围盒八个角在相机空间里的位置：工具先缩放、绕 X 倾斜，挂在拳心；手再按朝向转。

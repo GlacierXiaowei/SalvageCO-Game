@@ -256,27 +256,16 @@ function gridModel(id: string, shapes: Shape[], pivot?: V3): VoxelModel {
 const rubber='rubber-carbon', alloy='steel-bright', pearl='med-white', deepSteel='platinum-deep';
 
 export function diverGauntlet(style: HandStyle = 'a'): VoxelModel {
-  const white = 'suit-silver', carbon = 'suit-carbon', blue = 'suit-blue';
-  const tactical = style === 'b', slim = style === 'c';
-  const wrist = slim ? -22 : -19;
-  const width = tactical ? 6 : slim ? 4 : 5;
-  const shapes: Shape[] = [
-    // The sleeve extends back past the lower frame; the thumb sits on the medial (-X) side.
-    plate([-width,-4,wrist],[width,5,9],tactical ? 3 : 1, tactical ? 'suit-abyss' : white),
-    plate([-5,-3,wrist-3],[5,5,wrist+1],1,slim ? blue : carbon),
-    pad([-4,-2,wrist-13],[4,5,wrist-3],1.5,carbon),
-    plate([-6,-1,wrist-10],[-3,3,wrist-4],1,carbon),
-    plate([-3,4,wrist-12],[3,6,wrist-5],1,style === 'a' ? blue : white),
+  // Local +Y ends at the knuckles. Glove, seal and sleeve share one square outline.
+  const sleeve = style === 'b' ? 'suit-abyss' : 'suit-silver';
+  const seal = style === 'b' ? 'suit-silver' : 'suit-blue';
+  const shapes = [
+    box(metres(-4,-21,-4), metres(4,-10,4), sleeve),
+    box(metres(-4,-9,-4), metres(4,-9,4), seal),
+    box(metres(-4,-8,-4), metres(4,0,4), 'suit-carbon'),
   ];
-  if (style === 'a') {
-    // Repaint the upper outside edge without raising the stripe above the sleeve.
-    shapes.push(plate([2,4,wrist+3],[5,5,8],0,blue),
-      plate([-2,4,wrist-2],[2,5,wrist-1],0,'suit-status'));
-  } else if (tactical) {
-    shapes.push(plate([-6,-4,wrist],[6,5,wrist+3],2,white),
-      plate([-4,4,wrist-2],[-1,5,wrist-1],0,'suit-status'));
-  }
-  return gridModel(style === 'a' ? 'hand' : 'hand-'+style,shapes);
+  if (style === 'a') shapes.push(box(metres(-4,-21,2), metres(-4,-10,3), seal));
+  return gridModel(style === 'a' ? 'hand' : 'hand-'+style, shapes);
 }
 
 export function salvageCrowbar(): VoxelModel {

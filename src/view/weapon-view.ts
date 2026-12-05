@@ -1438,11 +1438,20 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 tool = entity(key, meshes.get(key)!, vox, ZERO, hand);
                 shown = key;
               }
-              const swing = s.hand === 'empty' ? kickCurve(s.time - s.emptySwingAt, 0.10, 0.34) : 0;
-              const bob = Math.sin(s.time * 1.7) * 0.007;
-              const [x,y,z] = s.hand === 'empty' ? HAND_VIEW.pivot : LAB_MODELS[5].pos;
-              transform(hand, [x - swing * 0.09, y + bob + swing * 0.055, z - swing * 0.11],
-                facingQuat(HAND_VIEW.yaw + swing * 0.26, HAND_VIEW.pitch + bob + swing * 0.18));
+              const bob = Math.sin(s.time * 1.7);
+              if (s.hand === 'empty') {
+                const age = s.time - s.emptySwingAt;
+                const peak = ARSENAL.fist.hitDelay;
+                const swing = age < peak ? inOut(age / peak) : 1 - inOut((age - peak) / (0.34 - peak));
+                // Sweep the knuckles in camera space. The crest lies between rest and contact.
+                const angle = Math.PI * swing;
+                const [x,y,z] = HAND_VIEW.knuckles;
+                transform(hand, [x - 0.20 * (1 - Math.cos(angle)), y + 0.09 * Math.sin(angle) + bob * 0.002, z - 0.075 * swing],
+                  eulerQuat(-0.76 + 0.14 * swing, 0.54 - 0.63 * swing, -0.76 + 1.40 * swing));
+              } else {
+                const [x,y,z] = LAB_MODELS[5].pos;
+                transform(hand, [x,y+bob*0.007,z], facingQuat(HAND_VIEW.yaw, HAND_VIEW.pitch+bob*0.007));
+              }
               return;
             }
             const model=LAB_MODELS[LAB_TOOLS.indexOf(s.tool)],age=s.time-s.actionAt;

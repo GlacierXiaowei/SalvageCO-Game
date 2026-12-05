@@ -418,7 +418,9 @@ export const ANGLER_LIGHT: ModelLight = (() => {
  * 右手：挂在相机下，根节点在手肘附近（挥击绕它转）。坐标是相机空间：+X 右，+Y 上，-Z 前。
  * grip 是握着的工具的根节点（拳心），相对手的根节点。
  */
-export const HAND_VIEW = { pivot: [.27,-.28,-.25] as V3, yaw:-.20, pitch:.13, grip:[0,.065,-.421875] as V3 } as const;
+export const HAND_VIEW = {
+  knuckles: [.405,-.267,-.645] as V3,
+  pivot: [.27,-.28,-.25] as V3, yaw:-.20, pitch:.13, grip:[0,.065,-.421875] as V3 } as const;
 export const handModel = diverGauntlet;
 export const spearModel = salvageDart;
 
