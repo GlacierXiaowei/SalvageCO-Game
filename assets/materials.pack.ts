@@ -38,7 +38,10 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
-    // 藏品本体：salvage_lab::collectible_surface 保留哑光/金属/釉面，并加 360° 自亮保底与品质色菲涅尔边缘光。
+    // 藏品 A 版（主排）：原生标准体素材质，无自发光、无点光；B 版 item-lit-* 走 collectible_surface 做克制微亮。
+    'material/item-matte': Materials.standard({ baseColor: [1,1,1,1], roughness: .94, metallic: 0 }),
+    'material/item-metal': Materials.standard({ baseColor: [1,1,1,1], roughness: .32, metallic: .72 }),
+    'material/item-gloss': Materials.standard({ baseColor: [1,1,1,1], roughness: .24, metallic: .04, clearcoat: .56, staticSwitches: { clearcoat: true } }),
     ...Object.fromEntries(GRADES.flatMap((grade, g) => ['matte', 'metal', 'gloss'].map((kind, k) =>
       [`material/item-lit-${kind}-${grade}`, Materials.standard({
         surfaceModule: 'salvage_lab::collectible_surface',
@@ -47,12 +50,11 @@ export default definePack({
     'material/item-translucent': Materials.unlit([1,1,1,.28], {
       queue: RenderQueue.Transparent, renderState: { ...waterBlend, cullMode: 'back' } }),
     'material/item-glow': Materials.unlit([.88,.88,.88,1]),
-    // 藏品光效：同一份 salvage_lab::collectible_fx，按 mode 切换（0 光晕 1 彗尾 2 古董彩虹光晕 3 古董方块 4 方块微粒 5 体素轻雾）。
-    ...Object.fromEntries(GRADES.flatMap((grade, g) => [['halo', 0, sparkBlend], ['tail', 1, sparkBlend],
-      ['spark', 4, sparkBlend], ['mist', 5, waterBlend]].map(([name, mode, blend]) =>
+    // 藏品体素粒子：同一份 salvage_lab::collectible_fx，按 mode 切换（0 品质方块微粒 1 品质体素轻雾 2 古董七彩微粒 3 古董七彩轻雾）。
+    ...Object.fromEntries(GRADES.flatMap((grade, g) => [['spark', 0, sparkBlend], ['mist', 1, waterBlend]].map(([name, mode, blend]) =>
       [`material/item-${name}-${grade}`, itemFx(g, mode as number, blend as typeof sparkBlend)]))),
-    'material/item-antique-halo': itemFx(0, 2, sparkBlend),
-    'material/item-antique-spark': itemFx(0, 3, sparkBlend),
+    'material/item-antique-spark': itemFx(0, 2, sparkBlend),
+    'material/item-antique-mist': itemFx(0, 3, waterBlend),
     'material/lab-hardware': Materials.standard({
       surfaceModule: 'salvage_lab::active_hardware',
       parameters: [{ name: 'effectKind', type: 'f32' }, { name: 'activity', type: 'f32' }],

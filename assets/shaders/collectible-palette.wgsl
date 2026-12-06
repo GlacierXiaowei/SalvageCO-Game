@@ -9,14 +9,9 @@ fn gradeColor(g: f32) -> vec3<f32> {
   return vec3<f32>(1.0, 0.065, 0.13);
 }
 
-// Fresnel rim strength: clearly stepped white < blue < purple < gold < red.
+// Very thin outline tint on the lit variant; stays a faint accent, never a wash.
 fn gradeRim(g: f32) -> f32 {
-  return 0.14 + 0.27 * g + 0.04 * g * g;
-}
-
-// Peak opacity of the centre halo / tail / sparks per grade.
-fn gradeGlow(g: f32) -> f32 {
-  return 0.16 + 0.10 * g;
+  return 0.025 + 0.02 * g;
 }
 
 fn rainbow(h: f32) -> vec3<f32> {

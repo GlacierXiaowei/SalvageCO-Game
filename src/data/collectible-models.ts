@@ -103,9 +103,12 @@ function jadeSeal():ItemPart[] {
 }
 
 function amber():ItemPart[] {
-  // Base plate tops out exactly at the stone floor (y=2); no claws enter the shell. The insect keeps >=3 voxels of amber on every side.
-  const s:Shape[]=[bevel([-9,0,-5],[9,1,5],.6,'brass'),bevel([-8,1,-4],[8,2,4],.8,'ebony'),
-    oval([0,9,0],[1.4,3,.9],'insect'),oval([0,12,0],[1.4,1.4,1],'insect')];
+  // Ebony plate tops out at y=1, one voxel below the stone floor (y=2), so no faces are coplanar with the translucent shell.
+  // Four brass pegs run from the plate up into the stone interior (end y=3) and carry it without touching its floor plane.
+  const s:Shape[]=[bevel([-9,0,-5],[9,1,5],.4,'ebony')];
+  for(const px of [-5,5])for(const pz of [-2,2])s.push(wire([px,1,pz],[px,3,pz],.9,'brass'));
+  s.push(
+    oval([0,9,0],[1.4,3,.9],'insect'),oval([0,12,0],[1.4,1.4,1],'insect'));
   for(const d of [-1,1]){
     s.push(wire([d,12,0],[d*3,14,0],.65,'insect'));
     for(const [span,tip] of [[5,12.6],[3.8,7.4]]) {
