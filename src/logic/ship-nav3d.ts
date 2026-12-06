@@ -489,12 +489,24 @@ export class ShipNav {
     }
     return best;
   }
+  /**
+   * Goal node for a target point: prefer the nearest node with a clear straight line to the target, so a diver hovering
+   * beside the V4 flights is never snapped through a railing / tread onto the stairs. Falls back to the plain nearest.
+   */
+  private goalNode(k:Kind,to:Point,target:Region|undefined,goalFace?:number){
+    const faceOk=(n:Node)=>n.r===target&&(goalFace===undefined?n.face<0:n.face===goalFace);
+    const plain=this.nearest(k,to,faceOk);
+    if(!plain||this.sight(to,plain.p))return plain;
+    const cap=len3(to,plain.p)+3;
+    const open=this.nearest(k,to,n=>faceOk(n)&&len3(to,n.p)<=cap&&this.sight(to,n.p));
+    return open??plain;
+  }
   path(k:Kind,from:Point,to:Point,allow:(d:Passage)=>boolean=()=>true,bias=0,goalFace?:number){
     const g=this.graph(k),r=this.region(from),target=this.region(to);
     const start=this.startNode(k,from);
     const barrier=this.blockingDoor(k,r,target);
     const goal=barrier?this.nearest(k,offset(barrier.pos,[0,bodies[k].height/2,0]),n=>n.r===r&&!n.door):
-      this.nearest(k,to,n=>n.r===target&&(goalFace===undefined?n.face<0:n.face===goalFace));
+      this.goalNode(k,to,target,goalFace);
     if(!start||!goal)return {steps:[] as Node[],reached:false};
     const cost=new Float64Array(g.nodes.length).fill(Infinity),parent=new Int32Array(g.nodes.length).fill(-1);
     const done=new Uint8Array(g.nodes.length),heap=new Heap();let best=start;

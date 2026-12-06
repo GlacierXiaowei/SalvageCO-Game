@@ -59,6 +59,8 @@ export interface MonsterState {
   rage: boolean;
   /** Ship spider folds its outer leg joints in narrow spaces. */
   tuck?: number;
+  /** Ship drowned: 0 upright .. 1 prone (lengthwise under a low beam), eased in the logic so the view can pose it. */
+  stoop?: number;
 }
 export interface Bolt { id: number; pos: Point; dir: Point; travelled: number }
 export interface ArenaPlacement { kind: MonsterModelId; pos: Point; yaw: number; surface?: number }
@@ -878,10 +880,21 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   const tauntSlam=m.kind==='juggernaut'&&!!blocker&&!doorClosed(blocker)&&
     Math.hypot(s.position[0]-blocker.pos[0],s.position[2]-blocker.pos[2])<=DOOR_TAUNT_RANGE&&len3(t.pos,blocker.pos)<=2.15;
   const eelHold=m.kind==='eel'&&b.phase==='chase'&&!b.evading&&sight&&dist<=T.eelHold[1];
-  const ready=tauntSlam||dist<=(m.surface>=0&&m.kind==='spider'?T.wallReach:engageRange(t,st.reach));
+  // Melee bodies start a swing on horizontal reach alone; release() still applies the vertical hit tolerance,
+  // so a diver hovering overhead sees a whiff instead of a monster frozen underneath.
+  const melee=m.kind==='crab'||m.kind==='juggernaut';
+  const ready=tauntSlam||(melee?flat:dist)<=(m.surface>=0&&m.kind==='spider'?T.wallReach:engageRange(t,st.reach));
+  const canHurt=m.kind==='juggernaut'?playerHeight(s)<=T.slamFrontHeight:
+    !melee||Math.abs(to[1])<=t.size[1]/2+(T.meleeVerticalSlack[m.kind]??.9);
+  const yaw0=m.yaw;
   const attack=ai.tick(b,actor,s.position,dt,alert,attacking||eelHold?0:st.speed,ready,
-    s.targets.filter(o=>o!==t&&o.hp>0).map(o=>o.pos),t.lastHitAt===s.time,alertPos);
-  m.up=ai.normal(actor.face);m.surface=actor.face;t.pos=actor.pos;
+    s.targets.filter(o=>o!==t&&o.hp>0).map(o=>o.pos),t.lastHitAt===s.time,alertPos,canHurt);
+  t.pos=actor.pos;
+  if(m.kind==='drowned'){
+    // The lengthwise duck under the return-flight beam is posed by the animator at half the old facing-snap rate.
+    m.stoop=(m.stoop??0)+(Number(actor.face===-3)-(m.stoop??0))*Math.min(1,dt*7);
+    m.up=UP;m.surface=actor.face===-3?FLOOR:actor.face;
+  }else{m.up=ai.normal(actor.face);m.surface=actor.face;}
   if(m.kind==='spider'){
     const narrow=ai.gallery.doors.some(d=>len3(t.pos,add(d.pos,UP,.8))<2.2)||
       !ai.nav.clear(t.pos,t.pos,m.surface<0?add(ZERO,[1.06,.39,1.06],MONSTER_SCALE.spider):ai.nav.extent('spider',m.surface));
@@ -889,7 +902,7 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   }
   if(attack||attacking||eelHold)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
   else m.yaw=actor.yaw;
-  m.fwd=actor.face===-3?[0,-1,0]:actor.face>=0?alongSurface(m.up,attack?to:add(actor.pos,before,-1),m.fwd):forwardOf(m.yaw);
+  m.fwd=actor.face>=0?alongSurface(m.up,attack?to:add(actor.pos,before,-1),m.fwd):forwardOf(m.yaw);
   if(!attacking&&m.kind==='spider'&&b.phase==='chase'&&!ai.nav.region(t.pos)?.shaft&&
     ai.nav.region(t.pos)===ai.nav.region(s.position)&&dist>st.reach&&canLeap(s,t,m,dist)&&b.travelled+dist<18){
     const start=add(t.pos,m.up,m.surface>=0?.3:.15);
@@ -943,7 +956,11 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     if(m.kind==='eel'&&dist<T.fleeRange&&m.fleeCooldown===0)startShipFlee(ai,t,m,to);
     else if(m.cooldown===0&&Math.abs(wrap(Math.atan2(to[0],to[2])-m.yaw))<.5)startAttack(m);
   }else if(m.phase!==(b.phase==='chase'?'chase':'idle'))setPhase(m,b.phase==='chase'?'chase':'idle');
-  const moved=len3(before,t.pos);m.stride+=moved;m.speed=dt>0?moved/dt:0;
+  // Spider legs step through an in-place turn and ease back to rest instead of snapping (stop-start crowding).
+  const turned=m.kind==='spider'&&m.surface!==AIR?Math.abs(wrap(m.yaw-yaw0))*.45:0;
+  const moved=len3(before,t.pos)+turned;m.stride+=moved;
+  const speed=dt>0?moved/dt:0;
+  m.speed=m.kind==='spider'?m.speed+(speed-m.speed)*Math.min(1,dt*8):speed;
 }
 
 /** 电鳗后摇移速倍率：前 1 s 50%，之后 1 s 线性回到 100%，最后 0.5 s 正常。 */
@@ -1019,6 +1036,8 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
   if(ai)ai.lastNoise=s.serial;
   const callers=ai?s.targets.filter(t=>t.hp>0&&ai.brains.get(t.id)!.phase==='chase'&&!ai.brains.get(t.id)!.evading&&
     (ai.nav.sight(t.pos,s.position)||t.monster!.phase==='windup'||t.monster!.phase==='recover')):[];
+  // Same-room sharing: a chaser that sees the diver refreshes its roommates every ~0.5 s (never next door / upstairs).
+  const shared=ai?ai.shareTargets(dt,s.targets.filter(t=>t.hp>0),s.position):undefined;
   for(const t of s.targets)if(t.monster){
     let alertPos:Point|null=null;
     if(ai){
@@ -1028,6 +1047,7 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
         const caller=callers.find(o=>o!==t&&hearsFight(ai.nav,o.pos,t.pos));
         if(caller)alertPos=caller.pos;
       }
+      if(shared?.has(t.id))alertPos=s.position;
     }
     stepMonster(s,t,t.monster,dt,!!alertPos,alertPos);
   }

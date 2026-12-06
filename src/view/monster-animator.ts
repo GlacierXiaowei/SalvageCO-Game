@@ -125,6 +125,8 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       const g = m.stride * 2.4;
       const side = swingSide(m);
       offset[1] += Math.sin(c * 1.3) * 0.05;
+      // 遇低梁 / 转弯自动俯身：整身绕躯干枢轴前倾到水平。stoop 由逻辑层按原朝向插值一半的速率缓动（3B2-P6）。
+      rootPitch += (m.stoop ?? 0) * Math.PI / 2;
       set(p, 'torso', rot(0.1 + 0.28 * w + Math.sin(c * 1.1) * 0.03 + 0.08 * cock + 0.36 * hit,
         Math.sin(c * 0.5) * 0.06 + side * (0.55 * cock - 0.5 * hit), Math.sin(c * 0.6) * 0.07 - side * 0.08 * hit));
       for (const [id, sgn] of [['l', -1], ['r', 1]] as const) {

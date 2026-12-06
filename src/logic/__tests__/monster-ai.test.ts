@@ -466,3 +466,86 @@ describe('3B2-P4 寄居蟹：攻击盒竖直容差与破壳后电锯不再越锯
     expect(flat()-d0).toBeLessThanOrEqual(.3);
   });
 });
+
+describe('3B2-P6 实船怪物 AI 体验收口',()=>{
+  const DT=1/60;
+  const fresh=()=>createShipArena(shipGallery(shipLayout(1)));
+  it('寄居蟹面对头顶悬停玩家照常挥空出招，超出竖直容差不掉血',()=>{
+    const s=fresh(),ship=s.arena.ship!;
+    const crab=s.targets.find(t=>t.monster!.kind==='crab')!,b=ship.brains.get(crab.id)!;
+    s.targets=[crab];b.phase='chase';
+    let swung=false;
+    for(let f=0;f<240;f++){
+      s.position=[crab.pos[0]+.5,-33.1,crab.pos[2]-.3];
+      stepMonsterArena(s,{...input},DT);
+      if(crab.monster!.phase==='windup')swung=true;
+    }
+    expect(swung).toBe(true);
+    expect(s.hp).toBe(100);
+  });
+  it('排查（眺望）或放弃冷却期间受击 / 贴脸，下一拍立即重锁追击并保持',()=>{
+    const look=ai.spawn('drowned',[808,-34.5,-1],'westCorridor',0),a=actor(look.patrolAnchor,Math.PI/2);
+    look.phase='investigate';look.countdown=INVESTIGATE_TIME;
+    const behind:Point=[a.pos[0]-1.6,a.pos[1],a.pos[2]];
+    expect(perceives(ai.nav,'drowned',a,behind)).toBe(false);
+    ai.tick(look,a,behind,dt,false,1.8,false,[]);
+    expect(look.phase).toBe('chase');
+    const hurt=ai.spawn('drowned',[808,-34.5,-1],'westCorridor',1),h=actor(hurt.patrolAnchor,Math.PI/2);
+    hurt.phase='investigate';
+    const hidden:Point=[805,-34.6,-5];
+    ai.tick(hurt,h,hidden,dt,false,1.8,false,[],true);
+    expect(hurt.phase).toBe('chase');
+    for(let i=0;i<20;i++)ai.tick(hurt,h,hidden,dt,false,1.8,false,[]);
+    expect(hurt.phase).toBe('chase');
+    const calm=ai.spawn('drowned',[808,-34.5,-1],'westCorridor',2),c=actor(calm.patrolAnchor,Math.PI/2);
+    calm.grace=3;calm.graceProbe=.4;
+    ai.tick(calm,c,[c.pos[0]+1.5,c.pos[1],c.pos[2]],dt,false,1.8,false,[]);
+    expect(calm.phase).toBe('chase');
+    expect(calm.grace).toBe(0);
+  });
+  it('玩家悬停在 V4 楼梯旁空域时，目标节点不隔栏杆吸附到楼梯踏面；直线可达时溺尸直游',()=>{
+    const hover:Point=[825.25,-34.5,-1.25];
+    const route=ai.nav.path('drowned',[818,-34.5,-1],hover);
+    expect(route.steps.length).toBeGreaterThan(0);
+    expect(ai.nav.sight(hover,route.steps[route.steps.length-1].p)).toBe(true);
+    const b=ai.spawn('drowned',[808,-34.5,-1],'westCorridor',3),a=actor(b.patrolAnchor,Math.PI/2);
+    b.phase='chase';
+    const player:Point=[a.pos[0]+4,a.pos[1]+.3,a.pos[2]];
+    ai.tick(b,a,player,dt,false,1.8,false,[]);
+    expect(b.path).toHaveLength(1);
+    expect(len3(b.path[0].p,player)).toBeLessThan(.4);
+  });
+  it('RM-L02 玩家高空悬停且飞扑冷却时，地面巨蛛就近爬上本房墙面反制',()=>{
+    const s=fresh(),ship=s.arena.ship!;
+    const spider=s.targets.find(t=>t.monster!.kind==='spider'&&ship.brains.get(t.id)!.home==='RM-M03')!,b=ship.brains.get(spider.id)!;
+    const start=ship.nav.nearest('spider',[793,-35.6,2],n=>n.r.id==='RM-L02'&&n.face<0&&!n.door&&ship.nav.isReachableNode('spider',n))!;
+    spider.pos=start.p;spider.monster!.surface=FLOOR;b.face=-1;b.patrolAnchor=start.p;b.home='RM-L02';b.path=[];b.phase='chase';
+    let countered=false;
+    for(let f=0;f<480&&!countered;f++){
+      s.position=[789,-31,-4];
+      // 飞扑冷却中：必须靠就近上墙反制，而不是原地等扑。
+      spider.monster!.leapCooldown=99;
+      stepMonsterArena(s,{...input},DT);
+      if(spider.monster!.surface>=0)countered=true;
+    }
+    expect(countered).toBe(true);
+    expect(ship.nav.region(spider.pos)?.id).toBe('RM-L02');
+  });
+  it('同房一只怪直视追击时同步唤醒同房巡逻怪，隔壁房与楼上不受影响',()=>{
+    const s=fresh(),ship=s.arena.ship!;
+    const hall=s.targets.find(t=>t.monster!.kind==='drowned'&&ship.brains.get(t.id)!.home==='westCorridor')!;
+    const eel=s.targets.find(t=>t.monster!.kind==='eel')!;
+    const others=s.targets.filter(t=>t!==hall&&t!==eel);
+    ship.brains.get(hall.id)!.phase='chase';
+    s.position=[hall.pos[0]+2,hall.pos[1],hall.pos[2]];
+    expect(ship.nav.sight(hall.pos,s.position)).toBe(true);
+    // 侧室巡逻怪自己看不见玩家：只验证同房共享，不混入正当目视。
+    for(const o of others)expect(ship.nav.sight(o.pos,s.position)).toBe(false);
+    const ids=ship.shareTargets(.5,s.targets,s.position);
+    expect(ids.has(eel.id)).toBe(true);
+    for(const o of others)expect(ids.has(o.id)).toBe(false);
+    for(let f=0;f<40;f++)stepMonsterArena(s,{...input},DT);
+    expect(ship.brains.get(eel.id)!.phase).toBe('chase');
+    for(const o of others)expect(ship.brains.get(o.id)!.phase).toBe('patrol');
+  });
+});
