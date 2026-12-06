@@ -27,6 +27,8 @@ const walker=(k:Kind)=>bodies[k].mode!=='swim3d';
 export interface Node {p:Point;r:Region;id:number;face:number;door?:Passage}
 interface Graph { nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point>; compSize:Int32Array }
 const bin=(x:number,y:number,z:number)=>(x*128+y)*128+z;
+/** Static collision bin size (m). Small bins keep the box list per sweep short in cluttered rooms. */
+const CELL=1;
 const mix=(a:Point,b:Point,t:number):Point=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
 
 const extents=(k:Kind,axis?:0|2):Vec=>{
@@ -108,22 +110,27 @@ export class ShipNav {
     });
   }
   private cells(a:Point,b:Point,fn:(key:number)=>void){
-    for(let x=Math.floor(a[0]/2);x<=Math.floor(b[0]/2);x++)
-      for(let y=Math.floor(a[1]/2);y<=Math.floor(b[1]/2);y++)
-        for(let z=Math.floor(a[2]/2);z<=Math.floor(b[2]/2);z++)fn(bin(x,y,z));
+    for(let x=Math.floor(a[0]/CELL);x<=Math.floor(b[0]/CELL);x++)
+      for(let y=Math.floor(a[1]/CELL);y<=Math.floor(b[1]/CELL);y++)
+        for(let z=Math.floor(a[2]/CELL);z<=Math.floor(b[2]/CELL);z++)fn(bin(x,y,z));
   }
   region(p:Point){return this.gallery.regions.find(r=>inside(p,r));}
   clear(a:Point,b:Point,e:Point){
-    let ok=true;
-    const lo:Vec=[0,0,0],hi:Vec=[0,0,0];
-    for(let i=0;i<3;i++){lo[i]=Math.min(a[i],b[i])-e[i];hi[i]=Math.max(a[i],b[i])+e[i];}
-    this.cells(lo,hi,key=>{if(ok&&this.staticBins.get(key)?.some(box=>{
-      if(!sweep(a,b,box,e))return false;
-      if(e[0]!==bodies.drowned.width/2||e[1]!==bodies.drowned.height/2)return true;
-      profile??=swimmerBands();
-      return profile.some(({dy,e})=>sweep(offset(a,[0,dy,0]),offset(b,[0,dy,0]),box,e));
-    }))ok=false;});
-    return ok;
+    // Hot path of every graph build: plain loops that stop at the first blocking box.
+    const x0=Math.floor((Math.min(a[0],b[0])-e[0])/CELL),x1=Math.floor((Math.max(a[0],b[0])+e[0])/CELL);
+    const y0=Math.floor((Math.min(a[1],b[1])-e[1])/CELL),y1=Math.floor((Math.max(a[1],b[1])+e[1])/CELL);
+    const z0=Math.floor((Math.min(a[2],b[2])-e[2])/CELL),z1=Math.floor((Math.max(a[2],b[2])+e[2])/CELL);
+    const swimmer=e[0]===bodies.drowned.width/2&&e[1]===bodies.drowned.height/2;
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++){
+      const group=this.staticBins.get(bin(x,y,z));if(!group)continue;
+      for(const box of group){
+        if(!sweep(a,b,box,e))continue;
+        if(!swimmer)return false;
+        profile??=swimmerBands();
+        for(const band of profile)if(sweep(offset(a,[0,band.dy,0]),offset(b,[0,band.dy,0]),box,band.e))return false;
+      }
+    }
+    return true;
   }
   ceilingAt(k:Kind,p:Point,r:Region){
     const rad=bodies[k].width/2+.14;
@@ -199,6 +206,8 @@ export class ShipNav {
       let group=g.bins.get(key);if(!group)g.bins.set(key,group=[]);group.push(n.id);return n;
     };
     const link=(a:Node,b:Node)=>{g.edges[a.id].push(b.id);g.edges[b.id].push(a.id);};
+    // Shaft swim layers: the tall drowned needs 0.125 m to thread the switchback head beam; the small eel does not.
+    const shaftStep=Math.max(.125,Math.min(.25,(.5-e[1])));
     for(const r of this.gallery.regions){
       for(let x=r.min[0]+.5;x<r.max[0];x+=.5)for(let z=r.min[2]+.5;z<r.max[2];z+=.5){
         // Walkers step onto shallow deck plates and sills. Swimmers have multiple depth layers.
@@ -212,7 +221,7 @@ export class ShipNav {
           const yStart=r.min[1]+(r.shaft?.125:e[1]+.2);
           const yCap=r.shaft?r.max[1]:r.max[1]-swimTopExtent(k)-SWIM_HEADROOM;
           const tall=r.max[1]-r.min[1]>5;
-          for(let y=yStart;y<yCap;y+=r.shaft?.125:tall&&y>r.min[1]+3.2?1:.5){
+          for(let y=yStart;y<yCap;y+=r.shaft?shaftStep:tall&&y>r.min[1]+3.2?1:.5){
             const p:Point=[x,y,z];if(this.onStairRoute(p,r,k)&&this.clear(p,p,e)&&this.hasHeadroom(k,p,r))add(p,r);
           }
         }
@@ -235,7 +244,7 @@ export class ShipNav {
     if(mode==='swim3d')for(const r of this.gallery.regions.filter(r=>r.shaft==='V4')){
       const x0=(r.min[0]+r.max[0])/2,z0=(r.min[2]+r.max[2])/2;
       for(let x=x0+1.75;x<=x0+3;x+=.25)for(let z=z0-.25;z<=z0+1.75;z+=.25)
-        for(let y=r.min[1]+2;y<r.max[1];y+=.125){
+        for(let y=r.min[1]+2;y<r.max[1];y+=shaftStep){
           const p:Point=[x,y,z];if(this.onStairRoute(p,r,k)&&this.clear(p,p,e))add(p,r);
         }
     }
@@ -270,6 +279,9 @@ export class ShipNav {
         // Spider walls are only perches: no wall-to-wall crawling, just a drop/climb edge to the floor below.
         if(k==='spider'&&n.face>=0&&m.face>=0)continue;
         if(m.id>=n.id||m.door||len3(m.p,n.p)>(landing?(k==='spider'?3.2:2.05):tallEdge?1.25:.89))continue;
+        // Inside a shaft a steep edge only duplicates the chain through the swim layers between its ends
+        // (rise kept within 0.9 × run; a straight vertical move links one layer up).
+        if(mode==='swim3d'&&n.r.shaft&&m.r.shaft&&!landing&&Math.abs(m.p[1]-n.p[1])>Math.max(shaftStep+.01,Math.hypot(m.p[0]-n.p[0],m.p[2]-n.p[2])*.9))continue;
         if(n.r.id==='B2-V4'&&m.r===n.r&&mode==='swim3d'){
           const landingX=n.r.min[0]+6.24, divider=n.r.min[2]+3.85;
           if((n.p[2]-divider)*(m.p[2]-divider)<0&&Math.max(n.p[0],m.p[0])<landingX&&
