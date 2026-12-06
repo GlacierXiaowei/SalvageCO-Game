@@ -14,7 +14,7 @@ import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
 import { itemGallery, ITEM_SITES } from '../src/data/item-gallery.ts';
 import { COLLECTIBLES } from '../src/data/collectible-models.ts';
-import { BEAMS, collectibleFx, ITEM_MATS, type ItemRefs } from '../src/view/collectible-fx.ts';
+import { collectibleFx, ITEM_MATS, ITEM_MESHES, type ItemRefs } from '../src/view/collectible-fx.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
 import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/monster-gallery.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
@@ -356,6 +356,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs}>={
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
+      let itemsDark=false;
       let stopMonsterMist:(() => void)|undefined;
       let mode:'lab'|'dive'|undefined;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
@@ -402,7 +403,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs}>={
         player.roomLabSeed=seed;
         const requested=query.get('room');
         if(monsters) jump(-1,MONSTER_OVERVIEW);
-        else if(lab==='items') jump(9);
+        else if(lab==='items') jump(8);
         else if(containers) jump(3);
         else if(deckGallery) jump(Math.max(0,arrangement.stationIds!.indexOf(query.get('station')??'containers')));
         else if(inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
@@ -440,16 +441,18 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs}>={
             for(let i=0;i<8;i++)if(input.justPressedCode('F'+(i+2)))jump(arrangement!.viewIds!.length+1+i);
           }
           if(lab==='items'){
-            if(input.justPressedCode('Digit0'))jump(9);
-            if(input.justPressedCode('KeyB'))jump(10);
+            // 0 总览 | 1–6 逐件特写 | 7 古董对照 | 8 展台特写 | B 五档品质 | N 明暗光照切换
+            if(input.justPressedCode('Digit0'))jump(8);
+            if(input.justPressedCode('KeyB'))jump(9);
+            if(input.justPressedCode('KeyN'))itemsDark=!itemsDark;
           }
-          for(let i=0;i<(lab==='items'?9:lab==='containers'?7:preset?6:5);i++)
+          for(let i=0;i<(lab==='items'?8:lab==='containers'?7:preset?6:5);i++)
             if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
           const air=airAt('dive',player.position[1],player.nightVision);
           world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
           world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
-          world.set(sun,DirectionalLight,{intensity:air.sun,color:air.sunColor,castShadow:air.castShadow}).unwrap();
-          world.set(sky,Skylight,{intensity:air.sky,color:air.skyColor,groundColor:air.groundColor}).unwrap();
+          world.set(sun,DirectionalLight,{intensity:air.sun*(itemsDark?.08:1),color:air.sunColor,castShadow:air.castShadow}).unwrap();
+          world.set(sky,Skylight,{intensity:air.sky*(itemsDark?.08:1),color:air.skyColor,groundColor:air.groundColor}).unwrap();
           if(!combat && input.justPressedCode('KeyF'))stream.toggleDoor();
         }
         stream.update(world.getResource(Time).delta,p=>{
@@ -505,7 +508,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};
   meshes['item-bench']={$asset:ref('collectibles','mesh/item-bench')};
   const itemKeys=[...COLLECTIBLES.flatMap(item=>item.parts.map(p=>p.model.id)),
-    ...Object.keys(BEAMS).flatMap(g=>['tail-'+g,'mote-'+g]),'antique-glints'];
+    ...ITEM_MESHES];
   const itemRefs={meshes:Object.fromEntries(itemKeys.map(k=>[k,{$asset:ref('collectibles','mesh/'+k)}])),
     materials:ITEM_MATS.map(k=>({$asset:ref('materials','material/'+k)}))};
   meshes.plate={$asset:ref('geometry','mesh/box')};

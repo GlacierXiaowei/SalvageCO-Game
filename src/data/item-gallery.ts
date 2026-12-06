@@ -8,7 +8,7 @@ export interface DisplaySite { pos: V3; grade: Grade; item?: Collectible; antiqu
 const deck = -25;
 const top = deck + .76;
 const showcase:DisplaySite[] = COLLECTIBLES.map((item,i)=>({
-  item, grade:item.grade, pos:[(3-i)*1.25, top, 0],
+  item, grade:item.grade, pos:[(2.5-i)*1.25, top, 0],
 }));
 const comparison:DisplaySite[] = [false,true].map((antique,i)=>({
   pos:[2.1-i*.78,top,2.8], item:COLLECTIBLES[4], grade:'purple', antique,
@@ -39,8 +39,9 @@ export function itemGallery() {
     const extent = .98 / item!.inspectScale;
     return {eye:[x-.25*extent,y+item!.height*.5+.28*extent,z-.88*extent],look:[x,y+item!.height*.5,z]};
   });
-  views.push({eye:[-3.16,top+.62,-1.7],look:[-3.15,top+.16,0]},
-    {eye:[1.71,top+.40,1.64],look:[1.71,top+.16,2.8]},
+  // 6 古董对照 | 7 展台特写 | 8 总览 | 9 五档品质一字排开
+  views.push({eye:[1.71,top+.40,1.64],look:[1.71,top+.16,2.8]},
+    {eye:[-3.16,top+.62,-1.7],look:[-3.125,top+.16,0]},
     {eye:[0,deck+3.6,-7],look:[0,deck+.65,1.1]},
     {eye:[-1.86,top+1.1,-.28],look:[-1.86,top+.62,2.8]});
   return {pieces,views};

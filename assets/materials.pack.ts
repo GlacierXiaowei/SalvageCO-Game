@@ -2,6 +2,7 @@ import { definePack } from '@forgeax/engine/pack/source';
 import { Materials } from '@forgeax/engine/render';
 import { ok, RenderQueue } from '@forgeax/engine/types';
 import { LIT, UNLIT, VOXEL_SURFACES, WATER } from '../src/data/palette.ts';
+import { GRADES } from '../src/view/collectible-fx.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 
 // 颜色表在 src/data/palette.ts；这里只把它变成材质资产。
@@ -22,6 +23,9 @@ const sparkBlend = {
     alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
   },
 } as const;
+const itemFx = (grade: number, mode: number, renderState: typeof sparkBlend | typeof waterBlend) => Materials.standard({
+  surfaceModule: 'salvage_lab::collectible_fx', queue: RenderQueue.Transparent, renderState,
+  parameters: [{ name: 'grade', type: 'f32' }, { name: 'mode', type: 'f32' }], values: { grade, mode } });
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.materials, name: 'Salvage / Plain surfaces',
   build: () => ok({
@@ -34,13 +38,21 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
-    'material/item-matte': Materials.standard({ baseColor: [1,1,1,1], roughness: .94, metallic: 0 }),
-    'material/item-metal': Materials.standard({ baseColor: [1,1,1,1], roughness: .32, metallic: .72 }),
-    'material/item-gloss': Materials.standard({ baseColor: [1,1,1,1], roughness: .24, metallic: .04, clearcoat: .56, staticSwitches: { clearcoat: true } }),
+    // 藏品本体：salvage_lab::collectible_surface 保留哑光/金属/釉面，并加 360° 自亮保底与品质色菲涅尔边缘光。
+    ...Object.fromEntries(GRADES.flatMap((grade, g) => ['matte', 'metal', 'gloss'].map((kind, k) =>
+      [`material/item-lit-${kind}-${grade}`, Materials.standard({
+        surfaceModule: 'salvage_lab::collectible_surface',
+        parameters: [{ name: 'grade', type: 'f32' }, { name: 'kind', type: 'f32' }],
+        values: { grade: g, kind: k } })]))),
     'material/item-translucent': Materials.unlit([1,1,1,.28], {
       queue: RenderQueue.Transparent, renderState: { ...waterBlend, cullMode: 'back' } }),
     'material/item-glow': Materials.unlit([.88,.88,.88,1]),
-    'material/item-beam': Materials.unlit([1,1,1,1], { queue: RenderQueue.Transparent, renderState: sparkBlend }),
+    // 藏品光效：同一份 salvage_lab::collectible_fx，按 mode 切换（0 光晕 1 彗尾 2 古董彩虹光晕 3 古董方块 4 方块微粒 5 体素轻雾）。
+    ...Object.fromEntries(GRADES.flatMap((grade, g) => [['halo', 0, sparkBlend], ['tail', 1, sparkBlend],
+      ['spark', 4, sparkBlend], ['mist', 5, waterBlend]].map(([name, mode, blend]) =>
+      [`material/item-${name}-${grade}`, itemFx(g, mode as number, blend as typeof sparkBlend)]))),
+    'material/item-antique-halo': itemFx(0, 2, sparkBlend),
+    'material/item-antique-spark': itemFx(0, 3, sparkBlend),
     'material/lab-hardware': Materials.standard({
       surfaceModule: 'salvage_lab::active_hardware',
       parameters: [{ name: 'effectKind', type: 'f32' }, { name: 'activity', type: 'f32' }],
