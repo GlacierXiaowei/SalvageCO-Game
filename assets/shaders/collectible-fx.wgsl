@@ -10,16 +10,15 @@ fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
   let mode = material.mode;
   let color = gradeColor(material.grade);
   let hue = fract(t * 0.35 + input.positionWS.y * 3.0 + input.positionWS.x * 1.7);
+  let soft = 0.6 + 0.4 * abs(dot(normalize(input.vertexNormalWS), normalize(input.viewDirectionWS)));
   if (mode < 0.5) {
-    return surfaceEmissionOnly(input, mix(color, vec3<f32>(1.0), 0.35) * 1.15, 0.92);
+    return surfaceEmissionOnly(input, mix(color, vec3<f32>(1.0), 0.12) * 1.35, 1.0);
   }
   if (mode < 1.5) {
-    let soft = 0.45 + 0.55 * abs(dot(normalize(input.vertexNormalWS), normalize(input.viewDirectionWS)));
-    return surfaceEmissionOnly(input, mix(color, vec3<f32>(1.0), 0.45), 0.20 * soft);
+    return surfaceEmissionOnly(input, color * 1.25, 0.46 * soft);
   }
   if (mode < 2.5) {
-    return surfaceEmissionOnly(input, rainbow(hue) * 1.2, 0.92);
+    return surfaceEmissionOnly(input, rainbow(hue) * 1.4, 1.0);
   }
-  let soft = 0.45 + 0.55 * abs(dot(normalize(input.vertexNormalWS), normalize(input.viewDirectionWS)));
-  return surfaceEmissionOnly(input, mix(rainbow(hue), vec3<f32>(1.0), 0.3), 0.18 * soft);
+  return surfaceEmissionOnly(input, rainbow(hue) * 1.3, 0.44 * soft);
 }

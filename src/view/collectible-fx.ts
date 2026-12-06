@@ -11,24 +11,24 @@ export const GRADES:Grade[]=['white','blue','purple','gold','red'];
 // Particle tiers per grade: cube motes, soft voxel mist, bling cross-star flashes.
 type Fx={sparks:number; mist:number; stars:number};
 export const FX:Record<Grade,Fx> = {
-  white: {sparks:2, mist:0,stars:0},
-  blue:  {sparks:3, mist:0,stars:0},
-  purple:{sparks:5, mist:3,stars:0},
-  gold:  {sparks:7, mist:4,stars:2},
-  red:   {sparks:10,mist:5,stars:3},
+  white: {sparks:6, mist:0,stars:0},
+  blue:  {sparks:8, mist:2,stars:0},
+  purple:{sparks:10,mist:4,stars:0},
+  gold:  {sparks:13,mist:5,stars:3},
+  red:   {sparks:16,mist:6,stars:4},
 };
 // Bare grade sites (no model) pretend to be a small item of this height.
-const BARE_HEIGHT=.26, ANTIQUE_SPARKS=8, ANTIQUE_MIST=4;
-// plain: stock matte/metal/gloss voxel materials, no light. lit: restrained self-brightening shader (still no point light).
-export type Variant='plain'|'lit';
+const BARE_HEIGHT=.26, ANTIQUE_SPARKS=12, ANTIQUE_MIST=5;
+// Cube edge lengths (m). Antique particles are ~1.45x the regular ones.
+const SPARK=.0135, MIST=.05, STAR=.034, ANTIQUE_SPARK=.0195, ANTIQUE_MIST_SIZE=.072;
 const KINDS=['matte','metal','gloss'] as const;
 export const ITEM_MATS:string[]=[
-  ...KINDS.map(k=>`item-${k}`), 'item-glow','item-translucent',
-  ...GRADES.flatMap(g=>KINDS.map(k=>`item-lit-${k}-${g}`)),
+  'item-glow','item-translucent', ...GRADES.flatMap(g=>KINDS.map(k=>`item-lit-${k}-${g}`)),
   ...GRADES.flatMap(g=>['spark','mist'].map(k=>`item-${k}-${g}`)), 'item-antique-spark','item-antique-mist'];
 export const ITEM_MESHES=['fx-cube'] as const;
 export type ItemRefs={meshes:Record<string,string>; materials:string[]};
-export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; variant?:Variant}
+// baseR: horizontal outer radius of the model; particles orbit outside it.
+export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; baseR:number}
 
 const mul=(a:number[],b:number[])=>[
   a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
@@ -46,10 +46,12 @@ function spin(r:NonNullable<ItemPart['rotor']>,t:number){
 export function mountCollectible(world:World,site:LootSite,meshes:Map<string,AssetHandle<'mesh'>>,
   mats:Map<string,AssetHandle<'material'>>,phase:number){
   const entities:EntityHandle[]=[], updates:((t:number)=>void)[]=[];
-  const {pos:[x,y,z],grade,item,antique,variant='plain'}=site, fx=FX[grade], H=item?item.height:BARE_HEIGHT;
+  const {pos:[x,y,z],grade,item,antique,baseR}=site, fx=FX[grade], H=item?item.height:BARE_HEIGHT;
   const mat=(name:string)=>mats.get(name)!;
   // Particles live around the lower-to-waist body (y+.03 .. y+.75H at birth) and fade out by y+H+.18.
-  const W=Math.max(.09,H*.42), CEIL=H+.18, LOW=.03, BIRTH=H*.75-LOW;
+  // Orbit bands sit outside the model: sparks/stars baseR+.06..+.15, mist baseR+.05..+.14.
+  const CEIL=H+.18, LOW=.03, BIRTH=H*.75-LOW;
+  const band=(lo:number,hi:number,k:number)=>baseR+lo+(hi-lo)*k;
   // Rise from a staggered birth height to the ceiling; returns height and 0..1 life.
   const rise=(h:number,k:number)=>{const b=LOW+((k*.618+phase*.17)%1)*BIRTH;return y+b+h*(CEIL-b);};
   function mesh(id:string,materials:AssetHandle<'material'>[],pos:V3,scale:V3=[1,1,1]){
@@ -66,7 +68,7 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
       world.set(e,Transform,{pos:[px,py,pz],scale:[sx*size,sy*size,sz*size]}).unwrap();
   };
   if(item){
-    const kinds=KINDS.map(k=>mat(variant==='lit'?`item-lit-${k}-${grade}`:`item-${k}`));
+    const kinds=KINDS.map(k=>mat(`item-lit-${k}-${grade}`));
     for(const {model,crystal,rotor} of item.parts){
       const e=mesh(model.id,crystal?Array(4).fill(mat('item-translucent')):[...kinds,mat('item-glow')],site.pos);
       updates.push(t=>{
@@ -78,43 +80,43 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
   }
   // Voxel cube motes: slow spiral around the body, pulsing size for a bling shimmer.
   for(let i=0;i<fx.sparks;i++){
-    const move=cube(`item-spark-${grade}`,.0095);
+    const move=cube(`item-spark-${grade}`,SPARK);
     updates.push(t=>{
-      const h=(t*.15+i/fx.sparks+phase*.13)%1, a=3.2*h+i*2.4+phase, r=W*(.95-.25*h);
+      const h=(t*.15+i/fx.sparks+phase*.13)%1, a=3.2*h+i*2.4+phase, r=band(.06,.15,.5+.5*Math.sin(i*1.9+h*2.6));
       const tw=.45+.55*Math.abs(Math.sin(t*3.1+i*1.7))*Math.sin(Math.PI*h);
       move(x+r*Math.cos(a),rise(h,i),z+r*Math.sin(a),tw);
     });
   }
   // Soft voxel mist: born in the lower half, drifting up and fading by shrinking.
   for(let i=0;i<fx.mist;i++){
-    const move=cube(`item-mist-${grade}`,.05+.008*(i%3));
+    const move=cube(`item-mist-${grade}`,MIST+.01*(i%3));
     updates.push(t=>{
-      const h=(t*.07+i/fx.mist+phase*.21)%1, a=i*2.1+phase+t*.25, r=W*(.55+.25*Math.sin(a*.7));
+      const h=(t*.07+i/fx.mist+phase*.21)%1, a=i*2.1+phase+t*.25, r=band(.05,.14,.5+.5*Math.sin(a*.7));
       move(x+r*Math.cos(a),y+LOW+H*.1+h*(H*.8),z+r*Math.sin(a),Math.sin(Math.PI*h));
     });
   }
   // Gold / red cross-star flashes: three crossed voxel bars that pulse briefly in turn.
   for(let k=0;k<fx.stars;k++){
-    const bars=[0,1,2].map(()=>cube(`item-spark-${grade}`,.034));
+    const bars=[0,1,2].map(()=>cube(`item-spark-${grade}`,STAR));
     const a0=k*2.4+phase, py=y+H*(.25+.22*k);
     updates.push(t=>{
       const s=Math.max(0,Math.sin(t*1.9+k*2.1+phase))**10+.0001, f=.2*s+.0001;
-      const px=x+W*1.05*Math.cos(a0+t*.2), pz=z+W*1.05*Math.sin(a0+t*.2);
+      const rs=band(.06,.15,.7), px=x+rs*Math.cos(a0+t*.2), pz=z+rs*Math.sin(a0+t*.2);
       bars[0](px,py,pz,s,f,f); bars[1](px,py,pz,f,s,f); bars[2](px,py,pz,f,f,s);
     });
   }
   if(antique){
     for(let i=0;i<ANTIQUE_SPARKS;i++){
-      const move=cube('item-antique-spark',.0095);
+      const move=cube('item-antique-spark',ANTIQUE_SPARK);
       updates.push(t=>{
-        const h=(t*.15+i/ANTIQUE_SPARKS)%1, a=i*2.4+t*.7, r=W*(1-.2*h);
+        const h=(t*.15+i/ANTIQUE_SPARKS)%1, a=i*2.4+t*.7, r=band(.06,.15,.5+.5*Math.sin(i*2.3+h*2.2));
         move(x+r*Math.cos(a),rise(h,i),z+r*Math.sin(a),.4+.6*Math.sin(Math.PI*h));
       });
     }
     for(let i=0;i<ANTIQUE_MIST;i++){
-      const move=cube('item-antique-mist',.05);
+      const move=cube('item-antique-mist',ANTIQUE_MIST_SIZE);
       updates.push(t=>{
-        const h=(t*.07+i/ANTIQUE_MIST)%1, a=i*1.6+t*.22, r=W*(.6+.2*Math.sin(a*.8));
+        const h=(t*.07+i/ANTIQUE_MIST)%1, a=i*1.6+t*.22, r=band(.05,.14,.5+.5*Math.sin(a*.8));
         move(x+r*Math.cos(a),y+LOW+H*.1+h*(H*.8),z+r*Math.sin(a),Math.sin(Math.PI*h));
       });
     }

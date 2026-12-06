@@ -441,10 +441,9 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs}>={
             for(let i=0;i<8;i++)if(input.justPressedCode('F'+(i+2)))jump(arrangement!.viewIds!.length+1+i);
           }
           if(lab==='items'){
-            // 0 总览 | 1–6 逐件特写 | 7 古董对照 | 8 展台特写 | B 五档品质 | L A/B 同屏对比 | N 明暗光照切换
+            // 0 总览 | 1–6 逐件特写 | 7 古董对照 | 8 展台特写 | B 五档品质 | N 明暗光照切换
             if(input.justPressedCode('Digit0'))jump(8);
             if(input.justPressedCode('KeyB'))jump(9);
-            if(input.justPressedCode('KeyL'))jump(10);
             if(input.justPressedCode('KeyN'))itemsDark=!itemsDark;
           }
           for(let i=0;i<(lab==='items'?8:lab==='containers'?7:preset?6:5);i++)

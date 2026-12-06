@@ -3,8 +3,8 @@
 #import forgeax_material::parameters::{material}
 #import salvage_lab::collectible_palette::{gradeColor, gradeRim}
 
-// Restrained lit variant: same matte / metal / gloss response as the stock item materials (material.kind 0/1/2),
-// plus a small body-coloured lift on the dark side and a faint grade-tinted outline. Never washes the pigment out.
+// Collectible body: matte / metal / gloss response (material.kind 0/1/2) plus a 360° self-lit floor
+// in the body's own pigment and a pure grade-coloured Fresnel rim. No white is mixed in.
 fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
   let base = input.vertexColor.rgb;
   let n = normalize(input.vertexNormalWS);
@@ -19,8 +19,9 @@ fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
     metallic = 0.72;
     roughness = 0.32;
   }
-  let rim = pow(1.0 - abs(dot(n, v)), 3.0);
-  let lift = 0.07 * (1.0 - 0.5 * metallic);
+  let rim = pow(1.0 - abs(dot(n, v)), 2.3);
+  // 22% self-lit floor on matte/gloss, ~13.5% on metal so specular contrast survives.
+  let lift = 0.22 * (1.0 - 0.53 * metallic);
   let emissive = base * lift + gradeColor(g) * gradeRim(g) * rim;
   return SurfaceData(base, n, metallic, roughness, emissive, 1.0, 1.0, 0.0);
 }

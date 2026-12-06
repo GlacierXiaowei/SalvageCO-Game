@@ -38,10 +38,7 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
-    // 藏品 A 版（主排）：原生标准体素材质，无自发光、无点光；B 版 item-lit-* 走 collectible_surface 做克制微亮。
-    'material/item-matte': Materials.standard({ baseColor: [1,1,1,1], roughness: .94, metallic: 0 }),
-    'material/item-metal': Materials.standard({ baseColor: [1,1,1,1], roughness: .32, metallic: .72 }),
-    'material/item-gloss': Materials.standard({ baseColor: [1,1,1,1], roughness: .24, metallic: .04, clearcoat: .56, staticSwitches: { clearcoat: true } }),
+    // 藏品本体：统一走 collectible_surface（360° 固有色自亮保底 + 纯品质色菲涅尔轮廓光），无点光。
     ...Object.fromEntries(GRADES.flatMap((grade, g) => ['matte', 'metal', 'gloss'].map((kind, k) =>
       [`material/item-lit-${kind}-${grade}`, Materials.standard({
         surfaceModule: 'salvage_lab::collectible_surface',
