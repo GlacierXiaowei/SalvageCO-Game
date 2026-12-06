@@ -151,30 +151,49 @@ const detailSmall=(id:string)=>id==='RM-S03'||id==='RM-S04'||id==='RM-S05';
 const isUpperEngineRoof=(p:RoomParts,h:number)=>p.model.id==='RM-L03'&&h===7.75;
 const ceilingPipeZ=(p:RoomParts,hz:number,h:number)=>isUpperEngineRoof(p,h)?hz-19*U:-hz+15*U;
 
-function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number,frames?:readonly number[],westEndBox?:number){
+type PipeEnd = {kind:'wall'|'join'|'roof';x?:number};
+type PipeEnds = {west?:PipeEnd;east?:PipeEnd};
+type PipeRun = {z:number;ends:PipeEnds};
+export type AuditedCeilingPipe = {
+  tube:number;
+  solid:boolean;
+  ends:readonly {kind:PipeEnd['kind'];x:number;cap?:number}[];
+};
+
+function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number,frames?:readonly number[],ends?:PipeEnds,lineZ?:number){
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
   const small=detailSmall(p.model.id);
   const cabin=p.model.id==='RM-S01'||p.model.id==='RM-S02';
   const mess=p.model.id==='RM-M01';
   const solidPipe=frames!==undefined||p.model.id==='RM-L02'||p.model.id==='CON-03'||medDetail||small||cabin||isUpperEngineRoof(p,h);
   // The single datum clears the beam flange and the tapered end of its knee.
-  const y=h-8*U,z=frames?-hz+.6875:ceilingPipeZ(p,hz,h);
-  const end=hx-(frames?.4375:mess?.75:6*U);
-  const start=westEndBox===undefined?-end:westEndBox+2*U;
+  const y=h-8*U,z=lineZ??(frames?-hz+.6875:ceilingPipeZ(p,hz,h));
+  const terminals=([-1,1] as const).map(sign=>{
+    const spec=sign<0?ends?.west:ends?.east;
+    const kind=spec?.kind??'wall';
+    const x=spec?.x??sign*(hx-(kind==='wall'?4*U:0));
+    return {kind,x,tip:kind==='join'?x:x-sign*2*U,cap:undefined as number|undefined};
+  });
+  const [west,east]=terminals;
+  const start=mess?-hx+.75:west.tip,end=mess?hx-.75:east.tip;
+  const tube=p.model.shapes.length;
   p.drum(0,[(start+end)/2,y,z],1.5*U,(end-start)/2,'copper-pipe',solidPipe);
-  for(const sign of [-1,1]){
-    const x=sign<0?start-2*U:end+2*U;
+  for(const [i,terminal] of terminals.entries()){
+    if(terminal.kind==='join')continue;
     if(mess){
+      const x=i===0?start-2*U:end+2*U;
       const wall=-hz+(hz<=3?U:4*U);
       p.cbox([x-3*U,y-3*U,wall],[x+3*U,y+3*U,z+2*U],U,'worn-steel');
     }else{
-      p.block([Math.min(x,x-sign*2*U),y-3*U,z-3*U],
-        [Math.max(x,x-sign*2*U),y+3*U,z+3*U],'worn-steel',solidPipe);
+      const {x,tip}=terminal;
+      terminal.cap=p.model.shapes.length;
+      p.block([Math.min(x,tip),y-3*U,z-3*U],[Math.max(x,tip),y+3*U,z+3*U],'worn-steel',solidPipe);
     }
   }
+  if(!mess)p.auditPipe?.({tube,solid:solidPipe,ends:terminals});
   if(frames || p.model.id==='CON-03'||medDetail||small||cabin){
-    const ends=[-hx,...(frames??[]),hx];
-    const clamps=frames ? ends.slice(1).flatMap((right,i)=>right-ends[i]>.5?[snap((right+ends[i])/2)]:[])
+    const bays=[-hx,...(frames??[]),hx];
+    const clamps=frames ? bays.slice(1).flatMap((right,i)=>right-bays[i]>.5?[snap((right+bays[i])/2)]:[])
       : cabin?[.625]:small?[-1.35,1.35]:[-2.7,0,2.7];
     for(const x of clamps){
       for(const side of [-1,1]){
@@ -189,9 +208,13 @@ function ceilingPipe(p:RoomParts,hx:number,hz:number,h:number,frames?:readonly n
 
 }
 
-function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly number[],frames?:readonly number[],grilleOnly=false,westEndBox?:number){
+function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly number[],frames?:readonly number[],
+  grilleOnly=false,pipeEnds?:PipeEnds,extraPipe?:PipeRun){
   p.auditMark?.('service','ceiling pipe and clamps');
-  if(!grilleOnly && p.model.id!=='RM-S04')ceilingPipe(p,hx,hz,h,frames,westEndBox);
+  if(!grilleOnly && p.model.id!=='RM-S04'){
+    ceilingPipe(p,hx,hz,h,frames,pipeEnds);
+    if(extraPipe)ceilingPipe(p,hx,hz,h,frames,extraPipe.ends,extraPipe.z);
+  }
   const medDetail=p.model.id==='RM-M02'||p.model.id==='RM-M03'||p.model.id==='RM-M04';
   const mess=p.model.id==='RM-M01';
   const grilleZ=hz-.625;
@@ -209,7 +232,8 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly
 
 export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   drawLamp:(p:RoomParts,x:number,h:number,z:number)=>void,wear:number|FrameWear=0,
-  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;beamStations?:readonly number[];serviceFrames?:readonly number[];grilleOnly?:boolean;westPipeEndBox?:number}) {
+  opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;
+    beamStations?:readonly number[];serviceFrames?:readonly number[];grilleOnly?:boolean;pipeEnds?:PipeEnds;extraPipe?:PipeRun}) {
   const topY=opts?.topY??h+4*U, hole=opts?.hole, pad=opts?.inset??0;
   p.auditMark?.('base','ceiling plate');
   const minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
@@ -271,7 +295,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     }
     throw new Error(`No clear ceiling bay for ${name} in ${p.model.id}`);
   };
-  ceilingServices(p,hx,hz,h,beams,opts?.serviceFrames,opts?.grilleOnly,opts?.westPipeEndBox);
+  ceilingServices(p,hx,hz,h,beams,opts?.serviceFrames,opts?.grilleOnly,opts?.pipeEnds,opts?.extraPipe);
   if(!opts?.noLamp){
     p.auditMark?.('service','ceiling lamp');
     const lampSites:V3[]=[.8,-.8,1.5,-1.5,0].map(x=>[x,h,0]);
@@ -457,7 +481,7 @@ export function heavyDeck(p:RoomParts,hx:number,hz:number,breaks?:readonly DeckB
   }
 }
 
-export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:boolean,shaftX?:number) {
+export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:boolean,shaftX?:number,pipeEnds?:PipeEnds) {
   const breachHold=p.model.id==='RM-L02';
   const pad=breachHold?4*U:0, minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
   const hole=shaftX!==undefined?[Math.max(minX,shaftX-1.09375),Math.min(maxX,shaftX+1.09375),-2.09375,.09375] as const:undefined;
@@ -469,7 +493,7 @@ export function heavyCeiling(p:RoomParts,hx:number,hz:number,h:number,shaft:bool
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
     beam(p,x,h,hz,shaft?0:i+1,4*U,(i-1.5)*.375,beamGap,breachHold||shaft);
   }
-  ceilingServices(p,hx,hz,h,heavyBeams);
+  ceilingServices(p,hx,hz,h,heavyBeams,undefined,false,pipeEnds);
   const y=h-8*U,z=ceilingPipeZ(p,hz,h);
   for(const x of [-6.75,-4.05,-1.35,1.35,4.05,6.75]){
     for(const side of [-1,1]){

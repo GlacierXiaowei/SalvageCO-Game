@@ -6,6 +6,7 @@ import { UPPER_JUNCTIONS, type UpperJunctionId, L0_JUNCTIONS, B1_JUNCTIONS, B2_J
 import { beam, frameWear, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
 import { onWall } from './decals.ts';
+import { BRIDGE_WINDOW_HEADER_DEPTH } from './l1-l2-assets.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 
 export const ROOM_GROUPS = {
@@ -19,6 +20,14 @@ type Spec = {l0?:boolean; upper?:'L+1'|'L+2'; grid?:DeckGrid; id:RoomModuleId; s
   junction?:JunctionId; wear?:number; hydrant?:boolean; passage?:'open'|'portal'|'mouth'; cap?:'floor'; variant?: import("./room-models.ts").ShipVariant; doorStyles?:readonly [number,number]};
 const sides=['bow','stern','port','starboard'] as const;
 const offset=(s:Socket)=>s.pos[s.normal[0]===0?0:2];
+const join={kind:'join'} as const;
+const roofEnd={kind:'roof'} as const;
+
+function pipeEndHeader(p:RoomParts,edge:number,h:number,hz:number){
+  const inner=edge-Math.sign(edge)*.0625;
+  p.block([Math.min(edge,inner),h-5/32,-hz+.125],[Math.max(edge,inner),h,hz-.125],'door-frame');
+}
+
 export function partKey({id,side,sockets,mask,shaftX,doorStyles,variant,cap,wear,hydrant,passage,junction,grid,l0,upper}:Spec) {
   if(junction)return `con-02/join-${junction.toLowerCase()}`;
   const profile=side==='interior'?'':sockets.map(s=>`${s.type}${offset(s)}`).join('');
@@ -40,7 +49,9 @@ function builtJunction(id:B2JunctionId){
   }[id].map(x => x - site.x);
   precisionCeiling(p, hx, hz, ceiling, () => {}, frameWear(id,site.x,site.z,'ceiling'), {
     topY: 3.875, inset: cabin ? .125 : 0, noLamp: true, serviceFrames: stations, grilleOnly: id==='n2', beamStations: stations,
+    pipeEnds:id==='starboardGallery'?{west:roofEnd}:undefined,
   });
+  if(id==='starboardGallery')pipeEndHeader(p,-hx,ceiling,hz);
   const acrossTurn = 18.75 - site.x;
   if (id === 'westCorridor') {
     const north = site.z - hz;
@@ -271,7 +282,12 @@ function buildB1Junction(id:B1JunctionId){
     p.block([-hx,-.375,-hz],[-hx+.125,-.125,hz],'wall-top');
   }
   // The roof plate meets the next deck's upper lamina at +3.875.
-  precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{topY:3.875,noLamp:true,serviceFrames:frames,grilleOnly:['anchorLocker','paintLocker','engineControl'].includes(id),beamStations:[]});
+  precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{
+    topY:3.875,noLamp:true,serviceFrames:frames,beamStations:[],
+    grilleOnly:['anchorLocker','paintLocker','engineControl','engineTurn','b1StairLobby'].includes(id),
+    pipeEnds:id==='b1ForeCorridor'?{east:roofEnd}:undefined,
+  });
+  if(id==='b1ForeCorridor')pipeEndHeader(p,hx,b1Roof,hz);
   for(const x of frames){
     if(id==='crewLounge')continue;
     let north=site.z-hz,south=site.z+hz;
@@ -342,6 +358,13 @@ const l0Frames:Record<L0JunctionId,readonly number[]>={
   l0ColdBypass:[29.5,32.5], l0NorthMerge:[35,37], l0V5:[], l0Service:[35,37],
   l0Kitchen:[21.5,25,28.5,32.5], l0Lounge:[40,44,48],
 };
+type JunctionPipeEnds = NonNullable<Parameters<typeof precisionCeiling>[6]>['pipeEnds'];
+const l0PipeEnds:Partial<Record<L0JunctionId,JunctionPipeEnds>>={
+  l0NorthHall:{east:join},
+  l0ColdBypass:{west:join,east:join},
+  l0NorthMerge:{west:join,east:join},
+  l0Lounge:{west:join},
+};
 export function l0LampSites(id:L0JunctionId):V3[]{
   if(id==='l0V5')return [];
   const site=L0_JUNCTIONS[id],frames=l0Frames[id];
@@ -392,7 +415,8 @@ function buildL0Junction(id:L0JunctionId){
     p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
   }
   const ceiling=site.size[1]-.25;
-  precisionCeiling(p,hx,hz,ceiling,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,serviceFrames:frames,grilleOnly:id==='l0Kitchen',beamStations:[]});
+  precisionCeiling(p,hx,hz,ceiling,()=>{},0,{topY:id==='l0Pump'?4:3.875,noLamp:true,
+    serviceFrames:frames,grilleOnly:id==='l0Kitchen',beamStations:[],pipeEnds:l0PipeEnds[id]});
   const roofWear=frameWear(id,site.x,site.z,'ceiling');
   for(const x of frames){
     // At X=18 the north hall, entrance and service link form one open bay.
@@ -440,6 +464,7 @@ const upperFrames:Record<UpperJunctionId,readonly number[]>={
 };
 
 export function upperLampSites(id:UpperJunctionId):V3[]{
+  if(id==='l1Foyer')return [];
   const site=UPPER_JUNCTIONS[id],frames=upperFrames[id];
   // In the two-metre cross passages the fixture follows the long axis.
   if(frames.length===1)return [[frames[0]-site.x+.46875,3.75,0]];
@@ -457,6 +482,15 @@ const upperCorners:Partial<Record<UpperJunctionId,readonly (readonly [number,num
 import { buildBridgeInterior, buildRadioInterior, buildBriefingInterior } from './interior-upper.ts';
 
 const officerStairCutX=21;
+const upperPipeEnds:Partial<Record<UpperJunctionId,JunctionPipeEnds>>={
+  l1Foyer:{east:join},
+  l1NorthStair:{west:join,east:join},
+  l1NorthShaft:{west:join,east:join},
+  l1Cross:{west:join},
+  l1Southwest:{west:join},
+  l2NorthStair:{west:join,east:join},
+  l2NorthChart:{west:join},
+};
 
 // Each room owns its half of the solid wall end, joined on the plan boundary.
 function finishOfficerStairWall(p:RoomParts,originX:number,face:number,inward:-1|1,top:number){
@@ -492,7 +526,12 @@ function buildUpperJunction(id:UpperJunctionId){
     p.translated([mid,0,0],q=>recessedDeckBay(q,(end-start)/2,hz,grid,seed));
   }
   const frames=upperFrames[id].map(x=>x-site.x);
-  precisionCeiling(p,hx,hz,roof,()=>{},0,{topY:3.875,noLamp:true,serviceFrames:frames,grilleOnly:id==='l1Briefing',beamStations:[]});
+  precisionCeiling(p,hx,hz,roof,()=>{},0,{
+    topY:3.875,noLamp:true,serviceFrames:frames,grilleOnly:id==='l1Briefing',beamStations:[],
+    pipeEnds:id==='l2Bridge'?{west:{kind:'wall',x:-hx+BRIDGE_WINDOW_HEADER_DEPTH},east:join}:upperPipeEnds[id],
+    extraPipe:id==='l1Foyer'?{z:UPPER_JUNCTIONS.l1Southwest.z-UPPER_JUNCTIONS.l1Southwest.size[2]/2+.6875-site.z,
+      ends:{east:join}}:undefined,
+  });
   for(const x of frames){
     if(id==='l1Cross')continue;
     if(id==='l1Muster'&&x+site.x===39)
@@ -565,7 +604,7 @@ export function makePart(spec:Spec,shaftRise?:number) {
   }
   const officerStair=spec.upper==='L+1'&&id==='CON-03';
   const p=buildRoom(id,states,sockets,side,spec.shaftX,spec.l0?fixedRoomSize(id,'L0'):undefined,spec.wear,spec.doorStyles,shaftRise,spec.variant,spec.hydrant,spec.grid,
-    officerStair?officerStairCutX-24+.0625:undefined);
+    officerStair);
   if(officerStair){
     if(side==='port')finishOfficerStairWall(p,24,-3,1,4);
     if(side==='starboard')finishOfficerStairWall(p,24,3,-1,4);
