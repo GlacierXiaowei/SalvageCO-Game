@@ -12,6 +12,9 @@ import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
 import { arenaGallery, ARENA_SCENERY } from '../src/data/arena-gallery.ts';
 import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
+import { itemGallery, ITEM_SITES } from '../src/data/item-gallery.ts';
+import { COLLECTIBLES } from '../src/data/collectible-models.ts';
+import { BEAMS, collectibleFx, ITEM_MATS, type ItemRefs } from '../src/view/collectible-fx.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
 import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/monster-gallery.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
@@ -327,7 +330,7 @@ export function finaleInspectionLayout(seed:number){
   return {rooms,pieces,views};
 }
 
-export const preview:Plugin.Object<Config>={
+export const preview:Plugin.Object<Config & {itemRefs:ItemRefs}>={
   name:'salvage/freighter',inject:['world','assets','salvagePlayer','gameScene','gameHost'],
   async apply(ctx,config){
     const {world,assets,salvagePlayer:player}=ctx;
@@ -340,7 +343,7 @@ export const preview:Plugin.Object<Config>={
       const breach=q.get('room-lab')==='2.5c';
       const mediumLab=q.get('room-lab')==='2.5d', smallLab=q.get('room-lab')==='2.5e';
       const finale=q.get('room-lab')==='2.5f';
-      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','combat','monsters','arena'].includes(q.get('room-lab')??'');
+      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','items','combat','monsters','arena'].includes(q.get('room-lab')??'');
       const text=q.get('seed');
       if(q.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -378,6 +381,13 @@ export const preview:Plugin.Object<Config>={
       if(mode==='lab'){
         const lab=query.get('room-lab');
         const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
+        if(lab==='items'){
+          arrangement=itemGallery();
+          const sites=ITEM_SITES.map(s=>({...s,pos:add(s.pos,[originX,0,0])}));
+          const fx=ctx.plugin(collectibleFx,{sites,refs:config.itemRefs});
+          yield ()=>fx.dispose();
+          await fx.await();
+        }
         if(monsters){
           const gallery=monsterGallery();
           arrangement=gallery;
@@ -392,6 +402,7 @@ export const preview:Plugin.Object<Config>={
         player.roomLabSeed=seed;
         const requested=query.get('room');
         if(monsters) jump(-1,MONSTER_OVERVIEW);
+        else if(lab==='items') jump(9);
         else if(containers) jump(3);
         else if(deckGallery) jump(Math.max(0,arrangement.stationIds!.indexOf(query.get('station')??'containers')));
         else if(inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
@@ -428,7 +439,11 @@ export const preview:Plugin.Object<Config>={
             if(input.justPressedCode('Digit0'))jump(n-1);
             for(let i=0;i<8;i++)if(input.justPressedCode('F'+(i+2)))jump(arrangement!.viewIds!.length+1+i);
           }
-          for(let i=0;i<(lab==='containers'?7:preset?6:5);i++)
+          if(lab==='items'){
+            if(input.justPressedCode('Digit0'))jump(9);
+            if(input.justPressedCode('KeyB'))jump(10);
+          }
+          for(let i=0;i<(lab==='items'?9:lab==='containers'?7:preset?6:5);i++)
             if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
           const air=airAt('dive',player.position[1],player.nightVision);
           world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
@@ -488,8 +503,13 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   meshes['reducer']={$asset:ref('roomLab','mesh/reducer')};
   for(const {key} of INSPECTION_SECTIONS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['control-chest']={$asset:ref('voxels','mesh/sample/chest-gold')};
+  meshes['item-bench']={$asset:ref('collectibles','mesh/item-bench')};
+  const itemKeys=[...COLLECTIBLES.flatMap(item=>item.parts.map(p=>p.model.id)),
+    ...Object.keys(BEAMS).flatMap(g=>['tail-'+g,'mote-'+g]),'antique-glints'];
+  const itemRefs={meshes:Object.fromEntries(itemKeys.map(k=>[k,{$asset:ref('collectibles','mesh/'+k)}])),
+    materials:ITEM_MATS.map(k=>({$asset:ref('materials','material/'+k)}))};
   meshes.plate={$asset:ref('geometry','mesh/box')};
   return ok({...sceneryMeshes,[`mesh/${gauge.id}`]:gaugeMesh.value,'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},
-    config:{meshes,deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
+    config:{meshes,itemRefs,deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
       decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}]))}}});
 }});

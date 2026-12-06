@@ -34,6 +34,13 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
+    'material/item-matte': Materials.standard({ baseColor: [1,1,1,1], roughness: .94, metallic: 0 }),
+    'material/item-metal': Materials.standard({ baseColor: [1,1,1,1], roughness: .32, metallic: .72 }),
+    'material/item-gloss': Materials.standard({ baseColor: [1,1,1,1], roughness: .24, metallic: .04, clearcoat: .56, staticSwitches: { clearcoat: true } }),
+    'material/item-translucent': Materials.unlit([1,1,1,.28], {
+      queue: RenderQueue.Transparent, renderState: { ...waterBlend, cullMode: 'back' } }),
+    'material/item-glow': Materials.unlit([.88,.88,.88,1]),
+    'material/item-beam': Materials.unlit([1,1,1,1], { queue: RenderQueue.Transparent, renderState: sparkBlend }),
     'material/lab-hardware': Materials.standard({
       surfaceModule: 'salvage_lab::active_hardware',
       parameters: [{ name: 'effectKind', type: 'f32' }, { name: 'activity', type: 'f32' }],
