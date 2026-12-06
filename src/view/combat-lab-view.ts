@@ -6,7 +6,7 @@ import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/
 import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import { resolveGameEntity } from '../../assets/shared/scene-refs.ts';
 import { ARSENAL, LAB_TOOLS } from '../data/combat-arsenal.ts';
-import { LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
+import { HELD_TOOL_SCALE, LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
 import { VOXEL_SURFACE_ORDER, lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
@@ -19,6 +19,7 @@ type Vec = [number, number, number];
 type Quat = [number, number, number, number];
 const ZERO: Point = [0,0,0];
 const IDENTITY: Quat = [0,0,0,1];
+const HELD_TOOL_SIZE: Point = [HELD_TOOL_SCALE, HELD_TOOL_SCALE, HELD_TOOL_SCALE];
 const srgb = (hex: number): Point => {
   const ch = (shift: number) => {
     const c = ((hex >> shift) & 255) / 255;
@@ -424,7 +425,7 @@ export const combatLabView: Plugin.Object<{}> = {
           const transform=(e:EntityHandle,pos:Point,quat:Quat=IDENTITY,size:Point=[1,1,1]) =>
             world.set(e,Transform,{pos:[...pos],quat,scale:[...size]}).unwrap();
           const format=(h:Mat) => vox.map(()=>h);
-          // 隐藏第一人称手臂与左手：挂点仅作纯 Transform 锚点，手持模型保持 1:1 真实尺寸。
+          // 隐藏第一人称手臂与左手。挂点负责持握姿态，模型及其部件在子节点一起缩放。
           const hand=world.spawn({component:Name,data:{value:'lab-weapon-anchor'}},{component:Transform,data:{pos:[...LAB_MODELS[0].pos]}},
             {component:ChildOf,data:{parent:camera}}).unwrap();
           roots.add(hand);
@@ -1430,7 +1431,6 @@ export const combatLabView: Plugin.Object<{}> = {
             if(shown!==s.tool) {
               if(tool!==undefined)remove(tool);
               tool=entity('lab-held-'+s.tool,meshes.get(key)!,vox,ZERO,hand);
-              transform(tool,ZERO,IDENTITY,[1,1,1]);
               parts.length=0;
               for(const part of model.parts){
                 const custom=part.role==='blade'?blade:part.role==='tip'?tip:part.role==='serum'?serum:null;
@@ -1475,7 +1475,7 @@ export const combatLabView: Plugin.Object<{}> = {
             const hideMine = s.tool === 'mine' && !throwingMine && (
               s.mines === 0 || (s.actionAt >= 0 && age >= ARSENAL.mine.throwDelay - 1e-6 && age < ARSENAL.mine.throwDelay + 0.12)
             );
-            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [1, 1, 1]);
+            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : HELD_TOOL_SIZE);
             if(s.sawing&&s.hitStop<=0)spin=(spin+dt*58)%(2*Math.PI);
             for(const p of parts){
               let pos=p.at,rot=IDENTITY;

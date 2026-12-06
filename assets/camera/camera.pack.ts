@@ -2,7 +2,7 @@ import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import { ok } from '@forgeax/engine/types';
 import { FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { quat, vec3 } from '@forgeax/engine/math';
-import type { PhysicsWorld } from '@forgeax/engine/physics';
+import { Collider, type PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
@@ -11,6 +11,12 @@ import { SHIP } from '../../src/data/ship.ts';
 import { airAt, forwardOf, headlampScale, stepSmooth } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
 import { findGameEntity, resolveGameEntity } from '../shared/scene-refs.ts';
+
+// Rapier packs membership in the upper 16 bits and the filter in the lower 16.
+const PLAYER_COLLISION_GROUPS = 0x0002_ffff;
+const HEADLAMP_RAY_GROUPS = 0xffff_fffd;
+const WALL_RAY_OFFSET = 0.32;
+
 export const camera: Plugin = {
   name: 'salvage/camera', inject: ['world', 'salvagePlayer', 'gameScene'],
   apply(ctx) {
@@ -21,6 +27,7 @@ export const camera: Plugin = {
     const sun = findGameEntity(world, ctx.gameScene, 'sun');
     const ambient = findGameEntity(world, ctx.gameScene, 'ambient');
     const lamp = findGameEntity(world, ctx.gameScene, 'headlamp');
+    if (lamp !== undefined) world.set(player.entity, Collider, { collisionGroups: PLAYER_COLLISION_GROUPS }).unwrap();
     const hasLens = world.get(camera, Camera).ok;
     let applied = '';
     let lampBase = 0;
@@ -31,21 +38,17 @@ export const camera: Plugin = {
     let lastMs = performance.now();
     const rayOffsets: readonly [number, number][] = [[0, 0], [0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]];
     const sampleWallDistance = (eye: readonly number[], yaw: number, pitch: number): number => {
-      try {
-        const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
-        if (!pw || typeof pw.raycast !== 'function') return HEADLAMP.farDist;
-        const dists: number[] = [];
-        for (const [dy, dp] of rayOffsets) {
-          const d = forwardOf(yaw + dy, pitch + dp);
-          const start = vec3.create(eye[0] + d[0] * 0.45, eye[1] + d[1] * 0.45, eye[2] + d[2] * 0.45);
-          const hit = pw.raycast(start, vec3.create(d[0], d[1], d[2]), HEADLAMP.farDist);
-          dists.push(hit ? hit.timeOfImpact + 0.45 : HEADLAMP.farDist);
-        }
-        dists.sort((a, b) => a - b);
-        return dists[1] ?? HEADLAMP.farDist;
-      } catch {
-        return HEADLAMP.farDist;
+      if (!world.hasResource('PhysicsWorld')) return HEADLAMP.farDist;
+      const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
+      const dists: number[] = [];
+      for (const [dy, dp] of rayOffsets) {
+        const d = forwardOf(yaw + dy, pitch + dp);
+        const start = vec3.create(eye[0] + d[0] * WALL_RAY_OFFSET, eye[1] + d[1] * WALL_RAY_OFFSET, eye[2] + d[2] * WALL_RAY_OFFSET);
+        const hit = pw.raycast(start, vec3.create(d[0], d[1], d[2]), HEADLAMP.farDist, HEADLAMP_RAY_GROUPS);
+        dists.push(hit ? hit.timeOfImpact + WALL_RAY_OFFSET : HEADLAMP.farDist);
       }
+      dists.sort((a, b) => a - b);
+      return dists[1];
     };
     /**
      * 大厅是室内、沉船在水下，而且越深越暗（GDD §12.1）：两块区域共用一套雾、主光和天空光，
@@ -97,7 +100,7 @@ export const camera: Plugin = {
           // 潜水时眼睛就在碰撞球球心；大厅里人是站着的，眼睛在球心上方。
           if (player.session.screen === 'base' && !player.gallery) p[1] += HUB.eye;
           applyAir(p[1]);
-          // 动态视角 FOV：恒定 70°；钢矛蓄力与电锯开锯同档聚焦到 54°（体力半途耗尽时 charge 停涨，焦距锁住不回弹）；
+          // 动态视角 FOV：以 TUNING.cameraFov 为基准；钢矛蓄力与电锯开锯同档聚焦到 54°（体力半途耗尽时 charge 停涨，焦距锁住不回弹）；
           // E 技能冲刺期间快速拉宽到 85° 出速度感（极短缓动入场 + 柔和回正）；喷子开火叠加一次瞬间弹宽（punch）。
           const baseFov: number = TUNING.cameraFov, focusFov = 54, dashFov = 85;
           const cue = player.fovCue;
