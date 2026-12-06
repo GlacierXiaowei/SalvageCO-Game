@@ -546,7 +546,9 @@ async function auditShip(seed:number){
         }
         if(p.key==='l0-v6-companionway' && sign.decal==='deck-l0')markedLandings.add('CON-04/L0');
         const room=ship.rooms[owner[index]];
-        if(room && sign.decal==='deck-'+room.deck.toLowerCase().replace('+',''))markedLandings.add(room.module+'/'+room.deck);
+        if(room?.junction==='l1Foyer' && sign.decal==='deck-l1')markedLandings.add('CON-03/L+1');
+        if(room && sign.decal!=='deck-l1' && sign.decal==='deck-'+room.deck.toLowerCase().replace('+',''))
+          markedLandings.add(room.module+'/'+room.deck);
         if(/exit/i.test(sign.decal)&&world[1]>=-24){
           upperExits.push({world,normal:turn([-Math.sin(sign.yaw),0,-Math.cos(sign.yaw)],p.turns)});
         }
@@ -706,15 +708,21 @@ async function auditShip(seed:number){
     probe('B2-door-clearance',x+','+z,pos(x-dx,floor+.25,z-dz),pos(x+dx,floor+1.85,z+dz),fixed);
   }
   const deckY=SHIP_SHELLS.L0.floor;
-  // Five deck elevations, two boundaries. Distinguish a framed passage from solid steel.
+  // Five deck elevations, two boundaries. The L+1 west landing is fully open.
   for(const [deck,west,north] of [['B2',0,0],['B1',0,1],['L0',0,-1],['L+1',0,-1],['L+2',-1,1]] as const){
     const y=SHIP_SHELLS[deck].floor;
     for(const [x,z,expected] of [[20,0,west],[24,-3,north]]){
+      const openWest=deck==='L+1'&&x===20;
       const at=pieces.filter(p=>p.pos[0]===x && p.pos[2]===z);
       const leaves=at.filter(p=>p.opened!==undefined && p.pos[1]===y+.125);
       const frames=at.filter(p=>p.pos[1]===y && /frame|doorway/.test(p.key) && !p.key.includes('sill'));
-      if(leaves.length!==Math.max(0,expected)||frames.length!==(expected<0?0:1))
+      if(leaves.length!==Math.max(0,expected)||frames.length!==(expected<0||openWest?0:1))
         record('V4-door',deck,frames.length+' frames / '+leaves.length+' leaves',pos(x,y,z));
+      if(openWest){
+        probe('V4-west-clearance',deck,pos(19.75,y+.55,-2.75),pos(20.25,y+2.75,2.75),fixed);
+        for(const edge of [-3,3])
+          probe('V4-side-clearance',deck,pos(19.8125,y+.55,edge-.1875),pos(21,y+2.75,edge+.1875),fixed);
+      }
       if(expected<0)for(const offset of [-.046875,.046875]){
         // L+2 west faces open exterior on one side.
         if(x===20 && offset<0)continue;

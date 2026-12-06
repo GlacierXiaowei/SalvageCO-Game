@@ -93,6 +93,8 @@ export function shipLayout(seed:number) {
       if(room.deck==='B2' && !b2Cabin && peer && !room.module.startsWith('RM') && !peer.module.startsWith('RM') &&
         !['CON-03','CON-04'].includes(room.module) && !['CON-03','CON-04'].includes(peer.module))continue;
       const ordinal=b2Cabin?0x4d00+b2Cabin.pos[0]:doorNumber++, turns=door.normal[0]===0?1:0;
+      // Keep the navigation link through the open landing and the seed order for all other doors.
+      if(room.deck==='L+1'&&room.module==='CON-03'&&peer?.junction==='l1Foyer')continue;
       const sill=add(door.pos,[0,-.125,0]);
       const style=Math.floor(holdRandom((seed+ordinal)^0xad75)()*FRAME_COUNT);
       const wide=door.type==='B';
@@ -373,6 +375,9 @@ export function shipLayout(seed:number) {
     l1FoyerNorth:{eye:[19,-22.4,-1],look:[20,-22.35,-3]},
     l1NorthFoyer:{eye:[22,-22.4,-4.65],look:[20,-22.35,-3]},
     l1FoyerSouth:{eye:[19,-22.4,.9],look:[20,-22.35,3]},
+    l1V4Open:{eye:[18.625,-22.4,0],look:[22.5,-22.4,0]},
+    l1V4Plate:{eye:[20.375,-22.125,-2.1875],look:[18.125,-22.125,-2.1875]},
+    l1V4Pipe:{eye:[19.25,-20.65,2.5],look:[21.5,-20.7,-2.5]},
     l1SouthFoyer:{eye:[22,-22.4,4.6],look:[20,-22.35,3]},
     l1NorthWell:{eye:[35.4,-22.4,-3.5],look:[38,-22.35,-2]},
     l1CrossWell:{eye:[39.2,-22.4,-.5],look:[38,-22.35,-2]},

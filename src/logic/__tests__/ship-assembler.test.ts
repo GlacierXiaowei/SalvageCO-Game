@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONTRACT_ORDER } from '../../data/config.ts';
 import { ROOM_MODULES } from '../../data/room-modules.ts';
+import { shipLayout } from '../freighter-layout.ts';
 import { assembleShip } from '../ship-assembler.ts';
 
 const seeds = [101, 208, ...Array.from({ length: 22 }, (_, i) => i)];
@@ -129,7 +130,7 @@ describe('assembleShip', () => {
   });
 
   it('joins both upper decks at their drawn doors and keeps the bridge corridor open', () => {
-    const { rooms } = assembleShip(4,'A');
+    const { ship: { rooms }, pieces } = shipLayout(4);
     for (const deck of ['L+1','L+2'] as const) {
       const upper = rooms.filter(room => room.deck === deck);
       const exits = upper.flatMap(room => room.doors.filter(d => d.peer === 'deck')
@@ -142,7 +143,10 @@ describe('assembleShip', () => {
       expect(upper.every(room => room.size[1] === 4)).toBe(true);
     }
     const officerStair = rooms.find(r => r.deck==='L+1' && r.module==='CON-03')!;
-    expect(officerStair.doors.map(d=>[d.pos[0],d.pos[2]])).toEqual([[20,0]]);
+    expect(officerStair.doors.map(d=>Array.isArray(d.peer)&&rooms[d.peer[0]].junction)).toEqual(['l1Foyer']);
+    expect(pieces.some(p=>p.key.startsWith('con-03/bow-')&&p.pos[1]===-24)).toBe(false);
+    expect(pieces.some(p=>p.pos[0]===20&&p.pos[2]===0&&p.pos[1]>=-24&&p.pos[1]<-23.75&&
+      (/frame|doorway|sill/.test(p.key)||p.opened!==undefined))).toBe(false);
     expect(rooms.find(r=>r.junction==='l1NorthStair')!.doors.some(d=>d.pos[0]===24 && d.pos[2]===-3)).toBe(false);
     const fixed = rooms.filter(r => r.deck.startsWith('L+') && r.module.startsWith('RM'));
     expect(fixed.map(r => [r.module,r.pos,r.size,r.turns,r.doors.map(d=>[d.pos[0],d.pos[2]])])).toEqual([
