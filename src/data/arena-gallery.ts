@@ -76,6 +76,8 @@ export const ARENA_TUNING = {
   recoverGap: 0.2,
   /** 死亡演出时长与尸体保留时间。 */
   deathTime: 1.2, corpseTime: 3.2,
+  /** 【暂定】近战命中的竖直容差（攻击盒半高之外再放宽的米数），按种类覆盖；未列出的种类缺省 0.9。 */
+  meleeVerticalSlack: { crab: 0.55 } as Partial<Record<MonsterModelId, number>>,
 } as const;
 /** F1–F5 单只刷怪的前方距离；F6 全员错位站。 */
 export const ARENA_SPAWN_DISTANCE: Record<MonsterModelId, number> = {

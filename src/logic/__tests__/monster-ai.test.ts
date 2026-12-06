@@ -2,10 +2,10 @@ import {beforeAll,beforeEach,describe,expect,it} from 'vitest';
 import {shipLayout} from '../../../assets/freighter-preview.pack.ts';
 import {shipGallery,len3,type ShipGallery} from '../../data/arena-ship-gallery.ts';
 import type {Point} from '../../data/ship.ts';
-import {MONSTER_SCALE,MONSTER_STATS} from '../../data/arena-gallery.ts';
+import {ARENA_FLOOR,ARENA_LAYOUT,ARENA_TUNING,MONSTER_SCALE,MONSTER_STATS} from '../../data/arena-gallery.ts';
 import {ShipAI,brainAt,perceives,hearsFight,INVESTIGATE_TIME,CHASE_LEASH} from '../monster-ai.ts';
 import {bodies,shaftMode,fitsDoor,doorClosed,SWIM_HEADROOM} from '../ship-nav3d.ts';
-import {createShipArena,arenaHud,stepMonsterArena,AIR,FLOOR} from '../monster-arena.ts';
+import {createArena,createShipArena,arenaHud,stepMonsterArena,AIR,FLOOR} from '../monster-arena.ts';
 
 let g:ShipGallery, ai:ShipAI;
 const far:Point=[850,-34.5,-20],dt=.05;
@@ -66,17 +66,19 @@ describe('实船 B2 五门(含 RM-L02) + B1 楼梯厅',()=>{
     }
     expect(fitsDoor('crab',{...door,locked:true})).toBe(false);
   });
-  it('V4 游过实际折返和层间洞口，贴地两怪无法越层；V6 只允许游动或贴壁',()=>{
-    for(const k of ['drowned','eel','crab','juggernaut'] as const){
+  it('V4 按缩放体型宽高对比实测净宽/净高放行（经东扩折返平台），V6 直梯只许溺尸与电鳗',()=>{
+    // 折返平台立柱间净宽 1.39 m / 头顶净高 2.25 m：体宽 ≤ 净宽的四种怪自然通过，潜航傀体宽超限被导航图挡下。
+    for(const k of ['drowned','eel','spider','crab','juggernaut'] as const){
       const route=ai.nav.path(k,[821,-34.5,-.5],[824,-30.6,-4.5]);
-      expect(route.reached).toBe(k==='drowned'||k==='eel');
+      expect(route.reached).toBe(bodies[k].width<1.39);
       if(route.reached){
         expect(route.steps.some(n=>n.p[0]>=826)).toBe(true);
         expect(route.steps.some(n=>n.r.id==='B1-V4')).toBe(true);
       }
     }
-    expect((['drowned','eel','spider','crab','juggernaut'] as const).map(k=>shaftMode(k,'V6'))).toEqual(['swim3d','swim3d','wall',null,null]);
-    expect(shaftMode('spider','V4')).toBe('wall');
+    expect(bodies.juggernaut.width).toBeGreaterThan(1.39);
+    expect((['drowned','eel','spider','crab','juggernaut'] as const).map(k=>shaftMode(k,'V4'))).toEqual(['stairs','stairs','stairs','stairs','stairs']);
+    expect((['drowned','eel','spider','crab','juggernaut'] as const).map(k=>shaftMode(k,'V6'))).toEqual(['swim3d','swim3d',null,null,null]);
   });
   it('排查在抵达后徘徊满五秒，就地换锚点并避开门洞',()=>{
     const n=ai.nav.nearest('crab',[812,-35,1],n=>!!n.door&&n.door.rooms.includes('RM-S04'))!;
@@ -136,7 +138,7 @@ describe('实船 B2 五门(含 RM-L02) + B1 楼梯厅',()=>{
     expect(b.phase).toBe('patrol');expect(b.home).toBe('RM-M03');expect(b.face).toBeGreaterThanOrEqual(0);
     expect(a.pos[1]+36).toBeGreaterThan(2);
   });
-  it('V6 上下两层仅游泳或连续墙面相连',()=>{
+  it('V6 上下两层仅溺尸与电鳗游泳相连',()=>{
     const regions=[0,4].map(y=>({id:'V6/'+y,name:'直梯',min:[0,y,0] as Point,max:[4,y+4,4] as Point,shaft:'V6' as const,corridor:false}));
     const surfaces=regions.map(r=>({axis:0 as const,sign:1 as const,at:0,span:[0,4] as const,top:r.max[1],bottom:r.min[1],region:r.id,neighbours:[]}));
     const nav=new ShipAI({...g,regions,surfaces,doors:[],solids:[]}).nav;
@@ -144,7 +146,6 @@ describe('实船 B2 五门(含 RM-L02) + B1 楼梯厅',()=>{
       const p:Point=k==='spider'?[.42,1.25,1.3]:[2,1,2],end:Point=[p[0],5.25,p[2]];
       const route=nav.path(k,p,end);
       expect(route.reached).toBe(!!shaftMode(k,'V6'));
-      if(k==='spider')expect(route.steps.every(n=>n.face>=0)).toBe(true);
     }
   });
   it('沙盒入口、HUD、K 与 F6 同时恢复编队和六扇门',()=>{
@@ -216,7 +217,7 @@ describe('60fps 实机交互轨迹压测（ASSETS-3B2-P2 八大场景）',()=>{
     expect(crab.shield).toBe(false);
     expect(crab.monster!.rage).toBe(true);
     // 玩家退到走廊中段，确认破盾寄居蟹不会卡死在门框，能顺利走出 RM-S04 进入 westCorridor
-    s.position=[812,-34.8,-1.2];
+    s.position=[812,-34.8,-1.32];
     let enteredCorridor=false;
     for(let f=0;f<360;f++){
       stepMonsterArena(s,{...input},dt60);
@@ -428,5 +429,40 @@ describe('60fps 实机交互轨迹压测（ASSETS-3B2-P2 八大场景）',()=>{
     expect(evaded).toBe(true);
     expect(brokeLos).toBe(true);
     expect(ship2.nav.region(jug2.pos)?.id).toBe('RM-L02');
+  });
+});
+
+describe('3B2-P4 寄居蟹：攻击盒竖直容差与破壳后电锯不再越锯越远',()=>{
+  const DT=1/60;
+  const arenaCrab=(ahead:number,active:boolean)=>{
+    const s=createArena(ARENA_LAYOUT,[]);
+    stepMonsterArena(s,{...input,spawn:4,toggleMode:active},DT);
+    const t=s.targets[0],m=t.monster!;
+    t.pos=[s.position[0],t.pos[1],s.position[2]-ahead];m.yaw=0;m.fwd=[0,0,1];
+    return {s,t,m};
+  };
+  it('玩家球心离地 1.9 m 时寄居蟹打不中，离地 1.25 m 时打中',()=>{
+    expect(ARENA_TUNING.meleeVerticalSlack.crab).toBe(.55);
+    for(const [height,hit] of [[1.9,false],[1.25,true]] as const){
+      const {s,m}=arenaCrab(1.3,true);
+      let attacked=false;
+      for(let f=0;f<240&&!(attacked&&m.phase==='recover');f++){
+        s.position=[s.position[0],ARENA_FLOOR+height,s.position[2]];
+        stepMonsterArena(s,{...input},DT);
+        if(m.phase==='windup')attacked=true;
+      }
+      expect(attacked).toBe(true);
+      expect(s.hp<100).toBe(hit);
+    }
+  });
+  it('被动站定持续电锯 3 s，破壳寄居蟹与玩家距离增量 ≤ 0.3 m',()=>{
+    const {s,t,m}=arenaCrab(1.4,false);
+    stepMonsterArena(s,{...input,slot:5},DT);
+    t.shield=false;stepMonsterArena(s,{...input},DT);
+    expect(m.rage).toBe(true);
+    const flat=()=>Math.hypot(t.pos[0]-s.position[0],t.pos[2]-s.position[2]),d0=flat(),hp0=t.hp;
+    for(let f=0;f<180;f++)stepMonsterArena(s,{...input,held:true},DT);
+    expect(t.hp).toBeLessThan(hp0);
+    expect(flat()-d0).toBeLessThanOrEqual(.3);
   });
 });

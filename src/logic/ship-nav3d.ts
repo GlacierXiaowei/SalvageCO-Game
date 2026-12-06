@@ -16,11 +16,14 @@ export const bodies:Record<Kind,Body>={
   juggernaut:scaledBody('juggernaut',1.78,2.36,'floor')
 };
 export const fitsDoor=(kind:Kind,d:Passage)=>!d.locked&&bodies[kind].width<=d.width&&bodies[kind].height<=d.height;
+/** V4 斜梯对所有怪开放，能否通过由导航图按缩放体型 vs 踏面实测净宽决定；V6 直梯只许水下游动。 */
 export function shaftMode(kind:Kind,shaft:'V4'|'V6'){
-  if(kind==='spider')return 'wall';
-  if(bodies[kind].mode==='swim3d')return shaft==='V4'?'stairs':'swim3d';
-  return null;
+  if(shaft==='V4')return 'stairs';
+  return bodies[kind].mode==='swim3d'?'swim3d':null;
 }
+/** V4 踏面坡度（每级 0.25 m 升 / 0.31 m 进深）。地面怪在梯井里按半身长 × 坡度 + 一级踏步抬起碰撞盒底部，横向净宽照常实测。 */
+const STAIR_SLOPE=.82;
+const walker=(k:Kind)=>bodies[k].mode!=='swim3d';
 export interface Node {p:Point;r:Region;id:number;face:number;door?:Passage}
 interface Graph { nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point>; compSize:Int32Array }
 const bin=(x:number,y:number,z:number)=>(x*128+y)*128+z;
@@ -146,17 +149,25 @@ export class ShipNav {
     return this.clear(a,b,[0,0,0])&&!this.gallery.doors.some(d=>doorClosed(d)&&sweep(a,b,doorBox(d),[0,0,0]));
   }
   extent(k:Kind,face=-1){return face===-3?[bodies[k].height/2,bodies[k].width/2,bodies[k].width/2] as Vec:extents(k,face<0?undefined:this.gallery.surfaces[face].axis);}
+  /** Body sweep. Walkers inside a stair shaft lift the box bottom by half-length × slope + one tread so treads count as floor. */
+  bodyClear(k:Kind,a:Point,b:Point,face=-1){
+    const e=this.extent(k,face);
+    if(face>=0||!walker(k)||!(this.region(a)?.shaft||this.region(b)?.shaft))return this.clear(a,b,e);
+    // Box bottom rises by the knee; a body shorter than knee + 0.2 m tilts up the slope (its top rises too).
+    const knee=Math.max(e[0],e[2])*STAIR_SLOPE+.28,top=Math.max(e[1]*2,knee+.2),half=(top-knee)/2,up:Point=[0,knee+half-e[1],0];
+    return this.clear(offset(a,up),offset(b,up),[e[0],half,e[2]]);
+  }
   isValid(k:Kind,p:Point,face=-1){
     const r=this.region(p);if(!r)return false;
     if(bodies[k].mode==='swim3d'&&!r.shaft&&!this.hasHeadroom(k,p,r))return false;
     const e=this.extent(k,face);
-    return this.clear(p,p,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(p,d.pos)<3&&sweep(p,p,doorBox(d),e));
+    return this.bodyClear(k,p,p,face)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(p,d.pos)<3&&sweep(p,p,doorBox(d),e));
   }
   canMove(k:Kind,a:Point,b:Point,face=-1){
     const r=this.region(b);if(!r)return false;
     if(bodies[k].mode==='swim3d'&&!r.shaft&&!this.hasHeadroom(k,b,r))return false;
     const e=this.extent(k,face);
-    return this.clear(a,b,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(a,d.pos)<4&&sweep(a,b,doorBox(d),e));
+    return this.bodyClear(k,a,b,face)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(a,d.pos)<4&&sweep(a,b,doorBox(d),e));
   }
   // Swimmers follow the two real V4 runs and their east return landing. The adjacent
   // void under the stairs is swimmable locally but is not an inter-deck shortcut.
@@ -192,6 +203,7 @@ export class ShipNav {
       for(let x=r.min[0]+.5;x<r.max[0];x+=.5)for(let z=r.min[2]+.5;z<r.max[2];z+=.5){
         // Walkers step onto shallow deck plates and sills. Swimmers have multiple depth layers.
         if(mode!=='swim3d'){
+          if(r.shaft==='V4')continue;
           for(const h of [.13,.19,.25,.32,.39]){
             const p:Point=[x,r.min[1]+h+e[1],z];
             if(this.horizontalClearance(p,e[1]*2)>=e[0]){add(p,r);break;}
@@ -203,6 +215,19 @@ export class ShipNav {
           for(let y=yStart;y<yCap;y+=r.shaft?.125:tall&&y>r.min[1]+3.2?1:.5){
             const p:Point=[x,y,z];if(this.onStairRoute(p,r,k)&&this.clear(p,p,e)&&this.hasHeadroom(k,p,r))add(p,r);
           }
+        }
+      }
+    }
+    // Walkers on V4: one node per real tread / landing / floor top that the scaled body fits on.
+    // Width is never hard-coded per kind: a body wider than the clear tread run simply yields no node.
+    if(mode!=='swim3d')for(const r of this.gallery.regions.filter(r=>r.shaft==='V4')){
+      const supports=this.gallery.solids.filter(b=>b.max[0]>r.min[0]&&b.min[0]<r.max[0]&&b.max[2]>r.min[2]&&b.min[2]<r.max[2]&&
+        b.max[1]>=r.min[1]-.2&&b.max[1]<r.max[1]-.3&&b.max[0]-b.min[0]>=.25&&b.max[2]-b.min[2]>=.25);
+      for(let x=r.min[0]+.25;x<r.max[0];x+=.25)for(let z=r.min[2]+.125;z<r.max[2];z+=.125){
+        const tops=[...new Set(supports.filter(b=>x>=b.min[0]&&x<=b.max[0]&&z>=b.min[2]&&z<=b.max[2]).map(b=>b.max[1]))];
+        for(const top of tops){
+          const p:Point=[x,top+e[1]+.02,z],rr=this.region(p);
+          if(rr?.shaft==='V4'&&this.bodyClear(k,p,p))add(p,rr);
         }
       }
     }
@@ -233,11 +258,18 @@ export class ShipNav {
       }
     });
     for(const n of g.nodes){
-      const neighbours=this.near(g,n.p,k==='spider'?2:1);
+      // Only spider perches need the long drop/climb reach (perches are added after floors, so they own the edge).
+      let neighbours=this.near(g,n.p,k==='spider'&&n.face>=0?3:1);
+      // A spider perch drops to its nearest few floor spots below; testing every floor node within 3 m is wasted work.
+      let drops=0;
+      if(k==='spider'&&n.face>=0)neighbours=neighbours.filter(m=>m.face<0&&m.p[1]<=n.p[1]&&len3(m.p,n.p)<=3.2).sort((a,b)=>len3(a.p,n.p)-len3(b.p,n.p));
       for(const m of neighbours){
+        if(drops>=4)break;
         const landing=(n.face<0)!==(m.face<0);
         const tallEdge=mode==='swim3d'&&!n.r.shaft&&n.r.max[1]-n.r.min[1]>5&&Math.max(n.p[1],m.p[1])>n.r.min[1]+3.1;
-        if(m.id>=n.id||m.door||len3(m.p,n.p)>(landing?2.05:tallEdge?1.25:.89))continue;
+        // Spider walls are only perches: no wall-to-wall crawling, just a drop/climb edge to the floor below.
+        if(k==='spider'&&n.face>=0&&m.face>=0)continue;
+        if(m.id>=n.id||m.door||len3(m.p,n.p)>(landing?(k==='spider'?3.2:2.05):tallEdge?1.25:.89))continue;
         if(n.r.id==='B2-V4'&&m.r===n.r&&mode==='swim3d'){
           const landingX=n.r.min[0]+6.24, divider=n.r.min[2]+3.85;
           if((n.p[2]-divider)*(m.p[2]-divider)<0&&Math.max(n.p[0],m.p[0])<landingX&&
@@ -245,24 +277,25 @@ export class ShipNav {
         }
         const across=m.r!==n.r;
         if(across&&(!n.r.shaft||m.r.shaft!==n.r.shaft||!shaftMode(k,n.r.shaft)))continue;
-        if(across&&k==='spider'&&(m.face<0||n.face<0))continue;
+        if(across&&(m.face>=0||n.face>=0))continue;
         if(m.face>=0&&n.face>=0&&m.face!==n.face){
           const a=this.gallery.surfaces[m.face],b=this.gallery.surfaces[n.face];
           if(a.axis===b.axis?(Math.abs(a.at-b.at)>.35||a.sign!==b.sign):!a.neighbours.includes(n.face))continue;
         }
         if(landing){
           const wall=n.face>=0?n:m, floor=n.face<0?n:m;
-          if(wall.p[1]<floor.p[1]||wall.p[1]-floor.p[1]>1.5)continue;
+          if(wall.p[1]<floor.p[1]||wall.p[1]-floor.p[1]>(k==='spider'?2.7:1.5))continue;
           const hinge=[.5,.6,.7,.8,.4,.3].map(t=>mix(wall.p,floor.p,t)).find(p=>
             this.clear(wall.p,p,this.extent(k,wall.face))&&this.clear(p,floor.p,e));
           if(!hinge)continue;
           g.hinges.set(n.id+'/'+m.id,hinge);g.hinges.set(m.id+'/'+n.id,hinge);
+          if(k==='spider'&&n.face>=0)drops++;
 
         }else if(n.face!==m.face&&(n.face===-3||m.face===-3)){
           const hinge=mix(n.p,m.p,.5);
           if(!this.clear(n.p,hinge,this.extent(k,n.face))||!this.clear(hinge,m.p,this.extent(k,m.face)))continue;
           g.hinges.set(n.id+'/'+m.id,hinge);g.hinges.set(m.id+'/'+n.id,hinge);
-        }else if(!this.clear(n.p,m.p,this.extent(k,n.face))||(m.face!==n.face&&!this.clear(n.p,m.p,this.extent(k,m.face)))||
+        }else if(!this.bodyClear(k,n.p,m.p,n.face)||(m.face!==n.face&&!this.bodyClear(k,n.p,m.p,m.face))||
           (mode==='swim3d'&&!n.r.shaft&&!this.hasHeadroom(k,mix(n.p,m.p,.5),n.r)))continue;
         link(n,m);
       }
@@ -313,6 +346,20 @@ export class ShipNav {
     let nearest:Node|undefined,d=Infinity;
     for(const n of this.nodes(k)){const v=len3(p,n.p);if(v<d&&accept(n)){d=v;nearest=n;}}
     return nearest;
+  }
+  /** Nodes reachable from `start` by graph walk within `radius` metres straight-line (doors the body fits included). */
+  reachableAround(k:Kind,start:Node|undefined,radius:number){
+    if(!start)return [] as Node[];
+    const g=this.graph(k),open=[start.id],seen=new Set(open),out:Node[]=[];
+    while(open.length){
+      const n=g.nodes[open.pop()!];out.push(n);
+      for(const id of g.edges[n.id]){
+        const m=g.nodes[id];
+        if(seen.has(id)||len3(m.p,start.p)>radius||m.face>=0||m.door&&(!fitsDoor(k,m.door)||doorClosed(m.door)&&m.door.locked))continue;
+        seen.add(id);open.push(id);
+      }
+    }
+    return out;
   }
   isReachableNode(k:Kind,n:Node){
     const g=this.graph(k);
@@ -419,7 +466,8 @@ export class ShipNav {
     while(open.length){
       const n=graph.nodes[open.pop()!];
       const wall=n.face>=0&&n.p[1]-n.r.min[1]>=2.1;
-      if((this.safe(n)||perch&&wall&&n.r===room&&!!room.shaft)&&(!perch||wall)){
+      // A perch is only taken in the current room; with none there the spider stays on the floor.
+      if((this.safe(n)||perch&&wall&&n.r===room&&!!room.shaft)&&(!perch||wall&&n.r===room)){
         const d=len3(n.p,from)+(room&&!room.shaft&&room!==n.r?100:0);
         if(d<score){score=d;best=n;}
       }
@@ -434,24 +482,22 @@ export class ShipNav {
     const start=this.startNode(k,from);
     const barrier=this.blockingDoor(k,r,target);
     const goal=barrier?this.nearest(k,offset(barrier.pos,[0,bodies[k].height/2,0]),n=>n.r===r&&!n.door):
-      this.nearest(k,to,n=>n.r===target&&(goalFace===undefined||n.face===goalFace));
+      this.nearest(k,to,n=>n.r===target&&(goalFace===undefined?n.face<0:n.face===goalFace));
     if(!start||!goal)return {steps:[] as Node[],reached:false};
     const cost=new Float64Array(g.nodes.length).fill(Infinity),parent=new Int32Array(g.nodes.length).fill(-1);
     const done=new Uint8Array(g.nodes.length),heap=new Heap();let best=start;
     cost[start.id]=0;heap.push(start.id,0);
     while(heap.items.length){
       const id=heap.pop();if(done[id])continue;done[id]=1;
-      const n=g.nodes[id];if(len3(n.p,goal.p)<len3(best.p,goal.p))best=n;
+      const n=g.nodes[id];if((n.face<0||goal.face>=0)&&len3(n.p,goal.p)<len3(best.p,goal.p))best=n;
       if(id===goal.id)break;
+      // Perches are endpoints only: never route floor -> wall -> floor.
+      if(n.face>=0&&id!==start.id)continue;
       for(const next of g.edges[id]){
         const m=g.nodes[next];if(done[next]||m.door&&(!fitsDoor(k,m.door)||!allow(m.door)))continue;
         const c=cost[id]+len3(n.p,m.p)*(1+.015*Math.abs(Math.sin(next*bias)));
         if(c>=cost[next])continue;cost[next]=c;parent[next]=id;heap.push(next,c+len3(m.p,goal.p));
       }
-    }
-    if(best!==goal&&k==='spider'&&r&&target&&r.min[1]!==target.min[1]){
-      const wall=this.nearest(k,to,n=>!!done[n.id]&&n.face>=0&&!!n.r.shaft);
-      if(wall)best=wall;
     }
     const raw:Node[]=[];for(let i=best.id;i>=0;i=parent[i])raw.push(g.nodes[i]);raw.reverse();
     const steps:Node[]=[];

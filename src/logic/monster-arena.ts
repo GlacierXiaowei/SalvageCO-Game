@@ -387,7 +387,7 @@ function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
     if (bite) hurtPlayer(s, st.damage, t.pos, m.kind);
     return;
   }
-  const vertical = Math.abs(to[1]) <= t.size[1] / 2 + 0.9;
+  const vertical = Math.abs(to[1]) <= t.size[1] / 2 + (T.meleeVerticalSlack[m.kind] ?? 0.9);
   if (flat <= engageRange(t, st.reach) + 0.35 && facing >= 0.35 && vertical) hurtPlayer(s, st.damage, t.pos, m.kind);
 }
 
@@ -772,7 +772,8 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, al
       // 玻璃疯狗：破壳后普通武器也能把它打退并打断出手。
       strength = Math.max(strength, 0.8);
       const d = t.lastHitDir, f = Math.hypot(d[0], d[2]) || 1;
-      if (!t.lastHeavy) t.knock = add(t.knock, [d[0] / f, 0, d[2] / f], 2.2);
+      // 电锯是持续伤害：每跳都追加会把蟹越锯越远，所以锯齿不触发这份额外击退；撬棍 / 短刺等单次轻击保留。
+      if (!t.lastHeavy && t.lastSource !== 'saw') t.knock = add(t.knock, [d[0] / f, 0, d[2] / f], 2.2);
       if (m.phase === 'windup') setPhase(m, 'stagger', 0.22);
     }
     if (!m.react || m.react.age > 0.08 || strength > m.react.strength) m.react = { dir: t.lastHitDir, strength, age: 0 };
