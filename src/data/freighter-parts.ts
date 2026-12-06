@@ -284,10 +284,8 @@ function buildB1Junction(id:B1JunctionId){
   // The roof plate meets the next deck's upper lamina at +3.875.
   precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{
     topY:3.875,noLamp:true,serviceFrames:frames,beamStations:[],
-    grilleOnly:['anchorLocker','paintLocker','engineControl','engineTurn','b1StairLobby'].includes(id),
-    pipeEnds:id==='b1ForeCorridor'?{east:roofEnd}:undefined,
+    grilleOnly:['anchorLocker','paintLocker','engineControl','engineTurn','b1StairLobby','b1ForeCorridor'].includes(id),
   });
-  if(id==='b1ForeCorridor')pipeEndHeader(p,hx,b1Roof,hz);
   for(const x of frames){
     if(id==='crewLounge')continue;
     let north=site.z-hz,south=site.z+hz;
