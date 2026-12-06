@@ -1,5 +1,5 @@
 import { drawFromPacks, packReserve, shellPackKey } from './shell-packs.ts';
-import { ARSENAL as A, HAND_NAMES, HAND_STYLES, type HandStyle, HIT_STOP, LAB_NAMES, LAB_TOOLS, SHIELD, type LabTool } from '../data/combat-arsenal.ts';
+import { ARSENAL as A, HIT_STOP, LAB_NAMES, LAB_TOOLS, SHIELD, type LabTool } from '../data/combat-arsenal.ts';
 import { DURABILITY, STAMINA, TUNING } from '../data/config.ts';
 import type { Point } from '../data/ship.ts';
 import { swimDelta, type SwimInput } from './movement.ts';
@@ -14,7 +14,7 @@ export interface CombatTargetSpec {
 export interface CombatLayout { traceWall?: (from: Point, delta: Point) => number; spawn: Point; solids: readonly Box[]; targets: readonly CombatTargetSpec[] }
 export interface CombatLabInput extends SwimInput {
   yaw: number; pitch: number; held: boolean; pressed: boolean; released: boolean; dash: boolean;
-  reload: boolean; reset: boolean; hurt: boolean; slot?: number; cycleHand?: boolean;
+  reload: boolean; reset: boolean; hurt: boolean; slot?: number;
 }
 export interface Target extends CombatTargetSpec {
   hp: number; maxHp: number; hurt: number; slow: number; velocity: Point;
@@ -58,7 +58,7 @@ interface PendingStrike { kind: 'fist' | 'crowbar' | 'lance' | 'mine'; left: num
 export type LabEventKind = Effect;
 export type { LabEvent };
 export interface CombatSandbox {
-  layout: CombatLayout; time: number; position: Point; tool: LabTool; hand: 'weapon' | 'empty' | 'item'; handStyle: HandStyle; emptySwingAt: number; switchedAt: number; actionAt: number;
+  layout: CombatLayout; time: number; position: Point; tool: LabTool; hand: 'weapon' | 'empty' | 'item'; emptySwingAt: number; switchedAt: number; actionAt: number;
   pendingStrike: PendingStrike | null;
   cooldown: number; lanceHeld: boolean; lanceHoldTime: number; charging: boolean; charge: number; stamina: number; staminaIdle: number; exhausted: boolean;
   loaded: number; reserve: number; reloadLeft: number; shotgunLoaded: number; shotgunReserve: number; ammoSlots: (string | null)[]; sawSeconds: number; sawHeat: number;
@@ -95,7 +95,7 @@ const HARPOON_TOTAL = A.harpoon.capacity;
 
 export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
   return {
-    layout, time: 0, position: layout.spawn, tool:'crowbar', hand:'weapon', handStyle:'a', emptySwingAt:-1, switchedAt:0, actionAt:-10, pendingStrike:null,
+    layout, time: 0, position: layout.spawn, tool:'crowbar', hand:'weapon', emptySwingAt:-1, switchedAt:0, actionAt:-10, pendingStrike:null,
     cooldown:0, lanceHeld:false, lanceHoldTime:0, charging:false, charge:0, stamina:STAMINA.max, staminaIdle:0, exhausted:false,
     loaded:A.harpoon.clip, reserve:HARPOON_TOTAL-A.harpoon.clip, reloadLeft:0,
     shotgunLoaded:A.shotgun.clip, shotgunReserve:A.shotgun.capacity-A.shotgun.clip,
@@ -564,8 +564,8 @@ export function equipWeapon(s: CombatSandbox, tool: LabTool | undefined, occupie
 }
 export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number, externalSwim?: { moving: boolean; sprinting: boolean }): void {
   if(i.reset) {
-    const time=s.time,serial=s.serial,tool=s.tool,hand=s.hand,handStyle=s.handStyle;
-    Object.assign(s,createCombatSandbox(s.layout),{time,serial,tool,hand,handStyle,switchedAt:time});
+    const time=s.time,serial=s.serial,tool=s.tool,hand=s.hand;
+    Object.assign(s,createCombatSandbox(s.layout),{time,serial,tool,hand,switchedAt:time});
     return;
   }
   s.time+=dt;
@@ -574,7 +574,6 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
   if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined};
   refillTimers(s,dt); stepTargets(s,dt);
   if(i.slot!==undefined) equipWeapon(s,LAB_TOOLS[i.slot-1]);
-  if(i.cycleHand && s.hand==='empty') s.handStyle=HAND_STYLES[(HAND_STYLES.indexOf(s.handStyle)+1)%HAND_STYLES.length];
   const dir:Point=[Math.sin(i.yaw)*Math.cos(i.pitch),Math.sin(i.pitch),-Math.cos(i.yaw)*Math.cos(i.pitch)];
   if(i.reload && s.hand === 'weapon') reload(s);
   if(i.dash && s.charges>0 && !s.rush) startRush(s,'dash',dir);
@@ -640,7 +639,7 @@ export function weaponProgress(s: CombatSandbox) {
   return bar;
 }
 export function ammoLabel(mag: number, reserve: number): string { return mag + '/' + reserve; }
-export function combatHud(s: CombatSandbox, previewHands = false) {
+export function combatHud(s: CombatSandbox) {
   const extras:Record<LabTool,string>={
     crowbar:'单段挥击', lance:'蓄力 '+Math.round(s.charge*100)+'%',
     harpoon:ammoLabel(s.loaded, s.reserve),
@@ -654,8 +653,7 @@ export function combatHud(s: CombatSandbox, previewHands = false) {
   const integrity=(t: Target)=>'护盾 '+(SHIELD.poise-t.poise).toFixed(1)+'/'+SHIELD.poise;
   const guard=last?(last.target.shield?integrity(last.target)+(last.target.exposed?' · 后摇破绽':''):'无护盾'):'';
   const hit=last?(last.target.label??last.target.id)+'  −'+last.damage.toFixed(1)+'  ·  HP '+last.target.hp.toFixed(1)+'  ·  '+guard:'';
-  const emptyLabel = previewHands ? `[8] 空手 · 款式${s.handStyle.toUpperCase()} ${HAND_NAMES[s.handStyle]}（按 V 切换）` : '[8] 空手';
-  const status=(s.stun>0?'眩晕 '+s.stun.toFixed(1)+'s  ·  ':'')+(s.hand==='empty'?emptyLabel:'['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool])+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
+  const status=(s.stun>0?'眩晕 '+s.stun.toFixed(1)+'s  ·  ':'')+(s.hand==='empty'?'[8] 空手':'['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool])+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
   return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar,
     keys:'1–7 换装　8 空手　E 突进　R 装填　H 受伤　T 复位　·　靠近自动拾箭',
     hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark as string, time:s.time, stun:s.stun};

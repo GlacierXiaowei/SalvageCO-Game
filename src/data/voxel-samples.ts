@@ -1,4 +1,3 @@
-import type { HandStyle } from './combat-arsenal.ts';
 // 美术定稿用的体素样张（第二轮，2026-11-11）。不替换游戏里现有的模型，只在预览场景里出现。
 // 精度（负责人 11-11 11:20）：物品用第一轮最细的一档（1/32 米），特殊情况再细（宝箱、小件、第一人称武器用 1/64 米）。
 // 每个模型用米为单位的几何体描述，再按自己的体素边长栅格化（src/logic/voxelize.ts）。后写的形状盖过先写的。
@@ -255,17 +254,14 @@ function gridModel(id: string, shapes: Shape[], pivot?: V3): VoxelModel {
 }
 const rubber='rubber-carbon', alloy='steel-bright', pearl='med-white', deepSteel='platinum-deep';
 
-export function diverGauntlet(style: HandStyle = 'a'): VoxelModel {
+export function diverGauntlet(): VoxelModel {
   // Local +Y ends at the knuckles. Glove, seal and sleeve share one square outline.
-  const sleeve = style === 'b' ? 'suit-abyss' : 'suit-silver';
-  const seal = style === 'b' ? 'suit-silver' : 'suit-blue';
-  const shapes = [
-    box(metres(-4,-35,-4), metres(4,-10,4), sleeve),
-    box(metres(-4,-9,-4), metres(4,-9,4), seal),
+  return gridModel('hand', [
+    box(metres(-4,-35,-4), metres(4,-10,4), 'suit-silver'),
+    box(metres(-4,-9,-4), metres(4,-9,4), 'suit-blue'),
     box(metres(-4,-8,-4), metres(4,0,4), 'suit-carbon'),
-  ];
-  if (style === 'a') shapes.push(box(metres(-4,-35,2), metres(-4,-10,3), seal));
-  return gridModel(style === 'a' ? 'hand' : 'hand-'+style, shapes);
+    box(metres(-4,-35,2), metres(-4,-10,3), 'suit-blue'),
+  ]);
 }
 
 export function salvageCrowbar(): VoxelModel {

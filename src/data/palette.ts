@@ -82,9 +82,7 @@ const wallStains = Object.fromEntries(
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
   'suit-silver': maritimePaint(0xc8d4dc, 'matte'),
   'suit-blue': maritimePaint(0x347caf, 'matte'),
-  'suit-abyss': maritimePaint(0x285578, 'matte'),
   'suit-carbon': maritimePaint(0x38434b, 'matte'),
-  'suit-status': maritimePaint(0x69cbc9, 'matte'),
   'deck-plate-a': maritimePaint(0x7f919e, 'matte'),
   'deck-plate-b': maritimePaint(0x738592, 'matte'),
   'deck-seam': maritimePaint(0x586875, 'matte'),

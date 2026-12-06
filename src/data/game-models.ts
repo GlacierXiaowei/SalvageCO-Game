@@ -1,7 +1,6 @@
 // 游戏里用的体素模型（美术铁律 7、17、18、22）：容器、怪物、第一人称的手和工具、叉子、小船。
 // 宝箱、鮟鱇、鱼叉枪、小船直接用美术定稿的样张造型（voxel-samples.ts），换配色派生出各档；其余是这里新做的。
 // 尺寸、造型、配色均为实现暂定。纯 TS，不 import 引擎；assets/models.pack.ts 把它们变成网格。
-import { HAND_STYLES, type HandStyle } from './combat-arsenal.ts';
 import type { ContainerKind, ItemId, Quality, Tool } from './config.ts';
 import { CONTAINER_SIZE } from './ship.ts';
 import { ITEM_MODELS } from './item-models.ts';
@@ -466,8 +465,7 @@ export const MONSTER_MESHES = Object.fromEntries(
     MONSTER_MODELS[kind].map(({id,model}) => [monsterMeshKey(kind,id), model] as const))
 );
 export const toolMeshKey = (tool: Tool, loaded: boolean): string => `mesh/tool/${toolMeshId(tool, loaded)}`;
-export const HAND_MESH: Record<HandStyle,string> = { a:'mesh/hand', b:'mesh/hand-b', c:'mesh/hand-c' };
-export const SPEAR_MESH = 'mesh/spear', BOAT_MESH = 'mesh/boat';
+export const HAND_MESH = 'mesh/hand', SPEAR_MESH = 'mesh/spear', BOAT_MESH = 'mesh/boat';
 
 
 export interface LabToolPart {
@@ -514,7 +512,7 @@ export const SHELL_PACK_MESH = register({ ...pouch, id: 'shell-pack', shapes: [.
   ...[-.056,0,.056].map(x => rod([x,.05,0],[x,.075,0],.018,'brass')),
 ] });
 export const LAB_MESH_KEYS: readonly string[]=[
-  ...Object.values(HAND_MESH),SPEAR_MESH,toolMeshKey('crowbar',true),toolMeshKey('harpoon',true),toolMeshKey('harpoon',false),...Object.keys(labAssets)
+  HAND_MESH,SPEAR_MESH,toolMeshKey('crowbar',true),toolMeshKey('harpoon',true),toolMeshKey('harpoon',false),...Object.keys(labAssets)
 ];
 
 /** 游戏里全部小模型的网格：键是 Pack 里的名字（assets/models.pack.ts），显示插件按同一个键取。 */
@@ -530,7 +528,6 @@ export const GAME_MESHES: Record<string, VoxelModel> = (() => {
     out[toolMeshKey(tool, loaded)] = toolModel(tool, loaded).model;
   Object.assign(out,labAssets);
   Object.assign(out,MONSTER_MESHES);
-  for (const style of HAND_STYLES) out[HAND_MESH[style]] = handModel(style);
-  out[SPEAR_MESH] = spearModel(); out[BOAT_MESH] = DIVE_BOAT.model;
+  out[HAND_MESH] = handModel(); out[SPEAR_MESH] = spearModel(); out[BOAT_MESH] = DIVE_BOAT.model;
   return out;
 })();

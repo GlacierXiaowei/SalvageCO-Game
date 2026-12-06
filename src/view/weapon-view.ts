@@ -1430,7 +1430,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
 
           function displayHand(s:CombatSandbox,dt:number) {
             if (s.hand !== 'weapon') {
-              const key = s.hand === 'empty' ? HAND_MESH[s.handStyle]
+              const key = s.hand === 'empty' ? HAND_MESH
                 : packRounds(s.ammoSlots[player.activeSlot]) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;
               if (shown !== key) {
                 if (tool !== undefined) remove(tool);

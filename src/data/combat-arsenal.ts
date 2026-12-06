@@ -6,10 +6,6 @@ export const LAB_NAMES = {
   saw: '深海液压破拆锯', mine: '震荡水雷', repair: '便携修复器', goggles: '全景夜视仪',
 } as const;
 
-export const HAND_STYLES = ['a', 'b', 'c'] as const;
-export type HandStyle = typeof HAND_STYLES[number];
-export const HAND_NAMES = { a: '冰白科考', b: '深海战术潜蓝', c: '极简素白轻潜' } as const;
-
 export const ARSENAL = {
   fist: { damage: 2, range: 1.45, cooldown: 0.32, hitDelay: 0.10 },
   crowbar: { damage: 8, range: 1.7, cooldown: 0.4, hitDelay: 0.15 },
