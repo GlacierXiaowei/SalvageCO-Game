@@ -4464,14 +4464,17 @@ export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
 
 function stairOpeningRail(p:RoomParts,middle:boolean){
   const x0=snap(-2.16),x1=snap(2.24),z0=snap(-.88),z1=snap(.88);
+  const westGapEnd=snap(-.96);
   // The west end is the exit from the flight below. Keep its channel flush.
   p.block([x0-2*U,-4*U,z0],[x0,0,z1],steel);
   for(const z of [z0-2*U,z1]){
-    const short=middle && z===z1, end=short?snap(-.96):x1+2*U;
+    const short=middle && z===z1, end=short?westGapEnd:x1+2*U;
     p.block([x0,-4*U,z],[end,0,z+2*U],steel);
     p.block([x0,0,z],[end,.125,z+U],'safety-yellow');
-    for(const x of short?[x0,end-2*U]:[x0,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
-    for(const h of [.5,1])p.block([x0,h,z],[end,h+2*U,z+2*U],rim);
+    if(!short){
+      for(const x of [westGapEnd,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
+      for(const h of [.5,1])p.block([westGapEnd,h,z],[end,h+2*U,z+2*U],rim);
+    }
     if(middle)for(let x=x0+.125;x+.125<end;x+=.375)
       p.block([x,0,z],[x+.125,.125,z+U],'console-ink',false);
   }

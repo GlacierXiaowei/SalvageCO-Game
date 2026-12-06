@@ -226,10 +226,9 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
       ];
       for(const [tx0,tx1,ty] of tiers)
         if(snap(tx1)>snap(tx0)&&ty<topY)p.block([tx0,ty,z1],[Math.min(maxX,tx1),topY,maxZ],'door-frame');
-      // Thin raised ceiling east of Flight-2 opening (3.875 m lip -> 3.75 m turn vault).
+      // Keep the stairwell lip; the deck above covers the east turn.
       const lipEnd=Math.min(maxX,snap(x1+.25));
       if(lipEnd>x1)p.block([x1,Math.min(topY-4*U,h+20*U),z0],[lipEnd,topY,z1],'door-frame');
-      if(maxX>lipEnd)p.block([lipEnd,Math.min(topY-8*U,h+16*U),z0],[maxX,topY,z1],'door-frame');
       // Sleek 1U coaming on west/north edges and flat portion of south edge only.
       for(const [x,z,a,b] of [[x0-2*U,z0-2*U,x0,z1+2*U],[x0,z0-2*U,x1,z0],[x0,z1,Math.min(x1,step0),z1+2*U]])
         p.block([x,h-U,z],[a,h,b],'wall-rib',true);
