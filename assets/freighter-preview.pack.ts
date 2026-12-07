@@ -485,7 +485,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   for(const group of ['junctions','small'] as const)for(const {key} of sharedDoorMeshes(group))
     meshes[key]={$asset:ref(group,`mesh/${key}`)};
   for(const key of [...holdColors.flatMap(c=>['open','closed'].map(state=>`hold-${c}-${state}`)),
-    'ceiling-lamp-intact','ceiling-lamp-broken'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
+    'ceiling-lamp-intact','ceiling-lamp-broken','ceiling-lamp-uv'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
   for(const id of smallLabIds)for(const {side} of ROOM_MODULES[id].sockets)for(let style=0;style<4;style++){
     const {key}=smallFrame(id,side,style);
     meshes[key]={$asset:ref('small',`mesh/${key}`)};
@@ -499,5 +499,9 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   meshes.plate={$asset:ref('geometry','mesh/box')};
   return ok({...sceneryMeshes,[`mesh/${gauge.id}`]:gaugeMesh.value,'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},
     config:{meshes,deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
-      decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}]))}}});
+      decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}])),
+      uvScatter:{
+        'uv-scatter-wall':{mesh:{$asset:ref('junctions','mesh/uv-scatter-wall')},mat:{$asset:ref('materials','material/uv-scatter')}},
+        'uv-scatter-ceiling':{mesh:{$asset:ref('freight','mesh/uv-scatter-ceiling')},mat:{$asset:ref('materials','material/uv-scatter')}},
+      }}}});
 }});

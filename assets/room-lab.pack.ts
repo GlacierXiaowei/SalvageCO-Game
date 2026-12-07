@@ -1,6 +1,7 @@
+import { createMeshBuilder } from '@forgeax/engine/geometry';
 import { definePack } from '@forgeax/engine/pack/source';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
-import { LAB_ROOMS, STAIR_UV_LAMP, RoomParts, buildRoom, buildStairUvLamp, labReducer, watertightFrame } from '../src/data/room-models.ts';
+import { LAB_ROOMS, STAIR_UV_LAMP, RoomParts, buildCeilingUvLamp, buildRoom, buildStairUvLamp, labReducer, watertightFrame } from '../src/data/room-models.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
@@ -172,6 +173,45 @@ export function* freightProps(){
     yield prop.model;
   }
   for(const broken of [false,true])yield buildCeilingLamp(broken).model;
+  yield buildCeilingUvLamp().model;
+}
+
+/** Smooth flared elliptical cone for WGSL volumetric UV scatter (zero hard silhouette edges). */
+function uvScatterMesh(rxTop:number,rzTop:number,rxBot:number,rzBot:number,height:number,tiltX=0){
+  const segs=24, rings=8;
+  const positions:number[]=[], normals:number[]=[], uvs:number[]=[], indices:number[]=[];
+  for(let r=0;r<=rings;r++){
+    const v=r/rings, flare=v**0.85, dFlare=r===0?0.85:0.85*(v**-0.15);
+    const rx=rxTop+(rxBot-rxTop)*flare, rz=rzTop+(rzBot-rzTop)*flare;
+    const drx=(rxBot-rxTop)*dFlare, drz=(rzBot-rzTop)*dFlare;
+    const cx=tiltX*v, y=-height*v;
+    for(let s=0;s<=segs;s++){
+      const u=s/segs, theta=u*Math.PI*2, ct=Math.cos(theta), st=Math.sin(theta);
+      positions.push(cx+rx*ct, y, rz*st);
+      // T_theta = (-rx*st, 0, rz*ct), T_v = (tiltX + drx*ct, -height, drz*st); outward = T_theta x T_v.
+      const tx=-rx*st, tz=rz*ct;
+      const vx=tiltX+drx*ct, vy=-height, vz=drz*st;
+      let nx=-tz*vy, ny=tz*vx-tx*vz, nz=tx*vy;
+      const len=Math.hypot(nx,ny,nz)||1;
+      normals.push(nx/len,ny/len,nz/len);
+      uvs.push(u,v);
+    }
+  }
+  const stride=segs+1;
+  for(let r=0;r<rings;r++)for(let s=0;s<segs;s++){
+    const a=r*stride+s, b=a+1, c=a+stride, d=c+1;
+    indices.push(a,c,b, b,c,d);
+  }
+  const builder=createMeshBuilder();
+  const verts=builder.appendVertices({
+    position:new Float32Array(positions),
+    normal:new Float32Array(normals),
+    uv:new Float32Array(uvs),
+  });
+  if(!verts.ok)return verts;
+  const idx=builder.appendIndices(indices);
+  if(!idx.ok)return idx;
+  return builder.build();
 }
 
 export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Generator<[string,VoxelModel]> {
@@ -200,6 +240,16 @@ export function freighterPack(group:keyof typeof ROOM_GROUPS|HullGroup) {
         const mesh=voxelMeshAsset(transformL0CargoMesh(key,geometry));
         if(!mesh.ok) return mesh;
         out[`mesh/${key}`]=mesh.value;
+      }
+      if(group==='junctions'){
+        const scatter=uvScatterMesh(.06,.28,.42,.72,1.25,.34);
+        if(!scatter.ok)return scatter;
+        out['mesh/uv-scatter-wall']=scatter.value;
+      }
+      if(group==='freight'){
+        const scatter=uvScatterMesh(.46,.12,.86,.52,1.35,0);
+        if(!scatter.ok)return scatter;
+        out['mesh/uv-scatter-ceiling']=scatter.value;
       }
       return ok(out);
     }});

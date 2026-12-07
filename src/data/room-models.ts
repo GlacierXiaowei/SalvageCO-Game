@@ -14,6 +14,9 @@ const cellCenter = (p: V3) => vector(p, n => n - U / 2);
 const steel = 'door-frame', dark = 'wall-skirt', rim = 'marine-steel', pale = 'wall-top';
 export const CARGO_CASE = { x: 2.96875, top: .65625, z: .3125 } as const;
 
+export type UvScatterKey = 'uv-scatter-wall' | 'uv-scatter-ceiling';
+export interface UvScatter { key: UvScatterKey; pos: V3; yaw?: number }
+
 export class RoomParts extends RoomCarving {
   declare auditMark?: (kind:string,name:string)=>void;
   declare auditReplaceSolid?: (before:RoomSolid,after:RoomSolid[])=>void;
@@ -25,6 +28,7 @@ export class RoomParts extends RoomCarving {
   model: VoxelModel;
   solids: RoomSolid[] = [];
   decals: WorldDecal[] = [];
+  scatters: UvScatter[] = [];
   constructor(id: string) {
     super();
     // Cell k covers [k*u,(k+1)*u]. Thus meshed edges and collision bounds coincide.
@@ -75,6 +79,8 @@ export class RoomParts extends RoomCarving {
     }
     for(const s of source.solids)this.solids.push({min:move(s.min),max:move(s.max)});
     for(const decal of source.decals)this.decals.push({...decal,pos:move(decal.pos)});
+    for(const light of source.model.lights??[])(this.model.lights??=[]).push({...light,at:move(light.at)});
+    for(const scatter of source.scatters)this.scatters.push({...scatter,pos:move(scatter.pos)});
   }
 }
 
@@ -138,8 +144,7 @@ type Impact = readonly [
 ];
 const IMPACTS: Record<SampleRoom, readonly Impact[]> = {
   'CON-01': [['starboard',.91,1.28,.61,.45,'chip'], ['port',-1.07,.53,.51,.29,'scrape']],
-  'CON-03': [['starboard',-1.85,1.72,.72,.58,'dent'], ['port',2.48,1.65,.58,.56,'chip'],
-    ['bow',1.72,1.55,.52,.48,'scrape']],
+  'CON-03': [],
   'RM-S01': [['stern',-.94,1.91,.76,.53,'chip'], ['starboard',-.92,2.28,.47,.38,'dent']],
   'RM-M01': [['port',2.16,1.98,.52,.54,'dent'], ['starboard',-1.36,1.45,1.26,.62,'scrape']],
   'RM-L02': [['port',-5.75,4.35,.78,.56,'chip'], ['starboard',3.45,4.42,.85,.54,'dent'],
@@ -192,8 +197,7 @@ const STAINS: Record<SampleRoom|LargeRoom, readonly Stain[]> = {
   'RM-L03':[['port',3.72,4.10,.78,.88,'brown'],['starboard',-1.56,4.43,.86,.77,'gray'],
     ['stern',2.81,4.17,.88,.91,'brown'],['bow',-.84,4.61,.75,.72,'gray']],
   'CON-01': [['port',1.39,1.76,.53,.65,'gray']],
-  'CON-03': [['port',-2.35,2.38,.58,.62,'gray'], ['starboard',2.45,1.28,.54,.72,'brown'],
-    ['stern',-1.85,1.82,.48,.65,'gray']],
+  'CON-03': [],
   'RM-S01': [['port',1.19,1.94,.42,.72,'brown'], ['stern',1.29,2.24,.39,.32,'gray']],
   'RM-M01': [['starboard',2.82,2.05,.51,.75,'gray'], ['bow',1.44,1.8,.32,.57,'brown']],
   'RM-L02': [['port',5.85,4.15,.76,.82,'brown'], ['starboard',-4.15,4.55,.92,.78,'gray'],
@@ -230,13 +234,13 @@ const PRECISION_IMPACT_EDGE = .10;
 const WALL_IMPACTS:Record<RoomModuleId,readonly Impact[]>={
   ...IMPACTS,...SMALL_IMPACTS,...MEDIUM_IMPACTS,...upperImpacts,
   'CON-02':[['port',1.04,2.12,.40,.34,'chip'],['bow',-1.08,1.66,.31,.51,'scrape']],
-  'CON-04':[['port',1.22,2.38,.49,.57,'dent'],['stern',-1.37,1.94,.36,.34,'chip']],
+  'CON-04':[],
   'RM-S02':[['stern',-.45,1.63,.53,.34,'chip'],['port',.98,1.86,.44,.30,'scrape']],
 };
 const WALL_STAINS:Record<RoomModuleId,readonly Stain[]>={
   ...STAINS,...SMALL_STAINS,...MEDIUM_STAINS,
   'CON-02':[['starboard',.45,1.82,.34,.59,'gray'],['stern',-1.22,.68,.23,.33,'brown']],
-  'CON-04':[['starboard',-.39,2.86,.43,.71,'gray'],['bow',.65,1.52,.35,.59,'brown']],
+  'CON-04':[],
   'RM-S02':[['bow',1.66,1.97,.36,.49,'gray'],['starboard',-.56,1.49,.42,.60,'brown']],
 };
 const nearOpenDoor = (doors:Opening[],along:number,y:number) =>
@@ -3922,22 +3926,57 @@ export function buildCeilingLamp(broken:boolean){
 }
 
 export const STAIR_UV_LAMP = 'stair-uv-lamp';
-const UV_PAINT = 'glow-purple';
-export function stairUvLight(at:V3):ModelLight {
-  return {at,color:UV_PAINT,intensity:1.3,range:3.25};
+export const CEILING_UV_LAMP = 'ceiling-lamp-uv';
+const UV_PAINT = 'uv-purple';
+export function stairUvLight(at:V3, direction:V3 = [0, -1, 0]):ModelLight {
+  return {at,color:UV_PAINT,intensity:2.2,range:4.8,kind:'spot',direction,innerConeDeg:18,outerConeDeg:74};
 }
 
-/** The backplate sits at x=0; the diffuser faces +X. */
+/** Explosion-proof industrial strip UV lamp. Backplate sits at x=0; tube faces +X along Z. */
 export function buildStairUvLamp(){
   const p=new RoomParts(STAIR_UV_LAMP);
-  // Shallow trim entirely above the entrance clear envelope; all pieces are decorative.
-  p.cbox([0,-5*U,-6*U],[2*U,5*U,6*U],U,steel,false);
-  p.drum(0,[2.5*U,0,0],4.75*U,1.5*U,'machine-graphite',false);
-  p.drum(0,[4.5*U,0,0],3.5*U,1.5*U,UV_PAINT,false);
-  p.ring(0,[5*U,0,0],4*U,U,rim,false);
-  for(const z of [-4.75*U,4.75*U])
-    p.drum(0,[2*U,0,z],.8*U,U,'galvanized-pipe',false);
-  p.model.lights=[stairUvLight([4.5*U,0,0])];
+  // Compact strip fixture entirely above doorway clear height; pure decorative (no collision).
+  p.cbox([0,-3*U,-12*U],[1.5*U,3*U,12*U],U,steel,false);
+  for(const z of [-10*U,10*U]){
+    p.block([0,-3.5*U,z-U],[1.5*U,3.5*U,z+U],'worn-steel',false);
+    for(const y of [-2.5*U,2.5*U])p.drum(0,[1.6*U,y,z],.6*U,.5*U,'galvanized-pipe',false);
+  }
+  for(const s of [-1,1]){
+    const z0=s<0?-12*U:9*U, z1=s<0?-9*U:12*U;
+    p.cbox([1.5*U,-3*U,z0],[5.2*U,3*U,z1],.5*U,'machine-graphite',false);
+    p.drum(2,[3.2*U,0,s*12.5*U],1.1*U,.6*U,'galvanized-pipe',false);
+  }
+  // Upper deflector hood channels UV scatter downward.
+  p.cbox([1.5*U,2*U,-9.5*U],[5.5*U,3.2*U,9.5*U],.5*U,'worn-steel',false);
+  p.drum(2,[3.2*U,-.2*U,0],1.5*U,9*U,UV_PAINT,false);
+  // Explosion-proof protective cage hoops and front guard rail.
+  for(const z of [-6*U,-2*U,2*U,6*U]){
+    p.block([1.5*U,-2.6*U,z-.5*U],[5.3*U,-1.8*U,z+.5*U],rim,false);
+    p.block([4.6*U,-2.6*U,z-.5*U],[5.4*U,2.2*U,z+.5*U],rim,false);
+  }
+  p.bar([5.2*U,-1.5*U,-9*U],[5.2*U,-1.5*U,9*U],.45*U,rim,false);
+  p.model.lights=[stairUvLight([4.5*U,-2*U,0],[0.24,-0.97,0])];
+  p.scatters.push({key:'uv-scatter-wall',pos:[4.2*U,-1.5*U,0]});
+  return p;
+}
+
+/** Intact twin-tube explosion-proof UV ceiling fixture for V6 safe-room shafts & L0 companionway. */
+export function buildCeilingUvLamp(){
+  const p=new RoomParts(CEILING_UV_LAMP);
+  p.cbox([-.625,-.09,-.16],[.625,0,.16],U,'worn-steel',true);
+  for(const x of [-.54,.54]){
+    p.block([x-.07,-.20,-.15],[x+.07,-.08,.15],'machine-graphite',false);
+    p.drum(0,[x+(x<0?-.09:.09),-.13,0],.032,.025,'galvanized-pipe',false);
+  }
+  for(const z of [-.075,.075])p.drum(0,[0,-.14,z],.046,.47,UV_PAINT,false);
+  for(const x of [-.36,-.12,.12,.36]){
+    p.block([x-.016,-.205,-.15],[x+.016,-.185,.15],rim,false);
+    for(const z of [-.145,.145])p.block([x-.016,-.205,z-.016],[x+.016,-.08,z+.016],rim,false);
+  }
+  for(const z of [-.14,.14])p.bar([-.47,-.19,z],[.47,-.19,z],.014,rim,false);
+  p.solids.push({min:[-.60,-.20,-.15],max:[.60,-.08,.15]});
+  p.model.lights=[stairUvLight([0,-.18,0],[0,-1,0])];
+  p.scatters.push({key:'uv-scatter-ceiling',pos:[0,-.18,0]});
   return p;
 }
 

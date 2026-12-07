@@ -1,6 +1,6 @@
 import type { Plugin } from '@forgeax/engine/plugin';
 import { type EntityHandle } from '@forgeax/engine/ecs';
-import { MeshFilter, MeshRenderer, PointLight } from '@forgeax/engine/render';
+import { MeshFilter, MeshRenderer, PointLight, SpotLight } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
@@ -12,7 +12,7 @@ import { add, rotate, doorCenterOffset, type Piece } from '../logic/freighter-la
 import { attachContainerPart } from './objects.ts';
 import type {} from './types.ts';
 
-export type Config={meshes:Record<string,string>;materials:string[];deckMaterial:string;decals:Record<string,{mesh:string;mat:string}>};
+export type Config={meshes:Record<string,string>;materials:string[];deckMaterial:string;decals:Record<string,{mesh:string;mat:string}>;uvScatter?:Record<string,{mesh:string;mat:string}>};
 
 type Context=Parameters<Plugin.Object<Config>['apply']>[0];
 export function seaBarriers(){
@@ -194,8 +194,32 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         world.set(entity,Transform,{pos:position(local),quat:heading?[0,Math.sin(a),0,Math.cos(a)]:quat}).unwrap();
       }
     });
-    for(const l of parts.model.lights??[]) entities.push(world.spawn({component:Transform,data:{pos:position(l.at)}},
-      {component:PointLight,data:{intensity:l.intensity,color:lightColor(l.color),range:l.range}}).unwrap());
+    for(const l of parts.model.lights??[]){
+      if(l.kind==='spot'){
+        const d=l.direction??[0,-1,0];
+        const dir:V3=[d[0]*Math.cos(yaw)+d[2]*Math.sin(yaw),d[1],-d[0]*Math.sin(yaw)+d[2]*Math.cos(yaw)];
+        entities.push(world.spawn({component:Transform,data:{pos:position(l.at)}},
+          {component:SpotLight,data:{direction:dir,intensity:l.intensity,color:lightColor(l.color),range:l.range,
+            innerConeDeg:l.innerConeDeg??18,outerConeDeg:l.outerConeDeg??74,castShadow:false}}).unwrap());
+      }else{
+        entities.push(world.spawn({component:Transform,data:{pos:position(l.at)}},
+          {component:PointLight,data:{intensity:l.intensity,color:lightColor(l.color),range:l.range}}).unwrap());
+      }
+    }
+
+    for(const s of parts.scatters){
+      const refs=config.uvScatter?.[s.key];
+      if(!refs)continue;
+      const sm=(await assetsApi!.load(assetsApi!.parseGuid(refs.mesh),'mesh')).unwrap();
+      if(mounted.get(p)!==entry){assetsApi!.release(sm).unwrap();return;}
+      handles.push(sm);
+      const mat=(await assetsApi!.load(assetsApi!.parseGuid(refs.mat),'material')).unwrap();
+      if(mounted.get(p)!==entry){assetsApi!.release(mat).unwrap();return;}
+      handles.push(mat);
+      const angle=(yaw+(s.yaw??0))/2;
+      entities.push(world.spawn({component:Transform,data:{pos:position(s.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
+        {component:MeshFilter,data:{assetHandle:sm}},{component:MeshRenderer,data:{materials:[mat]}}).unwrap());
+    }
 
     for(const d of parts.decals){
       const refs=config.decals[d.decal];

@@ -32,7 +32,16 @@ export interface VoxelModel {
   lights?: ModelLight[];
 }
 /** color 是 palette.ts 里的颜色名；intensity 单位坤德拉，range 单位米。数值为实现暂定。 */
-export interface ModelLight { at: V3; color: string; intensity: number; range: number }
+export interface ModelLight {
+  at: V3;
+  color: string;
+  intensity: number;
+  range: number;
+  kind?: 'point' | 'spot';
+  direction?: V3;
+  innerConeDeg?: number;
+  outerConeDeg?: number;
+}
 
 /** 两档体素边长：场景与大件、以及需要更细的宝箱和小件。 */
 export const VOXEL_UNIT = { standard: 1 / 32, detail: 1 / 64 } as const;

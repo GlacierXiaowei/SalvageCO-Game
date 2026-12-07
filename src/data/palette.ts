@@ -31,6 +31,7 @@ export const UNLIT: Record<string, Rgba> = {
   screen: [0.35, 0.9, 0.8, 1],
   'glow-gold': [0.95, 0.68, 0.2, 1],
   'glow-purple': [0.62, 0.32, 0.9, 1],
+  'uv-purple': [0.22, 0.03, 0.96, 1],
   'glow-red': [0.95, 0.2, 0.26, 1],
 };
 /** 水面：双面可见。 */
