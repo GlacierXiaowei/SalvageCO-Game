@@ -31,18 +31,27 @@ const names:Record<string,string>={westCorridor:'B2 主走廊','RM-L02':'破口�
 function faces(regions:Region[],solids:Box[],doors:Passage[]) {
   const result:Face[]=[];
   for(const b of solids){
-    if(b.max[1]-b.min[1]<1.35)continue;
+    if(b.max[1]-b.min[1]<2.4)continue;
+    const center=mid(b.min,b.max);
+    // Solid must belong to a cabin (prevents adjacent rooms' walls/furniture from leaking across partitions)
+    // and reach the floor (prevents floating doorway/breach lintels from spawning mid-air climb paths).
+    const r=regions.find(r=>inside(center,r));if(!r||b.min[1]>r.min[1]+.5)continue;
+    const bottom=Math.max(b.min[1],r.min[1]),top=Math.min(b.max[1],r.max[1]);
+    if(top-bottom<2.4)continue;
     for(const axis of [0,2] as const)for(const sign of [-1,1] as const){
       const lat=axis===0?2:0,at=sign===1?b.max[axis]:b.min[axis];
-      if(b.max[lat]-b.min[lat]<.65)continue;
-      const p=[...mid(b.min,b.max)] as [number,number,number];p[axis]=at+sign*.46;
-      const r=regions.find(r=>inside(p,r));if(!r)continue;
-      let spans:[number,number][]=[[b.min[lat],b.max[lat]]];
+      const lo=Math.max(b.min[lat],r.min[lat]),hi=Math.min(b.max[lat],r.max[lat]);
+      if(hi-lo<.65)continue;
+      const nearWall=Math.abs(at-r.min[axis])<=.35||Math.abs(at-r.max[axis])<=.35;
+      if(!nearWall&&b.max[axis]-b.min[axis]<.55)continue;
+      const p=[...center] as [number,number,number];p[axis]=at+sign*.46;
+      if(!inside(p,r))continue;
+      let spans:[number,number][]=[[lo,hi]];
       for(const d of doors.filter(d=>d.rooms.includes(r.id)&&d.normal[axis]!==0&&Math.abs(d.pos[axis]-at)<.45)){
-        const lo=d.pos[lat]-d.width/2,hi=d.pos[lat]+d.width/2;
-        spans=spans.flatMap(([l,h])=>[[l,Math.min(lo,h)],[Math.max(hi,l),h]] as [number,number][]).filter(([l,h])=>h-l>=.65);
+        const dLo=d.pos[lat]-d.width/2,dHi=d.pos[lat]+d.width/2;
+        spans=spans.flatMap(([l,h])=>[[l,Math.min(dLo,h)],[Math.max(dHi,l),h]] as [number,number][]).filter(([l,h])=>h-l>=.65);
       }
-      for(const span of spans)result.push({axis,sign,at,span,bottom:b.min[1],top:b.max[1],region:r.id,neighbours:[]});
+      for(const span of spans)result.push({axis,sign,at,span,bottom,top,region:r.id,neighbours:[]});
     }
   }
   for(let i=0;i<result.length;i++)for(let j=0;j<i;j++){

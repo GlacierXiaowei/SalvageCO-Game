@@ -21,8 +21,9 @@ import {
 export type MonsterPhase = 'idle' | 'chase' | 'windup' | 'recover' | 'rest' | 'stagger' | 'flee' | 'leap' | 'fall' | 'dead';
 /** 所在表面：-1 地面，-2 空中（飞扑 / 坠落），≥ 0 为 CLIMB_SURFACES 的下标。 */
 export const FLOOR = -1, AIR = -2;
-/** Reserved spider pounce slots for step 3 (seconds): travel-drop cooldown, attack cooldown, take-off telegraph window. */
+/** Spider pounce timing (seconds): travel-drop cooldown, attack cooldown, take-off telegraph window. */
 export const SPIDER_LEAP_SLOTS = { travelCooldown: 1.0, attackCooldown: 5.0, telegraph: [0.25, 0.3] } as const;
+export const SPIDER_LEAP_TELEGRAPH = 0.28;
 export interface MonsterState {
   kind: MonsterModelId; mass: number;
   phase: MonsterPhase;
@@ -49,13 +50,13 @@ export interface MonsterState {
   /** 电鳗急退：方向与内置冷却；巨蛛飞扑 / 坠落速度与飞扑剩余距离、是否咬中。 */
   fleeDir: Point; fleeCooldown: number;
   velocity: Point; leapLeft: number; bit: boolean;
-  /** 巨蛛飞扑独立冷却（落地起算）；是否已参战（未参战时伏在墙上不动）。 */
+  /** 巨蛛飞扑独立冷却（与 attackLeapCooldown 同步）；是否已参战（未参战时伏在墙上不动）。 */
   leapCooldown: number; alert: boolean;
   /**
-   * Reserved spider slots (step 3, unused yet): separate pounce cooldowns for "dropping off the wall while travelling"
-   * (SPIDER_LEAP_SLOTS.travelCooldown) and "active attack pounce" (attackCooldown), plus the take-off telegraph timer.
+   * Split spider pounce cooldowns: non-damaging wall-drop travel leap (SPIDER_LEAP_SLOTS.travelCooldown),
+   * damaging attack pounce (attackCooldown), take-off telegraph timer, and current airborne leap kind.
    */
-  travelLeapCooldown: number; attackLeapCooldown: number; leapTelegraph: number;
+  travelLeapCooldown: number; attackLeapCooldown: number; leapTelegraph: number; leapKind: 'attack' | 'travel';
   /** 正在绕过棱角换到的墙 / 柱面下标，-1 表示没有在换面。 */
   hopTo: number;
   /** 巨蛛：参战后多久没出手；正在撤回墙面潜伏；已失去过兴趣（不再被群体追击拉入战斗）。 */
@@ -74,6 +75,7 @@ export interface ArenaPlacement { kind: MonsterModelId; pos: Point; yaw: number;
 export interface ArenaState {
   ship?: ShipAI;
   mode: 'active' | 'passive';
+  debug: boolean;
   placements: ArenaPlacement[];
   bolts: Bolt[];
   /** 熄灭的电弹（显示层放消散电火花）。 */
@@ -85,6 +87,7 @@ export interface ArenaInput extends CombatLabInput {
   /** 1–5：单刷对应怪物；6：五只全员。 */
   spawn?: number;
   toggleMode?: boolean;
+  toggleDebug?: boolean;
 }
 
 const ZERO: Point = [0, 0, 0], UP: Point = [0, 1, 0];
@@ -110,15 +113,15 @@ export function liveStats(m: MonsterState) {
 
 export function createArena(layout: CombatLayout, kinds: readonly MonsterModelId[] = ['crab']): ArenaSandbox {
   const s = createCombatSandbox(layout) as ArenaSandbox;
-  s.arena = { mode: 'passive', placements: [], bolts: [], spent: [], count: 0 };
+  s.arena = { mode: 'passive', debug: false, placements: [], bolts: [], spent: [], count: 0 };
   if (kinds.length) spawnSet(s, kinds.map(kind => ({ kind, ahead: ARENA_SPAWN_DISTANCE[kind], side: 0 })));
   return s;
 }
 
-export function createShipArena(gallery:ShipGallery):ArenaSandbox {
+export function createShipArena(gallery:ShipGallery,debug=false):ArenaSandbox {
   const ai=new ShipAI(gallery);
   const s=createArena({spawn:gallery.spawn,targets:[],solids:ai.solids},[]);
-  s.arena.ship=ai;s.arena.mode='active';
+  s.arena.ship=ai;s.arena.mode='active';s.arena.debug=debug;
   s.moveTarget=(_s,t,delta)=>moveShipKnockback(ai,t,delta);
   resetShipSquad(s,ai);return s;
 }
@@ -256,7 +259,7 @@ function place(s: ArenaSandbox, p: ArenaPlacement): Target {
     clock: Math.random() * 10, yaw: p.yaw, fwd: forwardOf(p.yaw), up: UP, surface: FLOOR, aim: 0,
     combo: 0, swing: 0, cooldown: 0.6, stride: 0, speed: 0, react: null,
     deathTime: 0, firedAt: -10, strikeAt: -10, fleeDir: ZERO, fleeCooldown: 0, velocity: ZERO, leapLeft: 0, bit: false, rage: false,
-    leapCooldown: 0, travelLeapCooldown: 0, attackLeapCooldown: 0, leapTelegraph: 0, alert: false, hopTo: -1, detour: 0, detourLeft: 0, idleFor: 0, retreat: false, gaveUp: false,
+    leapCooldown: 0, travelLeapCooldown: 0, attackLeapCooldown: 0, leapTelegraph: 0, leapKind: 'attack', alert: false, hopTo: -1, detour: 0, detourLeft: 0, idleFor: 0, retreat: false, gaveUp: false,
   };
   const t = spawnTarget({ id, label: st.name, pos: p.pos, size: st.size, shield: p.kind === 'crab', movable: false, hp: st.hp }, monster);
   if (p.surface !== undefined) {
@@ -454,11 +457,21 @@ function wallRoute(s: ArenaSandbox, t: Target, m: MonsterState): number | 'down'
 const clearLine = (s: ArenaSandbox, from: Point) => wallTime(s, from, add(s.position, from, -1)) > 1;
 const leapStart = (t: Target, m: MonsterState) => add(t.pos, m.up, m.surface >= 0 ? T.leapWallOffset : T.leapFloorOffset);
 const canLeap = (s: ArenaSandbox, t: Target, m: MonsterState, dist: number) =>
-  m.cooldown === 0 && m.leapCooldown === 0 && dist <= T.leapRange && clearLine(s, leapStart(t, m));
+  m.cooldown === 0 && m.attackLeapCooldown === 0 && m.leapCooldown === 0 && dist <= T.leapRange && clearLine(s, leapStart(t, m));
 
-/** 飞扑起跳：沿三维直线扑向玩家当前真实坐标（墙上蹬壁、地面跃起都走这里）。 */
-function startLeap(t: Target, m: MonsterState, to: Point): void {
+function finishLeapCooldown(m: MonsterState): void {
+  if (m.leapKind === 'travel') {
+    m.travelLeapCooldown = SPIDER_LEAP_SLOTS.travelCooldown;
+  } else {
+    m.attackLeapCooldown = SPIDER_LEAP_SLOTS.attackCooldown;
+    m.leapCooldown = SPIDER_LEAP_SLOTS.attackCooldown;
+  }
+}
+
+/** 飞扑起跳：沿三维直线扑向目标坐标；travel 为赶路下墙纯位移（无伤），attack 为主动扑咬。 */
+function startLeap(t: Target, m: MonsterState, to: Point, kind: 'attack' | 'travel' = 'attack'): void {
   const dir = unit(to);
+  m.leapKind = kind; m.leapTelegraph = 0;
   m.velocity = add(ZERO, dir, T.leapSpeed); m.leapLeft = len(to) + 1.5; m.bit = false;
   t.pos = leapStart(t, m);
   m.idleFor = 0;
@@ -571,7 +584,7 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
     const blocked = wallTime(s, t.pos, step, T.spiderAirHalf);
     const move = blocked <= 1 ? Math.max(0, blocked - 0.02) : 1;
     t.pos = add(t.pos, step, move); m.leapLeft -= len(step) * move; m.stride += len(step) * move;
-    if (len(add(s.position, t.pos, -1)) <= T.airBiteReach) {
+    if (m.leapKind === 'attack' && len(add(s.position, t.pos, -1)) <= T.airBiteReach) {
       m.strikeAt = m.clock; m.bit = true; m.swing++;
       pushEffect(s, 'monsterStrike', t.pos, m.fwd, m.kind, false);
       hurtPlayer(s, st.damage, t.pos, m.kind);
@@ -597,7 +610,7 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
       const wall=region?ai.nav.nearest('spider',t.pos,n=>n.r===region&&n.face>=0&&ai.nav.isReachableNode('spider',n)&&len3(n.p,t.pos)<=.85):undefined;
       if(wall){
         t.pos=wall.p;m.surface=wall.face;m.up=ai.normal(wall.face);t.size=SPIDER_WALL_SIZE(ai.gallery.surfaces[wall.face]);
-        b.face=wall.face;b.path=[];b.repath=0;m.velocity=ZERO;m.combo=0;m.cooldown=.3;m.leapCooldown=T.leapCooldown;
+        b.face=wall.face;b.path=[];b.repath=0;m.velocity=ZERO;m.combo=0;m.cooldown=.3;finishLeapCooldown(m);
         setPhase(m,'chase');return;
       }
       const drop=region?ai.nav.nearest('spider',t.pos,n=>n.r===region&&!n.door&&n.face<0&&ai.nav.isReachableNode('spider',n)):undefined;
@@ -627,14 +640,14 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
           t.size=fallback.face>=0?SPIDER_WALL_SIZE(ai.gallery.surfaces[fallback.face]):st.size;b.face=fallback.face;
         }else{m.surface=FLOOR;m.up=UP;t.size=st.size;b.face=FLOOR;}
       }
-      b.path=[];b.repath=0;m.velocity=ZERO;m.combo=0;m.cooldown=.3;m.leapCooldown=T.leapCooldown;
+      b.path=[];b.repath=0;m.velocity=ZERO;m.combo=0;m.cooldown=.3;finishLeapCooldown(m);
       setPhase(m,'chase');
     }
     return;
   }
   if (t.pos[1] <= floor + st.center + 0.02 || blocked <= 1 && m.velocity[1] < 0 && t.pos[1] <= floor + 1) {
     landOnFloor(t, m);
-    m.velocity = ZERO; m.combo = 0; m.cooldown = 0.3; m.leapCooldown = T.leapCooldown;
+    m.velocity = ZERO; m.combo = 0; m.cooldown = 0.3; finishLeapCooldown(m);
     // 飞扑后摇只是 5 s 内不能再扑，落地即可照常移动、撕咬。
     setPhase(m, 'chase');
   }
@@ -772,7 +785,7 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, al
   m.clock += mdt; m.phaseTime += mdt; m.cooldown = Math.max(0, m.cooldown - mdt);
   m.fleeCooldown = Math.max(0, m.fleeCooldown - mdt); m.leapCooldown = Math.max(0, m.leapCooldown - mdt);
   m.travelLeapCooldown = Math.max(0, m.travelLeapCooldown - mdt); m.attackLeapCooldown = Math.max(0, m.attackLeapCooldown - mdt);
-  m.leapTelegraph = Math.max(0, m.leapTelegraph - mdt);
+  if (!s.arena.ship) m.leapTelegraph = Math.max(0, m.leapTelegraph - mdt);
   m.detourLeft = Math.max(0, m.detourLeft - mdt);
   if (m.react) { m.react.age += mdt; if (m.react.age > 0.7) m.react = null; }
   // 寄居蟹碎壳：立刻进入狂暴，击退质量骤降。
@@ -906,7 +919,8 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     : m.kind === 'spider' ? dist <= (m.surface >= 0 ? T.wallReach : T.spiderApproachReach)
     : tauntSlam || (m.kind !== 'drowned' || canHurt) && flat <= engageRange(t, st.reach);
   const yaw0=m.yaw;
-  const attack=ai.tick(b,actor,s.position,dt,alert,attacking||eelHold?0:st.speed,ready,
+  const telegraphing=m.kind==='spider'&&m.leapTelegraph>0;
+  const attack=ai.tick(b,actor,s.position,dt,alert,attacking||eelHold||telegraphing?0:st.speed,ready,
     s.targets.filter(o=>o!==t&&o.hp>0).map(o=>o.pos),t.lastHitAt===s.time,alertPos,canHurt);
   t.pos=actor.pos;
   if(m.kind==='drowned'){
@@ -919,22 +933,51 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
       !ai.nav.clear(t.pos,t.pos,m.surface<0?add(ZERO,[1.06,.39,1.06],MONSTER_SCALE.spider):ai.nav.extent('spider',m.surface));
     const tuck=m.tuck??0;m.tuck=tuck+(Number(narrow)-tuck)*Math.min(1,dt*12);
   }
-  if(attack||attacking||eelHold)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
+  if(attack||attacking||eelHold||telegraphing)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
   else m.yaw=actor.yaw;
   if (actor.face < 0) m.fwd = forwardOf(m.yaw);
-  else if (m.phase !== 'windup') m.fwd = alongSurface(m.up, attack || m.phase === 'recover' ? to : add(actor.pos, before, -1), m.fwd);
+  else if (m.phase !== 'windup') m.fwd = alongSurface(m.up, attack || telegraphing || m.phase === 'recover' ? to : add(actor.pos, before, -1), m.fwd);
+  if(telegraphing){
+    const groundY=floorAt(s,t.pos)+st.center+.13;
+    const riseOk=m.surface>=0||(s.position[1]-t.pos[1]<=T.spiderGroundLeapMaxRise&&s.position[1]-groundY<=T.spiderGroundLeapMaxRise);
+    const valid=!attacking&&b.phase==='chase'&&!ai.playerSafe&&ai.nav.region(t.pos)===ai.nav.region(s.position)
+      &&riseOk&&dist<=T.leapRange+.75&&ai.nav.clear(leapStart(t,m),s.position,T.spiderAirHalf);
+    if(!valid){m.leapTelegraph=0;}
+    else{
+      m.leapTelegraph=Math.max(0,m.leapTelegraph-dt);
+      m.speed+= -m.speed*Math.min(1,dt*12);
+      if(m.leapTelegraph===0){startLeap(t,m,to,'attack');return;}
+      if(m.phase!=='chase')setPhase(m,'chase');
+      return;
+    }
+  }
   if(!attacking&&!attack&&m.kind==='spider'&&b.phase==='chase'&&
     ai.nav.region(t.pos)===ai.nav.region(s.position)&&dist>st.reach&&canLeap(s,t,m,dist)&&b.travelled+dist<18){
-    if(ai.nav.clear(leapStart(t,m),s.position,T.spiderAirHalf)){startLeap(t,m,to);return;}
+    // Ground pounce is capped at 2.2 m rise (measured from floor too, never cheating via a wall hinge);
+    // when climbing a wall toward a high target, finish attaching and levelling with the player first.
+    const groundY=floorAt(s,t.pos)+st.center+.13;
+    const climbGoal=b.path.length?b.path[b.path.length-1]:undefined;
+    const headingToWall=m.surface===FLOOR&&!!climbGoal&&climbGoal.face>=0;
+    const riseOk=m.surface>=0
+      ||(!headingToWall&&s.position[1]-t.pos[1]<=T.spiderGroundLeapMaxRise&&s.position[1]-groundY<=T.spiderGroundLeapMaxRise);
+    const climbingToLevel=m.surface>=0&&!!climbGoal&&climbGoal.face>=0
+      &&Math.abs(t.pos[1]-s.position[1])>.85
+      &&Math.abs(climbGoal.p[1]-s.position[1])<Math.abs(t.pos[1]-s.position[1])-.35;
+    if(riseOk&&!climbingToLevel&&ai.nav.clear(leapStart(t,m),s.position,T.spiderAirHalf)){
+      m.leapTelegraph=SPIDER_LEAP_TELEGRAPH;m.leapKind='attack';m.speed=0;
+      if(actor.face<0){turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);m.fwd=forwardOf(m.yaw);}
+      else m.fwd=alongSurface(m.up,to,m.fwd);
+      if(m.phase!=='chase')setPhase(m,'chase');
+      return;
+    }
   }
-  if(!attacking&&m.kind==='spider'&&m.surface>=0&&m.leapCooldown===0){
-    // Off the wall is always a pounce (3B2-P7): when the route turns down onto the floor, leap to that floor spot.
-    // On cooldown the spider simply keeps crawling down the planned drop edge.
+  if(!attacking&&m.kind==='spider'&&m.surface>=0&&m.travelLeapCooldown===0&&b.path.length>0&&b.path[b.path.length-1].face<0){
+    // Travel wall-drop pounce (1.0 s cooldown, non-damaging): when the route turns down onto the floor, leap to that floor spot.
     let i=b.path.findIndex(n=>n.face<0);
     if(i>=0&&i<=2){
       while(b.path[i+1]?.id===b.path[i].id)i++;
       const land=b.path[i].p,start=leapStart(t,m);
-      if(ai.nav.sight(start,land)){b.path=[];startLeap(t,m,add(land,t.pos,-1));return;}
+      if(ai.nav.region(land)&&ai.nav.sight(start,land)){b.path=[];startLeap(t,m,add(land,t.pos,-1),'travel');return;}
     }
   }
   const eelGoalY=s.position[1]-.1;
@@ -1064,13 +1107,15 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
   }
   if (!ai && i.spawn !== undefined) spawnArena(s, i.spawn);
   if (i.toggleMode) s.arena.mode = s.arena.mode === 'active' ? 'passive' : 'active';
+  if (i.toggleDebug) s.arena.debug = !s.arena.debug;
   stepBolts(s, dt);
   const noises=ai?s.events.filter(e=>e.id>ai.lastNoise&&['shotgun','harpoon','swing','stab','playerHit','monsterStrike','blast','bolt','hit','saw'].includes(e.kind)).map(e=>e.pos):[];
   if(ai)ai.lastNoise=s.serial;
-  const callers=ai?s.targets.filter(t=>t.hp>0&&ai.brains.get(t.id)!.phase==='chase'&&!ai.brains.get(t.id)!.evading&&
+  const broadcast=!!ai&&ai.broadcastAggro&&T.broadcastAggro;
+  const callers=broadcast?s.targets.filter(t=>t.hp>0&&ai.brains.get(t.id)!.phase==='chase'&&!ai.brains.get(t.id)!.evading&&
     (ai.nav.sight(t.pos,s.position)||t.monster!.phase==='windup'||t.monster!.phase==='recover')):[];
   // Same-room sharing: a chaser that sees the diver refreshes its roommates every ~0.5 s (never next door / upstairs).
-  const shared=ai?ai.shareTargets(dt,s.targets.filter(t=>t.hp>0),s.position):undefined;
+  const shared=broadcast?ai.shareTargets(dt,s.targets.filter(t=>t.hp>0),s.position):undefined;
   for(const t of s.targets)if(t.monster){
     let alertPos:Point|null=null;
     if(ai){
@@ -1085,6 +1130,26 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
     stepMonster(s,t,t.monster,dt,!!alertPos,alertPos);
   }
   s.targets = s.targets.filter(t => !t.monster || t.monster.phase !== 'dead' || t.monster.deathTime < T.corpseTime);
+}
+
+export function formatAiDebugHud(s: ArenaSandbox): string {
+  const ai = s.arena.ship;
+  if (!ai) return '';
+  const here = ai.nav.region(s.position);
+  const facesHere = here ? ai.gallery.surfaces.filter(f => f.region === here.id).length : 0;
+  const safeLabel = ai.playerSafe ? (ai.nav.outsideShip(s.position) ? 'SEA' : 'SHAFT') : 'no';
+  const lines = [`[AI DEBUG] safe:${safeLabel} | room:${here?.id ?? 'outside'} (faces ${facesHere}) | broadcast:${ai.broadcastAggro ? 'on' : 'off'}`];
+  for (const t of s.targets) {
+    const m = t.monster, b = ai.brains.get(t.id);
+    if (!m || !b || t.hp <= 0) continue;
+    const dist = len3(t.pos, s.position);
+    const label = b.relocating ? 'Relocate' : b.phase === 'patrol' && b.grace > 0 ? 'Cooldown' : b.phase;
+    const extra = b.phase === 'watch' ? ` watch ${Math.max(0, b.countdown).toFixed(1)}s`
+      : b.grace > 0 ? ` grace ${b.grace.toFixed(1)}s` : '';
+    const tele = m.leapTelegraph > 0 ? ` tele ${m.leapTelegraph.toFixed(2)}s` : '';
+    lines.push(`${MONSTER_STATS[b.kind].name}#${t.id} ${label}/${m.phase} ${dist.toFixed(1)}m wp:${b.path.length}${extra}${tele}${b.unreach > 0 ? ` unr:${b.unreach.toFixed(1)}` : ''}`);
+  }
+  return lines.join('\n');
 }
 
 export function arenaHud(s: ArenaSandbox) {
@@ -1102,7 +1167,8 @@ export function arenaHud(s: ArenaSandbox) {
       const region=ai.nav.region(nearest.pos)?.name??ai.gallery.regions.find(r=>r.id===brain.home)?.name??'舱外';
       state=MONSTER_STATS[brain.kind].name+'　状态: '+phase+'　'+region+'　锚点 '+len3(nearest.pos,brain.patrolAnchor).toFixed(1)+'m';
     }
-    return {...hud,status:mode+'　'+state+' | '+hud.status,keys:'F 开关门　F6 重置编队与门　K 切换模式\n'+hud.keys};
+    const debugBlock = s.arena.debug ? '\n' + formatAiDebugHud(s) : '';
+    return {...hud,status:mode+'　'+state+' | '+hud.status+debugBlock,keys:'F 开关门　F6 重置编队与门　K 切换模式　F8 调试叠层\n'+hud.keys};
   }
   return {
     ...hud,

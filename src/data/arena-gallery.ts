@@ -71,6 +71,10 @@ export const ARENA_TUNING = {
   deathWave: 2.2 * juggernautScale,
   /** 巨蛛：墙面刷出高度、墙上近战距离、飞扑触发距离 / 速度；落地后 5 s 内不能再扑（期间照常移动）。 */
   wallSpawnHeight: 2.4, wallReach, leapRange: 5.5, leapSpeed: 7.5, leapCooldown: 5,
+  /** 巨蛛同房不穿墙球形感应半径、地面飞扑最大允许上升高度。 */
+  spiderSenseRange: 8.0, spiderGroundLeapMaxRise: 2.2,
+  /** 怪物广播总开关（默认开启）：统一控制同房目标共享（shareTargets）与同伴呼救拉人（callers）。 */
+  broadcastAggro: true as boolean,
   wallMargin: 0.75 * spiderScale, wallBiteFacing: 0.35,
   biteReach, wallBiteReach: wallReach + spiderBiteSlack,
   airBiteReach: MONSTER_STATS.spider.reach + 0.15 * spiderScale,

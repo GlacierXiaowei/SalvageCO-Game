@@ -72,6 +72,9 @@ export interface Brain {
   doorBlocked: Passage | null;
   /** Continuous seconds the player has been perceived but neither attackable nor reachable. */
   unreach: number;
+  /** Stall tracker for chase movement so teammate body-blocking cannot falsely forgive `unreach`. */
+  stallAnchor: Point;
+  stallClock: number;
   /** Currently executing a reposition picked by the unreachable rule. */
   flanking: boolean;
   /** Last chase plan actually ended at the player. */
@@ -95,14 +98,14 @@ const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export function perceives(nav: ShipNav, k: Kind, actor: Actor, player: Point) {
   const p = actor.pos;
   if (!nav.sight(p, player)) return false;
-  // A perched spider watches the half-space in front of its wall within 5.5 m (GDD danger.md), not a yaw cone.
-  if (k === 'spider' && actor.face >= 0) {
-    const n = surfaceNormal(nav.gallery.surfaces[actor.face]);
-    return len3(p, player) <= 5.5 && (player[0] - p[0]) * n[0] + (player[2] - p[2]) * n[2] > 0;
+  // Spider sense (GDD §12.4 final): 8.0 m 3D sphere within the same room with clear LOS, ignoring the 130° yaw cone.
+  if (k === 'spider') {
+    const a = nav.region(p);
+    return !!a && nav.region(player) === a && len3(p, player) <= ARENA_TUNING.spiderSenseRange;
   }
   if (!nav.verticallyLinked(p, player)) return false;
   if (len3(p, player) <= 1.25) return true;
-  const h = horizontal(p, player), reach = k === 'eel' ? 10 : k === 'spider' && actor.face >= 0 ? 5.5 : 9;
+  const h = horizontal(p, player), reach = k === 'eel' ? 10 : 9;
   return h <= reach && ((player[0] - p[0]) * Math.sin(actor.yaw) + (player[2] - p[2]) * Math.cos(actor.yaw) >= h * Math.cos(65 * Math.PI / 180));
 }
 
@@ -129,12 +132,14 @@ export function brainAt(k: Kind, n: Node, ordinal: number): Brain {
     unseen: 0, wait: 0, travelled: 0, countdown: INVESTIGATE_TIME, repath: 0, refresh: .25 + (ordinal % 8) / 80,
     stuck: 0, stuckCount: 0, sample: n.p, bias: ordinal, relocating: false, probing: false, wanderWait: 0, lookPhase: 0,
     lastPlayerPos: null, lastPlayerDir: [0, 0, 0], evading: false, evadeTimer: 0, doorBlocked: null,
-    unreach: 0, flanking: false, reached: true, grace: 0, graceProbe: 0, graceOpen: false, lock: 0, memory: 0,
+    unreach: 0, stallAnchor: n.p, stallClock: 0, flanking: false, reached: true, grace: 0, graceProbe: 0, graceOpen: false, lock: 0, memory: 0,
   };
 }
 
 export class ShipAI {
   lastNoise = 0;
+  /** Single switch gating same-room target sharing (shareTargets) and ally combat callouts (callers). */
+  broadcastAggro: boolean = ARENA_TUNING.broadcastAggro;
   readonly nav: ShipNav;
   readonly solids: Box[];
   readonly brains = new Map<string, Brain>();
@@ -368,6 +373,8 @@ export class ShipAI {
     b.wait = 0;
     b.travelled = 0;
     b.unreach = 0;
+    b.stallAnchor = spot;
+    b.stallClock = 0;
     b.flanking = false;
     b.evading = false;
     b.probing = false;
@@ -399,8 +406,8 @@ export class ShipAI {
     if (b.kind !== 'spider') return undefined;
     const r = this.nav.region(a.pos);
     if (!r || this.nav.region(player) !== r) return undefined;
-    const { wallReach, wallStayReach, spiderApproachReach: bite } = ARENA_TUNING;
-    if (a.face >= 0 && len3(a.pos, player) <= wallStayReach) return { stay: true };
+    const { wallReach, spiderApproachReach: bite, leapRange, spiderGroundLeapMaxRise, spiderAirHalf } = ARENA_TUNING;
+    if (a.face >= 0 && len3(a.pos, player) <= wallReach - .05 && this.strikeLine('spider', a.pos, player)) return { stay: true };
     const { nodes, cost } = this.nav.regionCosts('spider', a.pos);
     let best: Node | undefined, score = Infinity;
     for (const n of nodes) {
@@ -408,7 +415,27 @@ export class ShipAI {
       const d = len3(n.p, player);
       if ((n.face >= 0 ? d <= wallReach : d <= bite) && this.strikeLine('spider', n.p, player)) { best = n; score = cost[n.id]; }
     }
-    return best && best.face >= 0 ? { node: best, stay: false } : undefined;
+    if (best) return best.face >= 0 ? { node: best, stay: false } : undefined;
+    // Target suspended above the 2.2 m ground-leap cap: climb the nearest covering wall to roughly the player's height.
+    const floorSpiderY = r.min[1] + MONSTER_STATS.spider.center + .13;
+    if (player[1] - floorSpiderY <= spiderGroundLeapMaxRise) return undefined;
+    const wallLift = ARENA_TUNING.leapWallOffset;
+    const launchClear = (pos: Point, face: number) =>
+      this.nav.clear(offset(pos, this.normal(face), wallLift), player, spiderAirHalf);
+    let perch: Node | undefined, perchScore = Infinity;
+    for (const n of nodes) {
+      if (n.face < 0 || n.door || !(cost[n.id] < Infinity)) continue;
+      const d = len3(n.p, player);
+      if (d > leapRange || !launchClear(n.p, n.face)) continue;
+      const s = cost[n.id] + Math.abs(n.p[1] - player[1]) * 4 + d * .35;
+      if (s < perchScore) { perchScore = s; perch = n; }
+    }
+    if (!perch) return undefined;
+    if (a.face >= 0 && len3(a.pos, player) <= leapRange && launchClear(a.pos, a.face)
+      && Math.abs(a.pos[1] - player[1]) <= Math.abs(perch.p[1] - player[1]) + .45) {
+      return { stay: true };
+    }
+    return { node: perch, stay: false };
   }
 
   /** Wall face of the spider's anchor when that anchor is a wall spot in the region the spider stands in. */
@@ -427,7 +454,7 @@ export class ShipAI {
     b.path = [];
     b.aimFace = undefined;
     b.evading = b.flanking = b.probing = b.relocating = false;
-    b.evadeTimer = b.unreach = b.lock = b.memory = b.grace = 0;
+    b.evadeTimer = b.unreach = b.stallClock = b.lock = b.memory = b.grace = 0;
     b.doorBlocked = null;
     b.lastKnownPos = player;
   }
@@ -472,6 +499,7 @@ export class ShipAI {
    */
   shareTargets(dt: number, units: readonly { id: string; pos: Point }[], player: Point) {
     const out = new Set<string>();
+    if (!this.broadcastAggro || !ARENA_TUNING.broadcastAggro) return out;
     if ((this.shareClock -= dt) > 0) return out;
     this.shareClock = ROOM_SHARE;
     for (const s of units) {
@@ -501,9 +529,16 @@ export class ShipAI {
       centered[lat] += pull;
       next = centered;
     } else if (step.face < 0) {
+      const sideSign = b.bias % 2 === 0 ? 1 : -1;
       for (const other of others) {
         const gap = len3(a.pos, other);
-        if (gap > .001 && gap < .95) next = offset(next, offset(a.pos, other, -1), (.95 - gap) * 1.15 * dt / gap);
+        if (gap > .001 && gap < .95) {
+          const away = offset(a.pos, other, -1), k = (.95 - gap) * 1.15 * dt / gap;
+          next = offset(next, away, k);
+          // Tangential bias lets a blocked rear monster steer around an ally instead of deadlocking head-on.
+          const flat = Math.hypot(away[0], away[2]);
+          if (flat > 1e-4) next = [next[0] - away[2] / flat * sideSign * k * .65, next[1], next[2] + away[0] / flat * sideSign * k * .65];
+        }
       }
     }
     const rNext = this.nav.region(next);
@@ -557,24 +592,46 @@ export class ShipAI {
   private keepApart(b: Brain, a: Actor, player: Point, others: readonly Point[], dt: number) {
     const body = bodies[b.kind];
     const away: [number, number, number] = [0, 0, 0];
-    const shove = (from: Point, min: number, share: number) => {
+    const side: [number, number, number] = [0, 0, 0];
+    const sideSign = b.bias % 2 === 0 ? 1 : -1;
+    const shove = (from: Point, min: number, share: number, tangent: boolean) => {
       const gap = len3(a.pos, from);
       if (gap >= min) return;
       // Exactly overlapping bodies split along a per-monster bearing so the pair never stays glued.
       const unit: Point = gap > .001 ? [(a.pos[0] - from[0]) / gap, (a.pos[1] - from[1]) / gap, (a.pos[2] - from[2]) / gap]
         : [Math.cos(b.bias * 2.4), 0, Math.sin(b.bias * 2.4)];
-      for (let i = 0; i < 3; i++) away[i] += unit[i] * (min - gap) * share;
+      const push = (min - gap) * share;
+      for (let i = 0; i < 3; i++) away[i] += unit[i] * push;
+      if (tangent) {
+        const flat = Math.hypot(unit[0], unit[2]);
+        if (flat > 1e-4) {
+          side[0] += -unit[2] / flat * sideSign * push * .75;
+          side[2] += unit[0] / flat * sideSign * push * .75;
+        }
+      }
     };
-    for (const o of others) shove(o, Math.max(.7, body.width * BODY_GAP), .5);
-    if (b.kind !== 'eel') shove(player, Math.min(PLAYER_RADIUS + body.width * .4, MONSTER_STATS[b.kind].reach * .8), 1);
-    if (a.face >= 0) {
-      const n = this.normal(a.face), d = away[0] * n[0] + away[1] * n[1] + away[2] * n[2];
-      for (let i = 0; i < 3; i++) away[i] -= n[i] * d;
-    } else if (body.mode !== 'swim3d') away[1] = 0;
-    const mag = Math.hypot(away[0], away[1], away[2]);
-    if (mag < 1e-4) return;
-    const cand = offset(a.pos, away, Math.min(mag, 3 * dt) / mag);
-    if (this.nav.canMove(b.kind, a.pos, cand, a.face)) a.pos = cand;
+    for (const o of others) shove(o, Math.max(.7, body.width * BODY_GAP), .5, true);
+    if (b.kind !== 'eel') shove(player, Math.min(PLAYER_RADIUS + body.width * .4, MONSTER_STATS[b.kind].reach * .8), 1, false);
+    const project = (v: [number, number, number]) => {
+      if (a.face >= 0) {
+        const n = this.normal(a.face), d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
+        for (let i = 0; i < 3; i++) v[i] -= n[i] * d;
+      } else if (body.mode !== 'swim3d') v[1] = 0;
+    };
+    project(away); project(side);
+    const combined: Point = [away[0] + side[0], away[1] + side[1], away[2] + side[2]];
+    const tryMove = (v: Point) => {
+      const mag = Math.hypot(v[0], v[1], v[2]);
+      if (mag < 1e-4) return false;
+      const cand = offset(a.pos, v, Math.min(mag, 3 * dt) / mag);
+      if (!this.nav.canMove(b.kind, a.pos, cand, a.face)) return false;
+      a.pos = cand;
+      return true;
+    };
+    if (!tryMove(combined) && !tryMove(away)) {
+      const alt: Point = [away[0] - side[0], away[1] - side[1], away[2] - side[2]];
+      if (!tryMove(alt)) tryMove(side);
+    }
   }
 
   tick(b: Brain, a: Actor, player: Point, dt: number, alert: boolean, speed: number, canAttack: boolean,
@@ -582,6 +639,7 @@ export class ShipAI {
     // Self-heal if nudged slightly off nav clearance (e.g., doorway scrape or knockback).
     const safe = this.nav.projectSafe(b.kind, a.pos, a.face);
     if (safe.projected) { a.pos = safe.pos; a.face = safe.face; b.face = safe.face; }
+    const tickStartPos = a.pos, tickStartDist = len3(a.pos, player);
 
     // A player inside a stair shaft or out in the open sea is in a safe zone: nothing there starts or keeps a chase (3B2-P7).
     const safeZone = this.nav.isInSafeZone(player, this.playerSafe);
@@ -595,7 +653,8 @@ export class ShipAI {
     // Point-blank with a clear line (and a body that could actually hurt the player from here) counts as being seen.
     const pointBlank = !safeZone && visible && canHurt && len3(a.pos, player) <= CLOSE_LOCK;
     const seen = !safeZone && (pointBlank || perceives(this.nav, b.kind, a, player));
-    const live = len3(player, a.pos) <= LIVE_RANGE;
+    // Spider aggro hysteresis: once chasing, keep pursuit while visible up to the 18 m chase leash (no instant drop at 8–12 m).
+    const live = len3(player, a.pos) <= (b.kind === 'spider' ? CHASE_LEASH : LIVE_RANGE);
     b.lock = Math.max(0, b.lock - dt);
     if (hit || pointBlank) {
       // Strong lock: a hit or a face-to-face sighting always cancels investigate and the give-up grace.
@@ -654,13 +713,15 @@ export class ShipAI {
         b.path = [];
         b.aimFace = undefined;
         b.unreach = 0;
+        b.stallAnchor = a.pos;
+        b.stallClock = 0;
         b.flanking = false;
         b.reached = true;
       }
     }
 
     tracking = b.phase === 'chase' && (visible || hit || b.memory > 0);
-    let attackReady = false;
+    let attackReady = false, unreachTicked = false;
     if (b.phase === 'chase') {
       const aRegion = this.nav.region(a.pos), pRegion = this.nav.region(player);
       const blocker = this.nav.blockingDoor(b.kind, aRegion, pRegion);
@@ -741,16 +802,16 @@ export class ShipAI {
       const idle = !b.path.length && !attackReady;
       if (b.phase === 'chase' && (!attackReady || whiff) && (visible || hit) && (!b.reached || whiff || idle) && !b.evading) {
         b.unreach += dt;
+        unreachTicked = true;
         if (b.unreach >= UNREACH_GIVEUP) this.abandon(b, a);
         else if (b.unreach >= UNREACH_ACT && !b.path.length && b.repath <= 0) this.reposition(b, a, player);
         // While repositioning, walk the new route instead of swinging on the spot.
         if (whiff && b.flanking && b.path.length) attackReady = false;
-      } else if (b.phase === 'chase' && attackReady) {
+      } else if (b.phase === 'chase' && attackReady && canHurt) {
         b.unreach = 0;
+        b.stallAnchor = a.pos;
+        b.stallClock = 0;
         b.flanking = false;
-      } else if (b.phase === 'chase' && b.reached && b.path.length > 0 && !b.flanking) {
-        // Genuinely closing in on a reachable player: forgive idle time slowly so stop-and-go loops still end in give-up.
-        b.unreach = Math.max(0, b.unreach - dt * .5);
       }
       if (b.phase !== 'chase') attackReady = false;
     }
@@ -811,8 +872,29 @@ export class ShipAI {
     this.stepToward(b, a, step, stride, dt, others);
 
     const reach = step.face !== a.face ? FACE_REACH : step.door ? DOOR_REACH : nodeReach(b.kind);
-    if (len3(a.pos, step.p) < reach) { a.face = step.face; b.path.shift(); }
+    const consumed = len3(a.pos, step.p) < reach;
+    if (consumed) { a.face = step.face; b.path.shift(); }
     b.face = a.face;
+    // Verify genuine chase movement / closing progress after keepApart + stepToward so teammate stalls still accumulate `unreach`.
+    if (b.phase === 'chase' && !unreachTicked && !b.evading && (visible || hit)) {
+      const netMoved = len3(tickStartPos, a.pos);
+      const closed = tickStartDist - len3(a.pos, player);
+      const expected = speed * paceMult * dt;
+      if (consumed || (netMoved >= expected * .25 && closed >= expected * .15)) {
+        b.stallAnchor = a.pos;
+        b.stallClock = 0;
+      } else {
+        b.stallClock += dt;
+      }
+      const stalled = expected > 1e-4 && (netMoved < expected * .25 || b.stallClock >= .5);
+      if (stalled) {
+        b.unreach += dt;
+        if (b.unreach >= UNREACH_GIVEUP) this.abandon(b, a);
+        else if (b.unreach >= UNREACH_ACT && !b.flanking && b.repath <= 0) this.reposition(b, a, player);
+      } else if (b.reached && b.path.length > 0 && !b.flanking && closed > expected * .15 && netMoved >= expected * .25) {
+        b.unreach = Math.max(0, b.unreach - dt * .5);
+      }
+    }
     if (b.phase === 'chase' && this.nav.region(a.pos) === this.nav.region(b.patrolAnchor) &&
       this.nav.clear(b.patrolAnchor, a.pos, this.nav.extent(b.kind))) {
       b.travelled = len3(b.patrolAnchor, a.pos);

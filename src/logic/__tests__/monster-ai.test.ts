@@ -5,7 +5,7 @@ import type {Point} from '../../data/ship.ts';
 import {ARENA_FLOOR,ARENA_LAYOUT,ARENA_TUNING,MONSTER_SCALE,MONSTER_STATS,SAFE_ZONE} from '../../data/arena-gallery.ts';
 import {ShipAI,brainAt,perceives,hearsFight,INVESTIGATE_TIME,CHASE_LEASH,PATROL_RADIUS,WATCH_TIME} from '../monster-ai.ts';
 import {bodies,fitsDoor,doorClosed,SWIM_HEADROOM,SAFE_ENTER,SAFE_EXIT} from '../ship-nav3d.ts';
-import {createArena,createShipArena,arenaHud,stepMonsterArena,AIR,FLOOR} from '../monster-arena.ts';
+import {createArena,createShipArena,arenaHud,stepMonsterArena,AIR,FLOOR,SPIDER_LEAP_SLOTS} from '../monster-arena.ts';
 
 let g:ShipGallery, ai:ShipAI;
 const far:Point=[850,-34.5,-20],dt=.05;
@@ -598,8 +598,8 @@ describe('3B2-P7 楼梯井安全区、同层活动与巨蛛本房走墙',()=>{
       b.phase='chase';b.lastKnownPos=goal;b.target=goal;b.path=[];b.repath=0;
       let leapt=false,floor=false;
       for(let f=0;f<240&&!floor;f++){
-        spider.monster!.leapCooldown=Math.min(spider.monster!.leapCooldown,cooldown);
-        if(cooldown)spider.monster!.leapCooldown=cooldown;
+        spider.monster!.travelLeapCooldown=Math.min(spider.monster!.travelLeapCooldown,cooldown);
+        if(cooldown)spider.monster!.travelLeapCooldown=cooldown;
         stepMonsterArena(s,{...input},DT);
         if(spider.monster!.phase==='leap')leapt=true;
         if(spider.monster!.surface===FLOOR)floor=true;
@@ -674,5 +674,171 @@ describe('3B2-S7 安全区封口与 AI 底座止血',()=>{
     const c=brainAt('crab',n,1),p=actor(n.p);
     for(let i=0;i<120;i++)ai.tick(c,p,[n.p[0]+.1,n.p[1],n.p[2]],DT,false,0,false,[]);
     expect(len3(p.pos,[n.p[0]+.1,n.p[1],n.p[2]])).toBeGreaterThan(.5);
+  });
+});
+
+describe('S7-3B2-3 巨蛛专项、海草去碰撞、清空气面、广播开关、反顶牛与 F8 调试叠层',()=>{
+  const DT=1/60;
+  it('巨蛛 8.0m 同房不穿墙球形感应 + 8–12m 仇恨迟滞不瞬丢，不影响其他怪 130° 视野',()=>{
+    // Use RM-L02's open starboard aisle (z = 2.5, clear of central forklift).
+    const holdPos:Point=[790,-35.4,2.5];
+    // Facing +X (yaw = PI/2), player 6.0m behind (-X) in same room: spider senses 360° within 8.0m.
+    const sp=actor([796,-35.4,2.5],Math.PI/2);
+    expect(perceives(ai.nav,'spider',sp,holdPos)).toBe(true);
+    // Beyond 8.0m in same room -> not perceived before aggro; across room boundary -> not perceived.
+    expect(perceives(ai.nav,'spider',sp,[787.2,-35.4,2.5])).toBe(false);
+    expect(perceives(ai.nav,'spider',actor([801,-35.4,-1],Math.PI/2),[803,-35.4,-1])).toBe(false);
+    // Non-spider keeps 130° horizontal cone (cannot see 4m behind).
+    expect(perceives(ai.nav,'drowned',actor([796,-34.5,2.5],Math.PI/2),[792,-34.5,2.5])).toBe(false);
+    // Aggro hysteresis: once chasing, pulling back to 10.5m (8–12m) with clear LOS keeps chase without instant drop.
+    const n=ai.nav.nearest('spider',[799,-35.4,2],n=>n.r.id==='RM-L02'&&n.face<0)!;
+    const b=brainAt('spider',n,0),a=actor(n.p,0);
+    b.phase='chase';
+    const pulled:Point=[788.5,-34.8,2];
+    expect(len3(a.pos,pulled)).toBeGreaterThan(9);
+    expect(len3(a.pos,pulled)).toBeLessThan(12);
+    for(let i=0;i<120;i++)ai.tick(b,a,pulled,DT,false,0,false,[]);
+    expect(b.phase).toBe('chase');
+  });
+
+  it('地面飞扑限高 2.2m + 高空目标先爬墙齐高并经 0.25–0.3s 预兆再扑下',()=>{
+    const s=createShipArena(g),ship=s.arena.ship!;
+    const spider=s.targets.find(t=>t.monster!.kind==='spider')!,m=spider.monster!,b=ship.brains.get(spider.id)!;
+    s.targets=[spider];
+    const start=ship.nav.nearest('spider',[791.5,-35.4,-2],n=>n.r.id==='RM-L02'&&n.face<0&&!n.door&&ship.nav.isReachableNode('spider',n))!;
+    spider.pos=start.p;m.surface=FLOOR;b.face=-1;b.patrolAnchor=start.p;b.home='RM-L02';b.path=[];b.phase='chase';
+    // Hover 3.4m above floor (> 2.2m ground-leap cap) and ~3.8m from bow wall (beyond wall bite, inside 5.5m pounce).
+    const hover:Point=[790.0,-32.2,-2.0];
+    let floorLeapt=false,climbed=false,peakTelegraph=0,telegraphY=-Infinity,pouncedFromWall=false;
+    for(let f=0;f<900&&s.hp===100;f++){
+      s.position=hover;
+      const prevSurf=m.surface;
+      stepMonsterArena(s,{...input},DT);
+      expect(ship.nav.region(spider.pos)?.id).toBe('RM-L02');
+      if(prevSurf===FLOOR&&m.phase==='leap')floorLeapt=true;
+      if(m.surface>=0)climbed=true;
+      if(m.leapTelegraph>0){
+        peakTelegraph=Math.max(peakTelegraph,m.leapTelegraph);
+        if(m.surface>=0)telegraphY=Math.max(telegraphY,spider.pos[1]);
+      }
+      if(prevSurf>=0&&m.phase==='leap')pouncedFromWall=true;
+    }
+    expect(floorLeapt).toBe(false);
+    expect(climbed).toBe(true);
+    expect(peakTelegraph).toBeGreaterThanOrEqual(SPIDER_LEAP_SLOTS.telegraph[0]-1e-6);
+    expect(peakTelegraph).toBeLessThanOrEqual(SPIDER_LEAP_SLOTS.telegraph[1]+1e-6);
+    expect(Math.abs(telegraphY-hover[1])).toBeLessThan(1.0);
+    expect(pouncedFromWall).toBe(true);
+    expect(s.hp).toBeLessThan(100);
+  });
+
+  it('赶路下墙飞扑 1.0s 无伤与主动攻击飞扑 5.0s 冷却分离',()=>{
+    // 1) Travel drop off wall: 1.0s travel cooldown, 0 damage even when passing right by player, attack cooldown stays 0.
+    const s1=createShipArena(g),ship1=s1.arena.ship!;
+    const sp1=s1.targets.find(t=>t.monster!.kind==='spider'&&ship1.brains.get(t.id)!.home==='RM-M03')!,m1=sp1.monster!,b1=ship1.brains.get(sp1.id)!;
+    s1.targets=[sp1];
+    const goal:Point=[806,-34.6,-1.5];
+    b1.phase='chase';b1.lastKnownPos=goal;b1.target=goal;b1.path=[];b1.repath=0;
+    s1.position=[817,-34.6,-2];
+    let travelLeapt=false;
+    for(let f=0;f<240;f++){
+      stepMonsterArena(s1,{...input},DT);
+      if(m1.phase==='leap'){
+        travelLeapt=true;
+        expect(m1.leapKind).toBe('travel');
+        // Put player directly on the spider's airborne body during travel drop: must deal 0 damage!
+        s1.position=[...sp1.pos];
+      }
+      if(travelLeapt&&m1.surface===FLOOR)break;
+    }
+    expect(travelLeapt).toBe(true);
+    expect(s1.hp).toBe(100);
+    expect(m1.travelLeapCooldown).toBeGreaterThan(0.8);
+    expect(m1.travelLeapCooldown).toBeLessThanOrEqual(SPIDER_LEAP_SLOTS.travelCooldown);
+    expect(m1.attackLeapCooldown).toBe(0);
+
+    // 2) Attack pounce: deals damage and applies 5.0s attackLeapCooldown while travelLeapCooldown stays 0.
+    const s2=createShipArena(g),ship2=s2.arena.ship!;
+    const sp2=s2.targets.find(t=>t.monster!.kind==='spider')!,m2=sp2.monster!,b2=ship2.brains.get(sp2.id)!;
+    s2.targets=[sp2];
+    const start=ship2.nav.nearest('spider',[792,-35.4,2.5],n=>n.r.id==='RM-L02'&&n.face<0&&!n.door)!;
+    sp2.pos=start.p;m2.surface=FLOOR;m2.cooldown=0;b2.face=-1;b2.patrolAnchor=start.p;b2.home='RM-L02';b2.phase='chase';
+    s2.position=[start.p[0]+4.0,start.p[1]+1.0,start.p[2]];
+    let attackLeapt=false,landed=false;
+    for(let f=0;f<300&&!landed;f++){
+      stepMonsterArena(s2,{...input},DT);
+      if(m2.phase==='leap'&&m2.leapKind==='attack')attackLeapt=true;
+      if(attackLeapt&&m2.surface===FLOOR)landed=true;
+    }
+    expect(attackLeapt).toBe(true);
+    expect(s2.hp).toBeLessThan(100);
+    expect(landed).toBe(true);
+    expect(m2.attackLeapCooldown).toBeGreaterThan(4.5);
+    expect(m2.attackLeapCooldown).toBeLessThanOrEqual(SPIDER_LEAP_SLOTS.attackCooldown);
+    expect(m2.travelLeapCooldown).toBe(0);
+  });
+
+  it('破口货舱海草无碰撞且无悬空空气可爬面，正常房间保留完整实墙',()=>{
+    // Kelp tufts along RM-L02 walls/breach are decorative (no collision solid at their positions).
+    const kelpSpots:Point[]=[[794-4.2,-35.7,-1-5.38],[794+4.35,-35.7,-1-5.28],[794+7.25,-35.7,-1-2.25]];
+    for(const pt of kelpSpots) expect(ai.nav.clear(pt,pt,[.05,.05,.05])).toBe(true);
+    // Every climbable face across the ship is grounded to its room floor, >= 2.4m tall, and clipped inside its room.
+    for(const f of g.surfaces){
+      const r=g.regions.find(r=>r.id===f.region)!;
+      const lat=f.axis===0?2:0;
+      expect(f.bottom).toBeLessThanOrEqual(r.min[1]+.5);
+      expect(f.top-f.bottom).toBeGreaterThanOrEqual(2.4);
+      expect(f.span[0]).toBeGreaterThanOrEqual(r.min[lat]-.01);
+      expect(f.span[1]).toBeLessThanOrEqual(r.max[lat]+.01);
+    }
+    // No floating breach-overhead face exists over RM-L02's hull breach (x in 790..798, z around -6.78).
+    const breachFaces=g.surfaces.filter(f=>f.region==='RM-L02'&&f.axis===2&&f.at<-6&&f.span[0]<798&&f.span[1]>790);
+    expect(breachFaces).toHaveLength(0);
+    // Normal spider rooms still keep complete solid walls.
+    expect(g.surfaces.filter(f=>f.region==='RM-M03').length).toBeGreaterThanOrEqual(5);
+    expect(g.surfaces.filter(f=>f.region==='n2').length).toBeGreaterThanOrEqual(5);
+    expect(g.surfaces.filter(f=>f.region==='RM-L02').length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('broadcastAggro = false 同步关闭同房目标共享与同伴呼救拉人，且 F8 / ?ai-debug=1 调试通道生效',()=>{
+    const s=createShipArena(g,true),ship=s.arena.ship!;
+    expect(s.arena.debug).toBe(true);
+    expect(arenaHud(s).status).toContain('[AI DEBUG]');
+    expect(arenaHud(s).keys).toContain('F8 调试叠层');
+    stepMonsterArena(s,{...input,toggleDebug:true},DT);
+    expect(s.arena.debug).toBe(false);
+    expect(arenaHud(s).status).not.toContain('[AI DEBUG]');
+
+    ship.broadcastAggro=false;
+    const drowned=s.targets.find(t=>t.monster!.kind==='drowned'&&ship.brains.get(t.id)!.home==='westCorridor')!;
+    const crab=s.targets.find(t=>t.monster!.kind==='crab')!;
+    s.targets=[drowned,crab];
+    const bd=ship.brains.get(drowned.id)!,bc=ship.brains.get(crab.id)!;
+    // Drowned chases & sees player in RM-M03 (5m apart so no melee hit noise fires); crab faces away in the same room.
+    drowned.pos=[804,-34.6,2.0];bd.phase='chase';
+    crab.pos=[804,-35.0,5.6];crab.monster!.yaw=0;bc.phase='patrol';bc.patrolAnchor=[...crab.pos];bc.wait=5;bc.path=[];
+    s.position=[809,-34.6,2.0];
+    for(let f=0;f<60;f++)stepMonsterArena(s,{...input},DT);
+    expect(bc.phase).toBe('patrol');
+    expect(ship.shareTargets(1,s.targets,s.position).size).toBe(0);
+  });
+
+  it('被队友挡路卡滞 5s 必须放弃进入冷静期，不再因 reached 假清零',()=>{
+    const n=ai.nav.nearest('juggernaut',[805,-34.8,-1],n=>n.r.id==='westCorridor'&&n.face<0)!;
+    const b=brainAt('juggernaut',n,0),a=actor(n.p,Math.PI/2);
+    const player:Point=[816,-34.8,-1];
+    b.phase='chase';
+    // Surround the juggernaut with stationary teammate positions so keepApart cancels forward steps in place.
+    const blockers:Point[]=[[n.p[0]+.8,n.p[1],n.p[2]],[n.p[0]+.8,n.p[1],n.p[2]+.6],[n.p[0]+.8,n.p[1],n.p[2]-.6]];
+    let t=0;
+    for(;t<8&&b.phase==='chase';t+=DT){
+      // Pin back to simulate an impassable narrow jam while path.reached remains true.
+      const prev=a.pos;
+      ai.tick(b,a,player,DT,false,1.15,false,blockers);
+      if(a.pos[0]>n.p[0]+.05)a.pos=prev;
+    }
+    expect(b.phase).toBe('patrol');
+    expect(t).toBeLessThan(6.5);
+    expect(b.grace).toBeGreaterThan(0);
   });
 });

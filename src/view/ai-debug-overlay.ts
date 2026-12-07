@@ -1,19 +1,20 @@
 import type { EntityHandle } from '@forgeax/engine/ecs';
+import type { Face } from '../data/arena-ship-gallery.ts';
 import type { Point } from '../data/ship.ts';
-import { MONSTER_STATS } from '../data/arena-gallery.ts';
-import type { Brain } from '../logic/monster-ai.ts';
 import type { ArenaSandbox } from '../logic/monster-arena.ts';
 import type { Quat } from '../logic/placement.ts';
 import { SAFE_ENTER, SAFE_EXIT } from '../logic/ship-nav3d.ts';
 
 /**
- * 实船 AI 实时调试叠层：F8 开关，或 URL 参数 ?ai-debug=1 默认开启。
- * 关闭时 draw() 第一行直接返回：不遍历怪物、不建字符串、不占实体，对正式玩法零开销。
+ * 实船 AI 实时调试叠层（兼容天工 Worker，零 DOM / window 依赖）：
+ * 开关状态由 player.ts 通过原生键盘 F8 与 ?ai-debug=1 写入 ArenaState.debug；
+ * 文字摘要由 monster-arena.ts 的 arenaHud 直接通过现有左上角 HUD 通道输出。
+ * 关闭时 draw() 首行直接返回并释放全部实体，对正式玩法零开销。
  */
 export interface AiDebugDeps<M, X> {
   box: M;
-  /** 折线 / 目标点 / 进入框 / 退出框四种材质。 */
-  mats: { path: X; target: X; enter: X; exit: X };
+  /** 折线 / 目标点 / 梯井进入框 / 梯井退出框 / 当前舱室可爬墙面边框五种材质。 */
+  mats: { path: X; target: X; enter: X; exit: X; face: X };
   entity(name: string, mesh: M, mats: X[], pos: Point): EntityHandle;
   transform(e: EntityHandle, pos: Point, quat?: Quat, size?: Point): void;
   remove(e: EntityHandle): void;
@@ -22,13 +23,6 @@ export interface AiDebugDeps<M, X> {
 const HIDDEN: Point = [0, -200, 0];
 const TINY: Point = [0.001, 0.001, 0.001];
 const IDENTITY: Quat = [0, 0, 0, 1];
-const BRAIN_LABEL: Record<Brain['phase'], string> = { patrol: 'Patrol', chase: 'Chase', watch: 'Watch', investigate: 'Investigate' };
-
-function brainLabel(b: Brain): string {
-  if (b.relocating) return 'Relocate';
-  if (b.phase === 'patrol' && b.grace > 0) return 'Cooldown';
-  return BRAIN_LABEL[b.phase];
-}
 
 /** 把 +Z 转到 dir 的四元数（dir 为单位向量）。 */
 function aimZ(dir: Point): Quat {
@@ -39,26 +33,15 @@ function aimZ(dir: Point): Quat {
 }
 
 export function createAiDebugOverlay<M, X>(d: AiDebugDeps<M, X>) {
-  let on = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ai-debug') === '1';
-  let panel: HTMLPreElement | null = null;
-  let lastText = 0;
+  let active = false;
   const pools = new Map<X, EntityHandle[]>();
   const used = new Map<X, number>();
-
-  const onKey = (e: KeyboardEvent) => {
-    if (e.code !== 'F8') return;
-    e.preventDefault();
-    on = !on;
-    if (!on) release();
-  };
-  if (typeof window !== 'undefined') window.addEventListener('keydown', onKey);
 
   function release() {
     for (const list of pools.values()) for (const e of list) d.remove(e);
     pools.clear();
     used.clear();
-    panel?.remove();
-    panel = null;
+    active = false;
   }
 
   function cuboid(mat: X, center: Point, size: Point, quat: Quat = IDENTITY) {
@@ -83,12 +66,25 @@ export function createAiDebugOverlay<M, X>(d: AiDebugDeps<M, X>) {
     segment(mat, [x1, y, z1], [x0, y, z1], w);
     segment(mat, [x0, y, z1], [x0, y, z0], w);
   }
+  function faceFrame(mat: X, f: Face, w: number) {
+    const plane = f.at + f.sign * 0.03;
+    const pt = (lat: number, y: number): Point => f.axis === 0 ? [plane, y, lat] : [lat, y, plane];
+    const bl = pt(f.span[0], f.bottom), br = pt(f.span[1], f.bottom);
+    const tr = pt(f.span[1], f.top), tl = pt(f.span[0], f.top);
+    segment(mat, bl, br, w);
+    segment(mat, br, tr, w);
+    segment(mat, tr, tl, w);
+    segment(mat, tl, bl, w);
+  }
 
   return {
     draw(s: ArenaSandbox) {
-      if (!on) return;
+      if (!s.arena.debug || !s.arena.ship) {
+        if (active) release();
+        return;
+      }
+      active = true;
       const ai = s.arena.ship;
-      if (!ai) return;
       used.clear();
       for (const r of ai.gallery.regions) {
         if (!r.shaft) continue;
@@ -97,33 +93,22 @@ export function createAiDebugOverlay<M, X>(d: AiDebugDeps<M, X>) {
           frame(d.mats.exit, r.min, r.max, SAFE_EXIT, r.min[1] + h, 0.025);
         }
       }
-      const lines: string[] = [];
-      const outside = ai.nav.outsideShip(s.position);
-      lines.push(`[AI DEBUG] F8 toggle | safe: ${ai.playerSafe ? (outside ? 'SEA (outside hull)' : 'SHAFT') : 'no'} | shaft in ${SAFE_ENTER}m / out ${SAFE_EXIT}m`);
+      const here = ai.nav.region(s.position);
+      if (here) {
+        for (const f of ai.gallery.surfaces) {
+          if (f.region === here.id) faceFrame(d.mats.face, f, 0.035);
+        }
+      }
       for (const t of s.targets) {
         const m = t.monster, b = ai.brains.get(t.id);
         if (!m || !b || t.hp <= 0) continue;
-        const dist = Math.hypot(t.pos[0] - s.position[0], t.pos[1] - s.position[1], t.pos[2] - s.position[2]);
-        const timer = b.phase === 'watch' ? ` watch ${Math.max(0, b.countdown).toFixed(2)}s` : b.grace > 0 ? ` grace ${b.grace.toFixed(1)}s` : '';
-        lines.push(`${MONSTER_STATS[b.kind].name}#${t.id} ${brainLabel(b)} | ${m.phase} | ${dist.toFixed(1)}m | wp ${b.path.length}${timer}${b.unreach > 0 ? ` unreach ${b.unreach.toFixed(1)}` : ''}`);
         let prev: Point = t.pos;
         for (const n of b.path) { segment(d.mats.path, prev, n.p, 0.04); prev = n.p; }
         if (b.path.length) marker(d.mats.target, b.path[b.path.length - 1].p, 0.2);
       }
       for (const [mat, list] of pools) for (let i = used.get(mat) ?? 0; i < list.length; i++) d.transform(list[i], HIDDEN, IDENTITY, TINY);
-      const now = performance.now();
-      if (now - lastText < 100) return;
-      lastText = now;
-      if (!panel) {
-        panel = document.createElement('pre');
-        panel.style.cssText = 'position:fixed;left:8px;top:8px;margin:0;padding:6px 8px;z-index:99999;pointer-events:none;'
-          + 'font:12px/1.35 monospace;color:#9ef;background:rgba(0,0,0,.6);white-space:pre';
-        document.body.appendChild(panel);
-      }
-      panel.textContent = lines.join('\n');
     },
     dispose() {
-      if (typeof window !== 'undefined') window.removeEventListener('keydown', onKey);
       release();
     },
   };

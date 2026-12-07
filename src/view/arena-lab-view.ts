@@ -119,7 +119,7 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
   });
   let debrisCursor = 0;
   const aiDebug = createAiDebugOverlay<M, X>({
-    box: d.box, mats: { path: d.hurt, target: d.sparkMat, enter: d.flash.shell, exit: d.vox[0] },
+    box: d.box, mats: { path: d.hurt, target: d.sparkMat, enter: d.flash.shell, exit: d.vox[0], face: shardMat.brass },
     entity: d.entity, transform: d.transform, remove: d.remove,
   });
   const euler = (r: V3): Quat => {

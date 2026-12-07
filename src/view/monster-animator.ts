@@ -193,7 +193,10 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
     case 'spider': {
       // 对角两组只随位移换相，低速平滑收回足端摆幅，原地转向沿用镜像支撑姿态。
       const g = m.stride * Math.PI * 2;
-      const gait = m.phase === 'rest' || m.phase === 'dead' ? 0 : smooth((w - .045) / .4);
+      const telegraphing = m.leapTelegraph > 0;
+      const tele = telegraphing ? clamp(1 - m.leapTelegraph / 0.28) : 0;
+      const crouch = telegraphing ? smooth(tele) : 0;
+      const gait = telegraphing || m.phase === 'rest' || m.phase === 'dead' ? 0 : smooth((w - .045) / .4);
       const leaping = m.phase === 'leap', falling = m.phase === 'fall';
       const k = m.combo, jab = engaged && k < 2, pounce = engaged && k === 2;
       const jabSide = k === 0 ? -1 : 1;
@@ -203,6 +206,12 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
         // 第 3 击：压低身姿 → 跃扑前窜 + 双螯牙猛咬。
         offset[1] += -0.12 * cock + 0.14 * hit; offset[2] += 0.5 * hit;
         bodyPitch += 0.2 * cock - 0.28 * hit;
+      }
+      if (telegraphing) {
+        // 飞扑起跳前 0.25–0.3s 压身蓄力：后缩压低身躯并抬首微颤，让玩家肉眼可读即将扑下。
+        offset[1] -= 0.22 * crouch;
+        offset[2] -= 0.14 * crouch;
+        bodyPitch -= 0.28 * crouch + Math.sin(c * 42) * 0.03 * crouch;
       }
       if (leaping) bodyPitch -= 0.15;
       set(p, 'body', rot(bodyPitch));
@@ -228,12 +237,18 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
             pitch += (-0.6 * cock + 0.3 * hit) * (i === 1 ? 1 : 0.6);
             attackYaw += ahead * 0.35 * hit;
           }
+          if (telegraphing) {
+            // 蓄力预兆：第一对前足高扬外张、第二对半抬、后足后蹬蓄势。
+            if (i === 1) { pitch -= 0.95 * crouch; attackYaw += ahead * 0.45 * crouch; roll += sgn * 0.35 * crouch; }
+            else if (i === 2) { pitch -= 0.45 * crouch; attackYaw += ahead * 0.2 * crouch; }
+            else { pitch += 0.32 * crouch; attackYaw -= ahead * 0.28 * crouch; }
+          }
           if (leaping) { pitch += i <= 2 ? -0.7 : 0.25; attackYaw += ahead * (i <= 2 ? 0.4 : -0.35); }
           if (falling) roll += sgn * Math.sin(c * 14 + i) * 0.3;
           set(p, `leg-${id}-${i}`, quatMul(step, rot(pitch, attackYaw, roll)));
         }
-        // 双螯牙：戳击时微张；第 3 击与飞扑时大张后猛咬合。
-        const open = pounce ? 0.65 * cock - 0.3 * hit : leaping ? 0.6 : jab ? 0.2 * cock : 0;
+        // 双螯牙：戳击时微张；第 3 击、蓄力预兆与飞扑时大张后猛咬合。
+        const open = telegraphing ? 0.75 * crouch : pounce ? 0.65 * cock - 0.3 * hit : leaping ? 0.6 : jab ? 0.2 * cock : 0;
         set(p, 'fang-' + id, rot(-0.1 * open, sgn * open));
       }
       break;

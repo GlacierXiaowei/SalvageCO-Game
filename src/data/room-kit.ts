@@ -588,7 +588,7 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
     if(p.model.id==='RM-L02'&&side==='starboard'&&a<-6)continue;
     const foot=pt(a,0,.29);
     p.barnacles(foot[0],0,foot[2]);
-    for(const n of [-.15,.04,.22])p.spike(pt(a+n,0,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive',true);
+    for(const n of [-.15,.04,.22])p.spike(pt(a+n,0,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive',false);
     if(!clear(a,1.7))continue;
     const axis=end?0:2;
     p.drum(axis,pt(a,1.7,.2),.26,.08,'door-frame');

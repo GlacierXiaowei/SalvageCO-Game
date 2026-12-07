@@ -601,12 +601,12 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
   p.barnacles(3.00, 0, 2.20);
   }
 
-  // Wet-zone ecology: warped steel sheet, silt, barnacles, and solid kelp tufts along wall bases.
+  // Wet-zone ecology: warped steel sheet, silt, barnacles, and decorative kelp tufts along wall bases.
   fallenSheet(p, .25, 2.28, 1.25, .42, .34, true);
   silt(p, .92, 2.55, .82, .24);
   silt(p, -2.95, 2.52, .65, .24);
   for (const [x, z, h] of [[.42, 2.66, .39], [1.10, 2.70, .62], [-3.32, 2.58, .48], [-3.45, -2.55, .44]])
-    kelp(p, x, z, h, 0, true);
+    kelp(p, x, z, h, 0, false);
   for (const [bx, bz] of [[-3.55, -2.62], [3.50, 2.58], [-1.25, 2.68]]) p.barnacles(bx, 0, bz);
 }
 
@@ -1329,7 +1329,7 @@ function cargo(p: RoomParts, shaftX?:number, ship=false) {
   for (const [x, z, h] of [[-4.2, -5.38, .91], [-3.82, -5.63, .59], [3.85, -5.58, .78], [4.35, -5.28, .54],
     [-5.1, -4.72, .36], [5.15, -4.65, .88], [7.25, -2.25, 1.05], [6.95, 1.48, .72],
     [-6.6, -3.17, .97], [-6.93, -2.85, .76], [-5.98, -2.56, .47], [-.02, -2.18, .48]])
-    kelp(p, x, z, h, 0, true);
+    kelp(p, x, z, h, 0, false);
   for (const [x, z, w, d] of [[-4.36, -5.42, .67, .39], [4.68, -5.27, 1.15, .52],
     [6.95, -3.45, .58, .55], [-6.4, -2.91, 1.12, .52], [.14, -2.18, .75, .42]])
     silt(p, x, z, w, d);
@@ -1338,8 +1338,8 @@ function cargo(p: RoomParts, shaftX?:number, ship=false) {
   p.bar([3.95, -.021, -3.82], [4.42, -.20, -3.69], .047, 'oxidized-steel', true);
   p.bar([6.15, -.02, -3.42], [5.62, -.16, -3.47], .063, steel, true);
   p.bar([4.87, -.21, -3.94], [5.22, -.16, -4.45], .052, 'oxidized-steel', true);
-  kelp(p, 4.72, -3.66, .49, -7 * U, true);
-  kelp(p, 5.65, -3.24, .34, -5 * U, true);
+  kelp(p, 4.72, -3.66, .49, -7 * U, false);
+  kelp(p, 5.65, -3.24, .34, -5 * U, false);
 
   // Collapsed east catwalk remnant leaning against east wall: exact same 0.25m steel grating rhythm,
   // 3 dark I-beam stringers, jagged oxidized fracture edges, and attached twisted guardrail.
@@ -3794,7 +3794,7 @@ export function buildFreightContainer(paint:typeof holdColors[number],opening:bo
     const cx=x+dx,cz=z+dz;
     p.lathe([cx,0,cz],bottom,.13,h=>h<.065?.13:.13-(h-.065)*.65,'marine-brass');
     p.barnacles(cx+.10,0,cz);
-    p.spike([cx+.06,.02,cz+.06],[cx+.16,.17,cz+.09],.042,.016,'kelp-olive',true);
+    p.spike([cx+.06,.02,cz+.06],[cx+.16,.17,cz+.09],.042,.016,'kelp-olive',false);
     p.cbox([cx-.10,bottom,cz-.10],[cx+.10,top,cz+.10],2*U,paint,true);
     for(const y of [bottom,top-.18]){
       p.rbox([cx-.11,y,cz-.11],[cx+.11,y+.18,cz+.11],U,'worn-steel');
@@ -4050,7 +4050,7 @@ function engineRoom(p: RoomParts, withAirWalk=false) {
       p.spike([x,.27,side(1.38)],[x,.11,side(1.79)],.145,.065,steel);
       if((i+(s>0?1:0))%3===0){
         p.barnacles(x+.18,0,side(1.83));
-        p.spike([x-.16,0,side(1.87)],[x-.08,.23,side(1.9)],.046,.016,'kelp-olive',true);
+        p.spike([x-.16,0,side(1.87)],[x-.08,.23,side(1.9)],.046,.016,'kelp-olive',false);
       }
       const [rib0,rib1]=limits(1.23,1.51);
       p.cbox([x-.45,.51,rib0],[x-.32,3.25,rib1],.045,olive);
@@ -4397,7 +4397,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         p.auditMark?.('facility',`${side} bilge growth`);
         silt(p,x,z,.15,.13);
         p.barnacles(x+.10,0,z-.03);
-        kelp(p,x,z,shaft?.31:.39,0,true);
+        kelp(p,x,z,shaft?.31:.39,0,false);
       }
     }else if(id==='CON-01'){
       const half=end?hz:hx;
@@ -4409,7 +4409,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
           wear===2?[['starboard',-1.06,1.47,.27,.55,'brown']]:[];
         precisionPatina(p,id,side,face,half,doors,impacts,stains);
         if(hydrant&&side==='port')p.translated([0,0,-(hz-1.21875)],corridorHydrant);
-        if(wear===5&&side==='starboard')kelp(p,-1.10,hz-.34,.31,0,true);
+        if(wear===5&&side==='starboard')kelp(p,-1.10,hz-.34,.31,0,false);
       }
     }else if(precision){
       const impacts=IMPACTS[id].filter(([wallSide])=>wallSide===side);
@@ -4433,21 +4433,21 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         ()=>end?height:height-14*U);
       if(smallDetail && side==='bow'){
         const z=hz-.46,x=-hx+.25;
-        silt(p,x,z,.23,.14); kelp(p,x+.05,z-.20,.31,0,true); p.barnacles(x,0,z);
+        silt(p,x,z,.23,.14); kelp(p,x+.05,z-.20,.31,0,false); p.barnacles(x,0,z);
       }
       if(!end){
         const z=face+(positive?-1:1)*.24;
         if(id==='RM-M02'&&!positive){
           silt(p,-2.95,z,.38,.16);
-          kelp(p,-2.75,z,.34,0,true);
+          kelp(p,-2.75,z,.34,0,false);
           p.barnacles(-3.12,.03,z);
         }else if(id==='RM-M03'&&positive){
           silt(p,1.72,z,.36,.15);
-          kelp(p,1.88,z,.32,0,true);
+          kelp(p,1.88,z,.32,0,false);
           p.barnacles(1.60,.03,z);
         }else if(id==='RM-M04'&&positive){
           silt(p,2.18,z,.34,.15);
-          kelp(p,2.35,z,.35,0,true);
+          kelp(p,2.35,z,.35,0,false);
           p.barnacles(2.18,.03,z);
         }
       }
