@@ -113,10 +113,12 @@ function makeRigEntities(): Record<string, SceneEntity> {
     } } },
     ambient: { components: { Skylight: { color: [...LIGHT_COLORS.sky], groundColor: [...LIGHT_COLORS.ground], intensity: air.sky } } },
     fog: { components: { Fog: { mode: FogModeValue.linear, color: air.fogColor, near: air.fogNear, far: air.fogFar } } },
-    // 头灯（GDD §12.1 探照灯）：位置和朝向每帧跟随相机；大厅里强度为 0。
+    // 头灯双光（GDD §12.1 探照灯）：前向聚光 + 周身 4.5m 无阴影补光；大厅与夜视仪下强度为 0。
     headlamp: { components: { Name: { value: 'Headlamp' }, Transform: { pos: SUB_DIVE.spawn },
-      SpotLight: { direction: [0, 0, -1], color: HEADLAMP.color, intensity: 0, range: HEADLAMP.range,
+      SpotLight: { direction: [0, 0, -1], color: [...HEADLAMP.color], intensity: 0, range: HEADLAMP.range,
         innerConeDeg: HEADLAMP.innerConeDeg, outerConeDeg: HEADLAMP.outerConeDeg, castShadow: false } } },
+    headlampFill: { components: { Name: { value: 'Headlamp Fill' }, Transform: { pos: SUB_DIVE.spawn },
+      PointLight: { color: [...HEADLAMP.fill.color], intensity: 0, range: HEADLAMP.fill.range, decay: HEADLAMP.fill.decay } } },
     camera: { components: { Name: { value: 'Main Camera' }, Transform: { pos: SUB_DIVE.spawn },
       Camera: { ...perspective({ fov: TUNING.cameraFov * Math.PI / 180, aspect: 16 / 9, near: 0.08, far: TUNING.cameraFar }),
         antialias: ANTIALIAS_VALUE[RENDER.antialias], tonemap: TONEMAP_VALUE[CAMERA_OUTPUT.tonemap],

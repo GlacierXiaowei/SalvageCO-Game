@@ -430,7 +430,7 @@ export const preview:Plugin.Object<Config>={
           }
           for(let i=0;i<(lab==='containers'?7:preset?6:5);i++)
             if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
-          const air=airAt('dive',player.position[1],player.nightVision);
+          const air=airAt('dive',exterior?1:0,player.nightVision);
           world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
           world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
           world.set(sun,DirectionalLight,{intensity:air.sun,color:air.sunColor,castShadow:air.castShadow}).unwrap();
@@ -445,7 +445,7 @@ export const preview:Plugin.Object<Config>={
           }
           if(p.key.startsWith('seabed-'))return 65;
           if(p.outside||p.key.startsWith('rm-l'))return 48;
-          return 21;
+          return 28;
         });
       }}).unwrap();
       yield ()=>{world.removeSystem(Update,'salvage-freighter').unwrap();};

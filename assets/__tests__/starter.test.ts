@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { AssetGuid } from '@forgeax/engine/pack/guid';
 import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, ANTIALIAS_FXAA, BLOOM_DISABLED, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
 import { createUiImporter } from '@forgeax/engine/ui/importer';
-import { CAMERA_OUTPUT, RENDER } from '../../src/data/config.ts';
+import { CAMERA_OUTPUT, HEADLAMP, RENDER } from '../../src/data/config.ts';
 import game from '../game.pack.ts';
 import ui from '../ui/ui.pack.ts';
 import geometry from '../geometry.pack.ts';
@@ -26,7 +26,12 @@ it('preserves native roots and builds real whitebox geometry', async () => {
     bloomIntensity: 0,
   });
   expect(scene.entities.sun.components.DirectionalLight).toMatchObject(RENDER.sunShadow);
-  expect(scene.entities.headlamp.components.SpotLight).toMatchObject({ castShadow: false });
+  expect(scene.entities.headlamp.components.SpotLight).toMatchObject({ castShadow: false, range: HEADLAMP.range });
+  const fillLight = scene.entities.headlampFill.components.PointLight as { range: number; intensity: number };
+  expect(scene.entities.headlampFill.components.PointLightShadow).toBeUndefined();
+  expect(fillLight.intensity).toBe(0);
+  expect(fillLight.range).toBeGreaterThanOrEqual(4);
+  expect(fillLight.range).toBeLessThanOrEqual(5);
   expect(AMBIENT_OCCLUSION_ALGORITHMS.indexOf(RENDER.ao.algorithm)).toBeGreaterThanOrEqual(0);
   expect(AMBIENT_OCCLUSION_QUALITIES.indexOf(RENDER.ao.quality)).toBeGreaterThanOrEqual(0);
 });
