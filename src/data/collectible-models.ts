@@ -183,79 +183,101 @@ function royalCrown():ItemPart[] {
     const nap=fold+.27*Math.sin(.98*r+.55*y+2*fold);
     return nap<-.74?'wine':nap<-.1?'velvet':nap<.94?'carmine':'nap';
   }),field([-23,0,-23],[23,22,23],(x,y,z)=>{
-    const r=Math.hypot(x,z),a=Math.atan2(z,x), scallop=Math.cos(8*a);
-    const crest=12+4*scallop;
+    const r=Math.hypot(x,z), a=Math.atan2(z,x);
+    const crest=12+4*Math.cos(8*a);
     if(r<18.2||r>21.2+.095*y)return;
-    if(y<2||y===6||Math.abs(y-crest)<1.15)return 'foil';
-    if(y<6||Math.abs(y-9-3*Math.cos(16*a))<1.3||Math.abs(Math.sin(4*a))<.12&&y<=crest)return 'gold';
+    if(y===0||y===8||Math.abs(y-crest)<1)return 'lunar-platinum';
+    if(y<8){
+      // Four-point stars repeat in arc length along the enamel between the rolled edges.
+      const along=Math.abs(Math.sin(8*a))*21/8, across=Math.abs(y-4);
+      if(along<.53&&across<=2.6||along<1.85&&across===0)return 'lunar-platinum';
+      return 'midnight-enamel';
+    }
+    if(Math.abs(y-10-2.5*Math.cos(16*a))<1.15||Math.abs(Math.sin(4*a))<.12&&y<=crest)return 'silver';
   }));
-  // A chain of seed pearls is sewn along the lower gold piping.
-  for(let i=0;i<36;i++){
-    const a=tau*i/36;
-    shapes.push(bead([21*Math.cos(a),4,21*Math.sin(a)],[1.05,1.15,1.05],'ivory'));
+  for(let i=0;i<32;i++){
+    const a=tau*(i+.5)/32;
+    shapes.push(bead([21*Math.cos(a),1.8,21*Math.sin(a)],[1.05,1.05,1.05],'ivory'));
   }
-  // Twin crescent finials: subtract an offset disc from the silhouette and crown each with a star.
+  // Each moonstone sits off-centre in the crescent's hollow, against its lower horn.
   for(const side of [-1,1]){
-    shapes.push(wire([side*20,11,0],[side*21,21,0],1.35,'brass'),
-      field([side*20-6,18,-2],[side*20+6,31,2],(x,y,z)=>{
+    shapes.push(wire([side*20,11,0],[side*21,21,0],1.35,'silver'),
+      field([side*20-6,18,-3],[side*20+6,31,2],(x,y,z)=>{
         const dx=side*x-20,dy=y-24;
-        if(Math.hypot(dx,dy)<5.6&&Math.hypot(dx+2.6,dy-1.5)>4.4&&Math.abs(z)<=1.5)return 'gold';
-        if(Math.abs(dx-2)+Math.abs(y-30)<=2&&z===0)return 'foil';
+        const moon=Math.hypot(dx,dy)<5.6&&Math.hypot(dx+2.6,dy-1.5)>4.4;
+        if(moon&&Math.abs(z)<=1.5)return z<0?'lunar-platinum':'silver';
+        if(Math.abs(dx-2)+Math.abs(y-30)<=2&&z===0)return 'lunar-platinum';
+        const cut=Math.abs(dx+1)+.72*Math.abs(dy)-.20*z;
+        if(cut<=3.2&&Math.abs(z+1)<=2)return z===-3?'moonstone-flash':dx+dy>0?'moonstone':'sapphire';
       }));
   }
-  // Front solar brooch, twelve alternating rays and two smaller bezel-set stones on the band.
-  const stones:ItemPart[]=[];
-  for(const [cx,cy,back,r,tint] of [[0,16,-22,3.5,'ruby'],[-13,8,-18,2.6,'abyss'],[13,8,-18,2.6,'jade']] as const){
-    shapes.push(field([cx-r-5,cy-r-5,back],[cx+r+5,cy+r+5,back+4],(x,y,z)=>{
-      const dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
-      const ray=cx===0&&d<=r+5&&Math.abs(Math.sin(a-Math.round(a/(tau/12))*(tau/12)))*d<=1.05;
-      if(d<=r+1.4||ray)return z===back&&d>r?'foil':'gold';
-    }));
-    const stone=field([cx-r,cy-r,back-3],[cx+r,cy+r,back-1],(x,y,z)=>{
-      const dx=Math.abs(x-cx),dy=Math.abs(y-cy), cut=r-(back-z-1)*.66;
-      if(Math.max(dx,dy*.88,(dx+dy*.88)*.71)<=cut)return tint;
-    });
-    stones.push(piece('crown-gem-'+tint,[stone],{crystal:true,backFaceZ:(back-.5)*fine}));
-  }
-  // Only the flat bezel backs meet the stones. Clear space for each cut girdle and its side facets.
+  // Opaque settings and faceted stones share a voxel grid, so their buried contact faces disappear.
   for(const [cx,cy,back,r] of [[0,16,-22,3.5],[-13,8,-18,2.6],[13,8,-18,2.6]]){
-    shapes.push(box([(cx-r-1)*fine,(cy-r-2)*fine,-28*fine],[(cx+r+1)*fine,(cy+r+2)*fine,(back-1)*fine],null));
+    const sun=cx===0;
+    shapes.push(field([cx-r-5,cy-r-5,back-3],[cx+r+5,cy+r+5,back+4],(x,y,z)=>{
+      const dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+      const ray=sun&&d<=r+5&&Math.abs(Math.sin(a-Math.round(a/(tau/12))*(tau/12)))*d<=1.05;
+      if(z>=back){
+        if(d<=r+1.4||ray)return sun?(z===back?'foil':'gold'):'lunar-platinum';
+        return;
+      }
+      const cut=r-(back-z-1)*.66;
+      if(Math.max(Math.abs(dx),Math.abs(dy)*.88,(Math.abs(dx)+Math.abs(dy)*.88)*.71)>cut)return;
+      const table=z===back-3, bright=dx-dy<0;
+      if(sun)return table&&dx===0&&dy===0?'ember':table?'sunstone-flash':bright?'ruby':'garnet';
+      return table?'sapphire-flash':bright?'sapphire':'abyss';
+    }));
   }
-  return [piece('royal-crown',shapes),...stones];
+  return [piece('royal-crown',shapes)];
 }
 
 function southSeaPearl():ItemPart[]{
   const {field,wire,bead,piece}=jewel;
-  // Two fan valves share the posterior hinge. The upper valve tilts toward +Z to frame the pearl.
   const shell:Shape[]=[];
+  const angle=62*Math.PI/180, hingeY=5, hingeZ=14;
   for(const upper of [false,true]){
-    shell.push(field([-20,0,-20],[20,31,20],(x,y,z)=>{
-      const dy=y-4,dz=z-7;
-      const along=upper?dy*.90+dz*.436:-dz, normal=upper?dz*.90-dy*.436:dy;
-      const t=(along-8)/16, w=x/18.6;
-      const a=Math.atan2(x,along+7), ribs=Math.cos(21*a);
-      const rr=w*w+t*t, lip=1+.045*ribs;
-      if(rr>lip||along< -6.5)return;
-      const bowl=(upper?1:-1)*3.9*Math.max(0,1-rr), outer=upper?1:-1;
-      const depth=(normal-bowl)*outer;
-      if(depth>1.45+.85*ribs||depth<-.9)return;
-      if(depth>.1)return ribs>.6?'porcelain':'ivory';
-      return Math.sin(2.6*a+.46*along)>.55?'nacre-rose':Math.cos(3*a-.31*along)>.4?'nacre-sea':'ivory';
+    const cos=upper?Math.cos(angle):1, sin=upper?Math.sin(angle):0;
+    shell.push(field([-24,0,-22],[24,38,18],(x,y,z)=>{
+      // Both valves point towards -Z from one hinge. Rotate the upper valve in its own plane.
+      const forward=hingeZ-z, rise=y-hingeY;
+      const along=forward*cos+rise*sin, normal=rise*cos-forward*sin;
+      if(along<0)return;
+      const lateral=x+.5; // An even, 48-cell spread across the hinge.
+      const theta=Math.atan2(lateral,along+2), rib=(1+Math.cos(32*theta))/2;
+      const fan=Math.hypot(lateral/23.9,(along-17)/17);
+      const lip=.956+.074*rib;
+      if(fan>lip||Math.abs(lateral)>2.7+1.57*along)return;
+      const bowl=3.2*Math.max(0,1-fan*fan);
+      const relief=Math.min(1,along/10)*rib**1.6;
+      const outward=(upper?normal:-normal)-bowl;
+      if(outward<-.85+.55*relief||outward>1.3+1.4*relief)return;
+      if(fan>lip-.052)return rib>.5?'ivory':'shell-biscuit';
+      if(outward>.18+.6*relief)return rib>.54?'shell-cream':'shell-biscuit';
+      const band=Math.sin(.43*along+.21*x+1.7*relief);
+      return band>.56?'nacre-rose':band<-.60?'nacre-sea':'ivory';
     }));
   }
-  shell.push(bead([0,4,8],[6,2,3],'ivory'));
+  // Paired hinge ears widen behind the fan; a ribbed ligament ties both valves to their axis.
+  shell.push(field([-13,3,10],[13,7,18],(x,y,z)=>{
+    const width=13-.8*(18-z);
+    if(Math.abs(x)>width||Math.abs(y-5)>(z<15?1:1.6))return;
+    return z>=16?'shell-biscuit':'shell-cream';
+  }),wire([-7,5,14],[7,5,14],1.6,'shell-biscuit'));
+  for(const x of [-5,-2,1,4])shell.push(bead([x,5,14],[1,2,2],'ivory'));
+  // Low swept gold prongs rise from the bottom valve to the pearl's lower hemisphere.
   for(let i=0;i<4;i++){
     const a=tau*i/4+.65, dx=Math.cos(a), dz=Math.sin(a);
-    shell.push(wire([dx*5,1,-2+dz*5],[dx*3,5,-2+dz*3],.95,'gold'),
-      wire([dx*3,5,-2+dz*3],[dx*5.6,8,-2+dz*5.6],1,'foil'));
+    shell.push(wire([dx*5,2,-4+dz*5],[dx*3,4,-4+dz*3],.96,'gold'),
+      wire([dx*3,4,-4+dz*3],[dx*4.6,7,-4+dz*4.6],.96,'foil'));
   }
-  shell.push(field([-9,5,-11],[9,23,7],(x,y,z)=>{
-    const dy=y-14,dz=z+2;
-    if(x*x+dy*dy+dz*dz>8.7**2)return;
-    const lustre=(x*.42+dy*.64-dz*.54)/8.7;
+  const radius=6.25;
+  shell.push(field([-7,5,-11],[7,18,3],(x,y,z)=>{
+    const dy=y-11,dz=z+4;
+    if(x*x+dy*dy+dz*dz>radius*radius)return;
+    const lustre=(x*.42+dy*.64-dz*.54)/radius;
     if(lustre>.87)return 'pearl-sheen';
     if(lustre>.48)return 'pearl-teal';
-    return Math.sin(.17*x+.21*dy-.12*dz)>.45?'pearl-plum':'pearl-ink';
+    return Math.sin(.22*x+.27*dy-.16*dz)>.45?'pearl-plum':'pearl-ink';
   }));
   return [piece('pearl-in-shell',shell)];
 }
@@ -354,8 +376,9 @@ function preciousCoral():ItemPart[]{
   const s:Shape[]=[];
   const bough=(points:V3[],radii:number[])=>{
     for(let i=1;i<points.length;i++){
-      s.push(twig(points[i-1],points[i],radii[i-1],radii[i],'coral'),
-        bead(points[i],[radii[i],radii[i],radii[i]],i===points.length-1?'coral-tip':'coral'));
+      const pigment=radii[i-1]>=2.4?'coral-oxblood':radii[i-1]>=1.7?'coral-brick':'coral';
+      s.push(twig(points[i-1],points[i],radii[i-1],radii[i],pigment),
+        bead(points[i],[radii[i],radii[i],radii[i]],i===points.length-1?'coral-tip':pigment));
     }
   };
   bough([[0,0,0],[-1,5,0],[1,10,0],[0,15,1],[3,20,2],[2,25,3]],[2.9,2.5,2,1.7,1.35,1]);
