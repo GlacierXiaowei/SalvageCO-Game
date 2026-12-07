@@ -21,6 +21,8 @@ import {
 export type MonsterPhase = 'idle' | 'chase' | 'windup' | 'recover' | 'rest' | 'stagger' | 'flee' | 'leap' | 'fall' | 'dead';
 /** 所在表面：-1 地面，-2 空中（飞扑 / 坠落），≥ 0 为 CLIMB_SURFACES 的下标。 */
 export const FLOOR = -1, AIR = -2;
+/** Reserved spider pounce slots for step 3 (seconds): travel-drop cooldown, attack cooldown, take-off telegraph window. */
+export const SPIDER_LEAP_SLOTS = { travelCooldown: 1.0, attackCooldown: 5.0, telegraph: [0.25, 0.3] } as const;
 export interface MonsterState {
   kind: MonsterModelId; mass: number;
   phase: MonsterPhase;
@@ -49,6 +51,11 @@ export interface MonsterState {
   velocity: Point; leapLeft: number; bit: boolean;
   /** 巨蛛飞扑独立冷却（落地起算）；是否已参战（未参战时伏在墙上不动）。 */
   leapCooldown: number; alert: boolean;
+  /**
+   * Reserved spider slots (step 3, unused yet): separate pounce cooldowns for "dropping off the wall while travelling"
+   * (SPIDER_LEAP_SLOTS.travelCooldown) and "active attack pounce" (attackCooldown), plus the take-off telegraph timer.
+   */
+  travelLeapCooldown: number; attackLeapCooldown: number; leapTelegraph: number;
   /** 正在绕过棱角换到的墙 / 柱面下标，-1 表示没有在换面。 */
   hopTo: number;
   /** 巨蛛：参战后多久没出手；正在撤回墙面潜伏；已失去过兴趣（不再被群体追击拉入战斗）。 */
@@ -249,7 +256,7 @@ function place(s: ArenaSandbox, p: ArenaPlacement): Target {
     clock: Math.random() * 10, yaw: p.yaw, fwd: forwardOf(p.yaw), up: UP, surface: FLOOR, aim: 0,
     combo: 0, swing: 0, cooldown: 0.6, stride: 0, speed: 0, react: null,
     deathTime: 0, firedAt: -10, strikeAt: -10, fleeDir: ZERO, fleeCooldown: 0, velocity: ZERO, leapLeft: 0, bit: false, rage: false,
-    leapCooldown: 0, alert: false, hopTo: -1, detour: 0, detourLeft: 0, idleFor: 0, retreat: false, gaveUp: false,
+    leapCooldown: 0, travelLeapCooldown: 0, attackLeapCooldown: 0, leapTelegraph: 0, alert: false, hopTo: -1, detour: 0, detourLeft: 0, idleFor: 0, retreat: false, gaveUp: false,
   };
   const t = spawnTarget({ id, label: st.name, pos: p.pos, size: st.size, shield: p.kind === 'crab', movable: false, hp: st.hp }, monster);
   if (p.surface !== undefined) {
@@ -764,6 +771,8 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, al
   const mdt = dt * scale;
   m.clock += mdt; m.phaseTime += mdt; m.cooldown = Math.max(0, m.cooldown - mdt);
   m.fleeCooldown = Math.max(0, m.fleeCooldown - mdt); m.leapCooldown = Math.max(0, m.leapCooldown - mdt);
+  m.travelLeapCooldown = Math.max(0, m.travelLeapCooldown - mdt); m.attackLeapCooldown = Math.max(0, m.attackLeapCooldown - mdt);
+  m.leapTelegraph = Math.max(0, m.leapTelegraph - mdt);
   m.detourLeft = Math.max(0, m.detourLeft - mdt);
   if (m.react) { m.react.age += mdt; if (m.react.age > 0.7) m.react = null; }
   // 寄居蟹碎壳：立刻进入狂暴，击退质量骤降。
@@ -877,7 +886,10 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   const actor={pos:t.pos,yaw:m.yaw,face:b.face},to=add(s.position,t.pos,-1),dist=len(to),flat=Math.hypot(to[0],to[2])||1;
   const away:Point=[-to[0]/flat,0,-to[2]/flat];
   if(m.surface===AIR){
+    const prev=t.pos;
     stepAirSpider(s,t,m,dt);
+    // A pounce or fall never leaves the cabin box: the breach opening has no solid, so the region box is the wall.
+    if(!ai.nav.region(t.pos)){t.pos=prev;m.velocity=[0,Math.min(0,m.velocity[1]),0];if(m.phase==='leap')setPhase(m,'fall');}
     b.travelled=ai.nav.anchorDistance(m.kind,b.patrolAnchor,t.pos);
     return;
   }
@@ -1035,7 +1047,9 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
   if(ai){
     if(i.spawn===6)i={...i,reset:true};
     // Stair shafts are a safe zone: no weapon or item fires in there and the crosshair is hidden (3B2-P7).
-    s.safe=!!ai.nav.region(s.position)?.shaft;
+    // Safe zone = shaft interior (0.28 m in / 0.16 m out hysteresis) or the open sea outside the hull; committed once per frame.
+    ai.updateSafeZone(s.targets.filter(t=>t.hp>0),s.position);
+    s.safe=ai.playerSafe;
     ai.updateDoors(dt,[{pos:s.position,half:[.28,.3,.28]},...s.targets.filter(t=>t.hp>0).map(t=>({pos:t.pos,half:ai.nav.extent(t.monster!.kind,t.monster!.surface)}))]);
   }
   stepCombatSandbox(s, i, dt);
@@ -1057,8 +1071,6 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
     (ai.nav.sight(t.pos,s.position)||t.monster!.phase==='windup'||t.monster!.phase==='recover')):[];
   // Same-room sharing: a chaser that sees the diver refreshes its roommates every ~0.5 s (never next door / upstairs).
   const shared=ai?ai.shareTargets(dt,s.targets.filter(t=>t.hp>0),s.position):undefined;
-  // Stepping out of a safe zone startles nearby monsters on this deck into investigating the exit point.
-  if(ai)ai.updateSafeZone(s.targets.filter(t=>t.hp>0),s.position);
   for(const t of s.targets)if(t.monster){
     let alertPos:Point|null=null;
     if(ai){

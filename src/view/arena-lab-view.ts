@@ -10,6 +10,7 @@ import type { V3 } from '../data/voxel-shapes.ts';
 import { turnY, type Quat } from '../logic/placement.ts';
 import type { LabEvent, Target } from '../logic/combat-sandbox.ts';
 import type { ArenaSandbox } from '../logic/monster-arena.ts';
+import { createAiDebugOverlay } from './ai-debug-overlay.ts';
 import { animateMonster, basisQuat, DISSOLVE_AT, rigMonster, rotateV } from './monster-animator.ts';
 
 /**
@@ -117,6 +118,10 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
     return { entity, active: false, pos: hidden, vel: [0, 0, 0], rot: [0, 0, 0], spin: [0, 0, 0], size: [0, 0, 0], age: 0, life: 1 };
   });
   let debrisCursor = 0;
+  const aiDebug = createAiDebugOverlay<M, X>({
+    box: d.box, mats: { path: d.hurt, target: d.sparkMat, enter: d.flash.shell, exit: d.vox[0] },
+    entity: d.entity, transform: d.transform, remove: d.remove,
+  });
   const euler = (r: V3): Quat => {
     const [cx, sx] = [Math.cos(r[0] / 2), Math.sin(r[0] / 2)], [cy, sy] = [Math.cos(r[1] / 2), Math.sin(r[1] / 2)], [cz, sz] = [Math.cos(r[2] / 2), Math.sin(r[2] / 2)];
     return [sx * cy * cz - cx * sy * sz, cx * sy * cz + sx * cy * sz, cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz];
@@ -507,10 +512,12 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       for (const t of s.targets) if (t.monster) { seen.add(t); drawMonster(t, dt); }
       for (const [t, v] of views) if (!seen.has(t)) { drop(v); views.delete(t); }
       drawBolts(s, dt);
+      aiDebug.draw(s);
       stepPuffs(dt);
       stepDebris(dt);
     },
     dispose(): void {
+      aiDebug.dispose();
       for (const v of views.values()) drop(v);
       views.clear();
       for (const v of bolts.values()) { d.remove(v.core); world.despawn(v.lamp).unwrap(); }

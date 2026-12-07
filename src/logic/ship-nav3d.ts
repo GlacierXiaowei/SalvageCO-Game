@@ -38,6 +38,7 @@ function sweep(a:Point,b:Point,box:Box,e:Point){
   return true;
 }
 export const SWIM_HEADROOM = 0.22;
+export const SAFE_ENTER = 0.28, SAFE_EXIT = 0.16, SEA_MARGIN = 0.6;
 export const doorClosed = (d: Passage) => d.hinged && !d.opened && d.progress <= 0.05;
 const swimTopExtent = (k: Kind) => Math.max(bodies[k].height / 2, MONSTER_STATS[k].size[1] / 2);
 export function doorBox(d:Passage):Box{
@@ -107,6 +108,29 @@ export class ShipNav {
         for(let z=Math.floor(a[2]/CELL);z<=Math.floor(b[2]/CELL);z++)fn(bin(x,y,z));
   }
   region(p:Point){return this.gallery.regions.find(r=>inside(p,r));}
+  /** Stair-shaft safe zone (3B2-S7): enter once this deep inside the shaft's horizontal bounds, leave once shallower than SAFE_EXIT. */
+  shaftInset(p:Point,r:Region){return Math.min(p[0]-r.min[0],r.max[0]-p[0],p[2]-r.min[2],r.max[2]-p[2]);}
+  /** Open sea: further than SEA_MARGIN from every cabin box (breach and boarding openings lead here). */
+  outsideShip(p:Point){
+    return this.gallery.regions.every(r=>Math.hypot(
+      Math.max(r.min[0]-p[0],p[0]-r.max[0],0),Math.max(r.min[1]-p[1],p[1]-r.max[1],0),Math.max(r.min[2]-p[2],p[2]-r.max[2],0))>SEA_MARGIN);
+  }
+  /** Player safe zone with hysteresis: V4/V6 shaft interiors and all open sea outside the hull. `was` is last frame's result. */
+  isInSafeZone(p:Point,was:boolean){
+    if(this.outsideShip(p))return true;
+    const shaft=this.gallery.regions.find(r=>r.shaft&&inside(p,r));
+    return !!shaft&&this.shaftInset(p,shaft)>=(was?SAFE_EXIT:SAFE_ENTER);
+  }
+  /** Floors of both cabins match: used for sound / alarm checks that must not leak through deck plates. */
+  sameDeck(a:Point,b:Point){
+    const ra=this.region(a),rb=this.region(b);
+    return !!ra&&!!rb&&Math.abs(ra.min[1]-rb.min[1])<.5;
+  }
+  /** Real 3D link between cabins: same box, or vertical extents overlapping (a tall cargo hold spans two decks). */
+  verticallyLinked(a:Point,b:Point){
+    const ra=this.region(a),rb=this.region(b);
+    return !!ra&&!!rb&&(ra===rb||Math.min(ra.max[1],rb.max[1])-Math.max(ra.min[1],rb.min[1])>=.5);
+  }
   clear(a:Point,b:Point,e:Point){
     // Hot path of every graph build: plain loops that stop at the first blocking box.
     const x0=Math.floor((Math.min(a[0],b[0])-e[0])/CELL),x1=Math.floor((Math.max(a[0],b[0])+e[0])/CELL);

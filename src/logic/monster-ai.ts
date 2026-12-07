@@ -1,4 +1,4 @@
-import { ARENA_TUNING, SAFE_ZONE, surfaceNormal } from '../data/arena-gallery.ts';
+import { ARENA_TUNING, MONSTER_STATS, SAFE_ZONE, surfaceNormal } from '../data/arena-gallery.ts';
 import { len3, offset, type Box, type Passage, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import type { MonsterModelId as Kind } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
@@ -27,10 +27,22 @@ export const CLOSE_LOCK = 2.0;
 export const ROOM_SHARE = 0.5;
 /** 游泳怪直线直追的最大检查距离（节流，实现暂定）。 */
 const DIRECT_SWIM = 8;
+/** 玩家进安全区 / 游出船外后，追击怪就地朝安全区停望的纯计时器时长（秒，不看路点）。 */
+export const WATCH_TIME = 1.0;
+/** 路点到达半径（原 0.065 m 死踩点）：门口节点收紧防裁门框，普通节点随体型放宽，换面节点保持精确。 */
+const DOOR_REACH = .12, FACE_REACH = .065;
+const nodeReach = (k: Kind) => Math.min(.2, Math.max(.12, bodies[k].width * .1));
+/** 怪与怪最小体心间距（相对体宽）、怪与玩家最小体心间距。 */
+const BODY_GAP = .9, PLAYER_RADIUS = .3;
 
 export interface Brain {
   kind: Kind;
-  /** watch: the player slipped into a stair-shaft safe zone; look from the doorway, then walk back to patrolAnchor. */
+  /**
+   * Brain owns high-level decisions only: perception, target, phase machine, route, safe-zone watch and grace cool-down.
+   * MonsterState (monster-arena.ts) owns low-level motion execution plus attack wind-up / strike / recover / cooldowns.
+   * Brain reads nothing from MonsterState; MonsterState only reads Brain.phase (chase vs idle) when no attack is running.
+   * watch: the player entered a safe zone (shaft or open sea); stand still facing it for WATCH_TIME, then walk back to patrolAnchor.
+   */
   phase: 'patrol' | 'chase' | 'investigate' | 'watch';
   patrolAnchor: Point;
   home: string;
@@ -88,7 +100,7 @@ export function perceives(nav: ShipNav, k: Kind, actor: Actor, player: Point) {
     const n = surfaceNormal(nav.gallery.surfaces[actor.face]);
     return len3(p, player) <= 5.5 && (player[0] - p[0]) * n[0] + (player[2] - p[2]) * n[2] > 0;
   }
-  if (Math.abs(p[1] - player[1]) > 1.8) return false;
+  if (!nav.verticallyLinked(p, player)) return false;
   if (len3(p, player) <= 1.25) return true;
   const h = horizontal(p, player), reach = k === 'eel' ? 10 : k === 'spider' && actor.face >= 0 ? 5.5 : 9;
   return h <= reach && ((player[0] - p[0]) * Math.sin(actor.yaw) + (player[2] - p[2]) * Math.cos(actor.yaw) >= h * Math.cos(65 * Math.PI / 180));
@@ -96,7 +108,7 @@ export function perceives(nav: ShipNav, k: Kind, actor: Actor, player: Point) {
 
 export function hearsFight(nav: ShipNav, source: Point, at: Point) {
   const a = nav.region(source), b = nav.region(at);
-  if (!a || !b || Math.abs(source[1] - at[1]) > 1.8) return false;
+  if (!a || !b || !nav.sameDeck(source, at)) return false;
   if (a === b) return len3(source, at) <= HEAR_RANGE;
   // Room combat carries into the directly connected corridor (even through a closed unlocked door).
   if (!a.corridor && b.corridor) {
@@ -407,24 +419,17 @@ export class ShipAI {
     return n && n.face >= 0 && len3(n.p, b.patrolAnchor) < .3 ? n.face : undefined;
   }
 
-  /** The player entered a stair-shaft safe zone: walk to this side of its doorway (never inside) and look in. */
-  private enterWatch(b: Brain, a: Actor, player: Point) {
-    const shaft = this.nav.region(player)!;
+  /** The player entered a safe zone (shaft or open sea): stop where it stands and face the zone; a pure WATCH_TIME timer runs from here. */
+  private enterWatch(b: Brain, player: Point) {
     b.phase = 'watch';
-    b.countdown = SAFE_ZONE.watch;
+    b.countdown = WATCH_TIME;
     b.lookPhase = 0;
     b.path = [];
     b.aimFace = undefined;
     b.evading = b.flanking = b.probing = b.relocating = false;
     b.evadeTimer = b.unreach = b.lock = b.memory = b.grace = 0;
     b.doorBlocked = null;
-    const door = this.gallery.doors.filter(d => d.rooms.includes(shaft.id)).sort((x, y) => len3(x.pos, a.pos) - len3(y.pos, a.pos))[0];
-    b.lastKnownPos = door?.pos ?? player;
-    if (!door) return;
-    const side = door.rooms[0] === shaft.id ? door.rooms[1] : door.rooms[0];
-    const stand = this.nav.nearest(b.kind, offset(door.pos, [0, bodies[b.kind].height / 2, 0]), n =>
-      n.r.id === side && !n.door && n.face < 0 && this.nav.isReachableNode(b.kind, n));
-    if (stand && len3(a.pos, stand.p) > .35) { this.plan(b, a.pos, stand.p); this.clipToLeash(b, a.pos); }
+    b.lastKnownPos = player;
   }
 
   /** Watch over: walk straight back to the original patrol anchor (spiders climb back onto a wall anchor). */
@@ -437,20 +442,23 @@ export class ShipAI {
     b.aimFace = undefined;
   }
 
-  private playerSafe = false;
+  /** Last committed safe-zone state (hysteresis input) and whether it was a stair shaft. */
+  playerSafe = false;
+  private playerInShaft = false;
   /**
-   * Call once per frame before the monsters tick. The frame the player steps out of a stair-shaft safe zone, every
-   * non-chasing monster on the same deck (|Δy| ≤ 1.8 m) within SAFE_ZONE.startle metres horizontally investigates the
-   * exit point. Normal perception takes over from there. Returns the ids that were startled.
+   * Call once per frame before the monsters tick: commits the player's safe-zone state (shaft hysteresis 0.28 m in / 0.16 m out,
+   * open sea outside the hull). The frame the player steps out of a stair shaft, every non-chasing monster on the same deck
+   * within SAFE_ZONE.startle metres horizontally investigates the exit point. Returns the ids that were startled.
    */
   updateSafeZone(units: readonly { id: string; pos: Point }[], player: Point) {
-    const safe = !!this.nav.region(player)?.shaft, left = this.playerSafe && !safe;
+    const safe = this.nav.isInSafeZone(player, this.playerSafe), left = this.playerInShaft && !safe;
     this.playerSafe = safe;
+    this.playerInShaft = safe && !this.nav.outsideShip(player);
     const out = new Set<string>();
     if (!left) return out;
     for (const u of units) {
       const b = this.brains.get(u.id);
-      if (!b || b.phase === 'chase' || Math.abs(u.pos[1] - player[1]) > 1.8 || horizontal(u.pos, player) > SAFE_ZONE.startle) continue;
+      if (!b || b.phase === 'chase' || !this.nav.sameDeck(u.pos, player) || horizontal(u.pos, player) > SAFE_ZONE.startle) continue;
       this.enterInvestigate(b, { pos: u.pos, yaw: 0, face: b.face }, player, true);
       out.add(u.id);
     }
@@ -542,19 +550,47 @@ export class ShipAI {
     if (horizontal(before, a.pos) > Math.min(.004, stride * .5)) a.yaw = Math.atan2(a.pos[0] - before[0], a.pos[2] - before[2]);
   }
 
+  /**
+   * Anti-stacking: ground monsters, wall monsters (several spiders) and swimmers keep BODY_GAP of their own width from every
+   * other monster, and every non-eel monster keeps a body-sized gap from the player. Pushes go through canMove, so walls win.
+   */
+  private keepApart(b: Brain, a: Actor, player: Point, others: readonly Point[], dt: number) {
+    const body = bodies[b.kind];
+    const away: [number, number, number] = [0, 0, 0];
+    const shove = (from: Point, min: number, share: number) => {
+      const gap = len3(a.pos, from);
+      if (gap >= min) return;
+      // Exactly overlapping bodies split along a per-monster bearing so the pair never stays glued.
+      const unit: Point = gap > .001 ? [(a.pos[0] - from[0]) / gap, (a.pos[1] - from[1]) / gap, (a.pos[2] - from[2]) / gap]
+        : [Math.cos(b.bias * 2.4), 0, Math.sin(b.bias * 2.4)];
+      for (let i = 0; i < 3; i++) away[i] += unit[i] * (min - gap) * share;
+    };
+    for (const o of others) shove(o, Math.max(.7, body.width * BODY_GAP), .5);
+    if (b.kind !== 'eel') shove(player, Math.min(PLAYER_RADIUS + body.width * .4, MONSTER_STATS[b.kind].reach * .8), 1);
+    if (a.face >= 0) {
+      const n = this.normal(a.face), d = away[0] * n[0] + away[1] * n[1] + away[2] * n[2];
+      for (let i = 0; i < 3; i++) away[i] -= n[i] * d;
+    } else if (body.mode !== 'swim3d') away[1] = 0;
+    const mag = Math.hypot(away[0], away[1], away[2]);
+    if (mag < 1e-4) return;
+    const cand = offset(a.pos, away, Math.min(mag, 3 * dt) / mag);
+    if (this.nav.canMove(b.kind, a.pos, cand, a.face)) a.pos = cand;
+  }
+
   tick(b: Brain, a: Actor, player: Point, dt: number, alert: boolean, speed: number, canAttack: boolean,
     others: readonly Point[], hit = false, alertPos: Point | null = null, canHurt = true) {
     // Self-heal if nudged slightly off nav clearance (e.g., doorway scrape or knockback).
     const safe = this.nav.projectSafe(b.kind, a.pos, a.face);
     if (safe.projected) { a.pos = safe.pos; a.face = safe.face; b.face = safe.face; }
 
-    // A player inside a stair shaft is in a safe zone: nothing there starts or keeps a chase (3B2-P7).
-    const safeZone = !!this.nav.region(player)?.shaft;
+    // A player inside a stair shaft or out in the open sea is in a safe zone: nothing there starts or keeps a chase (3B2-P7).
+    const safeZone = this.nav.isInSafeZone(player, this.playerSafe);
     if (safeZone) {
       hit = false;
       alert = false;
-      if (b.phase === 'chase') this.enterWatch(b, a, player);
+      if (b.phase === 'chase') this.enterWatch(b, player);
     }
+    this.keepApart(b, a, player, others, dt);
     const visible = this.nav.sight(a.pos, player);
     // Point-blank with a clear line (and a body that could actually hurt the player from here) counts as being seen.
     const pointBlank = !safeZone && visible && canHurt && len3(a.pos, player) <= CLOSE_LOCK;
@@ -587,6 +623,9 @@ export class ShipAI {
       b.lastPlayerPos = player;
     }
 
+    const strike = canAttack && this.strikeLine(b.kind, a.pos, player);
+    // Back inside bite / pounce range (or hit above): the give-up cool-down ends at once, never waiting on path reachability.
+    if (b.grace > 0 && !safeZone && canHurt && strike) { b.grace = 0; b.graceOpen = false; }
     b.grace = Math.max(0, b.grace - dt);
     b.graceProbe -= dt;
     // During grace, sight alone re-aggroes only if the player became reachable; that path query is throttled.
@@ -622,7 +661,6 @@ export class ShipAI {
 
     tracking = b.phase === 'chase' && (visible || hit || b.memory > 0);
     let attackReady = false;
-    const strike = canAttack && this.strikeLine(b.kind, a.pos, player);
     if (b.phase === 'chase') {
       const aRegion = this.nav.region(a.pos), pRegion = this.nav.region(player);
       const blocker = this.nav.blockingDoor(b.kind, aRegion, pRegion);
@@ -699,15 +737,20 @@ export class ShipAI {
       if (b.phase === 'chase' && strike) attackReady = true;
       const whiff = attackReady && !canHurt;
       // Unreachable rule: perceived but cannot hurt and cannot path there -> reposition by 2 s, give up at 5 s.
-      if (b.phase === 'chase' && (!attackReady || whiff) && (visible || hit) && (!b.reached || whiff) && !b.evading) {
+      // Standing idle (route finished, nothing to swing at) counts as unreachable too: `reached` alone must not freeze the timers.
+      const idle = !b.path.length && !attackReady;
+      if (b.phase === 'chase' && (!attackReady || whiff) && (visible || hit) && (!b.reached || whiff || idle) && !b.evading) {
         b.unreach += dt;
         if (b.unreach >= UNREACH_GIVEUP) this.abandon(b, a);
         else if (b.unreach >= UNREACH_ACT && !b.path.length && b.repath <= 0) this.reposition(b, a, player);
         // While repositioning, walk the new route instead of swinging on the spot.
         if (whiff && b.flanking && b.path.length) attackReady = false;
-      } else if (b.phase === 'chase' && (attackReady || b.reached)) {
+      } else if (b.phase === 'chase' && attackReady) {
         b.unreach = 0;
         b.flanking = false;
+      } else if (b.phase === 'chase' && b.reached && b.path.length > 0 && !b.flanking) {
+        // Genuinely closing in on a reachable player: forgive idle time slowly so stop-and-go loops still end in give-up.
+        b.unreach = Math.max(0, b.unreach - dt * .5);
       }
       if (b.phase !== 'chase') attackReady = false;
     }
@@ -740,11 +783,10 @@ export class ShipAI {
       }
     }
 
-    if (b.phase === 'watch' && !b.path.length) {
-      // Look into the shaft from the doorway with a slow left-right sweep, then go home.
-      b.lookPhase += dt;
+    if (b.phase === 'watch') {
+      // Pure timer: stand still facing the safe zone for WATCH_TIME, then go home. Never reads `reached` or the path.
       const look = b.lastKnownPos;
-      a.yaw = wrapAngle(Math.atan2(look[0] - a.pos[0], look[2] - a.pos[2]) + Math.sin(b.lookPhase * 2.1) * .45);
+      if (horizontal(look, a.pos) > .05) a.yaw = Math.atan2(look[0] - a.pos[0], look[2] - a.pos[2]);
       b.countdown -= dt;
       if (b.countdown <= 0) this.goHome(b, a);
     }
@@ -768,7 +810,8 @@ export class ShipAI {
     const before = a.pos;
     this.stepToward(b, a, step, stride, dt, others);
 
-    if (len3(a.pos, step.p) < .065) { a.face = step.face; b.path.shift(); }
+    const reach = step.face !== a.face ? FACE_REACH : step.door ? DOOR_REACH : nodeReach(b.kind);
+    if (len3(a.pos, step.p) < reach) { a.face = step.face; b.path.shift(); }
     b.face = a.face;
     if (b.phase === 'chase' && this.nav.region(a.pos) === this.nav.region(b.patrolAnchor) &&
       this.nav.clear(b.patrolAnchor, a.pos, this.nav.extent(b.kind))) {
