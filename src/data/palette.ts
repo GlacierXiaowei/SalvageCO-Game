@@ -143,6 +143,7 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'item-pcb-mask': maritimePaint(0x174e46, 'gloss'),
   'item-pcb-edge': maritimePaint(0x263a44, 'gloss'),
   'item-verdigris': maritimePaint(0x59897d, 'matte'),
+  'item-honed-steel': maritimePaint(0xe6eef3, 'metal'),
   'suit-silver': maritimePaint(0xc8d4dc, 'matte'),
   'suit-blue': maritimePaint(0x347caf, 'matte'),
   'suit-carbon': maritimePaint(0x38434b, 'matte'),

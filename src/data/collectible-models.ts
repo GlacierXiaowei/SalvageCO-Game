@@ -440,36 +440,34 @@ function captainGlass():ItemPart[] {
 }
 
 function divingKnife():ItemPart[] {
-  const body=jewel.field([-24,0,-6],[24,11,6],(x,y,z)=>{
-    // Broadside display: the guard and the braided lanyard rest on the bench.
-    const h=y-4.4-.075*x, depth=z-h*.27;
-    if(x>=-19 && x<=-7){
-      const waist=2.55+.45*Math.cos((x+18)*.62);
-      if((h/waist)**2+(depth/2.5)**2<=1.2)
-        return x===-18?'titanium-shadow':(x+Math.round(h))%4===0?'ebony':'rubber';
+  const tip=30, bellyStart=10, spine=7;
+  const gripRadius=curve([[-17,2.65],[-14,3.55],[-8,3.15],[-4,2.65]]);
+  const body=jewel.field([-21,0,-3],[tip,8,3],(x,y,z)=>{
+    if(x>=-2){
+      // The belly rises into the straight spine. The final column contains only the tip.
+      const edge=Math.round(spine*(Math.max(0,x-bellyStart)/(tip-bellyStart))**2);
+      const bevel=y-edge;
+      if(bevel<0 || y>spine)return;
+      if(bevel===0)return z===0?'honed-steel':undefined;
+      if(bevel===1)return z===0 || z===1?'lunar-platinum':undefined;
+      return Math.abs(z)<=1?'plate-silver':undefined;
     }
-    if(x>=-7 && x<=-5 && Math.abs(h)<=4.8 && Math.abs(depth)<=2.5)
-      return Math.abs(h)>3?'plate-silver':'titanium';
-    if(x> -5 && x<=24){
-      const spine=x<12?3.6:3.6-(x-12)*.29;
-      const edge=x<11?-3.2:-3.2+(x-11)*.24;
-      const tooth=x<9 && (x+6)%3===0?1.35:0;
-      const hook=x>=-2 && x<=1 && Math.hypot(x+.6,h+3.4)<2.2;
-      if(h<edge || h>spine-tooth || hook)return;
-      const fuller=x>=2 && x<=15 && Math.abs(h-.65)<.9;
-      const bevel=h<edge+1.4 || x>18;
-      if(Math.abs(depth)>(bevel?.85:fuller?1.05:1.7))return;
-      if(bevel)return 'lunar-platinum';
-      return fuller || h>spine-.65?'titanium-shadow':'titanium';
+    if(x===-3){
+      if(Math.abs(y-4)<=4 && Math.abs(z)<=2 && Math.abs(y-4)+Math.abs(z)<=5)
+        return 'plate-silver';
+      return;
     }
-    if(x<=-18){
-      const loop=Math.hypot((x+21)/2.4,(y-1.7)/1.6);
-      if(Math.abs(z)<=1 && (Math.abs(loop-1)<.53 || (x>=-20 && y>=1 && y<=3)))
-        return (x+y)%4===0?'silk':'rescue-orange';
+    if(x>=-18){
+      const h=y-3.5;
+      if((h/gripRadius(x))**2+(z/3.3)**2>1)return;
+      if(x<=-17)return 'titanium';
+      return (x+Math.floor(y/3))%4===0?'ebony':'rubber';
     }
+    if(z===0 && Math.abs(Math.hypot((x+20)/1.5,(y-2.5)/1.9)-1)<.55)
+      return 'rescue-orange';
     return;
   });
-  return benchPiece('titanium-knife',body,fine,-.5,0);
+  return benchPiece('titanium-knife',body,fine,4.5,0);
 }
 
 // Distance to a short engraved line, in the two coordinates of its work plane.
@@ -520,39 +518,43 @@ function crewWatch():ItemPart[] {
 }
 
 function controlModule():ItemPart[] {
-  const c=Math.cos(25*Math.PI/180), s=Math.sin(25*Math.PI/180);
-  const board=jewel.field([-17,0,-9],[17,27,9],(x,y,z)=>{
-    // Work in board space: v runs from the lower edge toward the top, d to the rear.
-    const v=y*c+(z+5)*s, d=(z+5)*c-y*s;
-    const ax=Math.abs(x), h=v-12, ah=Math.abs(h);
-    if(ax>=10 && ax<=11 && y<=13 && z>=1 && z<=7 &&
-      (Math.abs(z-(7-y*.46))<=1.1 || (y===0 && z>=3)))return 'titanium';
-    if(v<0 || v>24 || ax>16 || ax+ah>26.8)return;
-    if(Math.hypot(ax-13,ah-8.5)<1.05)return; // plated mounting holes
-    if(d>=-.85 && d<=1.5){
-      if(d>.4)return 'pcb-edge';
-      if(Math.hypot(ax-13,ah-8.5)<2)return x<0 && h>0?'verdigris':'gold';
-      // Parallel traces fan out in pairs with 45-degree elbows.
-      if(ax>6 && ax<15 && Math.abs((ah+Math.min(3,ax-7))%3-1.5)<.43)return 'brass';
-      return 'pcb-mask';
+  const board=jewel.field([-16,0,-4],[16,22,2],(x,y,z)=>{
+    const ax=Math.abs(x), ay=Math.abs(y-12);
+    const mountingHole=ax===14 && (y===4 || y===19);
+    const finger=ax<=10 && x%2===0 && y<=3;
+    if(z>=-1 && z<=1){
+      if(mountingHole)return;
+      if(finger && (z===-1 || y===0))return 'gold';
+      if(z===1 && y===18 && x>=-6 && x<=4)return 'porcelain';
+      if(z===-1){
+        const mountingPad=Math.abs(ax-14)+Math.min(Math.abs(y-4),Math.abs(y-19))===1;
+        const sideTrace=ax>=9 && ax<=14 && ay<=4 && y%2===0;
+        const endTrace=ax<=4 && x%2===0 && ((y>=4 && y<=5) || (y>=20 && y<=21));
+        const elbow=(ax===14 && ay<=5) || (ax>=12 && ax<=14 && ay===5);
+        if(mountingPad || sideTrace || endTrace || elbow)return 'gold';
+      }
+      return z===0 || y===0?'pcb-edge':'pcb-mask';
     }
-    if(d>=-.85 || d< -4.15)return;
-    if(ax<=6 && ah<=5.5){
-      if(d>=-2.5)return 'ebony';
-      if(ax>4 || ah>3.7 || ax+ah>6.8)return;
-      if(Math.abs(ah-Math.abs(x-1)*.8)<.55 && ax<3)return 'titanium-shadow';
+    if(z===2){
+      if((ax===8 || ax===11) && (y===8 || y===12 || y===16))return 'plate-silver';
+      return;
+    }
+    if(z===-4){
+      if(ax>5 || ay>4)return;
+      if(x>=-4 && x<=-2 && (y===10 || y===14 || x===-3))return 'titanium';
       return 'plate-silver';
     }
-    if(d>=-2.3 && ((ax<=8 && ah<5 && Math.round(h)%2===0 && ax>6) ||
-        (ah>5 && ah<=7 && ax<=5 && x%2===0)))return 'foil';
-    // Project each SMD package straight onto its solder pad through the tilted board.
-    if(ax>=10 && ax<=13 && Math.abs(y/c-12)<=6 && Math.round(y/c)%3===0 && d>=-2.7)
-      return ax===10 || ax===13?'plate-silver':x>0?'shell-biscuit':'ebony';
-    if(v>=21 && ax<=11 && x%2===0 && d>=-3)return 'gold';
-    if(v<=3 && ax<=8 && d>=-2.2)return x%3===0?'pcb-edge':'gold';
+    if(ax<=6 && ay<=5)return 'ebony';
+    if(z===-2){
+      const sidePin=ax>=7 && ax<=8 && ay<=4 && y%2===0;
+      const endPin=ax<=4 && x%2===0 && ay>=6 && ay<=7;
+      if(sidePin || endPin)return 'foil';
+      if(ax>=10 && ax<=13 && (ay===5 || ay===7))
+        return ax===10 || ax===13?'plate-silver':'shell-biscuit';
+    }
     return;
   });
-  return benchPiece('control-module',board,fine,0,.5);
+  return benchPiece('control-module',board,fine,0,-1);
 }
 
 function standardHelm():ItemPart[]{
