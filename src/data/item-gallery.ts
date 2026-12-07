@@ -5,7 +5,7 @@ import { RoomParts } from './room-models.ts';
 import type { Piece, View } from '../logic/freighter-layout.ts';
 import type { V3 } from './voxel-shapes.ts';
 
-export interface DisplaySite { pos: V3; grade: Grade; item?: Collectible; antique?: boolean; baseR: number }
+export interface DisplaySite { pos: V3; grade: Grade; item?: Collectible; antique?: boolean; onBench?: boolean; baseR: number }
 // Work in mesh space (pivot included) and scan occupied cells, not the authoring shapes' loose bounds.
 export function collectibleRadius(item:Collectible){
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,reach=0;
@@ -26,12 +26,16 @@ export function collectibleRadius(item:Collectible){
 }
 const deck=-25, top=deck+.76;
 export const ROW_SIZE=6;
+export const ITEM_ROWS=Math.ceil(COLLECTIBLES.length/ROW_SIZE);
 export const ITEM_VIEW={comparison:COLLECTIBLES.length,bench:COLLECTIBLES.length+1,
-  overview:COLLECTIBLES.length+2,spectrum:COLLECTIBLES.length+3};
+  overview:COLLECTIBLES.length+2,spectrum:COLLECTIBLES.length+3,firstRow:COLLECTIBLES.length+4};
 function displaySites(radii:number[]):DisplaySite[]{
-  const showcase:DisplaySite[]=COLLECTIBLES.map((item,i)=>({
-    item, grade:item.grade, pos:[(2.5-i%ROW_SIZE)*1.25,top,i<ROW_SIZE?0:-2.5],baseR:radii[i],
-  }));
+  const showcase:DisplaySite[]=COLLECTIBLES.map((item,i)=>{
+    const row=Math.floor(i/ROW_SIZE), count=Math.min(ROW_SIZE,COLLECTIBLES.length-row*ROW_SIZE);
+    const onBench=row===2;
+    return {item,grade:item.grade,pos:[((count-1)/2-i%ROW_SIZE)*1.25,onBench?deck+.75:top,-2.5*row],
+      baseR:radii[i],onBench};
+  });
   const amber=COLLECTIBLES[4];
   const comparison:DisplaySite[]=[false,true].map((antique,i)=>({
     pos:[2.1-i*.78,top,2.8],item:amber,grade:amber.grade,antique,baseR:radii[4],
@@ -54,19 +58,24 @@ export function exhibitBench() {
 }
 export function itemGallery(radii:number[]) {
   const sites=displaySites(radii);
-  const pieces:Piece[]=[{key:'plate',pos:[0,deck-.125,1],turns:0,outside:false,
-    deckSize:[13,.25,12],parts:()=>new RoomParts('plate')},
+  const pieces:Piece[]=[{key:'plate',pos:[0,deck-.125,-2],turns:0,outside:false,
+    deckSize:[13,.25,18],parts:()=>new RoomParts('plate')},
     {key:'container-height-gauge',pos:[4.65,deck,0],turns:2,outside:false,parts:heightGauge}];
   for (const {pos:[x,,z]} of sites)
     pieces.push({key:'item-bench',pos:[x,deck,z],turns:0,outside:false,parts:exhibitBench});
   const views:View[] = sites.slice(0,COLLECTIBLES.length).map(({pos:[x,y,z],item})=>{
     const extent = .98 / item!.inspectScale;
+    if(item!.id==='watch')return {eye:[x-.50*extent,y+.74*extent,z-.58*extent],look:[x,y+item!.height*.4,z]};
     return {eye:[x-.25*extent,y+item!.height*.5+.28*extent,z-.88*extent],look:[x,y+item!.height*.5,z]};
   });
-  // Additional stops follow both rows in ITEM_VIEW order.
+  // Additional stops follow the 17 individual exhibits in ITEM_VIEW order.
   views.push({eye:[1.71,top+.40,1.64],look:[1.71,top+.16,2.8]},
     {eye:[-3.16,top+.62,-1.7],look:[-3.125,top+.16,0]},
-    {eye:[0,deck+4.4,-8.4],look:[0,deck+.65,-.2]},
+    {eye:[0,deck+5.4,-10.2],look:[0,deck+.75,-1.6]},
     {eye:[-1.86,top+1.1,-.28],look:[-1.86,top+.62,2.8]});
+  for(let row=0;row<ITEM_ROWS;row++){
+    const z=-2.5*row;
+    views.push({eye:[0,top+1.9,z-3.9],look:[0,top+.15,z]});
+  }
   return {pieces,views,sites};
 }

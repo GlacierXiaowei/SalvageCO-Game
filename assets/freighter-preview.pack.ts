@@ -12,7 +12,7 @@ import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
 import { arenaGallery, ARENA_SCENERY } from '../src/data/arena-gallery.ts';
 import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
-import { itemGallery, collectibleRadius, ITEM_VIEW, ROW_SIZE } from '../src/data/item-gallery.ts';
+import { itemGallery, collectibleRadius, ITEM_VIEW, ITEM_ROWS, ROW_SIZE } from '../src/data/item-gallery.ts';
 import { COLLECTIBLES } from '../src/data/collectible-models.ts';
 import { collectibleFx, ITEM_MATS, ITEM_MESHES, type ItemRefs } from '../src/view/collectible-fx.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
@@ -356,7 +356,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
-      let itemsDark=false, itemRow=1;
+      let itemsDark=false, itemRow=ITEM_ROWS-1;
       let stopMonsterMist:(() => void)|undefined;
       let mode:'lab'|'dive'|undefined;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
@@ -368,6 +368,10 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         if(query.get('room-lab')==='items' && index>=0 && index<COLLECTIBLES.length){
           itemRow=Math.floor(index/ROW_SIZE);
           console.info(`[items] 第${itemRow+1}批 · ${index%ROW_SIZE+1} · ${COLLECTIBLES[index].name}`);
+        }else if(query.get('room-lab')==='items' && index>=ITEM_VIEW.firstRow){
+          itemRow=index-ITEM_VIEW.firstRow;
+          const names=COLLECTIBLES.slice(itemRow*ROW_SIZE,(itemRow+1)*ROW_SIZE).map(item=>item.name);
+          console.info(`[items] 第${itemRow+1}排 · ${names.join('、')}`);
         }
         const debug=world.getResource<{place:(p:V3,yaw:number,pitch:number)=>void}>('salvage/debug');
         const dx=look[0]-eye[0],dz=look[2]-eye[2];
@@ -408,7 +412,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         player.roomLabSeed=seed;
         const requested=query.get('room');
         if(monsters) jump(-1,MONSTER_OVERVIEW);
-        else if(lab==='items') jump(ITEM_VIEW.overview);
+        else if(lab==='items') jump(ITEM_VIEW.firstRow+itemRow);
         else if(containers) jump(3);
         else if(deckGallery) jump(Math.max(0,arrangement.stationIds!.indexOf(query.get('station')??'containers')));
         else if(inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
@@ -446,8 +450,9 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             for(let i=0;i<8;i++)if(input.justPressedCode('F'+(i+2)))jump(arrangement!.viewIds!.length+1+i);
           }
           if(lab==='items'){
-            if(input.justPressedCode('Tab'))jump((1-itemRow)*ROW_SIZE+(view<COLLECTIBLES.length?view%ROW_SIZE:0));
-            for(let i=0;i<ROW_SIZE;i++)if(input.justPressedCode(`Digit${i+1}`))jump(itemRow*ROW_SIZE+i);
+            if(input.justPressedCode('Tab'))jump(ITEM_VIEW.firstRow+(itemRow+ITEM_ROWS-1)%ITEM_ROWS);
+            const start=itemRow*ROW_SIZE, count=Math.min(ROW_SIZE,COLLECTIBLES.length-start);
+            for(let i=0;i<count;i++)if(input.justPressedCode(`Digit${i+1}`))jump(start+i);
             if(input.justPressedCode('Digit0'))jump(ITEM_VIEW.overview);
             if(input.justPressedCode('Digit7'))jump(ITEM_VIEW.comparison);
             if(input.justPressedCode('Digit8'))jump(ITEM_VIEW.bench);

@@ -44,7 +44,7 @@ const TAU=Math.PI*2;
 
 export type ItemRefs={meshes:Record<string,string>; materials:string[]};
 // baseR: horizontal outer radius of the model; particles orbit outside it.
-export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; baseR:number}
+export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; onBench?:boolean; baseR:number}
 
 const mul=(a:number[],b:number[])=>[
   a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
@@ -90,7 +90,7 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
     for(const {model,crystal,rotor} of item.parts){
       const e=mesh(model.id,crystal?Array(4).fill(mat('item-translucent')):[...kinds,mat('item-glow')],site.pos);
       updates.push(t=>{
-        const bob=.022+.012*Math.sin(t*.85);
+        const bob=site.onBench?0:.022+.012*Math.sin(t*.85);
         world.set(e,Transform,{pos:[x,y+bob+(rotor?.height??0),z],
           quat:rotor?spin(rotor,t):yaw(t*.21)}).unwrap();
       });

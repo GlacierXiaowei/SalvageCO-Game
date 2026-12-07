@@ -399,6 +399,190 @@ function preciousCoral():ItemPart[]{
   return [piece('precious-coral',s)];
 }
 
+// The last five are fixed assemblies. Sampling material and silhouette together leaves one
+// owner per cell, including where relief, fittings and the underlying shell meet.
+function benchPiece(id:string,shape:Shape,unit:number,cx:number,cz:number):ItemPart[]{
+  return [{model:{id,unit,shapes:[shape],pedestal:false,role:'interactive',pivot:[cx*unit,-unit/2,cz*unit]}}];
+}
+function captainGlass():ItemPart[] {
+  const barrel=jewel.field([-27,0,-18],[27,21,18],(x,y,z)=>{
+    const axial=-.9063*x-.4226*z, side=-.4226*x+.9063*z;
+    const up=y-8-.15*axial, r=Math.hypot(up,side);
+    if(Math.abs(axial)>25.5)return;
+    const collar=Math.abs(axial+13)<1.4 || Math.abs(axial+2)<1.3 || Math.abs(axial-13)<1.4;
+    const grip=axial>=-2 && axial<=13;
+    let radius=axial< -13?2.5:axial< -2?3.3:axial<=13?4.6:5.2;
+    if(collar)radius+=.9;
+    const objective=axial>22, eyepiece=axial< -22;
+    if(objective)radius=6.2;
+    if(eyepiece)radius=3.5;
+    if(r<=radius){
+      if((axial>24 || axial< -24) && r<=radius-1){
+        if(up>0 && Math.abs(side+.65*up+1)<.9)return 'moonstone-flash';
+        return side+up>1.4?'sapphire':'abyss';
+      }
+      if(grip && !collar){
+        if(up<0 && side< -2 && Math.abs(up-side*.48)<.8)
+          return Math.round(axial)%4===0?'foil':'rope';
+        return 'saddle-leather';
+      }
+      if(collar || objective || eyepiece)return Math.round(axial)%3===0?'brass':'gold';
+      return up>radius*.6?'foil':'gold';
+    }
+    // Two brass saddle rings, each soldered to its own narrow flared foot.
+    if(Math.min(Math.abs(axial+11),Math.abs(axial-10))<=1.2){
+      if(up<.6 && r<=(axial<0?4.8:6.1))return 'brass';
+      if(up<0 && Math.abs(side)<=(y<=1?3.5:1.2))return y===0?'brass':'gold';
+    }
+    return;
+  });
+  return benchPiece('captain-glass',barrel,fine,-.5,-1.5);
+}
+
+function divingKnife():ItemPart[] {
+  const body=jewel.field([-24,0,-6],[24,11,6],(x,y,z)=>{
+    // Broadside display: the guard and the braided lanyard rest on the bench.
+    const h=y-4.4-.075*x, depth=z-h*.27;
+    if(x>=-19 && x<=-7){
+      const waist=2.55+.45*Math.cos((x+18)*.62);
+      if((h/waist)**2+(depth/2.5)**2<=1.2)
+        return x===-18?'titanium-shadow':(x+Math.round(h))%4===0?'ebony':'rubber';
+    }
+    if(x>=-7 && x<=-5 && Math.abs(h)<=4.8 && Math.abs(depth)<=2.5)
+      return Math.abs(h)>3?'plate-silver':'titanium';
+    if(x> -5 && x<=24){
+      const spine=x<12?3.6:3.6-(x-12)*.29;
+      const edge=x<11?-3.2:-3.2+(x-11)*.24;
+      const tooth=x<9 && (x+6)%3===0?1.35:0;
+      const hook=x>=-2 && x<=1 && Math.hypot(x+.6,h+3.4)<2.2;
+      if(h<edge || h>spine-tooth || hook)return;
+      const fuller=x>=2 && x<=15 && Math.abs(h-.65)<.9;
+      const bevel=h<edge+1.4 || x>18;
+      if(Math.abs(depth)>(bevel?.85:fuller?1.05:1.7))return;
+      if(bevel)return 'lunar-platinum';
+      return fuller || h>spine-.65?'titanium-shadow':'titanium';
+    }
+    if(x<=-18){
+      const loop=Math.hypot((x+21)/2.4,(y-1.7)/1.6);
+      if(Math.abs(z)<=1 && (Math.abs(loop-1)<.53 || (x>=-20 && y>=1 && y<=3)))
+        return (x+y)%4===0?'silk':'rescue-orange';
+    }
+    return;
+  });
+  return benchPiece('titanium-knife',body,fine,-.5,0);
+}
+
+// Distance to a short engraved line, in the two coordinates of its work plane.
+function lineDistance(x:number,y:number,ax:number,ay:number,bx:number,by:number){
+  const dx=bx-ax, dy=by-ay;
+  const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+  return Math.hypot(x-ax-t*dx,y-ay-t*dy);
+}
+function crewWatch():ItemPart[] {
+  const angle=70*Math.PI/180, c=Math.cos(angle), s=Math.sin(angle);
+  const links=[[-2,-12,0],[-5,-14,.75],[-8,-16,.15],[-11,-17,.28],[-14,-16,-.55]] as const;
+  const watch=jewel.field([-17,0,-20],[14,25,16],(x,y,z)=>{
+    const faceZ=z-4, r=Math.hypot(x,faceZ);
+    // Three knuckles flank a continuous hinge pin. The lid has its own raised inner lip.
+    if(Math.hypot(x-10,y-3)<1.8 && Math.abs(faceZ)<=4)
+      return faceZ%3===0?'brass':'gold';
+    const along=(10-x)*c+(y-3)*s, normal=(x-10)*s+(y-3)*c;
+    const lidR=Math.hypot(along-9.5,faceZ);
+    const emboss=Math.abs(lidR-6.8)<.65 || Math.abs(lidR-3.7)<.55;
+    if(lidR<=10 && normal>=(lidR>8.7 || emboss?-1.55:-1) && normal<=(lidR>8.7?1.55:1)){
+      if(normal<0 && emboss)return 'foil';
+      return lidR>8.7?'gold':'brass';
+    }
+    if(r<=10.6 && y<=(r>9?3:2) && (y>0 || r<9.5)){
+      if(y<2 || r>9)return y===1?'brass':'gold';
+      const tick=Math.abs(Math.sin(6*Math.atan2(x,faceZ)))*r;
+      if(r>7.2 && tick<3.2)return 'ebony';
+      const seconds=Math.hypot(x,faceZ-4.6);
+      if(Math.abs(seconds-2.1)<.5)return 'brass';
+      if(seconds<2 && x===0)return 'ebony';
+      return 'ivory';
+    }
+    if(y===3 && r<=8){
+      if(r<1)return 'gold';
+      if(lineDistance(x,faceZ,0,0,-5.8,-3)<.65 || lineDistance(x,faceZ,0,0,4,-4)<.72)return 'midnight-enamel';
+    }
+    if(Math.abs(x)<=1.5 && z>=-9 && z<=-6 && Math.abs(y-2)<=1)
+      return z===-8?'foil':'brass';
+    if(Math.abs(y-1)<=1 && Math.abs(Math.hypot(x/2.7,(z+10)/2.2)-1)<.38)return 'gold';
+    for(const [cx,cz,a] of links){
+      const dx=x-cx,dz=z-cz, along=dx*Math.cos(a)+dz*Math.sin(a), across=dz*Math.cos(a)-dx*Math.sin(a);
+      if(y<=1 && Math.abs(Math.hypot(along/2.1,across/1.35)-1)<.51)
+        return y===0?'brass':'gold';
+    }
+    return;
+  });
+  return benchPiece('crew-pocket-watch',watch,fine,-2.5,-2.5);
+}
+
+function controlModule():ItemPart[] {
+  const c=Math.cos(25*Math.PI/180), s=Math.sin(25*Math.PI/180);
+  const board=jewel.field([-17,0,-9],[17,27,9],(x,y,z)=>{
+    // Work in board space: v runs from the lower edge toward the top, d to the rear.
+    const v=y*c+(z+5)*s, d=(z+5)*c-y*s;
+    const ax=Math.abs(x), h=v-12, ah=Math.abs(h);
+    if(ax>=10 && ax<=11 && y<=13 && z>=1 && z<=7 &&
+      (Math.abs(z-(7-y*.46))<=1.1 || (y===0 && z>=3)))return 'titanium';
+    if(v<0 || v>24 || ax>16 || ax+ah>26.8)return;
+    if(Math.hypot(ax-13,ah-8.5)<1.05)return; // plated mounting holes
+    if(d>=-.85 && d<=1.5){
+      if(d>.4)return 'pcb-edge';
+      if(Math.hypot(ax-13,ah-8.5)<2)return x<0 && h>0?'verdigris':'gold';
+      // Parallel traces fan out in pairs with 45-degree elbows.
+      if(ax>6 && ax<15 && Math.abs((ah+Math.min(3,ax-7))%3-1.5)<.43)return 'brass';
+      return 'pcb-mask';
+    }
+    if(d>=-.85 || d< -4.15)return;
+    if(ax<=6 && ah<=5.5){
+      if(d>=-2.5)return 'ebony';
+      if(ax>4 || ah>3.7 || ax+ah>6.8)return;
+      if(Math.abs(ah-Math.abs(x-1)*.8)<.55 && ax<3)return 'titanium-shadow';
+      return 'plate-silver';
+    }
+    if(d>=-2.3 && ((ax<=8 && ah<5 && Math.round(h)%2===0 && ax>6) ||
+        (ah>5 && ah<=7 && ax<=5 && x%2===0)))return 'foil';
+    // Project each SMD package straight onto its solder pad through the tilted board.
+    if(ax>=10 && ax<=13 && Math.abs(y/c-12)<=6 && Math.round(y/c)%3===0 && d>=-2.7)
+      return ax===10 || ax===13?'plate-silver':x>0?'shell-biscuit':'ebony';
+    if(v>=21 && ax<=11 && x%2===0 && d>=-3)return 'gold';
+    if(v<=3 && ax<=8 && d>=-2.2)return x%3===0?'pcb-edge':'gold';
+    return;
+  });
+  return benchPiece('control-module',board,fine,0,.5);
+}
+
+function standardHelm():ItemPart[]{
+  const grip=curve([[0,1.6],[5,1.9],[6,1.25],[8,1.8],[9.5,1.3],[11,1.7],
+    [13.4,1.3],[14.6,1.05],[16.3,1.8],[17.7,1.65],[18.3,1.05]]);
+  const helm=detail.field([-18,0,-7],[18,35,7],(x,y,z)=>{
+    const up=y-17, d=z-.075*up, r=Math.hypot(x,up);
+    const a=Math.atan2(up,x), pitch=tau/8;
+    const spoke=a-(Math.round(a/pitch-.5)+.5)*pitch;
+    const along=r*Math.cos(spoke), across=r*Math.sin(spoke);
+    if(r<=4.65 && Math.abs(d)<=2.65){
+      if(d< -1.5 && r>2.7 && Math.abs(Math.sin(3*a))<.52)return 'foil';
+      return r>3.7?'brass':'gold';
+    }
+    const hex=Math.max(Math.abs(x),Math.abs(.5*x+.866*up),Math.abs(.5*x-.866*up));
+    if(hex<=2.35 && Math.abs(d)<=3.85)return d< -3?'foil':'brass';
+    if(r>=10.3 && r<=13.8 && Math.abs(d)<=2.1){
+      if(r<11.35)return 'gold';
+      if(Math.abs(d)<.55)return 'brass';
+      return r>13 || Math.abs(spoke)<.045?'wood':'walnut';
+    }
+    if(along<=18.3 && Math.hypot(across,d*.85)<=grip(along)){
+      if((along>=13.7 && along<14.6) || (along>5 && along<6))return 'brass';
+      return across>.65 || along>17.5?'wood':'walnut';
+    }
+    return;
+  });
+  return benchPiece('standard-helm',helm,u,0,0);
+}
+
 export const COLLECTIBLES:Collectible[]=[
   {id:'heart',name:'海洋之心',grade:'red',inspectScale:1.1,height:33*u,parts:astrolabe()},
   {id:'ruby',name:'璀璨红宝石',grade:'red',inspectScale:1.7,height:16*u,parts:ruby()},
@@ -412,4 +596,9 @@ export const COLLECTIBLES:Collectible[]=[
   {id:'candelabrum',name:'鎏金烛台',grade:'purple',inspectScale:1.34,height:53*fine,parts:giltCandelabrum()},
   {id:'dumbbell',name:'船长镀金哑铃',grade:'gold',inspectScale:1.16,height:13*u,parts:platedDumbbell()},
   {id:'coral',name:'红珊瑚枝',grade:'blue',inspectScale:1.37,height:27*u,parts:preciousCoral()},
+  {id:'telescope',name:'船长望远镜',grade:'blue',inspectScale:1.75,height:19*fine,parts:captainGlass()},
+  {id:'knife',name:'钛合金潜水刀',grade:'white',inspectScale:1.85,height:9*fine,parts:divingKnife()},
+  {id:'watch',name:'船员旧怀表',grade:'white',inspectScale:2.25,height:22*fine,parts:crewWatch()},
+  {id:'chip',name:'中控芯片',grade:'white',inspectScale:2.3,height:23*fine,parts:controlModule()},
+  {id:'helm',name:'标准舵轮',grade:'blue',inspectScale:1.24,height:35*u,parts:standardHelm()},
 ];
