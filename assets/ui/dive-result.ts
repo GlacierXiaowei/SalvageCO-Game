@@ -1,6 +1,6 @@
 import { ITEMS } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
-import { DIVER_LEVELS } from '../../src/logic/diver-profile.ts';
+import { DIVER_LEVELS, diverLevelProgress, levelAtMerit } from '../../src/logic/diver-profile.ts';
 import { popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
@@ -15,7 +15,6 @@ export interface DiveResultOptions {
   readonly onCurtainCovered?: () => void;
   readonly onSkipHudExit?: () => void;
 }
-const levelAt = (merit: number) => DIVER_LEVELS.reduce((level, row) => merit >= row.merit ? row : level, DIVER_LEVELS[0]);
 const levelCode = (level: number) => 'LV' + String(level).padStart(2, '0');
 const isFeaturedItem = (quality: keyof typeof RESULT_QUALITY, antique?: boolean) =>
   Boolean(antique || quality === 'purple' || quality === 'gold' || quality === 'red');
@@ -129,22 +128,21 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
   const badge = el('span', 'result-level');
   const title = el('span', 'result-rank-name');
   const path = el('span', 'result-rank-path');
-  const first = levelAt(r.meritBefore);
+  const first = levelAtMerit(r.meritBefore);
   const meter = popMeritProgress(uiCtx, 0, '');
   const number = meter.querySelector('.profile-merit-number')!;
   const fill = meter.querySelector<HTMLElement>('.profile-merit-fill')!;
   card.append(badge, title, el('span', 'result-gain', '+ ¥ ' + money(r.sales)), path, meter);
 
-  function paint(merit: number, level = levelAt(merit)) {
-    const next = DIVER_LEVELS[level.level];
-    const ratio = next ? (merit - level.merit) / (next.merit - level.merit) : 1;
-    const caption = next ? money(merit) + ' / ' + money(next.merit) : 'MAX · 已满级';
+  function paint(merit: number, level = levelAtMerit(merit)) {
+    const progress = diverLevelProgress(merit, level);
+    const caption = progress.next ? money(progress.current) + ' / ' + money(progress.target) : 'MAX 已满级';
     badge.textContent = levelCode(level.level);
     title.textContent = level.title;
     path.textContent = level === first ? '潜水等级 +0' : levelCode(first.level) + '  →  ' + levelCode(level.level);
-    fill.style.width = (ratio * 100) + '%';
+    fill.style.width = (progress.ratio * 100) + '%';
     number.textContent = caption;
-    meter.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+    meter.setAttribute('aria-valuenow', String(Math.round(progress.ratio * 100)));
     meter.setAttribute('aria-valuetext', caption);
   }
 
@@ -171,7 +169,7 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
   }
 
   let frame: number | undefined;
-  const initialLevel = levelAt(r.meritBefore);
+  const initialLevel = levelAtMerit(r.meritBefore);
   const initialCeiling = DIVER_LEVELS[initialLevel.level]?.merit;
   if (r.meritBefore === r.meritAfter || initialCeiling === undefined || view.reducedMotion()) {
     paint(r.meritAfter);
@@ -218,7 +216,7 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
       }
       delete card.dataset.levelBurst;
       segStart = segEnd;
-      segLevel = levelAt(segStart);
+      segLevel = levelAtMerit(segStart);
       ceiling = DIVER_LEVELS[segLevel.level]?.merit;
       segEnd = ceiling !== undefined ? Math.min(ceiling, r.meritAfter) : r.meritAfter;
       paint(segStart, segLevel);

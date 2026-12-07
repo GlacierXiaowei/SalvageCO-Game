@@ -108,7 +108,7 @@ Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID befo
 
 以下规则在本项目范围内**覆盖**上文引擎默认的 `project play` / `dev verify` 验收流程：
 
-1. **3D 建模与 UI 的实机自查**：Codex 与 Claude Code 均可按需使用有头或无头浏览器运行本地预览/room-lab、操作相机并截图自查（鼓励启用 Claude 识图自查；3D 排查推荐使用 `node --import tsx scripts/room-audit.ts` 输出类似 CAD 平面图的正交 CT 切片供 Codex 检查穿模与对齐）。提交 3D/UI 改动前，核对实际构建截图无穿模、错位或断接，并附截图/预览链接。
+1. **3D 建模与 UI 的实机自查（2026-12-06 修订：永久禁用 Claude Code 浏览器截图）**：仅 **Codex / GPT 环境（`6A` / `6S`）** 可按需使用浏览器运行本地预览/room-lab 并截图自查，或使用 `node --import tsx scripts/room-audit.ts` 输出 CAD 正交 CT 切片排查穿模与对齐。**严禁 Claude Code（`Opus` / `Sonnet`）自行启动浏览器、无头浏览器、DevTools 或 `forgeax dev start` / `project play` 跑截图验证**——Claude 交付前只做 `typecheck`、单测、静态构建并提供可点击预览链接，由负责人本机目视验收（或仅读取负责人/Codex 提供的现成截图）。
 2. **经济迭代与构建命令**：单舱精修迭代期仅运行 `pnpm typecheck`（按需辅以 `node --import tsx scripts/scene-stats.ts --room-lab=...`）；交付前运行一次 `FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json` 重建静态预览产物即可，`forgeax project check` 按需运行、不做每次硬性要求。**流畅度与 FPS 由负责人本机实机验收，AI 无需自动监控帧率。**
 
 ## S15 界面源码维护约定

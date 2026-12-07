@@ -4,53 +4,6 @@
   pointer-events: none;
 }
 
-.combat-lab-overlay .combat-lab-reticle {
-  width: 60px;
-  height: 4px;
-  margin: -2px 0 0 -30px;
-}
-
-.combat-lab-overlay .combat-lab-reticle::before,
-.combat-lab-overlay .combat-lab-reticle::after {
-  width: 22px;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.8);
-}
-
-/* 命中标记：准星两段横线中间的空心处打一个 ✕（作为准星的居中子元素，准星大小 / 位置怎么改都跟着居中）。 */
-.combat-hitmark {
-  --combat-hitmark-size: 10px;
-  position: relative;
-  flex: none;
-  align-self: center;
-  width: var(--combat-hitmark-size);
-  height: var(--combat-hitmark-size);
-  color: rgba(255, 255, 255, 0.95);
-  opacity: 0;
-  pointer-events: none;
-}
-.combat-hitmark::before,
-.combat-hitmark::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 100%;
-  height: 2px;
-  margin-top: -1px;
-  background: currentColor;
-  transform: rotate(45deg);
-}
-.combat-hitmark::after { transform: rotate(-45deg); }
-.combat-hitmark.shell { color: rgba(150, 180, 205, 0.95); }
-.combat-hitmark.kill { color: rgba(255, 52, 52, 1); }
-.combat-hitmark.active { animation: combat-hitmark 180ms ease-out; }
-.combat-hitmark.kill.active { animation-duration: 360ms; }
-@keyframes combat-hitmark {
-  0%, 55% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
 .combat-spear-bar {
   position: absolute;
   left: 50%;

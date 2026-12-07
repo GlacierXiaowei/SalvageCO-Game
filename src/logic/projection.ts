@@ -41,6 +41,7 @@ export function publicDive(dive: Dive) {
     ...(c.charging ? { spearCharge: c.charge } : {}),
     ...(bar ? { diveToolProgress: { label: bar.label, ratio: bar.progress, recovering: bar.tone === 'white' } } : {}),
     kits: dive.combat.kits, hits: dive.combat.hits, activeSlot: dive.activeSlot,
+    markAt: c.markAt, mark: c.mark, combatTime: c.time,
     loadout: dive.loadout?.map(key => key === null ? null : carriedToolView(key)) ?? null,
     bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),
     safetyBox: dive.safetyBox ? { item: dive.safetyBox.item ? publicItem(dive.safetyBox.item) : null } : null,

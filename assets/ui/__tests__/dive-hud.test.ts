@@ -290,7 +290,8 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(DIVE_HUD).toMatchObject({
     invX: 1492, invY: 164, invWidth: 376, invHeight: 740,
     detailWidth: 496, detailHeight: 336,
-    reticleX: 939, reticleY: 539, reticleWidth: 42, reticleHeight: 3, reticleLeg: 15,
+    reticleX: 942, reticleY: 538, reticleWidth: 36, reticleHeight: 4, reticleLeg: 14,
+    chargeX: 939, chargeY: 554, chargeWidth: 42, chargeHeight: 6,
     promptY: 594, promptWidth: 200, promptHeight: 48,
   });
   expect(query('.dive-inventory-panel .pop-panel-title')?.textContent).toBe('背包');
@@ -433,4 +434,36 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   expect(prompt.hidden).toBe(false);
   expect(prompt.textContent).toBe('点击画面继续');
   expect(prompt.querySelector('.pop-vector')).toBeTruthy();
+});
+
+it('triggers the centered hitmark on formal dive hits and resets across dives', async () => {
+  const { state, query, render } = await mount();
+  const mark = query('[data-slot="dive-hitmark"]')!;
+  expect(mark.classList.contains('combat-hitmark')).toBe(true);
+  expect(mark.classList.contains('active')).toBe(false);
+
+  // Flesh hit within 0.3s window triggers active without shell/kill classes.
+  Object.assign(state, { markAt: 1.2, combatTime: 1.25, mark: 'flesh' });
+  render();
+  expect(mark.classList.contains('active')).toBe(true);
+  expect(mark.classList.contains('shell')).toBe(false);
+  expect(mark.classList.contains('kill')).toBe(false);
+
+  // Kill hit adds kill class.
+  Object.assign(state, { markAt: 2.0, combatTime: 2.05, mark: 'kill' });
+  render();
+  expect(mark.classList.contains('active')).toBe(true);
+  expect(mark.classList.contains('kill')).toBe(true);
+
+  // Leaving dive clears classes and resets lastMarkAt so a new dive at t=0.5 still triggers.
+  state.screen = 'base';
+  render();
+  expect(mark.classList.contains('active')).toBe(false);
+  expect(mark.classList.contains('kill')).toBe(false);
+
+  state.screen = 'dive';
+  Object.assign(state, { markAt: 0.5, combatTime: 0.55, mark: 'shell' });
+  render();
+  expect(mark.classList.contains('active')).toBe(true);
+  expect(mark.classList.contains('shell')).toBe(true);
 });

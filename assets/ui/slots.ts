@@ -35,6 +35,7 @@ export const SLOT_NAMES = [
   'hurt',
   'hit',
   'reticle',
+  'dive-hitmark',
   'focus',
   'dive-charge',
   'dive-charge-fill',

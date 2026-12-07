@@ -298,12 +298,17 @@ it('shows the selected promotion details, claims a reward, and returns to the di
 
   view.click('open-profile');
   await view.openDialog('潜水员档案');
+  expect(view.query('.profile-merit-number')?.textContent).toBe('0 / 80,000');
+  expect(view.query('.profile-summary-hint')?.textContent).toContain('距 Lv. 03 还差 ¥ 80,000');
   view.click('profile-rewards');
   await view.openDialog('等级与奖励');
+  expect(view.query('.profile-progress-hint')?.textContent).toBe('距 Lv. 03 还差 ¥ 80,000');
+  expect(view.query('.profile-merit-number')?.textContent).toBe('0 / 80,000');
   expect(view.canvas.style.visibility).toBe('hidden');
   const card1 = view.query('.profile-reward-card[data-level="1"]')!;
   const card2 = view.query('.profile-reward-card[data-level="2"]')!;
   const card3 = view.query('.profile-reward-card[data-level="3"]')!;
+  expect(card3.querySelector('.profile-reward-threshold-text')?.textContent).toBe('本级需 ¥ 80,000');
   expect(card1.querySelector('.profile-reward-status')?.textContent).toBe('实习打捞员');
   expect(card2.querySelector('.profile-reward-status')?.textContent).toBe('见习潜水员');
   expect(card3.querySelector('.profile-reward-status')?.textContent).toBe('正式打捞员');

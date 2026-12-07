@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDive } from '../dive.ts';
 import { buyUpgrade, isUnlocked, payFee } from '../economy.ts';
 import { repairAllEquipment, repairEquipment, upgradeEquipment } from '../equipment-bay.ts';
+import { diverLevelProgress } from '../diver-profile.ts';
 import { addItem } from '../inventory.ts';
 import { plain } from '../loot.ts';
 import { publicSession } from '../projection.ts';
@@ -122,14 +123,14 @@ describe('diver profile', () => {
   it.each([
     [0, 1, '实习打捞员', 'C', 0, 0],
     [25_000, 2, '见习潜水员', 'B', 10_000, 2],
-    [80_000, 3, '正式打捞员', 'B', 15_000, 3],
-    [180_000, 4, '资深潜水员', 'A', 25_000, 0],
-    [380_000, 5, '精锐潜航员', 'A', 40_000, 5],
-    [700_000, 6, '深海先锋', 'S', 60_000, 0],
-    [1_300_000, 7, '深海猎手', 'S', 100_000, 5],
-    [2_200_000, 8, '王牌打捞官', 'SS', 150_000, 0],
-    [4_000_000, 9, '深渊主宰', 'SSS', 300_000, 0],
-    [10_000_000, 10, '深海传奇', 'SSS', 500_000, 10],
+    [105_000, 3, '正式打捞员', 'B', 15_000, 3],
+    [285_000, 4, '资深潜水员', 'A', 25_000, 0],
+    [665_000, 5, '精锐潜航员', 'A', 40_000, 5],
+    [1_365_000, 6, '深海先锋', 'S', 60_000, 0],
+    [2_665_000, 7, '深海猎手', 'S', 100_000, 5],
+    [4_865_000, 8, '王牌打捞官', 'SS', 150_000, 0],
+    [8_865_000, 9, '深渊主宰', 'SSS', 300_000, 0],
+    [18_865_000, 10, '深海传奇', 'SSS', 500_000, 10],
   ] as const)('at ¥%i, reaches Lv.%i %s, with a %s contract license', (merit, level, title, highestLicense, money, tickets) => {
     const session = createSession(32);
     const current = profile(session);
@@ -148,6 +149,14 @@ describe('diver profile', () => {
     expect(profile(session).merit).toBe(merit);
   });
 
+  it('tracks non-cumulative per-level merit progress and carries overflow into subsequent levels', () => {
+    expect(diverLevelProgress(0)).toMatchObject({ level: { level: 1 }, current: 0, target: 25_000, remaining: 25_000, ratio: 0 });
+    expect(diverLevelProgress(25_000)).toMatchObject({ level: { level: 2 }, current: 0, target: 80_000, remaining: 80_000, ratio: 0 });
+    expect(diverLevelProgress(80_000)).toMatchObject({ level: { level: 2 }, current: 55_000, target: 80_000, remaining: 25_000 });
+    expect(diverLevelProgress(105_000)).toMatchObject({ level: { level: 3 }, current: 0, target: 180_000, remaining: 180_000, ratio: 0 });
+    expect(diverLevelProgress(18_865_000)).toMatchObject({ level: { level: 10 }, next: null, current: 10_000_000, target: 10_000_000, remaining: 0, ratio: 1 });
+  });
+
   it('credits appraised loot once at settlement and unlocks offers before claiming a reward', () => {
     const session = createSession(32);
     expect(isUnlocked(session.company, 'B')).toBe(false);
@@ -158,7 +167,7 @@ describe('diver profile', () => {
     const cash = session.company.money;
     expect(finishDive(session)?.sales).toBe(80_000);
     expect(finishDive(session)).toBeNull();
-    expect(profile(session)).toMatchObject({ merit: 80_000, level: 3, highestLicense: 'B', hasUnclaimedLevelRewards: true });
+    expect(profile(session)).toMatchObject({ merit: 80_000, level: 2, highestLicense: 'B', hasUnclaimedLevelRewards: true });
     expect(isUnlocked(session.company, 'B')).toBe(true);
     expect(session.company.money).toBe(cash);
     expect(session.company.sold).toBe(0);
@@ -183,7 +192,7 @@ describe('diver profile', () => {
 
   it.each([
     { merit: 25_000, level: 2, license: 'B', slots: 5, rewardCash: 10_000, rewardTickets: 2 },
-    { merit: 180_000, level: 4, license: 'A', slots: 6, rewardCash: 25_000, rewardTickets: 0 },
+    { merit: 285_000, level: 4, license: 'A', slots: 6, rewardCash: 25_000, rewardTickets: 0 },
   ])('uses the unclaimed Lv.$level license on the first board, manual refresh, and return', ({
     merit, level, license, slots, rewardCash, rewardTickets,
   }) => {
@@ -232,7 +241,7 @@ describe('diver profile', () => {
     const session = createSession(32);
     expect(acceptContract(session, 'B', 'profile')).toBe(false);
     session.company.money = 300_000;
-    session.company.profile.merit = 700_000;
+    session.company.profile.merit = 1_365_000;
     expect(session.company.sold).toBe(0);
     expect(acceptContract(session, 'S', 'profile')).toBe(true);
     expect(launch(session, undefined, 'profile')).toBe(true);
@@ -277,7 +286,7 @@ describe('diver profile', () => {
 
   it('only pays each unlocked reward once and clears the red dot after the last claim', () => {
     const session = createSession(32);
-    session.company.profile.merit = 80_000;
+    session.company.profile.merit = 105_000;
     const cash = session.company.money;
     applyProfileCommand(session, { action: 'profile-claim', level: 4 });
     expect(session.company.money).toBe(cash);
@@ -287,7 +296,7 @@ describe('diver profile', () => {
     expect(session.company.money).toBe(cash + 15_000);
     expect(profile(session).hasUnclaimedLevelRewards).toBe(true);
     applyProfileCommand(session, { action: 'profile-claim', level: 2 });
-    expect(profile(session)).toMatchObject({ merit: 80_000, claimedLevels: [1, 2, 3], hasUnclaimedLevelRewards: false });
+    expect(profile(session)).toMatchObject({ merit: 105_000, claimedLevels: [1, 2, 3], hasUnclaimedLevelRewards: false });
     expect(session.company.money).toBe(cash + 25_000);
     expect(session.company.refreshTickets).toBe(8);
   });
@@ -366,10 +375,10 @@ describe('diver profile', () => {
   it('migrates an old V1 ledger once without inventing historical outcomes', () => {
     const session = createSession(32);
     const { profile: _profile, ...old } = toSave(session, true);
-    expect(applySave(session, { ...old, sold: 180_000, dives: 8 })).not.toBeNull();
+    expect(applySave(session, { ...old, sold: 285_000, dives: 8 })).not.toBeNull();
     expect(session.board).toHaveLength(6);
     expect(profile(session)).toMatchObject({
-      merit: 180_000, level: 4, highestLicense: 'A', claimedLevels: [1], hasUnclaimedLevelRewards: true,
+      merit: 285_000, level: 4, highestLicense: 'A', claimedLevels: [1], hasUnclaimedLevelRewards: true,
       stats: { dives: 8, successfulDives: 0, rescues: 0, openedChests: 0, rareLoot: 0, defeatedMonsters: 0, averageExplorationSeconds: 0 },
     });
     expect(profile(session).nickname.length).toBeGreaterThan(0);

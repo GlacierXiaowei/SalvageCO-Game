@@ -1058,17 +1058,19 @@
   --fx-dive-status-gap: 10px;
   --fx-dive-overweight-width: 60px;
   --fx-dive-ammo-width: 78px;
-  --fx-dive-reticle-x: 939px;
-  --fx-dive-reticle-y: 539px;
-  --fx-dive-reticle-width: 42px;
-  --fx-dive-reticle-height: 3px;
-  --fx-dive-reticle-leg: 15px;
+  --fx-dive-reticle-x: 942px;
+  --fx-dive-reticle-y: 538px;
+  --fx-dive-reticle-width: 36px;
+  --fx-dive-reticle-height: 4px;
+  --fx-dive-reticle-leg: 14px;
   --fx-dive-prompt-y: 594px;
   --fx-dive-prompt-width: 200px;
   --fx-dive-prompt-height: 48px;
   --fx-dive-prompt-pad-x: 24px;
   --fx-dive-prompt-font: 20px;
+  --fx-dive-charge-x: 939px;
   --fx-dive-charge-y: 554px;
+  --fx-dive-charge-width: 42px;
   --fx-dive-charge-height: 6px;
   --fx-dive-action-x: 666px;
   --fx-dive-action-y: 524px;
@@ -1204,7 +1206,7 @@
   --fx-dive-color-badge: #171B28C2;
   --fx-dive-color-badge-low-text: #FF85A6;
   --fx-dive-color-count: #171B28E6;
-  --fx-dive-color-reticle: #FFFFFFCC;
+  --fx-dive-color-reticle: #FFFFFF;
   --fx-dive-color-slot-track: #334155;
   --fx-dive-color-ready-slot-track: #171B2844;
   --fx-dive-color-pickup-row: #1D2436;
@@ -6080,53 +6082,6 @@ button.pop-slot {
   pointer-events: none;
 }
 
-.combat-lab-overlay .combat-lab-reticle {
-  width: 60px;
-  height: 4px;
-  margin: -2px 0 0 -30px;
-}
-
-.combat-lab-overlay .combat-lab-reticle::before,
-.combat-lab-overlay .combat-lab-reticle::after {
-  width: 22px;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.8);
-}
-
-/* 命中标记：准星两段横线中间的空心处打一个 ✕（作为准星的居中子元素，准星大小 / 位置怎么改都跟着居中）。 */
-.combat-hitmark {
-  --combat-hitmark-size: 10px;
-  position: relative;
-  flex: none;
-  align-self: center;
-  width: var(--combat-hitmark-size);
-  height: var(--combat-hitmark-size);
-  color: rgba(255, 255, 255, 0.95);
-  opacity: 0;
-  pointer-events: none;
-}
-.combat-hitmark::before,
-.combat-hitmark::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 100%;
-  height: 2px;
-  margin-top: -1px;
-  background: currentColor;
-  transform: rotate(45deg);
-}
-.combat-hitmark::after { transform: rotate(-45deg); }
-.combat-hitmark.shell { color: rgba(150, 180, 205, 0.95); }
-.combat-hitmark.kill { color: rgba(255, 52, 52, 1); }
-.combat-hitmark.active { animation: combat-hitmark 180ms ease-out; }
-.combat-hitmark.kill.active { animation-duration: 360ms; }
-@keyframes combat-hitmark {
-  0%, 55% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
 .combat-spear-bar {
   position: absolute;
   left: 50%;
@@ -6883,10 +6838,44 @@ button.pop-slot {
   height: 100%;
   background: var(--fx-dive-color-reticle);
 }
+/* 命中标记：准星中心打一个 ✕（绝对居中脱离 flex 流，不挤压左右横线）。 */
+.combat-hitmark {
+  --combat-hitmark-size: 20px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--combat-hitmark-size);
+  height: var(--combat-hitmark-size);
+  transform: translate(-50%, -50%);
+  color: rgba(255, 255, 255, 0.95);
+  opacity: 0;
+  pointer-events: none;
+}
+.combat-hitmark::before,
+.combat-hitmark::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.combat-hitmark::after { transform: rotate(-45deg); }
+.combat-hitmark.shell { color: rgba(150, 180, 205, 0.95); }
+.combat-hitmark.kill { color: rgba(255, 52, 52, 1); }
+.combat-hitmark.active { animation: combat-hitmark 180ms ease-out; }
+.combat-hitmark.kill.active { animation-duration: 360ms; }
+@keyframes combat-hitmark {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; }
+}
 .dive-charge {
-  left: var(--fx-dive-reticle-x);
+  left: var(--fx-dive-charge-x);
   top: var(--fx-dive-charge-y);
-  width: var(--fx-dive-reticle-width);
+  width: var(--fx-dive-charge-width);
   height: var(--fx-dive-charge-height);
   background: var(--fx-dive-color-slot-track);
 }

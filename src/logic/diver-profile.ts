@@ -4,6 +4,9 @@ import type { Company, SoldItem } from './economy.ts';
 
 export interface DiverLevel {
   level: number;
+  /** 本级升级所需功勋（从 0 起算；Lv.1 初始为 0）。 */
+  stepMerit: number;
+  /** 达到该等级所需的累计打捞总值（由前置各级的 stepMerit 累加）。 */
   merit: number;
   title: string;
   license: ContractId | null;
@@ -11,19 +14,25 @@ export interface DiverLevel {
   tickets: number;
 }
 
-// GDD economy §4.11.
-export const DIVER_LEVELS: readonly DiverLevel[] = [
-  { level: 1, merit: 0, title: '实习打捞员', license: 'C', money: 0, tickets: 0 },
-  { level: 2, merit: 25_000, title: '见习潜水员', license: 'B', money: 10_000, tickets: 2 },
-  { level: 3, merit: 80_000, title: '正式打捞员', license: null, money: 15_000, tickets: 3 },
-  { level: 4, merit: 180_000, title: '资深潜水员', license: 'A', money: 25_000, tickets: 0 },
-  { level: 5, merit: 380_000, title: '精锐潜航员', license: null, money: 40_000, tickets: 5 },
-  { level: 6, merit: 700_000, title: '深海先锋', license: 'S', money: 60_000, tickets: 0 },
-  { level: 7, merit: 1_300_000, title: '深海猎手', license: null, money: 100_000, tickets: 5 },
-  { level: 8, merit: 2_200_000, title: '王牌打捞官', license: 'SS', money: 150_000, tickets: 0 },
-  { level: 9, merit: 4_000_000, title: '深渊主宰', license: 'SSS', money: 300_000, tickets: 0 },
-  { level: 10, merit: 10_000_000, title: '深海传奇', license: null, money: 500_000, tickets: 10 },
-];
+// GDD economy §4.11（非累积·逐级清零：stepMerit 为本级所需，merit 为派生的累计总值门槛）。
+const LEVEL_SPECS = [
+  { level: 1, stepMerit: 0, title: '实习打捞员', license: 'C', money: 0, tickets: 0 },
+  { level: 2, stepMerit: 25_000, title: '见习潜水员', license: 'B', money: 10_000, tickets: 2 },
+  { level: 3, stepMerit: 80_000, title: '正式打捞员', license: null, money: 15_000, tickets: 3 },
+  { level: 4, stepMerit: 180_000, title: '资深潜水员', license: 'A', money: 25_000, tickets: 0 },
+  { level: 5, stepMerit: 380_000, title: '精锐潜航员', license: null, money: 40_000, tickets: 5 },
+  { level: 6, stepMerit: 700_000, title: '深海先锋', license: 'S', money: 60_000, tickets: 0 },
+  { level: 7, stepMerit: 1_300_000, title: '深海猎手', license: null, money: 100_000, tickets: 5 },
+  { level: 8, stepMerit: 2_200_000, title: '王牌打捞官', license: 'SS', money: 150_000, tickets: 0 },
+  { level: 9, stepMerit: 4_000_000, title: '深渊主宰', license: 'SSS', money: 300_000, tickets: 0 },
+  { level: 10, stepMerit: 10_000_000, title: '深海传奇', license: null, money: 500_000, tickets: 10 },
+] as const;
+
+let cumulativeMerit = 0;
+export const DIVER_LEVELS: readonly DiverLevel[] = LEVEL_SPECS.map((spec) => {
+  cumulativeMerit += spec.stepMerit;
+  return { ...spec, merit: cumulativeMerit };
+});
 
 export const DIVER_AVATAR_IDS: readonly number[] = [0, 1, 2];
 export const DIVER_NICKNAME_MAX = 12;
@@ -120,8 +129,30 @@ export function copyDiverProfile(profile: DiverProfile): DiverProfile {
   } };
 }
 
-const reachedLevel = (merit: number) =>
+export interface DiverLevelProgress {
+  level: DiverLevel;
+  next: DiverLevel | null;
+  current: number;
+  target: number;
+  remaining: number;
+  ratio: number;
+}
+
+export const levelAtMerit = (merit: number): DiverLevel =>
   DIVER_LEVELS.reduce((current, row) => merit >= row.merit ? row : current, DIVER_LEVELS[0]);
+
+export function diverLevelProgress(merit: number, level = levelAtMerit(merit)): DiverLevelProgress {
+  const next = DIVER_LEVELS[level.level] ?? null;
+  if (!next) {
+    const target = level.stepMerit;
+    return { level, next: null, current: target, target, remaining: 0, ratio: 1 };
+  }
+  const current = Math.max(0, merit - level.merit);
+  const target = next.stepMerit;
+  const remaining = Math.max(0, next.merit - merit);
+  const ratio = target > 0 ? Math.min(1, current / target) : 1;
+  return { level, next, current, target, remaining, ratio };
+}
 
 const licenseLevels = DIVER_LEVELS.filter(row => row.license !== null);
 export const contractMerit = (contract: ContractId): number => licenseLevels[CONTRACT_ORDER.indexOf(contract)].merit;
@@ -132,7 +163,7 @@ export function highestLicense(merit: number): ContractId {
 
 export function diverProfileView(profile: DiverProfile, dives: number): DiverProfileView {
   const { stats: { explorationSeconds, ...stats }, ...snapshot } = copyDiverProfile(profile);
-  const { level, title } = reachedLevel(snapshot.merit);
+  const { level, title } = levelAtMerit(snapshot.merit);
   const completedDives = stats.successfulDives + stats.rescues;
   return { ...snapshot, level, title, highestLicense: highestLicense(profile.merit),
     hasUnclaimedLevelRewards: DIVER_LEVELS.some(row => row.level > 1 && row.level <= level && !profile.claimedLevels.includes(row.level)),

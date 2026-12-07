@@ -22,9 +22,8 @@ function fitGameViewport(uiRoot: HTMLElement | undefined): () => void {
     body:has(> #app-shell[data-salvage-viewport]) { background: #000; }
     #app-shell[data-salvage-viewport] {
       position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
+      inset: 0;
+      margin: auto;
       width: min(100dvw, calc(100dvh * ${STAGE.width} / ${STAGE.height}));
       height: min(100dvh, calc(100dvw * ${STAGE.height} / ${STAGE.width}));
     }

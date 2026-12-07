@@ -9,7 +9,7 @@ import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import { createUiFactoryContext } from './components.ts';
 import { createPopMotion } from './pop-motion.ts';
 import type { SlotName } from './slots.ts';
-import { computeStageScale, MOTION } from './tokens.ts';
+import { computeStageScale, DIVE_HUD, MOTION, STAGE } from './tokens.ts';
 import { tweenFrames } from './tween.ts';
 
 export type BasePage = 'start' | 'hub' | 'contracts' | 'prep' | 'cockpit' | 'equipment' | 'treasure' | 'potential';
@@ -42,6 +42,9 @@ export type State = ReturnType<typeof publicSession> & {
   surgeCharges?: number;
   spearCharge?: number;
   diveToolProgress?: { label: string; ratio: number; recovering?: boolean };
+  markAt?: number;
+  mark?: string;
+  combatTime?: number;
 };
 
 export function createGuideView(mounted: UiInstance, uiRoot: HTMLElement, isLocked: () => boolean) {
@@ -91,9 +94,27 @@ export function createGuideView(mounted: UiInstance, uiRoot: HTMLElement, isLock
 
   const stage = slot('stage');
   const updateStageScale = () => {
-    const { width, height } = uiRoot.getBoundingClientRect();
+    const { left, top, width, height } = uiRoot.getBoundingClientRect();
     const scale = computeStageScale(width, height);
     stage.style.zoom = String(scale);
+    const dpr = win.devicePixelRatio || 1;
+    const factor = scale * dpr;
+    if (factor > 0) {
+      // 将准星对齐到屏幕整数物理像素，消除居中留黑边与非整倍 zoom 带来的边缘发虚。
+      const originXPhys = left * dpr;
+      const originYPhys = top * dpr;
+      const heightPhys = Math.max(1, Math.round(DIVE_HUD.reticleHeight * factor));
+      const legPhys = Math.max(1, Math.round(DIVE_HUD.reticleLeg * factor));
+      const gapPhys = Math.max(2, Math.round((DIVE_HUD.reticleWidth - DIVE_HUD.reticleLeg * 2) * factor));
+      const widthPhys = legPhys * 2 + gapPhys;
+      const leftPhys = Math.round(originXPhys + (STAGE.width / 2) * factor - widthPhys / 2);
+      const topPhys = Math.round(originYPhys + (STAGE.height / 2) * factor - heightPhys / 2);
+      stage.style.setProperty('--fx-dive-reticle-x', `${(leftPhys - originXPhys) / factor}px`);
+      stage.style.setProperty('--fx-dive-reticle-y', `${(topPhys - originYPhys) / factor}px`);
+      stage.style.setProperty('--fx-dive-reticle-width', `${widthPhys / factor}px`);
+      stage.style.setProperty('--fx-dive-reticle-height', `${heightPhys / factor}px`);
+      stage.style.setProperty('--fx-dive-reticle-leg', `${legPhys / factor}px`);
+    }
   };
   updateStageScale();
   const stageObserver = new ResizeObserver(updateStageScale);

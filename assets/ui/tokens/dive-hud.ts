@@ -21,9 +21,9 @@ const pixels = {
   wingKeyWidth: 32, wingKeyHeight: 24, wingKeyGap: 4, wingKeyFont: 16,
   warningX: 620, warningY: 914, warningWidth: 108, warningHeight: 28, warningFont: 15, warningGap: 5,
   statusX: 780, statusY: 876, statusWidth: 360, statusGap: 10, overweightWidth: 60, ammoWidth: 78,
-  reticleX: 939, reticleY: 539, reticleWidth: 42, reticleHeight: 3, reticleLeg: 15,
+  reticleX: 942, reticleY: 538, reticleWidth: 36, reticleHeight: 4, reticleLeg: 14,
   promptY: 594, promptWidth: 200, promptHeight: 48, promptPadX: 24, promptFont: 20,
-  chargeY: 554, chargeHeight: 6, actionX: 666, actionY: 524, actionHeight: 32, actionKey: 30, actionGap: 8, actionFont: 20,
+  chargeX: 939, chargeY: 554, chargeWidth: 42, chargeHeight: 6, actionX: 666, actionY: 524, actionHeight: 32, actionKey: 30, actionGap: 8, actionFont: 20,
   openingLabelY: 726, openingMeterY: 756, toolLabelY: 800, toolMeterY: 829,
   meterHeight: 28, meterLabelHeight: 26, meterLabelFont: 18,
   pickupX: 1272, pickupY: 353, pickupWidth: 344, pickupTop: 14, pickupBottom: 16, pickupPadding: 12,
@@ -69,7 +69,7 @@ export const DIVE_HUD = {
 
 export const DIVE_COLORS = {
   map: '#0B141EE6', mapRoom: '#7C644D', mapAisle: '#4B5E73', staminaTrack: '#CBD5E166',
-  badge: '#171B28C2', badgeLowText: '#FF85A6', count: '#171B28E6', reticle: '#FFFFFFCC',
+  badge: '#171B28C2', badgeLowText: '#FF85A6', count: '#171B28E6', reticle: '#FFFFFF',
   slotTrack: '#334155', readySlotTrack: '#171B2844',
   pickupRow: '#1D2436', pickupStroke: '#2E3A54', pickupIcon: '#0F172A', replacementText: '#E2E8F0',
   invSectionBg: '#111624', invSectionBorder: '#2E3A54', invSlotEmptyBg: '#0B101B', invSlotEmptyBorder: '#334155',

@@ -16,7 +16,7 @@ import { BG_PLATES, LOADING_STATUSES, applyBgPlate } from './registry.ts';
 import { createGuideView, type BasePage, type GuideView, type State } from './guide-view.ts';
 import { createShowcase } from './showcase.ts';
 import { createDiveResult } from './dive-result.ts';
-import { createDiveHud } from './dive-hud.ts';
+import { createDiveHud, resetHitmark, syncHitmark } from './dive-hud.ts';
 import { createLoadingFlow } from './loading-flow.ts';
 import { createEquipmentView } from './equipment-view.ts';
 import { createModalStack, type ModalEntry } from './modal-stack.ts';
@@ -494,23 +494,20 @@ export async function createGuideUi(
         lastHurtAt=combat.hurtAt;
       }
       // 打中目标：准星中央 ✕ 闪一下（白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。
-      if(combat.markAt!==lastMarkAt){
-        if(combat.markAt>lastMarkAt && combat.time-combat.markAt<0.3){
-          combatMark.classList.remove('active','shell','kill'); void combatMark.offsetWidth;
-          if(combat.mark!=='flesh') combatMark.classList.add(combat.mark);
-          combatMark.classList.add('active');
-        }
-        lastMarkAt=combat.markAt;
-      }
+      lastMarkAt = syncHitmark(combatMark, combat.markAt, combat.time, combat.mark, lastMarkAt);
       // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。
       const stunned=combat.stun>0;
       combatStun.hidden=!stunned; combatStunVeil.hidden=!stunned;
       if(stunned) combatStun.textContent='眩晕 '+combat.stun.toFixed(1)+'s';
       text('lab-location',combat.status+'\n'+combat.keys+'　N '+(s!.nightVision?'夜视':'头灯'));
-    } else if (s?.roomLab) {
-      const [x, y, z] = s.position;
-      const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
-      text('lab-location', `种子 ${s.roomLabSeed}   X ${(x - FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);
+    } else {
+      lastMarkAt = -10;
+      resetHitmark(combatMark);
+      if (s?.roomLab) {
+        const [x, y, z] = s.position;
+        const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
+        text('lab-location', `种子 ${s.roomLabSeed}   X ${(x - FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);
+      }
     }
 
     const bgLayer = slot('bg-layer');

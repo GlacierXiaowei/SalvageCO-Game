@@ -23,6 +23,28 @@ type DiveHudDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'rebuild' | 'text
 const toolsFallback = COMBAT.tools.map(id => ({ id, icon: id, name: ZH.tools[id] }));
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
+export function resetHitmark(el: HTMLElement): void {
+  el.classList.remove('active', 'shell', 'kill');
+}
+
+/** 根据命中时间戳与类型重放准星中心 `×` 动画，返回更新后的 `lastMarkAt`。 */
+export function syncHitmark(
+  el: HTMLElement,
+  markAt: number | undefined,
+  time: number | undefined,
+  mark: string | undefined,
+  lastMarkAt: number,
+): number {
+  if (markAt === undefined || time === undefined || markAt === lastMarkAt) return lastMarkAt;
+  if (markAt > lastMarkAt && time - markAt < 0.3) {
+    resetHitmark(el);
+    void el.offsetWidth;
+    if (mark && mark !== 'flesh') el.classList.add(mark);
+    el.classList.add('active');
+  }
+  return markAt;
+}
+
 export function createDiveHud(deps: DiveHudDeps) {
   const { uiCtx, slot, show, rebuild, text, width, el } = deps;
   const renderMinimap = createDiveMinimap(deps);
@@ -35,6 +57,7 @@ export function createDiveHud(deps: DiveHudDeps) {
   slot('dive-timer').append(timer);
   let lastStamina: number | undefined;
   let staminaFlow: 'draining' | 'recovering' = 'draining';
+  let lastMarkAt = -10;
 
   const stamina = slot('dive-stamina');
   const svg = uiCtx.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -253,6 +276,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     renderBottom(s);
     renderStamina(s);
     renderMinimap(s);
+    lastMarkAt = syncHitmark(slot('dive-hitmark'), s.markAt, s.combatTime, s.mark, lastMarkAt);
     if (firstPerson) renderInteraction(s);
   }
 
@@ -369,6 +393,8 @@ export function createDiveHud(deps: DiveHudDeps) {
       inventory.reset(!dive);
       lastStamina = undefined;
       staminaFlow = 'draining';
+      lastMarkAt = -10;
+      resetHitmark(slot('dive-hitmark'));
       lastPickupCheck = '';
     }
   }

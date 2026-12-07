@@ -50,7 +50,7 @@ export function createShowcase({ slot, uiCtx, rebuild, el, resolveUrl }: Showcas
       uiCtx.refresh(target);
       message = showcaseFilter ? '已开启样板筛选' : '已关闭样板筛选';
     }
-    feedback.textContent = `${message} · ${++showcaseClicks}`;
+    feedback.textContent = `${message}  ${++showcaseClicks}`;
   }
 
   const buildShowcase = () => {

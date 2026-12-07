@@ -1,4 +1,4 @@
-import { DIVER_LEVELS, type DiverProfileView } from '../../src/logic/diver-profile.ts';
+import { DIVER_LEVELS, diverLevelProgress, type DiverProfileView } from '../../src/logic/diver-profile.ts';
 import { popBackButton, popButton, popMeritProgress, popPagerButton, popPanel, vectorPath, type UiFactoryContext } from './components.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
 import { COLORS, CONTRACT_ART, CONTRACT_GRADE_COLORS, MOTION, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL, STROKES } from './tokens.ts';
@@ -50,12 +50,11 @@ export function halftone(w: number, h: number) {
 }
 
 export function progressDetails(profile: DiverProfileView) {
-  const next = DIVER_LEVELS[profile.level];
-  const max = DIVER_LEVELS[DIVER_LEVELS.length - 1];
+  const progress = diverLevelProgress(profile.merit, DIVER_LEVELS[profile.level - 1]);
   return {
-    hint: next ? '距 ' + levelText(next.level) + ' 还差 ' + yen(next.merit - profile.merit) : 'MAX · 已满级',
-    ratio: next ? profile.merit / next.merit : 1,
-    badge: numberText(profile.merit) + ' / ' + numberText(next ? next.merit : max.merit),
+    hint: progress.next ? '距 ' + levelText(progress.next.level) + ' 还差 ' + yen(progress.remaining) : 'MAX 已满级',
+    ratio: progress.ratio,
+    badge: numberText(progress.current) + ' / ' + numberText(progress.target),
   };
 }
 
@@ -157,7 +156,7 @@ function renderRewardCard(ctx: UiFactoryContext, level: Level) {
   if (level.tickets) iconBox.append(ticketIcon(ctx, level.tickets));
   const [title, description] = rewardCardCopy(level);
   const threshold = el(ctx, 'strong', 'profile-reward-threshold');
-  const thresholdText = el(ctx, 'span', 'profile-reward-threshold-text', level.merit ? '功勋 ' + yen(level.merit) : '已达成');
+  const thresholdText = el(ctx, 'span', 'profile-reward-threshold-text', level.stepMerit ? '本级需 ' + yen(level.stepMerit) : '已达成');
   const thresholdDot = el(ctx, 'span', 'profile-reward-threshold-dot');
   thresholdDot.setAttribute('aria-hidden', 'true');
   thresholdDot.hidden = true;

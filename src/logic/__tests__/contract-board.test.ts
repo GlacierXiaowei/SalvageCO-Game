@@ -109,7 +109,7 @@ describe('contract board', () => {
 
   it('preserves ticket count and the active board across reloads and migrates a v1 save', () => {
     const s = createSession(17);
-    s.company.profile.merit = 180000;
+    s.company.profile.merit = 285000;
     refreshBoard(s);
     const save = toSave(s, true);
     expect(save.version).toBe(SAVE_VERSION);
@@ -117,7 +117,7 @@ describe('contract board', () => {
     expect(applySave(loaded, save)).toMatchObject({ refreshTickets: 2 });
     expect(loaded.board).toEqual(s.board);
     const { refreshTickets: _tickets, boardSeed: _seed, profile: _profile, ...legacy } = save;
-    legacy.sold = 180000;
+    legacy.sold = 285000;
     expect(applySave(loaded, legacy)).toMatchObject({ refreshTickets: 3 });
     expect(loaded.board).toHaveLength(6);
   });

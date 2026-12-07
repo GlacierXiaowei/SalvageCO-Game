@@ -258,10 +258,44 @@
   height: 100%;
   background: var(--fx-dive-color-reticle);
 }
+/* 命中标记：准星中心打一个 ✕（绝对居中脱离 flex 流，不挤压左右横线）。 */
+.combat-hitmark {
+  --combat-hitmark-size: 20px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--combat-hitmark-size);
+  height: var(--combat-hitmark-size);
+  transform: translate(-50%, -50%);
+  color: rgba(255, 255, 255, 0.95);
+  opacity: 0;
+  pointer-events: none;
+}
+.combat-hitmark::before,
+.combat-hitmark::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.combat-hitmark::after { transform: rotate(-45deg); }
+.combat-hitmark.shell { color: rgba(150, 180, 205, 0.95); }
+.combat-hitmark.kill { color: rgba(255, 52, 52, 1); }
+.combat-hitmark.active { animation: combat-hitmark 180ms ease-out; }
+.combat-hitmark.kill.active { animation-duration: 360ms; }
+@keyframes combat-hitmark {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; }
+}
 .dive-charge {
-  left: var(--fx-dive-reticle-x);
+  left: var(--fx-dive-charge-x);
   top: var(--fx-dive-charge-y);
-  width: var(--fx-dive-reticle-width);
+  width: var(--fx-dive-charge-width);
   height: var(--fx-dive-charge-height);
   background: var(--fx-dive-color-slot-track);
 }

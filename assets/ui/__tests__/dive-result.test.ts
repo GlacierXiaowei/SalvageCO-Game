@@ -100,13 +100,13 @@ afterEach(() => vi.unstubAllGlobals());
 it('animates 4-act settlement entrance, releases curtain once covered, slides pages horizontally, and eases through level-up bursts', async () => {
   const s = createSession(1);
   s.screen = 'dive';
-  s.company.profile.merit = 5000;
+  s.company.profile.merit = 15000;
   s.dive.phase = 'success';
   s.dive.bag.items = [{ id: 'compass', antique: true, appraisal: 2 }, ...Array.from({ length: 7 }, () => plain('valve'))];
   s.dive.safetyBox = { item: plain('watch') };
   finishDive(s);
   const r = publicSession(s).settlement!;
-  expect([r.meritBefore, r.sales, r.meritAfter]).toEqual([5000, 94000, 99000]);
+  expect([r.meritBefore, r.sales, r.meritAfter]).toEqual([15000, 94000, 109000]);
 
   const { flow, root, text, frame, frames, animateCalls, onSlamImpact, onCurtainCovered } = mount();
   root.dataset.resultCurtain = 'covered';
@@ -250,14 +250,14 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   const badge = () => text('.result-level');
   const rankCard = () => root.querySelector<HTMLElement>('.result-rank')!;
   expect(rankCard().dataset.zeroGain).toBeUndefined();
-  expect(caption()).toBe('5,000 / 25,000');
+  expect(caption()).toBe('15,000 / 25,000');
   await frame(RESULT_MOTION.rankRollDelayMs);
-  expect(caption()).toBe('5,000 / 25,000');
+  expect(caption()).toBe('15,000 / 25,000');
 
-  // Non-linear ease-out midpoint exceeds linear midpoint (15,000).
+  // Non-linear ease-out midpoint exceeds linear midpoint (20,000).
   await frame(RESULT_MOTION.levelMs / 2);
   const midMerit = Number((caption() ?? '').split('/')[0].replace(/[^\d]/g, ''));
-  expect(midMerit).toBeGreaterThan(15000);
+  expect(midMerit).toBeGreaterThan(20000);
   expect(midMerit).toBeLessThan(25000);
 
   // Reaches 100%, enters highlight pause before jumping to LV02.
@@ -282,7 +282,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   await frame(RESULT_MOTION.levelMs);
   await frame(RESULT_MOTION.levelUpPauseMs);
   await frame(RESULT_MOTION.levelMs);
-  expect([badge(), text('.result-rank-name'), caption()]).toEqual(['LV03', '正式打捞员', '99,000 / 180,000']);
+  expect([badge(), text('.result-rank-name'), caption()]).toEqual(['LV03', '正式打捞员', '4,000 / 180,000']);
   expect(text('.result-rank-path')).toBe('LV01  →  LV03');
   expect(frames.size).toBe(0);
 
@@ -347,7 +347,7 @@ it.each(['oxygen', 'breach'] as const)('settles %s immediately in reduced-motion
   s.dive.failure = failure;
   s.dive.bag.items = [plain('silver')];
   if (failure === 'breach') {
-    s.company.profile.merit = 9999000;
+    s.company.profile.merit = 18_864_000;
     s.dive.safetyBox = { item: plain('watch') };
   }
   finishDive(s);
@@ -367,7 +367,7 @@ it.each(['oxygen', 'breach'] as const)('settles %s immediately in reduced-motion
   const card = root.querySelector<HTMLElement>('.result-rank')!;
   expect(card.dataset.zeroGain).toBe(failure === 'oxygen' ? 'true' : undefined);
   expect([text('.result-rank-path'), text('.profile-merit-number')]).toEqual(failure === 'breach'
-    ? ['LV09  →  LV10', 'MAX · 已满级'] : ['潜水等级 +0', '0 / 25,000']);
+    ? ['LV09  →  LV10', 'MAX 已满级'] : ['潜水等级 +0', '0 / 25,000']);
   expect(root.querySelector('[data-ui-action="base"]')).not.toBeNull();
   expect(frames.size).toBe(0);
 });
