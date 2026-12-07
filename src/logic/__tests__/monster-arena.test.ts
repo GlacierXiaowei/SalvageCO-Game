@@ -44,7 +44,7 @@ describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
     expect(MONSTER_STATS.drowned).toMatchObject({ hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9 });
     expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 25, speed: 2.6, reach: 10, windup: 0.5, recover: 2.5 });
     expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3 });
-    expect(ARENA_TUNING).toMatchObject({ leapRange: 5.5, leapCooldown: 5, slamFrontHeight: 3.5, slamFrontStun: 1.6, slamWaveStun: 1.2, packRadius: 12 });
+    expect(ARENA_TUNING).toMatchObject({ leapRange: 5.5, leapCooldown: 5, slamFrontHeight: 3.5 * MONSTER_SCALE.juggernaut, slamFrontStun: 1.6, slamWaveStun: 1.2, packRadius: 12 });
     expect(SHIELD.breakDamage).toBe(20);
     expect(CRAB_RAGE).toMatchObject({ speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 });
     expect(ARENA_TUNING.eelCooldown).toBe(1);
@@ -237,17 +237,18 @@ describe('juggernaut slam zones and stun', () => {
     expect(combatHud(s).status).toContain('眩晕');
   });
 
-  it('the frontal zone reaches 3.5 m above the floor', () => {
-    expect(slam(0, 3.4).hp).toBe(70);
-    expect(slam(0, 3.7).hp).toBe(100);
+  it('the frontal zone reaches the scaled height above its feet', () => {
+    const limit = 3.5 * MONSTER_SCALE.juggernaut;
+    expect(slam(0, limit - 0.05).hp).toBe(70);
+    expect(slam(0, limit + 0.05).hp).toBe(100);
   });
 
-  it('the ground shockwave behind it deals 0 but stuns for 1.2 s; swimming above 1.35 m dodges it', () => {
+  it('the ground shockwave behind it stuns for 1.2 s; swimming above its scaled height dodges it', () => {
     const low = slam(Math.PI, 1.25);
     expect(low.hp).toBe(100);
     expect(low.stun).toBeGreaterThan(1.1);
     expect(low.stun).toBeLessThanOrEqual(1.2);
-    const high = slam(Math.PI, 1.6);
+    const high = slam(Math.PI, 1.35 * MONSTER_SCALE.juggernaut + 0.05);
     expect(high.hp).toBe(100);
     expect(high.stun).toBe(0);
   });
@@ -289,6 +290,18 @@ describe('spider: wall spawn, wall bites and 3D pounce', () => {
     expect(run(s, 4, {}, () => m.phase === 'rest')).toBe(true);
     expect(m.surface).toBeGreaterThanOrEqual(0);
     expect(s.hp).toBe(40);
+  });
+
+  it('a wall bite misses a diver that crosses behind the spider during windup', () => {
+    const s = createArena(ARENA_LAYOUT, []);
+    stepMonsterArena(s, idle({ spawn: 3, toggleMode: true }), DT);
+    const t = s.targets[0], m = t.monster!;
+    const [x, y, z] = t.pos;
+    s.position = [x + 0.65, y, z - 0.6];
+    expect(run(s, 1, {}, () => m.phase === 'windup')).toBe(true);
+    s.position = [x - 0.65, y, z - 0.6];
+    expect(run(s, 1, {}, () => m.phase === 'recover')).toBe(true);
+    expect(s.hp).toBe(100);
   });
 
   it('lurks motionless on the wall until the diver comes into sight within 5.5 m, even as the diver strafes', () => {

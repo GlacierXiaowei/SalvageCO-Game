@@ -388,6 +388,19 @@ describe('60fps 实机交互轨迹压测（ASSETS-3B2-P2 八大场景）',()=>{
     expect(brokeLos).toBe(true);
     expect(ship2.nav.region(jug2.pos)?.id).toBe('RM-L02');
   });
+  it('重砸冲击波从潜航傀脚底量高度，脚底抬高时仍能眩晕紧贴地面的范围内目标',()=>{
+    const s=freshArena(),ship=s.arena.ship!;
+    const jug=s.targets.find(t=>t.monster!.kind==='juggernaut')!,m=jug.monster!;
+    s.targets=[jug];
+    const stand=ship.nav.nearest('juggernaut',[800.5,-34.8,-1],n=>n.r.id==='RM-L02'&&!n.door)!;
+    const [x,,z]=stand.p,floor=stand.r.min[1],center=MONSTER_STATS.juggernaut.center;
+    jug.pos=[x,floor+center+.5,z];
+    s.position=[x+.8,floor+1.6,z];
+    Object.assign(m,{yaw:-Math.PI/2,phase:'windup',phaseTime:0,phaseLength:dt60});
+    stepMonsterArena(s,input,dt60);
+    expect(s.hp).toBe(100);
+    expect(s.stun).toBe(ARENA_TUNING.slamWaveStun);
+  });
 });
 
 describe('3B2-P4 寄居蟹：攻击盒竖直容差与破壳后电锯不再越锯越远',()=>{
@@ -400,7 +413,7 @@ describe('3B2-P4 寄居蟹：攻击盒竖直容差与破壳后电锯不再越锯
     return {s,t,m};
   };
   it('玩家球心离地 1.9 m 时寄居蟹打不中，离地 1.25 m 时打中',()=>{
-    expect(ARENA_TUNING.meleeVerticalSlack.crab).toBe(.55);
+    expect(ARENA_TUNING.meleeVerticalSlack.crab).toBe(.55*MONSTER_SCALE.crab);
     for(const [height,hit] of [[1.9,false],[1.25,true]] as const){
       const {s,m}=arenaCrab(1.3,true);
       let attacked=false;

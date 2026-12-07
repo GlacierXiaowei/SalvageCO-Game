@@ -210,9 +210,9 @@ function restHeight(kind: MonsterModelId, playerY: number): number {
   return ARENA_FLOOR + st.center + (kind === 'drowned' ? 0.12 : 0);
 }
 
-/** 巨蛛贴在某个面上的中心位置：腹部离面 center，横向夹在面宽内，高度夹在离地 0.75 m 与离顶 0.75 m 之间。 */
+/** 巨蛛贴墙的中心位置，限制在墙面的宽度和上下边距内。 */
 function onSurface(c: ClimbSurface, lateral: number, y: number): Point {
-  const p: [number, number, number] = [0, clamp(y, ARENA_FLOOR + 0.75, c.top - 0.75), 0];
+  const p: [number, number, number] = [0, clamp(y, ARENA_FLOOR + T.wallMargin, c.top - T.wallMargin), 0];
   p[c.axis] = c.at + c.sign * MONSTER_STATS.spider.center;
   p[lateralAxis(c)] = clamp(lateral, c.span[0], c.span[1]);
   return p;
@@ -344,6 +344,8 @@ function travel(s: ArenaSandbox, t: Target, m: MonsterState, dir: Point, speed: 
 const keepGap = (t: Target) => t.size[0] / 2 + TUNING.playerRadius + 0.12;
 /** 地面出招距离：至少比最小间距多 0.1 m，玩家站着不动也能被打到。 */
 const engageRange = (t: Target, reach: number) => Math.max(reach, keepGap(t) + 0.1);
+const inMeleeHeight = (t: Target, dy: number, kind: 'drowned' | 'crab') =>
+  Math.abs(dy) <= t.size[1] / 2 + T.meleeVerticalSlack[kind];
 
 function turnToward(m: MonsterState, yaw: number, rate: number, dt: number): number {
   const diff = wrap(yaw - m.yaw), step = rate * dt;
@@ -352,15 +354,16 @@ function turnToward(m: MonsterState, yaw: number, rate: number, dt: number): num
 }
 
 const floorAt=(s:ArenaSandbox,p:Point)=>s.arena.ship?.nav.region(p)?.min[1]??ARENA_FLOOR;
-const playerHeight = (s: ArenaSandbox) => s.position[1] - floorAt(s,s.position);
+const heightAboveFeet = (player: Point, t: Target, center: number) => player[1] - (t.pos[1] - center);
+const eelMouth = (pos: Point, yaw: number) => add(add(pos, UP, T.eelMouth[1]), forwardOf(yaw), T.eelMouth[2]);
 
 /** 出伤瞬间：近战看距离与正面夹角，电鳗放出电弹，潜航傀按正面区 / 贴地冲击波分区结算。 */
 function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   const st = liveStats(m);
   m.strikeAt = m.clock; m.swing++;
-  if(s.arena.ship&&m.kind!=='juggernaut'&&!s.arena.ship.nav.sight(t.pos,s.position))return;
+  if (s.arena.ship && m.kind !== 'juggernaut' && !s.arena.ship.strikeLine(m.kind, t.pos, s.position)) return;
   if (m.kind === 'eel') {
-    const mouth = add(add(t.pos, forwardOf(m.yaw), 1.05 * MONSTER_SCALE.eel), [0, 0.05, 0]);
+    const mouth = eelMouth(t.pos, m.yaw);
     const dir = unit(add(s.position, mouth, -1));
     s.arena.bolts.push({ id: ++s.serial, pos: mouth, dir, travelled: 0 });
     pushEffect(s, 'bolt', mouth, dir);
@@ -371,26 +374,29 @@ function release(s: ArenaSandbox, t: Target, m: MonsterState): void {
   const facing = flat > 1e-4 ? (to[0] * Math.sin(m.yaw) + to[2] * Math.cos(m.yaw)) / flat : 1;
   if (m.kind === 'juggernaut') {
     const impact: Point = [t.pos[0] + Math.sin(m.yaw) * T.slamAhead, floorAt(s,t.pos), t.pos[2] + Math.cos(m.yaw) * T.slamAhead];
-    const impactEye: Point = [impact[0], impact[1] + 0.9, impact[2]];
+    const impactEye = add(impact, UP, T.slamSightHeight);
     if (s.arena.ship && !s.arena.ship.nav.sight(t.pos, s.position) && !s.arena.ship.nav.sight(impactEye, s.position)) return;
     pushEffect(s, 'monsterStrike', impact, forwardOf(m.yaw), m.kind, true);
-    const front = flat <= T.slamFront && facing >= T.slamFacing && playerHeight(s) <= T.slamFrontHeight;
+    const height = heightAboveFeet(s.position, t, st.center);
+    const front = flat <= T.slamFront && facing >= T.slamFacing && height <= T.slamFrontHeight;
     if (front) { if (hurtPlayer(s, st.damage, t.pos, m.kind, true)) stunPlayer(s, T.slamFrontStun); return; }
     const wave = Math.hypot(s.position[0] - impact[0], s.position[2] - impact[2]);
-    // 贴地冲击波：不伤血只眩晕，玩家游高过 1.35 m 即可躲开。
-    if (wave <= T.slamWave && playerHeight(s) <= T.slamWaveHeight && stunPlayer(s, T.slamWaveStun))
+    // 贴地冲击波只眩晕，玩家游高即可躲开。
+    if (wave <= T.slamWave && height <= T.slamWaveHeight && stunPlayer(s, T.slamWaveStun))
       s.events.push({ id: ++s.serial, kind: 'playerHit', at: s.time, pos: impact, dir: UP, monster: m.kind, heavy: false });
     return;
   }
   pushEffect(s, 'monsterStrike', add(t.pos, m.fwd, st.size[0] * 0.55), m.fwd, m.kind, false);
   if (m.kind === 'spider') {
-    // 三维撕咬：墙上 / 地面都按真实距离判定；地面再看正面夹角。
-    const bite = m.surface >= 0 ? len(to) <= T.wallReach + 0.45 : len(to) <= biteReach() && facing >= 0.2;
+    // 墙上的正面方向取墙面内的投影，地面则取水平朝向。
+    const bite = m.surface >= 0
+      ? len(to) <= T.wallBiteReach && dot(m.fwd, alongSurface(m.up, to, m.fwd)) >= T.wallBiteFacing
+      : len(to) <= T.biteReach && facing >= 0.2;
     if (bite) hurtPlayer(s, st.damage, t.pos, m.kind);
     return;
   }
-  const vertical = Math.abs(to[1]) <= t.size[1] / 2 + (T.meleeVerticalSlack[m.kind] ?? 0.9);
-  if (flat <= engageRange(t, st.reach) + 0.35 && facing >= 0.35 && vertical) hurtPlayer(s, st.damage, t.pos, m.kind);
+  if (flat <= engageRange(t, st.reach) + T.meleeSlack[m.kind] && facing >= 0.35 && inMeleeHeight(t, to[1], m.kind))
+    hurtPlayer(s, st.damage, t.pos, m.kind);
 }
 
 function startAttack(m: MonsterState): void {
@@ -437,18 +443,17 @@ function wallRoute(s: ArenaSandbox, t: Target, m: MonsterState): number | 'down'
   return via >= 0 ? via : 'down';
 }
 
-/** 地面咬击的三维够得着距离。 */
-const biteReach = () => MONSTER_STATS.spider.reach + 0.45;
 /** 视线：两点之间没有舱壁 / 柱子挡着。 */
 const clearLine = (s: ArenaSandbox, from: Point) => wallTime(s, from, add(s.position, from, -1)) > 1;
+const leapStart = (t: Target, m: MonsterState) => add(t.pos, m.up, m.surface >= 0 ? T.leapWallOffset : T.leapFloorOffset);
 const canLeap = (s: ArenaSandbox, t: Target, m: MonsterState, dist: number) =>
-  m.cooldown === 0 && m.leapCooldown === 0 && dist <= T.leapRange && clearLine(s, add(t.pos, m.up, 0.3));
+  m.cooldown === 0 && m.leapCooldown === 0 && dist <= T.leapRange && clearLine(s, leapStart(t, m));
 
 /** 飞扑起跳：沿三维直线扑向玩家当前真实坐标（墙上蹬壁、地面跃起都走这里）。 */
 function startLeap(t: Target, m: MonsterState, to: Point): void {
   const dir = unit(to);
   m.velocity = add(ZERO, dir, T.leapSpeed); m.leapLeft = len(to) + 1.5; m.bit = false;
-  t.pos = add(t.pos, m.up, m.surface >= 0 ? 0.3 : 0.15);
+  t.pos = leapStart(t, m);
   m.idleFor = 0;
   m.surface = AIR; m.fwd = dir; m.up = UP; m.hopTo = -1; t.size = add(ZERO, [1.2, 0.9, 1.2], MONSTER_SCALE.spider);
   setPhase(m, 'leap');
@@ -486,7 +491,7 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
   // 下地追：爬到墙根 + 地面跑到玩家身边的时间，和留在墙上等飞扑冷却比较。
   const runDown = ((t.pos[1] - ARENA_FLOOR) + Math.hypot(to[0], to[2])) / st.speed;
   // 玩家悬得比地面咬击高：地面也只能等飞扑，留在墙上；玩家贴地则等冷却比下地慢就下地追。
-  const high = s.position[1] - (ARENA_FLOOR + st.center) > biteReach() - 0.15;
+  const high = s.position[1] - (ARENA_FLOOR + st.center) > T.biteReach - 0.15;
   const stay = fromProj <= T.wallReach || fromProj <= T.leapRange && (high || m.leapCooldown <= runDown);
   const down = route === 'down' || route === null && !stay;
   const goalY = down && m.phase === 'chase' ? ARENA_FLOOR : s.position[1];
@@ -495,7 +500,7 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
     if (d < 1e-4) return 0;
     const move = Math.min(d, speed * mdt);
     t.pos = add(t.pos, step, move / d);
-    m.fwd = alongSurface(m.up, step, m.fwd);
+    if (m.phase !== 'windup') m.fwd = alongSurface(m.up, step, m.fwd);
     m.stride += move;
     return move;
   };
@@ -519,7 +524,10 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
         if (len(add(entry, t.pos, -1)) < 0.03) attach(t, m, m.hopTo, entry[lateralAxis(next)], entry[1], s.position);
         break;
       }
-      if (m.cooldown === 0 && dist <= T.wallReach) { m.combo = 0; startAttack(m); break; }
+      if (m.cooldown === 0 && dist <= T.wallReach) {
+        m.fwd = alongSurface(m.up, to, m.fwd);
+        m.combo = 0; startAttack(m); break;
+      }
       if (fromWall > T.wallReach && canLeap(s, t, m, dist)) { startLeap(t, m, to); break; }
       if (typeof route === 'number') {
         // 先沿当前面爬到公共棱角，再开始换面。
@@ -538,7 +546,7 @@ function stepWallSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number
     }
     case 'windup': case 'recover': {
       moved = crawl(st.speed * T.spiderPress);
-      if (len(add(s.position, t.pos, -1)) > 0.05) m.fwd = alongSurface(m.up, to, m.fwd);
+      if (m.phase === 'recover') m.fwd = alongSurface(m.up, to, m.fwd);
       phaseEnd(s, t, m);
       break;
     }
@@ -553,10 +561,10 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
   const st = MONSTER_STATS.spider;
   const step = add(ZERO, m.velocity, mdt);
   if (m.phase === 'leap') {
-    const blocked = wallTime(s, t.pos, step, [0.45, 0.4, 0.45]);
+    const blocked = wallTime(s, t.pos, step, T.spiderAirHalf);
     const move = blocked <= 1 ? Math.max(0, blocked - 0.02) : 1;
     t.pos = add(t.pos, step, move); m.leapLeft -= len(step) * move; m.stride += len(step) * move;
-    if (len(add(s.position, t.pos, -1)) <= st.reach + 0.15) {
+    if (len(add(s.position, t.pos, -1)) <= T.airBiteReach) {
       m.strikeAt = m.clock; m.bit = true; m.swing++;
       pushEffect(s, 'monsterStrike', t.pos, m.fwd, m.kind, false);
       hurtPlayer(s, st.damage, t.pos, m.kind);
@@ -569,7 +577,7 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
   }
   // 坠落：水下下沉加速度（实现暂定 7 m/s²），机身逐渐摆平。
   m.velocity = add(m.velocity, UP, -7 * mdt);
-  const blocked = wallTime(s, t.pos, step, [0.45, 0.4, 0.45]);
+  const blocked = wallTime(s, t.pos, step, T.spiderAirHalf);
   t.pos = add(t.pos, step, blocked <= 1 ? Math.max(0, blocked - 0.02) : 1);
   const flat: Point = [m.fwd[0], 0, m.fwd[2]];
   m.fwd = unit(add(m.fwd, flat, 4 * mdt), forwardOf(m.yaw));
@@ -590,7 +598,7 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
         const dx=drop.p[0]-t.pos[0],dz=drop.p[2]-t.pos[2],fl=Math.hypot(dx,dz);
         if(fl>.05){
           const slideStep:Point=[dx/fl*4.5*mdt,0,dz/fl*4.5*mdt];
-          const w=wallTime(s,t.pos,slideStep,[.42,.36,.42]);
+          const w=wallTime(s,t.pos,slideStep,T.spiderSlideHalf);
           t.pos=add(t.pos,slideStep,w<=1?Math.max(0,w-.02):1);
           m.velocity=[dx/fl*2.4,Math.min(m.velocity[1],-1.2),dz/fl*2.4];
         }
@@ -664,9 +672,9 @@ function contactSurface(t: Target, dir: Point): number {
  */
 function stepFloorSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number, to: Point, off: number, toward: Point): number {
   const st = MONSTER_STATS.spider, dist = len(to), flat = Math.hypot(to[0], to[2]), lift = to[1];
-  if (m.cooldown === 0 && dist <= biteReach() - 0.05 && off < 0.5) { m.combo = 0; startAttack(m); return 0; }
-  let dir = toward, speed = st.speed * (off < 1.2 ? 1 : 0.35), go = dist > biteReach() - 0.1 && flat > 0.3;
-  if (lift > biteReach() - 0.15) {
+  if (m.cooldown === 0 && dist <= T.biteReach - 0.05 && off < 0.5) { m.combo = 0; startAttack(m); return 0; }
+  let dir = toward, speed = st.speed * (off < 1.2 ? 1 : 0.35), go = dist > T.biteReach - 0.1 && flat > 0.3;
+  if (lift > T.biteReach - 0.15) {
     if (canLeap(s, t, m, dist)) { startLeap(t, m, to); return 0; }
     // 等飞扑：先走到玩家下方，冷却好了就扑；玩家太高扑不到则不考虑。
     const wait = lift <= T.leapRange ? m.leapCooldown : Infinity;
@@ -822,8 +830,7 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, al
       if (m.kind === 'eel') {
         if (flat < T.fleeRange && m.fleeCooldown === 0) { startFlee(m, to); break; }
         moved = eelSwim(s, t, m, toward, flat, st.speed, mdt, climb);
-        const mouth = add(t.pos, forwardOf(m.yaw), 1.05);
-        const clear = wallTime(s, mouth, add(s.position, mouth, -1)) > 1;
+        const clear = clearLine(s, eelMouth(t.pos, m.yaw));
         if (m.cooldown === 0 && dist <= st.reach && off < 0.35 && clear) startAttack(m);
       } else if (m.kind === 'spider') {
         if (m.retreat) spiderEngage(s, t, m);
@@ -880,12 +887,12 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   const tauntSlam=m.kind==='juggernaut'&&!!blocker&&!doorClosed(blocker)&&
     Math.hypot(s.position[0]-blocker.pos[0],s.position[2]-blocker.pos[2])<=DOOR_TAUNT_RANGE&&len3(t.pos,blocker.pos)<=2.15;
   const eelHold=m.kind==='eel'&&b.phase==='chase'&&!b.evading&&sight&&dist<=T.eelHold[1];
-  // Melee bodies start a swing on horizontal reach alone; release() still applies the vertical hit tolerance,
-  // so a diver hovering overhead sees a whiff instead of a monster frozen underneath.
-  const melee=m.kind==='crab'||m.kind==='juggernaut';
-  const ready=tauntSlam||(melee?flat:dist)<=(m.surface>=0&&m.kind==='spider'?T.wallReach:engageRange(t,st.reach));
-  const canHurt=m.kind==='juggernaut'?playerHeight(s)<=T.slamFrontHeight:
-    !melee||Math.abs(to[1])<=t.size[1]/2+(T.meleeVerticalSlack[m.kind]??.9);
+  // The crab and juggernaut can swing at a hovering diver; the drowned swims into its hit height first.
+  const canHurt = m.kind === 'juggernaut' ? heightAboveFeet(s.position, t, st.center) <= T.slamFrontHeight
+    : m.kind === 'crab' || m.kind === 'drowned' ? inMeleeHeight(t, to[1], m.kind) : true;
+  const ready = m.kind === 'eel' ? dist <= st.reach
+    : m.kind === 'spider' ? dist <= (m.surface >= 0 ? T.wallReach : T.spiderApproachReach)
+    : tauntSlam || (m.kind !== 'drowned' || canHurt) && flat <= engageRange(t, st.reach);
   const yaw0=m.yaw;
   const attack=ai.tick(b,actor,s.position,dt,alert,attacking||eelHold?0:st.speed,ready,
     s.targets.filter(o=>o!==t&&o.hp>0).map(o=>o.pos),t.lastHitAt===s.time,alertPos,canHurt);
@@ -902,11 +909,11 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   }
   if(attack||attacking||eelHold)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
   else m.yaw=actor.yaw;
-  m.fwd=actor.face>=0?alongSurface(m.up,attack?to:add(actor.pos,before,-1),m.fwd):forwardOf(m.yaw);
-  if(!attacking&&m.kind==='spider'&&b.phase==='chase'&&
+  if (actor.face < 0) m.fwd = forwardOf(m.yaw);
+  else if (m.phase !== 'windup') m.fwd = alongSurface(m.up, attack || m.phase === 'recover' ? to : add(actor.pos, before, -1), m.fwd);
+  if(!attacking&&!attack&&m.kind==='spider'&&b.phase==='chase'&&
     ai.nav.region(t.pos)===ai.nav.region(s.position)&&dist>st.reach&&canLeap(s,t,m,dist)&&b.travelled+dist<18){
-    const start=add(t.pos,m.up,m.surface>=0?.3:.15);
-    if(ai.nav.clear(start,s.position,[.45,.4,.45])){startLeap(t,m,to);return;}
+    if(ai.nav.clear(leapStart(t,m),s.position,T.spiderAirHalf)){startLeap(t,m,to);return;}
   }
   if(!attacking&&m.kind==='spider'&&m.surface>=0&&m.leapCooldown===0){
     // Off the wall is always a pounce (3B2-P7): when the route turns down onto the floor, leap to that floor spot.
@@ -914,7 +921,7 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     let i=b.path.findIndex(n=>n.face<0);
     if(i>=0&&i<=2){
       while(b.path[i+1]?.id===b.path[i].id)i++;
-      const land=b.path[i].p,start=add(t.pos,m.up,.3);
+      const land=b.path[i].p,start=leapStart(t,m);
       if(ai.nav.sight(start,land)){b.path=[];startLeap(t,m,add(land,t.pos,-1));return;}
     }
   }

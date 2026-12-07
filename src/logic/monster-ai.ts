@@ -1,4 +1,4 @@
-import { ARENA_TUNING, MONSTER_STATS, SAFE_ZONE, surfaceNormal } from '../data/arena-gallery.ts';
+import { ARENA_TUNING, SAFE_ZONE, surfaceNormal } from '../data/arena-gallery.ts';
 import { len3, offset, type Box, type Passage, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import type { MonsterModelId as Kind } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
@@ -315,8 +315,8 @@ export class ShipAI {
   }
 
   /** Attack line: centre or head height clear of walls (crates lower than the head don't block a swing). */
-  private strikeLine(b: Brain, a: Actor, player: Point) {
-    return this.nav.sight(a.pos, player) || this.nav.sight(offset(a.pos, [0, bodies[b.kind].height * .4, 0]), player);
+  strikeLine(kind: Kind, from: Point, player: Point) {
+    return this.nav.sight(from, player) || this.nav.sight(offset(from, [0, bodies[kind].height * .4, 0]), player);
   }
 
   /**
@@ -387,14 +387,14 @@ export class ShipAI {
     if (b.kind !== 'spider') return undefined;
     const r = this.nav.region(a.pos);
     if (!r || this.nav.region(player) !== r) return undefined;
-    const { wallReach } = ARENA_TUNING, bite = MONSTER_STATS.spider.reach + .35;
-    if (a.face >= 0 && len3(a.pos, player) <= wallReach + .2) return { stay: true };
+    const { wallReach, wallStayReach, spiderApproachReach: bite } = ARENA_TUNING;
+    if (a.face >= 0 && len3(a.pos, player) <= wallStayReach) return { stay: true };
     const { nodes, cost } = this.nav.regionCosts('spider', a.pos);
     let best: Node | undefined, score = Infinity;
     for (const n of nodes) {
       if (!(cost[n.id] < score) || n.door) continue;
       const d = len3(n.p, player);
-      if ((n.face >= 0 ? d <= wallReach : d <= bite) && this.nav.sight(n.p, player)) { best = n; score = cost[n.id]; }
+      if ((n.face >= 0 ? d <= wallReach : d <= bite) && this.strikeLine('spider', n.p, player)) { best = n; score = cost[n.id]; }
     }
     return best && best.face >= 0 ? { node: best, stay: false } : undefined;
   }
@@ -622,7 +622,7 @@ export class ShipAI {
 
     tracking = b.phase === 'chase' && (visible || hit || b.memory > 0);
     let attackReady = false;
-    const strike = canAttack && this.strikeLine(b, a, player);
+    const strike = canAttack && this.strikeLine(b.kind, a.pos, player);
     if (b.phase === 'chase') {
       const aRegion = this.nav.region(a.pos), pRegion = this.nav.region(player);
       const blocker = this.nav.blockingDoor(b.kind, aRegion, pRegion);

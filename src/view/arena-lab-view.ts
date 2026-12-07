@@ -1,7 +1,7 @@
 import type { EntityHandle, World } from '@forgeax/engine/ecs';
 import { PointLight } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
-import { ARENA_FLOOR, MONSTER_SCALE, MONSTER_STATS } from '../data/arena-gallery.ts';
+import { ARENA_FLOOR, ARENA_TUNING, MONSTER_SCALE, MONSTER_STATS } from '../data/arena-gallery.ts';
 import { monsterMeshKey } from '../data/game-models.ts';
 import { MONSTER_MODELS, MUTATION_SITES, type MonsterModelId } from '../data/monster-models.ts';
 import { lightColor } from '../data/palette.ts';
@@ -11,7 +11,6 @@ import { turnY, type Quat } from '../logic/placement.ts';
 import type { LabEvent, Target } from '../logic/combat-sandbox.ts';
 import type { ArenaSandbox } from '../logic/monster-arena.ts';
 import { animateMonster, basisQuat, DISSOLVE_AT, rigMonster, rotateV } from './monster-animator.ts';
-import { ARENA_TUNING } from '../data/arena-gallery.ts';
 
 /**
  * 实怪对战场的怪物显示层：由 combat-lab-view 在沙盒带 arena 时创建，共用它的粒子池、血花与镜头震动。
@@ -404,8 +403,9 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
       }
       if (!v.collapsed && m.deathTime >= 1.0) {
         v.collapsed = true;
-        const ground: Point = [t.pos[0] + Math.sin(m.yaw) * 1.1, floorAt(t.pos) + 0.05, t.pos[2] + Math.cos(m.yaw) * 1.1];
-        shockwave(ground, 2.2); bubbles(ground, 30, 0.9, 2);
+        const ahead = ARENA_TUNING.slamAhead;
+        const ground: Point = [t.pos[0] + Math.sin(m.yaw) * ahead, floorAt(t.pos) + 0.05, t.pos[2] + Math.cos(m.yaw) * ahead];
+        shockwave(ground, ARENA_TUNING.deathWave); bubbles(ground, 30, 0.9, 2);
         // 砸地震动：4 m 内 0.55，4 → 9 m 二次方衰减到 0。
         const cam = d.camPos(), dist = Math.hypot(ground[0] - cam[0], ground[1] - cam[1], ground[2] - cam[2]);
         const amp = dist <= 4 ? 0.55 : dist < 9 ? 0.55 * (1 - (dist - 4) / 5) ** 2 : 0;
@@ -480,9 +480,8 @@ export async function createArenaRenderer<M, X>(d: ArenaDeps<M, X>) {
         d.shakeCamera(ev.heavy ? 0.95 : ev.monster === 'eel' ? 0.6 : 0.38, ev.heavy ? 0.42 : 0.24);
       } else if (ev.kind === 'monsterStrike') {
         if (ev.monster === 'juggernaut') {
-          // 重砸：落锤点炸开一圈 3.0 m 贴地体素冲击波 + 水下气泡；镜头按三维距离震：
-          // ≤ 3.0 m 强震 0.85，3.0 → 5.5 m 二次方衰减到 0，更远严格不震。
-          const ground: Point = [ev.pos[0], floorAt(ev.pos) + 0.05, ev.pos[2]];
+          // 重砸：按判定半径画贴地冲击波，镜头震动按三维距离衰减。
+          const ground: Point = [ev.pos[0], ev.pos[1] + 0.05, ev.pos[2]];
           bubbles(ground, 34, 0.7, 2.4);
           shockwave(ground);
           const dist = Math.hypot(ground[0] - cam[0], ground[1] - cam[1], ground[2] - cam[2]);

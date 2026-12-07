@@ -12,7 +12,7 @@ export interface MonsterStats {
   name: string; hp: number; damage: number; speed: number;
   /** 前摇 / 后摇（秒）。 */
   windup: number; recover: number;
-  /** 开始出招的中心距离（m）；出伤时玩家在 reach + 0.35 m 内且在正面才算命中（实现暂定）。 */
+  /** 基础出招距离（m）；命中余量另见 ARENA_TUNING。 */
   reach: number;
   /** 碰撞盒（m，方形底面便于随转向近似）与模型脚底到盒心的高度。 */
   size: V3; center: number;
@@ -28,7 +28,8 @@ export const MONSTER_SCALE: Record<MonsterModelId, number> = {
 function scaledStats(kind: MonsterModelId, stats: MonsterStats): MonsterStats {
   const scale = MONSTER_SCALE[kind];
   const [x, y, z] = stats.size;
-  return { ...stats, size: [x * scale, y * scale, z * scale], center: stats.center * scale };
+  return { ...stats, size: [x * scale, y * scale, z * scale], center: stats.center * scale,
+    reach: kind === 'eel' ? stats.reach : stats.reach * scale };
 }
 
 export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
@@ -49,21 +50,34 @@ export const MONSTER_STATS: Record<MonsterModelId, MonsterStats> = {
 /** 寄居蟹破壳狂暴：移速暴涨、短前后摇左右钳交替乱砍、单次伤害减半，失壳后极易被击退。 */
 export const CRAB_RAGE = { speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 } as const;
 export const MONSTER_KINDS = Object.keys(MONSTER_STATS) as MonsterModelId[];
+const spiderScale = MONSTER_SCALE.spider, juggernautScale = MONSTER_SCALE.juggernaut;
+const wallReach = 1.7 * spiderScale;
+const spiderBiteSlack = 0.45 * spiderScale;
+const biteReach = MONSTER_STATS.spider.reach + spiderBiteSlack;
 export const ARENA_TUNING = {
   /** 巨蛛连扑次数与喘息、攻击期间前压移速倍率。 */
   spiderCombo: 3, spiderRest: 1.2, spiderPress: 0.5,
   /** 电鳗：冷却 1 s；电弹速度与判定半径、游弋保持距离为实现暂定。 */
   eelCooldown: 1, boltSpeed: 15, boltRadius: 0.42, eelHold: [5.5, 8.5] as const,
+  eelMouth: [0, 0.05 * MONSTER_SCALE.eel, 1.05 * MONSTER_SCALE.eel] as const,
   /** 电鳗受惊甩尾急退：< 4 m 触发，4.8 m/s 斜向滑退 0.55 s，内置冷却 2.2 s。 */
   fleeRange: 4, fleeSpeed: 4.8, fleeTime: 0.55, fleeCooldown: 2.2,
   /** 电鳗后摇减速：前 1 s 移速 50%，之后 1 s 线性恢复到 100%，最后 0.5 s 正常速度。 */
   eelRecoverSlow: 0.5, eelRecoverHold: 1, eelRecoverRamp: 1,
-  /** 潜航傀重砸：落锤点在前方 1.1 m 地面。正面区 ≤ 2.4 m、夹角 ≥ 0.35、离地 ≤ 3.5 m → 30 伤 + 1.6 s 眩晕；
-   *  否则落锤点 3.0 m 内且离地 ≤ 1.35 m → 0 伤 + 1.2 s 眩晕。 */
-  slamAhead: 1.1, slamFront: 2.4, slamFacing: 0.35, slamFrontHeight: 3.5, slamFrontStun: 1.6,
-  slamWave: 3.0, slamWaveHeight: 1.35, slamWaveStun: 1.2,
+  /** 潜航傀重砸：正面区扣血并眩晕；落锤点周围的贴地冲击波只眩晕。 */
+  slamAhead: 1.1 * juggernautScale, slamFront: 2.4 * juggernautScale, slamFacing: 0.35,
+  slamFrontHeight: 3.5 * juggernautScale, slamFrontStun: 1.6, slamSightHeight: 0.9 * juggernautScale,
+  slamWave: 3.0 * juggernautScale, slamWaveHeight: 1.35 * juggernautScale, slamWaveStun: 1.2,
+  deathWave: 2.2 * juggernautScale,
   /** 巨蛛：墙面刷出高度、墙上近战距离、飞扑触发距离 / 速度；落地后 5 s 内不能再扑（期间照常移动）。 */
-  wallSpawnHeight: 2.4, wallReach: 1.7, leapRange: 5.5, leapSpeed: 7.5, leapCooldown: 5,
+  wallSpawnHeight: 2.4, wallReach, leapRange: 5.5, leapSpeed: 7.5, leapCooldown: 5,
+  wallMargin: 0.75 * spiderScale, wallBiteFacing: 0.35,
+  biteReach, wallBiteReach: wallReach + spiderBiteSlack,
+  airBiteReach: MONSTER_STATS.spider.reach + 0.15 * spiderScale,
+  spiderApproachReach: biteReach - 0.1 * spiderScale, wallStayReach: wallReach + 0.2 * spiderScale,
+  spiderAirHalf: [0.45 * spiderScale, 0.4 * spiderScale, 0.45 * spiderScale] as const,
+  spiderSlideHalf: [0.42 * spiderScale, 0.36 * spiderScale, 0.42 * spiderScale] as const,
+  leapWallOffset: 0.3 * spiderScale, leapFloorOffset: 0.15 * spiderScale,
   /** 巨蛛参战：视线内进入飞扑距离、被打中，或场上已有别的怪在追玩家且玩家在 12 m 内（实现暂定）。参战后不再潜伏。 */
   packRadius: 12,
   /** 巨蛛失去兴趣：参战后连续 12 s 没出手（咬 / 扑）也没挨打，就回最近的墙面高处重新潜伏；之后不再被「别的怪在追」拉入战斗。 */
@@ -76,8 +90,9 @@ export const ARENA_TUNING = {
   recoverGap: 0.2,
   /** 死亡演出时长与尸体保留时间。 */
   deathTime: 1.2, corpseTime: 3.2,
-  /** 【暂定】近战命中的竖直容差（攻击盒半高之外再放宽的米数），按种类覆盖；未列出的种类缺省 0.9。 */
-  meleeVerticalSlack: { crab: 0.55 } as Partial<Record<MonsterModelId, number>>,
+  /** 近战命中余量，竖直方向从攻击盒半高算起。 */
+  meleeSlack: { drowned: 0.35 * MONSTER_SCALE.drowned, crab: 0.35 * MONSTER_SCALE.crab },
+  meleeVerticalSlack: { drowned: 0.9 * MONSTER_SCALE.drowned, crab: 0.55 * MONSTER_SCALE.crab },
 } as const;
 /**
  * 楼梯井安全区（3B2-P7 负责人拍板）：追击者在门口张望 watch 秒后回原巡逻锚点（实现暂定 3 s）；
