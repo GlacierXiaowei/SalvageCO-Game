@@ -5,7 +5,8 @@ import type {Point} from '../../data/ship.ts';
 import {ARENA_FLOOR,ARENA_LAYOUT,ARENA_TUNING,MONSTER_SCALE,MONSTER_STATS,SAFE_ZONE} from '../../data/arena-gallery.ts';
 import {ShipAI,brainAt,perceives,hearsFight,INVESTIGATE_TIME,CHASE_LEASH,PATROL_RADIUS,WATCH_TIME} from '../monster-ai.ts';
 import {bodies,fitsDoor,doorClosed,SWIM_HEADROOM,SAFE_ENTER,SAFE_EXIT} from '../ship-nav3d.ts';
-import {createArena,createShipArena,arenaHud,stepMonsterArena,AIR,FLOOR,SPIDER_LEAP_SLOTS} from '../monster-arena.ts';
+import {createArena,createShipArena,arenaHud,stepMonsterArena,AIR,FLOOR,SPIDER_LEAP_SLOTS,SPIDER_LEAP_TELEGRAPH} from '../monster-arena.ts';
+import {animateMonster} from '../../view/monster-animator.ts';
 
 let g:ShipGallery, ai:ShipAI;
 const far:Point=[850,-34.5,-20],dt=.05;
@@ -1028,5 +1029,134 @@ describe('S7-3B2-4 电鳗嘴部前哨/中轴起伏与巨蛛贴墙硬边界/高�
     expect(telegraphedHigh).toBe(true);
     expect(telegraphY-s2.position[1]).toBeGreaterThan(1.2);
     expect(diveAttacked).toBe(true);
+  });
+});
+
+describe('S7-3B2-4b 电鳗摇尾丝滑化 + 巨蛛高墙远扑/贴墙不冤杀/内墙角直拐',()=>{
+  const DT=1/60;
+
+  it('电鳗贴墙退让与切态时 swimPhase 连续单调递增无相位跳变，且尾巴关节无暴跳',()=>{
+    const s=createShipArena(g),ship=s.arena.ship!;
+    const eel=s.targets.find(t=>t.monster!.kind==='eel')!,m=eel.monster!,b=ship.brains.get(eel.id)!;
+    s.targets=[eel];
+    const corr=g.regions.find(r=>r.id==='westCorridor')!;
+    const nearWall:Point=[corr.min[0]+6.0,corr.min[1]+1.7,corr.max[2]-.45];
+    eel.pos=nearWall;m.yaw=-Math.PI/2;b.patrolAnchor=nearWall;b.home='westCorridor';b.phase='chase';b.path=[];
+    s.position=[nearWall[0]+3.0,nearWall[1],corr.max[2]-.45];
+    let prevPhase=m.swimPhase;
+    let prevTail=animateMonster(m,eel,0).pose['tail'];
+    let maxStepPhase=0,maxTailJump=0,sawFlee=false;
+    for(let f=0;f<180;f++){
+      if(f===40)s.position=[eel.pos[0]+1.0,eel.pos[1],corr.max[2]-.32];
+      if(f===95)s.position=[eel.pos[0]+6.5,eel.pos[1],(corr.min[2]+corr.max[2])/2];
+      stepMonsterArena(s,{...input},DT);
+      if(m.phase==='flee')sawFlee=true;
+      const dp=m.swimPhase-prevPhase;
+      expect(dp).toBeGreaterThan(0);
+      maxStepPhase=Math.max(maxStepPhase,dp);
+      prevPhase=m.swimPhase;
+      const tail=animateMonster(m,eel,0).pose['tail'];
+      const qDot=Math.abs(prevTail[0]*tail[0]+prevTail[1]*tail[1]+prevTail[2]*tail[2]+prevTail[3]*tail[3]);
+      const angle=2*Math.acos(Math.min(1,qDot));
+      maxTailJump=Math.max(maxTailJump,angle);
+      prevTail=tail;
+    }
+    expect(sawFlee).toBe(true);
+    expect(maxStepPhase).toBeLessThanOrEqual(8.5*DT+1e-6);
+    expect(maxTailJump).toBeLessThan(0.35);
+  });
+
+  it('巨蛛高墙赶路下墙飞扑优先选路径靠后远落点，水平前跨显著而非原地垂直坠落',()=>{
+    const s=createShipArena(g),ship=s.arena.ship!;
+    const sp=s.targets.find(t=>t.monster!.kind==='spider')!,m=sp.monster!,b=ship.brains.get(sp.id)!;
+    s.targets=[sp];
+    const hold=g.regions.find(r=>r.id==='RM-L02')!;
+    const highWall=ship.nav.nodes('spider')
+      .filter(n=>n.r.id==='RM-L02'&&n.face>=0&&n.p[1]-hold.min[1]>=2.8&&n.p[1]-hold.min[1]<=4.2&&ship.nav.isReachableNode('spider',n))
+      .sort((a,c)=>c.p[1]-a.p[1])[0]!;
+    sp.pos=[...highWall.p];m.surface=highWall.face;b.face=highWall.face;
+    b.patrolAnchor=[...highWall.p];b.home='RM-L02';b.phase='chase';b.path=[];b.repath=0;
+    m.travelLeapCooldown=0;m.attackLeapCooldown=5;m.leapCooldown=5;
+    const farFloor=ship.nav.nodes('spider')
+      .filter(n=>n.r.id==='RM-L02'&&n.face<0&&!n.door&&len3(n.p,highWall.p)>7.5&&ship.nav.isReachableNode('spider',n))[0]!;
+    s.position=farFloor.p;
+    let startPos:Point|null=null,landPos:Point|null=null;
+    for(let f=0;f<240;f++){
+      const prevSurf=m.surface,prevPos:Point=[...sp.pos];
+      stepMonsterArena(s,{...input},DT);
+      if(!startPos&&prevSurf>=0&&m.phase==='leap'&&m.leapKind==='travel')startPos=prevPos;
+      if(startPos&&m.surface===FLOOR){landPos=[...sp.pos];break;}
+    }
+    expect(startPos).toBeTruthy();
+    expect(landPos).toBeTruthy();
+    const horiz=Math.hypot(landPos![0]-startPos![0],landPos![2]-startPos![2]);
+    expect(horiz).toBeGreaterThanOrEqual(2.0);
+    expect(len3(landPos!,farFloor.p)).toBeLessThan(len3(startPos!,farFloor.p)-1.5);
+  });
+
+  it('玩家贴墙站在约 2.8m 处时墙上巨蛛照常触发 0.28s 预兆并飞扑，撞墙/咬中后受重力迅速落地不滞空',()=>{
+    const s=createShipArena(g),ship=s.arena.ship!;
+    const sp=s.targets.find(t=>t.monster!.kind==='spider')!,m=sp.monster!,b=ship.brains.get(sp.id)!;
+    s.targets=[sp];
+    const hold=g.regions.find(r=>r.id==='RM-L02')!;
+    // Spider on RM-L02 east wall (axis=0, sign=-1, at≈801.78); player stands flush against adjacent north wall (~0.18m off wall) ~2.8m away.
+    const eastWall=g.surfaces.findIndex(f=>f.region==='RM-L02'&&f.axis===0&&f.sign===-1&&f.span[0]<-5);
+    const northWall=g.surfaces.find(f=>f.region==='RM-L02'&&f.axis===2&&f.sign===1&&f.span[1]>801)!;
+    const spiderNode=ship.nav.nearest('spider',[801.4,hold.min[1]+2.2,-4.0],n=>n.face===eastWall&&ship.nav.isReachableNode('spider',n))!;
+    expect(spiderNode).toBeTruthy();
+    const wallHuggingPlayer:Point=[799.6,hold.min[1]+1.5,northWall.at+0.18];
+    const dist=len3(spiderNode.p,wallHuggingPlayer);
+    expect(dist).toBeGreaterThan(2.3);
+    expect(dist).toBeLessThan(3.4);
+    const wallNormal:Point=[-1,0,0];
+    const jumpStart:Point=[spiderNode.p[0]+wallNormal[0]*ARENA_TUNING.leapWallOffset,spiderNode.p[1],spiderNode.p[2]];
+    expect(ship.nav.sight(jumpStart,wallHuggingPlayer)).toBe(true);
+    // Confirm the raw player center is too close to the wall for an un-pulled spiderAirHalf sweep (the old false rejection).
+    expect(ship.nav.clear(jumpStart,wallHuggingPlayer,ARENA_TUNING.spiderAirHalf)).toBe(false);
+
+    sp.pos=[...spiderNode.p];m.surface=eastWall;b.face=eastWall;
+    b.patrolAnchor=[...spiderNode.p];b.home='RM-L02';b.phase='chase';b.path=[];b.repath=0;
+    m.cooldown=0;m.attackLeapCooldown=0;m.leapCooldown=0;
+    s.position=wallHuggingPlayer;
+    let peakTele=0,leapt=false,fell=false,landed=false;
+    for(let f=0;f<180;f++){
+      const prevSurf=m.surface;
+      stepMonsterArena(s,{...input},DT);
+      if(m.leapTelegraph>0)peakTele=Math.max(peakTele,m.leapTelegraph);
+      if(prevSurf>=0&&m.phase==='leap'&&m.leapKind==='attack')leapt=true;
+      if(leapt&&m.phase==='fall')fell=true;
+      if(leapt&&m.surface===FLOOR){landed=true;break;}
+    }
+    expect(peakTele).toBeGreaterThanOrEqual(SPIDER_LEAP_TELEGRAPH-DT-1e-6);
+    expect(leapt).toBe(true);
+    expect(fell).toBe(true);
+    expect(landed).toBe(true);
+    expect(s.hp).toBeLessThan(100);
+  });
+
+  it('破口货舱相邻实墙上的巨蛛在玩家高度直接沿内墙角换面追击而不先下地绕路',()=>{
+    const s=createShipArena(g),ship=s.arena.ship!;
+    const sp=s.targets.find(t=>t.monster!.kind==='spider')!,m=sp.monster!,b=ship.brains.get(sp.id)!;
+    s.targets=[sp];
+    const hold=g.regions.find(r=>r.id==='RM-L02')!;
+    const northWall=g.surfaces.findIndex(f=>f.region==='RM-L02'&&f.axis===2&&f.sign===1&&f.span[1]>801);
+    const eastWall=g.surfaces.findIndex(f=>f.region==='RM-L02'&&f.axis===0&&f.sign===-1&&f.span[0]<-5);
+    expect(northWall).toBeGreaterThanOrEqual(0);
+    expect(eastWall).toBeGreaterThanOrEqual(0);
+    const startNode=ship.nav.nearest('spider',[799.3,hold.min[1]+1.55,-6.4],n=>n.face===northWall&&ship.nav.isReachableNode('spider',n))!;
+    expect(startNode).toBeTruthy();
+    sp.pos=[...startNode.p];m.surface=northWall;b.face=northWall;
+    b.patrolAnchor=[...startNode.p];b.home='RM-L02';b.phase='chase';b.path=[];b.repath=0;
+    // Disable leaps so the spider commits to wall crawling around the inner corner toward the player hugging the east wall.
+    m.attackLeapCooldown=99;m.leapCooldown=99;m.travelLeapCooldown=99;
+    s.position=[800.65,hold.min[1]+1.55,-3.8];
+    let reachedEastWall=false,leftWall=false;
+    for(let f=0;f<300;f++){
+      stepMonsterArena(s,{...input},DT);
+      if(m.surface<0)leftWall=true;
+      if(m.surface===eastWall){reachedEastWall=true;break;}
+    }
+    expect(leftWall).toBe(false);
+    expect(reachedEastWall).toBe(true);
   });
 });

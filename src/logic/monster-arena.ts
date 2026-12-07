@@ -31,6 +31,8 @@ export interface MonsterState {
   phaseTime: number; phaseLength: number;
   /** 怪物自己的动画时钟：待机、步态、出招动作都读它。 */
   clock: number;
+  /** 电鳗连续累加的游动摇尾相位（rad），单调递增以杜绝频率变化时的相位跳变。 */
+  swimPhase: number;
   /** 地面朝向：模型静止面朝 +Z，yaw 为绕 Y 轴转角，前方 = [sin yaw, 0, cos yaw]。 */
   yaw: number;
   /** 三维姿态：模型 +Z 指向 fwd、+Y 指向 up（巨蛛贴墙时 up 为墙面法线）。 */
@@ -109,6 +111,13 @@ const lateralAxis = (c: ClimbSurface) => (c.axis === 0 ? 2 : 0) as 0 | 2;
 export function liveStats(m: MonsterState) {
   const st = MONSTER_STATS[m.kind];
   return m.rage ? { ...st, ...CRAB_RAGE } : st;
+}
+/** 电鳗摇尾角频率（rad/s）：常态较原版放柔至 ~60%，急退保留干脆甩尾感。 */
+export function eelTailOmega(m: MonsterState): number {
+  if (m.phase === 'windup') return 1.2;
+  if (m.phase === 'flee') return 8.0;
+  const w = clamp(m.speed / liveStats(m).speed, 0, 1);
+  return 1.8 + 2.1 * w;
 }
 
 export function createArena(layout: CombatLayout, kinds: readonly MonsterModelId[] = ['crab']): ArenaSandbox {
@@ -259,7 +268,7 @@ function place(s: ArenaSandbox, p: ArenaPlacement): Target {
   const id = p.kind + '-' + ++s.arena.count;
   const monster: MonsterState = {
     kind: p.kind, mass: st.mass, phase: s.arena.mode === 'active' ? 'chase' : 'idle', phaseTime: 0, phaseLength: 0,
-    clock: Math.random() * 10, yaw: p.yaw, fwd: forwardOf(p.yaw), up: UP, surface: FLOOR, aim: 0,
+    clock: Math.random() * 10, swimPhase: 0, yaw: p.yaw, fwd: forwardOf(p.yaw), up: UP, surface: FLOOR, aim: 0,
     combo: 0, swing: 0, cooldown: 0.6, stride: 0, speed: 0, react: null,
     deathTime: 0, firedAt: -10, strikeAt: -10, fleeDir: ZERO, fleeCooldown: 0, velocity: ZERO, leapLeft: 0, bit: false, rage: false,
     leapCooldown: 0, travelLeapCooldown: 0, attackLeapCooldown: 0, leapTelegraph: 0, leapKind: 'attack', alert: false, hopTo: -1, detour: 0, detourLeft: 0, idleFor: 0, retreat: false, gaveUp: false,
@@ -601,15 +610,29 @@ function stepAirSpider(s: ArenaSandbox, t: Target, m: MonsterState, mdt: number)
   // 坠落：水下下沉加速度（实现暂定 7 m/s²），机身逐渐摆平。
   m.velocity = add(m.velocity, UP, -7 * mdt);
   const blocked = wallTime(s, t.pos, step, T.spiderAirHalf);
-  t.pos = add(t.pos, step, blocked <= 1 ? Math.max(0, blocked - 0.02) : 1);
+  let floorBlocked = blocked <= 1;
+  if (blocked <= 1) {
+    const fallStep: Point = [0, m.velocity[1] * mdt, 0];
+    const vBlocked = wallTime(s, t.pos, fallStep, T.spiderAirHalf);
+    if (vBlocked > 1) {
+      // Blocked sideways by a vertical wall/jamb: kill horizontal drift and keep falling cleanly under gravity.
+      t.pos = add(t.pos, fallStep);
+      m.velocity = [0, m.velocity[1], 0];
+      floorBlocked = false;
+    } else {
+      t.pos = add(t.pos, step, Math.max(0, blocked - 0.02));
+    }
+  } else {
+    t.pos = add(t.pos, step);
+  }
   const flat: Point = [m.fwd[0], 0, m.fwd[2]];
   m.fwd = unit(add(m.fwd, flat, 4 * mdt), forwardOf(m.yaw));
   const floor=floorAt(s,t.pos);
   if(s.arena.ship){
     const ai=s.arena.ship,b=ai.brains.get(t.id)!,groundY=floor+st.center+.13,region=ai.nav.region(t.pos);
-    // If blocked on top of a crate/shelf/table above true floor, never finalize landing there:
+    // If blocked vertically on top of a crate/shelf/table above true floor, never finalize landing there:
     // attach to an adjacent climbable wall or slide smoothly off toward the nearest walkable floor node!
-    if(blocked<=1&&m.velocity[1]<0&&t.pos[1]>groundY+.35&&m.phaseTime<1.35){
+    if(floorBlocked&&m.velocity[1]<0&&t.pos[1]>groundY+.35&&m.phaseTime<1.35){
       const wall=region?ai.nav.nearest('spider',t.pos,n=>n.r===region&&n.face>=0&&ai.nav.isReachableNode('spider',n)&&len3(n.p,t.pos)<=.85):undefined;
       if(wall){
         t.pos=wall.p;m.surface=wall.face;m.up=ai.normal(wall.face);t.size=SPIDER_WALL_SIZE(ai.gallery.surfaces[wall.face]);
@@ -786,6 +809,7 @@ function stepMonster(s: ArenaSandbox, t: Target, m: MonsterState, dt: number, al
   const scale = (t.freeze > 0 ? 0.05 : 1) * (t.slow > 0 ? ARSENAL.mine.slowFactor : 1);
   const mdt = dt * scale;
   m.clock += mdt; m.phaseTime += mdt; m.cooldown = Math.max(0, m.cooldown - mdt);
+  if (m.kind === 'eel') m.swimPhase += eelTailOmega(m) * mdt;
   m.fleeCooldown = Math.max(0, m.fleeCooldown - mdt); m.leapCooldown = Math.max(0, m.leapCooldown - mdt);
   m.travelLeapCooldown = Math.max(0, m.travelLeapCooldown - mdt); m.attackLeapCooldown = Math.max(0, m.attackLeapCooldown - mdt);
   if (!s.arena.ship) m.leapTelegraph = Math.max(0, m.leapTelegraph - mdt);
@@ -940,11 +964,24 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   else m.yaw=actor.yaw;
   if (actor.face < 0) m.fwd = forwardOf(m.yaw);
   else if (m.phase !== 'windup') m.fwd = alongSurface(m.up, attack || telegraphing || m.phase === 'recover' ? to : add(actor.pos, before, -1), m.fwd);
+  const rSpider=ai.nav.region(t.pos),rPlayer=ai.nav.region(s.position);
+  const leapRoomOk=!!rSpider&&!!rPlayer&&!rPlayer.shaft&&(rSpider===rPlayer
+    ||ai.gallery.doors.some(d=>!doorClosed(d)&&d.rooms.includes(rSpider.id)&&d.rooms.includes(rPlayer.id)&&len3(s.position,add(d.pos,UP,1))<=1.6));
+  const spiderLeapClear=(start:Point):boolean=>{
+    if(!ai.nav.sight(start,s.position))return false;
+    const diff=add(s.position,start,-1),d=len(diff);
+    const pull=Math.min(.5,Math.max(0,d-.15));
+    const end=d>1e-4?add(s.position,diff,-pull/d):start;
+    if(ai.nav.clear(start,end,T.spiderAirHalf))return true;
+    // Slight vertical clearance slack for doorway lintels/jamb tops at launch while keeping sight strictly clear.
+    const lintelHalf:Point=[T.spiderAirHalf[0],T.spiderAirHalf[1]*.72,T.spiderAirHalf[2]];
+    return ai.nav.clear(start,end,lintelHalf);
+  };
   if(telegraphing){
     const groundY=floorAt(s,t.pos)+st.center+.13;
     const riseOk=m.surface>=0||(s.position[1]-t.pos[1]<=T.spiderGroundLeapMaxRise&&s.position[1]-groundY<=T.spiderGroundLeapMaxRise);
-    const valid=!attacking&&b.phase==='chase'&&!ai.playerSafe&&ai.nav.region(t.pos)===ai.nav.region(s.position)
-      &&riseOk&&dist<=T.leapRange+.75&&ai.nav.clear(leapStart(t,m),s.position,T.spiderAirHalf);
+    const valid=!attacking&&b.phase==='chase'&&!ai.playerSafe&&leapRoomOk
+      &&riseOk&&dist<=T.leapRange+.75&&spiderLeapClear(leapStart(t,m));
     if(!valid){m.leapTelegraph=0;}
     else{
       m.leapTelegraph=Math.max(0,m.leapTelegraph-dt);
@@ -954,8 +991,8 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
       return;
     }
   }
-  if(!attacking&&!attack&&m.kind==='spider'&&b.phase==='chase'&&
-    ai.nav.region(t.pos)===ai.nav.region(s.position)&&dist>st.reach&&canLeap(s,t,m,dist)&&b.travelled+dist<18){
+  if(!attacking&&!attack&&m.kind==='spider'&&b.phase==='chase'&&!ai.playerSafe&&
+    leapRoomOk&&dist>st.reach&&canLeap(s,t,m,dist)&&b.travelled+dist<18){
     // Ground pounce is capped at 2.2 m rise (measured from floor too, never cheating via a wall hinge);
     // when climbing a wall toward a high target, finish attaching and levelling with the player first.
     const groundY=floorAt(s,t.pos)+st.center+.13;
@@ -967,7 +1004,7 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
       &&s.position[1]>t.pos[1]+.85
       &&climbGoal.p[1]>t.pos[1]+.35
       &&Math.abs(climbGoal.p[1]-s.position[1])<Math.abs(t.pos[1]-s.position[1])-.35;
-    if(riseOk&&!climbingToLevel&&ai.nav.clear(leapStart(t,m),s.position,T.spiderAirHalf)){
+    if(riseOk&&!climbingToLevel&&spiderLeapClear(leapStart(t,m))){
       m.leapTelegraph=SPIDER_LEAP_TELEGRAPH;m.leapKind='attack';m.speed=0;
       if(actor.face<0){turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);m.fwd=forwardOf(m.yaw);}
       else m.fwd=alongSurface(m.up,to,m.fwd);
@@ -975,18 +1012,69 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
       return;
     }
   }
-  if(!attacking&&m.kind==='spider'&&m.surface>=0&&m.travelLeapCooldown===0&&b.path.length>0&&b.path[b.path.length-1].face<0){
-    // Travel wall-drop pounce (1.0 s cooldown, non-damaging): from any wall height, leap to the earliest clear floor node within leapRange.
+  if(!attacking&&m.kind==='spider'&&m.surface>=0&&m.travelLeapCooldown===0){
     const start=leapStart(t,m);
-    let land:Point|null=null;
-    for(let i=0;i<b.path.length;i++){
-      const n=b.path[i];
-      if(n.face>=0||n.hinge)continue;
-      const rLand=ai.nav.region(n.p);
-      if(!rLand||rLand.shaft||len3(start,n.p)>T.leapRange)continue;
-      if(ai.nav.clear(start,n.p,T.spiderAirHalf)){land=n.p;break;}
+    if(b.path.length>0&&b.path[b.path.length-1].face<0){
+      // Travel wall-drop pounce (1.0 s cooldown, non-damaging): pick the furthest clear forward floor point along the path
+      // (sampling string-pulled floor segments) preferring horizontal reach >= 1.5 m within leapRange.
+      const candidates:Point[]=[];
+      let prevFloor:Point|null=null;
+      let prevFloorRegion:string|null=null;
+      for(const n of b.path){
+        if(n.face>=0||n.hinge){prevFloor=null;prevFloorRegion=null;continue;}
+        if(prevFloor&&prevFloorRegion===n.r.id){
+          const seg=len3(prevFloor,n.p);
+          if(seg>.75){
+            const steps=Math.ceil(seg/.5);
+            for(let k=1;k<steps;k++){
+              const u=k/steps;
+              candidates.push([prevFloor[0]+(n.p[0]-prevFloor[0])*u,prevFloor[1]+(n.p[1]-prevFloor[1])*u,prevFloor[2]+(n.p[2]-prevFloor[2])*u]);
+            }
+          }
+        }
+        candidates.push(n.p);
+        prevFloor=n.p;prevFloorRegion=n.r.id;
+      }
+      let bestFar:Point|null=null,bestFarHoriz=-1;
+      let bestNear:Point|null=null,bestNearHoriz=-1;
+      for(let i=candidates.length-1;i>=0;i--){
+        const p=candidates[i];
+        const rLand=ai.nav.region(p);
+        if(!rLand||rLand.shaft||len3(start,p)>T.leapRange)continue;
+        if(!ai.nav.isValid('spider',p,FLOOR)||!ai.nav.clear(start,p,T.spiderAirHalf))continue;
+        const horiz=Math.hypot(p[0]-start[0],p[2]-start[2]);
+        if(horiz>=1.5){
+          if(horiz>bestFarHoriz){bestFarHoriz=horiz;bestFar=p;}
+        }else if(horiz>bestNearHoriz){
+          bestNearHoriz=horiz;bestNear=p;
+        }
+      }
+      const land=bestFar??bestNear;
+      if(land){b.path=[];startLeap(t,m,add(land,start,-1),'travel');return;}
+    }else if(!attack&&!ready&&b.phase==='chase'&&b.path.length===0&&rSpider){
+      // Isolated narrow wall (e.g. doorway jamb) with no valid chase path: drop to a clear floor node toward the player
+      // unless waiting on a high wall to dive-pounce a high-hovering player in this room.
+      const groundY=floorAt(s,t.pos)+st.center+.13;
+      const waitingHighHover=rSpider===rPlayer&&s.position[1]-groundY>T.spiderGroundLeapMaxRise&&dist<=T.leapRange;
+      if(!waitingHighHover){
+        let bestFar:Point|null=null,bestFarScore=Infinity;
+        let bestNear:Point|null=null,bestNearScore=Infinity;
+        const aimPos=b.lastKnownPos;
+        for(const n of ai.nav.nodes('spider')){
+          if(n.r!==rSpider||n.face>=0||n.door||!ai.nav.isReachableNode('spider',n))continue;
+          if(len3(start,n.p)>T.leapRange||!ai.nav.clear(start,n.p,T.spiderAirHalf))continue;
+          const horiz=Math.hypot(n.p[0]-start[0],n.p[2]-start[2]);
+          const score=len3(n.p,aimPos)-horiz*.25;
+          if(horiz>=1.5){
+            if(score<bestFarScore){bestFarScore=score;bestFar=n.p;}
+          }else if(score<bestNearScore){
+            bestNearScore=score;bestNear=n.p;
+          }
+        }
+        const land=bestFar??bestNear;
+        if(land){b.path=[];startLeap(t,m,add(land,start,-1),'travel');return;}
+      }
     }
-    if(land){b.path=[];startLeap(t,m,add(land,start,-1),'travel');return;}
   }
   const eelBob=Math.sin(b.swimClock*T.eelBobRate)*T.eelBobAmp;
   const eelGoalY=s.position[1]-.1+eelBob;
@@ -1042,13 +1130,16 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     if(m.kind==='eel'&&dist<T.fleeRange&&m.fleeCooldown===0)startShipFlee(ai,t,m,to);
     else if(m.cooldown===0&&Math.abs(wrap(Math.atan2(to[0],to[2])-m.yaw))<.5)startAttack(m);
   }else if(m.phase!==(b.phase==='chase'?'chase':'idle'))setPhase(m,b.phase==='chase'?'chase':'idle');
+  const activeEnd=t.pos;
   // Smooth mouth-outpost wall clearance after all eel motion & yaw turns (aiming, patrol, cruise, flee), never locking yaw.
-  if(m.kind==='eel')t.pos=ai.nav.resolveEelMouth(t.pos,m.yaw,6.5*dt);
+  if(m.kind==='eel')t.pos=ai.nav.resolveEelMouth(t.pos,m.yaw,3.5*dt);
   // Spider legs step through an in-place turn and ease back to rest instead of snapping (stop-start crowding).
   const turned=m.kind==='spider'&&m.surface!==AIR?Math.abs(wrap(m.yaw-yaw0))*.45:0;
-  const moved=len3(before,t.pos)+turned;m.stride+=moved;
+  // Exclude passive mouth-outpost pushback from eel animation speed and low-pass smooth it like the spider.
+  const moved=len3(before,m.kind==='eel'?activeEnd:t.pos)+turned;m.stride+=moved;
   const speed=dt>0?moved/dt:0;
-  m.speed=m.kind==='spider'?m.speed+(speed-m.speed)*Math.min(1,dt*8):speed;
+  m.speed=m.kind==='spider'?m.speed+(speed-m.speed)*Math.min(1,dt*8)
+    :m.kind==='eel'?m.speed+(speed-m.speed)*Math.min(1,dt*6):speed;
 }
 
 /** 电鳗后摇移速倍率：前 1 s 50%，之后 1 s 线性回到 100%，最后 0.5 s 正常。 */

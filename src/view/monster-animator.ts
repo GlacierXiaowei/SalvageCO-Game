@@ -164,17 +164,21 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
     case 'eel': {
       const charging = m.phase === 'windup', fleeing = m.phase === 'flee';
       const fired = c - m.firedAt;
-      const amp = charging ? 0.05 : fleeing ? 0.62 : 0.2 + 0.16 * w;
-      const omega = charging ? 2 : fleeing ? 12 : 3 + 3.5 * w;
+      const baseAmp = 0.2 + 0.16 * w;
+      const enter = smooth(m.phaseTime / 0.12);
+      const amp = charging ? baseAmp + (0.05 - baseAmp) * enter
+        : fleeing ? baseAmp + (0.62 - baseAmp) * enter : baseAmp;
+      const pitchAmp = 0.05 + (fleeing ? 0.15 * enter : 0);
+      const phase = m.swimPhase;
       const chain = ['seg-1', 'seg-2', 'seg-3', 'tail'];
       chain.forEach((id, i) => {
-        const wave = Math.sin(c * omega - (i + 1) * 1.1) * amp * (i === 3 ? 1.4 : 1);
+        const wave = Math.sin(phase - (i + 1) * 1.1) * amp * (i === 3 ? 1.4 : 1);
         // 蓄力时尾巴小幅摆动稳姿（低频、连贯）。
-        const steady = charging && i >= 2 ? Math.sin(c * 9 + i) * 0.04 : 0;
-        set(p, id, rot(Math.sin(c * omega * 0.5 - i) * (fleeing ? 0.2 : 0.05), wave + steady));
+        const steady = charging && i >= 2 ? Math.sin(c * 5.4 + i) * 0.04 : 0;
+        set(p, id, rot(Math.sin(phase * 0.5 - i) * pitchAmp, wave + steady));
       });
       // 头部持续锁向玩家（俯仰），游动时轻微反向摆头。
-      set(p, 'head', rot(-m.aim * (charging ? 1 : 0.4), Math.sin(c * omega) * -0.06 * (charging ? 0 : 1)));
+      set(p, 'head', rot(-m.aim * (charging ? 1 : 0.4), Math.sin(phase) * -0.06 * (charging ? 0 : 1)));
       // 受惊甩尾急退：整条身体翻滚一圈。
       if (fleeing) rootRoll += Math.PI * 2 * smooth(m.phaseTime / Math.max(0.01, m.phaseLength));
       // 口瓣：静止模型是张开的，1 = 合拢，负值 = 猛烈外翻露出深喉。

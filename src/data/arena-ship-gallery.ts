@@ -57,7 +57,7 @@ function faces(regions:Region[],solids:Box[],doors:Passage[]) {
   for(let i=0;i<result.length;i++)for(let j=0;j<i;j++){
     const a=result[i],b=result[j];
     if(a.region!==b.region||a.axis===b.axis||Math.min(a.top,b.top)-Math.max(a.bottom,b.bottom)<.6)continue;
-    if(a.at<b.span[0]-.12||a.at>b.span[1]+.12||b.at<a.span[0]-.12||b.at>a.span[1]+.12)continue;
+    if(a.at<b.span[0]-.28||a.at>b.span[1]+.28||b.at<a.span[0]-.28||b.at>a.span[1]+.28)continue;
     a.neighbours.push(j);b.neighbours.push(i);
   }
   return result;

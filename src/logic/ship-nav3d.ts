@@ -176,19 +176,25 @@ export class ShipNav {
     if(face<0||face>=this.gallery.surfaces.length||!r||r.shaft)return false;
     const f=this.gallery.surfaces[face];
     if(r.id!==f.region)return false;
-    const h=bodies[k].height/2,pad=bodies[k].width/2+.08;
+    const h=bodies[k].height/2,pad=bodies[k].width/2+.08,cornerPad=bodies[k].width/2+.36;
     const dn=(p[f.axis]-f.at)*f.sign;
-    if(dn<h-.04||dn>Math.max(h+.35,pad))return false;
+    if(dn<h-.04||dn>cornerPad)return false;
     if(p[1]<f.bottom-.02||p[1]>f.top+.02)return false;
     const lat=f.axis===0?2:0;
-    let lo=f.span[0],hi=f.span[1];
-    // Allow convex pillar-corner swing pocket only where an adjacent perpendicular face actually exists at that edge.
+    let lo=f.span[0],hi=f.span[1],inInnerCorner=false;
+    // Allow convex pillar-corner swing pocket and concave inner-wall corner pocket only where an adjacent perpendicular face actually exists.
     for(const nbId of f.neighbours){
       const nb=this.gallery.surfaces[nbId];
       if(nb.axis!==lat||p[1]<nb.bottom-.02||p[1]>nb.top+.02)continue;
-      if(nb.sign<0&&Math.abs(nb.at-f.span[0])<=.15)lo=Math.min(lo,nb.at-pad);
-      if(nb.sign>0&&Math.abs(nb.at-f.span[1])<=.15)hi=Math.max(hi,nb.at+pad);
+      if(nb.sign<0&&Math.abs(nb.at-f.span[0])<=.28)lo=Math.min(lo,nb.at-pad);
+      if(nb.sign>0&&Math.abs(nb.at-f.span[1])<=.28)hi=Math.max(hi,nb.at+pad);
+      const isInner=(nb.sign>0&&Math.abs(nb.at-f.span[0])<=.28)||(nb.sign<0&&Math.abs(nb.at-f.span[1])<=.28);
+      if(isInner){
+        const dNb=(p[lat]-nb.at)*nb.sign;
+        if(dNb>=h-.04&&dNb<=cornerPad)inInnerCorner=true;
+      }
     }
+    if(!inInnerCorner&&dn>Math.max(h+.35,pad))return false;
     return p[lat]>=lo-.02&&p[lat]<=hi+.02;
   }
   /** Monster bodies never stand in or move into a stair shaft: that is the player's safe zone (3B2-P7). */
@@ -383,18 +389,34 @@ export class ShipNav {
             if(a.sign!==b.sign||Math.abs(a.at-b.at)>.35||len3(m.p,n.p)>.89||!this.clear(n.p,m.p,this.extent(k,n.face))||
               !this.clear(n.p,m.p,this.extent(k,m.face)))continue;
           }else{
-            // Round a corner: turn at the pocket that clears both walls under either orientation.
+            // Round a corner: turn at the pocket that clears both walls (and corner wall fittings) under either orientation.
             if(!a.neighbours.includes(m.face)||Math.abs(m.p[1]-n.p[1])>.3)continue;
-            const c:Vec=[0,(n.p[1]+m.p[1])/2,0],pad=bodies[k].width/2+.03;
-            c[a.axis]=a.at+a.sign*pad;c[b.axis]=b.at+b.sign*pad;
-            if(Math.hypot(n.p[0]-c[0],n.p[2]-c[2])>1.05||Math.hypot(m.p[0]-c[0],m.p[2]-c[2])>1.05||
-              !this.clear(n.p,c,this.extent(k,n.face))||!this.clear(c,m.p,this.extent(k,m.face)))continue;
-            hinge(n,m,c);
+            let corner:Vec|null=null;
+            for(const extra of [.03,.16,.29,.35]){
+              const pad=bodies[k].width/2+extra;
+              const c:Vec=[0,(n.p[1]+m.p[1])/2,0];
+              c[a.axis]=a.at+a.sign*pad;c[b.axis]=b.at+b.sign*pad;
+              if(Math.hypot(n.p[0]-c[0],n.p[2]-c[2])<=1.25&&Math.hypot(m.p[0]-c[0],m.p[2]-c[2])<=1.25&&
+                this.clear(n.p,c,this.extent(k,n.face))&&this.clear(c,m.p,this.extent(k,m.face))){corner=c;break;}
+            }
+            if(!corner)continue;
+            hinge(n,m,corner);
           }
         }else{
           const tallEdge=mode==='swim3d'&&n.r.max[1]-n.r.min[1]>5&&Math.max(n.p[1],m.p[1])>n.r.min[1]+3.1;
-          if(len3(m.p,n.p)>(tallEdge?1.25:.89)||!this.clear(n.p,m.p,this.extent(k,n.face))||
-            (mode==='swim3d'&&!this.hasHeadroom(k,mix(n.p,m.p,.5),n.r)))continue;
+          const ext=this.extent(k,n.face);
+          if(len3(m.p,n.p)>(tallEdge?1.25:.89)||(mode==='swim3d'&&!this.hasHeadroom(k,mix(n.p,m.p,.5),n.r)))continue;
+          if(!this.clear(n.p,m.p,ext)){
+            // Same-face wall step around a thin wall fitting (different normal margins): test an L-step elbow at the outer offset.
+            if(n.face<0)continue;
+            const f=this.gallery.surfaces[n.face];
+            if(Math.abs(n.p[f.axis]-m.p[f.axis])<=.05)continue;
+            const dnN=(n.p[f.axis]-f.at)*f.sign,dnM=(m.p[f.axis]-f.at)*f.sign;
+            const elbow:Vec=dnN>=dnM?[m.p[0],m.p[1],m.p[2]]:[n.p[0],n.p[1],n.p[2]];
+            elbow[f.axis]=dnN>=dnM?n.p[f.axis]:m.p[f.axis];
+            if(!this.clear(n.p,elbow,ext)||!this.clear(elbow,m.p,ext))continue;
+            hinge(n,m,elbow);
+          }
         }
         link(n,m);
       }
@@ -598,7 +620,8 @@ export class ShipNav {
       const id=heap.pop();if(done[id])continue;done[id]=1;
       for(const next of g.edges[id]){
         const m=g.nodes[next];if(done[next]||m.door||m.r!==start.r)continue;
-        const c=cost[id]+len3(g.nodes[id].p,m.p);
+        const dropBias=k==='spider'&&(g.nodes[id].face<0)!==(m.face<0)?1.2:0;
+        const c=cost[id]+len3(g.nodes[id].p,m.p)+dropBias;
         if(c<cost[next]){cost[next]=c;heap.push(next,c);}
       }
     }
@@ -622,7 +645,8 @@ export class ShipNav {
         // Wall crawling stays inside the region the spider is in now; other rooms are reached over the floor.
         const m=g.nodes[next];if(done[next]||m.face>=0&&m.r!==start.r||m.door&&(!fitsDoor(k,m.door)||!allow(m.door)))continue;
         const wallPenalty=k==='eel'&&!m.door?Math.max(0,1.15-this.horizontalClearance(m.p,bodies.eel.height))*1.4:0;
-        const c=cost[id]+len3(n.p,m.p)*(1+.015*Math.abs(Math.sin(next*bias))+wallPenalty);
+        const dropBias=k==='spider'&&(n.face<0)!==(m.face<0)?1.2:0;
+        const c=cost[id]+len3(n.p,m.p)*(1+.015*Math.abs(Math.sin(next*bias))+wallPenalty)+dropBias;
         if(c>=cost[next])continue;cost[next]=c;parent[next]=id;heap.push(next,c+len3(m.p,goal.p));
       }
     }
