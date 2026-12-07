@@ -88,6 +88,8 @@ export interface Brain {
   lock: number;
   /** Seconds the live player position is still tracked after losing direct sight (SIGHT_MEMORY). */
   memory: number;
+  /** Continuous phase clock for eel ±0.5 m patrol/cruise vertical bobbing. */
+  swimClock: number;
 }
 
 export interface Actor { pos: Point; yaw: number; face: number }
@@ -133,6 +135,7 @@ export function brainAt(k: Kind, n: Node, ordinal: number): Brain {
     stuck: 0, stuckCount: 0, sample: n.p, bias: ordinal, relocating: false, probing: false, wanderWait: 0, lookPhase: 0,
     lastPlayerPos: null, lastPlayerDir: [0, 0, 0], evading: false, evadeTimer: 0, doorBlocked: null,
     unreach: 0, stallAnchor: n.p, stallClock: 0, flanking: false, reached: true, grace: 0, graceProbe: 0, graceOpen: false, lock: 0, memory: 0,
+    swimClock: ordinal * 1.7,
   };
 }
 
@@ -295,8 +298,22 @@ export class ShipAI {
     const choices = this.nav.nodes(b.kind).filter(n =>
       !n.door && n.face < 0 && len3(n.p, b.patrolAnchor) <= radius && len3(n.p, a.pos) > .8);
     if (choices.length) {
-      const depths = (b.kind === 'eel' || b.kind === 'drowned') ? choices.filter(n => Math.abs(n.p[1] - a.pos[1]) >= .45) : choices;
-      const pool = depths.length ? depths : choices;
+      let pool = choices;
+      if (b.kind === 'eel') {
+        const gaps = choices.map(n => this.nav.horizontalClearance(n.p, bodies.eel.height));
+        const maxGap = Math.max(...gaps);
+        const wide = choices.filter((_, i) => gaps[i] >= Math.max(.85, maxGap - .25));
+        const midPool = wide.length ? wide : choices.filter((_, i) => gaps[i] >= .6);
+        const centered = midPool.length ? midPool : choices;
+        const band = centered.filter(n => {
+          const midY = this.nav.eelCruiseY(n.p, 0, n.r);
+          return Math.abs(n.p[1] - midY) <= .65 && horizontal(n.p, a.pos) > 1.2;
+        });
+        pool = band.length ? band : centered;
+      } else if (b.kind === 'drowned') {
+        const depths = choices.filter(n => Math.abs(n.p[1] - a.pos[1]) >= .45);
+        pool = depths.length ? depths : choices;
+      }
       const n = pool[Math.floor(this.random() * pool.length)];
       this.plan(b, a.pos, n.p, true);
     }
@@ -543,12 +560,23 @@ export class ShipAI {
     }
     const rNext = this.nav.region(next);
     if (bodies[b.kind].mode === 'swim3d' && rNext) {
-      const maxY = this.nav.maxSwimY(b.kind, next, rNext);
-      if (next[1] > maxY) next = [next[0], maxY, next[2]];
+      const minY = rNext.min[1] + bodies[b.kind].height / 2 + .14;
+      const maxY = Math.max(minY, this.nav.maxSwimY(b.kind, next, rNext));
+      let goalY = next[1];
+      if (b.kind === 'eel' && b.phase === 'patrol' && !step.door) {
+        const bobY = this.nav.eelCruiseY(next, b.swimClock, rNext);
+        const maxDy = Math.max(stride * .55, 1.1 * dt);
+        goalY = a.pos[1] + Math.max(-maxDy, Math.min(maxDy, bobY - a.pos[1]));
+      }
+      next = [next[0], Math.max(minY, Math.min(maxY, goalY)), next[2]];
     }
-    const face = step.face === a.face ? step.face : distance > .55 ? a.face : step.face;
+    const transition = step.face !== a.face || !!step.hinge;
+    const moveFace = step.face === a.face ? step.face
+      : a.face < 0 && step.face >= 0 ? step.face
+      : a.face >= 0 && step.face < 0 ? a.face
+      : distance > .55 ? a.face : step.face;
     const before = a.pos;
-    if (this.nav.canMove(b.kind, a.pos, next, face)) {
+    if (this.nav.canMove(b.kind, a.pos, next, moveFace, transition)) {
       a.pos = next;
     } else {
       // Axis-separated slide along dominant axes first.
@@ -556,10 +584,10 @@ export class ShipAI {
       for (const axis of axes) {
         const q: [number, number, number] = [a.pos[0], a.pos[1], a.pos[2]];
         q[axis] = next[axis];
-        if (this.nav.canMove(b.kind, a.pos, q, face)) a.pos = q;
+        if (this.nav.canMove(b.kind, a.pos, q, moveFace, transition)) a.pos = q;
       }
       // If still mostly blocked, probe local steering angles around the obstacle.
-      if (len3(before, a.pos) < stride * .3 && face < 0) {
+      if (len3(before, a.pos) < stride * .3 && moveFace < 0) {
         const flat = Math.hypot(delta[0], delta[2]);
         if (flat > 1e-4) {
           const sign = b.bias % 2 === 0 ? 1 : -1;
@@ -571,7 +599,7 @@ export class ShipAI {
             const dz = (delta[0] * s + delta[2] * c) / flat * stride;
             const dy = bodies[b.kind].mode === 'swim3d' ? Math.min(next[1] - before[1], -.08 * stride) : next[1] - before[1];
             const cand: Point = [before[0] + dx, before[1] + dy, before[2] + dz];
-            if (this.nav.canMove(b.kind, before, cand, face)) {
+            if (this.nav.canMove(b.kind, before, cand, moveFace, transition)) {
               const score = len3(cand, step.p);
               if (score < bestScore) { bestScore = score; bestPos = cand; }
             }
@@ -580,7 +608,11 @@ export class ShipAI {
         }
       }
     }
-    a.face = face;
+    if (!transition) {
+      a.face = moveFace;
+    } else if (a.face >= 0 && step.face >= 0 && moveFace !== a.face && this.nav.onSurface(b.kind, a.pos, moveFace)) {
+      a.face = moveFace;
+    }
     // Ignore sub-centimetre nudges (separation push, self-heal) so a stopping body never spins in place.
     if (horizontal(before, a.pos) > Math.min(.004, stride * .5)) a.yaw = Math.atan2(a.pos[0] - before[0], a.pos[2] - before[2]);
   }
@@ -636,9 +668,15 @@ export class ShipAI {
 
   tick(b: Brain, a: Actor, player: Point, dt: number, alert: boolean, speed: number, canAttack: boolean,
     others: readonly Point[], hit = false, alertPos: Point | null = null, canHurt = true) {
-    // Self-heal if nudged slightly off nav clearance (e.g., doorway scrape or knockback).
-    const safe = this.nav.projectSafe(b.kind, a.pos, a.face);
-    if (safe.projected) { a.pos = safe.pos; a.face = safe.face; b.face = safe.face; }
+    b.swimClock += dt;
+    // Self-heal if nudged slightly off nav clearance (e.g., doorway scrape or knockback); preserve active wall-hinge transitions.
+    const nextStep = b.path[0];
+    const midTransition = !!nextStep && (nextStep.face !== a.face || !!nextStep.hinge);
+    const checkFace = midTransition && nextStep.face >= 0 ? nextStep.face : a.face;
+    if (!midTransition || !this.nav.isValid(b.kind, a.pos, checkFace, true)) {
+      const safe = this.nav.projectSafe(b.kind, a.pos, a.face);
+      if (safe.projected) { a.pos = safe.pos; a.face = safe.face; b.face = safe.face; }
+    }
     const tickStartPos = a.pos, tickStartDist = len3(a.pos, player);
 
     // A player inside a stair shaft or out in the open sea is in a safe zone: nothing there starts or keeps a chase (3B2-P7).
@@ -852,10 +890,28 @@ export class ShipAI {
       if (b.countdown <= 0) this.goHome(b, a);
     }
     if (b.phase === 'patrol') this.patrol(b, a, dt);
-    if (attackReady) return true;
+    if (attackReady) {
+      if (b.kind === 'eel') a.pos = this.nav.resolveEelMouth(a.pos, a.yaw, 6.5 * dt);
+      return true;
+    }
+
+    // Eel smooth corner lookahead: start curving toward the next waypoint before poking its 0.92 m mouth into a turn wall.
+    if (b.kind === 'eel' && b.path.length > 1 && !b.path[0].door &&
+      len3(a.pos, b.path[0].p) < 1.15 && this.nav.canMove('eel', a.pos, b.path[1].p, -1)) {
+      b.path.shift();
+    }
 
     const step = b.path[0];
-    if (!step || speed === 0) return false;
+    if (!step || speed === 0) {
+      if (b.kind === 'eel' && b.phase === 'patrol' && speed > 0) {
+        const bobY = this.nav.eelCruiseY(a.pos, b.swimClock);
+        const dy = Math.max(-1.0 * dt, Math.min(1.0 * dt, bobY - a.pos[1]));
+        const cand: Point = [a.pos[0], a.pos[1] + dy, a.pos[2]];
+        if (Math.abs(dy) > 1e-4 && this.nav.canMove('eel', a.pos, cand, -1)) a.pos = cand;
+      }
+      if (b.kind === 'eel') a.pos = this.nav.resolveEelMouth(a.pos, a.yaw, 6.5 * dt);
+      return false;
+    }
 
     // Proactively push open any unlocked hinged door along the immediate path; never stall or auto-close.
     for (let i = 0; i < Math.min(2, b.path.length); i++) {
@@ -871,10 +927,15 @@ export class ShipAI {
     const before = a.pos;
     this.stepToward(b, a, step, stride, dt, others);
 
-    const reach = step.face !== a.face ? FACE_REACH : step.door ? DOOR_REACH : nodeReach(b.kind);
-    const consumed = len3(a.pos, step.p) < reach;
-    if (consumed) { a.face = step.face; b.path.shift(); }
+    const reach = (step.face !== a.face || step.hinge) ? FACE_REACH : step.door ? DOOR_REACH : nodeReach(b.kind);
+    const consumed = (b.kind === 'eel' && b.phase === 'patrol' && !step.door ? horizontal(a.pos, step.p) : len3(a.pos, step.p)) < reach;
+    if (consumed) {
+      if (step.hinge && this.nav.canMove(b.kind, a.pos, step.p, a.face >= 0 ? a.face : step.face, true)) a.pos = step.p;
+      a.face = step.face;
+      b.path.shift();
+    }
     b.face = a.face;
+    if (b.kind === 'eel') a.pos = this.nav.resolveEelMouth(a.pos, a.yaw, 6.5 * dt);
     // Verify genuine chase movement / closing progress after keepApart + stepToward so teammate stalls still accumulate `unreach`.
     if (b.phase === 'chase' && !unreachTicked && !b.evading && (visible || hit)) {
       const netMoved = len3(tickStartPos, a.pos);

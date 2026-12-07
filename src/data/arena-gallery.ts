@@ -57,9 +57,10 @@ const biteReach = MONSTER_STATS.spider.reach + spiderBiteSlack;
 export const ARENA_TUNING = {
   /** 巨蛛连扑次数与喘息、攻击期间前压移速倍率。 */
   spiderCombo: 3, spiderRest: 1.2, spiderPress: 0.5,
-  /** 电鳗：冷却 1 s；电弹速度与判定半径、游弋保持距离为实现暂定。 */
+  /** 电鳗：冷却 1 s；电弹速度与判定半径、游弋保持距离、嘴部前哨与中轴起伏为实现暂定。 */
   eelCooldown: 1, boltSpeed: 15, boltRadius: 0.42, eelHold: [5.5, 8.5] as const,
   eelMouth: [0, 0.05 * MONSTER_SCALE.eel, 1.05 * MONSTER_SCALE.eel] as const,
+  eelMouthRadius: 0.28 * MONSTER_SCALE.eel, eelBobAmp: 0.5, eelBobRate: 1.35,
   /** 电鳗受惊甩尾急退：< 4 m 触发，4.8 m/s 斜向滑退 0.55 s，内置冷却 2.2 s。 */
   fleeRange: 4, fleeSpeed: 4.8, fleeTime: 0.55, fleeCooldown: 2.2,
   /** 电鳗后摇减速：前 1 s 移速 50%，之后 1 s 线性恢复到 100%，最后 0.5 s 正常速度。 */

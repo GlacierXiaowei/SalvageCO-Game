@@ -1,5 +1,5 @@
 import { voxelizeModel } from './voxelize.ts';
-import { MONSTER_SCALE, MONSTER_STATS } from '../data/arena-gallery.ts';
+import { ARENA_TUNING, MONSTER_SCALE, MONSTER_STATS } from '../data/arena-gallery.ts';
 import { MONSTER_MODELS, type MonsterModelId as Kind } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
 import { inside, len3, offset, type Box, type Passage, type Region, type ShipGallery } from '../data/arena-ship-gallery.ts';
@@ -16,7 +16,7 @@ export const bodies:Record<Kind,Body>={
   juggernaut:scaledBody('juggernaut',1.78,2.36,'floor')
 };
 export const fitsDoor=(kind:Kind,d:Passage)=>!d.locked&&bodies[kind].width<=d.width&&bodies[kind].height<=d.height;
-export interface Node {p:Point;r:Region;id:number;face:number;door?:Passage}
+export interface Node {p:Point;r:Region;id:number;face:number;door?:Passage;hinge?:boolean}
 interface Graph { nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point>; compSize:Int32Array }
 const bin=(x:number,y:number,z:number)=>(x*128+y)*128+z;
 /** Static collision bin size (m). Small bins keep the box list per sweep short in cluttered rooms. */
@@ -171,30 +171,154 @@ export class ShipNav {
     return this.clear(a,b,[0,0,0])&&!this.gallery.doors.some(d=>doorClosed(d)&&sweep(a,b,doorBox(d),[0,0,0]));
   }
   extent(k:Kind,face=-1){return extents(k,face<0?undefined:this.gallery.surfaces[face].axis);}
+  /** Hard wall-face boundary check: keeps wall crawlers strictly on their climbable surface plane and span/[bottom, top]. */
+  onSurface(k:Kind,p:Point,face:number,r=this.region(p)){
+    if(face<0||face>=this.gallery.surfaces.length||!r||r.shaft)return false;
+    const f=this.gallery.surfaces[face];
+    if(r.id!==f.region)return false;
+    const h=bodies[k].height/2,pad=bodies[k].width/2+.08;
+    const dn=(p[f.axis]-f.at)*f.sign;
+    if(dn<h-.04||dn>Math.max(h+.35,pad))return false;
+    if(p[1]<f.bottom-.02||p[1]>f.top+.02)return false;
+    const lat=f.axis===0?2:0;
+    let lo=f.span[0],hi=f.span[1];
+    // Allow convex pillar-corner swing pocket only where an adjacent perpendicular face actually exists at that edge.
+    for(const nbId of f.neighbours){
+      const nb=this.gallery.surfaces[nbId];
+      if(nb.axis!==lat||p[1]<nb.bottom-.02||p[1]>nb.top+.02)continue;
+      if(nb.sign<0&&Math.abs(nb.at-f.span[0])<=.15)lo=Math.min(lo,nb.at-pad);
+      if(nb.sign>0&&Math.abs(nb.at-f.span[1])<=.15)hi=Math.max(hi,nb.at+pad);
+    }
+    return p[lat]>=lo-.02&&p[lat]<=hi+.02;
+  }
   /** Monster bodies never stand in or move into a stair shaft: that is the player's safe zone (3B2-P7). */
-  isValid(k:Kind,p:Point,face=-1){
+  isValid(k:Kind,p:Point,face=-1,transition=false){
     const r=this.region(p);if(!r||r.shaft)return false;
+    if(face>=0&&!transition&&!this.onSurface(k,p,face,r))return false;
     if(bodies[k].mode==='swim3d'&&!this.hasHeadroom(k,p,r))return false;
     const e=this.extent(k,face);
     return this.clear(p,p,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(p,d.pos)<3&&sweep(p,p,doorBox(d),e));
   }
-  canMove(k:Kind,a:Point,b:Point,face=-1){
+  canMove(k:Kind,a:Point,b:Point,face=-1,transition=false){
     const r=this.region(b);if(!r||r.shaft)return false;
+    if(face>=0&&!transition&&!this.onSurface(k,b,face,r))return false;
     if(bodies[k].mode==='swim3d'&&!this.hasHeadroom(k,b,r))return false;
     const e=this.extent(k,face);
     return this.clear(a,b,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(a,d.pos)<4&&sweep(a,b,doorBox(d),e));
   }
-  private horizontalClearance(p:Point,height:number){
-    const key=p.join('/')+'/'+height;
+  horizontalClearance(p:Point,height:number){
+    const key=Math.round(p[0]*4)+'/'+Math.round(p[1]*4)+'/'+Math.round(p[2]*4)+'/'+Math.round(height*100);
     const cached=this.clearance.get(key);if(cached!==undefined)return cached;
     let gap=1.5;
-    this.cells(offset(p,[-gap,-height/2,-gap]),offset(p,[gap,height/2,gap]),key=>{
-      for(const b of this.staticBins.get(key)??[]){
+    this.cells(offset(p,[-gap,-height/2,-gap]),offset(p,[gap,height/2,gap]),cellKey=>{
+      for(const b of this.staticBins.get(cellKey)??[]){
         if(p[1]+height/2<=b.min[1]||p[1]-height/2>=b.max[1])continue;
         gap=Math.min(gap,Math.max(b.min[0]-p[0],p[0]-b.max[0],b.min[2]-p[2],p[2]-b.max[2],0));
       }
     });
     this.clearance.set(key,gap);return gap;
+  }
+  /** Eel forward mouth outpost (~0.92 m ahead of body center along yaw). */
+  eelMouthPoint(pos:Point,yaw:number):Point{
+    const [dx,dy,dz]=ARENA_TUNING.eelMouth,fx=Math.sin(yaw),fz=Math.cos(yaw);
+    return [pos[0]+fx*dz+fz*dx,pos[1]+dy,pos[2]+fz*dz-fx*dx];
+  }
+  /** True when the eel's swept head-to-mouth outpost clears static walls, closed doors, hull bounds and stair shafts (open doors stay passable). */
+  eelMouthClear(pos:Point,yaw:number){
+    const dy=ARENA_TUNING.eelMouth[1],rad=ARENA_TUNING.eelMouthRadius,e:Point=[rad,rad,rad];
+    const start:Point=[pos[0],pos[1]+dy,pos[2]],mouth=this.eelMouthPoint(pos,yaw);
+    const rm=this.region(mouth);
+    if(!rm||rm.shaft)return false;
+    if(!this.clear(start,mouth,e))return false;
+    return !this.gallery.doors.some(d=>doorClosed(d)&&len3(pos,d.pos)<4&&sweep(start,mouth,doorBox(d),e));
+  }
+  /** Comfortable mid-water cruise height with gentle ±0.5 m bob strictly inside [floor + bodyH/2 + 0.14, maxSwimY]. */
+  eelCruiseY(p:Point,clock:number,r=this.region(p)){
+    if(!r)return p[1];
+    const minY=r.min[1]+bodies.eel.height/2+.14,maxY=Math.max(minY,this.maxSwimY('eel',p,r));
+    const span=maxY-minY,amp=Math.min(ARENA_TUNING.eelBobAmp,span*.5);
+    const pref=Math.min((minY+maxY)*.5,r.min[1]+2.25);
+    const base=Math.max(minY+amp,Math.min(maxY-amp,pref));
+    return Math.max(minY,Math.min(maxY,base+Math.sin(clock*ARENA_TUNING.eelBobRate)*amp));
+  }
+  /**
+   * Smoothly pushes an eel's body away from walls/closed doors/safe-zone thresholds whenever its ~0.92 m forward mouth
+   * outpost intrudes, without ever locking yaw rotation or violating canMove / SWIM_HEADROOM / hull bounds.
+   */
+  resolveEelMouth(pos:Point,yaw:number,maxStep:number):Point{
+    if(this.eelMouthClear(pos,yaw)||maxStep<=1e-5)return pos;
+    const dy=ARENA_TUNING.eelMouth[1],rad=ARENA_TUNING.eelMouthRadius,e:Point=[rad,rad,rad];
+    const start:Point=[pos[0],pos[1]+dy,pos[2]],mouth=this.eelMouthPoint(pos,yaw);
+    const push:[number,number,number]=[0,0,0];
+    const applyBox=(box:Box)=>{
+      if(!sweep(start,mouth,box,e))return;
+      let hitAxis=-1,bestT=-Infinity,hitSign=0;
+      for(let i=0;i<3;i++){
+        const d=mouth[i]-start[i],lo=box.min[i]-rad,hi=box.max[i]+rad;
+        if(Math.abs(d)<1e-8)continue;
+        const tEnter=d>0?(lo-start[i])/d:(hi-start[i])/d;
+        if(tEnter>bestT){bestT=tEnter;hitAxis=i;hitSign=d>0?-1:1;}
+      }
+      if(hitAxis<0||bestT<=-.5){
+        let minPen=Infinity;
+        for(const i of [0,2,1] as const){
+          const loPen=(mouth[i]+rad)-box.min[i],hiPen=box.max[i]-(mouth[i]-rad);
+          const sign=start[i]<=box.min[i]?-1:start[i]>=box.max[i]?1:loPen<=hiPen?-1:1;
+          const pen=sign<0?loPen:hiPen;
+          if(pen>0&&pen<minPen){minPen=pen;hitAxis=i;hitSign=sign;}
+        }
+      }
+      if(hitAxis<0)return;
+      const need=(hitSign<0?(mouth[hitAxis]+rad)-box.min[hitAxis]:box.max[hitAxis]-(mouth[hitAxis]-rad))+.02;
+      if(need>0){
+        if(hitSign<0)push[hitAxis]=Math.min(push[hitAxis],-need);
+        else push[hitAxis]=Math.max(push[hitAxis],need);
+      }
+    };
+    const seen=new Set<Box>();
+    this.cells(
+      [Math.min(start[0],mouth[0])-rad,Math.min(start[1],mouth[1])-rad,Math.min(start[2],mouth[2])-rad],
+      [Math.max(start[0],mouth[0])+rad,Math.max(start[1],mouth[1])+rad,Math.max(start[2],mouth[2])+rad],
+      cellKey=>{for(const b of this.staticBins.get(cellKey)??[])if(!seen.has(b)){seen.add(b);applyBox(b);}},
+    );
+    for(const d of this.gallery.doors)if(doorClosed(d)&&len3(pos,d.pos)<4)applyBox(doorBox(d));
+    const rm=this.region(mouth);
+    if(rm?.shaft)applyBox(rm);
+    else if(!rm){
+      const rNow=this.region(pos);
+      if(rNow){
+        if(mouth[0]+rad>rNow.max[0])push[0]=Math.min(push[0],rNow.max[0]-(mouth[0]+rad)-.02);
+        if(mouth[0]-rad<rNow.min[0])push[0]=Math.max(push[0],rNow.min[0]-(mouth[0]-rad)+.02);
+        if(mouth[2]+rad>rNow.max[2])push[2]=Math.min(push[2],rNow.max[2]-(mouth[2]+rad)-.02);
+        if(mouth[2]-rad<rNow.min[2])push[2]=Math.max(push[2],rNow.min[2]-(mouth[2]-rad)+.02);
+      }
+    }
+    const tryMove=(vec:Point)=>{
+      const mag=Math.hypot(vec[0],vec[1],vec[2]);
+      if(mag<1e-5)return null;
+      const scale=Math.min(mag,maxStep)/mag;
+      const cand:[number,number,number]=[pos[0]+vec[0]*scale,pos[1]+vec[1]*scale,pos[2]+vec[2]*scale];
+      const rc=this.region(cand);if(!rc||rc.shaft)return null;
+      const minY=rc.min[1]+bodies.eel.height/2+.14,maxY=Math.max(minY,this.maxSwimY('eel',cand,rc));
+      cand[1]=Math.max(minY,Math.min(maxY,cand[1]));
+      return this.canMove('eel',pos,cand,-1)?cand:null;
+    };
+    const direct=tryMove(push);
+    if(direct&&this.eelMouthClear(direct,yaw))return direct;
+    let best:Point|null=direct;
+    // If combined push is partially blocked (e.g. narrow corridor back wall), test axis-separated, back-off and tangent slides.
+    const fx=Math.sin(yaw),fz=Math.cos(yaw);
+    const alts:Point[]=[
+      [push[0],0,push[2]],[push[0],0,0],[0,0,push[2]],[0,push[1],0],
+      [-fx*maxStep,0,-fz*maxStep],[-fz*maxStep,0,fx*maxStep],[fz*maxStep,0,-fx*maxStep],
+    ];
+    for(const alt of alts){
+      const cand=tryMove(alt);
+      if(!cand)continue;
+      if(this.eelMouthClear(cand,yaw))return cand;
+      if(!best)best=cand;
+    }
+    return best??pos;
   }
   private build(k:Kind):Graph{
     const g:Graph={nodes:[],edges:[],bins:new Map(),hinges:new Map(),compSize:new Int32Array(0)},e=extents(k),mode=bodies[k].mode;
@@ -368,7 +492,14 @@ export class ShipNav {
     if(this.isValid(k,pos,face))return {pos,face,projected:false};
     const r=this.region(pos);
     if(r){
-      const base:Point=bodies[k].mode==='swim3d'?[pos[0],Math.min(pos[1],this.maxSwimY(k,pos,r)),pos[2]]:pos;
+      let base:Point=bodies[k].mode==='swim3d'?[pos[0],Math.min(pos[1],this.maxSwimY(k,pos,r)),pos[2]]:pos;
+      if(face>=0&&face<this.gallery.surfaces.length){
+        const f=this.gallery.surfaces[face],lat=f.axis===0?2:0,h=bodies[k].height/2;
+        const clamped:[number,number,number]=[base[0],Math.max(f.bottom,Math.min(f.top,base[1])),base[2]];
+        clamped[f.axis]=f.at+f.sign*(h+.05);
+        clamped[lat]=Math.max(f.span[0],Math.min(f.span[1],clamped[lat]));
+        base=clamped;
+      }
       if(this.isValid(k,base,face))return {pos:base,face,projected:true};
       const dirs:readonly [number,number][]=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
       for(const rad of [.08,.18,.32,.5]){
@@ -490,7 +621,8 @@ export class ShipNav {
       for(const next of g.edges[id]){
         // Wall crawling stays inside the region the spider is in now; other rooms are reached over the floor.
         const m=g.nodes[next];if(done[next]||m.face>=0&&m.r!==start.r||m.door&&(!fitsDoor(k,m.door)||!allow(m.door)))continue;
-        const c=cost[id]+len3(n.p,m.p)*(1+.015*Math.abs(Math.sin(next*bias)));
+        const wallPenalty=k==='eel'&&!m.door?Math.max(0,1.15-this.horizontalClearance(m.p,bodies.eel.height))*1.4:0;
+        const c=cost[id]+len3(n.p,m.p)*(1+.015*Math.abs(Math.sin(next*bias))+wallPenalty);
         if(c>=cost[next])continue;cost[next]=c;parent[next]=id;heap.push(next,c+len3(m.p,goal.p));
       }
     }
@@ -498,14 +630,19 @@ export class ShipNav {
     const steps:Node[]=[];
     for(let i=0;i<raw.length;){
       const a=raw[i];steps.push(a);let j=i+1;
+      const baseExt=this.extent(k,a.face);
+      const pullExt:Point=k==='eel'?[Math.max(baseExt[0],.62),baseExt[1],Math.max(baseExt[2],.62)]:baseExt;
       while(j+1<raw.length&&!a.door&&!raw[j].door&&!raw[j+1].door&&
-        a.r===raw[j+1].r&&a.face===raw[j].face&&a.face===raw[j+1].face&&this.clear(a.p,raw[j+1].p,this.extent(k,a.face)))j++;
+        a.r===raw[j+1].r&&a.face===raw[j].face&&a.face===raw[j+1].face&&this.clear(a.p,raw[j+1].p,pullExt))j++;
       i=j;
     }
     const oriented:Node[]=[];
     for(const [i,n] of steps.entries()){
       if(i){const prev=steps[i-1],hinge=g.hinges.get(prev.id+'/'+n.id);
-        if(hinge)oriented.push({...prev,p:hinge},{...n,p:hinge});
+        if(hinge){
+          if((prev.face<0)!==(n.face<0))oriented.push({...(prev.face<0?prev:n),p:hinge,hinge:true});
+          else oriented.push({...prev,p:hinge,hinge:true},{...n,p:hinge,hinge:true});
+        }
       }
       oriented.push(n);
     }

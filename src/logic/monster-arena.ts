@@ -161,17 +161,17 @@ function moveShipKnockback(ai:ShipAI,t:Target,delta:Point):Point{
 }
 function stepShipSlide(ai:ShipAI,k:MonsterModelId,pos:Point,dir:Point,dist:number,face:number,targetY?:number):Point{
   const rNow=ai.nav.region(pos);
-  let dy=0;
+  let dy=face>=0?dir[1]*dist:0;
   if(targetY!==undefined&&rNow){
-    const minY=rNow.min[1]+bodies[k].height/2+.16,maxY=ai.nav.maxSwimY(k,pos,rNow);
+    const minY=rNow.min[1]+bodies[k].height/2+.14,maxY=ai.nav.maxSwimY(k,pos,rNow);
     const goalY=clamp(targetY,minY,Math.max(minY,maxY));
     dy=clamp(goalY-pos[1],-dist*.55,dist*.55);
   }
   const cand:[number,number,number]=[pos[0]+dir[0]*dist,pos[1]+dy,pos[2]+dir[2]*dist];
   const rCand=ai.nav.region(cand);
   if(bodies[k].mode==='swim3d'&&rCand){
-    const maxY=ai.nav.maxSwimY(k,cand,rCand);
-    if(cand[1]>maxY)cand[1]=maxY;
+    const minY=rCand.min[1]+bodies[k].height/2+.14,maxY=Math.max(minY,ai.nav.maxSwimY(k,cand,rCand));
+    cand[1]=clamp(cand[1],minY,maxY);
   }
   if(ai.nav.canMove(k,pos,cand,face))return cand;
   let cur:Point=pos;
@@ -190,8 +190,11 @@ function pickShipEelDir(ai:ShipAI,pos:Point,away:Point,preferSide:number):Point{
     const rad=(deg*preferSide)*Math.PI/180,c=Math.cos(rad),sn=Math.sin(rad);
     const d:Point=[away[0]*c-away[2]*sn,0,away[0]*sn+away[2]*c];
     const clear=ai.nav.rayClearance('eel',pos,d,3.6,-1);
+    const probeDist=Math.min(1.4,clear*.7);
+    const probe:Point=[pos[0]+d[0]*probeDist,pos[1],pos[2]+d[2]*probeDist];
+    const centerGap=ai.nav.horizontalClearance(probe,bodies.eel.height);
     const align=d[0]*away[0]+d[2]*away[2];
-    const score=clear*1.35+align*1.55;
+    const score=clear*1.25+centerGap*.75+align*1.5;
     if(score>bestScore){bestScore=score;best=d;}
   }
   return best;
@@ -961,7 +964,8 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     const riseOk=m.surface>=0
       ||(!headingToWall&&s.position[1]-t.pos[1]<=T.spiderGroundLeapMaxRise&&s.position[1]-groundY<=T.spiderGroundLeapMaxRise);
     const climbingToLevel=m.surface>=0&&!!climbGoal&&climbGoal.face>=0
-      &&Math.abs(t.pos[1]-s.position[1])>.85
+      &&s.position[1]>t.pos[1]+.85
+      &&climbGoal.p[1]>t.pos[1]+.35
       &&Math.abs(climbGoal.p[1]-s.position[1])<Math.abs(t.pos[1]-s.position[1])-.35;
     if(riseOk&&!climbingToLevel&&ai.nav.clear(leapStart(t,m),s.position,T.spiderAirHalf)){
       m.leapTelegraph=SPIDER_LEAP_TELEGRAPH;m.leapKind='attack';m.speed=0;
@@ -972,15 +976,30 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     }
   }
   if(!attacking&&m.kind==='spider'&&m.surface>=0&&m.travelLeapCooldown===0&&b.path.length>0&&b.path[b.path.length-1].face<0){
-    // Travel wall-drop pounce (1.0 s cooldown, non-damaging): when the route turns down onto the floor, leap to that floor spot.
-    let i=b.path.findIndex(n=>n.face<0);
-    if(i>=0&&i<=2){
-      while(b.path[i+1]?.id===b.path[i].id)i++;
-      const land=b.path[i].p,start=leapStart(t,m);
-      if(ai.nav.region(land)&&ai.nav.sight(start,land)){b.path=[];startLeap(t,m,add(land,t.pos,-1),'travel');return;}
+    // Travel wall-drop pounce (1.0 s cooldown, non-damaging): from any wall height, leap to the earliest clear floor node within leapRange.
+    const start=leapStart(t,m);
+    let land:Point|null=null;
+    for(let i=0;i<b.path.length;i++){
+      const n=b.path[i];
+      if(n.face>=0||n.hinge)continue;
+      const rLand=ai.nav.region(n.p);
+      if(!rLand||rLand.shaft||len3(start,n.p)>T.leapRange)continue;
+      if(ai.nav.clear(start,n.p,T.spiderAirHalf)){land=n.p;break;}
     }
+    if(land){b.path=[];startLeap(t,m,add(land,start,-1),'travel');return;}
   }
-  const eelGoalY=s.position[1]-.1;
+  const eelBob=Math.sin(b.swimClock*T.eelBobRate)*T.eelBobAmp;
+  const eelGoalY=s.position[1]-.1+eelBob;
+  const pickEelWeave=():Point=>{
+    const pref=Math.sin(m.clock*.7)>=0?1:-1;
+    const left:Point=[-away[2]*pref,0,away[0]*pref],right:Point=[-left[0],0,-left[2]];
+    const scoreDir=(d:Point)=>{
+      const clr=ai.nav.rayClearance('eel',t.pos,d,1.6,-1);
+      const probe:Point=[t.pos[0]+d[0]*Math.min(1,clr*.7),t.pos[1],t.pos[2]+d[2]*Math.min(1,clr*.7)];
+      return clr+ai.nav.horizontalClearance(probe,bodies.eel.height)*.9;
+    };
+    return scoreDir(left)>=scoreDir(right)?left:right;
+  };
   if(attacking){
     if(m.kind==='eel'&&m.phase==='flee'){
       const next=stepShipSlide(ai,'eel',t.pos,m.fleeDir,T.fleeSpeed*dt,b.face,eelGoalY);
@@ -994,14 +1013,12 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
       let moveDir:Point;
       if(dist<nearHold)moveDir=pickShipEelDir(ai,t.pos,away,m.swing%2===0?1:-1);
       else if(dist>farHold&&sight)moveDir=[-away[0],0,-away[2]];
-      else{
-        const weave=Math.sin(m.clock*.7);
-        const side:Point=[-away[2]*(weave>=0?1:-1),0,away[0]*(weave>=0?1:-1)];
-        moveDir=ai.nav.rayClearance('eel',t.pos,side,1.2,-1)>.5?side:[-side[0],0,-side[2]];
-      }
+      else moveDir=pickEelWeave();
       t.pos=stepShipSlide(ai,'eel',t.pos,moveDir,pace*(dist>=nearHold&&dist<=farHold?.6:1)*dt,b.face,eelGoalY);
     }else{
-      const dir=m.phase==='flee'?m.fleeDir:forwardOf(m.yaw);
+      const dir=m.phase==='flee'?m.fleeDir
+        :m.kind==='spider'&&b.face>=0?alongSurface(m.up,to,m.fwd)
+        :forwardOf(m.yaw);
       const pace=m.phase==='flee'?T.fleeSpeed:
         (m.phase==='windup'||m.phase==='recover')&&m.kind==='spider'?st.speed*T.spiderPress:0;
       if(pace)t.pos=stepShipSlide(ai,m.kind,t.pos,dir,pace*dt,b.face);
@@ -1016,10 +1033,7 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
         const retreat=pickShipEelDir(ai,t.pos,away,m.swing%2===0?1:-1);
         t.pos=stepShipSlide(ai,'eel',t.pos,retreat,st.speed*dt,b.face,eelGoalY);
       }else{
-        const weave=Math.sin(m.clock*.7);
-        const side:Point=[-away[2]*(weave>=0?1:-1),0,away[0]*(weave>=0?1:-1)];
-        const dir:Point=ai.nav.rayClearance('eel',t.pos,side,1.2,-1)>.5?side:[-side[0],0,-side[2]];
-        t.pos=stepShipSlide(ai,'eel',t.pos,dir,st.speed*.6*dt,b.face,eelGoalY);
+        t.pos=stepShipSlide(ai,'eel',t.pos,pickEelWeave(),st.speed*.6*dt,b.face,eelGoalY);
       }
       if(m.cooldown===0&&dist<=st.reach&&Math.abs(wrap(Math.atan2(to[0],to[2])-m.yaw))<.5)startAttack(m);
     }
@@ -1028,6 +1042,8 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
     if(m.kind==='eel'&&dist<T.fleeRange&&m.fleeCooldown===0)startShipFlee(ai,t,m,to);
     else if(m.cooldown===0&&Math.abs(wrap(Math.atan2(to[0],to[2])-m.yaw))<.5)startAttack(m);
   }else if(m.phase!==(b.phase==='chase'?'chase':'idle'))setPhase(m,b.phase==='chase'?'chase':'idle');
+  // Smooth mouth-outpost wall clearance after all eel motion & yaw turns (aiming, patrol, cruise, flee), never locking yaw.
+  if(m.kind==='eel')t.pos=ai.nav.resolveEelMouth(t.pos,m.yaw,6.5*dt);
   // Spider legs step through an in-place turn and ease back to rest instead of snapping (stop-start crowding).
   const turned=m.kind==='spider'&&m.surface!==AIR?Math.abs(wrap(m.yaw-yaw0))*.45:0;
   const moved=len3(before,t.pos)+turned;m.stride+=moved;
