@@ -117,10 +117,20 @@ function amber():ItemPart[] {
     }
     for(let i=0;i<3;i++)s.push(wire([d,8+i,0],[d*(2.6+.8*i),5.4+i,-1],.67,'insect'));
   }
-  return [part('amber-inclusion',s),part('amber-stone',[solid([-10,2,-5],[10,17,5],(x,y,z)=>{
+  // Gem outline. The foot is flared outward (x 2 / z 3 cells on the first three rows, x 1 / z 2 on the next two,
+  // never past the ebony plate) so all four brass pegs sit inside the amber with >=2 cells of margin on every side.
+  const gem=(x:number,y:number,z:number)=>{
     const h=y-9; return Math.abs(x+.19*h)+.39*Math.abs(h)+.58*Math.abs(z)<10.5 &&
       Math.abs(h-.18*x)+.55*Math.abs(z)<8.8 && Math.abs(z+.16*x-.12*h)<5;
-  },'amber')],{crystal:true})];
+  };
+  const flare=(x:number,y:number,z:number)=>{
+    if(gem(x,y,z))return true;
+    const dx=y<5?2:y<7?1:0, dz=y<5?3:y<7?2:0;
+    if(!dx||Math.abs(x)>8.5||Math.abs(z)>5)return false;
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)if(gem(x+i*dx/2,y,z+j*dz/2))return true;
+    return false;
+  };
+  return [part('amber-inclusion',s),part('amber-stone',[solid([-10,2,-6],[10,17,6],flare,'amber')],{crystal:true})];
 }
 
 function agarCasket():ItemPart[] {

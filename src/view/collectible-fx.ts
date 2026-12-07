@@ -11,21 +11,42 @@ export const GRADES:Grade[]=['white','blue','purple','gold','red'];
 // Particle tiers per grade: cube motes, soft voxel mist, bling cross-star flashes.
 type Fx={sparks:number; mist:number; stars:number};
 export const FX:Record<Grade,Fx> = {
-  white: {sparks:6, mist:0,stars:0},
-  blue:  {sparks:8, mist:2,stars:0},
-  purple:{sparks:10,mist:4,stars:0},
-  gold:  {sparks:13,mist:5,stars:3},
-  red:   {sparks:16,mist:6,stars:4},
+  white: {sparks:4, mist:0,stars:0},
+  blue:  {sparks:5, mist:1,stars:0},
+  purple:{sparks:6, mist:2,stars:2},
+  gold:  {sparks:8, mist:3,stars:4},
+  red:   {sparks:10,mist:4,stars:6},
 };
+// Antique sites replace the grade particles with one rainbow set of the same size and behaviour.
+const ANTIQUE_FX:Fx={sparks:9,mist:3,stars:4};
 // Bare grade sites (no model) pretend to be a small item of this height.
-const BARE_HEIGHT=.26, ANTIQUE_SPARKS=12, ANTIQUE_MIST=5;
-// Cube edge lengths (m). Antique particles are ~1.45x the regular ones.
-const SPARK=.0135, MIST=.05, STAR=.034, ANTIQUE_SPARK=.0195, ANTIQUE_MIST_SIZE=.072;
+const BARE_HEIGHT=.26;
+// Cube edge lengths (m). Mist is a thin haze: .042 / .049 / .056.
+const SPARK=.0135, MIST=.042, STAR=.04;
 const KINDS=['matte','metal','gloss'] as const;
 export const ITEM_MATS:string[]=[
-  'item-glow','item-translucent', ...GRADES.flatMap(g=>KINDS.map(k=>`item-lit-${k}-${g}`)),
+  'item-glow','item-translucent', ...KINDS.map(k=>`item-lit-${k}`),
   ...GRADES.flatMap(g=>['spark','mist'].map(k=>`item-${k}-${g}`)), 'item-antique-spark','item-antique-mist'];
-export const ITEM_MESHES=['fx-cube'] as const;
+
+// Every particle cube mesh carries its own life cycle in its vertex colour (r = phase, g = period selector).
+// salvage_lab::collectible_fx decodes it with the same constants (PERIOD_MIN / PERIOD_SPAN) to fade alpha in and out.
+export const LIFE_VARIANTS=16, PERIOD_MIN=3.4, PERIOD_SPAN=2.2;
+export const ITEM_MESHES=Array.from({length:LIFE_VARIANTS},(_,k)=>`fx-cube-${k}`);
+export function cubeLife(variant:number){
+  const phase=Math.fround((variant*.618034)%1), selector=Math.fround((variant*.381966+.13)%1);
+  return {phase,selector,period:PERIOD_MIN+PERIOD_SPAN*selector};
+}
+const smooth=(a:number,b:number,x:number)=>{const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k);};
+// Same envelope as lifeEnvelope() in the shader: 0 -> fade in -> hold -> smooth fade out to 0.
+const envelope=(u:number)=>smooth(0,.25,u)*(1-smooth(.6,1,u));
+const hash=(a:number,b:number,c:number)=>{const v=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return v-Math.floor(v);};
+const TAU=Math.PI*2;
+
+// Body rim light mode, switched with the R key in the items room (ITEM_RIM_NAMES[mode] is logged on every change).
+export const ITEM_RIM_NAMES=['白色轮廓光','本体色提亮轮廓光'] as const;
+export const itemRim={mode:0};
+export function cycleItemRim(){itemRim.mode=(itemRim.mode+1)%ITEM_RIM_NAMES.length;return itemRim.mode;}
+
 export type ItemRefs={meshes:Record<string,string>; materials:string[]};
 // baseR: horizontal outer radius of the model; particles orbit outside it.
 export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; baseR:number}
@@ -44,16 +65,14 @@ function spin(r:NonNullable<ItemPart['rotor']>,t:number){
 
 // One reusable instance per loot drop. The owner supplies shared handles and drives time.
 export function mountCollectible(world:World,site:LootSite,meshes:Map<string,AssetHandle<'mesh'>>,
-  mats:Map<string,AssetHandle<'material'>>,phase:number){
+  mats:Map<string,AssetHandle<'material'>>,seed:number){
   const entities:EntityHandle[]=[], updates:((t:number)=>void)[]=[];
-  const {pos:[x,y,z],grade,item,antique,baseR}=site, fx=FX[grade], H=item?item.height:BARE_HEIGHT;
+  const {pos:[x,y,z],grade,item,antique,baseR}=site, H=item?item.height:BARE_HEIGHT;
   const mat=(name:string)=>mats.get(name)!;
-  // Particles live around the lower-to-waist body (y+.03 .. y+.75H at birth) and fade out by y+H+.18.
+  // Particles are born around the lower body to waist (y+.03 .. y+.75H) and are gone by y+H+.18.
   // Orbit bands sit outside the model: sparks/stars baseR+.06..+.15, mist baseR+.05..+.14.
   const CEIL=H+.18, LOW=.03, BIRTH=H*.75-LOW;
   const band=(lo:number,hi:number,k:number)=>baseR+lo+(hi-lo)*k;
-  // Rise from a staggered birth height to the ceiling; returns height and 0..1 life.
-  const rise=(h:number,k:number)=>{const b=LOW+((k*.618+phase*.17)%1)*BIRTH;return y+b+h*(CEIL-b);};
   function mesh(id:string,materials:AssetHandle<'material'>[],pos:V3,scale:V3=[1,1,1]){
     const entity=world.spawn({component:Name,data:{value:id}},
       {component:Transform,data:{pos,scale}},{component:MeshFilter,data:{assetHandle:meshes.get(id)!}},
@@ -61,14 +80,18 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
     entities.push(entity);
     return entity;
   }
-  // Unit voxel cube; the returned mover sets position and a per-axis scale factor.
-  const cube=(material:string,size:number)=>{
-    const e=mesh('fx-cube',[mat(material)],[x,y+H*.5,z],[0,0,0]);
+  // A unit voxel cube on its own life cycle; the mover sets position and a per-axis scale factor.
+  const cube=(material:string,size:number,variant:number)=>{
+    const e=mesh('fx-cube-'+variant,[mat(material)],[x,y+H*.5,z],[0,0,0]);
     return (px:number,py:number,pz:number,sx:number,sy=sx,sz=sx)=>
-      world.set(e,Transform,{pos:[px,py,pz],scale:[sx*size,sy*size,sz*size]}).unwrap();
+      world.set(e,Transform,{pos:[px,py,pz],scale:[Math.max(sx,1e-4)*size,Math.max(sy,1e-4)*size,Math.max(sz,1e-4)*size]}).unwrap();
+  };
+  const cycle=(variant:number,t:number)=>{
+    const {phase,period}=cubeLife(variant), v=t/period+phase, n=Math.floor(v);
+    return {n,u:v-n};
   };
   if(item){
-    const kinds=KINDS.map(k=>mat(`item-lit-${k}-${grade}`));
+    const kinds=KINDS.map(k=>mat(`item-lit-${k}`));
     for(const {model,crystal,rotor} of item.parts){
       const e=mesh(model.id,crystal?Array(4).fill(mat('item-translucent')):[...kinds,mat('item-glow')],site.pos);
       updates.push(t=>{
@@ -78,48 +101,38 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
       });
     }
   }
-  // Voxel cube motes: slow spiral around the body, pulsing size for a bling shimmer.
+  const fx=antique?ANTIQUE_FX:FX[grade];
+  const sparkMat=antique?'item-antique-spark':`item-spark-${grade}`, mistMat=antique?'item-antique-mist':`item-mist-${grade}`;
+  let uid=0;
+  const pick=()=>{const id=uid++;return {id,variant:(id*5+seed*7)%LIFE_VARIANTS};};
+  // Cube motes: orbit the body continuously, bob gently, and each fades 0 -> peak -> 0 on its own schedule,
+  // then is re-seated at a new angle / radius / height while invisible.
   for(let i=0;i<fx.sparks;i++){
-    const move=cube(`item-spark-${grade}`,SPARK);
+    const {id,variant}=pick(), move=cube(sparkMat,SPARK,variant), w=.6+.4*hash(id,seed,9);
     updates.push(t=>{
-      const h=(t*.15+i/fx.sparks+phase*.13)%1, a=3.2*h+i*2.4+phase, r=band(.06,.15,.5+.5*Math.sin(i*1.9+h*2.6));
-      const tw=.45+.55*Math.abs(Math.sin(t*3.1+i*1.7))*Math.sin(Math.PI*h);
-      move(x+r*Math.cos(a),rise(h,i),z+r*Math.sin(a),tw);
+      const {n,u}=cycle(variant,t), e=envelope(u);
+      const a=w*t+TAU*hash(id,n,1), r=band(.06,.15,hash(id,n,2)), b=LOW+hash(id,n,3)*BIRTH;
+      move(x+r*Math.cos(a),y+b+u*(CEIL-b)+.008*Math.sin(t*1.7+id),z+r*Math.sin(a),e*(.8+.2*Math.sin(t*5+id*1.7)));
     });
   }
-  // Soft voxel mist: born in the lower half, drifting up and fading by shrinking.
+  // Soft voxel mist: thin haze blocks that drift up the lower half of the body and dissolve.
   for(let i=0;i<fx.mist;i++){
-    const move=cube(`item-mist-${grade}`,MIST+.01*(i%3));
+    const {id,variant}=pick(), move=cube(mistMat,MIST+.007*(i%3),variant), w=.35+.2*hash(id,seed,8);
     updates.push(t=>{
-      const h=(t*.07+i/fx.mist+phase*.21)%1, a=i*2.1+phase+t*.25, r=band(.05,.14,.5+.5*Math.sin(a*.7));
-      move(x+r*Math.cos(a),y+LOW+H*.1+h*(H*.8),z+r*Math.sin(a),Math.sin(Math.PI*h));
+      const {n,u}=cycle(variant,t), e=Math.sqrt(envelope(u));
+      const a=w*t+TAU*hash(id,n,1), r=band(.05,.14,hash(id,n,2)), b=LOW+H*.08+hash(id,n,3)*H*.3;
+      move(x+r*Math.cos(a),y+b+u*H*.4,z+r*Math.sin(a),e);
     });
   }
-  // Gold / red cross-star flashes: three crossed voxel bars that pulse briefly in turn.
+  // Bling stars: three crossed voxel bars that grow out of a point, glint and shrink away on the same cycle.
   for(let k=0;k<fx.stars;k++){
-    const bars=[0,1,2].map(()=>cube(`item-spark-${grade}`,STAR));
-    const a0=k*2.4+phase, py=y+H*(.25+.22*k);
+    const {id,variant}=pick(), bars=[0,1,2].map(()=>cube(sparkMat,STAR,variant)), w=.5+.3*hash(id,seed,7);
     updates.push(t=>{
-      const s=Math.max(0,Math.sin(t*1.9+k*2.1+phase))**10+.0001, f=.2*s+.0001;
-      const rs=band(.06,.15,.7), px=x+rs*Math.cos(a0+t*.2), pz=z+rs*Math.sin(a0+t*.2);
-      bars[0](px,py,pz,s,f,f); bars[1](px,py,pz,f,s,f); bars[2](px,py,pz,f,f,s);
+      const {n,u}=cycle(variant,t), e=envelope(u), f=.2*e;
+      const a=w*t+TAU*hash(id,n,1), r=band(.06,.15,hash(id,n,2)), py=y+H*(.15+.6*hash(id,n,3))+u*.05;
+      const px=x+r*Math.cos(a), pz=z+r*Math.sin(a);
+      bars[0](px,py,pz,e,f,f); bars[1](px,py,pz,f,e,f); bars[2](px,py,pz,f,f,e);
     });
-  }
-  if(antique){
-    for(let i=0;i<ANTIQUE_SPARKS;i++){
-      const move=cube('item-antique-spark',ANTIQUE_SPARK);
-      updates.push(t=>{
-        const h=(t*.15+i/ANTIQUE_SPARKS)%1, a=i*2.4+t*.7, r=band(.06,.15,.5+.5*Math.sin(i*2.3+h*2.2));
-        move(x+r*Math.cos(a),rise(h,i),z+r*Math.sin(a),.4+.6*Math.sin(Math.PI*h));
-      });
-    }
-    for(let i=0;i<ANTIQUE_MIST;i++){
-      const move=cube('item-antique-mist',ANTIQUE_MIST_SIZE);
-      updates.push(t=>{
-        const h=(t*.07+i/ANTIQUE_MIST)%1, a=i*1.6+t*.22, r=band(.05,.14,.5+.5*Math.sin(a*.8));
-        move(x+r*Math.cos(a),y+LOW+H*.1+h*(H*.8),z+r*Math.sin(a),Math.sin(Math.PI*h));
-      });
-    }
   }
   return {update(t:number){for(const move of updates)move(t);},
     dispose(){for(const e of entities)world.despawn(e).unwrap();}};
@@ -137,17 +150,35 @@ export const collectibleFx:Plugin.Object<{sites:LootSite[];refs:ItemRefs}>={
         meshes.set(key,mesh);
         yield ()=>assets.release(mesh).unwrap();
       }
+      // Copies of the shared sources carry per-session state: the rim mode (lit bodies) and the particle clock.
+      const lit:AssetHandle<'material'>[]=[], clocked:AssetHandle<'material'>[]=[];
       for(const [i,guid] of refs.materials.entries()){
-        const mat=(await assets.load(assets.parseGuid(guid),'material')).unwrap();
-        materials.set(ITEM_MATS[i],mat);
-        yield ()=>assets.release(mat).unwrap();
+        const name=ITEM_MATS[i];
+        const source=(await assets.load(assets.parseGuid(guid),'material')).unwrap();
+        yield ()=>assets.release(source).unwrap();
+        if(!name.startsWith('item-lit-')&&!name.startsWith('item-spark-')&&!name.startsWith('item-mist-')&&!name.startsWith('item-antique-')){
+          materials.set(name,source);
+          continue;
+        }
+        const copy=assets.copy(source).unwrap();
+        yield ()=>assets.release(copy).unwrap();
+        materials.set(name,copy);
+        (name.startsWith('item-lit-')?lit:clocked).push(copy);
       }
+      let rimApplied=-1;
       const instances=sites.map((s,i)=>mountCollectible(world,s,meshes,materials,i));
       yield ()=>instances.forEach(instance=>instance.dispose());
       let t=0;
       const name='salvage-collectible-animation';
       world.addSystem(Update,{name,before:[PROPAGATE_TRANSFORMS_SYSTEM],queries:[],fn(){
         t+=world.getResource(Time).delta;
+        if(rimApplied!==itemRim.mode){
+          rimApplied=itemRim.mode;
+          for(const h of lit)assets.update(h,{values:{rimMode:rimApplied}}).unwrap();
+          console.info(`[items] 轮廓光模式 ${rimApplied+1}/${ITEM_RIM_NAMES.length}：${ITEM_RIM_NAMES[rimApplied]}`);
+        }
+        // One shared clock drives the CPU re-seating and the shader alpha envelope, so they can never drift apart.
+        for(const h of clocked)assets.update(h,{values:{clock:t}}).unwrap();
         for(const instance of instances)instance.update(t);
       }}).unwrap();
       yield ()=>world.removeSystem(Update,name).unwrap();

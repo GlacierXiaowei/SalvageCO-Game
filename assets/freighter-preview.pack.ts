@@ -14,7 +14,7 @@ import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
 import { itemGallery, ITEM_SITES } from '../src/data/item-gallery.ts';
 import { COLLECTIBLES } from '../src/data/collectible-models.ts';
-import { collectibleFx, ITEM_MATS, ITEM_MESHES, type ItemRefs } from '../src/view/collectible-fx.ts';
+import { collectibleFx, cycleItemRim, ITEM_MATS, ITEM_MESHES, type ItemRefs } from '../src/view/collectible-fx.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
 import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/monster-gallery.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
@@ -441,10 +441,11 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs}>={
             for(let i=0;i<8;i++)if(input.justPressedCode('F'+(i+2)))jump(arrangement!.viewIds!.length+1+i);
           }
           if(lab==='items'){
-            // 0 总览 | 1–6 逐件特写 | 7 古董对照 | 8 展台特写 | B 五档品质 | N 明暗光照切换
+            // 0 总览 | 1–6 逐件特写 | 7 古董对照 | 8 展台特写 | B 五档品质 | N 明暗光照切换 | R 轮廓光切换（白 / 本体色提亮）
             if(input.justPressedCode('Digit0'))jump(8);
             if(input.justPressedCode('KeyB'))jump(9);
             if(input.justPressedCode('KeyN'))itemsDark=!itemsDark;
+            if(input.justPressedCode('KeyR'))cycleItemRim();
           }
           for(let i=0;i<(lab==='items'?8:lab==='containers'?7:preset?6:5);i++)
             if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);

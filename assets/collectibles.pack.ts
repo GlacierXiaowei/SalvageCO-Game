@@ -5,6 +5,7 @@ import { COLLECTIBLES } from '../src/data/collectible-models.ts';
 import { exhibitBench } from '../src/data/item-gallery.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
+import { cubeLife, LIFE_VARIANTS } from '../src/view/collectible-fx.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 import { voxelMeshAsset } from './voxels.pack.ts';
 
@@ -18,12 +19,12 @@ function coloredMesh(position:number[],color:number[],indices:number[]) {
   return section.ok?b.build():section;
 }
 
-// Unit FX mesh (scaled per instance). All colour and alpha come from salvage_lab::collectible_fx.
-const WHITE=[1,1,1,1];
-// Unit voxel cube, centred.
-function cube() {
+// Unit voxel cube, centred. Each of the LIFE_VARIANTS meshes carries its own life cycle in the vertex colour
+// (r = phase, g = period selector) so salvage_lab::collectible_fx can fade every particle on its own schedule.
+function cube(variant:number) {
+  const {phase,selector}=cubeLife(variant);
   const p:number[]=[],c:number[]=[],idx:number[]=[];
-  for(let k=0;k<8;k++){p.push(k&1?.5:-.5,k&2?.5:-.5,k&4?.5:-.5);c.push(...WHITE);}
+  for(let k=0;k<8;k++){p.push(k&1?.5:-.5,k&2?.5:-.5,k&4?.5:-.5);c.push(phase,selector,1,1);}
   for(const [a,b,d,e] of [[0,1,3,2],[4,6,7,5],[0,2,6,4],[1,5,7,3],[0,4,5,1],[2,3,7,6]])
     idx.push(a,b,d,a,d,e);
   return coloredMesh(p,c,idx);
@@ -43,9 +44,11 @@ export default definePack({
       if(!result.ok)return result;
       out['mesh/'+model.id]=result.value;
     }
-    const fxCube=cube();
-    if(!fxCube.ok)return fxCube;
-    out['mesh/fx-cube']=fxCube.value;
+    for(let k=0;k<LIFE_VARIANTS;k++){
+      const fxCube=cube(k);
+      if(!fxCube.ok)return fxCube;
+      out['mesh/fx-cube-'+k]=fxCube.value;
+    }
     return ok(out);
   },
 });

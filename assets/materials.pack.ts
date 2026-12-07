@@ -25,7 +25,7 @@ const sparkBlend = {
 } as const;
 const itemFx = (grade: number, mode: number, renderState: typeof sparkBlend | typeof waterBlend) => Materials.standard({
   surfaceModule: 'salvage_lab::collectible_fx', queue: RenderQueue.Transparent, renderState,
-  parameters: [{ name: 'grade', type: 'f32' }, { name: 'mode', type: 'f32' }], values: { grade, mode } });
+  parameters: [{ name: 'grade', type: 'f32' }, { name: 'mode', type: 'f32' }, { name: 'clock', type: 'f32' }], values: { grade, mode, clock: 0 } });
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.materials, name: 'Salvage / Plain surfaces',
   build: () => ok({
@@ -38,12 +38,12 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
-    // 藏品本体：统一走 collectible_surface（360° 固有色自亮保底 + 纯品质色菲涅尔轮廓光），无点光。
-    ...Object.fromEntries(GRADES.flatMap((grade, g) => ['matte', 'metal', 'gloss'].map((kind, k) =>
-      [`material/item-lit-${kind}-${grade}`, Materials.standard({
+    // 藏品本体：全品质统一走 collectible_surface（360° 固有色自亮保底 + 菲涅尔轮廓光，rimMode 0 白 / 1 本体色提亮，R 键运行时切换），无点光。
+    ...Object.fromEntries(['matte', 'metal', 'gloss'].map((kind, k) =>
+      [`material/item-lit-${kind}`, Materials.standard({
         surfaceModule: 'salvage_lab::collectible_surface',
-        parameters: [{ name: 'grade', type: 'f32' }, { name: 'kind', type: 'f32' }],
-        values: { grade: g, kind: k } })]))),
+        parameters: [{ name: 'kind', type: 'f32' }, { name: 'rimMode', type: 'f32' }],
+        values: { kind: k, rimMode: 0 } })])),
     'material/item-translucent': Materials.unlit([1,1,1,.28], {
       queue: RenderQueue.Transparent, renderState: { ...waterBlend, cullMode: 'back' } }),
     'material/item-glow': Materials.unlit([.88,.88,.88,1]),
