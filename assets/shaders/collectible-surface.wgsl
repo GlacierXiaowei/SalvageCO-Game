@@ -4,7 +4,6 @@
 
 // Collectible body, identical for every grade: matte / metal / gloss response (material.kind 0/1/2),
 // a 360° self-lit floor in the body's own pigment, and a Fresnel rim.
-// material.rimMode 0: pure white rim | 1: the body's own colour, brightened (gold glows gold, jade glows green).
 fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
   let base = input.vertexColor.rgb;
   let n = normalize(input.vertexNormalWS);
@@ -21,10 +20,7 @@ fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
     lift = 0.22;
   }
   let rimMask = pow(1.0 - abs(dot(n, v)), 2.3);
-  var rimColor = vec3<f32>(0.18);
-  if (material.rimMode > 0.5) {
-    rimColor = min(base * 2.4 + vec3<f32>(0.04), vec3<f32>(1.0)) * 0.30;
-  }
+  let rimColor = min(base * 2.4 + vec3<f32>(0.04), vec3<f32>(1.0)) * 0.30;
   let emissive = base * lift + rimColor * rimMask;
   return SurfaceData(base, n, metallic, roughness, emissive, 1.0, 1.0, 0.0);
 }

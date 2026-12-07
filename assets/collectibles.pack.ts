@@ -1,7 +1,7 @@
 import { createMeshBuilder } from '@forgeax/engine/geometry';
 import { definePack } from '@forgeax/engine/pack/source';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
-import { COLLECTIBLES } from '../src/data/collectible-models.ts';
+import { COLLECTIBLES, type ItemPart } from '../src/data/collectible-models.ts';
 import { exhibitBench } from '../src/data/item-gallery.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
@@ -29,20 +29,28 @@ function cube(variant:number) {
     idx.push(a,b,d,a,d,e);
   return coloredMesh(p,c,idx);
 }
+export function bakeCollectiblePart({model,crystal,backFaceZ}:ItemPart){
+  const mesh=meshVoxels(voxelizeModel(model));
+  // Keep the broad viewing faces clear and retain denser color on the narrow stepped edges.
+  if(crystal)for(let v=0;v<mesh.positions.length/3;v++){
+    const nz=Math.abs(mesh.normals[v*3+2]);
+    mesh.colors[v*4+3]=nz>.5?.52:1;
+  }
+  if(backFaceZ!==undefined){
+    // The opaque seat supplies this face. Keep every exposed step of the cut crystal.
+    mesh.groups.gloss=mesh.groups.gloss.filter(v=>mesh.normals[v*3+2]!==1||mesh.positions[v*3+2]!==backFaceZ);
+  }
+  return voxelMeshAsset(mesh);
+}
+
 export default definePack({
   schemaVersion:'2.0.0', packageId:PACKAGE_IDS.collectibles, name:'Salvage / Collectibles',
   build(){
     const out:Record<string,MeshAsset>={};
-    for(const {model,crystal} of [...COLLECTIBLES.flatMap(item=>item.parts),{model:exhibitBench().model,crystal:false}]){
-      const mesh=meshVoxels(voxelizeModel(model));
-      // Keep the broad viewing faces clear and retain denser color on the narrow stepped edges.
-      if(crystal)for(let v=0;v<mesh.positions.length/3;v++){
-        const nz=Math.abs(mesh.normals[v*3+2]);
-        mesh.colors[v*4+3]=nz>.5?.52:1;
-      }
-      const result=voxelMeshAsset(mesh);
+    for(const part of [...COLLECTIBLES.flatMap(item=>item.parts),{model:exhibitBench().model,crystal:false}]){
+      const result=bakeCollectiblePart(part);
       if(!result.ok)return result;
-      out['mesh/'+model.id]=result.value;
+      out['mesh/'+part.model.id]=result.value;
     }
     for(let k=0;k<LIFE_VARIANTS;k++){
       const fxCube=cube(k);

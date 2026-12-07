@@ -38,12 +38,12 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
-    // 藏品本体：全品质统一走 collectible_surface（360° 固有色自亮保底 + 菲涅尔轮廓光，rimMode 0 白 / 1 本体色提亮，R 键运行时切换），无点光。
+    // 藏品本体：全品质统一走 collectible_surface（360° 固有色自亮保底 + 菲涅尔轮廓光，固定本体色提亮），无点光。
     ...Object.fromEntries(['matte', 'metal', 'gloss'].map((kind, k) =>
       [`material/item-lit-${kind}`, Materials.standard({
         surfaceModule: 'salvage_lab::collectible_surface',
-        parameters: [{ name: 'kind', type: 'f32' }, { name: 'rimMode', type: 'f32' }],
-        values: { kind: k, rimMode: 0 } })])),
+        parameters: [{ name: 'kind', type: 'f32' }],
+        values: { kind: k } })])),
     'material/item-translucent': Materials.unlit([1,1,1,.28], {
       queue: RenderQueue.Transparent, renderState: { ...waterBlend, cullMode: 'back' } }),
     'material/item-glow': Materials.unlit([.88,.88,.88,1]),

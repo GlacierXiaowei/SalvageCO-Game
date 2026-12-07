@@ -1,9 +1,11 @@
-import { box, cbox, custom, cyl, ell, lathe, rbox, relief, rod, spike, torus, VOXEL_UNIT, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
+import { box, cbox, curve, custom, cyl, ell, lathe, rbox, relief, rod, spike, torus, VOXEL_UNIT, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type Grade = 'white' | 'blue' | 'purple' | 'gold' | 'red';
 export interface ItemPart {
   model: VoxelModel;
   crystal?: boolean;
+  /** Flat crystal back seated on an opaque bezel, in mesh-local metres. */
+  backFaceZ?: number;
   // Rotors are authored about their own origin. Tilt the local Z axle before spinning it.
   // `flip` adds a second spin about an in-plane diameter (angle `axis` from local X) for gyroscope-style tumbling.
   rotor?: { height: number; tilt: number; bank: number; speed: number; phase?: number;
@@ -146,6 +148,234 @@ function agarCasket():ItemPart[] {
   return [part('agar-casket',s)];
 }
 
+// Dimensions below are integer cell centres; the pivot puts the first layer's underside at y=0.
+const fine = 1 / 128;
+function workshop(unit:number) {
+  const m=([x,y,z]:V3):V3=>[x*unit,y*unit,z*unit];
+  return {
+    field:(a:V3,b:V3,ink:(x:number,y:number,z:number)=>string|undefined):Shape=>({
+      kind:'pattern', min:m(a),max:m(b),materialAt:([x,y,z])=>{
+        const color=ink(x/unit,y/unit,z/unit);
+        return color && paint(color);
+      }}),
+    bead:(c:V3,r:V3,color:string)=>ell(m(c),m(r),paint(color)),
+    wire:(a:V3,b:V3,r:number,color:string)=>rod(m(a),m(b),r*unit,paint(color)),
+    twig:(a:V3,b:V3,r:number,end:number,color:string)=>spike(m(a),m(b),r*unit,end*unit,paint(color)),
+    turned:(knots:[number,number][],color:string)=>{
+      const radius=curve(knots);
+      return lathe(knots[0][0]*unit,knots[knots.length-1][0]*unit,Math.max(...knots.map(k=>k[1]))*unit,
+        y=>radius(y/unit)*unit,paint(color));
+    },
+    piece:(id:string,shapes:Shape[],extra:Omit<ItemPart,'model'>={}):ItemPart=>({
+      model:{id,unit,shapes,pedestal:false,role:'interactive',pivot:[0,-unit/2,0]},...extra}),
+  };
+}
+const jewel=workshop(fine), detail=workshop(u);
+
+function royalCrown():ItemPart[] {
+  const {field,bead,wire,piece}=jewel;
+  const shapes:Shape[]=[];
+  // Eight stuffed gores narrow into seams on the dome; the fine nap follows their folds.
+  shapes.push(field([-20,0,-20],[20,26,20],(x,y,z)=>{
+    const r=Math.hypot(x,z), a=Math.atan2(z,x), fold=Math.cos(8*a);
+    const h=8+16*Math.sqrt(Math.max(0,1-(r/(18.2+.9*fold))**2));
+    if(r>18.2+.9*fold||y>h+.55*Math.sin(r*.8+fold))return;
+    const nap=fold+.27*Math.sin(.98*r+.55*y+2*fold);
+    return nap<-.74?'wine':nap<-.1?'velvet':nap<.94?'carmine':'nap';
+  }),field([-23,0,-23],[23,22,23],(x,y,z)=>{
+    const r=Math.hypot(x,z),a=Math.atan2(z,x), scallop=Math.cos(8*a);
+    const crest=12+4*scallop;
+    if(r<18.2||r>21.2+.095*y)return;
+    if(y<2||y===6||Math.abs(y-crest)<1.15)return 'foil';
+    if(y<6||Math.abs(y-9-3*Math.cos(16*a))<1.3||Math.abs(Math.sin(4*a))<.12&&y<=crest)return 'gold';
+  }));
+  // A chain of seed pearls is sewn along the lower gold piping.
+  for(let i=0;i<36;i++){
+    const a=tau*i/36;
+    shapes.push(bead([21*Math.cos(a),4,21*Math.sin(a)],[1.05,1.15,1.05],'ivory'));
+  }
+  // Twin crescent finials: subtract an offset disc from the silhouette and crown each with a star.
+  for(const side of [-1,1]){
+    shapes.push(wire([side*20,11,0],[side*21,21,0],1.35,'brass'),
+      field([side*20-6,18,-2],[side*20+6,31,2],(x,y,z)=>{
+        const dx=side*x-20,dy=y-24;
+        if(Math.hypot(dx,dy)<5.6&&Math.hypot(dx+2.6,dy-1.5)>4.4&&Math.abs(z)<=1.5)return 'gold';
+        if(Math.abs(dx-2)+Math.abs(y-30)<=2&&z===0)return 'foil';
+      }));
+  }
+  // Front solar brooch, twelve alternating rays and two smaller bezel-set stones on the band.
+  const stones:ItemPart[]=[];
+  for(const [cx,cy,back,r,tint] of [[0,16,-22,3.5,'ruby'],[-13,8,-18,2.6,'abyss'],[13,8,-18,2.6,'jade']] as const){
+    shapes.push(field([cx-r-5,cy-r-5,back],[cx+r+5,cy+r+5,back+4],(x,y,z)=>{
+      const dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+      const ray=cx===0&&d<=r+5&&Math.abs(Math.sin(a-Math.round(a/(tau/12))*(tau/12)))*d<=1.05;
+      if(d<=r+1.4||ray)return z===back&&d>r?'foil':'gold';
+    }));
+    const stone=field([cx-r,cy-r,back-3],[cx+r,cy+r,back-1],(x,y,z)=>{
+      const dx=Math.abs(x-cx),dy=Math.abs(y-cy), cut=r-(back-z-1)*.66;
+      if(Math.max(dx,dy*.88,(dx+dy*.88)*.71)<=cut)return tint;
+    });
+    stones.push(piece('crown-gem-'+tint,[stone],{crystal:true,backFaceZ:(back-.5)*fine}));
+  }
+  // Only the flat bezel backs meet the stones. Clear space for each cut girdle and its side facets.
+  for(const [cx,cy,back,r] of [[0,16,-22,3.5],[-13,8,-18,2.6],[13,8,-18,2.6]]){
+    shapes.push(box([(cx-r-1)*fine,(cy-r-2)*fine,-28*fine],[(cx+r+1)*fine,(cy+r+2)*fine,(back-1)*fine],null));
+  }
+  return [piece('royal-crown',shapes),...stones];
+}
+
+function southSeaPearl():ItemPart[]{
+  const {field,wire,bead,piece}=jewel;
+  // Two fan valves share the posterior hinge. The upper valve tilts toward +Z to frame the pearl.
+  const shell:Shape[]=[];
+  for(const upper of [false,true]){
+    shell.push(field([-20,0,-20],[20,31,20],(x,y,z)=>{
+      const dy=y-4,dz=z-7;
+      const along=upper?dy*.90+dz*.436:-dz, normal=upper?dz*.90-dy*.436:dy;
+      const t=(along-8)/16, w=x/18.6;
+      const a=Math.atan2(x,along+7), ribs=Math.cos(21*a);
+      const rr=w*w+t*t, lip=1+.045*ribs;
+      if(rr>lip||along< -6.5)return;
+      const bowl=(upper?1:-1)*3.9*Math.max(0,1-rr), outer=upper?1:-1;
+      const depth=(normal-bowl)*outer;
+      if(depth>1.45+.85*ribs||depth<-.9)return;
+      if(depth>.1)return ribs>.6?'porcelain':'ivory';
+      return Math.sin(2.6*a+.46*along)>.55?'nacre-rose':Math.cos(3*a-.31*along)>.4?'nacre-sea':'ivory';
+    }));
+  }
+  shell.push(bead([0,4,8],[6,2,3],'ivory'));
+  for(let i=0;i<4;i++){
+    const a=tau*i/4+.65, dx=Math.cos(a), dz=Math.sin(a);
+    shell.push(wire([dx*5,1,-2+dz*5],[dx*3,5,-2+dz*3],.95,'gold'),
+      wire([dx*3,5,-2+dz*3],[dx*5.6,8,-2+dz*5.6],1,'foil'));
+  }
+  shell.push(field([-9,5,-11],[9,23,7],(x,y,z)=>{
+    const dy=y-14,dz=z+2;
+    if(x*x+dy*dy+dz*dz>8.7**2)return;
+    const lustre=(x*.42+dy*.64-dz*.54)/8.7;
+    if(lustre>.87)return 'pearl-sheen';
+    if(lustre>.48)return 'pearl-teal';
+    return Math.sin(.17*x+.21*dy-.12*dz)>.45?'pearl-plum':'pearl-ink';
+  }));
+  return [piece('pearl-in-shell',shell)];
+}
+
+function lotusPorcelain():ItemPart[]{
+  const {field,turned,piece}=jewel;
+  const profile:[number,number][]=[[6,8],[8,9],[10,8],[16,10],[24,14],[33,17],[38,16],[42,10],[44,5],[48,4.7],[49,6.5],[51,6.5]];
+  const radius=curve(profile);
+  const shapes:Shape[]=[field([-13,0,-13],[13,5,13],(x,y,z)=>{
+    const r=Math.hypot(x,z), a=Math.atan2(z,x);
+    if(r>12-(y===2?1:0))return;
+    if(y===5)return r>8?'rosewood':'walnut';
+    if(y===4||((r>8||r<5)&&Math.cos(6*a+y*.5)>(y<2?.3:-.2)))return y===4?'rosewood':'walnut';
+  }),turned(profile,'porcelain'),
+  field([-17,6,-17],[17,51,17],(x,y,z)=>{
+    const r=Math.hypot(x,z),a=Math.atan2(z,x);
+    if(r>radius(y)||r<radius(y)-1.6)return;
+    if([9,14,36,42,49].includes(y))return 'cobalt';
+    if(y<14)return Math.abs(y-11.5-1.3*Math.sin(a*12))<.85?'cobalt-wash':undefined;
+    if(y>36&&y<42){
+      const scallop=40.6-3.2*Math.cos(a*5)**4;
+      if(Math.abs(y-scallop)<.85)return 'cobalt';
+      if(Math.abs(y-scallop-1.4)<.7)return 'cobalt-wash';
+    }
+    // Curling stem carries five lotus sprays. Each has a central petal, two wings and a calyx.
+    const phase=a*5, petalX=Math.atan2(Math.sin(phase),Math.cos(phase))*2.85;
+    const ax=Math.abs(petalX),dy=y-27;
+    if(Math.abs(y-22-3.3*Math.sin(phase))<1)return 'cobalt';
+    if((ax/1.65)**2+((dy-2.8)/3.6)**2<=1||
+       ((ax-2.3-.32*dy)/1.7)**2+((dy-1.5)/2.8)**2<=1)return dy>4?'cobalt-wash':'cobalt';
+    if(Math.abs(dy+1.2+ax*.22)<.9&&ax<4.6||Math.abs(petalX)<.85&&y>=22&&y<=26)return 'cobalt';
+    if(((ax-6)/2.1)**2+((y-20-.65*(ax-6))/1.5)**2<1)return 'cobalt-wash';
+  }),cyl(1,[0,49*fine,0],3.2*fine,3*fine,null)];
+  return [piece('lotus-porcelain',shapes)];
+}
+
+function giltCandelabrum():ItemPart[]{
+  const {field,turned,wire,bead,piece}=jewel;
+  const s:Shape[]=[turned([[0,11],[1,12],[2,12],[3,9],[4,10],[6,7],[8,5],[9,5],[11,2.8],
+    [16,2],[19,4],[21,4.8],[23,2.4],[29,1.7],[33,3.4],[35,2.6]],'gold'),
+    field([-11,2,-11],[11,7,11],(x,y,z)=>{
+      const a=Math.atan2(z,x),r=Math.hypot(x,z);
+      if(Math.abs(r-(12.5-y+.65*Math.cos(12*a)))<1)return y%3?'brass':'foil';
+    })];
+  for(const d of [-1,1]){
+    const sweep:V3[]=[[d,22,0],[4*d,23,0],[7*d,21,0],[10*d,19,0],
+      [14*d,19,0],[17*d,21,0],[18*d,25,0],[17*d,29,0],[17*d,32,0]];
+    for(let i=1;i<sweep.length;i++)s.push(wire(sweep[i-1],sweep[i],i<4?1.5:1.25,'gold'));
+    s.push(wire([7*d,21,0],[9*d,24,0],1,'brass'),bead([9*d,24,0],[1.3,1.7,1.2],'foil'));
+  }
+  for(const [cx,base,wick] of [[-17,31,46],[0,35,52],[17,31,43]]){
+    s.push(field([cx-6,base-1,-6],[cx+6,base+5,6],(x,y,z)=>{
+      const dx=x-cx,h=y-base,r=Math.hypot(dx,z),a=Math.atan2(z,dx);
+      if(h<=3&&r<=2.1+(h+1)*.85)return h===0?'brass':'gold';
+      if(r<=5.7&&r>=2.8&&Math.abs(h-(2+(r-3)*.8+Math.cos(6*a)))<1.1)return 'foil';
+    }),field([cx-3,base+3,-3],[cx+3,wick,3],(x,y,z)=>{
+      const dx=x-cx,r=Math.hypot(dx,z),a=Math.atan2(z,dx);
+      if(y>=wick-3&&dx===0&&z===0)return 'insect';
+      const lip=wick-3+.8*Math.sin(2*a+.5)+.55*Math.cos(3*a);
+      if(r<=2.35&&y<=lip)return 'candle';
+      const flow=Math.max(0,Math.cos(3*a+cx))**5;
+      if(r<=3.1&&y>=lip-1-flow*5&&y<=Math.min(lip,wick-3))return 'tallow';
+    }));
+  }
+  return [piece('gilt-candelabrum',s)];
+}
+
+function platedDumbbell():ItemPart[]{
+  const inside=(x:number,y:number,z:number)=>{
+    const ax=Math.abs(x),dy=Math.abs(y-6),dz=Math.abs(z);
+    const radius=ax===16||ax===8?5.4:6.4;
+    return ax>=8&&ax<=16&&dy<=radius&&dy*.5+dz*.866<=radius;
+  };
+  // A plate exists only on the six-neighbour boundary of the silver casting.
+  const dirs:V3[]=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  const weights=detail.field([-16,0,-8],[16,12,8],(x,y,z)=>{
+    if(!inside(x,y,z))return;
+    if(!dirs.some(([i,j,k])=>!inside(x+i,y+j,z+k)))return 'plate-silver';
+    const end=Math.abs(x)===16,side=Math.sign(x),dy=y-6;
+    const flake=end&&(Math.abs(dy+.62*z-1.7*side)<1.9||z*side>2&&dy<2);
+    const scrape=(z<-2||y>9)&&Math.abs(dy-.75*(Math.abs(x)-10)+1.3*side)<2.2;
+    const nick=Math.abs(x)>12&&dy+side*z>6;
+    return flake||scrape||nick?'plate-silver':Math.abs(x)===9?'brass':'gold';
+  });
+  const handle=detail.field([-7,3,-3],[7,9,3],(x,y,z)=>{
+    const r=Math.hypot(y-6,z);
+    if(Math.abs(x)>=6&&r<=2.5)return 'brass';
+    if(r<=1.85)return 'ebony';
+    if(r<=2.35&&Math.cos(2.2*x+Math.atan2(z,y-6))>-.45)return 'rubber';
+  });
+  return [detail.piece('plated-dumbbell',[weights,handle])];
+}
+
+function preciousCoral():ItemPart[]{
+  const {wire,twig,bead,field,piece}=detail;
+  const s:Shape[]=[];
+  const bough=(points:V3[],radii:number[])=>{
+    for(let i=1;i<points.length;i++){
+      s.push(twig(points[i-1],points[i],radii[i-1],radii[i],'coral'),
+        bead(points[i],[radii[i],radii[i],radii[i]],i===points.length-1?'coral-tip':'coral'));
+    }
+  };
+  bough([[0,0,0],[-1,5,0],[1,10,0],[0,15,1],[3,20,2],[2,25,3]],[2.9,2.5,2,1.7,1.35,1]);
+  bough([[-1,6,0],[-5,9,-1],[-8,12,-1],[-9,17,-2],[-12,20,-2]],[2.1,1.8,1.5,1.2,1]);
+  bough([[-8,12,-1],[-11,13,1],[-12,16,2]],[1.4,1.2,1]);
+  bough([[-9,17,-2],[-8,21,-3],[-9,23,-3]],[1.3,1.1,1]);
+  bough([[0,10,0],[4,12,-2],[8,13,-3],[10,17,-3],[12,19,-4]],[1.9,1.7,1.45,1.2,1]);
+  bough([[8,13,-3],[11,13,-1],[12,15,0]],[1.4,1.1,1]);
+  bough([[1,16,1],[-2,18,3],[-4,22,3],[-4,24,4]],[1.5,1.3,1.1,1]);
+  bough([[3,20,2],[6,22,4],[7,25,4]],[1.3,1.2,1]);
+  for(const [x,y,z] of [[-5,9,-1],[10,17,-3],[-1,5,0],[0,16,1],[-9,19,-2],[3,23,3]]){
+    s.push(wire([x,y,z],[x+1,y+1,z-1],1,'coral'),bead([x+1,y+1,z-1],[1,1.25,1],'coral-tip'));
+  }
+  s.push(field([-3,0,-3],[3,2,3],(x,y,z)=>{
+    if((x+.25*y)**2+z*z>8.6-y)return;
+    if(y===0||y===1&&x-z>0)return 'coral-cut';
+  }),box([-4*u,-4*u,-4*u],[4*u,-u,4*u],null));
+  return [piece('precious-coral',s)];
+}
+
 export const COLLECTIBLES:Collectible[]=[
   {id:'heart',name:'海洋之心',grade:'red',inspectScale:1.1,height:33*u,parts:astrolabe()},
   {id:'ruby',name:'璀璨红宝石',grade:'red',inspectScale:1.7,height:16*u,parts:ruby()},
@@ -153,4 +383,10 @@ export const COLLECTIBLES:Collectible[]=[
   {id:'seal',name:'瑞龙玉玺',grade:'gold',inspectScale:1.4,height:21*u,parts:jadeSeal()},
   {id:'amber',name:'虫珀原石标本',grade:'purple',inspectScale:1.7,height:18*u,parts:amber()},
   {id:'casket',name:'顶级香木料 · 雕花匣',grade:'purple',inspectScale:1.2,height:17*u,parts:agarCasket()},
+  {id:'crown',name:'日月星辉王冠',grade:'red',inspectScale:1.55,height:32*fine,parts:royalCrown()},
+  {id:'pearl',name:'南洋黑珍珠',grade:'gold',inspectScale:1.8,height:27*fine,parts:southSeaPearl()},
+  {id:'porcelain',name:'馆藏青花瓷',grade:'purple',inspectScale:1.38,height:52*fine,parts:lotusPorcelain()},
+  {id:'candelabrum',name:'鎏金烛台',grade:'purple',inspectScale:1.34,height:53*fine,parts:giltCandelabrum()},
+  {id:'dumbbell',name:'船长镀金哑铃',grade:'gold',inspectScale:1.16,height:13*u,parts:platedDumbbell()},
+  {id:'coral',name:'红珊瑚枝',grade:'blue',inspectScale:1.37,height:27*u,parts:preciousCoral()},
 ];

@@ -42,11 +42,6 @@ const envelope=(u:number)=>smooth(0,.25,u)*(1-smooth(.6,1,u));
 const hash=(a:number,b:number,c:number)=>{const v=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return v-Math.floor(v);};
 const TAU=Math.PI*2;
 
-// Body rim light mode, switched with the R key in the items room (ITEM_RIM_NAMES[mode] is logged on every change).
-export const ITEM_RIM_NAMES=['白色轮廓光','本体色提亮轮廓光'] as const;
-export const itemRim={mode:0};
-export function cycleItemRim(){itemRim.mode=(itemRim.mode+1)%ITEM_RIM_NAMES.length;return itemRim.mode;}
-
 export type ItemRefs={meshes:Record<string,string>; materials:string[]};
 // baseR: horizontal outer radius of the model; particles orbit outside it.
 export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; baseR:number}
@@ -150,33 +145,27 @@ export const collectibleFx:Plugin.Object<{sites:LootSite[];refs:ItemRefs}>={
         meshes.set(key,mesh);
         yield ()=>assets.release(mesh).unwrap();
       }
-      // Copies of the shared sources carry per-session state: the rim mode (lit bodies) and the particle clock.
-      const lit:AssetHandle<'material'>[]=[], clocked:AssetHandle<'material'>[]=[];
+      // Only particle materials need a per-session clock.
+      const clocked:AssetHandle<'material'>[]=[];
       for(const [i,guid] of refs.materials.entries()){
         const name=ITEM_MATS[i];
         const source=(await assets.load(assets.parseGuid(guid),'material')).unwrap();
         yield ()=>assets.release(source).unwrap();
-        if(!name.startsWith('item-lit-')&&!name.startsWith('item-spark-')&&!name.startsWith('item-mist-')&&!name.startsWith('item-antique-')){
+        if(!name.startsWith('item-spark-')&&!name.startsWith('item-mist-')&&!name.startsWith('item-antique-')){
           materials.set(name,source);
           continue;
         }
         const copy=assets.copy(source).unwrap();
         yield ()=>assets.release(copy).unwrap();
         materials.set(name,copy);
-        (name.startsWith('item-lit-')?lit:clocked).push(copy);
+        clocked.push(copy);
       }
-      let rimApplied=-1;
       const instances=sites.map((s,i)=>mountCollectible(world,s,meshes,materials,i));
       yield ()=>instances.forEach(instance=>instance.dispose());
       let t=0;
       const name='salvage-collectible-animation';
       world.addSystem(Update,{name,before:[PROPAGATE_TRANSFORMS_SYSTEM],queries:[],fn(){
         t+=world.getResource(Time).delta;
-        if(rimApplied!==itemRim.mode){
-          rimApplied=itemRim.mode;
-          for(const h of lit)assets.update(h,{values:{rimMode:rimApplied}}).unwrap();
-          console.info(`[items] 轮廓光模式 ${rimApplied+1}/${ITEM_RIM_NAMES.length}：${ITEM_RIM_NAMES[rimApplied]}`);
-        }
         // One shared clock drives the CPU re-seating and the shader alpha envelope, so they can never drift apart.
         for(const h of clocked)assets.update(h,{values:{clock:t}}).unwrap();
         for(const instance of instances)instance.update(t);
