@@ -387,11 +387,6 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         const lab=query.get('room-lab');
         const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
         if(lab==='items'){
-          const keepGalleryFocus=(event:KeyboardEvent)=>{
-            if(event.code==='Tab'&&!event.altKey&&!event.ctrlKey&&!event.metaKey)event.preventDefault();
-          };
-          window.addEventListener('keydown',keepGalleryFocus);
-          yield ()=>window.removeEventListener('keydown',keepGalleryFocus);
           const gallery=itemGallery(config.itemRadii);
           arrangement=gallery;
           const sites=gallery.sites.map(s=>({...s,pos:add(s.pos,[originX,0,0])}));
