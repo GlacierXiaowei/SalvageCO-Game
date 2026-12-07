@@ -76,54 +76,103 @@ function astrolabe():ItemPart[] {
 }
 
 function ruby():ItemPart[] {
-  const {field,bead,wire,piece}=jewel;
-  const s:Shape[]=[];
-  const oct=(x:number,z:number)=>Math.max(Math.abs(x),Math.abs(z),.7071*(Math.abs(x)+Math.abs(z)));
-  const cut=(x:number,z:number,y:number)=>oct(x,z)<=y;
-  const facet=(x:number,z:number,y:number,r:number)=>{
-    if(y>=5&&Math.abs(x)+Math.abs(z)<r*.65)return 'ruby-table';
-    if(Math.abs(Math.abs(x)-Math.abs(z))<=.4)return 'ruby-fire';
-    return x+z<0?'ruby-light':x-z>0?'ruby-deep':'ruby-red';
+  const {field,piece}=jewel;
+  const light='necklace-silver-light', shadow='necklace-silver-shadow';
+  const cells=new Map<string,string>();
+  const key=([x,y,z]:V3)=>[x,y,z].join(',');
+  const mark=(p:V3,color:string)=>cells.set(key(p),color);
+
+  // Rasterise a smooth closed or open Catmull-Rom curve with face-connected steps.
+  // Arc distance controls the pearl-like links independently of the local curve's slope.
+  function trace(knots:V3[],closed=false){
+    const count=knots.length, nodes:{p:V3;distance:number}[]=[];
+    const at=(i:number)=>knots[closed?(i+count)%count:Math.min(count-1,Math.max(0,i))];
+    let last=knots[0], distance=0;
+    let cell:[number,number,number]=[...knots[0]];
+    nodes.push({p:[...cell],distance});
+    for(let i=0;i<(closed?count:count-1);i++){
+      const a=at(i-1),b=at(i),c=at(i+1),d=at(i+2);
+      for(let j=1;j<=24;j++){
+        const t=j/24,t2=t*t,t3=t2*t;
+        const p=[0,1,2].map(k=>.5*(2*b[k]+(c[k]-a[k])*t+
+          (2*a[k]-5*b[k]+4*c[k]-d[k])*t2+(3*b[k]-a[k]-3*c[k]+d[k])*t3)) as unknown as V3;
+        distance+=Math.hypot(p[0]-last[0],p[1]-last[1],p[2]-last[2]);
+        last=p;
+        const target=p.map(Math.round);
+        // Simultaneous diagonal steps are joined by one-cell intermediate faces.
+        for(const k of [0,1,2].sort((a,b)=>Math.abs(p[b]-cell[b])-Math.abs(p[a]-cell[a]))){
+          while(cell[k]!==target[k]){
+            cell[k]+=Math.sign(target[k]-cell[k]);
+            nodes.push({p:[...cell],distance});
+          }
+        }
+      }
+    }
+    return {nodes,length:distance};
+  }
+  const silverPath=(knots:V3[],closed=false,color=light)=>{
+    for(const {p} of trace(knots,closed).nodes)mark(p,color);
   };
-  // A low, complete oval collar with alternating beaded and pierced links.
-  const center=(a:number):V3=>[17*Math.sin(a),1.1+1.4*Math.sin(a)**2,2-14*Math.cos(a)];
-  const links=40;
-  for(let i=0;i<links;i++){
-    const a=i*tau/links, b=(i+1)*tau/links, p=center(a), q=center(b);
-    s.push(wire(p,q,1.05,'gold'),bead(p,[1.7,1.7,1.7],i%2?'brass':'foil'));
-    if(i%5===2||i%5===3){
-      const [x,y,z]=p;
-      s.push(field([x-2,y,z-2],[x+2,y+4,z+2],(xx,yy,zz)=>{
-        const h=yy-y, dx=xx-x,dz=zz-z;
-        if(h<.6&&cut(dx,dz,2))return 'foil';
-        if(h>=.6&&cut(dx,dz,2-Math.max(0,h-2)*.75))
-          return i%5===2?facet(dx,dz,h+2,2):h>2.5?'diamond-flash':'diamond';
-      }));
+
+  // The oval ruby has a broad table, bevelled shoulders and a narrower pavilion.
+  for(let z=-16;z<=-12;z++)for(let y=2;y<=14;y++)for(let x=-5;x<=5;x++){
+    const ax=Math.abs(x)/5.05, ay=Math.abs(y-8)/6.45;
+    const cut=Math.max(ax,ay,.72*(ax+ay));
+    const radius=[.66,.88,1,.88,.65][z+16];
+    if(cut>radius)continue;
+    const highlight=z<=-15&&x<=-1&&x>=-3&&y>=10&&y<=12;
+    mark([x,y,z],highlight?'ruby-light':cut>.82||z===-12?'ruby-deep':'ruby-red');
+  }
+  // Open silver basket, with a tapered point and a narrow scalloped gallery at the back.
+  silverPath([[0,0,-14],[-3,2,-14],[-5,4,-13],[-6,8,-13],[-5,12,-13],[-3,15,-13],
+    [0,16,-13],[3,15,-13],[5,12,-13],[6,8,-13],[5,4,-13],[3,2,-14]],true,shadow);
+  for(const side of [-1,1]){
+    const mirrored=(points:V3[])=>points.map(([x,y,z])=>[side*x,y,z] as V3);
+    // The lower leaf and upper scrolls branch off the rim, leaving real open spaces.
+    silverPath(mirrored([[0,0,-14],[2,1,-15],[4,3,-15],[5,5,-14],[5,7,-13]]));
+    silverPath(mirrored([[1,16,-13],[3,17,-14],[5,15,-14],[4,13,-15],[3,14,-15]]));
+    silverPath(mirrored([[3,2,-14],[2,3,-15],[1,3,-15]]),false,shadow);
+    // Four narrow claws wrap each side of the solid gem.
+    for(const y of [5,11]){
+      silverPath(mirrored([[5,y,-13],[5,y,-15],[4,y,-16]]));
     }
   }
-  // Main upright, slightly raked octagonal pendant. Gold rim and open prongs hold the crown.
-  s.push(field([-12,0,-23],[12,10,-7],(x,y,z)=>{
-    const dz=z+15+.26*y, d=oct(x,dz*1.18), rim=9.2;
-    if(y<=2&&d<=rim&&d>=6.2)return y===0?'brass':'gold';
-    if(y<=3&&d<rim&&d>=5.8&&Math.abs(Math.sin(6*Math.atan2(dz,x)))*d<1.5)return 'foil';
-    const r=7.2-Math.abs(y-5)*.77;
-    if(y>=2&&cut(x,dz*1.18,r))return facet(x,dz,y,r);
-  }));
-  for(let i=0;i<16;i++){
-    const a=i*tau/16, x=9*Math.cos(a), z=-15+7.5*Math.sin(a);
-    s.push(bead([x,2,z],[1.8,2,1.8],'gold'),
-      field([x-2,2,z-2],[x+2,5,z+2],(xx,y,zz)=>{
-        const d=oct(xx-x,zz-z);
-        if(d<=2.1-Math.abs(y-3)*.55)return y>=4?'diamond-flash':xx<x?'diamond':'diamond-shadow';
-      }));
+  // The lower leaf has a small flat contact on the underside at y=0.
+  mark([-1,0,-14],shadow); mark([1,0,-14],shadow);
+  // An upright, open pear-shaped bail links the pendant and the necklace.
+  silverPath([[0,16,-13],[-1,18,-13],[-2,20,-13],[0,22,-13],
+    [2,20,-13],[1,18,-13]],true);
+
+  // The long chain first rises in a V, then folds backwards and undulates through
+  // an asymmetric S at its upper end. The return side has a different arc and depth.
+  const chainControls:V3[]=[
+    [0,21,-13],[-8,28,-12],[-16,36,-8],[-19,44,-2],[-15,47,6],
+    [-10,45,11],[-5,42,15],[1,43,16],[5,49,14],[10,52,10],
+    [16,48,6],[19,40,0],[17,33,-6],[10,27,-10]
+  ];
+  const chain=trace(chainControls,true);
+  const beadCount=Math.round(chain.length/3.55), spacing=chain.length/beadCount;
+  const centres=new Map<number,{index:number;error:number}>();
+  for(const [index,node] of chain.nodes.entries()){
+    const cycle=node.distance/spacing, bead=Math.floor(cycle)%beadCount, phase=cycle-Math.floor(cycle);
+    mark(node.p,phase<.68?light:shadow);
+    const error=Math.abs(phase-.34);
+    const previous=centres.get(bead);
+    if(!previous||error<previous.error)centres.set(bead,{index,error});
   }
-  // The pendant bail and the rear clasp sit directly in the closed chain.
-  s.push(wire([-2,2,-9],[0,3,-7],1.2,'gold'),wire([2,2,-9],[0,3,-7],1.2,'foil'),
-    field([-3,0,14],[3,4,18],(x,y,z)=>{
-      if(Math.abs(x)+Math.abs(z-16)>4)return;
-      return y===4&&Math.abs(x)<2?'lunar-platinum':Math.abs(x)===2?'brass':'foil';
-    }));
-  return [piece('ruby-setting',s)];
+  // Small faceted silver grains alternate with one-cell necks. Each grain has a
+  // second cell across its tangent, with alternating orientation like a linked chain.
+  for(const [bead,{index}] of centres){
+    const p=chain.nodes[index].p, before=chain.nodes[(index+chain.nodes.length-1)%chain.nodes.length].p,
+      after=chain.nodes[(index+1)%chain.nodes.length].p;
+    const axes=[0,1,2].sort((a,b)=>Math.abs(after[a]-before[a])-Math.abs(after[b]-before[b]));
+    const axis=axes[bead%2], offset=bead%4<2?1:-1;
+    const grain:[number,number,number]=[...p];
+    grain[axis]+=offset;
+    mark(grain,light);
+    mark(p,light);
+  }
+  return [piece('ruby-setting',[field([-22,0,-18],[22,54,18],(x,y,z)=>cells.get(key([x,y,z])))])];
 }
 
 function clipper():ItemPart[] {
@@ -717,7 +766,7 @@ function standardHelm():ItemPart[]{
 
 export const COLLECTIBLES:Collectible[]=[
   {id:'heart',name:'海洋之心',grade:'red',inspectScale:1.1,height:76*fine,parts:astrolabe()},
-  {id:'ruby',name:'红宝石项链',grade:'red',inspectScale:1.65,height:11*fine,parts:ruby()},
+  {id:'ruby',name:'红宝石项链',grade:'red',inspectScale:1.2,height:53*fine,parts:ruby()},
   {id:'clipper',name:'24K金船模摆件',grade:'gold',inspectScale:1,height:53*fine,parts:clipper()},
   {id:'seal',name:'瑞龙玉玺',grade:'gold',inspectScale:1.4,height:44*fine,parts:jadeSeal()},
   {id:'amber',name:'虫珀原石标本',grade:'purple',inspectScale:1.7,height:37*fine,parts:amber()},

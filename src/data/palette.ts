@@ -98,6 +98,8 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'item-ruby-deep': maritimePaint(0x69051d, 'gloss'),
   'item-ruby-red': maritimePaint(0xb90928, 'gloss'),
   'item-ruby-light': maritimePaint(0xf3304c, 'gloss'),
+  'item-necklace-silver-light': maritimePaint(0xe6edf2, 'metal'),
+  'item-necklace-silver-shadow': maritimePaint(0x919da8, 'metal'),
   'item-ruby-table': maritimePaint(0xe51a38, 'gloss'),
   'item-ruby-fire': maritimePaint(0xffa1ad, 'gloss'),
   'item-diamond': maritimePaint(0xe3f1ff, 'gloss'),
