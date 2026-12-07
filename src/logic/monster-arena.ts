@@ -130,7 +130,7 @@ function moveShipKnockback(ai:ShipAI,t:Target,delta:Point):Point{
   for(let i=0;i<steps;i++){
     const cand:[number,number,number]=[cur[0]+step[0],cur[1]+step[1],cur[2]+step[2]];
     const rCand=ai.nav.region(cand);
-    if(swimmer&&rCand&&!rCand.shaft){
+    if(swimmer&&rCand){
       const minY=rCand.min[1]+bodies[m.kind].height/2+.14,maxY=ai.nav.maxSwimY(m.kind,cand,rCand);
       cand[1]=clamp(cand[1],minY,Math.max(minY,maxY));
     }
@@ -152,14 +152,14 @@ function moveShipKnockback(ai:ShipAI,t:Target,delta:Point):Point{
 function stepShipSlide(ai:ShipAI,k:MonsterModelId,pos:Point,dir:Point,dist:number,face:number,targetY?:number):Point{
   const rNow=ai.nav.region(pos);
   let dy=0;
-  if(targetY!==undefined&&rNow&&!rNow.shaft){
+  if(targetY!==undefined&&rNow){
     const minY=rNow.min[1]+bodies[k].height/2+.16,maxY=ai.nav.maxSwimY(k,pos,rNow);
     const goalY=clamp(targetY,minY,Math.max(minY,maxY));
     dy=clamp(goalY-pos[1],-dist*.55,dist*.55);
   }
   const cand:[number,number,number]=[pos[0]+dir[0]*dist,pos[1]+dy,pos[2]+dir[2]*dist];
   const rCand=ai.nav.region(cand);
-  if(bodies[k].mode==='swim3d'&&rCand&&!rCand.shaft){
+  if(bodies[k].mode==='swim3d'&&rCand){
     const maxY=ai.nav.maxSwimY(k,cand,rCand);
     if(cand[1]>maxY)cand[1]=maxY;
   }
@@ -903,10 +903,20 @@ function stepShipMonster(s:ArenaSandbox,t:Target,m:MonsterState,dt:number,alert:
   if(attack||attacking||eelHold)turnToward(m,Math.atan2(to[0],to[2]),st.turn,dt);
   else m.yaw=actor.yaw;
   m.fwd=actor.face>=0?alongSurface(m.up,attack?to:add(actor.pos,before,-1),m.fwd):forwardOf(m.yaw);
-  if(!attacking&&m.kind==='spider'&&b.phase==='chase'&&!ai.nav.region(t.pos)?.shaft&&
+  if(!attacking&&m.kind==='spider'&&b.phase==='chase'&&
     ai.nav.region(t.pos)===ai.nav.region(s.position)&&dist>st.reach&&canLeap(s,t,m,dist)&&b.travelled+dist<18){
     const start=add(t.pos,m.up,m.surface>=0?.3:.15);
     if(ai.nav.clear(start,s.position,[.45,.4,.45])){startLeap(t,m,to);return;}
+  }
+  if(!attacking&&m.kind==='spider'&&m.surface>=0&&m.leapCooldown===0){
+    // Off the wall is always a pounce (3B2-P7): when the route turns down onto the floor, leap to that floor spot.
+    // On cooldown the spider simply keeps crawling down the planned drop edge.
+    let i=b.path.findIndex(n=>n.face<0);
+    if(i>=0&&i<=2){
+      while(b.path[i+1]?.id===b.path[i].id)i++;
+      const land=b.path[i].p,start=add(t.pos,m.up,.3);
+      if(ai.nav.sight(start,land)){b.path=[];startLeap(t,m,add(land,t.pos,-1));return;}
+    }
   }
   const eelGoalY=s.position[1]-.1;
   if(attacking){
@@ -1017,6 +1027,8 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
   const placements = s.arena.placements,ai=s.arena.ship;
   if(ai){
     if(i.spawn===6)i={...i,reset:true};
+    // Stair shafts are a safe zone: no weapon or item fires in there and the crosshair is hidden (3B2-P7).
+    s.safe=!!ai.nav.region(s.position)?.shaft;
     ai.updateDoors(dt,[{pos:s.position,half:[.28,.3,.28]},...s.targets.filter(t=>t.hp>0).map(t=>({pos:t.pos,half:ai.nav.extent(t.monster!.kind,t.monster!.surface)}))]);
   }
   stepCombatSandbox(s, i, dt);
@@ -1038,6 +1050,8 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
     (ai.nav.sight(t.pos,s.position)||t.monster!.phase==='windup'||t.monster!.phase==='recover')):[];
   // Same-room sharing: a chaser that sees the diver refreshes its roommates every ~0.5 s (never next door / upstairs).
   const shared=ai?ai.shareTargets(dt,s.targets.filter(t=>t.hp>0),s.position):undefined;
+  // Stepping out of a safe zone startles nearby monsters on this deck into investigating the exit point.
+  if(ai)ai.updateSafeZone(s.targets.filter(t=>t.hp>0),s.position);
   for(const t of s.targets)if(t.monster){
     let alertPos:Point|null=null;
     if(ai){
@@ -1064,7 +1078,8 @@ export function arenaHud(s: ArenaSandbox) {
     let state='场上 0 只';
     if(nearest){
       const brain=ai.brains.get(nearest.id)!;
-      const phase=brain.phase==='patrol'?'巡逻':brain.phase==='chase'?(brain.evading?'规避':'追击'):'排查 '+brain.countdown.toFixed(1)+'s';
+      const phase=brain.phase==='patrol'?'巡逻':brain.phase==='chase'?(brain.evading?'规避':'追击'):
+        brain.phase==='watch'?'张望 '+Math.max(0,brain.countdown).toFixed(1)+'s':'排查 '+brain.countdown.toFixed(1)+'s';
       const region=ai.nav.region(nearest.pos)?.name??ai.gallery.regions.find(r=>r.id===brain.home)?.name??'舱外';
       state=MONSTER_STATS[brain.kind].name+'　状态: '+phase+'　'+region+'　锚点 '+len3(nearest.pos,brain.patrolAnchor).toFixed(1)+'m';
     }

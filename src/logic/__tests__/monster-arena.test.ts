@@ -449,6 +449,33 @@ describe('spider: wall spawn, wall bites and 3D pounce', () => {
   });
 });
 
+describe('stair-shaft safe zone (3B2-P7)', () => {
+  const runSafe = (s: ArenaSandbox, seconds: number, o: Partial<ArenaInput> = {}) => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) { s.safe = true; stepMonsterArena(s, idle(o), DT); }
+  };
+  it('no weapon or item goes off and the crosshair is hidden; the E dash still moves but deals no damage', () => {
+    for (const slot of [1, 2, 3, 4, 5, 6, 7]) {
+      const { s, t } = arenaWith(4, 1.6);
+      s.hp = 60;
+      runSafe(s, DT, { slot });
+      const hp = t.hp, poise = t.poise, mines = s.mines, kits = s.kits, loaded = s.loaded, shells = s.shotgunLoaded, saw = s.sawSeconds;
+      runSafe(s, DT, { pressed: true, held: true });
+      runSafe(s, 1.2, { held: true });
+      runSafe(s, DT, { released: true });
+      runSafe(s, 0.8);
+      expect([t.hp, t.poise, s.mines, s.kits, s.loaded, s.shotgunLoaded, s.sawSeconds, s.hp], 'slot ' + slot).toEqual([hp, poise, mines, kits, loaded, shells, saw, 60]);
+      expect(s.projectiles).toHaveLength(0);
+      expect(combatHud(s).safe).toBe(true);
+    }
+    const { s, t } = arenaWith(4, 3);
+    const start = s.position, hp = t.hp, poise = t.poise;
+    runSafe(s, DT, { dash: true });
+    runSafe(s, 0.4);
+    expect(s.position).not.toEqual(start);
+    expect([t.hp, t.poise]).toEqual([hp, poise]);
+  });
+});
+
 describe('hit-stop', () => {
   it('a crowbar hit freezes the weapon and the target for ~35 ms, slowing the monster clock to 0.05x', () => {
     const { s, t } = arenaWith(1, 1.1);

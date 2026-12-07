@@ -73,6 +73,8 @@ export interface CombatSandbox {
   hurtAt: number;
   /** 最近一次打中目标的时间与结果（准星中央 ✕ 命中标记：白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。 */
   markAt: number; mark: 'flesh' | 'shell' | 'kill';
+  /** 玩家在楼梯井安全区内（由实船竞技场每帧写入）：所有武器与道具不出手，E 冲刺只位移不伤害，HUD 隐藏准心。 */
+  safe: boolean;
   /** 玩家眩晕剩余秒数：期间锁定移动、冲刺、开火与技能，只保留慢速转视角。 */
   stun: number;
   /** 实怪场刷怪用的玩家水平朝向。 */
@@ -103,7 +105,7 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTargets:[], sawTick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max,
     charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
-    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, markAt:-10, mark:'flesh', stun:0,
+    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, markAt:-10, mark:'flesh', stun:0, safe:false,
   };
 }
 export function spawnTarget(t: CombatTargetSpec, monster?: MonsterState): Target {
@@ -245,7 +247,7 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
     tip=add(ZERO,tipDelta,Math.min(1,wallTime(s,s.position,tipDelta,[0.14,0.14,0.14])));
   }
   for (const t of s.targets) {
-    if (t.hp<=0 || rush.hit.has(t)) continue;
+    if (t.hp<=0 || rush.hit.has(t) || s.safe) continue;
     const box=boxOf(t);
     if (entry(s.position,actual,box,body)<=1 || (tip && entry(s.position,tip,box,[0.22,0.22,0.22])<=1)) {
       rush.hit.add(t);
@@ -582,6 +584,11 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number)
   s.events=s.events.filter(e=>s.time-e.at<2.2);
   // 眩晕：吞掉移动、冲刺、开火、换弹、技能与切换道具输入（视角由调用方减速）。
   if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined};
+  // 安全区：吞掉开火 / 按住 / 松开，并撤销正在蓄力、待出手的动作（E 冲刺照常位移，伤害在 stepRush 里跳过）。
+  if(s.safe) {
+    i={...i,held:false,pressed:false,released:false};
+    s.pendingStrike=null; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0;
+  }
   refillTimers(s,dt); stepTargets(s,dt);
   if(i.slot!==undefined && LAB_TOOLS[i.slot-1]!==s.tool) {
     s.tool=LAB_TOOLS[i.slot-1]; s.switchedAt=s.time; s.actionAt=-10; s.pendingStrike=null;
@@ -665,5 +672,5 @@ export function combatHud(s: CombatSandbox) {
   const status=(s.stun>0?'眩晕 '+s.stun.toFixed(1)+'s  ·  ':'')+'['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool]+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
   return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar,
     keys:'1–7 换装　E 突进　R 装填　H 受伤　T 复位　·　靠近自动拾箭',
-    hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark as string, time:s.time, stun:s.stun};
+    hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark as string, time:s.time, stun:s.stun, safe:s.safe};
 }

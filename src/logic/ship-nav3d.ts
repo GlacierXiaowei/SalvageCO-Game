@@ -16,14 +16,6 @@ export const bodies:Record<Kind,Body>={
   juggernaut:scaledBody('juggernaut',1.78,2.36,'floor')
 };
 export const fitsDoor=(kind:Kind,d:Passage)=>!d.locked&&bodies[kind].width<=d.width&&bodies[kind].height<=d.height;
-/** V4 斜梯对所有怪开放，能否通过由导航图按缩放体型 vs 踏面实测净宽决定；V6 直梯只许水下游动。 */
-export function shaftMode(kind:Kind,shaft:'V4'|'V6'){
-  if(shaft==='V4')return 'stairs';
-  return bodies[kind].mode==='swim3d'?'swim3d':null;
-}
-/** V4 踏面坡度（每级 0.25 m 升 / 0.31 m 进深）。地面怪在梯井里按半身长 × 坡度 + 一级踏步抬起碰撞盒底部，横向净宽照常实测。 */
-const STAIR_SLOPE=.82;
-const walker=(k:Kind)=>bodies[k].mode!=='swim3d';
 export interface Node {p:Point;r:Region;id:number;face:number;door?:Passage}
 interface Graph { nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point>; compSize:Int32Array }
 const bin=(x:number,y:number,z:number)=>(x*128+y)*128+z;
@@ -145,39 +137,29 @@ export class ShipNav {
   }
   maxSwimY(k:Kind,p:Point,r=this.region(p)){
     if(!r)return p[1];
-    if(r.shaft)return r.max[1]-bodies[k].height/2;
     return this.ceilingAt(k,p,r)-swimTopExtent(k)-SWIM_HEADROOM;
   }
   hasHeadroom(k:Kind,p:Point,r=this.region(p)){
-    if(!r||r.shaft||bodies[k].mode!=='swim3d')return true;
+    if(!r||bodies[k].mode!=='swim3d')return true;
     return p[1]<=this.maxSwimY(k,p,r)+1e-4;
   }
   sight(a:Point,b:Point){
     return this.clear(a,b,[0,0,0])&&!this.gallery.doors.some(d=>doorClosed(d)&&sweep(a,b,doorBox(d),[0,0,0]));
   }
-  extent(k:Kind,face=-1){return face===-3?[bodies[k].height/2,bodies[k].width/2,bodies[k].width/2] as Vec:extents(k,face<0?undefined:this.gallery.surfaces[face].axis);}
-  /** Body sweep. Walkers inside a stair shaft lift the box bottom by half-length × slope + one tread so treads count as floor. */
-  bodyClear(k:Kind,a:Point,b:Point,face=-1){
-    const e=this.extent(k,face);
-    if(face>=0||!walker(k)||!(this.region(a)?.shaft||this.region(b)?.shaft))return this.clear(a,b,e);
-    // Box bottom rises by the knee; a body shorter than knee + 0.2 m tilts up the slope (its top rises too).
-    const knee=Math.max(e[0],e[2])*STAIR_SLOPE+.28,top=Math.max(e[1]*2,knee+.2),half=(top-knee)/2,up:Point=[0,knee+half-e[1],0];
-    return this.clear(offset(a,up),offset(b,up),[e[0],half,e[2]]);
-  }
+  extent(k:Kind,face=-1){return extents(k,face<0?undefined:this.gallery.surfaces[face].axis);}
+  /** Monster bodies never stand in or move into a stair shaft: that is the player's safe zone (3B2-P7). */
   isValid(k:Kind,p:Point,face=-1){
-    const r=this.region(p);if(!r)return false;
-    if(bodies[k].mode==='swim3d'&&!r.shaft&&!this.hasHeadroom(k,p,r))return false;
+    const r=this.region(p);if(!r||r.shaft)return false;
+    if(bodies[k].mode==='swim3d'&&!this.hasHeadroom(k,p,r))return false;
     const e=this.extent(k,face);
-    return this.bodyClear(k,p,p,face)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(p,d.pos)<3&&sweep(p,p,doorBox(d),e));
+    return this.clear(p,p,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(p,d.pos)<3&&sweep(p,p,doorBox(d),e));
   }
   canMove(k:Kind,a:Point,b:Point,face=-1){
-    const r=this.region(b);if(!r)return false;
-    if(bodies[k].mode==='swim3d'&&!r.shaft&&!this.hasHeadroom(k,b,r))return false;
+    const r=this.region(b);if(!r||r.shaft)return false;
+    if(bodies[k].mode==='swim3d'&&!this.hasHeadroom(k,b,r))return false;
     const e=this.extent(k,face);
-    return this.bodyClear(k,a,b,face)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(a,d.pos)<4&&sweep(a,b,doorBox(d),e));
+    return this.clear(a,b,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(a,d.pos)<4&&sweep(a,b,doorBox(d),e));
   }
-  // Swimmers follow the two real V4 runs and their east return landing. The adjacent
-  // void under the stairs is swimmable locally but is not an inter-deck shortcut.
   private horizontalClearance(p:Point,height:number){
     const key=p.join('/')+'/'+height;
     const cached=this.clearance.get(key);if(cached!==undefined)return cached;
@@ -190,14 +172,6 @@ export class ShipNav {
     });
     this.clearance.set(key,gap);return gap;
   }
-  private onStairRoute(p:Point,r:Region,k:Kind){
-    if(r.id!=='B2-V4'||bodies[k].mode!=='swim3d')return true;
-    const x=p[0]-(r.min[0]+4),z=p[2]-(r.min[2]+3),h=p[1]-r.min[1];
-    if(x<-.9)return true;
-    if(x>2.1&&z>-.55&&z<2.4)return true;
-    if(z>.95&&z<2.45)return h>=.3+(x+.96)*.50;
-    return Math.abs(z)<.68&&h>=1.95+(2.24-x)*.70;
-  }
   private build(k:Kind):Graph{
     const g:Graph={nodes:[],edges:[],bins:new Map(),hinges:new Map(),compSize:new Int32Array(0)},e=extents(k),mode=bodies[k].mode;
     const add=(p:Point,r:Region,face=-1,door?:Passage)=>{
@@ -206,60 +180,29 @@ export class ShipNav {
       let group=g.bins.get(key);if(!group)g.bins.set(key,group=[]);group.push(n.id);return n;
     };
     const link=(a:Node,b:Node)=>{g.edges[a.id].push(b.id);g.edges[b.id].push(a.id);};
-    // Shaft swim layers: the tall drowned needs 0.125 m to thread the switchback head beam; the small eel does not.
-    const shaftStep=Math.max(.125,Math.min(.25,(.5-e[1])));
+    const hinge=(a:Node,b:Node,p:Point)=>{g.hinges.set(a.id+'/'+b.id,p);g.hinges.set(b.id+'/'+a.id,p);};
+    // Stair shafts are a safe zone (3B2-P7): no monster ever gets a node inside one, so every deck is its own graph.
     for(const r of this.gallery.regions){
+      if(r.shaft)continue;
       for(let x=r.min[0]+.5;x<r.max[0];x+=.5)for(let z=r.min[2]+.5;z<r.max[2];z+=.5){
         // Walkers step onto shallow deck plates and sills. Swimmers have multiple depth layers.
         if(mode!=='swim3d'){
-          if(r.shaft==='V4')continue;
           for(const h of [.13,.19,.25,.32,.39]){
             const p:Point=[x,r.min[1]+h+e[1],z];
             if(this.horizontalClearance(p,e[1]*2)>=e[0]){add(p,r);break;}
           }
         }else{
-          const yStart=r.min[1]+(r.shaft?.125:e[1]+.2);
-          const yCap=r.shaft?r.max[1]:r.max[1]-swimTopExtent(k)-SWIM_HEADROOM;
-          const tall=r.max[1]-r.min[1]>5;
-          for(let y=yStart;y<yCap;y+=r.shaft?shaftStep:tall&&y>r.min[1]+3.2?1:.5){
-            const p:Point=[x,y,z];if(this.onStairRoute(p,r,k)&&this.clear(p,p,e)&&this.hasHeadroom(k,p,r))add(p,r);
+          const yCap=r.max[1]-swimTopExtent(k)-SWIM_HEADROOM,tall=r.max[1]-r.min[1]>5;
+          for(let y=r.min[1]+e[1]+.2;y<yCap;y+=tall&&y>r.min[1]+3.2?1:.5){
+            const p:Point=[x,y,z];if(this.clear(p,p,e)&&this.hasHeadroom(k,p,r))add(p,r);
           }
         }
       }
     }
-    // Walkers on V4: one node per real tread / landing / floor top that the scaled body fits on.
-    // Width is never hard-coded per kind: a body wider than the clear tread run simply yields no node.
-    if(mode!=='swim3d')for(const r of this.gallery.regions.filter(r=>r.shaft==='V4')){
-      const supports=this.gallery.solids.filter(b=>b.max[0]>r.min[0]&&b.min[0]<r.max[0]&&b.max[2]>r.min[2]&&b.min[2]<r.max[2]&&
-        b.max[1]>=r.min[1]-.2&&b.max[1]<r.max[1]-.3&&b.max[0]-b.min[0]>=.25&&b.max[2]-b.min[2]>=.25);
-      for(let x=r.min[0]+.25;x<r.max[0];x+=.25)for(let z=r.min[2]+.125;z<r.max[2];z+=.125){
-        const tops=[...new Set(supports.filter(b=>x>=b.min[0]&&x<=b.max[0]&&z>=b.min[2]&&z<=b.max[2]).map(b=>b.max[1]))];
-        for(const top of tops){
-          const p:Point=[x,top+e[1]+.02,z],rr=this.region(p);
-          if(rr?.shaft==='V4'&&this.bodyClear(k,p,p))add(p,rr);
-        }
-      }
-    }
-    // Offset the grid at the switchback: its landing lies between the regular half-metre columns.
-    if(mode==='swim3d')for(const r of this.gallery.regions.filter(r=>r.shaft==='V4')){
-      const x0=(r.min[0]+r.max[0])/2,z0=(r.min[2]+r.max[2])/2;
-      for(let x=x0+1.75;x<=x0+3;x+=.25)for(let z=z0-.25;z<=z0+1.75;z+=.25)
-        for(let y=r.min[1]+2;y<r.max[1];y+=shaftStep){
-          const p:Point=[x,y,z];if(this.onStairRoute(p,r,k)&&this.clear(p,p,e))add(p,r);
-        }
-    }
-
-    // At the return-flight head beam a swimmer turns lengthwise along X. Retain the full body length.
-    if(k==='drowned')for(const r of this.gallery.regions.filter(r=>r.id==='B2-V4')){
-      const cx=(r.min[0]+r.max[0])/2,cz=(r.min[2]+r.max[2])/2;
-      for(let x=cx+1;x<=cx+2.75;x+=.25)for(const z of [cz,cz+.25])
-        for(let y=r.min[1]+2.625;y<r.max[1];y+=.125){
-          const p:Point=[x,y,z];if(this.clear(p,p,this.extent(k,-3)))add(p,r,-3);
-        }
-    }
     if(k==='spider')this.gallery.surfaces.forEach((f,i)=>{
       const r=this.gallery.regions.find(r=>r.id===f.region)!,lat=f.axis===0?2:0;
-      for(let t=f.span[0]+.3;t<f.span[1];t+=.5)for(let y=f.bottom+(r.shaft ? .25 : .55);y<=f.top-(r.shaft ? .2 : .35);y+=.5){
+      if(r.shaft)return;
+      for(let t=f.span[0]+.3;t<f.span[1];t+=.5)for(let y=f.bottom+.55;y<=f.top-.35;y+=.5){
         for(const margin of [.03,.16,.29]){
           const p:Vec=[0,y,0];p[f.axis]=f.at+f.sign*(e[1]+margin);p[lat]=t;
           if(inside(p,r)&&this.clear(p,p,this.extent(k,i))){add(p,r,i);break;}
@@ -267,55 +210,53 @@ export class ShipNav {
       }
     });
     for(const n of g.nodes){
-      // Only spider perches need the long drop/climb reach (perches are added after floors, so they own the edge).
-      let neighbours=this.near(g,n.p,k==='spider'&&n.face>=0?3:1);
-      // A spider perch drops to its nearest few floor spots below; testing every floor node within 3 m is wasted work.
+      const wall=k==='spider'&&n.face>=0;
+      // A spider wall spot links to its few nearest floor spots below (drop / climb), to its own face, and round a corner
+      // onto a neighbouring face of the same region. Floor nodes only see their direct grid neighbours.
+      const neighbours=wall?[
+        ...this.near(g,n.p,3).filter(m=>m.face<0&&m.p[1]<=n.p[1]&&len3(m.p,n.p)<=3.2).sort((a,b)=>len3(a.p,n.p)-len3(b.p,n.p)),
+        ...this.near(g,n.p,2).filter(m=>m.face>=0)]:this.near(g,n.p,1);
       let drops=0;
-      if(k==='spider'&&n.face>=0)neighbours=neighbours.filter(m=>m.face<0&&m.p[1]<=n.p[1]&&len3(m.p,n.p)<=3.2).sort((a,b)=>len3(a.p,n.p)-len3(b.p,n.p));
       for(const m of neighbours){
-        if(drops>=4)break;
+        if(m.id>=n.id||m.door||m.r!==n.r)continue;
         const landing=(n.face<0)!==(m.face<0);
-        const tallEdge=mode==='swim3d'&&!n.r.shaft&&n.r.max[1]-n.r.min[1]>5&&Math.max(n.p[1],m.p[1])>n.r.min[1]+3.1;
-        // Spider walls are only perches: no wall-to-wall crawling, just a drop/climb edge to the floor below.
-        if(k==='spider'&&n.face>=0&&m.face>=0)continue;
-        if(m.id>=n.id||m.door||len3(m.p,n.p)>(landing?(k==='spider'?3.2:2.05):tallEdge?1.25:.89))continue;
-        // Inside a shaft a steep edge only duplicates the chain through the swim layers between its ends
-        // (rise kept within 0.9 × run; a straight vertical move links one layer up).
-        if(mode==='swim3d'&&n.r.shaft&&m.r.shaft&&!landing&&Math.abs(m.p[1]-n.p[1])>Math.max(shaftStep+.01,Math.hypot(m.p[0]-n.p[0],m.p[2]-n.p[2])*.9))continue;
-        if(n.r.id==='B2-V4'&&m.r===n.r&&mode==='swim3d'){
-          const landingX=n.r.min[0]+6.24, divider=n.r.min[2]+3.85;
-          if((n.p[2]-divider)*(m.p[2]-divider)<0&&Math.max(n.p[0],m.p[0])<landingX&&
-            Math.min(n.p[0],m.p[0])>n.r.min[0]+2.9)continue;
-        }
-        const across=m.r!==n.r;
-        if(across&&(!n.r.shaft||m.r.shaft!==n.r.shaft||!shaftMode(k,n.r.shaft)))continue;
-        if(across&&(m.face>=0||n.face>=0))continue;
-        if(m.face>=0&&n.face>=0&&m.face!==n.face){
-          const a=this.gallery.surfaces[m.face],b=this.gallery.surfaces[n.face];
-          if(a.axis===b.axis?(Math.abs(a.at-b.at)>.35||a.sign!==b.sign):!a.neighbours.includes(n.face))continue;
-        }
         if(landing){
-          const wall=n.face>=0?n:m, floor=n.face<0?n:m;
-          if(wall.p[1]<floor.p[1]||wall.p[1]-floor.p[1]>(k==='spider'?2.7:1.5))continue;
-          const hinge=[.5,.6,.7,.8,.4,.3].map(t=>mix(wall.p,floor.p,t)).find(p=>
-            this.clear(wall.p,p,this.extent(k,wall.face))&&this.clear(p,floor.p,e));
-          if(!hinge)continue;
-          g.hinges.set(n.id+'/'+m.id,hinge);g.hinges.set(m.id+'/'+n.id,hinge);
-          if(k==='spider'&&n.face>=0)drops++;
-
-        }else if(n.face!==m.face&&(n.face===-3||m.face===-3)){
-          const hinge=mix(n.p,m.p,.5);
-          if(!this.clear(n.p,hinge,this.extent(k,n.face))||!this.clear(hinge,m.p,this.extent(k,m.face)))continue;
-          g.hinges.set(n.id+'/'+m.id,hinge);g.hinges.set(m.id+'/'+n.id,hinge);
-        }else if(!this.bodyClear(k,n.p,m.p,n.face)||(m.face!==n.face&&!this.bodyClear(k,n.p,m.p,m.face))||
-          (mode==='swim3d'&&!n.r.shaft&&!this.hasHeadroom(k,mix(n.p,m.p,.5),n.r)))continue;
+          if(wall&&drops>=4)continue;
+          const top=n.face>=0?n:m, floor=n.face<0?n:m;
+          if(len3(m.p,n.p)>(k==='spider'?3.2:2.05)||top.p[1]<floor.p[1]||top.p[1]-floor.p[1]>(k==='spider'?2.7:1.5))continue;
+          const h=[.5,.6,.7,.8,.4,.3].map(t=>mix(top.p,floor.p,t)).find(p=>
+            this.clear(top.p,p,this.extent(k,top.face))&&this.clear(p,floor.p,e));
+          if(!h)continue;
+          hinge(n,m,h);if(wall)drops++;
+        }else if(n.face>=0&&m.face!==n.face){
+          const a=this.gallery.surfaces[n.face],b=this.gallery.surfaces[m.face];
+          if(a.axis===b.axis){
+            // Coplanar faces of one wall split by a rib or doorway jamb: a plain crawl across the seam.
+            if(a.sign!==b.sign||Math.abs(a.at-b.at)>.35||len3(m.p,n.p)>.89||!this.clear(n.p,m.p,this.extent(k,n.face))||
+              !this.clear(n.p,m.p,this.extent(k,m.face)))continue;
+          }else{
+            // Round a corner: turn at the pocket that clears both walls under either orientation.
+            if(!a.neighbours.includes(m.face)||Math.abs(m.p[1]-n.p[1])>.3)continue;
+            const c:Vec=[0,(n.p[1]+m.p[1])/2,0],pad=bodies[k].width/2+.03;
+            c[a.axis]=a.at+a.sign*pad;c[b.axis]=b.at+b.sign*pad;
+            if(Math.hypot(n.p[0]-c[0],n.p[2]-c[2])>1.05||Math.hypot(m.p[0]-c[0],m.p[2]-c[2])>1.05||
+              !this.clear(n.p,c,this.extent(k,n.face))||!this.clear(c,m.p,this.extent(k,m.face)))continue;
+            hinge(n,m,c);
+          }
+        }else{
+          const tallEdge=mode==='swim3d'&&n.r.max[1]-n.r.min[1]>5&&Math.max(n.p[1],m.p[1])>n.r.min[1]+3.1;
+          if(len3(m.p,n.p)>(tallEdge?1.25:.89)||!this.clear(n.p,m.p,this.extent(k,n.face))||
+            (mode==='swim3d'&&!this.hasHeadroom(k,mix(n.p,m.p,.5),n.r)))continue;
+        }
         link(n,m);
       }
     }
     for(const d of this.gallery.doors){
       if(!fitsDoor(k,d))continue;
-      const center=offset(d.pos,[0,e[1]+.13,0]);
       const a=this.gallery.regions.find(r=>r.id===d.rooms[0])!,b=this.gallery.regions.find(r=>r.id===d.rooms[1])!;
+      // A shaft doorway is the edge of the safe zone: the room-side floor ends there, no node steps into it.
+      if(a.shaft||b.shaft)continue;
+      const center=offset(d.pos,[0,e[1]+.13,0]);
       const middle=add(center,a,-1,d);
       for(const [side,r] of [[-1,a],[1,b]] as const){
         const p=[.85,.72,1.0].map(dist=>offset(center,d.normal,dist*side)).find(q=>inside(q,r)&&this.clear(center,q,e));
@@ -378,7 +319,7 @@ export class ShipNav {
     return g.edges[n.id].length>0&&g.compSize[n.id]>=3;
   }
   safe(n:Node){
-    return !n.r.shaft&&!n.door&&this.gallery.doors.every(d=>Math.hypot(
+    return !n.door&&this.gallery.doors.every(d=>Math.hypot(
       n.p[0]-d.pos[0],n.p[2]-d.pos[2])>1.35||Math.abs(n.p[1]-d.pos[1])>3.6);
   }
   startNode(k:Kind,from:Point,preferredFace?:number){
@@ -403,7 +344,7 @@ export class ShipNav {
     if(this.isValid(k,pos,face))return {pos,face,projected:false};
     const r=this.region(pos);
     if(r){
-      const base:Point=bodies[k].mode==='swim3d'&&!r.shaft?[pos[0],Math.min(pos[1],this.maxSwimY(k,pos,r)),pos[2]]:pos;
+      const base:Point=bodies[k].mode==='swim3d'?[pos[0],Math.min(pos[1],this.maxSwimY(k,pos,r)),pos[2]]:pos;
       if(this.isValid(k,base,face))return {pos:base,face,projected:true};
       const dirs:readonly [number,number][]=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
       for(const rad of [.08,.18,.32,.5]){
@@ -479,8 +420,8 @@ export class ShipNav {
       const n=graph.nodes[open.pop()!];
       const wall=n.face>=0&&n.p[1]-n.r.min[1]>=2.1;
       // A perch is only taken in the current room; with none there the spider stays on the floor.
-      if((this.safe(n)||perch&&wall&&n.r===room&&!!room.shaft)&&(!perch||wall&&n.r===room)){
-        const d=len3(n.p,from)+(room&&!room.shaft&&room!==n.r?100:0);
+      if(this.safe(n)&&(!perch||wall&&n.r===room)){
+        const d=len3(n.p,from)+(room&&room!==n.r?100:0);
         if(d<score){score=d;best=n;}
       }
       for(const id of graph.edges[n.id])if(!seen.has(id)&&(!graph.nodes[id].door||fitsDoor(k,graph.nodes[id].door!))){
@@ -489,17 +430,24 @@ export class ShipNav {
     }
     return best;
   }
-  /**
-   * Goal node for a target point: prefer the nearest node with a clear straight line to the target, so a diver hovering
-   * beside the V4 flights is never snapped through a railing / tread onto the stairs. Falls back to the plain nearest.
-   */
   private goalNode(k:Kind,to:Point,target:Region|undefined,goalFace?:number){
-    const faceOk=(n:Node)=>n.r===target&&(goalFace===undefined?n.face<0:n.face===goalFace);
-    const plain=this.nearest(k,to,faceOk);
-    if(!plain||this.sight(to,plain.p))return plain;
-    const cap=len3(to,plain.p)+3;
-    const open=this.nearest(k,to,n=>faceOk(n)&&len3(to,n.p)<=cap&&this.sight(to,n.p));
-    return open??plain;
+    return this.nearest(k,to,n=>n.r===target&&(goalFace===undefined?n.face<0:n.face===goalFace));
+  }
+  /** Route length from `from` to every node of its own region (floor and walls, no doorways); Infinity where unreachable. */
+  regionCosts(k:Kind,from:Point){
+    const g=this.graph(k),start=this.startNode(k,from),cost=new Float64Array(g.nodes.length).fill(Infinity);
+    if(!start)return {nodes:g.nodes,cost};
+    const heap=new Heap(),done=new Uint8Array(g.nodes.length);
+    cost[start.id]=len3(from,start.p);heap.push(start.id,cost[start.id]);
+    while(heap.items.length){
+      const id=heap.pop();if(done[id])continue;done[id]=1;
+      for(const next of g.edges[id]){
+        const m=g.nodes[next];if(done[next]||m.door||m.r!==start.r)continue;
+        const c=cost[id]+len3(g.nodes[id].p,m.p);
+        if(c<cost[next]){cost[next]=c;heap.push(next,c);}
+      }
+    }
+    return {nodes:g.nodes,cost};
   }
   path(k:Kind,from:Point,to:Point,allow:(d:Passage)=>boolean=()=>true,bias=0,goalFace?:number){
     const g=this.graph(k),r=this.region(from),target=this.region(to);
@@ -515,10 +463,9 @@ export class ShipNav {
       const id=heap.pop();if(done[id])continue;done[id]=1;
       const n=g.nodes[id];if((n.face<0||goal.face>=0)&&len3(n.p,goal.p)<len3(best.p,goal.p))best=n;
       if(id===goal.id)break;
-      // Perches are endpoints only: never route floor -> wall -> floor.
-      if(n.face>=0&&id!==start.id)continue;
       for(const next of g.edges[id]){
-        const m=g.nodes[next];if(done[next]||m.door&&(!fitsDoor(k,m.door)||!allow(m.door)))continue;
+        // Wall crawling stays inside the region the spider is in now; other rooms are reached over the floor.
+        const m=g.nodes[next];if(done[next]||m.face>=0&&m.r!==start.r||m.door&&(!fitsDoor(k,m.door)||!allow(m.door)))continue;
         const c=cost[id]+len3(n.p,m.p)*(1+.015*Math.abs(Math.sin(next*bias)));
         if(c>=cost[next])continue;cost[next]=c;parent[next]=id;heap.push(next,c+len3(m.p,goal.p));
       }
@@ -527,7 +474,7 @@ export class ShipNav {
     const steps:Node[]=[];
     for(let i=0;i<raw.length;){
       const a=raw[i];steps.push(a);let j=i+1;
-      while(j+1<raw.length&&!a.door&&!raw[j].door&&!raw[j+1].door&&!a.r.shaft&&
+      while(j+1<raw.length&&!a.door&&!raw[j].door&&!raw[j+1].door&&
         a.r===raw[j+1].r&&a.face===raw[j].face&&a.face===raw[j+1].face&&this.clear(a.p,raw[j+1].p,this.extent(k,a.face)))j++;
       i=j;
     }

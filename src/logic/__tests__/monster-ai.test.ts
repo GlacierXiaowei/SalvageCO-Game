@@ -2,9 +2,9 @@ import {beforeAll,beforeEach,describe,expect,it} from 'vitest';
 import {shipLayout} from '../../../assets/freighter-preview.pack.ts';
 import {shipGallery,len3,type ShipGallery} from '../../data/arena-ship-gallery.ts';
 import type {Point} from '../../data/ship.ts';
-import {ARENA_FLOOR,ARENA_LAYOUT,ARENA_TUNING,MONSTER_SCALE,MONSTER_STATS} from '../../data/arena-gallery.ts';
-import {ShipAI,brainAt,perceives,hearsFight,INVESTIGATE_TIME,CHASE_LEASH} from '../monster-ai.ts';
-import {bodies,shaftMode,fitsDoor,doorClosed,SWIM_HEADROOM} from '../ship-nav3d.ts';
+import {ARENA_FLOOR,ARENA_LAYOUT,ARENA_TUNING,MONSTER_SCALE,MONSTER_STATS,SAFE_ZONE} from '../../data/arena-gallery.ts';
+import {ShipAI,brainAt,perceives,hearsFight,INVESTIGATE_TIME,CHASE_LEASH,PATROL_RADIUS} from '../monster-ai.ts';
+import {bodies,fitsDoor,doorClosed,SWIM_HEADROOM} from '../ship-nav3d.ts';
 import {createArena,createShipArena,arenaHud,stepMonsterArena,AIR,FLOOR} from '../monster-arena.ts';
 
 let g:ShipGallery, ai:ShipAI;
@@ -66,20 +66,6 @@ describe('实船 B2 五门(含 RM-L02) + B1 楼梯厅',()=>{
     }
     expect(fitsDoor('crab',{...door,locked:true})).toBe(false);
   });
-  it('V4 按缩放体型宽高对比实测净宽/净高放行（经东扩折返平台），V6 直梯只许溺尸与电鳗',()=>{
-    // 折返平台立柱间净宽 1.39 m / 头顶净高 2.25 m：体宽 ≤ 净宽的四种怪自然通过，潜航傀体宽超限被导航图挡下。
-    for(const k of ['drowned','eel','spider','crab','juggernaut'] as const){
-      const route=ai.nav.path(k,[821,-34.5,-.5],[824,-30.6,-4.5]);
-      expect(route.reached).toBe(bodies[k].width<1.39);
-      if(route.reached){
-        expect(route.steps.some(n=>n.p[0]>=826)).toBe(true);
-        expect(route.steps.some(n=>n.r.id==='B1-V4')).toBe(true);
-      }
-    }
-    expect(bodies.juggernaut.width).toBeGreaterThan(1.39);
-    expect((['drowned','eel','spider','crab','juggernaut'] as const).map(k=>shaftMode(k,'V4'))).toEqual(['stairs','stairs','stairs','stairs','stairs']);
-    expect((['drowned','eel','spider','crab','juggernaut'] as const).map(k=>shaftMode(k,'V6'))).toEqual(['swim3d','swim3d',null,null,null]);
-  });
   it('排查在抵达后徘徊满五秒，就地换锚点并避开门洞',()=>{
     const n=ai.nav.nearest('crab',[812,-35,1],n=>!!n.door&&n.door.rooms.includes('RM-S04'))!;
     const b=brainAt('crab',n,0),a=actor(n.p);
@@ -101,31 +87,13 @@ describe('实船 B2 五门(含 RM-L02) + B1 楼梯厅',()=>{
       expect(ai.nav.path('spider',b.patrolAnchor,[811,-35.4,-1]).reached).toBe(true);
     }
   });
-  it('逐帧沿 V4 折返穿过上口并主动推开 B1 门',()=>{
-    for(const k of ['drowned','eel'] as const){
-      ai.resetDoors();
-      const n=ai.nav.nearest(k,[821,-34.5,-.5],n=>n.r.id==='B2-V4')!;
-      const end:Point=[824,-30.6,-4.5],b=brainAt(k,n,0),a=actor(n.p);
-      b.phase='chase';b.lastKnownPos=end;b.target=end;b.path=ai.nav.path(k,a.pos,end).steps;
-      // The swimmer follows the diver around the corner, always a short distance ahead.
-      const guide=[...b.path];let index=0;
-      for(let i=0;i<580&&ai.nav.region(a.pos)?.id!=='b1StairLobby';i++){
-        while(index<guide.length-1&&len3(a.pos,guide[index].p)<1.7)index++;
-        const player=guide[index].p;
-        ai.updateDoors(dt,[{pos:a.pos,half:ai.nav.extent(k,a.face)}]);
-        ai.tick(b,a,player,dt,false,MONSTER_STATS[k].speed,false,[]);
-      }
-      expect(ai.nav.region(a.pos)?.id).toBe('b1StairLobby');
-      expect(g.doors.find(d=>d.rooms.includes('b1StairLobby'))!.opened).toBe(true);
-    }
-  });
   it('追出空间限额后前探并徘徊 5s，脱战安全点迁至当前楼层',()=>{
     for(const d of g.doors){d.opened=true;d.progress=1;}
     const anchor=ai.nav.nearest('drowned',[800,-34.5,-1],n=>n.r.id==='RM-L02')!.p;
     const n=ai.nav.nearest('drowned',[817.8,-34.5,-1],n=>n.r.id==='westCorridor')!;
     const b=brainAt('drowned',n,0),a=actor(n.p,Math.PI/2);
     b.phase='chase';b.patrolAnchor=anchor;b.travelled=ai.nav.anchorDistance('drowned',anchor,n.p);
-    for(let i=0;i<30&&b.phase==='chase';i++)ai.tick(b,a,[820.5,-34.5,-1],dt,false,1.8,false,[]);
+    for(let i=0;i<30&&b.phase==='chase';i++)ai.tick(b,a,[819.9,-34.5,-2.6],dt,false,1.8,false,[]);
     expect(b.phase).toBe('investigate');expect(b.travelled).toBeLessThanOrEqual(CHASE_LEASH+.25);
     for(let i=0;i<200&&(b.phase as string)==='investigate';i++)ai.tick(b,a,far,dt,false,1.8,false,[]);
     expect(b.phase).toBe('patrol');expect(b.travelled).toBe(0);
@@ -137,16 +105,6 @@ describe('实船 B2 五门(含 RM-L02) + B1 楼梯厅',()=>{
     for(let i=0;i<230&&b.phase==='investigate';i++)ai.tick(b,a,far,dt,false,4.3,false,[]);
     expect(b.phase).toBe('patrol');expect(b.home).toBe('RM-M03');expect(b.face).toBeGreaterThanOrEqual(0);
     expect(a.pos[1]+36).toBeGreaterThan(2);
-  });
-  it('V6 上下两层仅溺尸与电鳗游泳相连',()=>{
-    const regions=[0,4].map(y=>({id:'V6/'+y,name:'直梯',min:[0,y,0] as Point,max:[4,y+4,4] as Point,shaft:'V6' as const,corridor:false}));
-    const surfaces=regions.map(r=>({axis:0 as const,sign:1 as const,at:0,span:[0,4] as const,top:r.max[1],bottom:r.min[1],region:r.id,neighbours:[]}));
-    const nav=new ShipAI({...g,regions,surfaces,doors:[],solids:[]}).nav;
-    for(const k of ['drowned','eel','spider','crab','juggernaut'] as const){
-      const p:Point=k==='spider'?[.42,1.25,1.3]:[2,1,2],end:Point=[p[0],5.25,p[2]];
-      const route=nav.path(k,p,end);
-      expect(route.reached).toBe(!!shaftMode(k,'V6'));
-    }
   });
   it('沙盒入口、HUD、K 与 F6 同时恢复编队和六扇门',()=>{
     const s=createShipArena(g);expect(s.targets).toHaveLength(8);expect(arenaHud(s).status).toContain('锚点');
@@ -503,33 +461,13 @@ describe('3B2-P6 实船怪物 AI 体验收口',()=>{
     expect(calm.phase).toBe('chase');
     expect(calm.grace).toBe(0);
   });
-  it('玩家悬停在 V4 楼梯旁空域时，目标节点不隔栏杆吸附到楼梯踏面；直线可达时溺尸直游',()=>{
-    const hover:Point=[825.25,-34.5,-1.25];
-    const route=ai.nav.path('drowned',[818,-34.5,-1],hover);
-    expect(route.steps.length).toBeGreaterThan(0);
-    expect(ai.nav.sight(hover,route.steps[route.steps.length-1].p)).toBe(true);
+  it('直线可达时溺尸直游',()=>{
     const b=ai.spawn('drowned',[808,-34.5,-1],'westCorridor',3),a=actor(b.patrolAnchor,Math.PI/2);
     b.phase='chase';
     const player:Point=[a.pos[0]+4,a.pos[1]+.3,a.pos[2]];
     ai.tick(b,a,player,dt,false,1.8,false,[]);
     expect(b.path).toHaveLength(1);
     expect(len3(b.path[0].p,player)).toBeLessThan(.4);
-  });
-  it('RM-L02 玩家高空悬停且飞扑冷却时，地面巨蛛就近爬上本房墙面反制',()=>{
-    const s=fresh(),ship=s.arena.ship!;
-    const spider=s.targets.find(t=>t.monster!.kind==='spider'&&ship.brains.get(t.id)!.home==='RM-M03')!,b=ship.brains.get(spider.id)!;
-    const start=ship.nav.nearest('spider',[793,-35.6,2],n=>n.r.id==='RM-L02'&&n.face<0&&!n.door&&ship.nav.isReachableNode('spider',n))!;
-    spider.pos=start.p;spider.monster!.surface=FLOOR;b.face=-1;b.patrolAnchor=start.p;b.home='RM-L02';b.path=[];b.phase='chase';
-    let countered=false;
-    for(let f=0;f<480&&!countered;f++){
-      s.position=[789,-31,-4];
-      // 飞扑冷却中：必须靠就近上墙反制，而不是原地等扑。
-      spider.monster!.leapCooldown=99;
-      stepMonsterArena(s,{...input},DT);
-      if(spider.monster!.surface>=0)countered=true;
-    }
-    expect(countered).toBe(true);
-    expect(ship.nav.region(spider.pos)?.id).toBe('RM-L02');
   });
   it('同房一只怪直视追击时同步唤醒同房巡逻怪，隔壁房与楼上不受影响',()=>{
     const s=fresh(),ship=s.arena.ship!;
@@ -547,5 +485,110 @@ describe('3B2-P6 实船怪物 AI 体验收口',()=>{
     for(let f=0;f<40;f++)stepMonsterArena(s,{...input},DT);
     expect(ship.brains.get(eel.id)!.phase).toBe('chase');
     for(const o of others)expect(ship.brains.get(o.id)!.phase).toBe('patrol');
+  });
+});
+
+describe('3B2-P7 楼梯井安全区、同层活动与巨蛛本房走墙',()=>{
+  const DT=1/60;
+  const fresh=()=>createShipArena(shipGallery(shipLayout(1)));
+  const inShaft:Point=[822,-34.5,.5],exit:Point=[819,-34.5,-.5];
+  it('任何怪的寻路图都不含楼梯井节点，也不经楼梯井跨层；怪的身体判定不进楼梯井',()=>{
+    for(const k of ['drowned','eel','spider','crab','juggernaut'] as const){
+      expect(ai.nav.nodes(k).some(n=>!!n.r.shaft||!!n.door?.rooms.some(id=>id.endsWith('-V4')))).toBe(false);
+      expect(ai.nav.isValid(k,inShaft)).toBe(false);
+    }
+    expect(ai.nav.path('drowned',[816,-34.5,-1],[824,-30.6,-4.5]).reached).toBe(false);
+    expect(ai.nav.path('eel',[816,-34.5,-1],[824,-30.6,-4.5]).reached).toBe(false);
+    expect(ai.nav.canMove('drowned',[819.5,-34.5,0],[820.5,-34.5,0],-1)).toBe(false);
+  });
+  it('追到楼梯井门口的怪不进入，张望约 3 s 后回原巡逻锚点巡逻，全程不再追击',()=>{
+    for(const d of g.doors){d.opened=true;d.progress=1;}
+    const home=ai.nav.nearest('drowned',[808,-34.5,-1],n=>n.r.id==='westCorridor')!;
+    const n=ai.nav.nearest('drowned',[815,-34.5,-1],n=>n.r.id==='westCorridor')!;
+    const b=brainAt('drowned',n,0),a=actor(n.p,Math.PI/2);
+    b.patrolAnchor=home.p;b.phase='chase';
+    const door=g.doors.find(d=>d.rooms.includes('B2-V4'))!;
+    let watched=0,nearDoor=Infinity,back=false;
+    for(let i=0;i<600;i++){
+      ai.tick(b,a,inShaft,dt,i<10,1.8,true,[],i<10);
+      expect(ai.nav.region(a.pos)?.shaft).toBeFalsy();
+      expect(b.phase).not.toBe('chase');
+      if((b.phase as string)==='watch'&&!b.path.length){watched+=dt;nearDoor=Math.min(nearDoor,Math.hypot(a.pos[0]-door.pos[0],a.pos[2]-door.pos[2]));}
+      if((b.phase as string)==='patrol'&&watched>0&&len3(a.pos,home.p)<=PATROL_RADIUS.drowned+.5){back=true;break;}
+    }
+    expect(watched).toBeGreaterThan(SAFE_ZONE.watch-.1);expect(watched).toBeLessThan(SAFE_ZONE.watch+.1);
+    expect(nearDoor).toBeLessThan(1.6);
+    expect(back).toBe(true);expect(len3(b.patrolAnchor,home.p)).toBe(0);
+  });
+  it('安全区内武器不出手、准心隐藏；出门即恢复',()=>{
+    const s=fresh();
+    s.position=inShaft;
+    for(const slot of [1,6]){
+      stepMonsterArena(s,{...input,slot},DT);
+      const events=s.serial,mines=s.mines;
+      for(let f=0;f<30;f++)stepMonsterArena(s,{...input,pressed:f===0,held:true,released:f===29},DT);
+      expect(s.serial).toBe(events);expect(s.mines).toBe(mines);expect(s.pendingStrike).toBeNull();
+    }
+    expect(s.safe).toBe(true);expect(arenaHud(s).safe).toBe(true);
+    s.position=exit;stepMonsterArena(s,{...input},DT);
+    expect(s.safe).toBe(false);expect(arenaHud(s).safe).toBe(false);
+  });
+  it('玩家出门瞬间，同层水平 10 m 内的怪前往出门点排查；10 m 外与楼上怪不受影响',()=>{
+    const s=fresh(),ship=s.arena.ship!;
+    const near=s.targets.find(t=>t.monster!.kind==='eel')!;
+    const far=s.targets.find(t=>t.monster!.kind==='drowned'&&ship.brains.get(t.id)!.home==='westCorridor')!;
+    const up=s.targets.find(t=>ship.brains.get(t.id)!.home==='b1StairLobby')!;
+    expect(Math.hypot(near.pos[0]-exit[0],near.pos[2]-exit[2])).toBeLessThan(SAFE_ZONE.startle);
+    expect(Math.hypot(far.pos[0]-exit[0],far.pos[2]-exit[2])).toBeGreaterThan(SAFE_ZONE.startle);
+    expect(Math.hypot(up.pos[0]-exit[0],up.pos[2]-exit[2])).toBeLessThan(SAFE_ZONE.startle);
+    expect(ship.updateSafeZone(s.targets,inShaft).size).toBe(0);
+    const ids=ship.updateSafeZone(s.targets,exit);
+    const expected=s.targets.filter(t=>Math.hypot(t.pos[0]-exit[0],t.pos[2]-exit[2])<=SAFE_ZONE.startle&&Math.abs(t.pos[1]-exit[1])<=1.8).map(t=>t.id);
+    expect(expected).toContain(near.id);
+    expect([...ids].sort()).toEqual(expected.sort());
+    expect(ids.has(far.id)).toBe(false);expect(ids.has(up.id)).toBe(false);
+    const b=ship.brains.get(near.id)!;
+    expect(b.phase).toBe('investigate');expect(b.probing).toBe(true);
+    expect(len3(b.lastKnownPos,exit)).toBeLessThan(1.2);
+    expect(ship.brains.get(far.id)!.phase).toBe('patrol');expect(ship.brains.get(up.id)!.phase).toBe('patrol');
+    expect(ship.updateSafeZone(s.targets,exit).size).toBe(0);
+  });
+  it('玩家悬停在房内高处时，地面巨蛛比较地面与墙面路径后爬墙接近、在墙上咬到玩家，始终不离开本区域',()=>{
+    const s=fresh(),ship=s.arena.ship!;
+    const spider=s.targets.find(t=>t.monster!.kind==='spider'&&ship.brains.get(t.id)!.home==='RM-M03')!,b=ship.brains.get(spider.id)!;
+    s.targets=[spider];
+    const start=ship.nav.nearest('spider',[795,-35.6,1],n=>n.r.id==='RM-L02'&&n.face<0&&!n.door&&ship.nav.isReachableNode('spider',n))!;
+    spider.pos=start.p;spider.monster!.surface=FLOOR;b.face=-1;b.patrolAnchor=start.p;b.home='RM-L02';b.path=[];b.phase='chase';
+    const hover:Point=[787.4,-31.5,-2];
+    let climbed=false,bit=false;
+    for(let f=0;f<900&&!bit;f++){
+      s.position=hover;
+      spider.monster!.leapCooldown=99;
+      stepMonsterArena(s,{...input},DT);
+      expect(ship.nav.region(spider.pos)?.id).toBe('RM-L02');
+      if(spider.monster!.surface>=0)climbed=true;
+      if(s.hp<100&&spider.monster!.surface>=0)bit=true;
+    }
+    expect(climbed).toBe(true);expect(bit).toBe(true);
+  });
+  it('墙上巨蛛需回地面且飞扑冷却完毕时用飞扑下墙；冷却中则沿下墙边爬下',()=>{
+    for(const cooldown of [0,99]){
+      const s=fresh(),ship=s.arena.ship!;
+      const spider=s.targets.find(t=>t.monster!.kind==='spider'&&ship.brains.get(t.id)!.home==='RM-M03')!,b=ship.brains.get(spider.id)!;
+      s.targets=[spider];
+      expect(spider.monster!.surface).toBeGreaterThanOrEqual(0);
+      const goal:Point=[806,-34.6,-1.5];
+      s.position=[817,-34.6,-2];
+      b.phase='chase';b.lastKnownPos=goal;b.target=goal;b.path=[];b.repath=0;
+      let leapt=false,floor=false;
+      for(let f=0;f<240&&!floor;f++){
+        spider.monster!.leapCooldown=Math.min(spider.monster!.leapCooldown,cooldown);
+        if(cooldown)spider.monster!.leapCooldown=cooldown;
+        stepMonsterArena(s,{...input},DT);
+        if(spider.monster!.phase==='leap')leapt=true;
+        if(spider.monster!.surface===FLOOR)floor=true;
+      }
+      expect(floor).toBe(true);expect(leapt).toBe(cooldown===0);
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { ARENA_TUNING, MONSTER_STATS, surfaceNormal } from '../data/arena-gallery.ts';
+import { ARENA_TUNING, MONSTER_STATS, SAFE_ZONE, surfaceNormal } from '../data/arena-gallery.ts';
 import { len3, offset, type Box, type Passage, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import type { MonsterModelId as Kind } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
@@ -23,8 +23,6 @@ const LIVE_RANGE = 16;
 export const SIGHT_MEMORY = 1.35;
 /** 极近距无墙遮挡即视为发现，无条件重锁追击（实现暂定）。 */
 export const CLOSE_LOCK = 2.0;
-/** 同处 V4 楼梯井时的垂直感知厚度；平层仍为 1.8 m（实现暂定）。 */
-export const STAIR_SENSE = 4.2;
 /** 同房目标共享间隔（负责人拍板约 0.5 s）。 */
 export const ROOM_SHARE = 0.5;
 /** 游泳怪直线直追的最大检查距离（节流，实现暂定）。 */
@@ -32,7 +30,8 @@ const DIRECT_SWIM = 8;
 
 export interface Brain {
   kind: Kind;
-  phase: 'patrol' | 'chase' | 'investigate';
+  /** watch: the player slipped into a stair-shaft safe zone; look from the doorway, then walk back to patrolAnchor. */
+  phase: 'patrol' | 'chase' | 'investigate' | 'watch';
   patrolAnchor: Point;
   home: string;
   lastKnownPos: Point;
@@ -89,9 +88,7 @@ export function perceives(nav: ShipNav, k: Kind, actor: Actor, player: Point) {
     const n = surfaceNormal(nav.gallery.surfaces[actor.face]);
     return len3(p, player) <= 5.5 && (player[0] - p[0]) * n[0] + (player[2] - p[2]) * n[2] > 0;
   }
-  // Inside the V4 stairwell the flights are vertically stacked: allow a taller slab; flat decks stay at 1.8 m.
-  const stair = Math.abs(p[1] - player[1]) > 1.8 && nav.region(p)?.shaft === 'V4' && nav.region(player)?.shaft === 'V4';
-  if (Math.abs(p[1] - player[1]) > (stair ? STAIR_SENSE : 1.8)) return false;
+  if (Math.abs(p[1] - player[1]) > 1.8) return false;
   if (len3(p, player) <= 1.25) return true;
   const h = horizontal(p, player), reach = k === 'eel' ? 10 : k === 'spider' && actor.face >= 0 ? 5.5 : 9;
   return h <= reach && ((player[0] - p[0]) * Math.sin(actor.yaw) + (player[2] - p[2]) * Math.cos(actor.yaw) >= h * Math.cos(65 * Math.PI / 180));
@@ -251,14 +248,14 @@ export class ShipAI {
   private pickWander(b: Brain, a: Actor) {
     if (b.kind === 'spider' && a.face >= 0) return;
     const r = this.nav.region(a.pos);
-    if (!r || r.shaft) return;
+    if (!r) return;
     const center = b.lastKnownPos;
     const choices = this.nav.nodes(b.kind).filter(n =>
-      n.r === r && !n.door && !n.r.shaft && n.face < 0 &&
+      n.r === r && !n.door && n.face < 0 &&
       horizontal(n.p, center) >= 1.0 && horizontal(n.p, center) <= 2.5 &&
       len3(n.p, a.pos) >= .8 && this.nav.safe(n));
     const pool = choices.length ? choices : this.nav.nodes(b.kind).filter(n =>
-      n.r === r && !n.door && !n.r.shaft && n.face < 0 &&
+      n.r === r && !n.door && n.face < 0 &&
       horizontal(n.p, center) <= 2.6 && len3(n.p, a.pos) >= .6);
     if (!pool.length) return;
     const pick = pool[Math.floor(this.random() * pool.length)];
@@ -268,9 +265,18 @@ export class ShipAI {
   private patrol(b: Brain, a: Actor, dt: number) {
     if (b.path.length || b.kind === 'spider' && a.face >= 0) return;
     if (b.wait > 0) { b.wait -= dt; return; }
+    // A floor spider whose anchor is a wall spot of the room it is in climbs back up to lurk there.
+    const wall = b.kind === 'spider' ? this.homeFace(b, a) : undefined;
+    if (wall !== undefined) {
+      b.aimFace = wall;
+      this.plan(b, a.pos, b.patrolAnchor);
+      b.aimFace = undefined;
+      b.wait = 1;
+      return;
+    }
     const radius = PATROL_RADIUS[b.kind];
     const choices = this.nav.nodes(b.kind).filter(n =>
-      !n.door && !n.r.shaft && n.face < 0 && len3(n.p, b.patrolAnchor) <= radius && len3(n.p, a.pos) > .8);
+      !n.door && n.face < 0 && len3(n.p, b.patrolAnchor) <= radius && len3(n.p, a.pos) > .8);
     if (choices.length) {
       const depths = (b.kind === 'eel' || b.kind === 'drowned') ? choices.filter(n => Math.abs(n.p[1] - a.pos[1]) >= .45) : choices;
       const pool = depths.length ? depths : choices;
@@ -291,8 +297,7 @@ export class ShipAI {
     if (!b.path.length) {
       const r = this.nav.region(a.pos);
       if (!r) return;
-      if (r.shaft && !(b.kind === 'spider' && a.face >= 0) ||
-        this.gallery.doors.some(d => len3(offset(d.pos, [0, 1, 0]), a.pos) < 1.25)) {
+      if (this.gallery.doors.some(d => len3(offset(d.pos, [0, 1, 0]), a.pos) < 1.25)) {
         b.relocating = false;
         return;
       }
@@ -341,7 +346,7 @@ export class ShipAI {
   /** Unreachable rule, step 2: give up and set a new patrol point right here. */
   private abandon(b: Brain, a: Actor) {
     const r = this.nav.region(a.pos);
-    const spot = r && !r.shaft && this.nav.isValid(b.kind, a.pos, a.face) ? a.pos
+    const spot = r && this.nav.isValid(b.kind, a.pos, a.face) ? a.pos
       : this.nav.nearest(b.kind, a.pos, n => this.nav.safe(n) && n.face < 0 && this.nav.isReachableNode(b.kind, n))?.p ?? a.pos;
     const rr = this.nav.region(spot);
     b.patrolAnchor = spot;
@@ -374,26 +379,82 @@ export class ShipAI {
   }
 
   /**
-   * Same-room aerial counter: a floor spider that cannot bite a diver hovering overhead climbs the nearest wall of this
-   * room within bite / pounce reach. Never in a stair shaft and never toward another room.
+   * Same-region wall-or-floor choice (3B2-P7): compare the route to the cheapest floor spot that can bite the player with
+   * the route to the cheapest wall spot of this region that can bite from the wall. A wall win returns that spot; a floor
+   * win (or nothing in reach) keeps the normal chase. The search never leaves the spider's current region.
    */
-  private counterPerch(b: Brain, a: Actor, player: Point): { node?: Node; stay: boolean } | undefined {
+  private spiderApproach(b: Brain, a: Actor, player: Point): { node?: Node; stay: boolean } | undefined {
     if (b.kind !== 'spider') return undefined;
     const r = this.nav.region(a.pos);
-    if (!r || r.shaft || this.nav.region(player) !== r) return undefined;
-    const ground = a.face < 0 ? a.pos[1] : r.min[1] + bodies.spider.height / 2 + .15;
-    if (player[1] - ground <= MONSTER_STATS.spider.reach + .3) return undefined;
-    const { wallReach, leapRange } = ARENA_TUNING;
+    if (!r || this.nav.region(player) !== r) return undefined;
+    const { wallReach } = ARENA_TUNING, bite = MONSTER_STATS.spider.reach + .35;
     if (a.face >= 0 && len3(a.pos, player) <= wallReach + .2) return { stay: true };
-    const pool: { n: Node; s: number }[] = [];
-    for (const n of this.nav.nodes('spider')) {
-      if (n.face < 0 || n.r !== r) continue;
+    const { nodes, cost } = this.nav.regionCosts('spider', a.pos);
+    let best: Node | undefined, score = Infinity;
+    for (const n of nodes) {
+      if (!(cost[n.id] < score) || n.door) continue;
       const d = len3(n.p, player);
-      if (d <= leapRange) pool.push({ n, s: d + (d <= wallReach ? 0 : 2) + .25 * len3(n.p, a.pos) });
+      if ((n.face >= 0 ? d <= wallReach : d <= bite) && this.nav.sight(n.p, player)) { best = n; score = cost[n.id]; }
     }
-    pool.sort((x, y) => x.s - y.s);
-    const pick = pool.find(c => this.nav.isReachableNode('spider', c.n) && this.nav.sight(c.n.p, player));
-    return pick ? { node: pick.n, stay: false } : undefined;
+    return best && best.face >= 0 ? { node: best, stay: false } : undefined;
+  }
+
+  /** Wall face of the spider's anchor when that anchor is a wall spot in the region the spider stands in. */
+  private homeFace(b: Brain, a: Actor) {
+    const r = this.nav.region(a.pos);
+    if (!r || this.nav.region(b.patrolAnchor) !== r || len3(a.pos, b.patrolAnchor) <= .3) return undefined;
+    const n = this.nav.nearest('spider', b.patrolAnchor, n => n.r === r);
+    return n && n.face >= 0 && len3(n.p, b.patrolAnchor) < .3 ? n.face : undefined;
+  }
+
+  /** The player entered a stair-shaft safe zone: walk to this side of its doorway (never inside) and look in. */
+  private enterWatch(b: Brain, a: Actor, player: Point) {
+    const shaft = this.nav.region(player)!;
+    b.phase = 'watch';
+    b.countdown = SAFE_ZONE.watch;
+    b.lookPhase = 0;
+    b.path = [];
+    b.aimFace = undefined;
+    b.evading = b.flanking = b.probing = b.relocating = false;
+    b.evadeTimer = b.unreach = b.lock = b.memory = b.grace = 0;
+    b.doorBlocked = null;
+    const door = this.gallery.doors.filter(d => d.rooms.includes(shaft.id)).sort((x, y) => len3(x.pos, a.pos) - len3(y.pos, a.pos))[0];
+    b.lastKnownPos = door?.pos ?? player;
+    if (!door) return;
+    const side = door.rooms[0] === shaft.id ? door.rooms[1] : door.rooms[0];
+    const stand = this.nav.nearest(b.kind, offset(door.pos, [0, bodies[b.kind].height / 2, 0]), n =>
+      n.r.id === side && !n.door && n.face < 0 && this.nav.isReachableNode(b.kind, n));
+    if (stand && len3(a.pos, stand.p) > .35) { this.plan(b, a.pos, stand.p); this.clipToLeash(b, a.pos); }
+  }
+
+  /** Watch over: walk straight back to the original patrol anchor (spiders climb back onto a wall anchor). */
+  private goHome(b: Brain, a: Actor) {
+    b.phase = 'patrol';
+    b.wait = 0;
+    b.travelled = 0;
+    b.aimFace = b.kind === 'spider' ? this.homeFace(b, a) : undefined;
+    this.plan(b, a.pos, b.patrolAnchor);
+    b.aimFace = undefined;
+  }
+
+  private playerSafe = false;
+  /**
+   * Call once per frame before the monsters tick. The frame the player steps out of a stair-shaft safe zone, every
+   * non-chasing monster on the same deck (|Δy| ≤ 1.8 m) within SAFE_ZONE.startle metres horizontally investigates the
+   * exit point. Normal perception takes over from there. Returns the ids that were startled.
+   */
+  updateSafeZone(units: readonly { id: string; pos: Point }[], player: Point) {
+    const safe = !!this.nav.region(player)?.shaft, left = this.playerSafe && !safe;
+    this.playerSafe = safe;
+    const out = new Set<string>();
+    if (!left) return out;
+    for (const u of units) {
+      const b = this.brains.get(u.id);
+      if (!b || b.phase === 'chase' || Math.abs(u.pos[1] - player[1]) > 1.8 || horizontal(u.pos, player) > SAFE_ZONE.startle) continue;
+      this.enterInvestigate(b, { pos: u.pos, yaw: 0, face: b.face }, player, true);
+      out.add(u.id);
+    }
+    return out;
   }
 
   private shareClock = 0;
@@ -431,14 +492,14 @@ export class ShipAI {
       const centered: [number, number, number] = [next[0], next[1], next[2]];
       centered[lat] += pull;
       next = centered;
-    } else if (!step.r.shaft && step.face < 0) {
+    } else if (step.face < 0) {
       for (const other of others) {
         const gap = len3(a.pos, other);
         if (gap > .001 && gap < .95) next = offset(next, offset(a.pos, other, -1), (.95 - gap) * 1.15 * dt / gap);
       }
     }
     const rNext = this.nav.region(next);
-    if (bodies[b.kind].mode === 'swim3d' && rNext && !rNext.shaft) {
+    if (bodies[b.kind].mode === 'swim3d' && rNext) {
       const maxY = this.nav.maxSwimY(b.kind, next, rNext);
       if (next[1] > maxY) next = [next[0], maxY, next[2]];
     }
@@ -487,10 +548,17 @@ export class ShipAI {
     const safe = this.nav.projectSafe(b.kind, a.pos, a.face);
     if (safe.projected) { a.pos = safe.pos; a.face = safe.face; b.face = safe.face; }
 
+    // A player inside a stair shaft is in a safe zone: nothing there starts or keeps a chase (3B2-P7).
+    const safeZone = !!this.nav.region(player)?.shaft;
+    if (safeZone) {
+      hit = false;
+      alert = false;
+      if (b.phase === 'chase') this.enterWatch(b, a, player);
+    }
     const visible = this.nav.sight(a.pos, player);
     // Point-blank with a clear line (and a body that could actually hurt the player from here) counts as being seen.
-    const pointBlank = visible && canHurt && len3(a.pos, player) <= CLOSE_LOCK;
-    const seen = pointBlank || perceives(this.nav, b.kind, a, player);
+    const pointBlank = !safeZone && visible && canHurt && len3(a.pos, player) <= CLOSE_LOCK;
+    const seen = !safeZone && (pointBlank || perceives(this.nav, b.kind, a, player));
     const live = len3(player, a.pos) <= LIVE_RANGE;
     b.lock = Math.max(0, b.lock - dt);
     if (hit || pointBlank) {
@@ -609,7 +677,7 @@ export class ShipAI {
           b.repath = b.refresh;
           b.travelled = this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos);
           const observed = tracking || alert;
-          const perch = tracking ? this.counterPerch(b, a, player) : undefined;
+          const perch = tracking ? this.spiderApproach(b, a, player) : undefined;
           const chaseGoal = perch?.node ? perch.node.p : tracking ? player : (alertPos ?? b.lastKnownPos);
           b.aimFace = perch?.node?.face;
           let reached: boolean;
@@ -672,6 +740,14 @@ export class ShipAI {
       }
     }
 
+    if (b.phase === 'watch' && !b.path.length) {
+      // Look into the shaft from the doorway with a slow left-right sweep, then go home.
+      b.lookPhase += dt;
+      const look = b.lastKnownPos;
+      a.yaw = wrapAngle(Math.atan2(look[0] - a.pos[0], look[2] - a.pos[2]) + Math.sin(b.lookPhase * 2.1) * .45);
+      b.countdown -= dt;
+      if (b.countdown <= 0) this.goHome(b, a);
+    }
     if (b.phase === 'patrol') this.patrol(b, a, dt);
     if (attackReady) return true;
 
