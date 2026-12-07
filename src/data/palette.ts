@@ -80,6 +80,9 @@ const wallStains = Object.fromEntries(
 
 /** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
+  'suit-silver': maritimePaint(0xc8d4dc, 'matte'),
+  'suit-blue': maritimePaint(0x347caf, 'matte'),
+  'suit-carbon': maritimePaint(0x38434b, 'matte'),
   'deck-plate-a': maritimePaint(0x7f919e, 'matte'),
   'deck-plate-b': maritimePaint(0x738592, 'matte'),
   'deck-seam': maritimePaint(0x586875, 'matte'),

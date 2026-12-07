@@ -49,6 +49,17 @@ export const SHIP_SHELLS = {
 export const SUBMARINE: Point = [-26, -15, -42];
 export const FREIGHTER_PREVIEW_X = 800;
 export const BOARDING: Point = [-20, -28, -11];
+// Start off the port gate, looking just above the rail at the stacked containers.
+const hatch: Point = [SUBMARINE[0], SUBMARINE[1]+2.25, SUBMARINE[2]];
+const exit: Point = [BOARDING[0]-2.8, BOARDING[1]+4.8, BOARDING[2]-14.8];
+const dx=BOARDING[0]-exit[0], dz=BOARDING[2]-exit[2];
+export const SUB_DIVE = {
+  mooring: SUBMARINE, spawn: exit, extraction: hatch,
+  yaw: Math.atan2(dx,-dz), pitch: Math.atan2(BOARDING[1]+3.1-exit[1],Math.hypot(dx,dz)),
+} as const;
+
+// Inner faces of the six invisible sea boundaries.
+export const DIVE_BOUNDS = { min: [-78,-36.5,-62], max: [78,0,31] } as const;
 export const SHIP_CHEST_CAP = 26;
 export const MAX_RETURN_METERS = 180;
 

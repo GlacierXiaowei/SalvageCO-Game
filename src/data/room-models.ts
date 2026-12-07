@@ -1,6 +1,6 @@
 import { ROOM_MODULES, SOCKET_SIZES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
-import { RoomCarving, beam, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall, type DeckGrid } from './room-kit.ts';
+import { RoomCarving, beam, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall, type AuditedCeilingPipe, type DeckGrid } from './room-kit.ts';
 import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type ModelLight, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
@@ -17,6 +17,7 @@ export const CARGO_CASE = { x: 2.96875, top: .65625, z: .3125 } as const;
 export class RoomParts extends RoomCarving {
   declare auditMark?: (kind:string,name:string)=>void;
   declare auditReplaceSolid?: (before:RoomSolid,after:RoomSolid[])=>void;
+  declare auditPipe?: (pipe:AuditedCeilingPipe)=>void;
   precisionPatina(side:Side,face:number,half:number,doors:Opening[]) {
     const id=this.model.id as RoomModuleId;
     precisionPatina(this,id,side,face,half,doors,WALL_IMPACTS[id],WALL_STAINS[id]);
@@ -469,7 +470,7 @@ export function corridorEnd(p:RoomParts,side:'bow'|'stern',through:boolean,porta
 
 export type ShipVariant = 'ship' | 'bottom' | 'middle' | 'top';
 
-function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant) {
+function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=false) {
   // Shifted east by ~1.0 m with 0.32 m treads so the west door opens onto a full solid lobby.
   const xStart = -.96, steps = 10, dx = .32, xEnd = xStart + steps * dx; // [-0.96, 2.24]
   const lowZ = .9, flightW = 1.56, highZ = lowZ + flightW;
@@ -562,7 +563,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant) {
   p.block([-2.10, 3.1875, -.70], [xStart - .0625, 3.25, .74], 'deck-plate-a', false);
   p.block([xStart - 2 * U, 3.1875, -.76], [xStart, 3.25, .80], 'safety-yellow', false);
   p.block([-2.16, 2.98, -1.24], [-1.96, 3.125, 1.24], dark, true);
-  for (const gz of [-1.18, 1.18]) {
+  if(!openWest) for (const gz of [-1.18, 1.18]) {
     p.block([-3.875, 3.04, gz - .06], [-1.96, 3.16, gz + .06], dark, true);
     p.block([-3.875, 2.18, gz - .11], [-3.8125, 3.18, gz + .11], 'worn-steel', true);
     p.bar([-3.84, 2.26, gz], [-2.78, 3.06, gz], .06, steel, true);
@@ -4259,7 +4260,8 @@ export function watertightFrame(style:number){
 
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
   part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0,
-  doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant, hydrant=false, grid?:DeckGrid) {
+  doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant, hydrant=false, grid?:DeckGrid,
+  openWest=false) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,nominalHeight,width]=shellSize??(id==='RM-M01'&&!shipVariant?[8,3,6]:def.size);
   const hx=length/2, hz=id==='CON-01'&&!shellSize?(shipVariant?1.625:1.21875):width/2;
@@ -4294,6 +4296,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else if(breachHold)heavyCeiling(p,hx,hz,grid?height:6,false,part==='interior'?shaftX:undefined);
   else if(stairsHall)precisionCeiling(p,hx,hz,grid?height:shipVariant?3.5:height,ceilingTube,wear,{
     topY:4,hole:part==='interior'&&shipVariant!=='top'?[-2.16,2.50,-.88,.88]:undefined,noLamp:true,inset:4*U,bevelEast:true,
+    grilleOnly:openWest,
   });
   else if(hub)p.block([-hx+4*U,height,-hz+4*U],[hx-4*U,4,hz-4*U],'door-frame');
   else if(medDetail||smallDetail||cabin) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{
@@ -4448,7 +4451,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
 
   }
   else if(id==='CON-03'){
-    if(shipVariant!=='top')stairs(p,height,shipVariant);
+    if(shipVariant!=='top')stairs(p,height,shipVariant,openWest);
     if(shipVariant==='middle'||shipVariant==='top')stairOpeningRail(p,shipVariant==='middle');
   }
   else if(shaft&&grid)shaftLadder(p,shaftRise,true,true);

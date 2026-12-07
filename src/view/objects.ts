@@ -8,7 +8,7 @@ import { CONTAINER_MODELS, containerSolids, type ContainerPart, containerMeshKey
 import { lightColor } from '../data/palette.ts';
 import { type Container, type GroundItem } from '../logic/dive.ts';
 import { ITEM_AURA, ITEM_SPIN, containerPose, itemLift, turnY } from '../logic/placement.ts';
-import type {} from './types.ts';
+import { reportViewAssetProgress } from './types.ts';
 
 interface ContainerView { lid: EntityHandle; last: number }
 interface ItemView { mesh: EntityHandle; light: EntityHandle | null; phase: number }
@@ -36,17 +36,22 @@ export const objects: Plugin.Object<{ meshes: Record<string, string>; materials:
     const { world, assets, salvagePlayer: state } = ctx;
     if (!assets) throw new Error('Salvage objects require assets');
     await ctx.effect(async function* () {
+      const entries = Object.entries(config.meshes);
+      const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length,
+        60, 65, 'LOADING // 正在部署打捞物资');
       const meshes = new Map<string, ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>>();
-      for (const [key, guid] of Object.entries(config.meshes)) {
+      for (const [key, guid] of entries) {
         const mesh = (await assets.load(assets.parseGuid(guid), 'mesh')).unwrap();
         meshes.set(key, mesh);
         yield () => assets.release(mesh).unwrap();
+        completeAsset();
       }
       const materials: ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>[] = [];
       for (const guid of config.materials) {
         const material = (await assets.load(assets.parseGuid(guid), 'material')).unwrap();
         materials.push(material);
         yield () => assets.release(material).unwrap();
+        completeAsset();
       }
       const entities = new Set<EntityHandle>();
       const containers = new Map<string, ContainerView>();

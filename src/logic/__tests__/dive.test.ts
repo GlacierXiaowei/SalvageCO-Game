@@ -1,7 +1,9 @@
+import { ARSENAL } from '../../data/combat-arsenal.ts';
+import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
 import { CHEST_BERTHS, MONSTER_DENS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS } from '../../data/ship.ts';
-import { canSprint, createDive, damage, dropItem, repair, sceneValue, stepDive, targetAt } from '../dive.ts';
+import { activeDiveTool, canSprint, createDive, damage, dropItem, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { plain } from '../loot.ts';
 
@@ -162,9 +164,9 @@ it('dropping leaves the item in the world where it can be picked up again', () =
 it('oxygen starts in water, continues without input, and rescue clears the bag', () => {
   const d = createDive(1);
   addItem(d.bag, plain('ruby'));
-  stepDive(d, 10, TUNING.spawn, null, false, false);
-  expect(d.oxygen).toBe(600);
-  stepDive(d, 420, [0, -1, 4], null, false, false);
+  stepDive(d, 10, SUB_DIVE.spawn, null, false, false);
+  expect(d.oxygen).toBe(590);
+  stepDive(d, 410, [0, -1, 4], null, false, false);
   expect(d.oxygen).toBe(180);
   stepDive(d, 180, [0, -1, 4], null, false, false);
   expect(d.phase).toBe('failure');
@@ -214,14 +216,16 @@ it('can leave immediately, but cannot extract remotely; success preserves loot a
   addItem(d.bag, plain('silver'));
   stepDive(d, 1, [50, -30, 0], { type: 'boat', id: 'boat' }, false, true);
   expect(d.phase).toBe('playing');
-  stepDive(d, 1, TUNING.ladder, { type: 'boat', id: 'boat' }, false, true);
+  stepDive(d, 1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
   expect(d.phase).toBe('success');
   expect(bagValue(d.bag)).toBe(5000);
   const oxygen = d.oxygen;
-  stepDive(d, 600, TUNING.ladder, null, false, false);
+  stepDive(d, 600, SUB_DIVE.extraction, null, false, false);
   expect(d.oxygen).toBe(oxygen);
   const fresh = createDive(2);
-  stepDive(fresh, 0.1, TUNING.spawn, { type: 'boat', id: 'boat' }, false, true);
+  stepDive(fresh, 0.1, SUB_DIVE.spawn, { type: 'boat', id: 'boat' }, false, true);
+  expect(fresh.phase).toBe('playing');
+  stepDive(fresh, 0.1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
   expect(fresh.phase).toBe('success');
 });
 it('selection cannot reach loot through a deck', () => {
@@ -266,7 +270,8 @@ it('the crowbar kills the angler before it breaches the suit, and a repair kit r
   const hurt = d.durability;
   stepDive(d, 1, pos, null, false, false, { tool: 'repair' });
   stepDive(d, 0.1, pos, null, false, false, { attack: true });
-  expect(d.durability).toBe(Math.min(d.maxDurability, hurt + COMBAT.repairKit.restore));
+  stepDive(d, 5, pos, null, false, false);
+  expect(d.durability).toBe(Math.min(d.maxDurability, hurt + ARSENAL.repair.heal));
   expect(d.combat.kits).toBe(0);
   // 没有修复器了，再按也没有效果。
   const after = d.durability;
@@ -282,4 +287,62 @@ it('a repair kit is not consumed at full durability', () => {
 it('adding monsters does not change the container layout for a seed', () => {
   const a = createDive(7, { contract: 'A' }), sss = createDive(7, { contract: 'A', kits: 3 });
   expect(sss.containers).toEqual(a.containers);
+});
+it('defaults selectedPickupUid to nearest item without crosshair aim, picks up with F, and advances', () => {
+  const d = createDive(1);
+  d.ground = [
+    { ...plain('valve'), uid: 'b-far', pos: [0, -24, 2], taken: false },
+    { ...plain('coins'), uid: 'a-near', pos: [0, -24, 1], taken: false },
+    { ...plain('watch'), uid: 'c-end', pos: [0, -24, 2.5], taken: false },
+    { ...plain('ruby'), uid: 'too-far', pos: [0, -24, 5], taken: false },
+  ];
+  expect(nearbyGroundItems(d, [0, -24, 0]).map(i => i.uid)).toEqual(['a-near', 'b-far', 'c-end']);
+  stepDive(d, 0.1, [0, -24, 0], null, false, false);
+  expect(d.selectedPickupUid).toBe('a-near');
+  stepDive(d, 0.1, [0, -24, 0], null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins']);
+  expect(d.selectedPickupUid).toBe('b-far');
+  // Stepped to end, then picks up end and falls back to remaining item, then null when empty.
+  stepDive(d, 0.1, [0, -24, 0], null, false, false, { pickupStep: 1 });
+  expect(d.selectedPickupUid).toBe('c-end');
+  stepDive(d, 0.1, [0, -24, 0], null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins', 'watch']);
+  expect(d.selectedPickupUid).toBe('b-far');
+  stepDive(d, 0.1, [0, -24, 0], null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins', 'watch', 'valve']);
+  expect(d.selectedPickupUid).toBe(null);
+});
+it('cycles selectedPickupUid with pickupStep and still prioritizes unfinished container opening on F', () => {
+  const d = createDive(1, true);
+  const c = d.containers.find(item => item.id === 'test-locker')!;
+  const pos = [c.pos[0], c.pos[1] + 1.2, c.pos[2] - 0.8] as const;
+  d.ground = [
+    { ...plain('valve'), uid: 'first', pos: [pos[0], pos[1], pos[2] - 0.3], taken: false },
+    { ...plain('coins'), uid: 'second', pos: [pos[0] + 0.4, pos[1], pos[2] - 0.3], taken: false },
+    { ...plain('watch'), uid: 'third', pos: [pos[0] + 0.8, pos[1], pos[2] - 0.3], taken: false },
+  ];
+  stepDive(d, 0.1, pos, { type: 'container', id: c.id }, false, true);
+  expect(c.opening.started).toBe(true);
+  expect(d.bag.items).toHaveLength(0);
+  expect(d.selectedPickupUid).toBe('first');
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: -1 });
+  expect(d.selectedPickupUid).toBe('third');
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: 1 });
+  expect(d.selectedPickupUid).toBe('first');
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: 1 });
+  expect(d.selectedPickupUid).toBe('second');
+  stepDive(d, 0.1, pos, null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['coins']);
+  expect(d.selectedPickupUid).toBe('third');
+});
+
+it('swaps permanent and reserve loadout slots and updates the active tool', () => {
+  const d = createDive(1, { loadout: ['fixed:crowbar', null, null, null, 'fixed:harpoon', null, null, null] });
+  expect(activeDiveTool(d)).toBe('crowbar');
+  expect(swapLoadoutSlots(d, 0, 4)).toBe(true);
+  expect(d.loadout?.[0]).toBe('fixed:harpoon');
+  expect(d.loadout?.[4]).toBe('fixed:crowbar');
+  expect(activeDiveTool(d)).toBe('harpoon');
+  expect(swapLoadoutSlots(d, 1, 5)).toBe(false);
+  expect(swapLoadoutSlots(d, -1, 4)).toBe(false);
 });

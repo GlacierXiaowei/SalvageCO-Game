@@ -6,7 +6,11 @@
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.15.0",
   "scripts": {
+    "ui:css": "node --import tsx scripts/build-ui-css.mjs",
+    "ui:css:check": "node --import tsx scripts/build-ui-css.mjs --check",
+    "predev": "pnpm run ui:css",
     "dev": "forgeax dev start",
+    "prebuild": "pnpm run ui:css",
     "build": "forgeax project build",
     "package": "forgeax project package",
     "serve": "forgeax project preview",

@@ -1,6 +1,7 @@
 import { AUDIO_ENGINE_RESOURCE_KEY, AudioSource, type AudioBackend } from '@forgeax/engine/audio';
 import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
 import type { Plugin } from '@forgeax/engine/plugin';
+import type { AssetHandle } from '@forgeax/engine/types';
 import { AMBIENCE, SOUNDS, type Sound, type SoundId } from '../data/sounds.ts';
 import { createStride, fadeToward, soundCues, soundSnapshot, stepStride, type SoundReport } from '../logic/sound-cues.ts';
 import type {} from './types.ts';
@@ -15,19 +16,32 @@ interface Voice { entity: EntityHandle; until: number }
  */
 export const soundView: Plugin.Object<{ clips: Record<string, string> }> = {
   name: 'salvage/sound-view', inject: ['world', 'assets', 'salvagePlayer'],
-  async apply(ctx, config) {
+  apply(ctx, config) {
     const { world, assets, salvagePlayer: state } = ctx;
     if (!assets) throw new Error('Salvage sound view requires assets');
-    await ctx.effect(async function* () {
-      const ids = Object.keys(SOUNDS) as SoundId[];
-      const clips = new Map<SoundId, ReturnType<Awaited<ReturnType<typeof assets.load<'audio'>>>['unwrap']>>();
-      for (const id of ids) {
-        const guid = config.clips[id];
-        if (!guid) throw new Error(`sound view has no clip "${id}"; add it to world.pack.ts`);
-        const clip = (await assets.load(assets.parseGuid(guid), 'audio')).unwrap();
-        clips.set(id, clip);
-        yield () => assets.release(clip).unwrap();
-      }
+    ctx.effect(function* () {
+      const clips = new Map<SoundId, Promise<AssetHandle<'audio'> | undefined>>();
+      const loadedClips = new Map<SoundId, AssetHandle<'audio'>>();
+      let disposed = false;
+      const requestClip = (id: SoundId) => {
+        const existing = clips.get(id);
+        if (existing) return existing;
+        const pending = assets.load(assets.parseGuid(config.clips[id]), 'audio').then(result => {
+          const clip = result.unwrap();
+          loadedClips.set(id, clip);
+          return clip;
+        }).catch(error => {
+          ctx.logger.error(`Salvage audio could not load ${id}`, error);
+          return undefined;
+        });
+        clips.set(id, pending);
+        return pending;
+      };
+      yield async () => {
+        disposed = true;
+        await Promise.all(clips.values());
+        for (const clip of loadedClips.values()) assets.release(clip).unwrap();
+      };
 
       const voices = new Map<SoundId, Voice[]>();
       const report: SoundReport = { ready: false, played: {}, live: 0, bed: 0, context: 'unavailable', active: null, error: null };
@@ -38,16 +52,23 @@ export const soundView: Plugin.Object<{ clips: Record<string, string> }> = {
       let before = soundSnapshot(state.session, state), last = state.position;
       const ready = () => world.hasResource(AUDIO_ENGINE_RESOURCE_KEY);
 
-      const play = (id: SoundId) => {
-        report.played[id] = (report.played[id] ?? 0) + 1;
-        if (!ready()) return;
+      const playLoaded = (id: SoundId, clip: AssetHandle<'audio'>) => {
         const sound: Sound = SOUNDS[id], rate = sound.rate ?? 1, list = voices.get(id) ?? [];
         voices.set(id, list);
         // 同一种声音叠得太多时停掉最早的那个，而不是吞掉新的这一下。
         while (list.length >= (sound.voices ?? 1)) world.despawn(list.shift()!.entity);
-        const entity = world.spawn({ component: AudioSource, data: { clip: clips.get(id)!, playing: true, loop: false,
+        const entity = world.spawn({ component: AudioSource, data: { clip, playing: true, loop: false,
           volume: sound.volume, playbackRate: rate, spatialBlend: 0, bus: 'sfx' } }).unwrap();
         list.push({ entity, until: clock + sound.seconds / rate + 0.1 });
+      };
+      const play = (id: SoundId) => {
+        report.played[id] = (report.played[id] ?? 0) + 1;
+        if (!ready()) return;
+        const clip = loadedClips.get(id);
+        if (clip !== undefined) playLoaded(id, clip);
+        else void requestClip(id).then(loaded => {
+          if (!disposed && loaded !== undefined) playLoaded(id, loaded);
+        }).catch(error => ctx.logger.error(`Salvage audio could not play ${id}`, error));
       };
       const stopAll = () => {
         for (const list of voices.values()) for (const voice of list) world.despawn(voice.entity);
@@ -59,11 +80,13 @@ export const soundView: Plugin.Object<{ clips: Record<string, string> }> = {
 
       /** 水下底噪：只在潜水时循环，进出水淡入淡出；淡到 0 就停掉，不留一个静音的音源。 */
       const updateBed = (dt: number) => {
-        level = fadeToward(level, state.session.screen === 'dive' || state.gallery !== null, dt);
+        level = fadeToward(level, state.sceneReady && (state.session.screen === 'dive' || state.gallery !== null), dt);
         if (!ready()) return;
         const sound: Sound = SOUNDS[AMBIENCE.sound];
         if (level > 0 && bed === null) {
-          bed = world.spawn({ component: AudioSource, data: { clip: clips.get(AMBIENCE.sound)!, playing: true, loop: true,
+          const clip = loadedClips.get(AMBIENCE.sound);
+          if (clip === undefined) { void requestClip(AMBIENCE.sound); return; }
+          bed = world.spawn({ component: AudioSource, data: { clip, playing: true, loop: true,
             volume: 0, playbackRate: sound.rate ?? 1, spatialBlend: 0, bus: 'sfx' } }).unwrap();
         }
         if (bed === null) return;

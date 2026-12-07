@@ -1,0 +1,436 @@
+import { publicDive } from '../../../src/logic/projection.ts';
+import { createDive, stepDive, type DiveInput } from '../../../src/logic/dive.ts';
+import { SUB_DIVE } from '../../../src/data/room-modules.ts';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { afterEach, expect, it, vi } from 'vitest';
+import { RULES, TUNING } from '../../../src/data/config.ts';
+import { SHIP } from '../../../src/data/ship.ts';
+import { publicChart, ROOMS } from '../../../src/logic/minimap.ts';
+import { publicSession } from '../../../src/logic/projection.ts';
+import { createSession } from '../../../src/logic/session.ts';
+import { equipmentLimits, upgradeEquipment } from '../../../src/logic/equipment-bay.ts';
+import { toSave } from '../../../src/logic/save.ts';
+import { createDiveHud } from '../dive-hud.ts';
+import { diveExitCue } from '../dive-minimap.ts';
+import { createGuideView, type State } from '../guide-view.ts';
+import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
+
+afterEach(() => vi.unstubAllGlobals());
+
+async function mount() {
+  const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom');
+  const { document } = parseHTML('<html><body></body></html>');
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const shadow = host.attachShadow({ mode: 'open' }) as ShadowRoot;
+  shadow.innerHTML = await readFile(new URL('../../salvage.ui.html', import.meta.url), 'utf8');
+  const view = createGuideView({ host, resourceUrl: (src: string) => ({ ok: true, value: src }) } as never, host, () => false);
+  const swaps: Array<[number, number]> = [];
+  const safetyConfirmCalls: number[] = [];
+  const hud = createDiveHud({
+    ...view,
+    onSwapLoadout: (from, to) => swaps.push([from, to]),
+    onOpenSafetyConfirm: index => safetyConfirmCalls.push(index),
+  });
+  const session = createSession(1);
+  const state: State = {
+    ...publicSession(session), screen: 'dive', pointerLocked: true, coach: null, channel: 'salvage/state',
+    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
+    bagOpen: false, alert: null, coachIndex: 0, coachTotal: 0, saveLoaded: true, newGameSequence: 0,
+    save: toSave(session, true), gallery: null, roomLab: false, roomLabSeed: 0,
+    sceneMode: 'dive', sceneReady: true, sceneFailed: false,
+  };
+  const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);
+  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, swaps, safetyConfirmCalls, document };
+}
+
+it('omits the retired coach card during the return tutorial step', async () => {
+  const { state, render, query } = await mount();
+  Object.assign(state, { coach: 'return', coachIndex: 12, coachTotal: 13 });
+  render();
+  expect(query('[data-slot="coach"], [data-slot="coach-card"]')).toBeNull();
+});
+
+it('updates the stable clock and switches its pulse and amount at the low-oxygen boundary', async () => {
+  const { state, query, render } = await mount();
+  Object.assign(state, { oxygen: 582, value: 42800 });
+  render();
+  const clock = query('.pop-timer-clock');
+  expect(clock?.textContent).toBe('09:42');
+  expect(query('.pop-dive-cash')?.textContent).toBe('¥42,800');
+  expect(query('.pop-timer')?.dataset.lowOxygen).toBe('false');
+  state.oxygen = RULES.warningSeconds + 0.01;
+  render();
+  expect(query('.pop-timer')?.dataset.lowOxygen).toBe('false');
+  state.oxygen = RULES.warningSeconds;
+  render();
+  expect(query('.pop-timer-clock')).toBe(clock);
+  expect(clock?.textContent).toBe('03:00');
+  expect(query('.pop-timer')?.matches('[data-low-oxygen="true"].is-low')).toBe(true);
+});
+
+it('binds durability, inventory pressure, the three hotkeys and four visible tool slots', async () => {
+  const { state, query, render, shadow } = await mount();
+  Object.assign(state, { durability: 51, maxDurability: 100, kg: 9, capacityKg: 8, tool: 'harpoon', spears: 0,
+    nightVision: true, potential: { equippedActive: 'surge', swimmerLevel: 1 } });
+  render();
+  expect(query('.pop-progress--health')?.dataset.fillTone).toBe('white');
+  expect(query('.dive-low-durability')?.hidden).toBe(true);
+  state.durability = 50;
+  render();
+  expect(query('.pop-progress--health')?.dataset.fillTone).toBe('magenta');
+  expect(query('.dive-low-durability')?.textContent).toBe('! 低耐久');
+  expect(query('.dive-status')?.textContent).toBe('超重无子弹');
+  expect(shadow.querySelectorAll('.dive-tools .pop-slot')).toHaveLength(4);
+  expect(Array.from(shadow.querySelectorAll('.dive-wing kbd'), node => node.textContent)).toEqual(['E', 'N', 'I']);
+  expect(query('.dive-wing--light .pop-slot')?.dataset.nightVision).toBe('true');
+  expect(query('.dive-wing--light .pop-slot-count')).toBeNull();
+  const lightIcon = query('.dive-wing--light img.pop-slot-icon') as HTMLImageElement | null;
+  expect(lightIcon?.getAttribute('src')).toBe('ui/icons/dive-night-vision.svg');
+  expect(query('.dive-wing--light .pop-slot-icon--tinted')).toBeNull();
+  expect(query('.dive-wing--potential .pop-slot')?.dataset.hudFace).toBe('ready');
+  expect(query('.dive-wing--bag .pop-slot-count')).toBeNull();
+  expect(query('.dive-wing--bag .pop-slot')?.dataset.uiAction).toBe('toggle-bag');
+  expect(query('[data-slot="dive-esc"]')).toBeNull();
+});
+
+it('renders a 3-layer round-cap stamina arc and hides the fill dot at zero stamina', async () => {
+  const { state, query, render, shadow } = await mount();
+  const paths = [...shadow.querySelectorAll('.dive-stamina svg path')];
+  expect(paths).toHaveLength(3);
+  expect(paths.map(p => p.getAttribute('stroke-linecap'))).toEqual(['round', 'round', 'round']);
+  expect(paths.map(p => p.getAttribute('stroke-width'))).toEqual(['10', '6', '5']);
+  state.stamina = state.staminaMax * 0.5;
+  render();
+  expect(paths[2].getAttribute('visibility')).toBe('visible');
+  expect(paths[1].getAttribute('stroke')).toBe('#475569');
+  state.stamina = 0;
+  state.exhausted = true;
+  render();
+  expect(query('.dive-stamina')?.hidden).toBe(false);
+  expect(paths[1].getAttribute('stroke')).toBe('#FF467B');
+  expect(paths[2].getAttribute('visibility')).toBe('hidden');
+});
+
+it('shows directional stamina changes and only shows the extraction arrow off screen outside the wreck', async () => {
+  const { state, query, render } = await mount();
+  state.position = [SUB_DIVE.extraction[0], SUB_DIVE.extraction[1], SUB_DIVE.extraction[2] + 10];
+  state.stamina = state.staminaMax;
+  render();
+  expect(query('.dive-stamina')?.hidden).toBe(true);
+  expect(query('.dive-exit-arrow')?.hidden).toBe(true);
+  state.yaw = Math.PI;
+  state.stamina -= 5;
+  render();
+  expect(query('.dive-stamina')?.dataset.flow).toBe('draining');
+  expect(query('.dive-exit-arrow')?.hidden).toBe(false);
+  state.stamina += 1;
+  const room = ROOMS.find(r => r.id === 'd1-bridge')!;
+  state.position = [(room.x0 + room.x1) / 2, SHIP.deck + 1, (room.z0 + room.z1) / 2];
+  state.chart = { ...publicChart([], [0, 0, 0]), deck: room.deck, room: room.id, explored: [room.id] };
+  render();
+  expect(query('.dive-stamina')?.dataset.flow).toBe('recovering');
+  expect(query('.dive-exit-arrow')?.hidden).toBe(true);
+  expect(query('.dive-map-room')).toBeTruthy();
+  expect(query('.dive-map-player')).toBeTruthy();
+  expect(query('.dive-map-legend')?.textContent).toBe('L0M');
+  state.position[1] = SHIP.deck + SHIP.bridge.height + 1;
+  state.pitch = -Math.PI / 3;
+  render();
+  expect(query('.dive-exit-arrow')?.hidden).toBe(false);
+});
+
+it('keeps the upward extraction arrow from covering the oxygen clock', async () => {
+  const { state, query, render } = await mount();
+  state.position = [SUB_DIVE.extraction[0], SUB_DIVE.extraction[1] - 3, SUB_DIVE.extraction[2] + 2];
+  render();
+  const arrow = query('.dive-exit-arrow')!;
+  expect(arrow.hidden).toBe(false);
+  const centerX = Number.parseFloat(arrow.style.left);
+  expect(centerX + 26 <= 840 || centerX - 26 >= 1080).toBe(true);
+  expect(Number.parseFloat(arrow.style.top)).toBeLessThan(84);
+  const rotation = arrow.style.transform.match(/rotate\(([^)]+)rad\)/)?.[1];
+  expect(Number(rotation)).toBeCloseTo(0);
+});
+
+it('projects a depleting light and keeps the unlimited helmet meter full', () => {
+  const session = createSession(42);
+  session.dive.lightSeconds = equipmentLimits(session.company).lightSeconds / 2;
+  expect(publicSession(session).lightRatio).toBe(.5);
+  session.company.money = 100000;
+  expect(upgradeEquipment(session.company, 'helmet')).toBe(true);
+  expect(upgradeEquipment(session.company, 'helmet')).toBe(true);
+  session.dive.lightSeconds = equipmentLimits(session.company).lightSeconds;
+  expect(session.dive.lightSeconds).toBe(Infinity);
+  expect(publicSession(session).lightRatio).toBe(1);
+});
+
+it('shows the opening bar and compact F hint, then selects just one pickup row and marks full bags', async () => {
+  const { state, query, render, shadow } = await mount();
+  const chest = { id: 'c', opening: { started: true, done: false, progress: .64 } } as State['containers'][number];
+  Object.assign(state, { target: { type: 'container', id: chest.id }, containers: [chest] });
+  render();
+  expect(query('.reticle')?.hidden).toBe(false);
+  expect(query('.dive-action')?.textContent).toBe('F打开');
+  expect(query('.dive-open')?.hidden).toBe(false);
+  expect(query('.dive-open .dive-meter-fill')?.style.width).toBe('64%');
+  expect(query('.dive-charge')?.hidden).toBe(true);
+  expect(query('.dive-tool-progress')?.hidden).toBe(true);
+  const item = { id: 'watch', antique: false, price: 800, kg: 2, pos: [...state.position] };
+  Object.assign(state, { target: { type: 'item', id: 'b' }, ground: [{ ...item, uid: 'a' }, { ...item, uid: 'b' }], full: true });
+  chest.opening.done = true;
+  render();
+  expect(query('.dive-open')?.hidden).toBe(true);
+  expect(shadow.querySelectorAll('.dive-pickup-row')).toHaveLength(2);
+  expect(shadow.querySelectorAll('.dive-pickup-row kbd')).toHaveLength(1);
+  expect(query('.dive-pickup-row[data-selected="true"]')?.textContent).toContain('自动替换F');
+  expect(query('.dive-take-all')?.textContent).toBe('全部拾取G');
+});
+
+it('always highlights one pickup row with F even without crosshair aim and slides the 4-row window', async () => {
+  const { state, query, render, shadow } = await mount();
+  const base = state.position;
+  state.target = null;
+  state.selectedPickupUid = null;
+  state.ground = Array.from({ length: 6 }, (_, i) => ({
+    uid: `item-${i}`,
+    id: 'watch' as const,
+    antique: false,
+    price: 500 + i * 100,
+    kg: 1,
+    pos: [base[0] + i * 0.2, base[1], base[2]],
+  }));
+  render();
+  expect(query('.dive-pickup')?.hidden).toBe(false);
+  expect(shadow.querySelectorAll('.dive-pickup-row')).toHaveLength(4);
+  expect(shadow.querySelectorAll('.dive-pickup-row kbd')).toHaveLength(1);
+  expect(query('.dive-pickup-row[data-selected="true"] .dive-pickup-meta')?.textContent).toContain('500');
+
+  state.selectedPickupUid = 'item-4';
+  render();
+  const rows = [...shadow.querySelectorAll('.dive-pickup-row')];
+  expect(rows).toHaveLength(4);
+  expect(rows.map(r => r.querySelector('.dive-pickup-meta')?.textContent?.trim())).toEqual([
+    '¥ 600  1 kg',
+    '¥ 700  1 kg',
+    '¥ 800  1 kg',
+    '¥ 900  1 kg',
+  ]);
+  expect(rows[3].getAttribute('data-selected')).toBe('true');
+  expect(rows[3].querySelector('kbd')?.textContent).toBe('F');
+});
+
+it('keeps the N keycap yellow-on-dark when night vision is active and aligns HUD margins to 24px', async () => {
+  const { state, query, render } = await mount();
+  state.nightVision = true;
+  render();
+  const nKeycap = query('.dive-wing--light .pop-keycap');
+  expect(nKeycap?.classList.contains('pop-keycap--dark')).toBe(true);
+  const hudCss = await readFile(new URL('../styles/08-dive.hud.css', import.meta.url), 'utf8');
+  expect(hudCss).not.toMatch(/data-night-vision="true"\]\s*\+\s*\.pop-keycap/);
+  expect(hudCss).toMatch(/data-night-vision="false"\][^}]*opacity:\s*0\.52/);
+
+  expect(DIVE_HUD).toMatchObject({
+    timerX: 840, timerY: 24, cashX: 860, cashY: 98,
+    mapX: 24, mapY: 24, slotY: 956, potentialX: 24, lightX: 1738, bagX: 1824, toolX: 795,
+    healthX: 740, healthY: 913, warningX: 620, warningY: 914, statusX: 780, statusY: 876,
+    openingLabelY: 726, openingMeterY: 756, toolLabelY: 800, toolMeterY: 829,
+    staminaX: 412, staminaY: 472, actionX: 666, actionY: 524, pickupX: 1272, pickupY: 353,
+    exitInsetX: 50, exitInsetY: 50,
+  });
+  expect(DIVE_HUD.slotY + DIVE_HUD.slotSize).toBe(1028);
+  expect(DIVE_HUD.bagX + DIVE_HUD.slotSize).toBe(STAGE.width - 24);
+  const rightCue = diveExitCue({ position: [SUB_DIVE.extraction[0] - 20, SUB_DIVE.extraction[1], SUB_DIVE.extraction[2]], yaw: 0, pitch: 0 })!;
+  expect(rightCue.x + DIVE_HUD.exitSize / 2).toBeCloseTo(STAGE.width - 24);
+  const leftCue = diveExitCue({ position: [SUB_DIVE.extraction[0] - 20, SUB_DIVE.extraction[1], SUB_DIVE.extraction[2]], yaw: Math.PI, pitch: 0 })!;
+  expect(leftCue.x - DIVE_HUD.exitSize / 2).toBeCloseTo(24);
+});
+
+it('shows magazine / combined reserve on the belt and individual gun and pack totals in I', async () => {
+  const { state, render, shadow } = await mount();
+  const d = createDive(1,{contract:'C', loadout:['product:shotgun','fixed:harpoon','product:shellPack',null,null,null,null,null]});
+  state.bagOpen = true;
+  const counts = (selector: string) => Array.from(shadow.querySelectorAll(selector), n=>n.textContent);
+  const check = (belt: string, gun: string, pack: string) => {
+    Object.assign(state, publicDive(d));
+    render();
+    expect(counts('.dive-tools .pop-slot-count')).toEqual([belt,'4/12',pack]);
+    expect(counts('.dive-inv-slot--permanent .pop-slot-count')).toEqual([gun,'16',pack]);
+  };
+  const tick = (dt:number,input:DiveInput) => stepDive(d,dt,[0,-9,38],null,false,false,input);
+  check('2/18','8','12');
+  tick(1.2,{attack:true}); tick(1.2,{attack:true});
+  check('0/18','6','12');
+  tick(.01,{reload:true}); tick(1.5,{});
+  check('2/16','8','10');
+});
+
+it('renders the three-section underwater I inventory, quality borders, loadout swap, and safety box states', async () => {
+  const { state, query, render, shadow, hud, swaps } = await mount();
+  state.bagOpen = true;
+  state.bag = {
+    items: [
+      { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
+      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+    ],
+  };
+  state.loadout = [
+    { id: 'crowbar', name: '撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
+    { id: 'harpoon', name: '鱼叉枪', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
+    { id: 'repair', name: '便携修复器', category: 'item', icon: 'repair', key: 'product:repair' },
+    null,
+    { id: 'shockMine', name: '震荡水雷×4', category: 'item', icon: 'shockMine', key: 'product:shockMine' },
+    null, null, null,
+  ];
+  state.safetyBox = null;
+  render();
+
+  expect(DIVE_HUD).toMatchObject({
+    invX: 1492, invY: 164, invWidth: 376, invHeight: 740,
+    detailWidth: 496, detailHeight: 336,
+    reticleX: 939, reticleY: 539, reticleWidth: 42, reticleHeight: 3, reticleLeg: 15,
+    promptY: 594, promptWidth: 200, promptHeight: 48,
+  });
+  expect(query('.dive-inventory-panel .pop-panel-title')?.textContent).toBe('背包');
+  expect(query('.dive-inventory-panel .pop-panel-subtitle')).toBeNull();
+  expect(query('.dive-inventory-panel .pop-close-btn--dark')).toBeTruthy();
+
+  const lootSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--loot .dive-inv-slot')];
+  expect(lootSlots).toHaveLength(8);
+  expect(lootSlots[0].style.borderColor).toBe(DIVE_PICKUP_QUALITY.red);
+  expect(lootSlots[1].style.borderColor).toBe(DIVE_PICKUP_QUALITY.purple);
+  expect(lootSlots[0].textContent).toBe('');
+  expect(lootSlots[0].dataset.uiAction).toBe('open-item-detail');
+
+  expect(shadow.querySelectorAll('.dive-inv-grid--reserve .dive-inv-slot')).toHaveLength(4);
+  expect(query('.dive-inv-permanent-label')?.textContent).toBe('常驻物品');
+  const permSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--permanent .dive-inv-slot')];
+  expect(permSlots).toHaveLength(4);
+  expect(permSlots.map(n => n.querySelector('.pop-slot-key')?.textContent)).toEqual(['1', '2', '3', '4']);
+  expect(permSlots[1].querySelector('.pop-slot-bar')).toBeTruthy();
+  expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('16');
+
+  // Click reserve slot 4 then permanent slot 3 to trigger swap.
+  const reserve0 = shadow.querySelector<HTMLElement>('.dive-inv-grid--reserve .dive-inv-slot[data-loadout-index="4"]')!;
+  expect(hud.handleInventoryAction('dive-loadout-slot', reserve0)).toBe(true);
+  expect(query('.dive-inv-slot[data-loadout-index="4"]')?.classList.contains('is-swap-selected')).toBe(true);
+  expect(hud.handleInventoryAction('dive-loadout-slot', permSlots[3])).toBe(true);
+  expect(swaps).toEqual([[4, 3]]);
+
+  // Safety box locked -> disabled button with Lv.5 hint.
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('Lv.5 背包解锁');
+  expect((query('.dive-inv-safe-btn') as HTMLButtonElement).disabled).toBe(true);
+
+  // Safety box unlocked & empty -> 保存 opens confirm.
+  state.safetyBox = { item: null };
+  render();
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('将藏品拖拽到此处');
+  const safeBtn = query('.dive-inv-safe-btn') as HTMLButtonElement;
+  expect(safeBtn.disabled).toBe(false);
+  expect(safeBtn.textContent).toBe('保存');
+  expect(safeBtn.dataset.uiAction).toBe('open-safety-confirm');
+
+  // Safety box filled -> shows item name & 取出 button.
+  state.safetyBox = { item: { id: 'compass', antique: true, price: 37500, kg: 0.8 } };
+  render();
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 航海罗盘');
+  expect(query('.dive-inv-safe-btn')?.textContent).toBe('取出');
+  expect(query('.dive-inv-safe-btn')?.dataset.uiAction).toBe('safety-remove');
+});
+
+it('supports pointer drag-and-drop for weapons/tools and loot slots and styles the harpoon bar white & centered', async () => {
+  const { state, query, render, shadow, hud, swaps, safetyConfirmCalls, document } = await mount();
+  const view = document.defaultView!;
+  state.bagOpen = true;
+  state.bag = {
+    items: [
+      { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
+      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+    ],
+  };
+  state.loadout = [
+    { id: 'crowbar', name: '撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
+    { id: 'harpoon', name: '鱼叉枪', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
+    null, null,
+    { id: 'shockMine', name: '震荡水雷×4', category: 'item', icon: 'shockMine', key: 'product:shockMine' },
+    null, null, null,
+  ];
+  state.safetyBox = { item: null };
+  render();
+
+  const diveCss = await readFile(new URL('../styles/08-dive.css', import.meta.url), 'utf8');
+  expect(diveCss).toMatch(/\.dive-inv-slot\s+\.pop-slot-bar-fill\s*\{\s*background:\s*var\(--fx-color-white\);/);
+  expect(diveCss).toMatch(/\.dive-inv-slot\s+\.pop-slot-bar\s*\{[^}]*left:\s*var\(--fx-dive-inv-slot-bar-x\);[^}]*right:\s*var\(--fx-dive-inv-slot-bar-x\);[^}]*bottom:\s*var\(--fx-dive-inv-slot-bar-bottom\);/);
+
+  const rect = (left: number, top: number, size = 60) => () => ({
+    left, top, right: left + size, bottom: top + size, width: size, height: size,
+  });
+  const ptr = (node: Element, type: string, clientX: number, clientY: number) =>
+    node.dispatchEvent(Object.assign(new view.Event(type, { bubbles: true, cancelable: true }), {
+      button: 0, isPrimary: true, pointerId: 1, clientX, clientY,
+    }));
+
+  // 1. Drag weapon from reserve slot 4 to permanent slot 3.
+  const reserve0 = query('.dive-inv-slot[data-loadout-index="4"]')!;
+  const perm3 = query('.dive-inv-slot[data-loadout-index="3"]')!;
+  Object.defineProperty(reserve0, 'getBoundingClientRect', { value: rect(100, 100) });
+  Object.defineProperty(perm3, 'getBoundingClientRect', { value: rect(300, 200) });
+  ptr(reserve0, 'pointerdown', 120, 120);
+  ptr(reserve0, 'pointermove', 320, 220);
+  expect(reserve0.dataset.dragging).toBe('true');
+  expect(perm3.dataset.dropTarget).toBe('true');
+  ptr(reserve0, 'pointerup', 320, 220);
+  expect(swaps).toEqual([[4, 3]]);
+
+  // 2. Drag loot item from visual slot 0 to empty visual slot 5 and preserve across bag reopen.
+  const loot0 = query('.dive-inv-grid--loot [data-loot-slot="0"]')!;
+  const loot5 = query('.dive-inv-grid--loot [data-loot-slot="5"]')!;
+  const safeSection = query('.dive-inv-section--safe')!;
+  Object.defineProperty(loot0, 'getBoundingClientRect', { value: rect(100, 50) });
+  Object.defineProperty(loot5, 'getBoundingClientRect', { value: rect(200, 120) });
+  Object.defineProperty(safeSection, 'getBoundingClientRect', { value: rect(100, 400, 200) });
+  ptr(loot0, 'pointerdown', 120, 70);
+  ptr(loot0, 'pointermove', 220, 140);
+  expect(loot5.dataset.dropTarget).toBe('true');
+  ptr(loot0, 'pointerup', 220, 140);
+
+  const movedSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--loot .dive-inv-slot')];
+  expect(movedSlots[0].classList.contains('dive-inv-slot--empty')).toBe(true);
+  expect(movedSlots[1].dataset.index).toBe('1');
+  expect(movedSlots[5].dataset.index).toBe('0');
+
+  // Reopen bag on same dive keeps rearranged positions; notifyBagRemoved shifts remaining indices cleanly.
+  state.bagOpen = false;
+  render();
+  state.bagOpen = true;
+  render();
+  expect(query('.dive-inv-grid--loot [data-loot-slot="5"]')?.dataset.index).toBe('0');
+  hud.notifyBagRemoved(0);
+  state.bag = { items: [state.bag.items[1]] };
+  render();
+  expect(query('.dive-inv-grid--loot [data-loot-slot="1"]')?.dataset.index).toBe('0');
+  expect(query('.dive-inv-grid--loot [data-loot-slot="5"]')?.classList.contains('dive-inv-slot--empty')).toBe(true);
+
+  // 3. Drag loot item from visual slot 1 onto safety box triggers confirm callback.
+  const loot1 = query('.dive-inv-grid--loot [data-loot-slot="1"]')!;
+  const safeBox = query('.dive-inv-section--safe')!;
+  Object.defineProperty(loot1, 'getBoundingClientRect', { value: rect(100, 50) });
+  Object.defineProperty(safeBox, 'getBoundingClientRect', { value: rect(100, 400, 200) });
+  ptr(loot1, 'pointerdown', 120, 70);
+  ptr(loot1, 'pointermove', 150, 450);
+  expect(query('.dive-inv-safe-slot')?.dataset.dropTarget).toBe('true');
+  ptr(loot1, 'pointerup', 150, 450);
+  expect(safetyConfirmCalls).toEqual([0]);
+
+  // Prompt uses j6lOi dark chamfered plate with plain "点击画面继续" copy even after entering water.
+  state.bagOpen = false;
+  state.pointerLocked = false;
+  state.enteredWater = true;
+  render();
+  const prompt = query('[data-slot="prompt"]')!;
+  expect(prompt.hidden).toBe(false);
+  expect(prompt.textContent).toBe('点击画面继续');
+  expect(prompt.querySelector('.pop-vector')).toBeTruthy();
+});

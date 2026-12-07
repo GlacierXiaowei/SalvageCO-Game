@@ -1,0 +1,92 @@
+/* gmP0o / S6Qmw / A9yVD */
+.potential-tab-page { position: absolute; inset: 0; }
+
+.potential-rules,
+.potential-levels,
+.potential-tabs {
+  position: absolute;
+  left: var(--fx-treasure-modal-body-x);
+  width: var(--fx-treasure-modal-body-w);
+  margin: 0;
+}
+
+.potential-rules {
+  top: var(--fx-potential-modal-rules-y);
+  display: grid;
+  gap: var(--fx-potential-modal-rule-gap);
+}
+
+.potential-rules--skill { top: var(--fx-potential-modal-skill-y); }
+
+.potential-rule-row,
+.potential-level-row {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-treasure-modal-copy-gap);
+}
+
+.potential-modal-tag {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: var(--fx-treasure-modal-tag-w);
+  height: var(--fx-treasure-modal-tag-h);
+  color: var(--fx-color-hazard-yellow);
+  font-size: var(--fx-treasure-modal-tag-font);
+  font-weight: 800;
+}
+
+.potential-modal-tag > span { position: relative; }
+.potential-modal-tag--alert { color: var(--fx-color-white); }
+.potential-modal-tag--current { color: var(--fx-color-ink); }
+
+.potential-rule-copy,
+.potential-level-copy {
+  margin: 0;
+  color: var(--fx-color-ink);
+  font-weight: 700;
+  white-space: pre-wrap;
+}
+
+.potential-rule-copy { font-size: var(--fx-font-size-section); line-height: var(--fx-treasure-modal-copy-line); }
+.potential-rules--skill .potential-rule-copy {
+  font-size: var(--fx-potential-modal-skill-font);
+  line-height: var(--fx-potential-modal-skill-line);
+}
+
+.potential-tabs {
+  top: var(--fx-potential-modal-tabs-y);
+  display: flex;
+  gap: var(--fx-potential-modal-tab-gap);
+}
+
+.potential-tab {
+  width: var(--fx-potential-modal-tab-width);
+  --fx-btn-height: var(--fx-potential-modal-tab-height);
+}
+
+.potential-levels {
+  top: var(--fx-potential-modal-level-y);
+  display: grid;
+  gap: var(--fx-potential-modal-level-gap);
+}
+
+.potential-level-row {
+  height: var(--fx-potential-modal-level-row-h);
+  gap: var(--fx-potential-modal-level-col-gap);
+}
+
+.potential-level-row .potential-modal-tag {
+  width: var(--fx-potential-modal-level-tag-w);
+  font: 900 var(--fx-font-size-sub-en)/1.2 var(--fx-font-ui-condensed);
+}
+
+.potential-level-cost {
+  flex: none;
+  width: var(--fx-potential-modal-level-cost-w);
+  margin: 0;
+  font: 900 var(--fx-potential-node-font)/1.2 var(--fx-font-ui-condensed);
+}
+
+.potential-level-copy { font-size: var(--fx-potential-modal-level-font); line-height: var(--fx-potential-modal-level-line); }

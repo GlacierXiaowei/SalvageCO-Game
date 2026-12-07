@@ -1,17 +1,8 @@
-import { popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
+import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
-import { CHAMFERS, COLORS, OFFSETS, STROKES, chamferPolygonPath } from './tokens.ts';
+import { CHAMFERS, COLORS, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
 
 type StartOverlay = 'settings' | 'new' | 'exit';
-type PlateOptions = {
-  readonly cut: number;
-  readonly lowerCut?: number;
-  readonly fill?: string;
-  readonly stroke?: number;
-  readonly shadow?: readonly [color: string, offset: number, stroke: number];
-  readonly topCut?: number;
-};
-
 const ink = COLORS.ink;
 const white = COLORS.white;
 const yellow = COLORS.hazardYellow;
@@ -33,29 +24,6 @@ function dots(x: number, y: number, rows: number, columns: number, dx: number, d
     }
   }
   return markup;
-}
-
-function paintPlate(
-  ctx: UiFactoryContext,
-  node: HTMLElement,
-  opts: PlateOptions,
-  decorate: (width: number, height: number) => string = () => '',
-): void {
-  ctx.draw(node, (width, height) => {
-    const stroke = opts.stroke ?? STROKES.control;
-    const silhouette = chamferPolygonPath(width, height, opts.cut, opts.lowerCut);
-    const outline = opts.topCut === undefined ? silhouette : chamferPolygonPath(width, height, opts.topCut);
-    const [shadowColor, offset, shadowStroke] = opts.shadow ?? ['', 0, 0];
-    const shadow = opts.shadow
-      ? translate(offset, offset, vectorPath(silhouette, shadowColor, ink, shadowStroke))
-      : '';
-    return {
-      stroke,
-      offset,
-      markup: shadow + vectorPath(silhouette, opts.fill ?? white, ink, stroke)
-        + decorate(width, height) + vectorPath(outline, 'none', ink, stroke),
-    };
-  });
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(ctx: UiFactoryContext, tag: K, className: string, value?: string): HTMLElementTagNameMap[K] {
@@ -96,10 +64,16 @@ const rightArrow = 'M0 0 H8 L20 18 L8 36 H0 L12 18 Z';
 const plus = 'M10 0h8v10h10v8H18v10h-8V18H0v-8h10Z';
 const settingsGear = 'M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.06-.94l2.02-1.58c.18-.14.23-.41.11-.62l-1.91-3.31c-.12-.21-.37-.29-.59-.21l-2.39.96c-.5-.38-1.04-.7-1.63-.94l-.36-2.54c-.03-.24-.24-.42-.49-.42h-3.8c-.25 0-.46.18-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96c-.22-.08-.47 0-.59.21L2.73 8.86c-.12.21-.07.48.11.62l2.02 1.58c-.04.3-.06.61-.06.94s.02.64.06.94l-2.02 1.58c-.18.14-.23.41-.11.62l1.91 3.31c.12.21.37.29.59.21l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.03.24.24.42.49.42h3.8c.25 0 .46-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .59-.21l1.91-3.31c.12-.21.07-.48-.11-.62Z';
 
-function exitMark(dark = false): string {
-  return dark
-    ? shape('M38 18H16v36h22v-8H23V26h15Z M24 32h17v-9l15 13-15 13v-9H24Z', ink)
-    : shape('M0 0h24v10h-6V6H6v24h12v-4h6v10H0Z M8 15h19V7l13 11-13 11v-8H8Z', white);
+const exitFrame = 'M22 0H0v36h22v-8H7V8h15Z';
+const exitArrow = 'M0 9h17V0l15 13-15 13v-9H0Z';
+const lightExitFrame = 'M0 0h24v10h-6V6H6v24h12v-4h6v10H0Z';
+const lightExitArrow = 'M0 8h19V0l13 11-13 11v-8H0Z';
+
+function vectorLayer(ctx: UiFactoryContext, className: string, markup: string): HTMLElement {
+  const layer = element(ctx, 'span', className);
+  layer.setAttribute('aria-hidden', 'true');
+  ctx.draw(layer, () => ({ markup }));
+  return layer;
 }
 
 function confirmCheck(): string {
@@ -109,13 +83,14 @@ function confirmCheck(): string {
 export function renderStartPage(ctx: UiFactoryContext, hasSave: boolean): HTMLElement {
   const page = element(ctx, 'main', 'start-page');
   const title = element(ctx, 'header', 'start-title');
-  paintPlate(ctx, title, {
-    cut: 28, lowerCut: 22, topCut: 18, stroke: STROKES.panel,
-    shadow: [cyan, OFFSETS.l, STROKES.shadowL],
-  }, width => headerBar(width, 36, 28, 112, 16, yellow)
-    + dots(454, 128, 3, 6, 15, 12.75, 4.8, '#171B281E')
-    + shape('M32 142h210l-12 34H32Z', ink));
-  title.append(
+  const titleFace = ctx.drawPlate(title, 'l', {
+    shadow: cyan,
+    outline: (w, h) => chamferPolygonPath(w, h, CHAMFERS.titleTopRight, CHAMFERS.titleBottomLeft),
+    decorate: w => headerBar(w, 36, CHAMFERS.titleTopRight, 112, 16, yellow)
+      + dots(454, 128, 3, 6, 15, 12.75, 4.8, COLORS.halftoneDark)
+      + shape('M32 142h210l-12 34H32Z', ink),
+  });
+  titleFace.append(
     element(ctx, 'h1', 'start-title-label', '深海回收公司'),
     element(ctx, 'span', 'start-title-english start-condensed', 'DEEPCLEANER'),
   );
@@ -123,12 +98,13 @@ export function renderStartPage(ctx: UiFactoryContext, hasSave: boolean): HTMLEl
   const menu = element(ctx, 'nav', 'start-menu');
   menu.setAttribute('aria-label', '主菜单');
   const enter = button(ctx, 'start-enter', 'menu-enter', hasSave ? '继续' : '开始');
-  paintPlate(ctx, enter, {
-    cut: 24, lowerCut: 18, fill: ink, stroke: STROKES.card, shadow: [yellow, 10, STROKES.shadowL],
-  }, () => dots(232, 18, 4, 7, 16, 13.6, 4.4, '#FFFFFF1A')
-    + vectorPath('M388 2h72l22 22v94H368Z', yellow, ink, STROKES.control)
-    + translate(404, 26, shape(rightArrow, ink))
-    + translate(424, 26, shape(rightArrow, ink)));
+  const enterFace = ctx.drawPlate(enter, 'l', {
+    fill: ink, shadow: yellow,
+    decorate: () => vectorPath('M388 3h75l18 18v96H368Z', yellow, ink, STROKES.control),
+  });
+  const enterDots = vectorLayer(ctx, 'start-enter-dots', dots(0, 0, 4, 7, 16, 13.6, 4.4, COLORS.halftoneWhite));
+  const enterArrows = vectorLayer(ctx, 'start-enter-arrows', shape(rightArrow, ink)
+    + translate(20, 0, shape(rightArrow, ink)));
   const emblem = element(ctx, 'span', 'start-enter-emblem');
   ctx.draw(emblem, () => ({
     stroke: STROKES.panel,
@@ -136,37 +112,40 @@ export function renderStartPage(ctx: UiFactoryContext, hasSave: boolean): HTMLEl
       + '<circle cx="48" cy="48" r="36" fill="none" stroke="' + ink + '" stroke-width="' + STROKES.control + '"/>'
       + shape('M37 31l26 17-26 17Z', ink),
   }));
-  enter.append(
-    emblem,
+  enterFace.append(
+    enterDots, enterArrows, emblem,
     element(ctx, 'span', 'start-enter-label', hasSave ? '继续' : '开始'),
     element(ctx, 'span', 'start-enter-english start-condensed', hasSave ? 'CONTINUE' : 'START'),
     popKeycap(ctx, 'SPACE'),
   );
 
   const fresh = button(ctx, 'start-new', 'menu-new');
-  paintPlate(ctx, fresh, {
-    cut: 18, lowerCut: CHAMFERS.m, stroke: STROKES.card, shadow: [cyan, 8, STROKES.card],
-  }, () => shape('M16 12h50v50H16Z', ink) + translate(27, 23, shape(plus, yellow))
-    + shape('M342 25h6l8 12-8 12h-6l8-12Z', ink));
-  fresh.append(
+  const freshFace = ctx.drawPlate(fresh, 'l', {
+    shadow: cyan,
+    decorate: () => translate(16, 12, shape(chamferPolygonPath(SIZES.plateLogo, SIZES.plateLogo, 0, CHAMFERS.s), ink)),
+  });
+  freshFace.append(
+    vectorLayer(ctx, 'start-new-plus', shape(plus, yellow)),
+    vectorLayer(ctx, 'start-new-arrow', shape('M0 0h6l8 12-8 12H0l8-12Z', ink)),
     element(ctx, 'span', 'start-new-label', '新游戏'),
     element(ctx, 'span', 'start-new-english start-condensed', 'NEW GAME'),
   );
 
   const exit = button(ctx, 'start-small start-exit', 'menu-exit', '退出');
   const settings = button(ctx, 'start-small start-settings', 'menu-settings', '设置');
-  const smallPlate = { cut: 12, stroke: STROKES.card, shadow: [cyan, 10, STROKES.shadowM] } as const;
-  const corner = shape('M0 0h20L0 20Z', yellow);
-  paintPlate(ctx, exit, smallPlate, () => corner + exitMark(true));
-  paintPlate(ctx, settings, smallPlate, () => corner);
-  settings.append(icon(ctx, UI_ICONS.settingsGear, 'start-settings-icon'));
+  const smallPlate = { shadow: cyan, decorate: () => shape('M0 0h20L0 20Z', yellow) };
+  ctx.drawPlate(exit, 's', smallPlate).append(
+    vectorLayer(ctx, 'start-exit-frame', shape(exitFrame, ink)),
+    vectorLayer(ctx, 'start-exit-arrow', shape(exitArrow, ink)),
+  );
+  ctx.drawPlate(settings, 's', smallPlate).append(icon(ctx, UI_ICONS.settingsGear, 'start-settings-icon'));
 
   menu.append(enter, fresh, exit, settings);
   page.append(title, menu);
   return page;
 }
 
-function modal(ctx: UiFactoryContext, kind: StartOverlay): HTMLElement {
+function modal(ctx: UiFactoryContext, kind: StartOverlay) {
   const panel = element(ctx, 'section', 'start-dialog start-dialog--' + kind);
   const isSettings = kind === 'settings';
   const isExit = kind === 'exit';
@@ -175,52 +154,57 @@ function modal(ctx: UiFactoryContext, kind: StartOverlay): HTMLElement {
   panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', title);
 
-  paintPlate(ctx, panel, {
-    cut: isSettings ? 28 : 24, stroke: STROKES.panel,
-    shadow: [cyan, OFFSETS.modal, STROKES.shadowL],
-  }, width => {
-    const bar = isSettings ? headerBar(width, 88, 28, 118, 28, yellow)
-      : headerBar(width, 80, 24, 108, 26, isExit ? magenta : yellow);
-    const pattern = isSettings ? dots(1106, 604, 3, 8, 16, 14, 5, '#171B2816')
-      : dots(548, isExit ? 204 : 212, 3, 6, 15, 13, 4.8, '#171B2816');
-    const symbol = isSettings
-      ? '<g transform="translate(26 18.7) scale(1.833333)">' + shape(settingsGear, ink) + '</g>'
-        + '<circle cx="48" cy="40" r="9" fill="' + yellow + '"/>'
-      : isExit ? translate(24, 22, '<g transform="scale(.92 .94)">' + exitMark() + '</g>')
-        : translate(32, 27, shape('M11 0h6v11h11v6H17v11h-6V17H0v-6h11Z', ink));
-    return bar + pattern + symbol;
+  if (!isSettings) panel.dataset.modalKind = 'confirm';
+
+  const cut = isSettings ? CHAMFERS.settingsPanel : CHAMFERS.confirmPanel;
+  const face = ctx.drawPlate(panel, 'modal', {
+    shadow: cyan,
+    outline: (w, h) => chamferPolygonPath(w, h, cut),
+    decorate: width => {
+      const bar = isSettings ? headerBar(width, 88, cut, 118, 28, yellow)
+        : headerBar(width, 80, cut, 108, 26, isExit ? magenta : yellow);
+      const pattern = isSettings ? dots(1106, 604, 3, 8, 16, 14, 5, COLORS.halftoneDialog)
+        : dots(548, isExit ? 204 : 212, 3, 6, 15, 13, 4.8, COLORS.halftoneDialog);
+      const symbol = isSettings
+        ? '<g transform="translate(26 18.7) scale(1.833333)">' + shape(settingsGear, ink) + '</g>'
+          + '<circle cx="48" cy="40" r="9" fill="' + yellow + '"/>'
+        : isExit ? translate(24, 22, '<g transform="scale(.92 .94)">' + shape(lightExitFrame, white)
+          + translate(8, 7, shape(lightExitArrow, white)) + '</g>')
+          : translate(32, 27, shape('M11 0h6v11h11v6H17v11h-6V17H0v-6h11Z', ink));
+      return bar + pattern + symbol;
+    },
   });
   const header = element(ctx, 'header', 'start-dialog-heading');
-  header.append(
-    element(ctx, 'h2', 'start-dialog-title', title),
-    element(ctx, 'span', 'start-dialog-english start-condensed', isSettings ? 'SETTINGS' : isExit ? 'EXIT' : 'NEW GAME'),
-  );
-  panel.append(header);
-  return panel;
+  header.append(element(ctx, 'h2', 'start-dialog-title', title));
+  face.append(header);
+  return { panel, face };
 }
 
 function confirmation(ctx: UiFactoryContext, kind: 'new' | 'exit'): HTMLElement {
-  const panel = modal(ctx, kind);
+  const { panel, face } = modal(ctx, kind);
   const isExit = kind === 'exit';
   const warning = element(ctx, 'span', 'start-dialog-warning');
-  paintPlate(ctx, warning, { cut: 12, fill: yellow, shadow: [cyan, OFFSETS.xs, 0] }, () =>
-    shape('M28 14h8v22h-8Z M28 42h8v8h-8Z', ink));
-  panel.append(
+  ctx.drawPlate(warning, 'strokeless', { fill: yellow, shadow: cyan })
+    .append(vectorLayer(ctx, 'start-dialog-warning-mark', shape('M28 14h8v22h-8Z M28 42h8v8h-8Z', ink)));
+  face.append(
     warning,
     element(ctx, 'strong', 'start-dialog-message', isExit ? '确定要退出游戏吗？' : '确定要开始新游戏吗？'),
   );
-  if (!isExit) panel.append(element(ctx, 'p', 'start-dialog-detail', '当前存档进度将被覆盖'));
+  if (!isExit) face.append(element(ctx, 'p', 'start-dialog-detail', '当前存档进度将被覆盖'));
 
   const cancel = button(ctx, 'start-dialog-cancel', 'close-modal', '取消');
-  paintPlate(ctx, cancel, { cut: CHAMFERS.m });
-  cancel.append(element(ctx, 'span', 'start-cancel-label', '取消'), popKeycap(ctx, 'ESC'));
+  ctx.drawPlate(cancel, 's').append(element(ctx, 'span', 'start-cancel-label', '取消'), popKeycap(ctx, 'ESC'));
   const accept = button(ctx, 'start-dialog-accept', isExit ? 'menu-exit-confirm' : 'menu-new-confirm');
-  paintPlate(ctx, accept, { cut: CHAMFERS.m, fill: ink, shadow: [yellow, OFFSETS.s, STROKES.shadowS] }, () =>
-    shape('M162 2h40l12 12v44h-66Z', isExit ? magenta : yellow)
-    + (isExit ? translate(160, 18, '<g transform="scale(.75 .666667)">' + exitMark() + '</g>')
-      : translate(170, 18, confirmCheck())));
-  accept.append(element(ctx, 'span', 'start-accept-label', isExit ? '确认退出' : '确认新游戏'));
-  panel.append(cancel, accept);
+  ctx.drawPlate(accept, 'm', {
+    fill: ink, shadow: yellow,
+    decorate: () => shape('M162 2h40l12 12v44h-66Z', isExit ? magenta : yellow),
+  }).append(
+    element(ctx, 'span', 'start-accept-label', isExit ? '确认退出' : '确认新游戏'),
+    isExit ? vectorLayer(ctx, 'start-accept-exit', '<g transform="scale(.666667)">' + shape(lightExitFrame, white)
+      + translate(12, 4.5, '<g transform="scale(1.03125 1.22727)">' + shape(lightExitArrow, white) + '</g>') + '</g>')
+      : vectorLayer(ctx, 'start-accept-check', confirmCheck()),
+  );
+  face.append(cancel, accept);
   return panel;
 }
 
@@ -231,27 +215,38 @@ const settingsTabIcons = [
   'M1 5h22v14H1Z',
 ] as const;
 
-function settingsTab(ctx: UiFactoryContext, label: string, index: number): HTMLElement {
-  const active = index === 0;
-  const tab = active
-    ? element(ctx, 'span', 'start-settings-tab start-settings-tab--active')
-    : placeholder(ctx, 'start-settings-tab', label);
-  if (active) tab.setAttribute('aria-current', 'true');
-  paintPlate(ctx, tab, {
-    cut: CHAMFERS.m, fill: active ? ink : white, shadow: active ? [yellow, OFFSETS.closeDark, STROKES.shadowM] : undefined,
-  }, () => translate(28, 20, '<path d="' + settingsTabIcons[index]
-    + '" transform="scale(1.333333)" fill="' + (active ? yellow : ink) + '" fill-rule="evenodd"/>')
-    + (active ? shape('M212 24l12 12-12 12v-6l6-6-6-6Z', yellow) : ''));
-  tab.append(element(ctx, 'span', 'start-settings-tab-label', label));
-  return tab;
+function settingsTabs(ctx: UiFactoryContext, labels: readonly string[]): HTMLElement {
+  const tabs = element(ctx, 'aside', 'start-settings-tabs');
+  const buttons = labels.map((label, index) => {
+    const tab = element(ctx, 'button', 'start-control start-settings-tab');
+    tab.type = 'button';
+    tab.setAttribute('aria-pressed', String(index === 0));
+    const isActive = () => tab.getAttribute('aria-pressed') === 'true';
+    ctx.drawPlate(tab, 'm', {
+      fill: () => isActive() ? yellow : white,
+      shadow: () => isActive() ? yellow : cyan,
+      decorate: () => translate(28, 18, `<path d="${settingsTabIcons[index]}" transform="scale(1.333333)" fill="${ink}" fill-rule="evenodd"/>`)
+        + (isActive() ? shape('M212 22l12 12-12 12v-6l6-6-6-6Z', ink) : ''),
+    }).append(element(ctx, 'span', 'start-settings-tab-label', label));
+    return tab;
+  });
+  for (const tab of buttons) {
+    tab.addEventListener('click', () => {
+      for (const candidate of buttons) {
+        const pressed = String(candidate === tab);
+        if (candidate.getAttribute('aria-pressed') === pressed) continue;
+        candidate.setAttribute('aria-pressed', pressed);
+        ctx.refresh(candidate);
+      }
+    });
+  }
+  tabs.append(...buttons);
+  return tabs;
 }
 
-function settingRow(ctx: UiFactoryContext, name: string, control: HTMLElement, focused = false): HTMLElement {
+function settingRow(ctx: UiFactoryContext, name: string, control: HTMLElement): HTMLElement {
   const row = element(ctx, 'div', 'start-setting-row');
-  paintPlate(ctx, row, {
-    cut: CHAMFERS.m, shadow: focused ? [cyan, OFFSETS.s, STROKES.shadowM] : undefined,
-  });
-  row.append(element(ctx, 'span', 'start-setting-name', name), control);
+  ctx.drawPlate(row, 'm').append(element(ctx, 'span', 'start-setting-name', name), control);
   return row;
 }
 
@@ -269,15 +264,13 @@ function segments(ctx: UiFactoryContext, options: readonly string[], active: str
 }
 
 function settingsPanel(ctx: UiFactoryContext): HTMLElement {
-  const panel = modal(ctx, 'settings');
+  const { panel, face } = modal(ctx, 'settings');
   const config = PLACEHOLDERS.settings;
-  const close = button(ctx, 'start-settings-close', 'close-modal', '关闭');
-  paintPlate(ctx, close, { cut: OFFSETS.s, shadow: [cyan, OFFSETS.closeDark, STROKES.shadowS] });
-  close.append(icon(ctx, UI_ICONS.close, 'start-settings-close-icon'));
-  panel.append(close);
+  const close = popCloseButton(ctx, { action: 'close-modal', pin: true });
+  close.classList.add('start-settings-close');
+  face.append(close);
 
-  const tabs = element(ctx, 'aside', 'start-settings-tabs');
-  tabs.append(...config.tabs.map((label, index) => settingsTab(ctx, label, index)));
+  const tabs = settingsTabs(ctx, config.tabs);
   const rows = element(ctx, 'div', 'start-settings-rows');
   const resolution = element(ctx, 'div', 'start-setting-control start-setting-step');
   const lower = placeholder(ctx, 'start-setting-stepper', '分辨率', '降低分辨率');
@@ -292,19 +285,37 @@ function settingsPanel(ctx: UiFactoryContext): HTMLElement {
     stroke: STROKES.control,
     markup: vectorPath('M0 17h320v18H0Z', white, ink, STROKES.control)
       + shape('M4 21h176v10H4Z', yellow)
-      + vectorPath('M168 8h26v36h-26Z', ink, white, 2)
+      + vectorPath('M168 8h26v36h-26Z', ink, white, STROKES.shadowXs)
       + shape('M177 16h4v16h-4Z', yellow)
-      + translate(340, 2, shape(chamferPolygonPath(88, 48, 8), ink)),
+      + translate(340, 2, shape(chamferPolygonPath(88, 48, CHAMFERS.fieldValue), ink)),
   }));
   field.append(element(ctx, 'span', 'start-setting-field-value start-condensed', config.fieldOfView));
 
-  const sync = placeholder(ctx, 'start-setting-control start-setting-sync', '垂直同步', '垂直同步 ' + config.verticalSync);
-  paintPlate(ctx, sync, { cut: CHAMFERS.s, fill: yellow }, () => shape('M80 8h62v36H80Z', ink)
-    + shape('M104 17h4v18h-4Z M114 17h4v18h-4Z', white));
-  sync.append(element(ctx, 'span', 'start-setting-sync-value', config.verticalSync));
+  const sync = element(ctx, 'button', 'start-control start-setting-control start-setting-sync');
+  sync.type = 'button';
+  sync.setAttribute('role', 'switch');
+  sync.setAttribute('aria-label', '垂直同步');
+  const syncValue = element(ctx, 'span', 'start-setting-sync-value');
+  const syncThumb = element(ctx, 'span', 'start-setting-sync-thumb');
+  syncThumb.setAttribute('aria-hidden', 'true');
+  const setSync = (checked: boolean) => {
+    sync.dataset.checked = String(checked);
+    sync.setAttribute('aria-checked', String(checked));
+    syncValue.textContent = checked ? config.verticalSync : '关';
+  };
+  setSync(config.verticalSync === '开');
+  const syncFace = element(ctx, 'span', 'start-setting-sync-face');
+  syncFace.append(syncThumb, syncValue);
+  ctx.drawPlate(sync, 's', {
+    fill: () => sync.dataset.checked === 'true' ? yellow : white,
+  }).append(syncFace);
+  sync.addEventListener('click', () => {
+    setSync(sync.dataset.checked !== 'true');
+    ctx.refresh(sync);
+  });
 
   rows.append(
-    settingRow(ctx, '显示模式', segments(ctx, config.displayModes, config.displayMode, '显示模式'), true),
+    settingRow(ctx, '显示模式', segments(ctx, config.displayModes, config.displayMode, '显示模式')),
     settingRow(ctx, '分辨率', resolution),
     settingRow(ctx, '视野角度', field),
     settingRow(ctx, '帧率上限', segments(ctx, config.frameRates, config.frameRate, '帧率上限')),
@@ -312,16 +323,17 @@ function settingsPanel(ctx: UiFactoryContext): HTMLElement {
   );
 
   const reset = button(ctx, 'start-settings-reset', 'menu-settings-reset');
-  paintPlate(ctx, reset, { cut: CHAMFERS.m });
-  reset.append(
+  ctx.drawPlate(reset, 'm', { shadow: cyan }).append(
     icon(ctx, UI_ICONS.reset, 'start-settings-reset-icon'),
     element(ctx, 'span', 'start-settings-reset-label', '恢复默认'),
   );
   const apply = button(ctx, 'start-settings-apply', 'menu-settings-save');
-  paintPlate(ctx, apply, { cut: CHAMFERS.m, fill: ink, shadow: [yellow, 8, STROKES.shadowM] }, () =>
-    shape('M206 2h48l14 14v46h-78Z', yellow) + translate(218, 19, '<g transform="scale(1.166667 1)">' + confirmCheck() + '</g>'));
-  apply.append(element(ctx, 'span', 'start-settings-apply-label', '应用设置'));
-  panel.append(tabs, rows, reset, apply);
+  ctx.drawPlate(apply, 'm', {
+    fill: ink, shadow: yellow,
+    decorate: () => shape('M206 2h48l14 14v46h-78Z', yellow)
+      + translate(218, 19, '<g transform="scale(1.166667 1)">' + confirmCheck() + '</g>'),
+  }).append(element(ctx, 'span', 'start-settings-apply-label', '应用设置'));
+  face.append(tabs, rows, reset, apply);
   return panel;
 }
 

@@ -10,56 +10,51 @@
 | S2 / S14 体素、材质、光照、海底氛围 | [颜色表](src/data/palette.ts)、[体素样张](src/data/voxel-samples.ts)、[环境材质](assets/environment.pack.ts)、[水深参数](src/logic/atmosphere.ts) | [样张脚本](scripts/gallery.mjs)、[体素测试](src/logic/__tests__/voxel.test.ts)、[氛围测试](src/logic/__tests__/atmosphere.test.ts) |
 | S3 游泳、转视角、键位、Pointer Lock | [输入映射](assets/player/player-input.ts)、[玩家插件](assets/player/player.ts)、[移动规则](src/logic/movement.ts)、[原始鼠标锁定](assets/ui/raw-mouse-lock.ts) | [移动测试](src/logic/__tests__/movement.test.ts)、[视角输入测试](assets/player/__tests__/look-input.test.ts)、[时序测试](assets/player/__tests__/temporal-alignment.test.ts) |
 | S4 固定主沉船、碰撞、探索地图 | [船体碰撞](src/data/ship.ts)、[船体模型](src/data/ship-model.ts)、[探索地图](src/logic/minimap.ts) | [沉船测试](src/logic/__tests__/ship.test.ts)、[地图测试](src/logic/__tests__/minimap.test.ts) |
-| S4 固定五层货轮、舱室试验场 | [模块数据](src/data/room-modules.ts) → [拼装算法](src/logic/ship-assembler.ts)；[舱室模型](src/data/room-models.ts) → [试验场 Pack](assets/room-lab.pack.ts) | [拼装测试](src/logic/__tests__/ship-assembler.test.ts)、`?room-lab`（启动方式见引擎适配） |
+| S4 固定五层货轮、异步流式与试验场 | [模块数据](src/data/room-modules.ts) → [拼装算法](src/logic/ship-assembler.ts) → [整船布局](src/logic/freighter-layout.ts) → [流式挂载](src/view/freighter-streamer.ts)；[舱室模型](src/data/room-models.ts) → [试验场 Pack](assets/freighter-preview.pack.ts) | [拼装测试](src/logic/__tests__/ship-assembler.test.ts)、[流式测试](src/logic/__tests__/freighter-stream.test.ts)、[试验场速查表](#试验场与测试房间速查表) |
 | S5 / S8 下潜、撤离、背包、氧气 | [局内规则](src/logic/dive.ts)、[背包规则](src/logic/inventory.ts)、[返航检查](src/logic/navigation.ts)、[调参](src/data/config.ts) | [潜水测试](src/logic/__tests__/dive.test.ts)、[基础规则测试](src/logic/__tests__/rules.test.ts) |
 | S6 / S9 开箱、掉落、鉴定、物品 | [物品和容器表](src/data/config.ts)、[掉落](src/logic/loot.ts)、[开箱](src/logic/opening.ts)、[物品模型](src/data/item-models.ts)、[物品显示](src/view/objects.ts) | [基础规则测试](src/logic/__tests__/rules.test.ts)、[模型测试](src/logic/__tests__/models.test.ts) |
 | S7 战斗、怪物、武器、耐久 | [战斗规则](src/logic/combat.ts)、[战斗显示](src/view/combat-view.ts)；武器沙盒 [规则](src/logic/combat-sandbox.ts) / [显示](src/view/combat-lab-view.ts)；实怪场 `?room-lab=arena` 的[怪物数值与场地](src/data/arena-gallery.ts)、[招式 AI](src/logic/monster-arena.ts)、[骨骼动画](src/view/monster-animator.ts)、[怪物显示](src/view/arena-lab-view.ts) | [战斗测试](src/logic/__tests__/combat.test.ts)、[实怪场测试](src/logic/__tests__/monster-arena.test.ts)、[战斗试玩脚本](scripts/combat.mjs)（历史验证状态见脚本表） |
 | S10 / S11 合同、结算、修补、升级 | [流程](src/logic/session.ts)、[账本](src/logic/economy.ts)、[合同表](src/data/config.ts) | [经济测试](src/logic/__tests__/economy.test.ts)、[旧大厅循环脚本](scripts/hub-loop.mjs) |
 | S12 肉鸽 | 设计阶段 | 见系统清单 |
 | S13 大厅与 2D 基地 | [2D 大厅与预览](#界面frontend-根)、[玩家插件](assets/player/player.ts)、（旧 3D 大厅遗留：[设施数据](src/data/hub.ts)、[交互规则](src/logic/hub.ts)与[模型](src/data/hub-model.ts)） | [UI 测试](assets/ui/__tests__/ui.test.ts)、[旧大厅规则测试](src/logic/__tests__/hub.test.ts) |
-| S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[CSS](assets/salvage.ui.css)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
+| S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[样式分片](assets/ui/styles/)、[Token 分域](assets/ui/tokens/)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
+| UI-T7 深海秘宝 | [抽奖与保底](src/logic/treasure-gacha.ts)、[抽奖机](assets/ui/treasure-page.ts)、[Token](assets/ui/tokens/treasure.ts)、[样式](assets/ui/styles/08-treasure.css) | [抽奖与存档测试](src/logic/__tests__/treasure-gacha.test.ts)、[界面流程测试](assets/ui/__tests__/treasure-flow.test.ts) |
+| UI-T8 核心潜能 | [成长与携带](src/logic/core-potential.ts)、[潜能页](assets/ui/potential-page.ts)、[说明与详细弹窗](assets/ui/potential-modals.ts)、[页面交互](assets/ui/potential-flow.ts)、[Token](assets/ui/tokens/potential.ts)、[页面样式](assets/ui/styles/08-potential.css)、[弹窗样式](assets/ui/styles/08-potential.modals.css) | [成长与存档测试](src/logic/__tests__/core-potential.test.ts)、[潜能流程测试](assets/ui/__tests__/potential-flow.test.ts)、[整备台流程测试](assets/ui/__tests__/contract-flow.test.ts) |
 | S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[播放](src/view/sound-view.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
 
-### S4-T3 整船试验场
+### 试验场与测试房间速查表
 
-军官层与舰桥层使用同一座五层 V4 折返梯。在 `?room-lab=ship&seed=4&nv=1` 后加 `&station=l1PortExit` 查看军官层北外门，`l2Window` 从驾驶台望向船首，`l2Foredeck` 和 `l2Overhead` 查看整船。两层六处外门都可按 F 开关。[上层外设](src/data/l1-l2-assets.ts) · [舱位与连接](src/data/room-modules.ts) · [切片与通行审计](scripts/room-audit.ts)
+> **定位**：本项目全部可测试场景/房间 URL 的唯一速查入口。开发测试阶段**全部保留**、仅带对应 URL 参数时按需加载，不干扰正式主游戏；最终打包发布（`S17`）时再统一收口主地图出口。
 
-整船 L0 主甲板用 `?room-lab=ship&seed=4&nv=1&station=l0Top` 进入。切换 `station=l0Bow|l0Cargo|l0Under` 查看艏楼、箱阵或从破口货舱仰视舱盖；`l0Exit|l0North|l0Lounge|l0Cold|l0Kitchen|l0Mess|l0Stair|l0V5|l0V6` 定位相应门厅、舱室和竖井。靠近水密门按 **F** 开关。[甲板资产与实际箱位](src/data/l0-deck-assets.ts) · [尾楼舱位](src/data/room-modules.ts)。
-
-`?room-lab=l0&nv=1` 进入 [L0 独立甲板资产展台](src/data/l0-deck-assets.ts)。按 `1–5` 依次看集装箱、克令吊、货舱盖、绑扎桥与艏楼，`6` 查看破损舱盖；`PageDown / PageUp` 循环近景。可用 `&station=door|side|exit|winches|stores` 直接定位箱门、侧裂、V6 内侧门楣、锚机与艏楼小件。2B 候选箱位与舱盖装配接口见 [货物模型](src/data/l0-cargo.ts)。
-
-`?room-lab=2.5` 进入独立的西走廊、食堂、东走廊。靠近两端水密门按 `F` 开关，按 `1` 至 `6` 分别查看走廊顶梁与消防柜、食堂全景、餐桌圆凳、售货机、打菜窗口与南壁、塌陷甲板与藤壶。舱室沿用第一人称游泳与下倾头灯。
-
-`?room-lab=2.5b` 进入双层大舱验收场。西侧货舱与东侧机舱通过两扇 `F` 键水密门相连。`1` 至 `6` 依次定位十字战壕、可游入货箱、货舱重梁与甲板、八缸主机、曲轴箱检修口、轮机控制台。`node --import tsx scripts/scene-stats.ts --room-lab=2.5b` 实测两舱挂载的分片三角数、静态灯光、底层通行净宽与 Pack 耗时。
-
-`?room-lab=2.5c` 进入外海破洞货舱（`RM-L02`）与双跑折返斜梯安全厅（`CON-03`）验收场。两舱门对门衔接，接缝处挂载缩口框与 `F` 键水密门，并按种子挂载断电顶灯与门框变体。`1` 至 `6` 依次定位左舷 8 m 椭圆破口与甲板撕裂、五层侧翻叉车与 `CARGO_CASE` 货箱、东侧坍塌猫道/贴墙直梯与重梁吊顶、双跑折返斜梯与北壁舱号门厅、扶手断口与梯底应急凹龛、两舱接缝门框与墙裂断肋。`node --import tsx scripts/scene-stats.ts --room-lab=2.5c` 实测两舱三角数、零自发光、通道净宽与相关 Pack 耗时。
-
-`?room-lab=2.5d` 进入三舱验收场。工坊居中，西门接冷库，北门接海图室。两道水密门按 `F` 开关，每舱有两盏断电顶灯，海图室放置一只金宝箱供对照。`1 / 2` 看卧式冰柜和三排吊轨冻货，`3 / 4` 看南墙三张加长工位、对面备件台和西北气瓶架，`5 / 6` 看船长桌全景和沙发阅读角。`node --import tsx scripts/scene-stats.ts --room-lab=2.5d` 统计各舱模型和顶灯的三角数、发光面、点光以及选定主通道的碰撞净宽，并计时构建 `rooms-medium` 和 `freighter-preview`。
-
-`?room-lab=2.5e&seed=4` 进入医务室、电工室、私藏密室。`1 / 2` 查看三床留观区和独立急诊隔间、医患对坐问诊台和备药区，`3 / 4` 查看配电柜和蓄电池架，`5 / 6` 查看暗龛金箱和酒架私藏。标准水密门板按种子从七种模板抽取，包含完好及一至三处损伤。`F` 开关水密门，`N` 去雾校色。三舱分别使用薄荷青与医疗白、机电青绿与钴蓝、红棕柚木与祖母绿。`node --import tsx scripts/scene-stats.ts --room-lab=2.5e` 检查主通道、断电网格与机位并计时构建。
-
-`?room-lab=2.5f&seed=4` 进入四舱贯通场。按 `1` 看十字枢纽的消防盲壁，`2` 看双层无护笼梯井，`3 / 4` 看宿舍玄关与卧铺书桌，`5 / 6` 看索具滚筒、网间和船具工台。按 `F` 操作近处的水密门，按 `N` 切换水雾。八款门框和七款门板分别选取，金箱位于索具房。运行 `node --import tsx scripts/scene-stats.ts --room-lab=2.5f` 检查静态网格、槽位、机位、通道、井口和三个 Pack 的构建耗时。
-
-在工程目录用 Git Bash 执行以下命令，打开 `http://localhost:4178/?room-lab=2.5`。若预览已在此端口运行，构建后刷新即可。
+本地构建与预览命令（在 `forgeax-game/` 下执行，预览地址如 `http://localhost:4178`）：
 
 ```bash
 FORGEAX_EXECUTION_WORKERS='{"engine":false,"render":false}' pnpm exec forgeax project build --json
 pnpm exec forgeax project preview --port 4178
 ```
 
-双舱预览可用 `?room-lab=2.5b&seed=4` 查看四箱两开两闭，`seed=7` 查看空舱。两舱各有四盏断电灯，同一种子固定箱位、箱门和灯具状态。2.5b 统计使用满载种子 4，计入道具网格与旋转后的碰撞盒。
+| 场景 / 测试目标 | URL 参数 | 操作与直达机位（`&station=` / `&room=`） |
+|---|---|---|
+| **正式下潜（主地图）** | 无参数（主入口） | 五层精雕大货轮按距异步流式加载 + 潜艇出生（`[-22.8, -23.2, -25.8]`，距 L0 左舷登船门约 `16m`）与潜艇舱口按 `F` 撤离 + 六面海域边界屏障；靠近水密门按 `F` 开关（拾取/开箱/撤离优先） |
+| **五层整船试验场** | `?room-lab=ship&seed=4&nv=1`（或 `?room-lab&seed=42`） | `0` 全船远景，`2` 主机舱，`F2–F9` 巡检点，`PageUp/Down` 切机位，`F` 开水密门，`N` 夜视仪。支持 `&room=<模块ID>`（如 `RM-M01`）及 `&station=<机位名>`：<br>• **L+2 舰桥**：`l2Bridge` / `l2Radio` / `l2Window` / `l2Stair` / `l2Foredeck` / `l2Overhead`<br>• **L+1 军官**：`l1Briefing` / `l1Stair` / `l1PortExit` / `l1BoatExit` / `l1MedicExit`<br>• **L0 主甲板**：`l0Top` / `l0Bow` / `l0Cargo` / `l0Under` / `l0Exit` / `l0Lounge` / `l0Mess` / `l0Cold` / `l0Kitchen` / `l0Pump` / `l0Stair` / `l0V5` / `l0V6`<br>• **B1 中甲板**：`b1Anchor` / `b1Paint` / `b1Damage` / `b1Tally` / `b1TallyDesk` / `b1WashStalls` / `b1CrewLounge` / `b1EcrConsole` / `b1Dorm` / `b1Hall` / `b1Stair` / `b1Ladder`<br>• **B2 底舱**：`b2Archive`（N1）/ `b2Stores`（N2）/ `b2Wash`（N3）/ `cargo` / `breach` / `workshop` / `battery` / `engine` / `portEngine` / `southTurn` / `northShortcut` / `b2Ladder` |
+| **L0 独立甲板资产展台** | `?room-lab=l0&nv=1` | `1–6` 看集装箱/克令吊/货舱盖/绑扎桥/艏楼/破损舱盖；`&station=door\|side\|exit\|winches\|stores` |
+| **标准舱分批验收场** | `?room-lab=2.5` ~ `2.5f&seed=4` | `1–6` 切机位、`F` 开关水密门、`N` 去雾校色：<br>• `2.5` 食堂 + 东西走廊 · `2.5b` 货舱 + 主机舱 · `2.5c` 破口货舱 + 折返梯<br>• `2.5d` 冷库 + 工坊 + 船长室 · `2.5e` 医务室 + 电工室 + 私藏密室 · `2.5f` 十字廊 + 直梯井 + 宿舍 + 索具房 |
+| **7 档容器展台** | `?room-lab=containers&nv=1` | `1–7` / `PageUp/Down` 查看 0～5b 档容器与身高标尺 |
+| **5 武器/道具木桩靶场** | `?room-lab=combat` | 数字键切武器/道具、左键点按/长按攻击、`E` 冲刺、`R` 换弹、`T` 重置、`H` 模拟受击 |
+| **5 种怪物静态展台** | `?room-lab=monsters&nv=1` | `1–5` / `PageUp/Down` 查看溺尸/异化电鳗/深海巨蛛/锈钟寄居蟹/锈铁重装潜航傀与变异雾粒 |
+| **5 怪实怪实战场** | `?room-lab=arena` | `F1–F6` 刷怪、`K` 切换主动交战/木桩呆立，同套武器沙盒按键 |
+| **体素材质样张** | `?gallery` | `1` 浅水、`2` 深水、`3` 跳转 room-lab、`N` 夜视仪 |
+| **2D UI 组件样板** | `?ui-preview=1` | 可加 `&ui-kit=light` 或 `&ui-kit=dark` 单独预览亮/暗双端组件 |
 
-验收食堂为 9 × 7.25 米，东西走廊各长 8 米。顶角管线通过同高的舱壁接头衔接，食堂设两个风口，每段走廊一个。`node --import tsx scripts/scene-stats.ts --room-lab=2.5` 统计实际挂载的三间网格、食堂双桌两侧碰撞净宽及相关 Pack 构建耗时。
+简写入口：`?combat-lab`、`?monster-lab`、`?container-lab`、`?render-lab` 分别进入木桩靶场、静态怪物展台、容器展台、体素材质样张。
 
-`?room-lab&seed=42` 从 B2 左舷破口外进入固定货轮。按 `0` 看远景，`2` 定位主机舱，`PageDown / PageUp` 切换船内机位，靠近水密门按 `F` 开关。船首中央廊连通 V6、私藏室、索具室和一号货舱。破口舱东门通向单一西廊。北侧三间毛坯舱封门，南侧可经转向区直达机舱，另一条路经 V4 北门绕入北捷径。可追加 `&station=v6|foreDoors|rigging|cargo|breach|placeholders|southTurn|northShortcut|engine` 直接定位。种子改变宝箱、波次、门灯外观与舱内货箱开闭。
-
-`src/data/freighter-model.ts` 负责五层船体底座、上层建筑与潜艇，`src/data/freighter-parts.ts` 将拼装器的门心、门宽与旋转映射到网格键。`assets/rooms-*.pack.ts` 和 `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建网格。动态/轻量道具网格（如 8 个货箱 + 2 个断电顶灯）走三段注册链：`assets/room-lab.pack.ts` 枚举 → 归属分组 Pack（如 `assets/rooms-freight.pack.ts`）实际注册 → `assets/freighter-preview.pack.ts` 引用并按观察位置/种子挂载卸载。`node --import tsx scripts/scene-stats.ts --room-lab` 实测各组 Pack 的 `build()`，列出全部门态变体的三角数与点光数。正式合同关卡继续使用固定沉船。
+**网格注册与离线统计**：`src/data/freighter-model.ts`、`src/data/freighter-parts.ts` 与 `assets/rooms-*.pack.ts` / `assets/freighter-{bow,mid,stern,topsides}.pack.ts` 构建整船分片网格；动态/轻量道具网格走三段注册链（`assets/room-lab.pack.ts` 枚举 → 归属分组 Pack 注册 → `assets/freighter-preview.pack.ts` 引用挂载）。常用体检命令：`node --import tsx scripts/scene-stats.ts --room-lab=<模式>` 与 `node --import tsx scripts/room-audit.ts --room-lab=ship --seed=4,7,42`。
 
 ### 容易找错的入口
 
-- **主游戏场景**：`forge.json` 的 engine root → `assets/game.pack.ts` → `assets/world/world.pack.ts` / `assets/scene.pack.ts`。主循环当前仍暂用旧固定沉船与水面小船占位；S4 模块化大船与潜艇接入见 S4-T4。
-- **房间试验场**：`assets/player/player.ts` 进入试验场，整船观察点与挂载见上方 S4-T3 条目。`assets/scene.pack.ts` 中仍保留早期五舱样板。
+- **主游戏场景**：`forge.json` 的 engine root → `assets/game.pack.ts` → `assets/world/world.pack.ts` / `assets/scene.pack.ts`。**正式下潜已由 `S4-T4-1` 切换为五层大货轮异步流式加载（`src/logic/freighter-layout.ts` + `src/view/freighter-streamer.ts`）与潜艇出生/撤离**，旧木板船与水面小船已从主下潜场景移除；`T4-2` 刷箱/刷怪/撬棍门锁与 `T4-3` 五层小地图将分步跟进。
+- **房间与战斗试验场**：全部由 `assets/player/player.ts` + `assets/freighter-preview.pack.ts` 路由承载，详见上方[试验场与测试房间速查表](#试验场与测试房间速查表)。`assets/scene.pack.ts` 中仍保留早期五舱样板。
 - **UI 设计稿与游戏 UI**：[Pencil 交接](../docs/art/design/pencil/设计交接.md)记录 `UI_design_cover.pen` 全流程 52 画板总览（含开始/大厅/HUD/结算/秘宝/潜能）。游戏内界面由 frontend root `assets/ui/ui.pack.ts` 挂载（UI 专属工作分支在 `.worktrees/ui-s15`，`feat/ui-s15`）。界面意图走 `salvage/ui`，状态走 `salvage/state`。跨层问题从 `player.ts` 的收发和 `src/logic/projection.ts` 查起。
 
 新增、移动或重命名模块，或改变运行、预览入口时，同步更新本页。需要定位未列出的文件时，在 `forgeax-game/` 内用 `rg --files src assets scripts` 或 `rg -n '<符号>' src assets scripts` 缩小范围。
@@ -121,8 +116,9 @@ pnpm exec forgeax project preview --port 4178
 | loot.ts、inventory.ts、opening.ts | 品质 / 物品 / 古董抽取与鉴定、背包与替换、开箱曲线 | loot §6.2–6.5、inventory §7.1–7.2 |
 | movement.ts、navigation.ts | 游泳向量与负重减速；返航折线与净空检查 | map §10.5–10.6、inventory §7.1 |
 | ship-assembler.ts | `assembleShip(seed, contractRank)`：固定舱位与门口对接、按种子抽取箱位与波次、到潜艇的返航路径 | map §10.3、S4 §6 |
+| freighter-layout.ts | 五层大货轮件清单组装（船壳、甲板、77 舱、门框/摆门参数、潜艇与观测机位），供正式下潜与 `?room-lab=ship` 共用 | S4 §1、§7 |
 | look.ts、input-latch.ts | 鼠标位移积分与俯仰限制；渲染帧按键边沿锁存、固定步消费一次 | controls |
-| `__tests__/` | 规则回归：rules、dive、economy、combat、hub、tutorial（含存档）、atmosphere、models、voxel、sounds、minimap、ship、movement、look、input-latch、ceiling-services、mess-layout、room-wear、ship-assembler | architecture |
+| `__tests__/` | 规则回归：rules、dive、economy、combat、monster-arena、hub、tutorial（含存档）、atmosphere、models、voxel、sounds、minimap、ship、movement、look、input-latch、ceiling-services、mess-layout、room-wear、ship-assembler、freighter-stream | architecture |
 
 ## 引擎适配（`assets/`、`src/view`）
 
@@ -130,7 +126,8 @@ pnpm exec forgeax project preview --port 4178
 |---|---|
 | assets/game.pack.ts | 插件根与依赖装配 |
 | assets/world/world.pack.ts | 场景生命周期，挂载 player、camera、objects、combat-view、sound-view 子插件；两个显示插件要加载哪些网格（`meshRefs`）和四个体素材质、哪些音效片段也在这里配 |
-| assets/scene.pack.ts | 场景 Pack：沉船（30 块体素网格 + `shipSolids` 的碰撞盒 + 贴画，海床是方盒）、大厅（3 块体素网格 + 碰撞盒 + 水面 + 点光 + 吊着的小船）、水面上的潜水小船（体素网格 + 碰撞盒 + 航行灯）、太阳、天空光、雾、头灯、相机、player；`colliderEntity` 是只有碰撞的方盒 |
+| assets/scene.pack.ts | 场景 Pack：太阳、天空光、雾、头灯、相机、player，以及大厅/样张/早期五舱样板占位；**主下潜已移除旧木板船与水面小船**，由 `freighter-streamer.ts` 按距异步流式挂载五层大货轮 |
+| src/view/freighter-streamer.ts | 五层大货轮异步流式挂载器：优先批（潜艇+入口船壳/海床/近舱）就绪即开玩、后台按距渐进 `assets.load`/`release`（5m 滞回）、近距碰撞体、六面海域屏障、摆门动画与退出全释放 |
 | assets/materials.pack.ts | 把 `src/data/palette.ts` 的颜色表生成材质资产 |
 | assets/environment.pack.ts | 程序化日光环境资产 `environment/daylight` |
 | assets/geometry.pack.ts | 方盒几何 |
@@ -162,12 +159,20 @@ pnpm exec forgeax project preview --port 4178
 
 | 文件 | 用途 |
 |---|---|
-| assets/salvage.ui.html、.css、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
-| assets/ui/tokens.ts | 单点 Design Token（色板、4 套加载主题、XS/S/M/L/modal/strokeless 档位、`1920×1080` 等比自适应舞台 `computeStageScale` 与 `--fx-*` 注入） |
-| assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（当前 14 种旧藏品，待同步 17 种）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
-| assets/ui/components.ts | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，用 SVG 等宽描边绘制切角轮廓、错位阴影和弹窗顶栏 |
+| assets/salvage.ui.html、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
+| [assets/ui/styles/](assets/ui/styles/) | CSS 源码分片按文件名字典序组装，减少动效的规则排在最后。**assets/salvage.ui.css 是引擎的自动生成入口，禁止手改或整文件读取。** |
+| [tokens.ts](assets/ui/tokens.ts)、[tokens/](assets/ui/tokens/) | 稳定导出入口。基础、大厅、合同、装备、档案分别维护常量与 CSS 变量分片，汇总时检查重名。 |
+| assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（14 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
+| [components.ts](assets/ui/components.ts)、[pop-plate.ts](assets/ui/pop-plate.ts) | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，以及切角轮廓、错位阴影和弹窗顶栏的 SVG 绘制底层。 |
+| [profile-pages.ts](assets/ui/profile-pages.ts)、[profile-rewards-page.ts](assets/ui/profile-rewards-page.ts) | 档案主窗、工牌菜单与编辑器，以及等级奖励、轨道翻页与领奖交互。 |
+| [profile-details-page.ts](assets/ui/profile-details-page.ts)、[tokens/profile-details.ts](assets/ui/tokens/profile-details.ts)、[styles/07-profile.details.css](assets/ui/styles/07-profile.details.css) | 档案的详细数据、历史战绩与展开交互，以及对应的独立 Token 和样式。 |
 | assets/ui/slots.ts | HTML 里全部 `data-slot` 的名字；控制器只能按这里的名字取节点，`ui.test.ts` 核对它与 HTML 一致 |
-| [guide-controller.ts](assets/ui/guide-controller.ts) | 按 UI 容器尺寸缩放舞台，管理开始页、加载与大厅切换及弹窗叠层。`tween.ts` 与 `action-queue.ts` 当前位于 `.worktrees/ui-s15` 分支；水下 HUD 与结算将于 `UI-T9–T12` 接入 |
+| [guide-controller.ts](assets/ui/guide-controller.ts)、[guide-view.ts](assets/ui/guide-view.ts) | `createGuideUi` 组装各控制器，分发状态与顶层动作，处理快捷键和存档。视图提供舞台缩放、槽位与组件上下文。 |
+| [showcase.ts](assets/ui/showcase.ts)、[loading-flow.ts](assets/ui/loading-flow.ts) | 组件样板的绘制与交互；四色加载过渡、真实进度、最短展示时长与 GPU 帧回执。 |
+| [modal-stack.ts](assets/ui/modal-stack.ts)、[modal-content.ts](assets/ui/modal-content.ts) | 弹窗栈负责分层暗幕、进退场、Esc 与档案切换；内容模块管理面板与局部动效。 |
+| [spatial-router.ts](assets/ui/spatial-router.ts)、[spatial-motion.ts](assets/ui/spatial-motion.ts)、[equipment-view.ts](assets/ui/equipment-view.ts) | 大厅、公告板、整备台与装备页切换和返回；合同轨道共享滚动与中断；装备视图负责三页签投影与动效。 |
+| [dive-hud.ts](assets/ui/dive-hud.ts)、[dive-minimap.ts](assets/ui/dive-minimap.ts) | 水下 HUD 状态与交互提示、探索小地图及潜艇边缘指引。既有背包、引导、结算由 HUD 控制器挂载。 |
+| [tokens/dive-hud.ts](assets/ui/tokens/dive-hud.ts)、[styles/08-dive.hud.css](assets/ui/styles/08-dive.hud.css) | Pencil 水下 HUD 共用组件、三态布局的 Token 与样式。 |
 | [start-pages.ts](assets/ui/start-pages.ts)、[loading-page.ts](assets/ui/loading-page.ts)、[hub-pages.ts](assets/ui/hub-pages.ts) | 分别渲染开始页与三个弹窗、四色通用加载页、打捞大厅与侧边菜单。 |
 | assets/ui/save-store.ts | 存档读写口，走造化 SDK `storage`（本地开发落到 localStorage） |
 | assets/ui/raw-mouse-lock.ts | Pointer Lock 请求改用原始鼠标输入，不支持时回退；实体鼠标视角突跳的绕行 |
@@ -187,7 +192,9 @@ pnpm exec forgeax project preview --port 4178
 | assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；**2D 大厅不转视角、潜水转视角、背包/未锁定时不转** |
 | assets/player/__tests__/player.test.ts | 输入映射 |
 | assets/player/__tests__/temporal-alignment.test.ts | 输入、固定步移动和物理读写的时序 |
-| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 当前 14 藏品注册表与 `meta.json` 同步、`tokens.ts` 与 CSS 变量同步、`abortDive` 与无步行引导流转 |
+| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 14 藏品注册表与 `meta.json` 同步、Token 与 CSS 变量同步、单 CSS 入口与组装结果逐字节一致、`abortDive` 与无步行引导流转 |
+| [loading-flow.test.ts](assets/ui/__tests__/loading-flow.test.ts)、[modal-stack.test.ts](assets/ui/__tests__/modal-stack.test.ts)、[pop-motion.test.ts](assets/ui/__tests__/pop-motion.test.ts)、[contract-flow.test.ts](assets/ui/__tests__/contract-flow.test.ts) | 加载门控、弹窗栈、公共动效、切页反向中断与合同刷新滚动。 |
+| [dive-hud.test.ts](assets/ui/__tests__/dive-hud.test.ts) | 水下 HUD 三态、状态阈值、小地图与边缘指引、开箱及拾取提示。 |
 | assets/ui/__tests__/raw-mouse-lock.test.ts | 原始输入锁定与回退 |
 
 ## 脚本与文档
@@ -197,6 +204,7 @@ pnpm exec forgeax project preview --port 4178
 | scripts/room-audit.ts | S4 离线穿模审计器：逐簇比对体素与碰撞盒、生成 CAD 式正交 CT 切片至外层 `artifacts/` |
 | scripts/freighter-inspection.mjs | 整船自动巡检与视角截图脚本 |
 | scripts/hub-loop.mjs | 旧 3D 大厅循环自动化脚本（已过时，仅保留参考） |
+| [scripts/build-ui-css.mjs](scripts/build-ui-css.mjs) | `pnpm run ui:css` 从 [Token](assets/ui/tokens/) 与 [样式分片](assets/ui/styles/) 生成引擎单 CSS 入口；`pnpm run ui:css:check` 只读校验。 |
 | scripts/gallery.mjs | 样张预览场景：带 `?gallery` 重载后进深水那份，按 1 到浅水那份，各截一张图。**不占鼠标，可无头跑**（`--headless true`，约 1 分钟） |
 | scripts/voxel-stats.ts | `node scripts/voxel-stats.ts`：样张每档的格子数、三角数、draw call，不开浏览器 |
 | scripts/ship-stats.ts | `node scripts/ship-stats.ts [--flat]`：沉船分块生成的实测（每块格子数、三角数、时间，整船合计与内存峰值） |

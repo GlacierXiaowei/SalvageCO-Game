@@ -1,7 +1,9 @@
+import { createDive, stepDive, swapLoadoutSlots, activeDiveTool, type DiveInput } from '../dive.ts';
+import { publicDive } from '../projection.ts';
 import { describe, expect, it } from 'vitest';
-import { COMBAT, CONTRACT_ORDER, TUNING } from '../../data/config.ts';
+import { COMBAT, CONTRACT_ORDER, STAMINA, TUNING } from '../../data/config.ts';
 import { MONSTER_DENS, SHIP, shipSolids } from '../../data/ship.ts';
-import { createCombat, reload, selectTool, spendKit, stepCombat, useTool, type Combat } from '../combat.ts';
+import { createCombat, stepCombat, type Combat } from '../combat.ts';
 import { createRng } from '../loot.ts';
 import { distance, segmentBlocked } from '../navigation.ts';
 
@@ -82,109 +84,81 @@ describe('angler', () => {
   });
 });
 
-describe('crowbar', () => {
-  it('hits a monster in front within reach, respects its cooldown, and kills after enough hits', () => {
-    const c = fresh();
-    const pos = facing(2);
-    expect(useTool(c, pos, 0, 0)).toBe('swing');
-    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp - COMBAT.crowbar.damage);
-    expect(useTool(c, pos, 0, 0)).toBe(null);
-    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp - COMBAT.crowbar.damage);
-    for (let n = 0; n < 5 && c.monsters[0].state !== 'dead'; n++) {
-      c.cooldown = 0;
-      useTool(c, pos, 0, 0);
+describe('formal dive weapon wiring', () => {
+  const slots = ['fixed:crowbar','fixed:harpoon','product:lance','product:shotgun','product:saw','product:shockMine','product:repair',null];
+  const dive = () => createDive(1, { contract: 'B', loadout: slots, kits: 1 });
+  const tick = (d: ReturnType<typeof dive>, dt: number, input: DiveInput = {}, pos = facing(2)) =>
+    stepDive(d, dt, pos, null, false, false, input);
+  it('swings at the real angler only once the windup reaches contact', () => {
+    const d = dive(), target = d.combat.monsters[0];
+    tick(d, .01, { attack: true });
+    expect(target.hp).toBe(COMBAT.angler.hp);
+    tick(d, .16);
+    expect(target.hp).toBe(COMBAT.angler.hp - ARSENAL.crowbar.damage);
+    expect(d.combat.hits).toBe(1);
+  });
+  it('misses a target behind the diver', () => {
+    const d = dive();
+    tick(d, .01, { attack: true, yaw: Math.PI });
+    tick(d, .16, { yaw: Math.PI });
+    expect(d.combat.hits).toBe(0);
+  });
+  it('fires the loaded bolt, attaches it to its actual victim and reloads from reserve', () => {
+    const d = dive(), c = d.combat;
+    tick(d,.01,{ toolSlot:1, attack:true });
+    expect(c.loaded).toBe(ARSENAL.harpoon.clip-1);
+    tick(d,.1);
+    expect(c.projectiles[0].target).toBe(c.monsters[0]);
+    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp-ARSENAL.harpoon.damage);
+    tick(d,.01,{reload:true});
+    expect(publicDive(d).diveToolProgress?.ratio).toBe(0);
+    tick(d,ARSENAL.harpoon.reload);
+    expect(c.loaded).toBe(ARSENAL.harpoon.clip);
+    expect(publicDive(d).spears).toBe(ARSENAL.harpoon.capacity-1);
+  });
+  it('lets the equipped lance charge, spend stamina and thrust on release', () => {
+    const d = dive();
+    tick(d,.2,{toolSlot:2,attack:true,attackHeld:true});
+    expect(publicDive(d).spearCharge).toBeGreaterThan(0);
+    expect(d.stamina).toBeLessThan(STAMINA.max);
+    tick(d,.02,{attackReleased:true});
+    expect(d.combat.rush?.kind).toBe('thrust');
+  });
+  it('fires the pneumatic shotgun and cannot fire again in cooldown', () => {
+    const d = dive();
+    tick(d,.01,{toolSlot:3,attack:true});
+    expect(publicDive(d).shotgunAmmo).toBe(ARSENAL.shotgun.capacity-1);
+    expect(d.combat.events.some(e=>e.kind==='shotgun')).toBe(true);
+    tick(d,.01,{attack:true});
+    expect(d.combat.shotCount).toBe(1);
+  });
+  it('swaps a reserve saw into the hotbar and cancels it on an empty slot', () => {
+    const d = dive();
+    swapLoadoutSlots(d,0,4);
+    tick(d,.21,{attackHeld:true});
+    expect(d.combat.sawSeconds).toBeLessThan(ARSENAL.saw.seconds);
+    expect(publicDive(d).diveToolProgress?.label).toBe('电锯发动中');
+    swapLoadoutSlots(d,0,7);
+    tick(d,.1,{attackHeld:true});
+    expect(activeDiveTool(d)).toBeUndefined();
+    expect(d.combat.sawing).toBe(false);
+  });
+  it('keeps a thrown mine alive after switching and detonates it once', () => {
+    const d = dive();
+    swapLoadoutSlots(d,0,5);
+    const pos: [number,number,number] = [0,-10,40];
+    tick(d,.01,{attack:true},pos);
+    tick(d,.15,{},pos);
+    expect(d.combat.projectiles[0].kind).toBe('mine');
+    tick(d,.01,{toolSlot:1},pos);
+    expect(d.combat.mines).toBe(ARSENAL.mine.capacity-1);
+    const blasts = new Set<number>();
+    for(let i=0;i<120;i++) {
+      tick(d,.02,{},pos);
+      for (const e of d.combat.events) if (e.kind === 'blast') blasts.add(e.id);
     }
-    expect(c.monsters[0].state).toBe('dead');
-    expect(c.monsters[0].hp).toBe(0);
-    // 死掉的怪不再咬人。
-    for (let i = 0; i < 50; i++) expect(stepCombat(c, 0.1, pos)).toBe(0);
-  });
-  it('misses when facing away or out of reach', () => {
-    const c = fresh();
-    useTool(c, facing(2), Math.PI, 0);
-    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp);
-    c.cooldown = 0;
-    useTool(c, facing(COMBAT.crowbar.range + 3), 0, 0);
-    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp);
-  });
-  it('a hit monster wakes up and comes for the diver', () => {
-    const c = fresh();
-    useTool(c, facing(2), 0, 0);
-    expect(c.monsters[0].state).toBe('chase');
-  });
-});
-
-describe('harpoon gun', () => {
-  it('fires one loaded spear, needs R to reload, and runs out when no spears are left', () => {
-    const c = fresh('C');
-    selectTool(c, 'harpoon');
-    const pos: [number, number, number] = [0, -10, 30];
-    expect(reload(c)).toBe(false);
-    expect(useTool(c, pos, 0, 0)).toBe('fire');
-    expect(c.spears).toBe(COMBAT.harpoon.spears - 1);
-    c.cooldown = 0;
-    expect(useTool(c, pos, 0, 0)).toBe(null);
-    expect(reload(c)).toBe(true);
-    expect(reload(c)).toBe(false);
-    stepCombat(c, COMBAT.harpoon.reload + 0.01, [0, -10, 60]);
-    expect(c.loaded).toBe(true);
-    for (let n = 0; n < 20; n++) {
-      c.cooldown = 0;
-      if (useTool(c, pos, 0, 0) === 'fire') { reload(c); stepCombat(c, COMBAT.harpoon.reload + 0.01, [0, -10, 60]); }
-    }
-    expect(c.spears).toBe(0);
-    expect(c.loaded).toBe(false);
-    expect(reload(c)).toBe(false);
-  });
-  it('a spear damages the monster it hits and can be picked up again where it stopped', () => {
-    const c = fresh();
-    selectTool(c, 'harpoon');
-    // 站位必须留在舱室内（走廊隔墙在 z = ±SHIP.aisle），否则叉子一出膛就撞墙。
-    const pos = facing(3.5);
-    expect(segmentBlocked(pos, den, shipSolids())).toBe(false);
-    expect(useTool(c, pos, 0, 0)).toBe('fire');
-    for (let i = 0; i < 30; i++) stepCombat(c, 0.02, pos);
-    expect(c.monsters[0].hp).toBe(COMBAT.angler.hp - COMBAT.harpoon.damage);
-    expect(c.shots).toHaveLength(1);
-    expect(c.shots[0].flying).toBe(false);
-    const before = c.spears;
-    stepCombat(c, 0.02, c.shots[0].pos);
-    expect(c.spears).toBe(before + 1);
-    expect(c.shots).toHaveLength(0);
-  });
-  it('a spear stops at a wall instead of passing through it', () => {
-    const c = fresh('C');
-    selectTool(c, 'harpoon');
-    // 从 3 号货舱朝正上方射：停在这一层的天花板下面。
-    useTool(c, den, 0, Math.PI / 2);
-    for (let i = 0; i < 100; i++) stepCombat(c, 0.02, [den[0], den[1], den[2] + 8]);
-    expect(c.shots[0].flying).toBe(false);
-    expect(c.shots[0].pos[1]).toBeLessThan(SHIP.middle - SHIP.slab);
-    expect(c.shots[0].pos[1]).toBeGreaterThan(den[1]);
-  });
-  it('a spear that hits nothing stops at its maximum range', () => {
-    const c = fresh('C');
-    selectTool(c, 'harpoon');
-    const pos: [number, number, number] = [0, -10, 40];
-    useTool(c, pos, 0, 0);
-    for (let i = 0; i < 200; i++) stepCombat(c, 0.02, [0, -10, 80]);
-    expect(c.shots[0].flying).toBe(false);
-    expect(distance(c.shots[0].pos, pos)).toBeCloseTo(COMBAT.harpoon.range, 0);
-  });
-});
-
-describe('repair kit', () => {
-  it('is offered only when one is carried and is spent by the caller', () => {
-    const none = fresh('A', 0);
-    selectTool(none, 'repair');
-    expect(useTool(none, facing(2), 0, 0)).toBe(null);
-    const c = fresh('A', 99);
-    expect(c.kits).toBe(COMBAT.repairKit.carryMax);
-    selectTool(c, 'repair');
-    expect(useTool(c, facing(2), 0, 0)).toBe('repair');
-    expect(c.kits).toBe(COMBAT.repairKit.carryMax);
-    spendKit(c);
-    expect(c.kits).toBe(COMBAT.repairKit.carryMax - 1);
+    expect(d.combat.projectiles).toHaveLength(0);
+    expect(blasts.size).toBe(1);
   });
 });
 
@@ -210,15 +184,81 @@ describe('combat sandbox arsenal tuning', () => {
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [] });
     expect(ARSENAL.harpoon.capacity).toBe(16);
     expect(ARSENAL.shotgun).toMatchObject({ capacity: 8, reservePack: 12 });
-    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 18]);
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 6]);
     stepCombatSandbox(s, idleLabInput({ slot: 3, pressed: true }), 0.016);
-    expect(combatHud(s).status).toContain('深海复合弓弩  ·  膛内 3/4 · 备用 12');
+    expect(combatHud(s).status).toContain('深海复合弓弩  ·  3/12');
     stepCombatSandbox(s, idleLabInput(), 0.3);
     stepCombatSandbox(s, idleLabInput({ slot: 4, pressed: true }), 0.016);
-    expect(combatHud(s).status).toContain('膛内 1/2 · 备用 18');
+    expect(combatHud(s).status).toContain('1/18');
     stepCombatSandbox(s, idleLabInput({ reset: true }), 0.016);
-    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 18]);
+    expect([s.loaded, s.reserve, s.shotgunLoaded, s.shotgunReserve]).toEqual([4, 12, 2, 6]);
     expect(s.projectiles).toHaveLength(0);
+  });
+
+  it('uses the same empty hand and slot transitions in the range and a dive', () => {
+    const lab = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[]});
+    stepCombatSandbox(lab,idleLabInput({slot:8,pressed:true}),.01);
+    expect(lab.hand).toBe('empty');
+    expect(lab.emptySwingAt).toBe(lab.time);
+    expect(lab.events).toHaveLength(0);
+    stepCombatSandbox(lab,idleLabInput({slot:1}),.01);
+    expect(lab.hand).toBe('weapon');
+    const d = createDive(1,{contract:'C', loadout:[null,'fixed:harpoon','product:flare']});
+    for (const [slot, hand] of [[0,'empty'],[1,'weapon'],[2,'item']] as const) {
+      stepDive(d,.01,[0,-9,38],null,false,false,{toolSlot:slot,attack:true});
+      expect(d.combat.hand).toBe(hand);
+    }
+  });
+  it.each([[false, 2], [true, 0.1]] as const)('punches after windup, respects cooldown and adds no poise (shield=%s)', (shield, damage) => {
+    const s = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[
+      {id:'dummy',pos:[0,0,-1.2],size:[.5,1,.5],shield,movable:true},
+    ]});
+    const target = s.targets[0], hp = target.hp;
+    const step = (dt: number, pressed = false) => stepCombatSandbox(s,idleLabInput({slot:8,pressed}),dt);
+    step(.01,true);
+    const started = s.emptySwingAt;
+    step(.09,true);
+    expect(target.hp).toBe(hp);
+    step(.011,true);
+    expect(target.hp).toBeCloseTo(hp-damage);
+    expect(target).toMatchObject({shield, poise:0, lastSource:'fist', lastHeavy:false});
+    expect(s.hitStop).toBeCloseTo(.02);
+    step(.21,true);
+    expect(s.emptySwingAt).toBe(started);
+    step(.01,true);
+    expect(s.emptySwingAt).toBe(s.time);
+  });
+
+  it('only transfers the bolts needed to fill the magazine', () => {
+    const s = createCombatSandbox({spawn:[0,0,0],solids:[],targets:[]});
+    const fire = () => stepCombatSandbox(s,idleLabInput({slot:3,pressed:true}),.31);
+    const refill = () => {
+      stepCombatSandbox(s,idleLabInput({reload:true}),.01);
+      stepCombatSandbox(s,idleLabInput(),ARSENAL.harpoon.reload);
+    };
+    expect([s.loaded,s.reserve]).toEqual([4,12]);
+    fire(); fire();
+    expect([s.loaded,s.reserve]).toEqual([2,12]);
+    refill();
+    expect([s.loaded,s.reserve]).toEqual([4,10]);
+    fire(); fire(); refill();
+    expect([s.loaded,s.reserve]).toEqual([4,8]);
+  });
+  it('reloads from multiple carried packs in slot order, then from the gun', () => {
+    const d = createDive(1,{contract:'C',loadout:['product:shotgun',null,null,null,null,null,'product:shellPack','product:shellPack:1']});
+    const c = d.combat;
+    const tick = (dt:number,input:DiveInput={}) => stepDive(d,dt,[0,-9,38],null,false,false,input);
+    const cycle = () => {tick(1.2,{attack:true});tick(1.2,{attack:true});tick(.01,{reload:true});tick(1.5);};
+    const empty = createDive(1,{contract:'C',loadout:['product:shotgun']});
+    expect(publicDive(empty).shotgunReserve).toBe(6);
+    swapLoadoutSlots(d,6,3);
+    for(let i=0;i<6;i++) cycle();
+    expect(d.loadout![3]).toBeNull();
+    expect(c.shotgunReserve).toBe(6);
+    expect(publicDive(d).shotgunReserve).toBe(7);
+    cycle();
+    expect(d.loadout![7]).toBeNull();
+    expect([c.shotgunLoaded,c.shotgunReserve]).toEqual([2,5]);
   });
 
   it('automatically retrieves a wall bolt at 2 m in 3D after launch protection, up to 16 carried', () => {

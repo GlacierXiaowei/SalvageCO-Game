@@ -20,6 +20,8 @@ function guard(p:RoomParts,x1:number,z1:number,x2:number,z2:number) {
   }
 }
 
+export const BRIDGE_WINDOW_HEADER_DEPTH=7*U;
+
 function bridgeWindow(p:RoomParts) {
   // Return the inner baseboard into the side walls. The coaming and mullions
   // stop at the ceiling and do not own any of the upper deck plate.
@@ -28,7 +30,7 @@ function bridgeWindow(p:RoomParts) {
   p.block([0,7*U,-z],[.1875,1,z],'wall-mid');
   p.block([0,1,-z],[.25,1.125,z],steel);
   p.block([0,3.5625,-z],[.1875,3.75,z],'wall-top');
-  p.block([0,3.4375,-z],[.21875,3.5625,z],steel);
+  p.block([0,3.4375,-z],[BRIDGE_WINDOW_HEADER_DEPTH,3.5625,z],steel);
   const jambs=[-5.8125,-3.5,-1.125,1.25,3.625,5.8125];
   for(const center of jambs){
     // End jambs butt against the two courses of wider side-wall trim.

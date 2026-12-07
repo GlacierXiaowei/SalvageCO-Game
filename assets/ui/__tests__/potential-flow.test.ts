@@ -1,0 +1,193 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { afterEach, expect, it, vi } from 'vitest';
+import { warehouseEquipmentLoot } from '../../../src/logic/equipment-bay.ts';
+import { publicSession } from '../../../src/logic/projection.ts';
+import {
+  abortDive, applyEquipmentCommand, applyPotentialCommand, cancelFailedLaunch, createSession, launch, refreshBoard, returnToBase, selectOffer,
+} from '../../../src/logic/session.ts';
+import { toSave } from '../../../src/logic/save.ts';
+import { createGuideUi } from '../guide-controller.ts';
+import { LOADING_STATUSES } from '../registry.ts';
+import { CONTRACT_LAYOUT, MOTION, STAGE } from '../tokens.ts';
+
+const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
+  parseHTML(html: string): Window & typeof globalThis;
+};
+const html = readFileSync(new URL('../../salvage.ui.html', import.meta.url), 'utf8');
+let ui: Awaited<ReturnType<typeof createGuideUi>> | undefined;
+afterEach(() => {
+  ui?.dispose();
+  ui = undefined;
+  vi.unstubAllGlobals();
+});
+
+async function mount() {
+  const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
+  const doc = view.document;
+  Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
+    location: { search: '' }, performance, matchMedia: () => ({ matches: true }),
+    getComputedStyle: (node: HTMLElement) => node.style,
+    requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
+    cancelAnimationFrame: clearTimeout,
+  }) });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
+  vi.stubGlobal('CSS', { escape: (s: string) => s });
+  Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
+
+  const session = createSession(11);
+  session.company.profile.merit = 25000;
+  const actions: Array<{ action: string; offerId?: string }> = [];
+  let sceneReady = false;
+  let sceneFailed = false;
+  let alert: string | null = null;
+  let coach = 'welcome';
+  const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
+    ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
+    newGameSequence: 0, coach, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
+    sceneReady, sceneFailed, position: [0, 0, 0],
+  } }));
+  class UiPort extends EventTarget {
+    start() {}
+    postMessage(message: { action: string; offerId?: string }) {
+      actions.push(message);
+      queueMicrotask(() => {
+        switch (message.action) {
+          case 'start': coach = 'look'; break;
+          case 'potential-upgrade':
+          case 'potential-equip': applyPotentialCommand(session, message); break;
+          case 'refresh-board': refreshBoard(session); break;
+          case 'select-offer': alert = selectOffer(session, message.offerId!) ? null : 'cannotAfford'; break;
+          case 'launch': alert = launch(session, message.offerId) ? null : 'cannotAfford'; break;
+          case 'cancel-launch': cancelFailedLaunch(session); sceneFailed = false; break;
+          case 'abort': abortDive(session); break;
+          case 'base': returnToBase(session); break;
+          default: if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
+        }
+        send();
+      });
+    }
+  }
+  const port = new UiPort();
+  ui = await createGuideUi({ guid: 'potential-flow', html, css: '' }, {
+    uiRoot: doc.body,
+    controlMode: { read: () => 'pointer', subscribe: () => () => {} },
+    port: port as unknown as MessagePort,
+  }, { get: async () => null, set: async () => {} });
+
+  const shadow = ui.host.shadowRoot!;
+  const query = <T extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<T>(selector)!;
+  const slot = (name: string) => query(`[data-slot="${name}"]`);
+  const queryAll = <T extends HTMLElement = HTMLElement>(selector: string) => [...shadow.querySelectorAll<T>(selector)];
+  const click = (action: string) => query(`[data-ui-action="${action}"]`).click();
+  const key = (code: string) => {
+    for (const type of ['keydown', 'keyup']) {
+      doc.dispatchEvent(Object.assign(new view.Event(type, { cancelable: true }), { code }));
+    }
+  };
+  const visible = (name: string) => vi.waitFor(() => expect(slot(name).hidden, name).toBe(false), { interval: 5 });
+  const settled = () => vi.waitFor(() => expect(slot('loading-screen').hidden).toBe(true), { interval: 5 });
+  await settled();
+  click('menu-enter');
+  await visible('hub');
+  await settled();
+  let frameId = 0;
+  const emitFrame = () => doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+    frameId: ++frameId, presentation: 'ready', barrelDistortion: { camera: { projection: 'perspective' } },
+  } }));
+  return {
+    session, actions, slot, query, queryAll, click, key, visible, settled,
+    canvas: doc.querySelector<HTMLElement>('canvas#app')!,
+    update: send,
+    resolveScene: (success: boolean) => {
+      sceneReady = success;
+      sceneFailed = !success;
+      send();
+      if (success) setTimeout(() => {
+        for (let i = 0; i < MOTION.diveFrameCount; i++) emitFrame();
+      }, 10);
+    },
+  };
+}
+
+it('opens from the hub, keeps the three locked slots inert and steps back through focus', async () => {
+  const v = await mount();
+  v.click('open-potential');
+  await v.visible('potential');
+  expect(v.canvas.style.visibility).toBe('hidden');
+  expect(v.query('.potential-cash .pop-cash-value').textContent).toBe('¥ ' + v.session.company.money.toLocaleString('en-US'));
+  expect(v.queryAll('.potential-node--locked')).toHaveLength(3);
+  for (const node of v.queryAll<HTMLButtonElement>('.potential-node--locked')) {
+    expect(node.disabled).toBe(true);
+    expect(node.textContent).toMatch(/暂未开放.*LOCK/);
+    expect(node.textContent).not.toMatch(/Lv\.\d.*解锁/i);
+  }
+  v.click('potential-info');
+  expect(v.query('[data-modal-kind="potential-info"]').textContent).toContain('主动技能每次仅可携带 1 个');
+  v.key('Escape');
+  await vi.waitFor(() => expect(v.query('[data-modal-kind="potential-info"]')).toBeNull(), { interval: 5 });
+  v.click('potential-focus');
+  expect(v.query('.potential-page').dataset.focused).toBe('true');
+  v.key('Escape');
+  expect(v.query('.potential-page').dataset.focused).toBe('false');
+  v.key('Escape');
+  await v.visible('hub');
+});
+
+it('switches detailed tabs, applies purchases, reports both failure reasons and returns to prep', async () => {
+  const v = await mount();
+  const moneyAfterUnlock = 549_999;
+  v.session.company.money = moneyAfterUnlock + 10_000;
+  v.update();
+  v.click('open-contracts');
+  await v.visible('contracts');
+  v.click('contract-select');
+  await v.visible('prep');
+  expect(v.query('.pop-potential-entry').textContent).toContain('未装备潜能');
+  v.click('prep-open-potential');
+  await v.visible('potential');
+  v.click('potential-focus');
+  v.click('potential-details');
+  const details = () => v.query('[data-modal-kind="potential-details"]');
+  const waitOpen = (kind: string) => vi.waitFor(() => {
+    expect(v.query('[data-modal-phase="open"] [data-modal-kind="' + kind + '"]')).toBeTruthy();
+  }, { interval: 5 });
+  const waitClosed = (kind: string) => vi.waitFor(() => {
+    expect(v.query('[data-modal-kind="' + kind + '"]')).toBeNull();
+  }, { interval: 5 });
+  await waitOpen('potential-details');
+  expect(details().querySelector('[data-potential-tab="levels"]:not([hidden])')?.textContent).toContain('31,250,000');
+  v.click('potential-tab-skill');
+  expect(details().querySelector('[data-potential-tab="skill"]:not([hidden])')?.textContent).toContain('保留墙体碰撞');
+  v.query<HTMLButtonElement>('[data-potential-tab="skill"] [data-ui-action="potential-tab-levels"]').click();
+  expect(details().querySelector('[data-potential-tab="levels"]:not([hidden])')).toBeTruthy();
+  details().querySelector<HTMLButtonElement>('.pop-close-btn')!.click();
+  await waitClosed('potential-details');
+  expect(v.query('.potential-page').dataset.focused).toBe('true');
+  v.click('potential-upgrade');
+  await vi.waitFor(() => expect(v.session.company.potential.swimmerLevel).toBe(1), { interval: 5 });
+  expect(v.session.company.money).toBe(moneyAfterUnlock);
+  v.click('potential-upgrade');
+  const feedback = v.query('[data-modal-kind="potential-feedback"]');
+  expect(feedback.textContent).toContain('资金不足');
+  expect(feedback.textContent).toContain('需要满足升级扣费后，持有现金超过30万');
+  expect(v.query('[data-modal-kind="potential-feedback"] .pop-close-btn')).toBeNull();
+  expect(v.session.company.money).toBe(moneyAfterUnlock);
+  v.key('Escape');
+  await waitClosed('potential-feedback');
+  v.session.company.money = 200_000;
+  v.update();
+  v.click('potential-upgrade');
+  expect(v.query('[data-modal-kind="potential-feedback"]').textContent).toContain('现金不足');
+  v.key('Escape');
+  await waitClosed('potential-feedback');
+  v.click('potential-equip');
+  await vi.waitFor(() => expect(v.session.company.potential.equippedActive).toBe('surge'), { interval: 5 });
+  v.slot('potential').querySelector<HTMLButtonElement>('[data-ui-action="contract-back"]')!.click();
+  expect(v.query('.potential-page').dataset.focused).toBe('false');
+  v.slot('potential').querySelector<HTMLButtonElement>('[data-ui-action="contract-back"]')!.click();
+  await v.visible('prep');
+  expect(v.query('.pop-potential-entry').textContent).toContain('突飞猛进');
+  expect(v.query('.pop-potential-bolt')).toBeTruthy();
+});

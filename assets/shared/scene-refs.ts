@@ -3,6 +3,7 @@ import { sceneEntity, worldResolveSceneEntity } from '@forgeax/engine/scene';
 
 export interface GameScene {
   readonly root: EntityHandle;
+  readonly sourceKey?: string;
 }
 declare module '@forgeax/engine/plugin' {
   interface EngineContextServices {
@@ -33,7 +34,7 @@ export function resolveGameEntity(
   const resolved = worldResolveSceneEntity(
     world,
     host.root,
-    sceneEntity(GAME_SCENE_SOURCE_KEY, entityKey),
+    sceneEntity(host.sourceKey ?? GAME_SCENE_SOURCE_KEY, entityKey),
   );
   if (!resolved.ok) throw resolved.error;
   return resolved.value;
@@ -49,7 +50,7 @@ export function findGameEntity(
   const resolved = worldResolveSceneEntity(
     world,
     host.root,
-    sceneEntity(GAME_SCENE_SOURCE_KEY, entityKey),
+    sceneEntity(host.sourceKey ?? GAME_SCENE_SOURCE_KEY, entityKey),
   );
   return resolved.ok ? resolved.value : undefined;
 }

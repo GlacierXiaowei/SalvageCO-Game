@@ -1,0 +1,423 @@
+/* =========================================================
+   双端公共组件库（1:1 映射 Pencil pZJ7i & e9Ow3）
+   ========================================================= */
+
+/* PC 快捷键键帽（kehTS / MbNgO） */
+.pop-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  min-width: 54px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  line-height: 1;
+}
+
+.pop-keycap--dark {
+  background: var(--fx-color-ink);
+  color: var(--fx-color-hazard-yellow);
+  border: 2px solid var(--fx-color-ink);
+}
+
+.pop-keycap--yellow {
+  min-width: 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: var(--fx-color-hazard-yellow);
+  color: var(--fx-color-ink);
+  border: var(--fx-stroke-detail) solid var(--fx-color-ink);
+  font-size: 19px;
+  letter-spacing: 0;
+}
+
+/* 四档切角按钮（XS / S / M / L / flat / strokeless） */
+.pop-btn {
+  --fx-btn-stroke: var(--fx-stroke-control);
+  --fx-btn-shadow-stroke: var(--fx-stroke-shadow-s);
+  --fx-btn-chamfer: var(--fx-chamfer-s);
+  --fx-btn-height: var(--fx-size-btn-s-h);
+  --fx-btn-font: var(--fx-font-size-section);
+  --fx-btn-bg: var(--fx-color-white);
+  --fx-btn-fg: var(--fx-color-ink);
+  --fx-btn-border: var(--fx-color-ink);
+  --fx-btn-shadow-bg: var(--fx-color-accent-cyan);
+
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: var(--fx-font-ui-chinese);
+  font-weight: 900;
+  font-size: var(--fx-btn-font);
+  color: var(--fx-btn-fg);
+  vertical-align: middle;
+}
+
+.pop-vector,
+.pop-shadow,
+.pop-face-vector {
+  position: absolute;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+}
+
+.pop-face {
+  position: relative;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+}
+
+.pop-shadow {
+  left: 0;
+  top: 0;
+  margin-left: var(--fx-offset);
+  margin-top: var(--fx-offset);
+}
+
+button[data-pop-layered="true"] > .pop-face {
+  pointer-events: none;
+}
+
+/* Interpolating the filter re-rasterizes the SVG into a soft layer at fractional DPR. */
+button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector,
+button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop-face-vector,
+[data-pop-layered="true"].is-pop-pressed > .pop-face > .pop-face-vector {
+  filter: brightness(0.92);
+}
+
+.pop-btn:active:not(:disabled) > .pop-vector {
+  filter: brightness(0.92);
+}
+
+.pop-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pop-btn:focus-visible {
+  outline: 3px solid var(--fx-color-accent-cyan);
+}
+
+.pop-tier--xs {
+  --fx-btn-stroke: var(--fx-stroke-control-sm);
+  --fx-btn-shadow-stroke: var(--fx-stroke-shadow-xs);
+  --fx-btn-chamfer: var(--fx-chamfer-xs);
+  --fx-btn-height: var(--fx-size-xs-h);
+  --fx-btn-font: var(--fx-font-size-tab-xs);
+}
+
+.pop-tier--s {
+  --fx-btn-stroke: var(--fx-stroke-control);
+  --fx-btn-shadow-stroke: var(--fx-stroke-shadow-s);
+  --fx-btn-chamfer: var(--fx-chamfer-s);
+  --fx-btn-height: var(--fx-size-btn-s-h);
+  --fx-btn-font: var(--fx-font-size-section);
+}
+
+.pop-tier--m {
+  --fx-btn-stroke: var(--fx-stroke-card);
+  --fx-btn-shadow-stroke: var(--fx-stroke-shadow-m);
+  --fx-btn-chamfer: var(--fx-chamfer-m);
+  --fx-btn-height: var(--fx-size-btn-m-h);
+  --fx-btn-font: 24px;
+}
+
+.pop-tier--l {
+  --fx-btn-stroke: var(--fx-stroke-panel);
+  --fx-btn-shadow-stroke: var(--fx-stroke-shadow-l);
+  --fx-btn-chamfer: var(--fx-chamfer-l);
+  --fx-btn-height: var(--fx-size-btn-l-h);
+  --fx-btn-font: 30px;
+}
+
+.pop-tier--flat {
+  --fx-btn-stroke: var(--fx-stroke-control);
+  --fx-btn-shadow-stroke: 0px;
+  --fx-btn-chamfer: var(--fx-chamfer-s);
+  --fx-btn-height: var(--fx-size-btn-s-h);
+  --fx-btn-font: var(--fx-font-size-section);
+}
+
+.pop-tier--strokeless {
+  --fx-btn-stroke: var(--fx-stroke-control);
+  --fx-btn-shadow-stroke: 0px;
+  --fx-btn-chamfer: var(--fx-chamfer-strokeless);
+  --fx-btn-height: var(--fx-size-btn-modal-h);
+  --fx-btn-font: var(--fx-font-size-sub-en);
+}
+
+.pop-btn--default {
+  --fx-btn-bg: var(--fx-color-white);
+  --fx-btn-fg: var(--fx-color-ink);
+  --fx-btn-border: var(--fx-color-ink);
+}
+
+.pop-btn--selected {
+  --fx-btn-bg: var(--fx-color-hazard-yellow);
+  --fx-btn-fg: var(--fx-color-ink);
+  --fx-btn-border: var(--fx-color-ink);
+}
+
+.pop-btn--primary {
+  --fx-btn-bg: var(--fx-color-ink);
+  --fx-btn-fg: var(--fx-color-white);
+  --fx-btn-border: var(--fx-color-ink);
+}
+
+.pop-btn--dark-default {
+  --fx-btn-bg: var(--fx-color-dark-control);
+  --fx-btn-fg: var(--fx-color-white);
+  --fx-btn-border: var(--fx-color-dark-stroke);
+}
+
+.pop-btn--dark-primary {
+  --fx-btn-bg: var(--fx-color-dark-control);
+  --fx-btn-fg: var(--fx-color-white);
+  --fx-btn-border: var(--fx-color-dark-stroke);
+}
+
+.pop-btn--dark-default .pop-btn-icon,
+.pop-btn--dark-primary .pop-btn-icon {
+  filter: invert(1);
+}
+
+.pop-btn--danger {
+  --fx-btn-bg: var(--fx-color-ink);
+  --fx-btn-fg: var(--fx-color-white);
+  --fx-btn-border: var(--fx-color-ink);
+}
+
+.pop-shadow--cyan {
+  --fx-btn-shadow-bg: var(--fx-color-accent-cyan);
+}
+
+.pop-shadow--yellow {
+  --fx-btn-shadow-bg: var(--fx-color-hazard-yellow);
+}
+
+.pop-btn-face {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  width: 100%;
+  min-height: var(--fx-btn-height);
+  pointer-events: none;
+}
+
+.pop-btn-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: 1;
+  padding: 0 20px;
+  white-space: nowrap;
+}
+
+.pop-btn-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pop-btn-wedge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 64px;
+  flex-shrink: 0;
+}
+.pop-btn-wedge-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+/* 特殊公共控件尺寸对齐 Pencil 标杆 */
+.pop-back-btn {
+  min-width: 180px;
+}
+
+.pop-sidebar-tab {
+  min-width: 136px;
+}
+
+.pop-modal-cancel-btn {
+  min-width: 190px;
+  --fx-btn-chamfer: 12px;
+  --fx-btn-height: var(--fx-size-btn-modal-h);
+}
+
+.pop-modal-confirm-btn {
+  min-width: 216px;
+  --fx-btn-height: var(--fx-size-btn-modal-h);
+  --fx-btn-font: var(--fx-font-size-section);
+}
+
+.pop-btn--dark-default.pop-modal-cancel-btn {
+  --fx-btn-chamfer: var(--fx-chamfer-s);
+}
+
+.pop-back-btn .pop-btn-content,
+.pop-modal-cancel-btn .pop-btn-content {
+  padding: 0;
+}
+
+.pop-modal-cancel-btn .pop-btn-content {
+  gap: 30px;
+}
+
+.pop-modal-cancel-btn.pop-btn--default .pop-keycap {
+  color: var(--fx-color-white);
+}
+
+.pop-modal-confirm-btn .pop-btn-content {
+  padding: 0 16px;
+}
+
+.pop-icon-only-btn .pop-btn-content {
+  padding: 0;
+}
+
+.pop-pager-btn {
+  width: 52px;
+  --fx-btn-height: 52px;
+  --fx-btn-chamfer: 8px;
+}
+
+.pop-expand-btn {
+  width: 52px;
+  --fx-btn-height: 52px;
+}
+
+.pop-expand-btn.is-expanded .pop-btn-icon {
+  transform: rotate(180deg);
+}
+
+.pop-filter-btn {
+  width: 72px;
+  --fx-btn-height: 72px;
+}
+
+.pop-filter-btn .pop-btn-icon {
+  width: 38px;
+  height: 38px;
+}
+
+.pop-filter-corner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  background: var(--fx-color-accent-cyan);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.pop-potential-entry {
+  width: 432px;
+  --fx-btn-height: 72px;
+  --fx-btn-font: 24px;
+  --fx-btn-chamfer: 16px;
+}
+
+.pop-potential-entry .pop-btn-content {
+  justify-content: flex-start;
+  padding: 10px 16px 10px 10px;
+  gap: 16px;
+}
+
+.pop-potential-icon-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+}
+
+.pop-potential-bolt {
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+}
+
+.pop-potential-arrow {
+  width: 20px;
+  height: 24px;
+  margin-left: auto;
+}
+
+/* 弹窗关闭钮（h4ex9 浅色 / JNxnS 深色明黄） */
+.pop-close-btn {
+  --fx-close-size: var(--fx-size-btn-close);
+  --fx-close-stroke: var(--fx-stroke-control);
+  --fx-close-shadow-stroke: var(--fx-stroke-shadow-s);
+  --fx-close-border: var(--fx-color-ink);
+  --fx-close-bg: var(--fx-color-white);
+  --fx-close-shadow-bg: var(--fx-color-accent-cyan);
+  --fx-close-chamfer: var(--fx-chamfer-close);
+
+  position: relative;
+  width: var(--fx-close-size);
+  height: var(--fx-close-size);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.pop-close-btn--dark {
+  --fx-close-size: var(--fx-size-btn-close-dark);
+  --fx-close-stroke: var(--fx-stroke-control-sm);
+  --fx-close-bg: var(--fx-color-hazard-yellow);
+  --fx-close-shadow-bg: var(--fx-color-hazard-yellow);
+  --fx-close-chamfer: var(--fx-chamfer-xs);
+}
+
+.pop-close-btn:focus-visible {
+  outline: 3px solid var(--fx-color-accent-cyan);
+}
+
+.pop-close-face {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pop-close-btn > .pop-face {
+  height: 100%;
+}
+
+.pop-close-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.pop-close-btn--dark .pop-close-icon {
+  width: 18px;
+  height: 18px;
+}

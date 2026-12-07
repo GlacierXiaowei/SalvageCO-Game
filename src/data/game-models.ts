@@ -417,7 +417,9 @@ export const ANGLER_LIGHT: ModelLight = (() => {
  * 右手：挂在相机下，根节点在手肘附近（挥击绕它转）。坐标是相机空间：+X 右，+Y 上，-Z 前。
  * grip 是握着的工具的根节点（拳心），相对手的根节点。
  */
-export const HAND_VIEW = { pivot: [.285,-.31,-.28125] as V3, yaw:.13, pitch:.12, grip:[0,.065,-.421875] as V3 } as const;
+export const HAND_VIEW = {
+  knuckles: [.405,-.267,-.645] as V3,
+  pivot: [.27,-.28,-.25] as V3, yaw:-.20, pitch:.13, grip:[0,.065,-.421875] as V3 } as const;
 export const HELD_TOOL_SCALE = 0.85;
 export const handModel = diverGauntlet;
 export const spearModel = salvageDart;
@@ -500,6 +502,16 @@ export const LAB_MODELS: readonly LabToolModel[]=[
   {key:register(injector),pos:[.31,-.33,-.48],yaw:-.30,pitch:.14,roll:.24,parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
   {key:register(panoramaOptics()),pos:[.30,-.32,-.50],yaw:-.18,pitch:.04,roll:0,parts:[]},
 ];
+// 非战斗道具以封装收纳袋持握，霰弹组在袋口露出弹筒。
+const pouch: VoxelModel = { id: 'utility-pouch', unit: fine, pedestal: false, role: 'interactive', shapes: [
+  cbox([-.09,-.075,-.05],[.09,.05,.05],.012,'canvas'),
+  cbox([-.095,.016,-.054],[.095,.055,.054],.009,'paint-navy'),
+  box([-.016,-.02,-.061],[.016,.03,-.054],'brass'),
+] };
+export const UTILITY_POUCH_MESH = register(pouch);
+export const SHELL_PACK_MESH = register({ ...pouch, id: 'shell-pack', shapes: [...pouch.shapes,
+  ...[-.056,0,.056].map(x => rod([x,.05,0],[x,.075,0],.018,'brass')),
+] });
 export const LAB_MESH_KEYS: readonly string[]=[
   HAND_MESH,SPEAR_MESH,toolMeshKey('crowbar',true),toolMeshKey('harpoon',true),toolMeshKey('harpoon',false),...Object.keys(labAssets)
 ];

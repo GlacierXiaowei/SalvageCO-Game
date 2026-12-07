@@ -124,6 +124,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {registerHooks,createRequire} from 'node:module';
 import type {RoomParts as Parts,RoomSolid} from '../src/data/room-models.ts';
+import type {AuditedCeilingPipe} from '../src/data/room-kit.ts';
 
 // The pinned model has no audit hooks. Insert only labels at its original source
 // lines, in memory, so --before needs neither a checkout nor a dirty-tree reset.
@@ -457,6 +458,13 @@ type ShipHit={check:string;a:string;b:string;count:number;worldM:V3};
 async function auditShip(seed:number){
   const {shipLayout,doorCenterOffset}=await import('../assets/freighter-preview.pack.ts');
   const {SHIP_SHELLS,SHAFTS}=await import('../src/data/room-modules.ts');
+  const {RoomParts}=await import('../src/data/room-models.ts');
+  const pipeRuns=new WeakMap<Parts,AuditedCeilingPipe[]>();
+  RoomParts.prototype.auditPipe=function(pipe){
+    const runs=pipeRuns.get(this);
+    if(runs)runs.push(pipe);
+    else pipeRuns.set(this,[pipe]);
+  };
   const {ship,pieces}=shipLayout(seed);
   const directory=fileURLToPath(new URL('../../artifacts/room-audit-ship/',import.meta.url));
   mkdirSync(directory,{recursive:true});
@@ -491,11 +499,18 @@ async function auditShip(seed:number){
   const lo=(a:V3,b:V3):V3=>pos(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.min(a[2],b[2]));
   const hi=(a:V3,b:V3):V3=>pos(Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.max(a[2],b[2]));
   const geom=new Map<string,Parts>();
+  const pipes:{part:number;src:Parts;run:AuditedCeilingPipe}[]=[];
+  let degenerateSolids=0;
   const {modelBounds}=await import('../src/logic/voxelize.ts');
   const models:{part:number;min:V3;max:V3;src:Parts}[]=[];
   for(const [index,p] of pieces.entries()){
     if(p.key==='submarine')continue;
     const insert=(min:V3,max:V3)=>{
+      if(min.some((v,i)=>v>=max[i])){
+        degenerateSolids++;
+        record('degenerate-solid',label(index),'zero thickness',min);
+        return;
+      }
       const b={min,max,part:index};
       for(const other of near(b)){
         const j=other.part;
@@ -515,6 +530,7 @@ async function auditShip(seed:number){
         pos(c[0]+size[0]/2,c[1]+size[1]/2,c[2]+size[2]/2));
     }else{
       const instance=p.parts();
+      for(const run of pipeRuns.get(instance)??[])pipes.push({part:index,src:instance,run});
       let src=geom.get(p.key);
       if(!src){src=instance;geom.set(p.key,src);}
       // Read the actual glazing and the panel beneath it, including panel ends
@@ -546,7 +562,9 @@ async function auditShip(seed:number){
         }
         if(p.key==='l0-v6-companionway' && sign.decal==='deck-l0')markedLandings.add('CON-04/L0');
         const room=ship.rooms[owner[index]];
-        if(room && sign.decal==='deck-'+room.deck.toLowerCase().replace('+',''))markedLandings.add(room.module+'/'+room.deck);
+        if(room?.junction==='l1Foyer' && sign.decal==='deck-l1')markedLandings.add('CON-03/L+1');
+        if(room && sign.decal!=='deck-l1' && sign.decal==='deck-'+room.deck.toLowerCase().replace('+',''))
+          markedLandings.add(room.module+'/'+room.deck);
         if(/exit/i.test(sign.decal)&&world[1]>=-24){
           upperExits.push({world,normal:turn([-Math.sin(sign.yaw),0,-Math.cos(sign.yaw)],p.turns)});
         }
@@ -565,6 +583,101 @@ async function auditShip(seed:number){
   // Rasterize only intersecting world-space seams. Standalone room interiors
   // span millions of cells, while the shared edges are usually a few cells deep.
   const u=1/32;
+  const pipeChecks={walls:0,roofEnds:0,joins:0};
+  const linkedEnds=new Map<string,{part:number;direction:V3;world:V3;radius:number}[]>();
+  const pipeMesh=new Map<number,Parts['model']>();
+  const shapeIndices=new Map<number,Set<number>>();
+  for(const {part,run} of pipes){
+    let indices=shapeIndices.get(part);
+    if(!indices)shapeIndices.set(part,indices=new Set());
+    indices.add(run.tube);
+    for(const end of run.ends)if(end.cap!==undefined)indices.add(end.cap);
+  }
+  for(const {part,src} of pipes)if(!pipeMesh.has(part))
+    pipeMesh.set(part,{...src.model,shapes:src.model.shapes.filter((_,i)=>!shapeIndices.get(part)!.has(i))});
+  function fixtureMeshAt(part:number,points:V3[]){
+    const min=points.reduce(lo),max=points.reduce(hi);
+    const query={min:add(min,pos(-u/2,-u/2,-u/2)),max:add(max,pos(u/2,u/2,u/2))};
+    const candidates=new Set([part,...[...near(query)].map(box=>box.part)]);
+    const occupied=points.map(()=>false);
+    for(const index of candidates){
+      const piece=pieces[index],model=pipeMesh.get(index)??geom.get(piece.key)?.model;
+      if(!model)continue; // Deck plates are AABBs, not end walls or overhead headers.
+      const local=points.map(v=>turn(pos(v[0]-piece.pos[0],v[1]-piece.pos[1],v[2]-piece.pos[2]),(4-piece.turns)%4));
+      const low=local.reduce(lo).map(v=>Math.floor(v/u)) as Vec;
+      const high=local.reduce(hi).map(v=>Math.floor(v/u)+1) as Vec;
+      const grid=voxelize(model,u,{lo:low,hi:high});
+      for(const [i,v] of local.entries()){
+        const q=v.map((n,k)=>Math.floor((n-grid.origin[k])/u+1e-8));
+        if(q.every((n,k)=>n>=0&&n<grid.size[k])&&grid.cells[(q[2]*grid.size[1]+q[1])*grid.size[0]+q[0]])
+          occupied[i]=true;
+      }
+    }
+    return occupied;
+  }
+  for(const {part,src,run} of pipes){
+    const piece=pieces[part],room=ship.rooms[owner[part]];
+    const world=(v:V3)=>add(piece.pos,turn(v,piece.turns));
+    const issue=(reason:string,at:V3)=>record('ceiling-pipe',label(part),reason,world(at));
+    const tube=src.model.shapes[run.tube];
+    if(tube?.kind!=='cylinder'||tube.axis!==0||tube.material!=='copper-pipe'){
+      record('ceiling-pipe',label(part),'missing copper tube',piece.pos);
+      continue;
+    }
+    const [x,y,z]=add(tube.center,pos(u/2,u/2,u/2));
+    if(room?.junction==='engineTurn'||room?.junction==='b1StairLobby'||room?.module==='CON-03'&&room.deck==='L+1')
+      issue('removed pipe still present',pos(x,y,z));
+    const snap=(v:number)=>Math.round(v/u)*u;
+    const sameBounds=(a:V3,b:V3)=>src.solids.some(box=>box.min.every((v,i)=>v===a[i]&&box.max[i]===b[i]));
+    const r=tube.radius,tubeMin=pos(x-tube.half,snap(y-r),snap(z-r)),tubeMax=pos(x+tube.half,snap(y+r),snap(z+r));
+    if(run.solid&&!sameBounds(tubeMin,tubeMax))issue('tube collision does not match tube',pos(x,y,z));
+    for(const [i,end] of run.ends.entries()){
+      const sign=i===0?-1:1,tip=x+sign*tube.half,at=pos(end.x,y,z);
+      if(end.kind==='join'){
+        if(tip!==end.x||end.cap!==undefined)issue('join must end on seam without a cap',at);
+        const endPosition=world(pos(tip,y,z)),key=endPosition.join(',');
+        const entry={part,direction:turn(pos(sign,0,0),piece.turns),world:endPosition,radius:r};
+        const pair=linkedEnds.get(key);
+        if(pair)pair.push(entry);
+        else linkedEnds.set(key,[entry]);
+        continue;
+      }
+      const cap=end.cap===undefined?undefined:src.model.shapes[end.cap];
+      if(cap?.kind!=='box'||cap.material!=='worn-steel'){
+        issue('missing end cap',at);
+        continue;
+      }
+      const max=add(cap.max,pos(u,u,u));
+      if((sign<0?cap.min[0]:max[0])!==end.x||(sign<0?max[0]:cap.min[0])!==tip||
+        run.solid&&!sameBounds(cap.min,max))issue('cap geometry or collision does not meet endpoint',at);
+      if(end.kind==='roof'){
+        pipeChecks.roofEnds++;
+        const midX=(cap.min[0]+max[0])/2;
+        const [header,overhang]=fixtureMeshAt(part,[
+          world(pos(midX,max[1]+u/2,z)),world(pos(end.x+sign*u/2,y,z)),
+        ]);
+        if(!header||overhang)issue('end cap must meet its boundary header',at);
+      }else{
+        pipeChecks.walls++;
+        // Sample both sides of the face through the cap's central contact area.
+        const samples=[-u,0,u].flatMap(dy=>[-u,0,u].map(dz=>[dy,dz] as const));
+        const contact=fixtureMeshAt(part,[1,-1].flatMap(side=>samples.map(([dy,dz])=>
+          world(pos(end.x+sign*side*u/2,y+dy,z+dz)))));
+        if(contact.slice(0,9).some(cell=>!cell)||contact.slice(9).some(Boolean))
+          issue('cap is separated from or penetrates the wall',at);
+      }
+    }
+  }
+  for(const ends of linkedEnds.values()){
+    const [a,b]=ends;
+    if(ends.length!==2||a.part===b.part||a.radius!==b.radius||a.direction.some((v,i)=>v!==-b.direction[i]))
+      record('ceiling-pipe',label(a.part),'unmatched or misaligned join',a.world);
+    else pipeChecks.joins++;
+  }
+  if(pipeChecks.joins!==9)record('ceiling-pipe','ship','expected nine joined seams',pos(0,0,0));
+  for(const [part,piece] of pieces.entries())if(piece.key.startsWith('ceiling-lamp')&&piece.pos.every((v,i)=>v===[19.46875,-20.25,0][i]))
+    record('ceiling-pipe',label(part),'removed foyer lamp still present',piece.pos);
+
   for(const [i,a] of models.entries())for(const b of models.slice(i+1)){
     if(owner[a.part]===owner[b.part]||!intersect(a,b))continue;
     const low=hi(a.min,b.min).map(v=>Math.ceil(v/u-.5-1e-8)) as Vec;
@@ -706,15 +819,21 @@ async function auditShip(seed:number){
     probe('B2-door-clearance',x+','+z,pos(x-dx,floor+.25,z-dz),pos(x+dx,floor+1.85,z+dz),fixed);
   }
   const deckY=SHIP_SHELLS.L0.floor;
-  // Five deck elevations, two boundaries. Distinguish a framed passage from solid steel.
+  // Five deck elevations, two boundaries. The L+1 west landing is fully open.
   for(const [deck,west,north] of [['B2',0,0],['B1',0,1],['L0',0,-1],['L+1',0,-1],['L+2',-1,1]] as const){
     const y=SHIP_SHELLS[deck].floor;
     for(const [x,z,expected] of [[20,0,west],[24,-3,north]]){
+      const openWest=deck==='L+1'&&x===20;
       const at=pieces.filter(p=>p.pos[0]===x && p.pos[2]===z);
       const leaves=at.filter(p=>p.opened!==undefined && p.pos[1]===y+.125);
       const frames=at.filter(p=>p.pos[1]===y && /frame|doorway/.test(p.key) && !p.key.includes('sill'));
-      if(leaves.length!==Math.max(0,expected)||frames.length!==(expected<0?0:1))
+      if(leaves.length!==Math.max(0,expected)||frames.length!==(expected<0||openWest?0:1))
         record('V4-door',deck,frames.length+' frames / '+leaves.length+' leaves',pos(x,y,z));
+      if(openWest){
+        probe('V4-west-clearance',deck,pos(19.75,y+.55,-2.75),pos(20.25,y+2.75,2.75),fixed);
+        for(const edge of [-3,3])
+          probe('V4-side-clearance',deck,pos(19.8125,y+.55,edge-.1875),pos(21,y+2.75,edge+.1875),fixed);
+      }
       if(expected<0)for(const offset of [-.046875,.046875]){
         // L+2 west faces open exterior on one side.
         if(x===20 && offset<0)continue;
@@ -1010,12 +1129,14 @@ async function auditShip(seed:number){
     }
   }
   const findings=[...hits.values()];
+  const pipeFailures=findings.filter(hit=>hit.check==='ceiling-pipe').length;
   for(const [deck,{floor}] of Object.entries(SHIP_SHELLS))writeShipCT(directory+seed+'-'+deck+'.png',floor,boxes,owner,pieces,findings,deck==='B1');
   const report={seed,roomCount:ship.rooms.length,b2Footprints:b2.length,b1Footprints:b1.length,
     l0Stacks:slots.length,l0Containers:freight.length,l0Swimmable:accessible,l0Inward:inward,l0HighestRoof:highest,l0FMinimumClearance:fClearance,floorPlates:[...markedLandings],tallyWalkwayClearanceM,riggingCornerClearanceM:shellInner===null?null:shellInner-5.5,
-    upperExitSigns:upperExits,auditedSills,auditedDeckLeaves,solidCount:boxes.length,hardConflicts:findings.length,findings};
+    upperExitSigns:upperExits,auditedSills,auditedDeckLeaves,solidCount:boxes.length,hardConflicts:findings.length,degenerateSolids,
+    ceilingPipes:{...pipeChecks,failures:pipeFailures},findings};
   writeFileSync(directory+seed+'.json',JSON.stringify(report,null,2));
-  console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,directory}));
+  console.log(JSON.stringify({seed,rooms:ship.rooms.length,hardConflicts:findings.length,degenerateSolids,ceilingPipes:report.ceilingPipes,directory}));
   return findings.length;
 }
 

@@ -1,10 +1,14 @@
 import type { InputSnapshot } from '@forgeax/engine/input';
-import { COMBAT, type Tool } from '../../src/data/config.ts';
+import { CARRY_MAX } from '../../src/logic/equipment-bay.ts';
 export function sampleInput(input: InputSnapshot, enabled: boolean) {
   const key = (code: string) => enabled && input.keyboard.downCode(code);
   const pressed = (code: string) => enabled && input.keyboard.justPressedCode(code);
-  // 数字键 1、2、3 按道具栏顺序切换（切换键位在 GDD §十一 为【待定】，实现暂定）。
-  const index = COMBAT.tools.findIndex((_, i) => pressed(`Digit${i + 1}`));
+  let toolSlot: number | undefined;
+  for (let i = 0; i < CARRY_MAX; i++) {
+    if (pressed(`Digit${i + 1}`)) { toolSlot = i; break; }
+  }
+  const wheel = enabled ? (input.mouse.wheelDelta ?? 0) : 0;
+  const pickupStep = Number(pressed('ArrowDown')) - Number(pressed('ArrowUp'));
   return {
     forward: Number(key('KeyW')) - Number(key('KeyS')),
     right: Number(key('KeyD')) - Number(key('KeyA')),
@@ -16,7 +20,9 @@ export function sampleInput(input: InputSnapshot, enabled: boolean) {
     // 左键使用当前道具；获得鼠标锁定的那一次点击发生在锁定之前，不会算作出手。
     attack: enabled && input.mouse.justPressed(0),
     reload: pressed('KeyR'),
-    tool: (index >= 0 ? COMBAT.tools[index] : undefined) as Tool | undefined,
+    toolSlot,
+    pickupStep, wheelStep: Math.sign(wheel),
+    attackHeld: enabled && input.mouse.button(0), attackReleased: enabled && input.mouse.justReleased(0),
     tab: input.keyboard.justPressedCode('Tab'),
   };
 }

@@ -1,0 +1,223 @@
+:host {
+  font-family: var(--fx-font-ui-chinese);
+  color: var(--fx-color-ink);
+  font-size: var(--fx-font-size-body);
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1, h2, h3, p {
+  margin: 0;
+}
+
+.pop-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* 3D 实验场兼容层（?room-lab & ?gallery） */
+.nv-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 220px 64px rgba(2, 8, 11, 0.9);
+  z-index: 2;
+}
+
+.lab-location {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 30;
+  padding: 8px 14px;
+  background: var(--fx-color-ink);
+  color: var(--fx-color-white);
+  border: 3px solid var(--fx-color-accent-cyan);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+
+/* 背景底图容器：mode === '3d' 时自动 hidden，透出 3D 渲染画布 */
+.bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--fx-color-dark-canvas-bg);
+}
+
+.bg-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 1920x1080 等比自适应舞台 */
+.pop-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: var(--fx-stage-height);
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.route-screen { position: absolute; inset: 0; }
+
+/* =========================================================
+   公共组件样板预览台（1920x1080 验收视图）
+   ========================================================= */
+.showcase-layer {
+  position: absolute;
+  inset: 0;
+  padding: 28px 44px;
+  background: rgba(11, 22, 34, 0.96);
+  pointer-events: auto;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: hidden;
+}
+
+.showcase-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.showcase-feedback {
+  margin-left: auto;
+  min-width: 280px;
+  color: var(--fx-color-white);
+  text-align: right;
+}
+
+.showcase-page,
+.showcase-details {
+  font-weight: 700;
+}
+
+.showcase-title {
+  color: var(--fx-color-white);
+  font-size: 32px;
+  font-weight: 900;
+}
+
+.showcase-sub {
+  margin-left: 14px;
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: var(--fx-color-accent-cyan);
+}
+
+.showcase-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  flex: 1;
+  min-height: 0;
+}
+
+.showcase-grid--single { grid-template-columns: 1fr; }
+
+.showcase-zone {
+  padding: 18px 20px;
+  border: 4px solid var(--fx-color-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.showcase-zone--light {
+  background: #F4F6FA;
+  color: var(--fx-color-ink);
+}
+
+.showcase-zone--dark {
+  background: #0E1724;
+  border-color: var(--fx-color-dark-stroke);
+  color: var(--fx-color-white);
+}
+
+.showcase-zone-title {
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: var(--fx-color-accent-cyan);
+}
+
+.showcase-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.showcase-icons-bar {
+  padding: 14px 18px;
+  background: var(--fx-color-white);
+  border: 4px solid var(--fx-color-ink);
+}
+
+.showcase-icons-grid {
+  display: grid;
+  grid-template-columns: repeat(21, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.showcase-icon-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  background: #F4F6FA;
+  border: 2px solid var(--fx-color-ink);
+}
+
+.showcase-icon-cell img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.showcase-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 3px solid var(--fx-color-ink);
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--fx-color-ink);
+}
+
+.showcase-theme-chip--orange { background: var(--fx-color-loading-orange); color: var(--fx-color-white); }
+.showcase-theme-chip--blue { background: var(--fx-color-loading-blue); color: var(--fx-color-white); }
+.showcase-theme-chip--gray { background: var(--fx-color-loading-gray); }
+.showcase-theme-chip--pink { background: var(--fx-color-loading-pink); }
+
+.showcase-theme-chip img {
+  width: 22px;
+  height: 22px;
+}

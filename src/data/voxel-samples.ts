@@ -255,14 +255,13 @@ function gridModel(id: string, shapes: Shape[], pivot?: V3): VoxelModel {
 const rubber='rubber-carbon', alloy='steel-bright', pearl='med-white', deepSteel='platinum-deep';
 
 export function diverGauntlet(): VoxelModel {
-  const shapes: Shape[] = [
-    // 哑光潜水服小臂 + 1 道简洁黄铜腕环 + 深炭黑一体连指手套（严格 3 色）
-    taper([0,0,6],[0,1.5,-18],5.2,4.0,'suit'),
-    barrel(2,[0,1.5,-19.2],4.4,1.2,'brass'),
-    pad([-3.5,-1.5,-29],[3.5,4.4,-20.2],1.4,'glove'),
-    link([-2.6,3.4,-26.5],[-2.9,4.5,-21.8],1.2,'glove'),
-  ];
-  return gridModel('hand',shapes);
+  // Local +Y ends at the knuckles. Glove, seal and sleeve share one square outline.
+  return gridModel('hand', [
+    box(metres(-4,-35,-4), metres(4,-10,4), 'suit-silver'),
+    box(metres(-4,-9,-4), metres(4,-9,4), 'suit-blue'),
+    box(metres(-4,-8,-4), metres(4,0,4), 'suit-carbon'),
+    box(metres(-4,-35,2), metres(-4,-10,3), 'suit-blue'),
+  ]);
 }
 
 export function salvageCrowbar(): VoxelModel {
