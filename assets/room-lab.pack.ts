@@ -1,6 +1,6 @@
 import { definePack } from '@forgeax/engine/pack/source';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
-import { LAB_ROOMS, RoomParts, buildRoom, labReducer, watertightFrame } from '../src/data/room-models.ts';
+import { LAB_ROOMS, STAIR_UV_LAMP, RoomParts, buildRoom, buildStairUvLamp, labReducer, watertightFrame } from '../src/data/room-models.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
@@ -142,6 +142,7 @@ export function shortShaft(piece:RoomMesh):RoomMesh{
 }
 export function* sharedDoorMeshes(group:keyof typeof ROOM_GROUPS|HullGroup){
   if(group!=='junctions'&&group!=='small')return;
+  if(group==='junctions')yield {key:STAIR_UV_LAMP,parts:buildStairUvLamp};
   if(group==='junctions')for(const [i,key] of INSPECTION_DOOR_KEYS.entries())
     yield {key:key+'-b',parts:()=>inspectionDoor(i,true)};
   if(group==='junctions')for(const wide of [false,true])yield beamDoorFrame(wide);

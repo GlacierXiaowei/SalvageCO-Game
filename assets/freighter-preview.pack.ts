@@ -29,7 +29,7 @@ import { voxelizeModel } from '../src/logic/voxelize.ts';
 import type { Quat } from '../src/logic/placement.ts';
 import { l0DeckGallery, l0DeckModels, l0ShipDeck } from '../src/data/l0-deck-assets.ts';
 import { beamSillKey } from '../src/data/l0-bow.ts';
-import { RoomParts, labReducer, watertightFrame } from '../src/data/room-models.ts';
+import { RoomParts, buildStairUvLamp, labReducer, stairUvLight, watertightFrame } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { lightColor } from '../src/data/palette.ts';
 import { DECALS, onWall } from '../src/data/decals.ts';
@@ -272,6 +272,7 @@ function mountPassageLamp(pieces:Piece[],id:'CON-02'|'CON-04',origin:V3,turns:nu
   // Shaft: the negative-X bay on the ladder wall, below the shortest deck's overhead gussets.
   const site:V3=shaft?[-1,2.59375,-1.59375]:[1.125,2.75,.53125];
   const pos=add(origin,rotate(site,turns)),lamp=buildCeilingLamp(broken);
+  if(shaft)lamp.model.lights=[stairUvLight([0,-.14,0])];
   const mount=new RoomParts('lamp-mount'),plates:NonNullable<Piece['plates']>=[];
   function block(min:V3,max:V3){
     mount.block(min,max,'worn-steel');
@@ -389,7 +390,32 @@ export function shipLayout(seed:number) {
     const yaw=h.key==='submarine'?Math.atan2(31,-6):0;
     pieces.push({key:h.key,pos:h.pos,turns:0,yaw,parts:()=>h.parts,outside:true});
   }
-  pieces.push(...l0ShipDeck(seed));
+  for(const piece of l0ShipDeck(seed)){
+    if(piece.key==='l0-v6-companionway'){
+      const build=piece.parts;
+      piece.parts=()=>{
+        const p=build();
+        p.model.lights=[stairUvLight([0,84/32-.14,0])];
+        return p;
+      };
+    }
+    pieces.push(piece);
+  }
+  for(const room of ship.rooms){
+    if((room.module!=='CON-03'&&room.module!=='CON-04')||room.junction)continue;
+    for(const door of room.doors){
+      if(door.state!=='open')continue;
+      const weatherHouse=room.module==='CON-04'&&room.deck==='L0';
+      const inward=weatherHouse?door.normal:door.normal.map(n=>-n);
+      // The weather house uses the outer lintel face so the interior EXIT stays visible.
+      const wallInset=weatherHouse?0:.125;
+      const pos:V3=[door.pos[0]+inward[0]*wallInset,room.pos[1]+(weatherHouse?2.46875:2.78125),
+        door.pos[2]+inward[2]*wallInset];
+      const turns=inward[0]>0?0:inward[2]>0?1:inward[0]<0?2:3;
+      const lamp=buildStairUvLamp();
+      pieces.push({key:lamp.model.id,pos,turns,framePos:door.pos,outside:weatherHouse,parts:()=>lamp});
+    }
+  }
   const empty=new RoomParts('deck');
   const plateGroups=new Map<string,Piece>();
   for(const plate of deckPlates(ship.rooms).filter(p=>p.pos[1]+p.size[1]/2< -28)){

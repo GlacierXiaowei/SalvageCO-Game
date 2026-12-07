@@ -108,6 +108,24 @@ const set = (p: Record<string, Quat>, id: string, q: Quat) => { p[id] = p[id] ? 
 /** 本次出手用哪一侧：swing 在出手瞬间 +1，所以后摇阶段要退回上一侧。-1 = l，+1 = r。 */
 const swingSide = (m: MonsterState) => ((m.swing - (m.phase === 'recover' ? 1 : 0)) % 2 === 0 ? -1 : 1);
 
+// Hip-to-toe vectors of the right legs in the spider rig. The left legs mirror X.
+const SPIDER_TOES: readonly V3[] = [
+  [.752, -.444, .503], [.867, -.444, .199], [.859, -.444, -.272], [.718, -.444, -.526],
+];
+
+/** Keep the yaw sweep in the support plane and lift only the swinging toe along the surface normal. */
+function spiderStep(i: number, side: number, yaw: number, lift: number): Quat {
+  const [x, y, z] = SPIDER_TOES[i];
+  const turn = turnY(yaw);
+  const [tx, , tz] = rotateV(turn, [x * side, y, z]);
+  const reach = Math.hypot(tx, tz);
+  // The hip pivot is 0.468 m above the support plane. Leave room for the rounded toe tip.
+  const targetY = 0.016 - 0.468 + lift;
+  const tilt = Math.asin(targetY / Math.hypot(reach, y)) - Math.atan2(y, reach);
+  const sin = Math.sin(tilt / 2) / reach;
+  return quatMul([-tz * sin, 0, tx * sin, Math.cos(tilt / 2)], turn);
+}
+
 export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number): MonsterView {
   const p = pose(), hidden = new Set<string>();
   const st = liveStats(m);
@@ -173,14 +191,13 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       break;
     }
     case 'spider': {
-      // 对角交错步态：l1 r2 l3 r4 一组，r1 l2 r3 l4 另一组；贴墙静伏时八足不动，只有爬行才迈步。
-      const g = m.stride * Math.PI * 2 + c * 0.2;
-      const resting = m.phase === 'rest', leaping = m.phase === 'leap', falling = m.phase === 'fall';
-      const onWall = m.surface >= 0;
+      // 对角两组只随位移换相，低速平滑收回足端摆幅，原地转向沿用镜像支撑姿态。
+      const g = m.stride * Math.PI * 2;
+      const gait = m.phase === 'rest' || m.phase === 'dead' ? 0 : smooth((w - .045) / .4);
+      const leaping = m.phase === 'leap', falling = m.phase === 'fall';
       const k = m.combo, jab = engaged && k < 2, pounce = engaged && k === 2;
       const jabSide = k === 0 ? -1 : 1;
-      offset[1] += Math.sin(c * 2) * 0.008 - (resting ? 0.05 : 0) + Math.abs(Math.sin(g)) * 0.02 * w;
-      let bodyPitch = resting ? Math.sin(c * 5) * 0.03 : 0;
+      let bodyPitch = 0;
       if (jab) offset[2] += 0.12 * hit;
       if (pounce) {
         // 第 3 击：压低身姿 → 跃扑前窜 + 双螯牙猛咬。
@@ -194,27 +211,26 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
         for (let i = 1; i <= 4; i++) {
           const group = (i + (sgn > 0 ? 1 : 0)) % 2;
           const ph = g + group * Math.PI;
-          const swing = Math.cos(ph) * 0.34 * w;
-          // 贴墙只靠步态挪脚，静伏时八足不动；地面待机保留极轻的触地微动。
-          const scrabble = onWall ? 0 : Math.sin(c * 3 + i) * 0.015;
-          const lift = Math.max(0, Math.sin(ph)) * 0.32 * w + (resting ? 0 : scrabble);
-          let pitch = 0, yaw = ahead * swing, roll = sgn * lift;
+          const lift = Math.max(0, Math.sin(ph)) ** 2 * .105 * gait;
+          let yaw = ahead * Math.cos(ph) * .115 * gait;
+          if (m.tuck) {
+            // 向各自的前后端镜像收腿，给相邻腿保留间距。
+            yaw = yaw * (1 - m.tuck) + (i <= 2 ? ahead : -ahead) * .53 * m.tuck;
+          }
+          const step = spiderStep(i - 1, sgn, yaw, lift);
+          let pitch = 0, attackYaw = 0, roll = 0;
           if (i === 1 && jab && sgn === jabSide) {
             // 前 2 击：左右前足交替直刺戳击（先高抬后拉，再笔直向前下戳）。
             pitch += -0.8 * cock + 0.38 * hit;
-            yaw += ahead * (-0.3 * cock + 0.6 * hit);
+            attackYaw += ahead * (-0.3 * cock + 0.6 * hit);
             roll += sgn * 0.25 * cock;
           } else if (i <= 2 && pounce) {
             pitch += (-0.6 * cock + 0.3 * hit) * (i === 1 ? 1 : 0.6);
-            yaw += ahead * 0.35 * hit;
+            attackYaw += ahead * 0.35 * hit;
           }
-          if (leaping) { pitch += i <= 2 ? -0.7 : 0.25; yaw += ahead * (i <= 2 ? 0.4 : -0.35); }
+          if (leaping) { pitch += i <= 2 ? -0.7 : 0.25; attackYaw += ahead * (i <= 2 ? 0.4 : -0.35); }
           if (falling) roll += sgn * Math.sin(c * 14 + i) * 0.3;
-          if(m.tuck){
-            // Fold each pair towards its own end of the body and damp lateral stride at a jamb.
-            yaw=yaw*(1-m.tuck)+sgn*(i<=2?-1:1)*.83*m.tuck;
-          }
-          set(p, `leg-${id}-${i}`, rot(pitch, yaw, roll));
+          set(p, `leg-${id}-${i}`, quatMul(step, rot(pitch, attackYaw, roll)));
         }
         // 双螯牙：戳击时微张；第 3 击与飞扑时大张后猛咬合。
         const open = pounce ? 0.65 * cock - 0.3 * hit : leaping ? 0.6 : jab ? 0.2 * cock : 0;

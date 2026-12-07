@@ -1,7 +1,7 @@
 import { ROOM_MODULES, SOCKET_SIZES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
 import { RoomCarving, beam, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall, type DeckGrid } from './room-kit.ts';
-import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
+import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type ModelLight, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
 export type DoorState = 'open' | 'sealed';
@@ -3917,6 +3917,26 @@ export function buildCeilingLamp(broken:boolean){
     for(const z of [-.075,.075])p.drum(0,[0,-.14,z],.046,.49,'tube-seafoam');
     p.solids.push({min:[-.60,-.20,-.15],max:[.60,-.08,.15]});
   }
+  return p;
+}
+
+export const STAIR_UV_LAMP = 'stair-uv-lamp';
+const UV_PAINT = 'glow-purple';
+export function stairUvLight(at:V3):ModelLight {
+  return {at,color:UV_PAINT,intensity:1.3,range:3.25};
+}
+
+/** The backplate sits at x=0; the diffuser faces +X. */
+export function buildStairUvLamp(){
+  const p=new RoomParts(STAIR_UV_LAMP);
+  // Shallow trim entirely above the entrance clear envelope; all pieces are decorative.
+  p.cbox([0,-5*U,-6*U],[2*U,5*U,6*U],U,steel,false);
+  p.drum(0,[2.5*U,0,0],4.75*U,1.5*U,'machine-graphite',false);
+  p.drum(0,[4.5*U,0,0],3.5*U,1.5*U,UV_PAINT,false);
+  p.ring(0,[5*U,0,0],4*U,U,rim,false);
+  for(const z of [-4.75*U,4.75*U])
+    p.drum(0,[2*U,0,z],.8*U,U,'galvanized-pipe',false);
+  p.model.lights=[stairUvLight([4.5*U,0,0])];
   return p;
 }
 
