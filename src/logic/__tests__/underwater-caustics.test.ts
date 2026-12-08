@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ATMOSPHERE } from '../../data/config.ts';
 import { SHIP_SHELLS } from '../../data/room-modules.ts';
 import {
-  canToggleCaustics, causticsTarget, parseCausticsParam, quantizeCaustics, stepCausticsMix, toggleCaustics,
+  causticsTarget, parseCausticsParam, quantizeCaustics, stepCausticsMix,
   type CausticsSituation,
 } from '../../view/underwater-caustics.ts';
 
@@ -16,33 +16,19 @@ const dive = (patch: Partial<CausticsSituation> = {}): CausticsSituation => ({
 });
 
 describe('parseCausticsParam', () => {
-  it('reads ?caustics=1 / ?caustics=0 and defaults to off', () => {
+  it('defaults to on and still honors explicit ?caustics=0 / ?caustics=1', () => {
+    expect(parseCausticsParam('')).toBe(true);
+    expect(parseCausticsParam(undefined)).toBe(true);
+    expect(parseCausticsParam('?nv=1')).toBe(true);
+    expect(parseCausticsParam('?caustics=yes')).toBe(true);
     expect(parseCausticsParam('?caustics=1')).toBe(true);
     expect(parseCausticsParam('?foo=2&caustics=1')).toBe(true);
     expect(parseCausticsParam('?caustics=0')).toBe(false);
-    expect(parseCausticsParam('')).toBe(false);
-    expect(parseCausticsParam(undefined)).toBe(false);
-    expect(parseCausticsParam('?nv=1')).toBe(false);
-    expect(parseCausticsParam('?caustics=yes')).toBe(false);
   });
   it('lets an explicit param override the fallback', () => {
-    expect(parseCausticsParam('', true)).toBe(true);
+    expect(parseCausticsParam('', false)).toBe(false);
+    expect(parseCausticsParam('?caustics=1', false)).toBe(true);
     expect(parseCausticsParam('?caustics=0', true)).toBe(false);
-  });
-});
-
-describe('KeyC toggle', () => {
-  it('flips only when pressed in dive / gallery / room-lab', () => {
-    expect(toggleCaustics(false, true, dive())).toBe(true);
-    expect(toggleCaustics(true, true, dive())).toBe(false);
-    expect(toggleCaustics(false, false, dive())).toBe(false);
-    expect(toggleCaustics(false, true, dive({ screen: 'base', roomLab: true }))).toBe(true);
-    expect(toggleCaustics(false, true, dive({ screen: 'base', gallery: true }))).toBe(true);
-  });
-  it('ignores the key in base and result screens', () => {
-    expect(canToggleCaustics({ screen: 'base', roomLab: false, gallery: false })).toBe(false);
-    expect(canToggleCaustics({ screen: 'result', roomLab: false, gallery: false })).toBe(false);
-    expect(toggleCaustics(false, true, dive({ screen: 'base' }))).toBe(false);
   });
 });
 

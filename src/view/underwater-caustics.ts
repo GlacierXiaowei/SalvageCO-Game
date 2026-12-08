@@ -1,5 +1,4 @@
 import { FixedUpdate, Time, Update } from '@forgeax/engine/ecs';
-import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { ATMOSPHERE } from '../data/config.ts';
 import { isInsideShip } from '../logic/atmosphere.ts';
@@ -7,19 +6,17 @@ import './types.ts';
 
 /**
  * 水下焦散显示层（S14-T3）。
- * 只驱动 `material/voxel-matte`（salvage_underwater::caustics）的 `causticsStrength`：
+ * 默认开启且不提供玩家手动开关；只驱动 `material/voxel-matte`（salvage_underwater::caustics）的 `causticsStrength`：
  * 船外露天 → 淡入到 1；封闭舱室 / 大厅 / 结算 / 夜视仪 → 约 0.6s 淡出到 0，归零后不再写材质，也不再有任何波纹计算。
- * 开关：URL `?caustics=1` / `?caustics=0`（缺省 0）；潜水、样张、room-lab 里按 KeyC 实时切换。
  */
 
-export const CAUSTICS_TOGGLE_KEY = 'KeyC';
 /** 强度量化步长：最多 64 档，避免每帧无意义地重写材质。 */
 const QUANT = 64;
 
 export type CausticsScreen = 'base' | 'dive' | 'result';
 
 export interface CausticsSituation {
-  /** 玩家是否开启（URL 缺省值 + KeyC 切换后的状态）。 */
+  /** 是否启用焦散（默认开启）。 */
   enabled: boolean;
   screen: CausticsScreen;
   roomLab: boolean;
@@ -29,19 +26,11 @@ export interface CausticsSituation {
   position: readonly [number, number, number];
 }
 
-/** 解析 `?caustics=1` / `?caustics=0`；缺省或其他值返回 fallback（默认关）。 */
-export function parseCausticsParam(search: string | undefined | null, fallback = false): boolean {
+/** 解析 `?caustics=1` / `?caustics=0`；缺省或其他值返回 fallback（默认开）。 */
+export function parseCausticsParam(search: string | undefined | null, fallback = true): boolean {
   if (!search) return fallback;
   const value = new URLSearchParams(search).get('caustics');
   return value === '1' ? true : value === '0' ? false : fallback;
-}
-
-/** KeyC 只在潜水、样张预览、room-lab 里生效；大厅与结算按键不改状态。 */
-export function canToggleCaustics(s: Pick<CausticsSituation, 'screen' | 'roomLab' | 'gallery'>): boolean {
-  return s.roomLab || s.gallery || s.screen === 'dive';
-}
-export function toggleCaustics(enabled: boolean, keyPressed: boolean, s: Pick<CausticsSituation, 'screen' | 'roomLab' | 'gallery'>): boolean {
-  return keyPressed && canToggleCaustics(s) ? !enabled : enabled;
 }
 
 /**
@@ -68,7 +57,7 @@ export const quantizeCaustics = (v: number): number => Math.round(Math.max(0, Ma
 export interface UnderwaterCausticsConfig {
   /** 要驱动的哑光体素材质 GUID（assets.parseGuid 可解析的字符串；通常是 material/voxel-matte）。 */
   matteMaterialGuids: string[];
-  /** 没有 URL 参数时的默认开关；缺省 false。 */
+  /** 没有 URL 参数时的默认开关；缺省 true。 */
   defaultEnabled?: boolean;
   /** 淡入淡出时间常数（秒）；缺省与相机船内外过渡一致（0.6）。 */
   transitionSeconds?: number;
@@ -84,8 +73,8 @@ export const underwaterCaustics: Plugin.Object<UnderwaterCausticsConfig> = {
     // room-lab 经 host message 带来的 search 优先于页面自身的 search。
     const resolveDefault = () => {
       const lab = player.roomLabSearch;
-      if (lab && new URLSearchParams(lab).has('caustics')) return parseCausticsParam(lab, config.defaultEnabled ?? false);
-      return parseCausticsParam(urlSearch, config.defaultEnabled ?? false);
+      if (lab && new URLSearchParams(lab).has('caustics')) return parseCausticsParam(lab, config.defaultEnabled ?? true);
+      return parseCausticsParam(urlSearch, config.defaultEnabled ?? true);
     };
     await ctx.effect(async function* () {
       const handles: ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>[] = [];
@@ -95,7 +84,7 @@ export const underwaterCaustics: Plugin.Object<UnderwaterCausticsConfig> = {
         handles.push(result.value);
         yield () => assets.release(result.value).unwrap();
       }
-      let enabled = resolveDefault();
+      const enabled = resolveDefault();
       let mix: number | null = null, shown = 0;
       const write = (value: number) => {
         shown = value;
@@ -104,15 +93,11 @@ export const underwaterCaustics: Plugin.Object<UnderwaterCausticsConfig> = {
       world.addSystem(Update, {
         name: 'salvage-underwater-caustics', after: [FixedUpdate, 'salvage-input'], queries: [],
         fn() {
-          const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
           const screen = player.session.screen as CausticsScreen;
-          const situation: CausticsSituation = {
+          const target = causticsTarget({
             enabled, screen, roomLab: player.roomLab, gallery: player.gallery !== null,
             nightVision: player.nightVision, position: player.position,
-          };
-          enabled = toggleCaustics(enabled, input.keyboard.justPressedCode(CAUSTICS_TOGGLE_KEY), situation);
-          situation.enabled = enabled;
-          const target = causticsTarget(situation);
+          });
           // 已完全关闭且目标仍是 0：什么都不做（室内 / 大厅零开销）。
           if (target === 0 && mix === 0 && shown === 0) return;
           const inBase = screen === 'base' && !player.roomLab && player.gallery === null;
