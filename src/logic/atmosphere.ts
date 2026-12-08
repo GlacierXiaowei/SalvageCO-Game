@@ -1,5 +1,5 @@
-import { ATMOSPHERE, CAMERA_OUTPUT, CULLING, DARKNESS, HEADLAMP, LIGHT_COLORS, NIGHT_VISION, RENDER, TUNING } from '../data/config.ts';
-import { SHIP } from '../data/ship.ts';
+import { ATMOSPHERE, CAMERA_OUTPUT, CULLING, HEADLAMP, LIGHT_COLORS, NIGHT_VISION, RENDER, TUNING } from '../data/config.ts';
+import { SHIP_SHELLS } from '../data/room-modules.ts';
 import type { Screen } from './session.ts';
 
 /** 相机插件每帧写进雾、主光、天空光、背景色和头灯的一组值。 */
@@ -17,14 +17,25 @@ export interface Air {
 }
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 
-/** 从下水点到沉船甲板线性变暗，区间外保持端点亮度。 */
-export function darkness(y: number): number {
-  const entry = TUNING.spawn[1];
-  return Math.max(0, Math.min(1, (entry - y) / (entry - SHIP.deck)));
+/** 判定世界坐标是否位于五层货轮封闭舱室包络内（结合 SHIP_SHELLS，不含露天 L0 主甲板与外走廊）。 */
+export function isInsideShip(pos: readonly [number, number, number]): boolean {
+  const [x, y, z] = pos;
+  const az = Math.abs(z);
+  const { B2, B1, L0, 'L+1': L1, 'L+2': L2 } = SHIP_SHELLS;
+  if (y >= B2.floor && y < B1.floor) return x >= B2.minX && x <= B2.maxX && az <= B2.halfZ;
+  if (y >= B1.floor && y < L0.floor) return x >= B1.minX && x <= B1.maxX && az <= B1.halfZ;
+  if (y >= L0.floor && y < L1.floor) {
+    const inSuperstructure = x >= L1.minX && x <= L1.maxX && az <= L1.halfZ;
+    const inBowPump = x >= -45 && x <= -39 && z >= -8 && z <= -4;
+    return inSuperstructure || inBowPump;
+  }
+  if (y >= L1.floor && y < L2.floor) return x >= L1.minX && x <= L1.maxX && az <= 6;
+  if (y >= L2.floor && y < L2.floor + 4) return x >= L2.minX && x <= 34 && az <= 6;
+  return false;
 }
 
-/** 大厅是室内；潜水和结算用水下的大气，按眼睛的深度变暗。开启夜视仪时切为去雾全彩照明。 */
-export function airAt(screen: Screen, y: number, nightVision = false): Air {
+/** 大厅是室内；潜水和结算以船内压黑为基准，outside ∈ [0, 1] 表示向船外（+10% 亮度）的过渡权重；开启夜视仪时切为去雾全彩照明。 */
+export function airAt(screen: Screen, outside = 0, nightVision = false): Air {
   const baseColors = {
     sunColor: [...LIGHT_COLORS.sun] as [number, number, number],
     skyColor: [...LIGHT_COLORS.sky] as [number, number, number],
@@ -44,11 +55,13 @@ export function airAt(screen: Screen, y: number, nightVision = false): Air {
       castShadow: false, exposure: NIGHT_VISION.exposure, lamp: NIGHT_VISION.lamp,
     };
   }
-  const a = ATMOSPHERE.dive, k = darkness(y), fogFar = mix(a.fogFar, DARKNESS.deepFogFar, k);
+  const a = ATMOSPHERE.dive;
+  const k = Math.max(0, Math.min(1, outside));
+  const boost = mix(1, a.outsideBoost, k);
   return {
-    fogNear: mix(a.fogNear, DARKNESS.deepFogNear, k), fogFar, far: fogFar + CULLING.farMargin,
-    color: [0, 1, 2].map(i => mix(a.fogColor[i], DARKNESS.deepColor[i], k)) as [number, number, number],
-    sun: a.sun * mix(1, DARKNESS.sunFloor, k), sky: a.sky * mix(1, DARKNESS.skyFloor, k),
+    fogNear: a.fogNear, fogFar: a.fogFar, far: a.fogFar + CULLING.farMargin,
+    color: [a.fogColor[0] * boost, a.fogColor[1] * boost, a.fogColor[2] * boost],
+    sun: a.sun * boost, sky: a.sky * boost,
     ...baseColors, exposure: CAMERA_OUTPUT.exposure, lamp: HEADLAMP.intensity,
   };
 }
@@ -63,6 +76,11 @@ export function headlampScale(distance: number): number {
   const t = Math.max(0, Math.min(1, (distance - HEADLAMP.nearDist) / (HEADLAMP.farDist - HEADLAMP.nearDist)));
   const smooth = t * t * (3 - 2 * t);
   return HEADLAMP.minScale + (1 - HEADLAMP.minScale) * smooth;
+}
+/** 周身泛光随主头灯近墙缩放同步柔和收敛，防止贴墙刺眼。 */
+export function headlampFillScale(spotScale: number): number {
+  const t = Math.max(0, Math.min(1, (spotScale - HEADLAMP.minScale) / (1 - HEADLAMP.minScale)));
+  return HEADLAMP.fill.minScale + (1 - HEADLAMP.fill.minScale) * t;
 }
 
 /** 非对称指数平滑插值：变暗快、回亮慢，防止扫过栏杆/门框时忽亮忽暗。 */

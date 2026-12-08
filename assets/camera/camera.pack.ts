@@ -4,17 +4,12 @@ import { FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { quat, vec3 } from '@forgeax/engine/math';
 import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, Skylight, SpotLight } from '@forgeax/engine/render';
-import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, Transform } from '@forgeax/engine/scene';
-import { HEADLAMP, RENDER, TUNING } from '../../src/data/config.ts';
-import { SHIP } from '../../src/data/ship.ts';
-import { airAt, forwardOf, headlampScale, stepSmooth } from '../../src/logic/atmosphere.ts';
+import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
+import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, sceneEntity, Transform, worldResolveSceneEntity } from '@forgeax/engine/scene';
+import { ATMOSPHERE, HEADLAMP, RENDER, TUNING } from '../../src/data/config.ts';
+import { airAt, forwardOf, headlampFillScale, headlampScale, isInsideShip, stepSmooth } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
 import { findGameEntity, resolveGameEntity } from '../shared/scene-refs.ts';
-
-// Exclude the player collider membership configured by the scene rig.
-const HEADLAMP_RAY_GROUPS = 0xffff_fffd;
-const WALL_RAY_OFFSET = 0.32;
 
 export const camera: Plugin = {
   name: 'salvage/camera', inject: ['world', 'salvagePlayer', 'gameScene'],
@@ -26,10 +21,18 @@ export const camera: Plugin = {
     const sun = findGameEntity(world, ctx.gameScene, 'sun');
     const ambient = findGameEntity(world, ctx.gameScene, 'ambient');
     const lamp = findGameEntity(world, ctx.gameScene, 'headlamp');
+    const lampFillResolved = worldResolveSceneEntity(
+      world,
+      ctx.gameScene.root,
+      sceneEntity(ctx.gameScene.sourceKey ?? 'scene/showcase', 'headlampFill'),
+    );
+    const lampFill = lampFillResolved.ok ? lampFillResolved.value : undefined;
     let hasLens: boolean | undefined;
     let applied = '';
+    let outsideMix: number | null = null;
     let lampBase = 0;
     let lampScale = 1;
+    let wasLampOn = false;
     let currentFov: number = TUNING.cameraFov;
     let appliedFov: number = TUNING.cameraFov;
     let lastFocusMode: 'saw' | 'charge' | 'dash' | null = null;
@@ -39,22 +42,29 @@ export const camera: Plugin = {
       if (!world.hasResource('PhysicsWorld')) return HEADLAMP.farDist;
       const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
       const dists: number[] = [];
+      const origin = vec3.create(eye[0], eye[1], eye[2]);
       for (const [dy, dp] of rayOffsets) {
         const d = forwardOf(yaw + dy, pitch + dp);
-        const start = vec3.create(eye[0] + d[0] * WALL_RAY_OFFSET, eye[1] + d[1] * WALL_RAY_OFFSET, eye[2] + d[2] * WALL_RAY_OFFSET);
-        const hit = pw.raycast(start, vec3.create(d[0], d[1], d[2]), HEADLAMP.farDist, HEADLAMP_RAY_GROUPS);
-        dists.push(hit ? hit.timeOfImpact + WALL_RAY_OFFSET : HEADLAMP.farDist);
+        // 传入 0xffff_0001 过滤掩码排除玩家自身球形碰撞体（collisionGroups: 0x0002_ffff），从眼位直测前方真实墙距。
+        const hit = pw.raycast(origin, vec3.create(d[0], d[1], d[2]), HEADLAMP.farDist, 0xffff_0001);
+        dists.push(hit ? hit.timeOfImpact : HEADLAMP.farDist);
       }
       dists.sort((a, b) => a - b);
       return dists[1];
     };
     /**
-     * 大厅是室内、沉船在水下，而且越深越暗（GDD §12.1）：两块区域共用一套雾、主光和天空光，
-     * 每帧按当前画面和眼睛的深度算一组值，变了才写进组件。
+     * 大厅与沉船共用一套雾、主光和天空光；水下按玩家是否位于货轮封闭舱室内以约 0.6s 平滑切换船内基准与船外 +10% 亮度。
      */
-    const applyAir = (y: number) => {
-      // 体素样张预览场景用潜水时的大气。
-      const air = player.roomLab ? airAt('dive', SHIP.deck, player.nightVision) : airAt(player.gallery ? 'dive' : player.session.screen, y, player.nightVision);
+    const applyAir = (pos: readonly [number, number, number], dt: number) => {
+      const screen = player.roomLab || player.gallery !== null ? 'dive' : player.session.screen;
+      const outsideTarget = player.roomLab || player.gallery !== null ? 0 : isInsideShip(pos) ? 0 : 1;
+      if (screen === 'base' || outsideMix === null) {
+        outsideMix = outsideTarget;
+      } else {
+        outsideMix += (outsideTarget - outsideMix) * (1 - Math.exp(-dt / ATMOSPHERE.dive.transitionSeconds));
+        if (Math.abs(outsideTarget - outsideMix) < 1e-4) outsideMix = outsideTarget;
+      }
+      const air = airAt(screen, outsideMix, player.nightVision);
       lampBase = air.lamp;
       const key = `${air.fogNear}|${air.fogFar}|${air.far}|${air.sun}|${air.sky}|${air.lamp}|${air.castShadow}|${air.exposure}|${air.color.join(',')}|${air.sunColor.join(',')}|${air.skyColor.join(',')}|${air.groundColor.join(',')}`;
       if (key === applied) return;
@@ -63,6 +73,7 @@ export const camera: Plugin = {
       if (sun !== undefined) world.set(sun, DirectionalLight, { intensity: air.sun, color: air.sunColor, castShadow: air.castShadow }).unwrap();
       if (ambient !== undefined) world.set(ambient, Skylight, { intensity: air.sky, color: air.skyColor, groundColor: air.groundColor }).unwrap();
       if (lamp !== undefined && air.lamp === 0) world.set(lamp, SpotLight, { intensity: 0 }).unwrap();
+      if (lampFill !== undefined && air.lamp === 0) world.set(lampFill, PointLight, { intensity: 0 }).unwrap();
       // 背景色跟着雾色走，远处的东西才是「沉进黑里」而不是贴在一块亮色幕布上。
       // 远裁剪面跟着雾收缩：雾外的东西由引擎的视锥剔除丢掉。
       if (hasLens) world.set(camera, Camera, { clearColor: [...air.color, 1], far: air.far, exposure: air.exposure }).unwrap();
@@ -96,8 +107,8 @@ export const camera: Plugin = {
           const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
           lastMs = nowMs;
           const matrix = readPresentationWorldMatrix(world, player.entity);
-          const p = matrix ? [matrix[12], matrix[13], matrix[14]] : [...player.position];
-          applyAir(p[1]);
+          const p: [number, number, number] = matrix ? [matrix[12], matrix[13], matrix[14]] : [player.position[0], player.position[1], player.position[2]];
+          applyAir(p, dt);
           // 动态视角 FOV：以 TUNING.cameraFov 为基准；钢矛蓄力与电锯开锯同档聚焦到 54°（体力半途耗尽时 charge 停涨，焦距锁住不回弹）；
           // E 技能冲刺期间快速拉宽到 85° 出速度感（极短缓动入场 + 柔和回正）；喷子开火叠加一次瞬间弹宽（punch）。
           const baseFov: number = TUNING.cameraFov, focusFov = 54, dashFov = 85;
@@ -166,18 +177,25 @@ export const camera: Plugin = {
           const up = [right[0] * Math.sin(roll), Math.cos(roll), right[2] * Math.sin(roll)];
           const rotation = quat.fromLookAt(quat.create(), eye, target, up);
           world.set(camera, Transform, { pos: eye, quat: Array.from(rotation) }).unwrap();
-          // 头灯在视线下方，沿自己的光轴后移，使光锥仍从眼前展开，并按前方墙距平滑调光。
-          if (lamp !== undefined) {
-            const back = HEADLAMP.setback;
-            const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
-            world.set(lamp, Transform, { pos: [p[0] - direction[0] * back, p[1] - direction[1] * back, p[2] - direction[2] * back] }).unwrap();
-            if (lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0)) {
+          // 头灯双光：前向聚光后移并按前方墙距平滑调光，周身泛光跟随玩家身体照开四周与脚下。
+          if (lamp !== undefined || lampFill !== undefined) {
+            const lampOn = lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0);
+            if (lampOn) {
               const targetScale = headlampScale(sampleWallDistance(p, yaw, pitch));
-              lampScale = stepSmooth(lampScale, targetScale, dt);
-              world.set(lamp, SpotLight, { direction, intensity: lampBase * lampScale }).unwrap();
+              lampScale = !wasLampOn ? targetScale : stepSmooth(lampScale, targetScale, dt);
             } else {
               lampScale = 1;
-              world.set(lamp, SpotLight, { direction, intensity: 0 }).unwrap();
+            }
+            wasLampOn = lampOn;
+            if (lamp !== undefined) {
+              const back = HEADLAMP.setback;
+              const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
+              world.set(lamp, Transform, { pos: [p[0] - direction[0] * back, p[1] - direction[1] * back, p[2] - direction[2] * back] }).unwrap();
+              world.set(lamp, SpotLight, { direction, intensity: lampOn ? lampBase * lampScale : 0 }).unwrap();
+            }
+            if (lampFill !== undefined) {
+              world.set(lampFill, Transform, { pos: [p[0], p[1] + HEADLAMP.fill.yOffset, p[2]] }).unwrap();
+              world.set(lampFill, PointLight, { intensity: lampOn ? HEADLAMP.fill.intensity * headlampFillScale(lampScale) : 0 }).unwrap();
             }
           }
         },

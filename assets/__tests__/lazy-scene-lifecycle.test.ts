@@ -83,6 +83,8 @@ async function fixture(withResourceViews = false) {
     [programFor('objects'), withResourceViews ? objects : view('objects')],
     [programFor('combat-view'), withResourceViews ? combatView : view('combat')],
     [programFor('sound-view'), { apply() {} }],
+    [programFor('underwater-vfx'), view('underwater-vfx')],
+    [programFor('underwater-caustics'), view('underwater-caustics')],
     [guidText(assetGuid(PACKAGE_IDS.preview, 'plugin/room-lab')), view('preview')],
   ]);
   const evidence = { kind: 'source', revision: 1, digest: 'tests' };
@@ -175,7 +177,7 @@ it('loads a dive on request, then releases it and its views at settlement', asyn
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'dive', sceneReady: true }));
     expect(f.requests).toEqual(['scene/dive']);
     expect(f.counts()).toEqual({ camera: 1, mesh: 1 });
-    expect(f.mounted).toEqual(['preview', 'objects', 'combat']);
+    expect(f.mounted).toEqual(['preview', 'objects', 'combat', 'underwater-vfx', 'underwater-caustics']);
     f.post('abort');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('result'));
     expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'dive', sceneReady: true });
@@ -229,7 +231,7 @@ it.each(['gallery', 'room-lab'] as const)('loads only %s and unloads it when lea
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: mode, sceneReady: true }));
     expect(f.requests).toEqual([`scene/${mode}`]);
     expect(f.counts()).toEqual({ camera: 1, mesh: 1 });
-    expect(f.mounted).toEqual(mode === 'room-lab' ? ['preview'] : []);
+    expect(f.mounted).toEqual(mode === 'room-lab' ? ['preview', 'underwater-vfx', 'underwater-caustics'] : []);
     await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneReady: true, sceneLoadProgress: 85 }));
     expect([...new Set(f.states.filter(s => s.sceneMode === mode && s.sceneLoadProgress).map(s => s.sceneLoadProgress))]).toEqual([15, 35, 45, 85]);
     f.post('base');

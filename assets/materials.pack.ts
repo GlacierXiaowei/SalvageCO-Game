@@ -7,7 +7,7 @@ import { PACKAGE_IDS } from './shared/asset-refs.ts';
 // 颜色表在 src/data/palette.ts；这里只把它变成材质资产。
 export { MATERIAL_NAMES } from '../src/data/palette.ts';
 
-const { matte, metal, gloss, glow } = VOXEL_SURFACES;
+const { metal, gloss, glow } = VOXEL_SURFACES;
 const waterBlend = {
   depthWriteEnabled: false, cullMode: 'none',
   blend: {
@@ -30,7 +30,12 @@ export default definePack({
     ...Object.fromEntries(Object.entries(UNLIT).map(([id, color]) => [`material/${id}`, Materials.unlit(color)])),
     'material/water': Materials.unlit(WATER, { renderState: { cullMode: 'none' } }),
     // 体素模型：底色白色，颜色在顶点色里。
-    'material/voxel-matte': Materials.standard({ baseColor: [1, 1, 1, 1], ...matte }),
+    // 哑光体素：挂水下焦散着色模块（surface_v1 内部锁定全哑光 metallic=0 / roughness=1 与顶点色）；
+    // causticsStrength 默认 0（与基线一致），由 src/view/underwater-caustics.ts 在船外淡入。
+    'material/voxel-matte': Materials.standard({
+      surfaceModule: 'salvage_underwater::caustics',
+      parameters: [{ name: 'causticsStrength', type: 'f32' }],
+      values: { causticsStrength: 0 } }),
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
