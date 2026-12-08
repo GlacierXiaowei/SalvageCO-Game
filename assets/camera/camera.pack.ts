@@ -1,14 +1,16 @@
 import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import { ok } from '@forgeax/engine/types';
 import { FixedUpdate, Update } from '@forgeax/engine/ecs';
+import { createMeshBuilder } from '@forgeax/engine/geometry';
 import { quat, vec3 } from '@forgeax/engine/math';
 import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
-import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, sceneEntity, Transform, worldResolveSceneEntity } from '@forgeax/engine/scene';
+import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, Points, PointShapeValue, PointSizeUnitsValue, Skylight, SpotLight } from '@forgeax/engine/render';
+import { Name, PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, sceneEntity, Transform, worldResolveSceneEntity } from '@forgeax/engine/scene';
 import { ATMOSPHERE, HEADLAMP, RENDER, TUNING } from '../../src/data/config.ts';
 import { airAt, forwardOf, headlampFillScale, headlampScale, isInsideShip, stepSmooth } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
+import { assetGuid, PACKAGE_IDS } from '../shared/asset-refs.ts';
 import { findGameEntity, resolveGameEntity } from '../shared/scene-refs.ts';
 export const camera: Plugin = {
   name: 'salvage/camera', inject: ['world', 'salvagePlayer', 'gameScene'],
@@ -36,17 +38,30 @@ export const camera: Plugin = {
     let lastFocusMode: 'saw' | 'charge' | 'dash' | null = null;
     let lastMs = performance.now();
     const rayOffsets: readonly [number, number][] = [[0, 0], [0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]];
+    const rayDebugEnabled = (() => {
+      const lab = player.roomLabSearch;
+      if (lab && new URLSearchParams(lab).get('ray-debug') === '1') return true;
+      const loc = (globalThis as { location?: { search?: string } }).location?.search;
+      return !!loc && new URLSearchParams(loc).get('ray-debug') === '1';
+    })();
+    interface RaySample { dir: readonly [number, number, number]; dist: number; hit: boolean }
+    const lastRays: RaySample[] = [];
+    let lastRawDists: number[] = [];
     const sampleWallDistance = (eye: readonly number[], yaw: number, pitch: number): number => {
       try {
         const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
         if (!pw || typeof pw.raycast !== 'function') return HEADLAMP.farDist;
         const dists: number[] = [];
+        if (rayDebugEnabled) lastRays.length = 0;
         for (const [dy, dp] of rayOffsets) {
           const d = forwardOf(yaw + dy, pitch + dp);
           const start = vec3.create(eye[0] + d[0] * 0.45, eye[1] + d[1] * 0.45, eye[2] + d[2] * 0.45);
           const hit = pw.raycast(start, vec3.create(d[0], d[1], d[2]), HEADLAMP.farDist);
-          dists.push(hit ? hit.timeOfImpact + 0.45 : HEADLAMP.farDist);
+          const dist = hit ? hit.timeOfImpact + 0.45 : HEADLAMP.farDist;
+          dists.push(dist);
+          if (rayDebugEnabled) lastRays.push({ dir: d, dist, hit: Boolean(hit) });
         }
+        if (rayDebugEnabled) lastRawDists = [...dists];
         dists.sort((a, b) => a - b);
         return dists[1] ?? HEADLAMP.farDist;
       } catch {
@@ -98,6 +113,55 @@ export const camera: Plugin = {
     };
     ctx.effect(function* () {
       yield () => applyEffects(false);
+      // 仅在 ?ray-debug=1 时按需创建头灯 5 射线可视化 Points（缺省零实体、零开销）。
+      const DOTS_PER_RAY = 14, PTS_PER_RAY = DOTS_PER_RAY + 1, TOTAL_PTS = rayOffsets.length * PTS_PER_RAY;
+      let rayDebugDisposed = false;
+      let rayDebugCloud: {
+        entity: ReturnType<typeof world.spawn> extends { unwrap(): infer E } ? E : never;
+        meshHandle: number;
+        matHandle: number;
+        positions: Float32Array;
+        colors: Float32Array;
+        sizes: Float32Array;
+      } | undefined;
+      if (rayDebugEnabled) {
+        const assets = ctx.get('assets');
+        if (assets) {
+          void assets.load(assetGuid(PACKAGE_IDS.materials, 'material/lab-droplets'), 'material').then(res => {
+            if (!res.ok) return;
+            if (rayDebugDisposed) { assets.release(res.value).unwrap(); return; }
+            const positions = new Float32Array(TOTAL_PTS * 3);
+            const colors = new Float32Array(TOTAL_PTS * 4);
+            const sizes = new Float32Array(TOTAL_PTS * 2);
+            for (let i = 0; i < TOTAL_PTS; i++) {
+              positions.set([i % 2 ? 6 : -6, (i >> 1) % 2 ? 6 : -6, (i >> 2) % 2 ? 6 : -6], i * 3);
+            }
+            const meshHandle = assets.create(createMeshBuilder({
+              attributes: { position: positions, color: colors, uv1: sizes },
+              submeshes: [{ topology: 'point-list' as const }],
+            }).build().unwrap()).unwrap();
+            const entity = world.spawn(
+              { component: Name, data: { value: 'headlamp-ray-debug' } },
+              { component: Transform, data: { pos: [0, 0, 0] } },
+              { component: MeshFilter, data: { assetHandle: meshHandle } },
+              { component: MeshRenderer, data: { materials: [res.value] } },
+              { component: Points, data: { size: 1, sizeUnits: PointSizeUnitsValue.world, shape: PointShapeValue.square } },
+            ).unwrap();
+            rayDebugCloud = { entity, meshHandle, matHandle: res.value, positions, colors, sizes };
+          });
+        }
+        yield () => {
+          rayDebugDisposed = true;
+          delete (globalThis as Record<string, unknown>).__headlampRayDebug;
+          if (rayDebugCloud) {
+            const assets = ctx.get('assets');
+            world.despawn(rayDebugCloud.entity).unwrap();
+            assets?.release(rayDebugCloud.meshHandle as never).unwrap();
+            assets?.release(rayDebugCloud.matHandle as never).unwrap();
+            rayDebugCloud = undefined;
+          }
+        };
+      }
       world.addSystem(Update, {
         name: 'salvage-camera', after: [FixedUpdate, 'salvage-input'], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
@@ -181,11 +245,49 @@ export const camera: Plugin = {
           // 头灯双光：前向聚光后移并按前方墙距平滑调光，周身泛光跟随玩家身体照开四周与脚下。
           if (lamp !== undefined || lampFill !== undefined) {
             const lampOn = lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0);
+            let chosenDist: number = HEADLAMP.farDist;
+            let targetScale = 1;
             if (lampOn) {
-              const targetScale = headlampScale(sampleWallDistance(p, yaw, pitch));
+              chosenDist = sampleWallDistance(p, yaw, pitch);
+              targetScale = headlampScale(chosenDist);
               lampScale = stepSmooth(lampScale, targetScale, dt);
             } else {
               lampScale = 1;
+            }
+            if (rayDebugEnabled) {
+              (globalThis as Record<string, unknown>).__headlampRayDebug = {
+                dists: lampOn ? lastRawDists : [], chosenDist, targetScale, lampScale, farDist: HEADLAMP.farDist,
+              };
+              if (rayDebugCloud) {
+                const { positions, colors, sizes, entity, meshHandle } = rayDebugCloud;
+                if (lampOn && lastRays.length === rayOffsets.length) {
+                  for (let r = 0; r < lastRays.length; r++) {
+                    const ray = lastRays[r], endDist = ray.dist;
+                    const base = r * PTS_PER_RAY;
+                    for (let j = 0; j < DOTS_PER_RAY; j++) {
+                      const t = DOTS_PER_RAY > 1 ? j / (DOTS_PER_RAY - 1) : 1;
+                      const dist = 0.45 + (endDist - 0.45) * t;
+                      const idx = base + j;
+                      positions.set([ray.dir[0] * dist, ray.dir[1] * dist, ray.dir[2] * dist], idx * 3);
+                      colors.set(ray.hit ? [1.0, 0.25, 0.05, 0.95] : [0.15, 1.0, 0.35, 0.90], idx * 4);
+                      sizes[idx * 2] = ray.hit ? 0.022 : 0.018;
+                    }
+                    const tip = base + DOTS_PER_RAY;
+                    positions.set([ray.dir[0] * endDist, ray.dir[1] * endDist, ray.dir[2] * endDist], tip * 3);
+                    colors.set(ray.hit ? [1.0, 0.85, 0.12, 1.0] : [0.25, 1.0, 0.45, 0.95], tip * 4);
+                    sizes[tip * 2] = ray.hit ? 0.065 : 0.032;
+                  }
+                } else {
+                  colors.fill(0);
+                  sizes.fill(0);
+                }
+                world.set(entity, Transform, { pos: [p[0], p[1], p[2]] }).unwrap();
+                ctx.get('assets')?.writeRange(meshHandle as never, [
+                  { attribute: 'position', first: 0, values: positions },
+                  { attribute: 'color', first: 0, values: colors },
+                  { attribute: 'uv1', first: 0, values: sizes },
+                ]).unwrap();
+              }
             }
             if (lamp !== undefined) {
               const back = HEADLAMP.setback;
