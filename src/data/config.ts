@@ -83,7 +83,7 @@ export const NIGHT_VISION = {
 export const HEADLAMP = {
   intensity: 175, setback: 4.1, range: 16, tiltDownDeg: 5,
   innerConeDeg: 8.5, outerConeDeg: 19.0, color: [1, 1, 1] as readonly [number, number, number],
-  minScale: 0.38, nearDist: 0.8, farDist: 4.5, dimRate: 8, brightenRate: 2.5,
+  minScale: 0.38, nearDist: 0.8, farDist: 2.4, dimRate: 8, brightenRate: 2.5,
   fill: {
     intensity: 10, range: 4.5, decay: 1.6, yOffset: -0.15,
     color: [0.92, 0.97, 1] as readonly [number, number, number],

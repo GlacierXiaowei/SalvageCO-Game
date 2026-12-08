@@ -111,8 +111,11 @@ describe('facing and headlamp', () => {
     expect(HEADLAMP.fill.minScale).toBe(0.38);
     expect(HEADLAMP.fill.range).toBeGreaterThanOrEqual(4);
     expect(HEADLAMP.fill.range).toBeLessThanOrEqual(5);
+    expect(HEADLAMP.farDist).toBe(2.4);
     expect(headlampScale(0)).toBeCloseTo(0.38);
+    expect(headlampScale(0.8)).toBeCloseTo(HEADLAMP.minScale);
     expect(headlampScale(HEADLAMP.farDist)).toBeCloseTo(1);
+    expect(headlampScale(2.5)).toBeCloseTo(1);
     const mid = headlampScale((HEADLAMP.nearDist + HEADLAMP.farDist) / 2);
     expect(mid).toBeGreaterThan(HEADLAMP.minScale);
     expect(mid).toBeLessThan(1);
