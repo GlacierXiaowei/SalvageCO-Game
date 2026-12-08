@@ -1,6 +1,6 @@
 import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import { ok } from '@forgeax/engine/types';
-import { FixedUpdate, Update } from '@forgeax/engine/ecs';
+import { type EntityHandle, FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { createMeshBuilder } from '@forgeax/engine/geometry';
 import { quat, vec3 } from '@forgeax/engine/math';
 import type { PhysicsWorld } from '@forgeax/engine/physics';
@@ -44,7 +44,7 @@ export const camera: Plugin = {
       const loc = (globalThis as { location?: { search?: string } }).location?.search;
       return !!loc && new URLSearchParams(loc).get('ray-debug') === '1';
     })();
-    interface RaySample { dir: readonly [number, number, number]; dist: number; hit: boolean }
+    interface RaySample { dir: readonly [number, number, number]; dist: number; hit: boolean; hitEntity: { entity: unknown; name: string | null } | null }
     const lastRays: RaySample[] = [];
     let lastRawDists: number[] = [];
     const sampleWallDistance = (eye: readonly number[], yaw: number, pitch: number): number => {
@@ -53,13 +53,22 @@ export const camera: Plugin = {
         if (!pw || typeof pw.raycast !== 'function') return HEADLAMP.farDist;
         const dists: number[] = [];
         if (rayDebugEnabled) lastRays.length = 0;
+        const origin = vec3.create(eye[0], eye[1], eye[2]);
         for (const [dy, dp] of rayOffsets) {
           const d = forwardOf(yaw + dy, pitch + dp);
-          const start = vec3.create(eye[0] + d[0] * 0.45, eye[1] + d[1] * 0.45, eye[2] + d[2] * 0.45);
-          const hit = pw.raycast(start, vec3.create(d[0], d[1], d[2]), HEADLAMP.farDist);
-          const dist = hit ? hit.timeOfImpact + 0.45 : HEADLAMP.farDist;
+          // 传入 0xffff_0001 过滤掩码排除玩家自身球形碰撞体（collisionGroups: 0x0002_ffff），从眼位直测前方真实墙距。
+          const hit = pw.raycast(origin, vec3.create(d[0], d[1], d[2]), HEADLAMP.farDist, 0xffff_0001);
+          const dist = hit ? hit.timeOfImpact : HEADLAMP.farDist;
           dists.push(dist);
-          if (rayDebugEnabled) lastRays.push({ dir: d, dist, hit: Boolean(hit) });
+          if (rayDebugEnabled) {
+            let hitEntity: { entity: unknown; name: string | null } | null = null;
+            if (hit) {
+              const ent = hit.entity;
+              const nameRes = ent !== undefined ? world.get(ent as EntityHandle, Name) : undefined;
+              hitEntity = { entity: ent, name: nameRes?.ok ? nameRes.value.value : null };
+            }
+            lastRays.push({ dir: d, dist, hit: Boolean(hit), hitEntity });
+          }
         }
         if (rayDebugEnabled) lastRawDists = [...dists];
         dists.sort((a, b) => a - b);
@@ -114,7 +123,7 @@ export const camera: Plugin = {
     ctx.effect(function* () {
       yield () => applyEffects(false);
       // 仅在 ?ray-debug=1 时按需创建头灯 5 射线可视化 Points（缺省零实体、零开销）。
-      const DOTS_PER_RAY = 14, PTS_PER_RAY = DOTS_PER_RAY + 1, TOTAL_PTS = rayOffsets.length * PTS_PER_RAY;
+      const DOTS_PER_RAY = 18, PTS_PER_RAY = DOTS_PER_RAY + 1, TOTAL_PTS = rayOffsets.length * PTS_PER_RAY;
       let rayDebugDisposed = false;
       let rayDebugCloud: {
         entity: ReturnType<typeof world.spawn> extends { unwrap(): infer E } ? E : never;
@@ -256,26 +265,29 @@ export const camera: Plugin = {
             }
             if (rayDebugEnabled) {
               (globalThis as Record<string, unknown>).__headlampRayDebug = {
-                dists: lampOn ? lastRawDists : [], chosenDist, targetScale, lampScale, farDist: HEADLAMP.farDist,
+                dists: lampOn ? lastRawDists : [],
+                hitEntities: lampOn ? lastRays.map(r => r.hitEntity) : [],
+                chosenDist, targetScale, lampScale, farDist: HEADLAMP.farDist,
               };
               if (rayDebugCloud) {
                 const { positions, colors, sizes, entity, meshHandle } = rayDebugCloud;
                 if (lampOn && lastRays.length === rayOffsets.length) {
                   for (let r = 0; r < lastRays.length; r++) {
                     const ray = lastRays[r], endDist = ray.dist;
+                    const ex = ray.dir[0] * endDist, ey = ray.dir[1] * endDist, ez = ray.dir[2] * endDist;
                     const base = r * PTS_PER_RAY;
+                    // 视觉起点略低于眼位（-0.18m），呈 5 条细 3D 光束射向真实落点，避免挡住准星。
                     for (let j = 0; j < DOTS_PER_RAY; j++) {
-                      const t = DOTS_PER_RAY > 1 ? j / (DOTS_PER_RAY - 1) : 1;
-                      const dist = 0.45 + (endDist - 0.45) * t;
+                      const t = (j + 1) / (DOTS_PER_RAY + 1);
                       const idx = base + j;
-                      positions.set([ray.dir[0] * dist, ray.dir[1] * dist, ray.dir[2] * dist], idx * 3);
+                      positions.set([ex * t, -0.18 + (ey + 0.18) * t, ez * t], idx * 3);
                       colors.set(ray.hit ? [1.0, 0.25, 0.05, 0.95] : [0.15, 1.0, 0.35, 0.90], idx * 4);
-                      sizes[idx * 2] = ray.hit ? 0.022 : 0.018;
+                      sizes[idx * 2] = 0.006;
                     }
                     const tip = base + DOTS_PER_RAY;
-                    positions.set([ray.dir[0] * endDist, ray.dir[1] * endDist, ray.dir[2] * endDist], tip * 3);
+                    positions.set([ex, ey, ez], tip * 3);
                     colors.set(ray.hit ? [1.0, 0.85, 0.12, 1.0] : [0.25, 1.0, 0.45, 0.95], tip * 4);
-                    sizes[tip * 2] = ray.hit ? 0.065 : 0.032;
+                    sizes[tip * 2] = ray.hit ? 0.018 : 0.012;
                   }
                 } else {
                   colors.fill(0);
