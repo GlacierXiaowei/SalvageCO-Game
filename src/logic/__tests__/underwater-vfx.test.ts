@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { HEADLAMP } from '../../data/config.ts';
 import {
-  BUBBLES, SNOW, boxFade, bubbleAlpha, bubbleCluster, bubbleInterval, bubblePosition, bubbleRange, createBubbleEmitter,
-  createSnow, crosshairFade, lampLit, nearFade, snowAlpha, snowOffset, stepBubbleEmitter, wrapDelta,
+  BUBBLES, SNOW, boxFade, bubbleAlpha, bubbleCluster, bubbleInterval, bubblePosition, bubbleRange, cameraBasis,
+  createBubbleEmitter, createSnow, crosshairFade, lampLit, nearFade, snowAlpha, snowOffset, stepBubbleEmitter, wrapDelta,
+  type BubblePose,
 } from '../underwater-vfx.ts';
 
 const sequence = (values: number[]) => { let i = 0; return () => values[i++ % values.length]; };
@@ -80,8 +81,12 @@ describe('头灯与夜视仪亮度', () => {
   });
 });
 
-describe('气泡节奏', () => {
+describe('气泡节奏与世界空间模拟', () => {
   const rand = lcg(11);
+  const originPose: BubblePose = { eye: [0, 0, 0], yaw: 0, pitch: 0 };
+  const dot = (a: readonly [number, number, number], b: readonly [number, number, number]) =>
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
   it('平静时每 3–4 秒一簇，冲刺与低氧更快、叠加最快', () => {
     expect(bubbleRange({ sprinting: false, lowOxygen: false })).toEqual([3, 4]);
     const calm = bubbleRange({ sprinting: false, lowOxygen: false });
@@ -97,23 +102,57 @@ describe('气泡节奏', () => {
       expect(interval).toBeLessThanOrEqual(4);
     }
   });
-  it('每簇 3–5 颗，只从左右下角出现且远离中线与准星', () => {
-    for (const side of [-1, 1] as const) {
-      for (let n = 0; n < 40; n++) {
-        const cluster = bubbleCluster(side, rand);
-        expect(cluster.length).toBeGreaterThanOrEqual(3);
-        expect(cluster.length).toBeLessThanOrEqual(5);
-        for (const bubble of cluster) {
-          expect(Math.sign(bubble.x)).toBe(side);
-          expect(bubble.y).toBeLessThan(0);
-          for (let age = 0; age <= bubble.life; age += bubble.life / 20) {
-            const [x, y] = bubblePosition(bubble, age);
-            expect(Math.abs(x)).toBeGreaterThanOrEqual(0.5);
-            expect(y).toBeGreaterThanOrEqual(bubble.y);
+  it('每簇 3–5 颗，按生成瞬间相机基在世界空间面罩左下 / 右下边缘生成并避开准星', () => {
+    const poses: BubblePose[] = [
+      originPose,
+      { eye: [-22.8, -23.2, -25.8], yaw: 1.15, pitch: -0.35 },
+      { eye: [14.5, -18.0, 9.2], yaw: -2.4, pitch: 0.45 },
+    ];
+    for (const pose of poses) {
+      const { forward, right, up } = cameraBasis(pose.yaw, pose.pitch);
+      expect(Math.hypot(...forward)).toBeCloseTo(1, 6);
+      expect(Math.hypot(...right)).toBeCloseTo(1, 6);
+      expect(Math.hypot(...up)).toBeCloseTo(1, 6);
+      expect(dot(forward, right)).toBeCloseTo(0, 6);
+      expect(dot(forward, up)).toBeCloseTo(0, 6);
+      expect(dot(right, up)).toBeCloseTo(0, 6);
+
+      for (const side of [-1, 1] as const) {
+        for (let n = 0; n < 15; n++) {
+          const cluster = bubbleCluster(side, pose, rand);
+          expect(cluster.length).toBeGreaterThanOrEqual(3);
+          expect(cluster.length).toBeLessThanOrEqual(5);
+          for (const bubble of cluster) {
+            const rel = [bubble.x - pose.eye[0], bubble.y - pose.eye[1], bubble.z - pose.eye[2]] as const;
+            const fwd = dot(rel, forward);
+            const lat = dot(rel, right);
+            const vert = dot(rel, up);
+            expect(fwd).toBeGreaterThanOrEqual(BUBBLES.forward[0] - 1e-6);
+            expect(fwd).toBeLessThanOrEqual(BUBBLES.forward[1] + 1e-6);
+            expect(Math.sign(lat)).toBe(side);
+            expect(Math.abs(lat)).toBeGreaterThanOrEqual(BUBBLES.side[0] - 1e-6);
+            expect(Math.abs(lat)).toBeLessThanOrEqual(BUBBLES.side[1] + 1e-6);
+            expect(vert).toBeGreaterThanOrEqual(BUBBLES.up[0] - 1e-6);
+            expect(vert).toBeLessThanOrEqual(BUBBLES.up[1] + 1e-6);
           }
         }
       }
     }
+  });
+  it('生成后在 3D 世界空间沿世界 +Y 上浮，完全脱离后续相机转身与游动', () => {
+    const spawnPose: BubblePose = { eye: [10, -20, 5], yaw: 0, pitch: -0.4 };
+    const [bubble] = bubbleCluster(1, spawnPose, sequence([0.5]));
+    const p0 = bubblePosition(bubble, 0);
+    const p1 = bubblePosition(bubble, 1.0);
+    // 无论相机之后如何转身 180° 或游远，已生成气泡仍在自身世界坐标上浮
+    expect(p1[1] - p0[1]).toBeCloseTo(bubble.vy, 6);
+    expect(p1[1]).toBeGreaterThan(p0[1]);
+    // 水平位移仅由生成时的外飘速度与柔和摇摆决定，不跳变到新相机位置
+    const horizDist = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
+    expect(horizDist).toBeLessThan(BUBBLES.outward[1] * 1.0 + BUBBLES.sway * 3);
+    // 相机游远 20m 后，气泡相对新相机的偏移自然落在身后
+    const movedEye = [10, -20, -15] as const;
+    expect(p1[2] - movedEye[2]).toBeGreaterThan(19);
   });
   it('气泡淡入淡出且峰值克制', () => {
     expect(bubbleAlpha(0, 2)).toBe(0);
@@ -126,8 +165,8 @@ describe('气泡节奏', () => {
     const calm = { sprinting: false, lowOxygen: false };
     expect(emitter.timer).toBeCloseTo(3.5, 6);
     const first = emitter.side;
-    expect(stepBubbleEmitter(emitter, 3.4, calm, sequence([0.5]))).toBeNull();
-    expect(stepBubbleEmitter(emitter, 0.2, calm, sequence([0.5]))?.length).toBe(4);
+    expect(stepBubbleEmitter(emitter, 3.4, calm, originPose, sequence([0.5]))).toBeNull();
+    expect(stepBubbleEmitter(emitter, 0.2, calm, originPose, sequence([0.5]))?.length).toBe(4);
     expect(emitter.side).toBe(-first);
     expect(emitter.timer).toBeCloseTo(3.5, 6);
   });
@@ -135,20 +174,20 @@ describe('气泡节奏', () => {
     const calm = { sprinting: false, lowOxygen: false };
     const emitterSprint = createBubbleEmitter(() => 0.99);
     expect(emitterSprint.timer).toBeGreaterThan(3.9);
-    expect(stepBubbleEmitter(emitterSprint, 0, { sprinting: true, lowOxygen: false }, () => 0.5)).toBeNull();
+    expect(stepBubbleEmitter(emitterSprint, 0, { sprinting: true, lowOxygen: false }, originPose, () => 0.5)).toBeNull();
     expect(emitterSprint.timer).toBeLessThanOrEqual(BUBBLES.sprint[1]);
     const emitterLow = createBubbleEmitter(() => 0.99);
-    stepBubbleEmitter(emitterLow, 0, { sprinting: false, lowOxygen: true }, () => 0.5);
+    stepBubbleEmitter(emitterLow, 0, { sprinting: false, lowOxygen: true }, originPose, () => 0.5);
     expect(emitterLow.timer).toBeLessThanOrEqual(BUBBLES.lowOxygen[1]);
     const slow = createBubbleEmitter(() => 0.99);
-    stepBubbleEmitter(slow, 0, calm, () => 0.5);
+    stepBubbleEmitter(slow, 0, calm, originPose, () => 0.5);
     expect(slow.timer).toBeGreaterThan(BUBBLES.lowOxygen[1]);
   });
   it('一分钟内：平静约 17 簇以内，冲刺明显更多但仍克制', () => {
     const count = (mood: { sprinting: boolean; lowOxygen: boolean }) => {
       const emitter = createBubbleEmitter(lcg(3)), source = lcg(5);
       let clusters = 0;
-      for (let t = 0; t < 60; t += 0.05) if (stepBubbleEmitter(emitter, 0.05, mood, source)) clusters++;
+      for (let t = 0; t < 60; t += 0.05) if (stepBubbleEmitter(emitter, 0.05, mood, originPose, source)) clusters++;
       return clusters;
     };
     const calm = count({ sprinting: false, lowOxygen: false });

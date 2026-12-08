@@ -50,8 +50,9 @@ describe('causticsTarget', () => {
   it('is active outside the ship while diving', () => {
     expect(causticsTarget(dive())).toBe(1);
   });
-  it('is zero inside the enclosed ship', () => {
+  it('is zero inside the enclosed ship (including B2 lower deck)', () => {
     expect(causticsTarget(dive({ position: inside }))).toBe(0);
+    expect(causticsTarget(dive({ position: [-7.52, -33.17, 1.5] }))).toBe(0);
   });
   it('is zero when disabled, in base, in result, or with night vision', () => {
     expect(causticsTarget(dive({ enabled: false }))).toBe(0);

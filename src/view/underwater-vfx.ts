@@ -2,7 +2,7 @@ import { Time, Update } from '@forgeax/engine/ecs';
 import { createMeshBuilder } from '@forgeax/engine/geometry';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { MeshFilter, MeshRenderer, Points, PointShapeValue, PointSizeUnitsValue } from '@forgeax/engine/render';
-import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
+import { Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import { resolveGameEntity } from '../../assets/shared/scene-refs.ts';
 import { HEADLAMP, RULES } from '../data/config.ts';
 import { forwardOf } from '../logic/atmosphere.ts';
@@ -15,7 +15,7 @@ import './types.ts';
 interface BubbleSlot { bubble: Bubble | undefined; age: number }
 
 /**
- * 第一人称水下介质粒子：回环盒海雪（跟随相机位置、世界里缓漂）+ 克制的呼吸 / 冲刺气泡（挂在相机上，只在左下 / 右下边缘）。
+ * 第一人称水下介质粒子：回环盒海雪（跟随相机位置、世界里缓漂）+ 克制的呼吸 / 冲刺气泡（面罩边缘生成后脱离相机在 3D 世界空间上浮）。
  * 复用引擎原生 Points（方块）与透明材质 material/lab-droplets；基地界面不绘制。
  */
 export const underwaterVfx: Plugin.Object<{ dropletsMaterial: string }> = {
@@ -28,29 +28,29 @@ export const underwaterVfx: Plugin.Object<{ dropletsMaterial: string }> = {
       const droplets = (await registry.load(registry.parseGuid(dropletsMaterial), 'material')).unwrap();
       yield () => registry.release(droplets).unwrap();
 
-      function createCloud(name: string, count: number, parent?: typeof camera) {
+      function createCloud(name: string, count: number) {
         const positions = new Float32Array(count * 3), colors = new Float32Array(count * 4), sizes = new Float32Array(count * 2);
         const mesh = {
           attributes: { position: positions, color: colors, uv1: sizes }, submeshes: [{ topology: 'point-list' as const }],
         };
-        return { positions, colors, sizes, mesh, name, count, parent };
+        return { positions, colors, sizes, mesh, name, count };
       }
       const snow = createCloud('underwater-marine-snow', SNOW.count);
-      const bubbles = createCloud('underwater-breath-bubbles', BUBBLES.capacity, camera);
+      const bubbles = createCloud('underwater-breath-bubbles', BUBBLES.capacity);
       const motes = createSnow(Math.random);
       const rest: [number, number, number] = [0, 0, 0];
       // 初始位置撒在真实活动范围内（透明度为 0），保证引擎按真实范围建包围体。
       motes.forEach((mote, i) => snow.positions.set(snowOffset(mote, 0, [0, 0, 0], rest), i * 3));
-      for (let i = 0; i < bubbles.count; i++) bubbles.positions.set([i % 2 ? 0.7 : -0.7, -0.4, -0.9], i * 3);
+      for (let i = 0; i < bubbles.count; i++) {
+        bubbles.positions.set([i % 2 ? 6 : -6, (i >> 1) % 2 ? 6 : -6, (i >> 2) % 2 ? 6 : -6], i * 3);
+      }
 
       const spawnCloud = (cloud: ReturnType<typeof createCloud>) => {
         const handle = registry.create(createMeshBuilder(cloud.mesh).build().unwrap()).unwrap();
-        const parts = cloud.parent === undefined ? [] : [{ component: ChildOf, data: { parent: cloud.parent } }];
         const entity = world.spawn(
           { component: Name, data: { value: cloud.name } }, { component: Transform, data: { pos: [0, 0, 0] } },
           { component: MeshFilter, data: { assetHandle: handle } }, { component: MeshRenderer, data: { materials: [droplets] } },
           { component: Points, data: { size: 1, sizeUnits: PointSizeUnitsValue.world, shape: PointShapeValue.square } },
-          ...parts,
         ).unwrap();
         return { handle, entity };
       };
@@ -113,7 +113,7 @@ export const underwaterVfx: Plugin.Object<{ dropletsMaterial: string }> = {
               sprinting: player.fovCue?.mode === 'sprint' || player.fovCue?.mode === 'dash' || player.combat.rush?.kind === 'dash',
               lowOxygen: screen === 'dive' && !preview && player.oxygen < RULES.warningSeconds,
             };
-            const cluster = stepBubbleEmitter(emitter, dt, mood, Math.random);
+            const cluster = stepBubbleEmitter(emitter, dt, mood, { eye, yaw: player.yaw, pitch: player.pitch }, Math.random);
             for (const bubble of cluster ?? []) {
               const slot = slots.find(s => s.bubble === undefined) ?? slots.reduce((a, b) => (b.age > a.age ? b : a));
               slot.bubble = bubble; slot.age = 0;
@@ -129,12 +129,17 @@ export const underwaterVfx: Plugin.Object<{ dropletsMaterial: string }> = {
             const live = slot.bubble;
             if (live === undefined) { bubbles.colors[i * 4 + 3] = 0; bubbles.sizes[i * 2] = 0; continue; }
             const p = bubblePosition(live, slot.age), a = bubbleAlpha(slot.age, live.life);
-            bubbles.positions.set(p, i * 3);
+            // 世界坐标转相对 eye 偏移并把云锚定到 eye（零旋转），保证世界空间运动且不被远距视锥剔除。
+            bubbles.positions.set([p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], i * 3);
             bubbles.colors.set([BUBBLES.color[0], BUBBLES.color[1], BUBBLES.color[2], a], i * 4);
             bubbles.sizes[i * 2] = live.size * (1 - 0.3 * (slot.age / live.life));
             alive++;
           }
-          if (alive > 0 || bubblesShown) { upload(bubbles, bubbleView.handle, true); bubblesShown = alive > 0; }
+          if (alive > 0 || bubblesShown) {
+            world.set(bubbleView.entity, Transform, { pos: [eye[0], eye[1], eye[2]] }).unwrap();
+            upload(bubbles, bubbleView.handle, true);
+            bubblesShown = alive > 0;
+          }
         },
       }).unwrap();
       yield () => world.removeSystem(Update, name).unwrap();

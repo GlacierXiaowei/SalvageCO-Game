@@ -1,4 +1,5 @@
 import { HEADLAMP } from '../data/config.ts';
+import { forwardOf } from './atmosphere.ts';
 
 /** 水下第一人称介质粒子的纯数学：海雪回环盒、近眼淡出、头灯增亮，以及克制的呼吸 / 冲刺气泡节奏。不 import 引擎。 */
 type Rand = () => number;
@@ -21,10 +22,13 @@ export const BUBBLES = {
   /** 平静 / 冲刺 / 低氧 / 冲刺且低氧 的发射间隔（秒，[最小, 最大]）。 */
   calm: [3.0, 4.0], sprint: [1.8, 2.4], lowOxygen: [2.4, 3.1], both: [1.5, 2.0],
   cluster: [3, 5] as readonly [number, number],
-  /** 相机局部坐标：只从左下 / 右下边缘出，离画面中线至少 minX 米，避开准星。 */
-  minX: 0.58, maxX: 0.9, y: [-0.55, -0.32] as readonly [number, number], z: [-1.0, -0.8] as readonly [number, number],
-  rise: [0.14, 0.24] as readonly [number, number], outward: [0.02, 0.06] as readonly [number, number],
-  sway: 0.012, life: [1.8, 2.6] as readonly [number, number], size: [0.012, 0.024] as readonly [number, number],
+  /** 生成瞬间相对眼部的面罩左下 / 右下偏移（米）：前向、左右、上下，确保避开准星。 */
+  forward: [0.42, 0.52] as readonly [number, number],
+  side: [0.35, 0.50] as readonly [number, number],
+  up: [-0.35, -0.22] as readonly [number, number],
+  /** 世界空间上浮（+Y）、向外轻漂与水平轻摆。 */
+  rise: [0.18, 0.30] as readonly [number, number], outward: [0.03, 0.08] as readonly [number, number],
+  sway: 0.018, life: [1.8, 2.6] as readonly [number, number], size: [0.008, 0.015] as readonly [number, number],
   alpha: 0.5, capacity: 24, color: [0.78, 0.96, 1.0] as Vec3,
 } as const;
 
@@ -93,19 +97,44 @@ export const bubbleRange = ({ sprinting, lowOxygen }: BreathMood) =>
   sprinting && lowOxygen ? BUBBLES.both : sprinting ? BUBBLES.sprint : lowOxygen ? BUBBLES.lowOxygen : BUBBLES.calm;
 export const bubbleInterval = (mood: BreathMood, rand: Rand) => between(rand, bubbleRange(mood));
 
-export interface Bubble { x: number; y: number; z: number; vx: number; vy: number; life: number; size: number; phase: number }
-/** 一簇 3–5 颗小气泡，从 side（-1 左 / +1 右）下角边缘冒出。 */
-export function bubbleCluster(side: -1 | 1, rand: Rand): Bubble[] {
-  const count = BUBBLES.cluster[0] + Math.floor(rand() * (BUBBLES.cluster[1] - BUBBLES.cluster[0] + 1));
-  return Array.from({ length: count }, () => ({
-    x: side * between(rand, [BUBBLES.minX, BUBBLES.maxX]), y: between(rand, BUBBLES.y), z: between(rand, BUBBLES.z),
-    vx: side * between(rand, BUBBLES.outward), vy: between(rand, BUBBLES.rise),
-    life: between(rand, BUBBLES.life), size: between(rand, BUBBLES.size), phase: rand() * Math.PI * 2,
-  }));
+export interface BubblePose { eye: Vec3; yaw: number; pitch: number }
+/** 视线正交基（前 / 右 / 上），与 camera.pack 一致。 */
+export function cameraBasis(yaw: number, pitch: number): { forward: Vec3; right: Vec3; up: Vec3 } {
+  const forward = forwardOf(yaw, pitch);
+  const right = forwardOf(yaw + Math.PI / 2, 0);
+  const up: Vec3 = [
+    right[1] * forward[2] - right[2] * forward[1],
+    right[2] * forward[0] - right[0] * forward[2],
+    right[0] * forward[1] - right[1] * forward[0],
+  ];
+  return { forward, right, up };
 }
-/** 气泡在相机局部空间的位置（上浮、外飘、轻摆，摆幅小于 minX 余量，始终不越过准星一侧）。 */
-export const bubblePosition = (b: Bubble, age: number): Vec3 =>
-  [b.x + b.vx * age + Math.sin(age * 5 + b.phase) * BUBBLES.sway * Math.sign(b.x), b.y + b.vy * age, b.z];
+
+export interface Bubble { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number; phase: number }
+/** 一簇 3–5 颗小气泡，生成瞬间落在面罩左下 / 右下边缘的世界坐标，之后完全脱离相机在 3D 世界里上浮。 */
+export function bubbleCluster(side: -1 | 1, pose: BubblePose, rand: Rand): Bubble[] {
+  const { forward, right, up } = cameraBasis(pose.yaw, pose.pitch);
+  const count = BUBBLES.cluster[0] + Math.floor(rand() * (BUBBLES.cluster[1] - BUBBLES.cluster[0] + 1));
+  return Array.from({ length: count }, () => {
+    const fwd = between(rand, BUBBLES.forward);
+    const lat = side * between(rand, BUBBLES.side);
+    const vert = between(rand, BUBBLES.up);
+    const out = side * between(rand, BUBBLES.outward);
+    return {
+      x: pose.eye[0] + forward[0] * fwd + right[0] * lat + up[0] * vert,
+      y: pose.eye[1] + forward[1] * fwd + right[1] * lat + up[1] * vert,
+      z: pose.eye[2] + forward[2] * fwd + right[2] * lat + up[2] * vert,
+      vx: right[0] * out, vy: between(rand, BUBBLES.rise), vz: right[2] * out,
+      life: between(rand, BUBBLES.life), size: between(rand, BUBBLES.size), phase: rand() * Math.PI * 2,
+    };
+  });
+}
+/** 气泡在 3D 世界空间的位置：沿世界 +Y 上浮、轻微水平外飘与柔和摇摆，不受后续视角转动或移动影响。 */
+export const bubblePosition = (b: Bubble, age: number): Vec3 => [
+  b.x + b.vx * age + Math.sin(age * 4.5 + b.phase) * BUBBLES.sway,
+  b.y + b.vy * age,
+  b.z + b.vz * age + Math.cos(age * 3.8 + b.phase) * BUBBLES.sway,
+];
 /** 淡入 0.15s、后 45% 生命淡出，峰值透明度克制。 */
 export const bubbleAlpha = (age: number, life: number) =>
   BUBBLES.alpha * smoothstep(0, 0.15, age) * (1 - smoothstep(life * 0.55, life, age));
@@ -113,11 +142,11 @@ export const bubbleAlpha = (age: number, life: number) =>
 export interface BubbleEmitter { timer: number; side: -1 | 1 }
 export const createBubbleEmitter = (rand: Rand): BubbleEmitter =>
   ({ timer: bubbleInterval({ sprinting: false, lowOxygen: false }, rand), side: rand() < 0.5 ? -1 : 1 });
-/** 推进发射计时；到点返回一簇新气泡并交替左右。心情变快时把剩余等待压到新区间上限内。 */
-export function stepBubbleEmitter(emitter: BubbleEmitter, dt: number, mood: BreathMood, rand: Rand): Bubble[] | null {
+/** 推进发射计时；到点按当前眼位朝向返回一簇世界空间气泡并交替左右。心情变快时把剩余等待压到新区间上限内。 */
+export function stepBubbleEmitter(emitter: BubbleEmitter, dt: number, mood: BreathMood, pose: BubblePose, rand: Rand): Bubble[] | null {
   emitter.timer = Math.min(emitter.timer - dt, bubbleRange(mood)[1]);
   if (emitter.timer > 0) return null;
-  const cluster = bubbleCluster(emitter.side, rand);
+  const cluster = bubbleCluster(emitter.side, pose, rand);
   emitter.side = emitter.side === 1 ? -1 : 1;
   emitter.timer = bubbleInterval(mood, rand);
   return cluster;

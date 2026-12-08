@@ -2,18 +2,24 @@
 #import forgeax_material::surface_v1::{SurfaceInput, SurfaceData}
 #import forgeax_material::parameters::{material}
 
-// 水下焦散：只在船外露天表面叠一层很淡、很慢的青蓝色流动波纹。
+// 水下焦散：只在船外露天表面叠一层稀疏、缓慢流动的淡青蓝波纹。
 // 底色仍是体素顶点色，PBR 保持全哑光（metallic 0 / roughness 1）；
 // causticsStrength <= 0.001（?caustics=0、大厅、船内、夜视仪）时直接返回基线结果，不做任何波纹计算。
 
-// 一层被正弦扭曲的脊线网：1 - |sin| 的交叉处形成细亮线，再取幂收窄，慢速漂移。
+// 大尺度单网脊线 + 低频漂移包络：相比密铺网格把光斑数量压掉 80% 以上，只留零散柔和的流动光斑。
 fn caustic_plane(p: vec2<f32>, t: f32) -> f32 {
+  let m1 = 0.5 + 0.5 * sin(p.x * 0.55 + p.y * 0.37 + t * 0.14);
+  let m2 = 0.5 + 0.5 * cos(p.y * 0.61 - p.x * 0.43 - t * 0.11);
+  let poolMask = smoothstep(0.28, 0.72, m1 * m2);
+  if (poolMask <= 0.001) {
+    return 0.0;
+  }
   var q = p;
-  q = q + 0.34 * vec2<f32>(sin(q.y * 1.7 + t * 0.55), cos(q.x * 1.9 - t * 0.47));
-  let a = 1.0 - abs(sin(q.x * 2.3 + q.y * 1.1 + t * 0.38));
-  let b = 1.0 - abs(sin(q.y * 2.7 - q.x * 0.8 - t * 0.33));
-  let c = 1.0 - abs(sin((q.x + q.y) * 1.6 + t * 0.29));
-  return pow(a * b, 2.2) * 0.75 + pow(b * c, 3.0) * 0.45;
+  q = q + 0.40 * vec2<f32>(sin(q.y * 1.45 + t * 0.42), cos(q.x * 1.55 - t * 0.36));
+  let a = 1.0 - abs(sin(q.x * 2.1 + q.y * 0.95 + t * 0.30));
+  let b = 1.0 - abs(sin(q.y * 2.3 - q.x * 0.75 - t * 0.26));
+  let ridge = smoothstep(0.40, 0.94, a * b);
+  return ridge * ridge * poolMask;
 }
 
 fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
@@ -26,19 +32,19 @@ fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
   let p = input.positionWS;
   let n = input.vertexNormalWS;
 
-  // 世界空间三向投影：波纹跨体素块连续，不随单个模型实例的坐标系跳变。
+  // 世界空间三向投影（约 2.6m 单元尺度）：波纹跨体素块连续且分布稀疏。
   var w = pow(abs(n), vec3<f32>(4.0));
   w = w / max(w.x + w.y + w.z, 1e-4);
   let ripple =
-    caustic_plane(p.zx * 0.9, t) * w.y +
-    caustic_plane(p.zy * 0.9 + vec2<f32>(3.1, 1.7), t) * w.x +
-    caustic_plane(p.xy * 0.9 + vec2<f32>(7.3, 5.2), t) * w.z;
+    caustic_plane(p.zx * 0.55, t) * w.y +
+    caustic_plane(p.zy * 0.55 + vec2<f32>(3.1, 1.7), t) * w.x +
+    caustic_plane(p.xy * 0.55 + vec2<f32>(7.3, 5.2), t) * w.z;
 
   // 光从水面来：朝上的面最亮，侧面减半，朝下的面只剩一点。
   let lit = mix(0.15, 1.0, smoothstep(-0.35, 0.65, n.y));
 
   // 淡青蓝，并混入一部分表面本色，避免像一层漂浮的荧光贴图。
   let tint = mix(pigment, vec3<f32>(0.30, 0.78, 0.95), 0.6);
-  let emission = tint * ripple * lit * strength * 0.16;
+  let emission = tint * ripple * lit * strength * 0.17;
   return SurfaceData(pigment, n, 0.0, 1.0, emission, 1.0, 1.0, 0.0);
 }
