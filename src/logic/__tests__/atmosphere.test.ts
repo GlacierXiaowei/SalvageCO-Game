@@ -21,17 +21,17 @@ describe('underwater atmosphere', () => {
     expect(isInsideShip([20, SHIP_SHELLS['L+2'].floor + 1.5, 0])).toBe(true);
   });
 
-  it('darkens the interior baseline by 15% and brightens exterior by 10% with tightened 8/15m fog', () => {
+  it('darkens the interior baseline by 15% and brightens exterior by 10% with tightened 6/12m fog', () => {
     const inside = airAt('dive', 0);
     const mid = airAt('dive', 0.5);
     const outside = airAt('dive', 1);
 
-    expect(inside.fogNear).toBe(8);
-    expect(inside.fogFar).toBe(15);
-    expect(inside.far).toBe(15 + CULLING.farMargin);
-    expect(outside.fogNear).toBe(8);
-    expect(outside.fogFar).toBe(15);
-    expect(outside.far).toBe(19);
+    expect(inside.fogNear).toBe(6);
+    expect(inside.fogFar).toBe(12);
+    expect(inside.far).toBe(12 + CULLING.farMargin);
+    expect(outside.fogNear).toBe(6);
+    expect(outside.fogFar).toBe(12);
+    expect(outside.far).toBe(16);
 
     // 较原最深基准（0.125 / 0.068 / [0.008, 0.061, 0.083]）压黑 15%。
     expect(inside.sun).toBeCloseTo(0.125 * 0.85, 5);
@@ -66,12 +66,13 @@ describe('underwater atmosphere', () => {
     expect(airAt('base', 1)).toEqual(hub);
   });
 
-  it('uses 16/23m fog and full-color unshadowed lighting when night vision is enabled underwater', () => {
+  it('uses 14/26m fog and full-color unshadowed lighting when night vision is enabled underwater', () => {
     const inside = airAt('dive', 0);
     const nv = airAt('dive', 0, true);
-    expect(nv.fogNear).toBe(16);
-    expect(nv.fogFar).toBe(23);
-    expect(nv.far).toBe(23 + CULLING.farMargin);
+    expect(nv.fogNear).toBe(14);
+    expect(nv.fogFar).toBe(26);
+    expect(nv.far).toBe(26 + CULLING.farMargin);
+    expect(nv.far).toBe(30);
     expect(nv.fogNear).toBe(NIGHT_VISION.fogNear);
     expect(nv.fogFar).toBe(NIGHT_VISION.fogFar);
     expect(nv.exposure).toBeGreaterThanOrEqual(CAMERA_OUTPUT.exposure);
@@ -103,14 +104,19 @@ describe('facing and headlamp', () => {
     }
   });
   it('smoothly dims headlamp and body fill near walls and keeps fill range within 4-5m', () => {
+    expect(HEADLAMP.intensity).toBe(175);
+    expect(HEADLAMP.range).toBe(16);
+    expect(HEADLAMP.fill.intensity).toBe(10);
+    expect(HEADLAMP.minScale).toBe(0.38);
+    expect(HEADLAMP.fill.minScale).toBe(0.38);
     expect(HEADLAMP.fill.range).toBeGreaterThanOrEqual(4);
     expect(HEADLAMP.fill.range).toBeLessThanOrEqual(5);
-    expect(headlampScale(0)).toBeCloseTo(HEADLAMP.minScale);
+    expect(headlampScale(0)).toBeCloseTo(0.38);
     expect(headlampScale(HEADLAMP.farDist)).toBeCloseTo(1);
     const mid = headlampScale((HEADLAMP.nearDist + HEADLAMP.farDist) / 2);
     expect(mid).toBeGreaterThan(HEADLAMP.minScale);
     expect(mid).toBeLessThan(1);
-    expect(headlampFillScale(HEADLAMP.minScale)).toBeCloseTo(HEADLAMP.fill.minScale);
+    expect(headlampFillScale(HEADLAMP.minScale)).toBeCloseTo(0.38);
     expect(headlampFillScale(1)).toBeCloseTo(1);
     const dimmed = stepSmooth(1, HEADLAMP.minScale, 0.05);
     const brightened = stepSmooth(HEADLAMP.minScale, 1, 0.05);

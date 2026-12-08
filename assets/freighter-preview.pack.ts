@@ -4,7 +4,7 @@ import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine
 import type { Plugin } from '@forgeax/engine/plugin';
 import { Camera, DirectionalLight, Fog, Skylight } from '@forgeax/engine/render';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
-import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
+import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { hullPieces } from '../src/data/freighter-model.ts';
 import { LAB_MESH_KEYS, MONSTER_MESHES } from '../src/data/game-models.ts';
@@ -20,7 +20,7 @@ import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
 import { RoomParts, labReducer } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { DECALS } from '../src/data/decals.ts';
-import { airAt } from '../src/logic/atmosphere.ts';
+import { airAt, isInsideShip } from '../src/logic/atmosphere.ts';
 import type { V3 } from '../src/data/voxel-shapes.ts';
 import { VOXEL_MATERIALS, voxelMeshAsset, SEAM_OVERLAP } from './voxels.pack.ts';
 import { PACKAGE_IDS, assetGuid, guidText } from './shared/asset-refs.ts';
@@ -414,8 +414,6 @@ export const preview:Plugin.Object<Config>={
         if(failure) throw failure;
         if(!player.sceneReady)return;
         if(!stream)return;
-        const y=player.position[1], shipX=player.position[0]-(mode==='lab'?originX:0);
-        const exterior=y>-17||(!(mode==='lab'&&preset)&&y>-19&&y<-16&&shipX>=13.5&&shipX<=20&&Math.abs(player.position[2])<=11);
         const lab=query.get('room-lab');
         const combat=lab==='combat'||lab==='arena';
         if(mode==='lab'){
@@ -430,9 +428,11 @@ export const preview:Plugin.Object<Config>={
           }
           for(let i=0;i<(lab==='containers'?7:preset?6:5);i++)
             if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
-          const air=airAt('dive',exterior?1:0,player.nightVision);
-          world.set(camera,Camera,{far:exterior?155:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
-          world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
+          const y=player.position[1], shipX=player.position[0]-originX;
+          const outside=preset||isInsideShip([shipX,y,player.position[2]])?0:1;
+          const air=airAt('dive',outside,player.nightVision);
+          world.set(camera,Camera,{far:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
+          world.set(fog,Fog,{near:air.fogNear,far:air.fogFar,color:air.color}).unwrap();
           world.set(sun,DirectionalLight,{intensity:air.sun,color:air.sunColor,castShadow:air.castShadow}).unwrap();
           world.set(sky,Skylight,{intensity:air.sky,color:air.skyColor,groundColor:air.groundColor}).unwrap();
           if(!combat && input.justPressedCode('KeyF'))stream.toggleDoor();
@@ -441,11 +441,10 @@ export const preview:Plugin.Object<Config>={
           if(mode==='lab'){
             if(combat||lab==='l0'||lab==='containers'||lab==='monsters')return 35;
             if(heavy||breach||mediumLab||smallLab||finale)return 48;
-            if(exterior&&(p.outside||p.pos[1]>=SHIP_SHELLS.L0.floor))return 160;
           }
           if(p.key.startsWith('seabed-'))return 65;
           if(p.outside||p.key.startsWith('rm-l'))return 48;
-          return 28;
+          return 31;
         });
       }}).unwrap();
       yield ()=>{world.removeSystem(Update,'salvage-freighter').unwrap();};

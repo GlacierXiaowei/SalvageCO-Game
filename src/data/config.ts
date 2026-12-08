@@ -51,7 +51,7 @@ export const HUB = { walkSpeed: 3.4, gravity: 18, eye: 1.25, interactDistance: 3
 // 水下以船内压黑基准为底（较原最深基准再压黑 15%），船外环境光与雾色整体提亮 10%，跨舱口约 0.6s 指数平滑过渡。
 export const ATMOSPHERE = {
   dive: {
-    fogNear: 8, fogFar: 15,
+    fogNear: 6, fogFar: 12,
     fogColor: [0.0068, 0.05185, 0.07055] as readonly [number, number, number],
     sun: 0.10625, sky: 0.0578,
     outsideBoost: 1.1,
@@ -68,7 +68,7 @@ export const LIGHT_COLORS = {
 } as const;
 /** 全彩清晰夜视仪视觉参数（去雾去污、纯白中性光还原物体本色，不泛绿不泛白；预览验证用，暂定）。 */
 export const NIGHT_VISION = {
-  fogNear: 16, fogFar: 23, fogColor: [0.035, 0.10, 0.15] as readonly [number, number, number],
+  fogNear: 14, fogFar: 26, fogColor: [0.035, 0.10, 0.15] as readonly [number, number, number],
   sun: 0.72, sunColor: [1, 1, 1] as readonly [number, number, number],
   sky: 0.96, skyColor: [0.95, 0.98, 1] as readonly [number, number, number],
   groundColor: [0.44, 0.50, 0.56] as readonly [number, number, number],
@@ -76,18 +76,18 @@ export const NIGHT_VISION = {
   lamp: 0,
 } as const;
 /**
- * 头灯双光方案：前向主聚光后移并配合前方宽采样平滑降光，range 匹配 15m 雾距避免远射；
+ * 头灯双光方案：前向主聚光后移并配合前方宽采样平滑降光，range 匹配 12m 雾距避免远射；
  * 周身补光（fill）为 4.5m 无阴影 PointLight，照开角色前后左右墙壁与脚下，贴墙同步柔和收敛。
  * range 从灯源算起，锥角为半角，强度单位为坎德拉。
  */
 export const HEADLAMP = {
-  intensity: 175, setback: 4.1, range: 19, tiltDownDeg: 5,
+  intensity: 175, setback: 4.1, range: 16, tiltDownDeg: 5,
   innerConeDeg: 8.5, outerConeDeg: 19.0, color: [1, 1, 1] as readonly [number, number, number],
-  minScale: 0.50, nearDist: 0.8, farDist: 4.5, dimRate: 8, brightenRate: 2.5,
+  minScale: 0.38, nearDist: 0.8, farDist: 4.5, dimRate: 8, brightenRate: 2.5,
   fill: {
     intensity: 10, range: 4.5, decay: 1.6, yOffset: -0.15,
     color: [0.92, 0.97, 1] as readonly [number, number, number],
-    minScale: 0.55,
+    minScale: 0.38,
   },
 } as const;
 /**
