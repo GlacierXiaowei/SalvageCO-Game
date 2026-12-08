@@ -31,7 +31,6 @@ export const camera: Plugin = {
     let outsideMix: number | null = null;
     let lampBase = 0;
     let lampScale = 1;
-    let wasLampOn = false;
     let currentFov: number = TUNING.cameraFov;
     let appliedFov: number = TUNING.cameraFov;
     let lastFocusMode: 'saw' | 'charge' | 'dash' | null = null;
@@ -184,11 +183,10 @@ export const camera: Plugin = {
             const lampOn = lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0);
             if (lampOn) {
               const targetScale = headlampScale(sampleWallDistance(p, yaw, pitch));
-              lampScale = !wasLampOn ? targetScale : stepSmooth(lampScale, targetScale, dt);
+              lampScale = stepSmooth(lampScale, targetScale, dt);
             } else {
               lampScale = 1;
             }
-            wasLampOn = lampOn;
             if (lamp !== undefined) {
               const back = HEADLAMP.setback;
               const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);
