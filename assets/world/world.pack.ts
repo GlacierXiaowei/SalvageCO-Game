@@ -9,6 +9,8 @@ import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
 export { objects } from '../../src/view/objects.ts';
 export { combatView } from '../../src/view/combat-view.ts';
 export { soundView } from '../../src/view/sound-view.ts';
+export { underwaterVfx } from '../../src/view/underwater-vfx.ts';
+export { underwaterCaustics } from '../../src/view/underwater-caustics.ts';
 import { GAME_MESHES } from '../../src/data/game-models.ts';
 import { VOXEL_SURFACE_ORDER } from '../../src/data/palette.ts';
 import { SOUNDS } from '../../src/data/sounds.ts';
@@ -25,7 +27,7 @@ interface SceneConfig {
   player: string;
   sound: string;
   scenes: Record<Stage, string>;
-  views: Record<'camera' | 'objects' | 'combatView' | 'roomLab', string>;
+  views: Record<'camera' | 'objects' | 'combatView' | 'roomLab' | 'underwaterVfx' | 'underwaterCaustics', string>;
 }
 
 export const scene: Plugin.Object<SceneConfig> = {
@@ -41,9 +43,9 @@ export const scene: Plugin.Object<SceneConfig> = {
       await playerFiber.await();
       const player = ctx.get('salvagePlayer') as SalvagePlayer;
       const views: Record<Stage, string[]> = {
-        dive: [config.views.roomLab, config.views.objects, config.views.combatView],
+        dive: [config.views.roomLab, config.views.objects, config.views.combatView, config.views.underwaterVfx, config.views.underwaterCaustics],
         gallery: [],
-        'room-lab': [config.views.roomLab],
+        'room-lab': [config.views.roomLab, config.views.underwaterVfx, config.views.underwaterCaustics],
       };
       let stopped = false;
       let disposeStage: (() => Promise<void>) | undefined;
@@ -164,6 +166,8 @@ export default definePack({
           objects: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/objects')) },
           combatView: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/combat-view')) },
           roomLab: { $asset: guidText(assetGuid(PACKAGE_IDS.preview, 'plugin/room-lab')) },
+          underwaterVfx: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/underwater-vfx')) },
+          underwaterCaustics: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/underwater-caustics')) },
         },
       },
     },
@@ -180,6 +184,14 @@ export default definePack({
     'plugin/objects': {
       kind: 'plugin', module: { specifier: './world.pack.ts', export: 'objects' },
       config: { meshes: meshRefs('mesh/container/', 'mesh/item/'), materials: VOXEL_MATERIAL_REFS },
+    },
+    'plugin/underwater-vfx': {
+      kind: 'plugin', module: { specifier: './world.pack.ts', export: 'underwaterVfx' },
+      config: { dropletsMaterial: { $asset: guidText(assetGuid(PACKAGE_IDS.materials, 'material/lab-droplets')) } },
+    },
+    'plugin/underwater-caustics': {
+      kind: 'plugin', module: { specifier: './world.pack.ts', export: 'underwaterCaustics' },
+      config: { matteMaterialGuids: [{ $asset: guidText(assetGuid(PACKAGE_IDS.materials, 'material/voxel-matte')) }] },
     },
   }),
 });
