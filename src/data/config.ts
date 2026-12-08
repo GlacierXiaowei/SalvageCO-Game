@@ -9,12 +9,12 @@ export const RULES = {
 // 实现暂定，待试玩。
 export const TUNING = {
   lookSensitivity: 0.0025, pitchLimit: 1.48,
-  interactDistance: 3, interactRadius: 0.7, playerRadius: 0.48,
+  interactDistance: 3, interactRadius: 0.7, playerRadius: 0.36,
   surfaceY: 0, spawn: [0, 0.7, 4] as const, ladder: [0, -0.4, 2] as const,
   opening: { deceleration: 0.3, dwell: 0.2, rollbackRamp: 0.7, rollbackRate: 0.22 },
   lidSeconds: 0.45, hudInterval: 0.08,
   fogNear: 8, fogFar: 28, seed: 20261110,
-  initialPitch: -0.15, cameraFar: 250, cameraFov: 70,
+  initialPitch: -0.15, cameraFar: 250, cameraFov: 76, // 【暂定】垂直视野，与 0.36 m 玩家碰撞球配合。
   /** 替换提示停留秒数；手动丢弃时物品落在潜水员下方的偏移。 */
   noticeSeconds: 4, dropBelow: 0.4, dropSpread: 0.35,
 } as const;

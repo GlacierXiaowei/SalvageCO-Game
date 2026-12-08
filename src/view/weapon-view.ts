@@ -8,7 +8,7 @@ import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import { resolveGameEntity } from '../../assets/shared/scene-refs.ts';
 import { ARSENAL, LAB_TOOLS } from '../data/combat-arsenal.ts';
 import { packRounds } from '../logic/shell-packs.ts';
-import { UTILITY_POUCH_MESH, SHELL_PACK_MESH, HAND_MESH, HAND_VIEW, LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
+import { UTILITY_POUCH_MESH, SHELL_PACK_MESH, HAND_MESH, HAND_VIEW, HELD_TOOL_SCALE, LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
 import { VOXEL_SURFACE_ORDER, lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
 import { facingQuat } from '../logic/atmosphere.ts';
@@ -21,6 +21,7 @@ type Vec = [number, number, number];
 type Quat = [number, number, number, number];
 const ZERO: Point = [0,0,0];
 const IDENTITY: Quat = [0,0,0,1];
+const HELD_TOOL_SIZE: Point = [HELD_TOOL_SCALE, HELD_TOOL_SCALE, HELD_TOOL_SCALE];
 const srgb = (hex: number): Point => {
   const ch = (shift: number) => {
     const c = ((hex >> shift) & 255) / 255;
@@ -706,7 +707,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           let frameCamQuat: Quat = IDENTITY;
           let frameForward: Vec = [0, 0, -1];
           const weaponToWorld = (local: Vec): Vec =>
-            add(frameCamPos, rotateVec(frameCamQuat, add(blends.lastPos, rotateVec(blends.lastQuat, local))));
+            add(frameCamPos, rotateVec(frameCamQuat, add(blends.lastPos, rotateVec(blends.lastQuat, add(ZERO, local, HELD_TOOL_SCALE)))));
           const weaponDirToWorld = (localDir: Vec): Vec =>
             norm(rotateVec(frameCamQuat, rotateVec(blends.lastQuat, localDir)));
 
@@ -1476,7 +1477,6 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             if(shown!==s.tool) {
               if(tool!==undefined)remove(tool);
               tool=entity('lab-held-'+s.tool,meshes.get(key)!,vox,ZERO,hand);
-              transform(tool,ZERO,IDENTITY,[1,1,1]);
               parts.length=0;
               for(const part of model.parts){
                 const custom=part.role==='blade'?blade:part.role==='tip'?tip:part.role==='serum'?serum:null;
@@ -1521,7 +1521,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             const hideMine = s.tool === 'mine' && !throwingMine && (
               s.mines === 0 || (s.actionAt >= 0 && age >= ARSENAL.mine.throwDelay - 1e-6 && age < ARSENAL.mine.throwDelay + 0.12)
             );
-            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [1, 1, 1]);
+            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : HELD_TOOL_SIZE);
             if(s.sawing&&s.hitStop<=0)spin=(spin+dt*58)%(2*Math.PI);
             for(const p of parts){
               let pos=p.at,rot=IDENTITY;

@@ -31,7 +31,9 @@ import { sampleInput } from './player-input.ts';
 import { COMBAT_LAYOUT } from '../../src/data/combat-gallery.ts';
 import { combatHud, createCombatSandbox, stepCombatSandbox } from '../../src/logic/combat-sandbox.ts';
 import { ARENA_LAYOUT } from '../../src/data/arena-gallery.ts';
-import { arenaHud, createArena, stepMonsterArena, type ArenaSandbox } from '../../src/logic/monster-arena.ts';
+import { shipGallery } from '../../src/data/arena-ship-gallery.ts';
+import { shipLayout } from '../../src/logic/freighter-layout.ts';
+import { arenaHud, createArena, createShipArena, stepMonsterArena, type ArenaSandbox } from '../../src/logic/monster-arena.ts';
 
 /** 下潜请求被拒绝的原因，界面据此显示提示。 */
 type HubAlert = 'noContract' | 'cannotAfford';
@@ -50,6 +52,7 @@ const player: Plugin = {
     let arena: ArenaSandbox | undefined;
     let arenaSpawn: number | undefined;
     const arenaToggle = createEdgeLatch();
+    const arenaDebugToggle = createEdgeLatch();
     const targetBodies = new Map<string,EntityHandle>();
     const labEdges = { release:createEdgeLatch(), dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
     let labSlot: number | undefined, labHeld = false;
@@ -164,13 +167,19 @@ const player: Plugin = {
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
       const labMode = new URLSearchParams(state.roomLabSearch).get('room-lab');
-      if (labMode === 'combat' || labMode === 'arena') {
+      if (labMode === 'combat' || labMode === 'arena' || labMode === 'ai') {
         if (!lab) {
-          if (labMode === 'arena') lab = arena = createArena(ARENA_LAYOUT);
+          if(labMode==='ai'){
+            const labParams=new URLSearchParams(state.roomLabSearch);
+            const seed=labParams.get('seed');
+            const n=seed===null?TUNING.seed:Number(seed);
+            if(!Number.isSafeInteger(n))throw new Error('Invalid room-lab seed');
+            lab=arena=createShipArena(shipGallery(shipLayout(n)),labParams.get('ai-debug')==='1');state.roomLabSeed=n;
+          }else if (labMode === 'arena') lab = arena = createArena(ARENA_LAYOUT);
           else lab = createCombatSandbox(COMBAT_LAYOUT);
           world.insertResource('salvage/combat-lab', lab);
         }
-        Object.assign(state, { roomLab:true, gallery:'deep', yaw:0, pitch:0, bagOpen:false, station:null });
+        Object.assign(state, { roomLab:true, gallery:'deep', yaw:labMode==='ai'?-Math.PI/2:0, pitch:0, bagOpen:false, station:null });
         teleport(lab.position);
         drain();
         syncStage();
@@ -385,6 +394,7 @@ const player: Plugin = {
             if (arena) {
               for (let i=1;i<=6;i++) if(input.keyboard.justPressedCode('F'+i)) arenaSpawn=i;
               arenaToggle.push(input.keyboard.justPressedCode('KeyK'));
+              arenaDebugToggle.push(input.keyboard.justPressedCode('F8'));
             }
           } else if (state.roomLab) {
             for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
@@ -434,7 +444,7 @@ const player: Plugin = {
                 const labInput={...frame, yaw:state.yaw, pitch:state.pitch, held:labHeld, pressed:attackLatch.consume(),
                   released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
                   reset:labEdges.reset.consume(), reload:reloadLatch.consume(), slot:labSlot};
-                if (arena) stepMonsterArena(arena,{...labInput, spawn:arenaSpawn, toggleMode:arenaToggle.consume()},dt);
+                if (arena) stepMonsterArena(arena,{...labInput, spawn:arenaSpawn, toggleMode:arenaToggle.consume(), toggleDebug:arenaDebugToggle.consume()},dt);
                 else stepCombatSandbox(lab,labInput,dt);
                 labSlot=undefined; arenaSpawn=undefined;
                 state.fovCue = lab.rush?.kind === 'dash'

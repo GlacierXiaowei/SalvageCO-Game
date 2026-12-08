@@ -13,7 +13,7 @@ export const ARSENAL = {
   lance: { damage: 20, multiplier: 1.5, range: 2.45, minRush: 0.90, rushRange: 3.6, thrustReach: 2.35, reachRamp: 0.08, falloff: 0.35, cooldown: 0.7, chargeDelay: 0.15, stabDelay: 0.14, windup: 0.8, stamina: 25, travelTime: 0.50, moveScale: 0.8 },
   harpoon: { damage: 15, range: 12.6, dropAfter: 9.8, capacity: 16, clip: 4, cooldown: 0.3, reload: 1.4, speed: 25, drop: 28, pickupRadius: 2, pickupDelay: 0.25 },
   shotgun: { damage: 60, range: 8.0, fullRange: 2.2, nearRadius: 0.40, capacity: 8, reservePack: 12, shellRepairPrice: 2400, clip: 2, cooldown: 1.1, reload: 1.5, spread: 0.24, impulse: 8.5, recoilSpeed: 11, recoilDrag: 5.0 },
-  saw: { damage: 12, range: 1.7, radius: 0.45, interval: 0.2, stepSize: 0.1, breakTime: 1, seconds: 64, heatTime: 4, moveScale: 0.8 },
+  saw: { damage: 12, range: 2.4, radius: 0.75, interval: 0.2, stepSize: 0.1, breakTime: 1, seconds: 64, heatTime: 4, moveScale: 0.8 },
   mine: { damage: 50, capacity: 4, radius: 3.3, slowFactor: 0.2, slowSeconds: 2, fuse: 2.1, throwDelay: 0.14, speed: 5.0, lift: 2.15, drop: 2.9 },
   repair: { capacity: 6, time: 5, heal: 40 },
   dash: { damage: 25, range: 4.5, duration: 0.28, falloff: 0.45, initial: 2, max: 3, recharge: 10 },

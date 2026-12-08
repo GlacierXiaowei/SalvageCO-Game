@@ -108,6 +108,24 @@ const set = (p: Record<string, Quat>, id: string, q: Quat) => { p[id] = p[id] ? 
 /** 本次出手用哪一侧：swing 在出手瞬间 +1，所以后摇阶段要退回上一侧。-1 = l，+1 = r。 */
 const swingSide = (m: MonsterState) => ((m.swing - (m.phase === 'recover' ? 1 : 0)) % 2 === 0 ? -1 : 1);
 
+// Hip-to-toe vectors of the right legs in the spider rig. The left legs mirror X.
+const SPIDER_TOES: readonly V3[] = [
+  [.752, -.444, .503], [.867, -.444, .199], [.859, -.444, -.272], [.718, -.444, -.526],
+];
+
+/** Keep the yaw sweep in the support plane and lift only the swinging toe along the surface normal. */
+function spiderStep(i: number, side: number, yaw: number, lift: number): Quat {
+  const [x, y, z] = SPIDER_TOES[i];
+  const turn = turnY(yaw);
+  const [tx, , tz] = rotateV(turn, [x * side, y, z]);
+  const reach = Math.hypot(tx, tz);
+  // The hip pivot is 0.468 m above the support plane. Leave room for the rounded toe tip.
+  const targetY = 0.016 - 0.468 + lift;
+  const tilt = Math.asin(targetY / Math.hypot(reach, y)) - Math.atan2(y, reach);
+  const sin = Math.sin(tilt / 2) / reach;
+  return quatMul([-tz * sin, 0, tx * sin, Math.cos(tilt / 2)], turn);
+}
+
 export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number): MonsterView {
   const p = pose(), hidden = new Set<string>();
   const st = liveStats(m);
@@ -125,6 +143,8 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       const g = m.stride * 2.4;
       const side = swingSide(m);
       offset[1] += Math.sin(c * 1.3) * 0.05;
+      // 遇低梁 / 转弯自动俯身：整身绕躯干枢轴前倾到水平。stoop 由逻辑层按原朝向插值一半的速率缓动（3B2-P6）。
+      rootPitch += (m.stoop ?? 0) * Math.PI / 2;
       set(p, 'torso', rot(0.1 + 0.28 * w + Math.sin(c * 1.1) * 0.03 + 0.08 * cock + 0.36 * hit,
         Math.sin(c * 0.5) * 0.06 + side * (0.55 * cock - 0.5 * hit), Math.sin(c * 0.6) * 0.07 - side * 0.08 * hit));
       for (const [id, sgn] of [['l', -1], ['r', 1]] as const) {
@@ -144,17 +164,21 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
     case 'eel': {
       const charging = m.phase === 'windup', fleeing = m.phase === 'flee';
       const fired = c - m.firedAt;
-      const amp = charging ? 0.05 : fleeing ? 0.62 : 0.2 + 0.16 * w;
-      const omega = charging ? 2 : fleeing ? 12 : 3 + 3.5 * w;
+      const baseAmp = 0.2 + 0.16 * w;
+      const enter = smooth(m.phaseTime / 0.12);
+      const amp = charging ? baseAmp + (0.05 - baseAmp) * enter
+        : fleeing ? baseAmp + (0.62 - baseAmp) * enter : baseAmp;
+      const pitchAmp = 0.05 + (fleeing ? 0.15 * enter : 0);
+      const phase = m.swimPhase;
       const chain = ['seg-1', 'seg-2', 'seg-3', 'tail'];
       chain.forEach((id, i) => {
-        const wave = Math.sin(c * omega - (i + 1) * 1.1) * amp * (i === 3 ? 1.4 : 1);
+        const wave = Math.sin(phase - (i + 1) * 1.1) * amp * (i === 3 ? 1.4 : 1);
         // 蓄力时尾巴小幅摆动稳姿（低频、连贯）。
-        const steady = charging && i >= 2 ? Math.sin(c * 9 + i) * 0.04 : 0;
-        set(p, id, rot(Math.sin(c * omega * 0.5 - i) * (fleeing ? 0.2 : 0.05), wave + steady));
+        const steady = charging && i >= 2 ? Math.sin(c * 5.4 + i) * 0.04 : 0;
+        set(p, id, rot(Math.sin(phase * 0.5 - i) * pitchAmp, wave + steady));
       });
       // 头部持续锁向玩家（俯仰），游动时轻微反向摆头。
-      set(p, 'head', rot(-m.aim * (charging ? 1 : 0.4), Math.sin(c * omega) * -0.06 * (charging ? 0 : 1)));
+      set(p, 'head', rot(-m.aim * (charging ? 1 : 0.4), Math.sin(phase) * -0.06 * (charging ? 0 : 1)));
       // 受惊甩尾急退：整条身体翻滚一圈。
       if (fleeing) rootRoll += Math.PI * 2 * smooth(m.phaseTime / Math.max(0.01, m.phaseLength));
       // 口瓣：静止模型是张开的，1 = 合拢，负值 = 猛烈外翻露出深喉。
@@ -171,19 +195,27 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
       break;
     }
     case 'spider': {
-      // 对角交错步态：l1 r2 l3 r4 一组，r1 l2 r3 l4 另一组；贴墙静伏时八足不动，只有爬行才迈步。
-      const g = m.stride * Math.PI * 2 + c * 0.2;
-      const resting = m.phase === 'rest', leaping = m.phase === 'leap', falling = m.phase === 'fall';
-      const onWall = m.surface >= 0;
+      // 对角两组只随位移换相，低速平滑收回足端摆幅，原地转向沿用镜像支撑姿态。
+      const g = m.stride * Math.PI * 2;
+      const telegraphing = m.leapTelegraph > 0;
+      const tele = telegraphing ? clamp(1 - m.leapTelegraph / 0.28) : 0;
+      const crouch = telegraphing ? smooth(tele) : 0;
+      const gait = telegraphing || m.phase === 'rest' || m.phase === 'dead' ? 0 : smooth((w - .045) / .4);
+      const leaping = m.phase === 'leap', falling = m.phase === 'fall';
       const k = m.combo, jab = engaged && k < 2, pounce = engaged && k === 2;
       const jabSide = k === 0 ? -1 : 1;
-      offset[1] += Math.sin(c * 2) * 0.008 - (resting ? 0.05 : 0) + Math.abs(Math.sin(g)) * 0.02 * w;
-      let bodyPitch = resting ? Math.sin(c * 5) * 0.03 : 0;
+      let bodyPitch = 0;
       if (jab) offset[2] += 0.12 * hit;
       if (pounce) {
         // 第 3 击：压低身姿 → 跃扑前窜 + 双螯牙猛咬。
         offset[1] += -0.12 * cock + 0.14 * hit; offset[2] += 0.5 * hit;
         bodyPitch += 0.2 * cock - 0.28 * hit;
+      }
+      if (telegraphing) {
+        // 飞扑起跳前 0.25–0.3s 压身蓄力：后缩压低身躯并抬首微颤，让玩家肉眼可读即将扑下。
+        offset[1] -= 0.22 * crouch;
+        offset[2] -= 0.14 * crouch;
+        bodyPitch -= 0.28 * crouch + Math.sin(c * 42) * 0.03 * crouch;
       }
       if (leaping) bodyPitch -= 0.15;
       set(p, 'body', rot(bodyPitch));
@@ -192,26 +224,35 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
         for (let i = 1; i <= 4; i++) {
           const group = (i + (sgn > 0 ? 1 : 0)) % 2;
           const ph = g + group * Math.PI;
-          const swing = Math.cos(ph) * 0.34 * w;
-          // 贴墙只靠步态挪脚，静伏时八足不动；地面待机保留极轻的触地微动。
-          const scrabble = onWall ? 0 : Math.sin(c * 3 + i) * 0.015;
-          const lift = Math.max(0, Math.sin(ph)) * 0.32 * w + (resting ? 0 : scrabble);
-          let pitch = 0, yaw = ahead * swing, roll = sgn * lift;
+          const lift = Math.max(0, Math.sin(ph)) ** 2 * .105 * gait;
+          let yaw = ahead * Math.cos(ph) * .115 * gait;
+          if (m.tuck) {
+            // 向各自的前后端镜像收腿，给相邻腿保留间距。
+            yaw = yaw * (1 - m.tuck) + (i <= 2 ? ahead : -ahead) * .53 * m.tuck;
+          }
+          const step = spiderStep(i - 1, sgn, yaw, lift);
+          let pitch = 0, attackYaw = 0, roll = 0;
           if (i === 1 && jab && sgn === jabSide) {
             // 前 2 击：左右前足交替直刺戳击（先高抬后拉，再笔直向前下戳）。
             pitch += -0.8 * cock + 0.38 * hit;
-            yaw += ahead * (-0.3 * cock + 0.6 * hit);
+            attackYaw += ahead * (-0.3 * cock + 0.6 * hit);
             roll += sgn * 0.25 * cock;
           } else if (i <= 2 && pounce) {
             pitch += (-0.6 * cock + 0.3 * hit) * (i === 1 ? 1 : 0.6);
-            yaw += ahead * 0.35 * hit;
+            attackYaw += ahead * 0.35 * hit;
           }
-          if (leaping) { pitch += i <= 2 ? -0.7 : 0.25; yaw += ahead * (i <= 2 ? 0.4 : -0.35); }
+          if (telegraphing) {
+            // 蓄力预兆：第一对前足高扬外张、第二对半抬、后足后蹬蓄势。
+            if (i === 1) { pitch -= 0.95 * crouch; attackYaw += ahead * 0.45 * crouch; roll += sgn * 0.35 * crouch; }
+            else if (i === 2) { pitch -= 0.45 * crouch; attackYaw += ahead * 0.2 * crouch; }
+            else { pitch += 0.32 * crouch; attackYaw -= ahead * 0.28 * crouch; }
+          }
+          if (leaping) { pitch += i <= 2 ? -0.7 : 0.25; attackYaw += ahead * (i <= 2 ? 0.4 : -0.35); }
           if (falling) roll += sgn * Math.sin(c * 14 + i) * 0.3;
-          set(p, `leg-${id}-${i}`, rot(pitch, yaw, roll));
+          set(p, `leg-${id}-${i}`, quatMul(step, rot(pitch, attackYaw, roll)));
         }
-        // 双螯牙：戳击时微张；第 3 击与飞扑时大张后猛咬合。
-        const open = pounce ? 0.65 * cock - 0.3 * hit : leaping ? 0.6 : jab ? 0.2 * cock : 0;
+        // 双螯牙：戳击时微张；第 3 击、蓄力预兆与飞扑时大张后猛咬合。
+        const open = telegraphing ? 0.75 * crouch : pounce ? 0.65 * cock - 0.3 * hit : leaping ? 0.6 : jab ? 0.2 * cock : 0;
         set(p, 'fang-' + id, rot(-0.1 * open, sgn * open));
       }
       break;
@@ -286,13 +327,17 @@ export function animateMonster(m: MonsterState, t: AnimTarget, floorGap: number)
 
 export interface RiggedPart { id: string; pos: V3; quat: Quat }
 /** 与 specimen() 相同的父子层级：子关节 = 父关节位置 + 父旋转 ·（子 pivot − 父 pivot），旋转逐级相乘。 */
-export function rigMonster(kind: MonsterModelId, base: V3, facing: Quat, p: Readonly<Record<string, Quat>>): RiggedPart[] {
+export function rigMonster(kind: MonsterModelId, base: V3, facing: Quat, p: Readonly<Record<string, Quat>>, scale = 1): RiggedPart[] {
   const joints = new Map<string, { pos: V3; quat: Quat; rest: V3 }>();
   const root = { pos: base, quat: facing, rest: [0, 0, 0] as V3 };
   const out: RiggedPart[] = [];
   for (const { id, parent, model } of MONSTER_MODELS[kind]) {
     const j = parent === null ? root : joints.get(parent)!;
-    const rel: V3 = [model.pivot[0] - j.rest[0], model.pivot[1] - j.rest[1], model.pivot[2] - j.rest[2]];
+    const rel: V3 = [
+      (model.pivot[0] - j.rest[0]) * scale,
+      (model.pivot[1] - j.rest[1]) * scale,
+      (model.pivot[2] - j.rest[2]) * scale,
+    ];
     const d = rotateV(j.quat, rel);
     const pos: V3 = [j.pos[0] + d[0], j.pos[1] + d[1], j.pos[2] + d[2]];
     const quat = quatMul(j.quat, p[id] ?? IDENTITY);

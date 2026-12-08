@@ -1,4 +1,4 @@
-import { buildCeilingLamp, RoomParts } from './room-models.ts';
+import { buildCeilingUvLamp, RoomParts } from './room-models.ts';
 import { onWall } from './decals.ts';
 import { VOXEL_UNIT, type V3 } from './voxel-shapes.ts';
 
@@ -101,6 +101,14 @@ function companionway() {
     plate(p,lo,hi,'wall-top');
     if (lo[1]===0) p.block(pt(lo[0],0,lo[2]),pt(hi[0],17,hi[2]),'wall-mid',false);
   }
+  // Safe-room exit green on the interior upper skin only; exterior weather-deck facade stays wall-top.
+  for (const [lo, hi] of [
+    [[-60,17,-59],[-59,84,59]], [[-59,17,-60],[59,84,-59]],
+    [[-59,17,59],[59,84,60]], [[59,17,-59],[60,84,-27]],
+    [[59,17,27],[60,84,59]], [[59,74,-27],[60,84,27]],
+  ] as const) {
+    p.block(pt(lo[0],lo[1],lo[2]),pt(hi[0],hi[1],hi[2]),'med-green',false);
+  }
   for (const sign of [-1,1]) {
     const [z0,z1] = sign<0 ? [-64,-58] : [58,64];
     for (const x of [-55,0,55]) plate(p,[x-2,4,z0],[x+2,83,z1],rim);
@@ -113,9 +121,11 @@ function companionway() {
   plate(p,[57,0,-26],[64,4,26],frame);
   plate(p,[57,74,-30],[64,78,30],frame);
   p.translated(pt(0,84,0), mount => {
-    const lamp = buildCeilingLamp(false);
+    const lamp = buildCeilingUvLamp();
     mount.model.shapes.push(...lamp.model.shapes);
     mount.solids.push(...lamp.solids);
+    if (lamp.model.lights) (mount.model.lights ??= []).push(...lamp.model.lights);
+    mount.scatters.push(...lamp.scatters);
   });
   // An unbroken outer eave seals the wall heads. Each half of the folded
   // 3.5 m roof climbs toward the raised longitudinal seam.

@@ -1,7 +1,7 @@
 import { ROOM_MODULES, SOCKET_SIZES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { DECAL_LIFT, type WorldDecal } from './decals.ts';
 import { RoomCarving, beam, fittedFrame, heavyCeiling, heavyDeck, heavyWall, precisionCeiling, precisionDeck, precisionWall, finishedPrecisionWall, type AuditedCeilingPipe, type DeckGrid } from './room-kit.ts';
-import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type V3, type VoxelModel } from './voxel-shapes.ts';
+import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type ModelLight, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
 export type DoorState = 'open' | 'sealed';
@@ -14,6 +14,9 @@ const cellCenter = (p: V3) => vector(p, n => n - U / 2);
 const steel = 'door-frame', dark = 'wall-skirt', rim = 'marine-steel', pale = 'wall-top';
 export const CARGO_CASE = { x: 2.96875, top: .65625, z: .3125 } as const;
 
+export type UvScatterKey = 'uv-scatter-wall' | 'uv-scatter-ceiling';
+export interface UvScatter { key: UvScatterKey; pos: V3; yaw?: number }
+
 export class RoomParts extends RoomCarving {
   declare auditMark?: (kind:string,name:string)=>void;
   declare auditReplaceSolid?: (before:RoomSolid,after:RoomSolid[])=>void;
@@ -25,6 +28,7 @@ export class RoomParts extends RoomCarving {
   model: VoxelModel;
   solids: RoomSolid[] = [];
   decals: WorldDecal[] = [];
+  scatters: UvScatter[] = [];
   constructor(id: string) {
     super();
     // Cell k covers [k*u,(k+1)*u]. Thus meshed edges and collision bounds coincide.
@@ -75,6 +79,8 @@ export class RoomParts extends RoomCarving {
     }
     for(const s of source.solids)this.solids.push({min:move(s.min),max:move(s.max)});
     for(const decal of source.decals)this.decals.push({...decal,pos:move(decal.pos)});
+    for(const light of source.model.lights??[])(this.model.lights??=[]).push({...light,at:move(light.at)});
+    for(const scatter of source.scatters)this.scatters.push({...scatter,pos:move(scatter.pos)});
   }
 }
 
@@ -138,8 +144,7 @@ type Impact = readonly [
 ];
 const IMPACTS: Record<SampleRoom, readonly Impact[]> = {
   'CON-01': [['starboard',.91,1.28,.61,.45,'chip'], ['port',-1.07,.53,.51,.29,'scrape']],
-  'CON-03': [['starboard',-1.85,1.72,.72,.58,'dent'], ['port',2.48,1.65,.58,.56,'chip'],
-    ['bow',1.72,1.55,.52,.48,'scrape']],
+  'CON-03': [],
   'RM-S01': [['stern',-.94,1.91,.76,.53,'chip'], ['starboard',-.92,2.28,.47,.38,'dent']],
   'RM-M01': [['port',2.16,1.98,.52,.54,'dent'], ['starboard',-1.36,1.45,1.26,.62,'scrape']],
   'RM-L02': [['port',-5.75,4.35,.78,.56,'chip'], ['starboard',3.45,4.42,.85,.54,'dent'],
@@ -192,8 +197,7 @@ const STAINS: Record<SampleRoom|LargeRoom, readonly Stain[]> = {
   'RM-L03':[['port',3.72,4.10,.78,.88,'brown'],['starboard',-1.56,4.43,.86,.77,'gray'],
     ['stern',2.81,4.17,.88,.91,'brown'],['bow',-.84,4.61,.75,.72,'gray']],
   'CON-01': [['port',1.39,1.76,.53,.65,'gray']],
-  'CON-03': [['port',-2.35,2.38,.58,.62,'gray'], ['starboard',2.45,1.28,.54,.72,'brown'],
-    ['stern',-1.85,1.82,.48,.65,'gray']],
+  'CON-03': [],
   'RM-S01': [['port',1.19,1.94,.42,.72,'brown'], ['stern',1.29,2.24,.39,.32,'gray']],
   'RM-M01': [['starboard',2.82,2.05,.51,.75,'gray'], ['bow',1.44,1.8,.32,.57,'brown']],
   'RM-L02': [['port',5.85,4.15,.76,.82,'brown'], ['starboard',-4.15,4.55,.92,.78,'gray'],
@@ -230,13 +234,13 @@ const PRECISION_IMPACT_EDGE = .10;
 const WALL_IMPACTS:Record<RoomModuleId,readonly Impact[]>={
   ...IMPACTS,...SMALL_IMPACTS,...MEDIUM_IMPACTS,...upperImpacts,
   'CON-02':[['port',1.04,2.12,.40,.34,'chip'],['bow',-1.08,1.66,.31,.51,'scrape']],
-  'CON-04':[['port',1.22,2.38,.49,.57,'dent'],['stern',-1.37,1.94,.36,.34,'chip']],
+  'CON-04':[],
   'RM-S02':[['stern',-.45,1.63,.53,.34,'chip'],['port',.98,1.86,.44,.30,'scrape']],
 };
 const WALL_STAINS:Record<RoomModuleId,readonly Stain[]>={
   ...STAINS,...SMALL_STAINS,...MEDIUM_STAINS,
   'CON-02':[['starboard',.45,1.82,.34,.59,'gray'],['stern',-1.22,.68,.23,.33,'brown']],
-  'CON-04':[['starboard',-.39,2.86,.43,.71,'gray'],['bow',.65,1.52,.35,.59,'brown']],
+  'CON-04':[],
   'RM-S02':[['bow',1.66,1.97,.36,.49,'gray'],['starboard',-.56,1.49,.42,.60,'brown']],
 };
 const nearOpenDoor = (doors:Opening[],along:number,y:number) =>
@@ -540,7 +544,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
     }
   }
   // Mid-landing: chamfered steel deck, anti-slip edge, under-ribs, gusseted H-columns, and outer guardrails.
-  const midX1 = 3.34;
+  const midX1 = 3.78125; // Flush with the east bulkhead's collision face.
   p.cbox([xEnd, 1.46875, -.76], [midX1, 1.625, highZ], U, steel, true);
   p.block([xEnd + .0625, 1.5625, -.70], [midX1 - .0625, 1.625, highZ - .0625], 'deck-plate-a', false);
   p.block([xEnd, 1.5625, -.76], [xEnd + 2 * U, 1.625, highZ], 'safety-yellow', false);
@@ -548,7 +552,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
     p.block([xEnd + .06, 1.375, lz], [midX1 - .06, 1.46875, lz + .125], dark, true);
   for (const z of [-.76, highZ - .21875]) {
     p.cbox([midX1 - .21875, 0, z], [midX1, 1.46875, z + .21875], U / 2, dark, true);
-    p.block([midX1 - .25, 0, z - U], [midX1 + U, 3 * U, z + .25], 'worn-steel', true);
+    p.block([midX1 - .25, 0, z - U], [midX1, 3 * U, z + .25], 'worn-steel', true);
     p.bar([midX1 - .20, 1.06, z + .11], [xEnd + .38, 1.44, z + .11], .055, steel, true);
   }
   for (const lz of [-.70, .33, 1.37, highZ - .06])
@@ -597,12 +601,12 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
   p.barnacles(3.00, 0, 2.20);
   }
 
-  // Wet-zone ecology: warped steel sheet, silt, barnacles, and solid kelp tufts along wall bases.
+  // Wet-zone ecology: warped steel sheet, silt, barnacles, and decorative kelp tufts along wall bases.
   fallenSheet(p, .25, 2.28, 1.25, .42, .34, true);
   silt(p, .92, 2.55, .82, .24);
   silt(p, -2.95, 2.52, .65, .24);
   for (const [x, z, h] of [[.42, 2.66, .39], [1.10, 2.70, .62], [-3.32, 2.58, .48], [-3.45, -2.55, .44]])
-    kelp(p, x, z, h, 0, true);
+    kelp(p, x, z, h, 0, false);
   for (const [bx, bz] of [[-3.55, -2.62], [3.50, 2.58], [-1.25, 2.68]]) p.barnacles(bx, 0, bz);
 }
 
@@ -1325,7 +1329,7 @@ function cargo(p: RoomParts, shaftX?:number, ship=false) {
   for (const [x, z, h] of [[-4.2, -5.38, .91], [-3.82, -5.63, .59], [3.85, -5.58, .78], [4.35, -5.28, .54],
     [-5.1, -4.72, .36], [5.15, -4.65, .88], [7.25, -2.25, 1.05], [6.95, 1.48, .72],
     [-6.6, -3.17, .97], [-6.93, -2.85, .76], [-5.98, -2.56, .47], [-.02, -2.18, .48]])
-    kelp(p, x, z, h, 0, true);
+    kelp(p, x, z, h, 0, false);
   for (const [x, z, w, d] of [[-4.36, -5.42, .67, .39], [4.68, -5.27, 1.15, .52],
     [6.95, -3.45, .58, .55], [-6.4, -2.91, 1.12, .52], [.14, -2.18, .75, .42]])
     silt(p, x, z, w, d);
@@ -1334,8 +1338,8 @@ function cargo(p: RoomParts, shaftX?:number, ship=false) {
   p.bar([3.95, -.021, -3.82], [4.42, -.20, -3.69], .047, 'oxidized-steel', true);
   p.bar([6.15, -.02, -3.42], [5.62, -.16, -3.47], .063, steel, true);
   p.bar([4.87, -.21, -3.94], [5.22, -.16, -4.45], .052, 'oxidized-steel', true);
-  kelp(p, 4.72, -3.66, .49, -7 * U, true);
-  kelp(p, 5.65, -3.24, .34, -5 * U, true);
+  kelp(p, 4.72, -3.66, .49, -7 * U, false);
+  kelp(p, 5.65, -3.24, .34, -5 * U, false);
 
   // Collapsed east catwalk remnant leaning against east wall: exact same 0.25m steel grating rhythm,
   // 3 dark I-beam stringers, jagged oxidized fracture edges, and attached twisted guardrail.
@@ -3790,7 +3794,7 @@ export function buildFreightContainer(paint:typeof holdColors[number],opening:bo
     const cx=x+dx,cz=z+dz;
     p.lathe([cx,0,cz],bottom,.13,h=>h<.065?.13:.13-(h-.065)*.65,'marine-brass');
     p.barnacles(cx+.10,0,cz);
-    p.spike([cx+.06,.02,cz+.06],[cx+.16,.17,cz+.09],.042,.016,'kelp-olive',true);
+    p.spike([cx+.06,.02,cz+.06],[cx+.16,.17,cz+.09],.042,.016,'kelp-olive',false);
     p.cbox([cx-.10,bottom,cz-.10],[cx+.10,top,cz+.10],2*U,paint,true);
     for(const y of [bottom,top-.18]){
       p.rbox([cx-.11,y,cz-.11],[cx+.11,y+.18,cz+.11],U,'worn-steel');
@@ -3921,6 +3925,61 @@ export function buildCeilingLamp(broken:boolean){
   return p;
 }
 
+export const STAIR_UV_LAMP = 'stair-uv-lamp';
+export const CEILING_UV_LAMP = 'ceiling-lamp-uv';
+const UV_PAINT = 'uv-purple';
+export function stairUvLight(at:V3, direction:V3 = [0, -1, 0]):ModelLight {
+  return {at,color:UV_PAINT,intensity:2.2,range:4.8,kind:'spot',direction,innerConeDeg:18,outerConeDeg:74};
+}
+
+/** Explosion-proof industrial strip UV lamp. Backplate sits at x=0; tube faces +X along Z. */
+export function buildStairUvLamp(){
+  const p=new RoomParts(STAIR_UV_LAMP);
+  // Compact strip fixture entirely above doorway clear height; pure decorative (no collision).
+  p.cbox([0,-3*U,-12*U],[1.5*U,3*U,12*U],U,steel,false);
+  for(const z of [-10*U,10*U]){
+    p.block([0,-3.5*U,z-U],[1.5*U,3.5*U,z+U],'worn-steel',false);
+    for(const y of [-2.5*U,2.5*U])p.drum(0,[1.6*U,y,z],.6*U,.5*U,'galvanized-pipe',false);
+  }
+  for(const s of [-1,1]){
+    const z0=s<0?-12*U:9*U, z1=s<0?-9*U:12*U;
+    p.cbox([1.5*U,-3*U,z0],[5.2*U,3*U,z1],.5*U,'machine-graphite',false);
+    p.drum(2,[3.2*U,0,s*12.5*U],1.1*U,.6*U,'galvanized-pipe',false);
+  }
+  // Upper deflector hood channels UV scatter downward.
+  p.cbox([1.5*U,2*U,-9.5*U],[5.5*U,3.2*U,9.5*U],.5*U,'worn-steel',false);
+  p.drum(2,[3.2*U,-.2*U,0],1.5*U,9*U,UV_PAINT,false);
+  // Explosion-proof protective cage hoops and front guard rail.
+  for(const z of [-6*U,-2*U,2*U,6*U]){
+    p.block([1.5*U,-2.6*U,z-.5*U],[5.3*U,-1.8*U,z+.5*U],rim,false);
+    p.block([4.6*U,-2.6*U,z-.5*U],[5.4*U,2.2*U,z+.5*U],rim,false);
+  }
+  p.bar([5.2*U,-1.5*U,-9*U],[5.2*U,-1.5*U,9*U],.45*U,rim,false);
+  p.model.lights=[stairUvLight([4.5*U,-2*U,0],[0.24,-0.97,0])];
+  p.scatters.push({key:'uv-scatter-wall',pos:[4.2*U,-1.5*U,0]});
+  return p;
+}
+
+/** Intact twin-tube explosion-proof UV ceiling fixture for V6 safe-room shafts & L0 companionway. */
+export function buildCeilingUvLamp(){
+  const p=new RoomParts(CEILING_UV_LAMP);
+  p.cbox([-.625,-.09,-.16],[.625,0,.16],U,'worn-steel',true);
+  for(const x of [-.54,.54]){
+    p.block([x-.07,-.20,-.15],[x+.07,-.08,.15],'machine-graphite',false);
+    p.drum(0,[x+(x<0?-.09:.09),-.13,0],.032,.025,'galvanized-pipe',false);
+  }
+  for(const z of [-.075,.075])p.drum(0,[0,-.14,z],.046,.47,UV_PAINT,false);
+  for(const x of [-.36,-.12,.12,.36]){
+    p.block([x-.016,-.205,-.15],[x+.016,-.185,.15],rim,false);
+    for(const z of [-.145,.145])p.block([x-.016,-.205,z-.016],[x+.016,-.08,z+.016],rim,false);
+  }
+  for(const z of [-.14,.14])p.bar([-.47,-.19,z],[.47,-.19,z],.014,rim,false);
+  p.solids.push({min:[-.60,-.20,-.15],max:[.60,-.08,.15]});
+  p.model.lights=[stairUvLight([0,-.18,0],[0,-1,0])];
+  p.scatters.push({key:'uv-scatter-ceiling',pos:[0,-.18,0]});
+  return p;
+}
+
 function freight(p: RoomParts) {
   const outerX=7.875-3*U,outerZ=5.875-3*U,innerZ=3.6875;
   for(const s of [-1,1]) {
@@ -3991,7 +4050,7 @@ function engineRoom(p: RoomParts, withAirWalk=false) {
       p.spike([x,.27,side(1.38)],[x,.11,side(1.79)],.145,.065,steel);
       if((i+(s>0?1:0))%3===0){
         p.barnacles(x+.18,0,side(1.83));
-        p.spike([x-.16,0,side(1.87)],[x-.08,.23,side(1.9)],.046,.016,'kelp-olive',true);
+        p.spike([x-.16,0,side(1.87)],[x-.08,.23,side(1.9)],.046,.016,'kelp-olive',false);
       }
       const [rib0,rib1]=limits(1.23,1.51);
       p.cbox([x-.45,.51,rib0],[x-.32,3.25,rib1],.045,olive);
@@ -4338,7 +4397,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         p.auditMark?.('facility',`${side} bilge growth`);
         silt(p,x,z,.15,.13);
         p.barnacles(x+.10,0,z-.03);
-        kelp(p,x,z,shaft?.31:.39,0,true);
+        kelp(p,x,z,shaft?.31:.39,0,false);
       }
     }else if(id==='CON-01'){
       const half=end?hz:hx;
@@ -4350,7 +4409,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
           wear===2?[['starboard',-1.06,1.47,.27,.55,'brown']]:[];
         precisionPatina(p,id,side,face,half,doors,impacts,stains);
         if(hydrant&&side==='port')p.translated([0,0,-(hz-1.21875)],corridorHydrant);
-        if(wear===5&&side==='starboard')kelp(p,-1.10,hz-.34,.31,0,true);
+        if(wear===5&&side==='starboard')kelp(p,-1.10,hz-.34,.31,0,false);
       }
     }else if(precision){
       const impacts=IMPACTS[id].filter(([wallSide])=>wallSide===side);
@@ -4374,21 +4433,21 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
         ()=>end?height:height-14*U);
       if(smallDetail && side==='bow'){
         const z=hz-.46,x=-hx+.25;
-        silt(p,x,z,.23,.14); kelp(p,x+.05,z-.20,.31,0,true); p.barnacles(x,0,z);
+        silt(p,x,z,.23,.14); kelp(p,x+.05,z-.20,.31,0,false); p.barnacles(x,0,z);
       }
       if(!end){
         const z=face+(positive?-1:1)*.24;
         if(id==='RM-M02'&&!positive){
           silt(p,-2.95,z,.38,.16);
-          kelp(p,-2.75,z,.34,0,true);
+          kelp(p,-2.75,z,.34,0,false);
           p.barnacles(-3.12,.03,z);
         }else if(id==='RM-M03'&&positive){
           silt(p,1.72,z,.36,.15);
-          kelp(p,1.88,z,.32,0,true);
+          kelp(p,1.88,z,.32,0,false);
           p.barnacles(1.60,.03,z);
         }else if(id==='RM-M04'&&positive){
           silt(p,2.18,z,.34,.15);
-          kelp(p,2.35,z,.35,0,true);
+          kelp(p,2.35,z,.35,0,false);
           p.barnacles(2.18,.03,z);
         }
       }
@@ -4467,14 +4526,17 @@ export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
 
 function stairOpeningRail(p:RoomParts,middle:boolean){
   const x0=snap(-2.16),x1=snap(2.24),z0=snap(-.88),z1=snap(.88);
+  const westGapEnd=snap(-.96);
   // The west end is the exit from the flight below. Keep its channel flush.
   p.block([x0-2*U,-4*U,z0],[x0,0,z1],steel);
   for(const z of [z0-2*U,z1]){
-    const short=middle && z===z1, end=short?snap(-.96):x1+2*U;
+    const short=middle && z===z1, end=short?westGapEnd:x1+2*U;
     p.block([x0,-4*U,z],[end,0,z+2*U],steel);
     p.block([x0,0,z],[end,.125,z+U],'safety-yellow');
-    for(const x of short?[x0,end-2*U]:[x0,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
-    for(const h of [.5,1])p.block([x0,h,z],[end,h+2*U,z+2*U],rim);
+    if(!short){
+      for(const x of [westGapEnd,x0+1.5,x1-1.5,x1])p.block([x,0,z],[x+2*U,1.0625,z+2*U],steel);
+      for(const h of [.5,1])p.block([westGapEnd,h,z],[end,h+2*U,z+2*U],rim);
+    }
     if(middle)for(let x=x0+.125;x+.125<end;x+=.375)
       p.block([x,0,z],[x+.125,.125,z+U],'console-ink',false);
   }

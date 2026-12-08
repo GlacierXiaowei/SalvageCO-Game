@@ -251,10 +251,9 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
       ];
       for(const [tx0,tx1,ty] of tiers)
         if(snap(tx1)>snap(tx0)&&ty<topY)p.block([tx0,ty,z1],[Math.min(maxX,tx1),topY,maxZ],'door-frame');
-      // Thin raised ceiling east of Flight-2 opening (3.875 m lip -> 3.75 m turn vault).
+      // Keep the stairwell lip; the deck above covers the east turn.
       const lipEnd=Math.min(maxX,snap(x1+.25));
       if(lipEnd>x1)p.block([x1,Math.min(topY-4*U,h+20*U),z0],[lipEnd,topY,z1],'door-frame');
-      if(maxX>lipEnd)p.block([lipEnd,Math.min(topY-8*U,h+16*U),z0],[maxX,topY,z1],'door-frame');
       // Sleek 1U coaming on west/north edges and flat portion of south edge only.
       for(const [x,z,a,b] of [[x0-2*U,z0-2*U,x0,z1+2*U],[x0,z0-2*U,x1,z0],[x0,z1,Math.min(x1,step0),z1+2*U]])
         p.block([x,h-U,z],[a,h,b],'wall-rib',true);
@@ -589,7 +588,7 @@ export function heavyWall(p:RoomParts,side:Side,face:number,half:number,doors:Op
     if(p.model.id==='RM-L02'&&side==='starboard'&&a<-6)continue;
     const foot=pt(a,0,.29);
     p.barnacles(foot[0],0,foot[2]);
-    for(const n of [-.15,.04,.22])p.spike(pt(a+n,0,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive',true);
+    for(const n of [-.15,.04,.22])p.spike(pt(a+n,0,.29),pt(a+n+.11,.45+Math.abs(n),.34),.065,U,'kelp-olive',false);
     if(!clear(a,1.7))continue;
     const axis=end?0:2;
     p.drum(axis,pt(a,1.7,.2),.26,.08,'door-frame');
@@ -703,7 +702,9 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
     // The mess side skins sit behind their stiffeners so both central aisles retain 2 m.
     const plate=mess&&!end&&Math.abs(face)<=3?U:4*U, rib=plate+3*U;
     const medical=p.model.id==='RM-S03';
-    p.block(...bounds(a,b,y,top,0,plate),medical?'med-white':'wall-top',false);
+    const safeRoom=p.model.id==='CON-03'||p.model.id==='CON-04';
+    const wallDamage=safeRoom?undefined:damagedAt;
+    p.block(...bounds(a,b,y,top,0,plate),medical?'med-white':safeRoom?'med-green':'wall-top',false);
     const [skinMin,skinMax]=bounds(a,b,y,top,0,finale?plate:rib);
     p.solids.push({min:skinMin,max:skinMax});
     const strip=(bottom:number,upper:number,back:number,front:number,paint:string)=>{
@@ -714,8 +715,8 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
         const [min,max]=bounds(a,b,low,high,plate,front);
         p.solids.push({min,max});
       }
-      if(damagedAt && front>plate)
-        p.carve(...bounds(a,b,low,high,plate,front),q=>damagedAt(q[along]-U/2,q[1]-U/2));
+      if(wallDamage && front>plate)
+        p.carve(...bounds(a,b,low,high,plate,front),q=>wallDamage(q[along]-U/2,q[1]-U/2));
     };
     strip(0,1.25,0,plate,medical?'med-mint':'wall-mid');
     strip(0,.42,0,plate,'wall-mid-gray-2');
@@ -740,7 +741,7 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
       p.auditMark?.('rib',`${side} rib at ${r}`);
       const placed=typeof profile==='function';
       const seed=placed?profile(r):wear;
-      const selected=placed?hash(seed)<.55:(side==='port'||side==='starboard'&&wear%3===1)&&index===(wear+(face>0?1:0))%ribCount;
+      const selected=!safeRoom&&(placed?hash(seed)<.55:(side==='port'||side==='starboard'&&wear%3===1)&&index===(wear+(face>0?1:0))%ribCount);
       const chipY=placed?snap(.38+hash(seed+1)*(h-heavyKneeDepth-1.04)):.43+.31*((wear+index)%4);
       const chipHeight=placed?(7+Math.floor(hash(seed+2)*8))*U:.31;
       const fracture=placed&&selected&&hash(seed+3)<.44&&chipY>=y+6*U&&chipY+chipHeight+6*U<=ribTop;
@@ -783,11 +784,11 @@ export function precisionWall(p:RoomParts,side:Side,face:number,half:number,h:nu
         }
       };
       let start=y, brokenBelow=false;
-      if(damagedAt){
+      if(wallDamage){
         const left=snap(r-2*U),right=snap(r+2*U);
         for(let row=snap(y);row<snap(ribTop);row+=U){
           for(let a=left;a<right;a+=U){
-            if(!damagedAt(a,row))continue;
+            if(!wallDamage(a,row))continue;
             drawRib(start,row,brokenBelow,true);
             start=row+U;
             brokenBelow=true;

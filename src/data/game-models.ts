@@ -420,6 +420,7 @@ export const ANGLER_LIGHT: ModelLight = (() => {
 export const HAND_VIEW = {
   knuckles: [.405,-.267,-.645] as V3,
   pivot: [.27,-.28,-.25] as V3, yaw:-.20, pitch:.13, grip:[0,.065,-.421875] as V3 } as const;
+export const HELD_TOOL_SCALE = 0.85;
 export const handModel = diverGauntlet;
 export const spearModel = salvageDart;
 
@@ -433,9 +434,9 @@ const completeInjector={...injector,id:'repair-kit',shapes:[
   ...injectorSerum(SERUM_AT[1]/fine,SERUM_AT[2]/fine).shapes,
 ]};
 export function toolModel(tool: Tool, loaded: boolean): ToolModel {
-  if (tool==='crowbar') return {model:crowbar,tilt:-.68,scale:1};
-  if (tool==='harpoon') return {model:loaded?harpoonLoaded:harpoonEmpty,tilt:.05,scale:.85};
-  return {model:completeInjector,tilt:.07,scale:1};
+  if (tool==='crowbar') return {model:crowbar,tilt:-.68,scale:HELD_TOOL_SCALE};
+  if (tool==='harpoon') return {model:loaded?harpoonLoaded:harpoonEmpty,tilt:.05,scale:.85*HELD_TOOL_SCALE};
+  return {model:completeInjector,tilt:.07,scale:HELD_TOOL_SCALE};
 }
 export const toolMeshId=(tool:Tool,loaded:boolean):string=>toolModel(tool,loaded).model.id;
 
@@ -476,7 +477,7 @@ export interface LabToolPart {
 export interface LabToolModel {
   key: string;
   emptyKey?: string;
-  /** 第一人称右下角持握基准位姿（相机空间位置 + 偏航/俯仰/横滚角），手持与工作台统一为 1:1 真实尺寸。 */
+  /** 第一人称右下角持握基准位姿（相机空间位置 + 偏航/俯仰/横滚角）。 */
   pos: V3;
   yaw: number;
   pitch: number;

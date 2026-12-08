@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_FLOOR, ARENA_LAYOUT, ARENA_TUNING, CLIMB_SURFACES, CRAB_RAGE, MONSTER_STATS } from '../../data/arena-gallery.ts';
+import { ARENA_FLOOR, ARENA_LAYOUT, ARENA_TUNING, CLIMB_SURFACES, CRAB_RAGE, MONSTER_SCALE, MONSTER_STATS } from '../../data/arena-gallery.ts';
 import { ARSENAL, HIT_STOP, SHIELD } from '../../data/combat-arsenal.ts';
 import { MONSTER_MODELS } from '../../data/monster-models.ts';
 import { combatHud, createCombatSandbox, shielded, stepCombatSandbox, type CombatLabInput, type Target } from '../combat-sandbox.ts';
 import { createArena, eelRecoverPace, FLOOR, landOnFloor, liveStats, spawnArena, stepMonsterArena, type ArenaInput, type ArenaSandbox } from '../monster-arena.ts';
 import { animateMonster, attackCurve, rigMonster } from '../../view/monster-animator.ts';
+import { bodies } from '../ship-nav3d.ts';
 
 const DT = 1 / 60;
 const idle = (o: Partial<ArenaInput> = {}): ArenaInput => ({
@@ -43,7 +44,7 @@ describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
     expect(MONSTER_STATS.drowned).toMatchObject({ hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9 });
     expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 25, speed: 2.6, reach: 10, windup: 0.5, recover: 2.5 });
     expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3 });
-    expect(ARENA_TUNING).toMatchObject({ leapRange: 5.5, leapCooldown: 5, slamFrontHeight: 3.5, slamFrontStun: 1.6, slamWaveStun: 1.2, packRadius: 12 });
+    expect(ARENA_TUNING).toMatchObject({ leapRange: 5.5, leapCooldown: 5, slamFrontHeight: 3.5 * MONSTER_SCALE.juggernaut, slamFrontStun: 1.6, slamWaveStun: 1.2, packRadius: 12 });
     expect(SHIELD.breakDamage).toBe(20);
     expect(CRAB_RAGE).toMatchObject({ speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 });
     expect(ARENA_TUNING.eelCooldown).toBe(1);
@@ -128,7 +129,7 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
     run(dash.s, 0.4);
     expect(dash.t.poise).toBeCloseTo(1.0, 9);
     const harpoon = arenaWith(4, 5);
-    stepMonsterArena(harpoon.s, idle({ slot: 3, pressed: true }), DT);
+    stepMonsterArena(harpoon.s, idle({ slot: 3, pitch: -0.1, pressed: true }), DT);
     run(harpoon.s, 0.5);
     expect(harpoon.t.poise).toBeCloseTo(0.5, 9);
     expect(harpoon.t.hp).toBeCloseTo(85 - 0.75, 9);
@@ -148,7 +149,7 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
   });
 
   it('turns into a 2.6 m/s, 9-damage, 0.15 s windup glass cannon once the shell breaks', () => {
-    const { s, t } = arenaWith(4, 8, true);
+    const { s, t } = arenaWith(4, 9, true);
     stepMonsterArena(s, idle({ slot: 6 }), DT);
     stepMonsterArena(s, idle({ pressed: true }), DT);
     expect(run(s, 3, {}, () => !t.shield)).toBe(true);
@@ -236,17 +237,18 @@ describe('juggernaut slam zones and stun', () => {
     expect(combatHud(s).status).toContain('眩晕');
   });
 
-  it('the frontal zone reaches 3.5 m above the floor', () => {
-    expect(slam(0, 3.4).hp).toBe(70);
-    expect(slam(0, 3.7).hp).toBe(100);
+  it('the frontal zone reaches the scaled height above its feet', () => {
+    const limit = 3.5 * MONSTER_SCALE.juggernaut;
+    expect(slam(0, limit - 0.05).hp).toBe(70);
+    expect(slam(0, limit + 0.05).hp).toBe(100);
   });
 
-  it('the ground shockwave behind it deals 0 but stuns for 1.2 s; swimming above 1.35 m dodges it', () => {
+  it('the ground shockwave behind it stuns for 1.2 s; swimming above its scaled height dodges it', () => {
     const low = slam(Math.PI, 1.25);
     expect(low.hp).toBe(100);
     expect(low.stun).toBeGreaterThan(1.1);
     expect(low.stun).toBeLessThanOrEqual(1.2);
-    const high = slam(Math.PI, 1.6);
+    const high = slam(Math.PI, 1.35 * MONSTER_SCALE.juggernaut + 0.05);
     expect(high.hp).toBe(100);
     expect(high.stun).toBe(0);
   });
@@ -288,6 +290,18 @@ describe('spider: wall spawn, wall bites and 3D pounce', () => {
     expect(run(s, 4, {}, () => m.phase === 'rest')).toBe(true);
     expect(m.surface).toBeGreaterThanOrEqual(0);
     expect(s.hp).toBe(40);
+  });
+
+  it('a wall bite misses a diver that crosses behind the spider during windup', () => {
+    const s = createArena(ARENA_LAYOUT, []);
+    stepMonsterArena(s, idle({ spawn: 3, toggleMode: true }), DT);
+    const t = s.targets[0], m = t.monster!;
+    const [x, y, z] = t.pos;
+    s.position = [x + 0.65, y, z - 0.6];
+    expect(run(s, 1, {}, () => m.phase === 'windup')).toBe(true);
+    s.position = [x - 0.65, y, z - 0.6];
+    expect(run(s, 1, {}, () => m.phase === 'recover')).toBe(true);
+    expect(s.hp).toBe(100);
   });
 
   it('lurks motionless on the wall until the diver comes into sight within 5.5 m, even as the diver strafes', () => {
@@ -448,6 +462,33 @@ describe('spider: wall spawn, wall bites and 3D pounce', () => {
   });
 });
 
+describe('stair-shaft safe zone (3B2-P7)', () => {
+  const runSafe = (s: ArenaSandbox, seconds: number, o: Partial<ArenaInput> = {}) => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) { s.safe = true; stepMonsterArena(s, idle(o), DT); }
+  };
+  it('no weapon or item goes off and the crosshair is hidden; the E dash still moves but deals no damage', () => {
+    for (const slot of [1, 2, 3, 4, 5, 6, 7]) {
+      const { s, t } = arenaWith(4, 1.6);
+      s.hp = 60;
+      runSafe(s, DT, { slot });
+      const hp = t.hp, poise = t.poise, mines = s.mines, kits = s.kits, loaded = s.loaded, shells = s.shotgunLoaded, saw = s.sawSeconds;
+      runSafe(s, DT, { pressed: true, held: true });
+      runSafe(s, 1.2, { held: true });
+      runSafe(s, DT, { released: true });
+      runSafe(s, 0.8);
+      expect([t.hp, t.poise, s.mines, s.kits, s.loaded, s.shotgunLoaded, s.sawSeconds, s.hp], 'slot ' + slot).toEqual([hp, poise, mines, kits, loaded, shells, saw, 60]);
+      expect(s.projectiles).toHaveLength(0);
+      expect(combatHud(s).safe).toBe(true);
+    }
+    const { s, t } = arenaWith(4, 3);
+    const start = s.position, hp = t.hp, poise = t.poise;
+    runSafe(s, DT, { dash: true });
+    runSafe(s, 0.4);
+    expect(s.position).not.toEqual(start);
+    expect([t.hp, t.poise]).toEqual([hp, poise]);
+  });
+});
+
 describe('hit-stop', () => {
   it('a crowbar hit freezes the weapon and the target for ~35 ms, slowing the monster clock to 0.05x', () => {
     const { s, t } = arenaWith(1, 1.1);
@@ -521,8 +562,8 @@ describe('hit-stop', () => {
     expect(s.hp).toBe(100);
   });
 
-  it('keeps the saw in front, inside the narrow reach, and on the open side of a wall', () => {
-    const positions: Target['pos'][] = [[-0.45, 0, -1.7], [0.3, 0, -1.2], [0.46, 0, -0.7], [0, 0, -1.71], [0, 0, 0.1]];
+  it('keeps the saw in front, within range and radius, and on the open side of a wall', () => {
+    const positions: Target['pos'][] = [[-0.79, 0, -2.44], [0.3, 0, -1.2], [0.81, 0, -0.7], [0, 0, -2.46], [0, 0, 0.1]];
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [{ min: [0.1, -1, -0.82], max: [0.5, 1, -0.8] }],
       targets: positions.map((pos, i) => ({
         id: String(i), pos, size: [0.1, 0.1, 0.1], shield: false, movable: false, hp: 20,
@@ -531,9 +572,38 @@ describe('hit-stop', () => {
     stepCombatSandbox(s, idle({ slot: 5, held: true }), 0.2);
     expect(s.targets.map(t => t.hp)).toEqual([8, 20, 20, 20, 20]);
   });
+
+  it('saws the near face of a long box whose center is out of range', () => {
+    const s = createCombatSandbox({
+      spawn: [0, 0, 0], solids: [],
+      targets: [{ id: 'long', pos: [0, 0, -3.5], size: [0.4, 0.4, 3], shield: false, movable: false, hp: 20 }],
+    });
+    stepCombatSandbox(s, idle({ slot: 5, held: true }), 0.2);
+    expect(s.targets[0].hp).toBe(8);
+  });
 });
 
 describe('monster animator', () => {
+  it('scales all five hitboxes, ship sections and joints by the same factor without changing hp or damage', () => {
+    const originals = [
+      ['drowned', [0.7, 1.78, 0.7], 0.9, [0.8, 1.78], 40, 8],
+      ['eel', [1.3, 0.8, 1.3], 0.39, [0.45, 0.45], 50, 25],
+      ['spider', [1.5, 0.78, 1.5], 0.4, [1.46, 0.78], 100, 20],
+      ['crab', [1.4, 1.5, 1.4], 0.78, [1.51, 1.5], 85, 18],
+      ['juggernaut', [1.15, 2.36, 1.15], 1.18, [1.78, 2.36], 160, 30],
+    ] as const;
+    for (const [kind, size, center, [width, height], hp, damage] of originals) {
+      const scale = MONSTER_SCALE[kind];
+      expect(MONSTER_STATS[kind]).toMatchObject({ size: size.map(x => x * scale), center: center * scale, hp, damage });
+      expect(bodies[kind]).toMatchObject({ width: width * scale, height: height * scale });
+      const base = [1, 2, 3] as [number, number, number];
+      const rig = rigMonster(kind, base, [0, 0, 0, 1], {}, scale);
+      rig.forEach((joint, i) => MONSTER_MODELS[kind][i].model.pivot.forEach((x, axis) => {
+        expect(joint.pos[axis]).toBeCloseTo(base[axis] + x * scale, 9);
+      }));
+    }
+  });
+
   it('rigs all 38 joints with the 3A parent/pivot chain', () => {
     expect(Object.values(MONSTER_MODELS).flat()).toHaveLength(38);
     for (const [kind, parts] of Object.entries(MONSTER_MODELS)) {

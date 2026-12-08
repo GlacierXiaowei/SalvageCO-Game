@@ -12,6 +12,7 @@ import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
 import { arenaGallery, ARENA_SCENERY } from '../src/data/arena-gallery.ts';
 import { monsterLabView } from '../src/view/monster-lab-view.ts';
 import { combatLabView } from '../src/view/combat-lab-view.ts';
+import type { ArenaSandbox } from '../src/logic/monster-arena.ts';
 import { containerGallery, heightGauge } from '../src/data/container-gallery.ts';
 import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/monster-gallery.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
@@ -340,7 +341,7 @@ export const preview:Plugin.Object<Config>={
       const breach=q.get('room-lab')==='2.5c';
       const mediumLab=q.get('room-lab')==='2.5d', smallLab=q.get('room-lab')==='2.5e';
       const finale=q.get('room-lab')==='2.5f';
-      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','combat','monsters','arena'].includes(q.get('room-lab')??'');
+      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['l0','containers','combat','monsters','arena','ai'].includes(q.get('room-lab')??'');
       const text=q.get('seed');
       if(q.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -353,6 +354,8 @@ export const preview:Plugin.Object<Config>={
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
+      const shipAI=query.get('room-lab')==='ai'&&player.roomLab
+        ?world.getResource<ArenaSandbox>('salvage/combat-lab').arena.ship:undefined;
       let stopMonsterMist:(() => void)|undefined;
       let mode:'lab'|'dive'|undefined;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
@@ -378,6 +381,10 @@ export const preview:Plugin.Object<Config>={
       if(mode==='lab'){
         const lab=query.get('room-lab');
         const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
+        if(shipAI){
+          arrangement=shipAI.gallery;
+          seed=player.roomLabSeed;
+        }
         if(monsters){
           const gallery=monsterGallery();
           arrangement=gallery;
@@ -397,13 +404,13 @@ export const preview:Plugin.Object<Config>={
         else if(inspection) jump(-1,{eye:[-11.65,-23.74,.22],look:[-4.5,-23.74,.22]});
         else if(!preset&&query.has('station')&&arrangement.stationIds!.includes(query.get('station')!))
           jump(arrangement.viewIds!.length+9+arrangement.stationIds!.indexOf(query.get('station')!));
-        else jump(requested===null||preset?0:arrangement.viewIds!.indexOf(requested as RoomModuleId)+1);
+        else if(!shipAI) jump(requested===null||preset?0:arrangement.viewIds!.indexOf(requested as RoomModuleId)+1);
       }else{
         seed=player.seed;
         arrangement=shipLayout(seed);
       }
       stream=createFreighterStream(ctx,config,arrangement.pieces,mode==='lab'?originX:0,mode==='lab'&&mediumLab,
-        mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined);
+        mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery);
       if(mode==='dive'){
         await stream.loadEntry();
         player.toggleFreighterDoor=stream.toggleDoor;
@@ -417,7 +424,7 @@ export const preview:Plugin.Object<Config>={
         const y=player.position[1], shipX=player.position[0]-(mode==='lab'?originX:0);
         const exterior=y>-17||(!(mode==='lab'&&preset)&&y>-19&&y<-16&&shipX>=13.5&&shipX<=20&&Math.abs(player.position[2])<=11);
         const lab=query.get('room-lab');
-        const combat=lab==='combat'||lab==='arena';
+        const combat=!!shipAI||lab==='combat'||lab==='arena';
         if(mode==='lab'){
           const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
           const n=arrangement!.views.length;
@@ -435,10 +442,11 @@ export const preview:Plugin.Object<Config>={
           world.set(fog,Fog,{near:exterior?47:air.fogNear,far:exterior?155:air.fogFar,color:air.color}).unwrap();
           world.set(sun,DirectionalLight,{intensity:air.sun,color:air.sunColor,castShadow:air.castShadow}).unwrap();
           world.set(sky,Skylight,{intensity:air.sky,color:air.skyColor,groundColor:air.groundColor}).unwrap();
-          if(!combat && input.justPressedCode('KeyF'))stream.toggleDoor();
+          if((!combat||shipAI) && input.justPressedCode('KeyF'))stream.toggleDoor();
         }
         stream.update(world.getResource(Time).delta,p=>{
           if(mode==='lab'){
+            if(shipAI)return 55;
             if(combat||lab==='l0'||lab==='containers'||lab==='monsters')return 35;
             if(heavy||breach||mediumLab||smallLab||finale)return 48;
             if(exterior&&(p.outside||p.pos[1]>=SHIP_SHELLS.L0.floor))return 160;
@@ -477,7 +485,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   for(const group of ['junctions','small'] as const)for(const {key} of sharedDoorMeshes(group))
     meshes[key]={$asset:ref(group,`mesh/${key}`)};
   for(const key of [...holdColors.flatMap(c=>['open','closed'].map(state=>`hold-${c}-${state}`)),
-    'ceiling-lamp-intact','ceiling-lamp-broken'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
+    'ceiling-lamp-intact','ceiling-lamp-broken','ceiling-lamp-uv'])meshes[key]={$asset:ref('freight',`mesh/${key}`)};
   for(const id of smallLabIds)for(const {side} of ROOM_MODULES[id].sockets)for(let style=0;style<4;style++){
     const {key}=smallFrame(id,side,style);
     meshes[key]={$asset:ref('small',`mesh/${key}`)};
@@ -491,5 +499,9 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   meshes.plate={$asset:ref('geometry','mesh/box')};
   return ok({...sceneryMeshes,[`mesh/${gauge.id}`]:gaugeMesh.value,'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},
     config:{meshes,deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
-      decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}]))}}});
+      decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}])),
+      uvScatter:{
+        'uv-scatter-wall':{mesh:{$asset:ref('junctions','mesh/uv-scatter-wall')},mat:{$asset:ref('materials','material/uv-scatter')}},
+        'uv-scatter-ceiling':{mesh:{$asset:ref('freight','mesh/uv-scatter-ceiling')},mat:{$asset:ref('materials','material/uv-scatter')}},
+      }}}});
 }});

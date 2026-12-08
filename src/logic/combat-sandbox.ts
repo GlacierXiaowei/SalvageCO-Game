@@ -74,10 +74,14 @@ export interface CombatSandbox {
   hurtAt: number;
   /** 最近一次打中目标的时间与结果（准星中央 ✕ 命中标记：白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。 */
   markAt: number; mark: 'flesh' | 'shell' | 'kill';
+  /** 玩家在楼梯井安全区内（由实船竞技场每帧写入）：所有武器与道具不出手，E 冲刺只位移不伤害，HUD 隐藏准心。 */
+  safe: boolean;
   /** 玩家眩晕剩余秒数：期间锁定移动、冲刺、开火与技能，只保留慢速转视角。 */
   stun: number;
   /** 实怪场刷怪用的玩家水平朝向。 */
   lookYaw?: number;
+  /** 可选的目标击退位移裁剪器（实船模式用于防穿墙、防卡门框、防越界）。 */
+  moveTarget?: (s: CombatSandbox, t: Target, delta: Point) => Point;
 }
 const ZERO: Point = [0, 0, 0], UP: Point = [0, 1, 0];
 const add = (a: Point, b: Point, k = 1): Point => [a[0]+b[0]*k, a[1]+b[1]*k, a[2]+b[2]*k];
@@ -103,7 +107,7 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTargets:[], sawTick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max, maxHp:DURABILITY.max,
     charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
-    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, markAt:-10, mark:'flesh', stun:0,
+    targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, markAt:-10, mark:'flesh', stun:0, safe:false,
   };
 }
 export function spawnTarget(t: CombatTargetSpec, monster?: MonsterState): Target {
@@ -160,7 +164,7 @@ export function pushEffect(s: CombatSandbox,kind: Effect,pos: Point,dir: Point,m
 }
 /** 目标按碰撞盒扫掠移动（不穿墙、不穿其他目标与玩家之外的实体）。 */
 export function moveTarget(s: CombatSandbox,t: Target,delta: Point): void {
-  t.pos=slide(s,t.pos,delta,add(ZERO,t.size,0.5),t);
+  t.pos=s.moveTarget?s.moveTarget(s,t,delta):slide(s,t.pos,delta,add(ZERO,t.size,0.5),t);
 }
 /**
  * 浮点伤害：护盾减伤后不取整。stop 为本次打击顿挫秒数，push 为解冻时放出的击退速度，
@@ -246,7 +250,7 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
     tip=add(ZERO,tipDelta,Math.min(1,wallTime(s,s.position,tipDelta,[0.14,0.14,0.14])));
   }
   for (const t of s.targets) {
-    if (t.hp<=0 || rush.hit.has(t)) continue;
+    if (t.hp<=0 || rush.hit.has(t) || s.safe) continue;
     const box=boxOf(t);
     if (entry(s.position,actual,box,body)<=1 || (tip && entry(s.position,tip,box,[0.22,0.22,0.22])<=1)) {
       rush.hit.add(t);
@@ -427,6 +431,45 @@ function stepPendingStrike(s: CombatSandbox, dir: Point, dt: number): void {
     effect(s, 'throw', s.position, dir);
   }
 }
+function sawContact(origin: Point, dir: Point, target: Target): Point {
+  const { min, max } = boxOf(target);
+  const lo = add(min, origin, -1), hi = add(max, origin, -1);
+  const axes = [0, 1, 2] as const;
+  // The closest point to the ray is the box clamp of p = dir * t.
+  // Between face crossings, the squared distance from p to the box is quadratic.
+  const cuts = [0];
+  for (const i of axes) {
+    if (dir[i] === 0) continue;
+    for (const edge of [lo[i], hi[i]]) {
+      const t = edge / dir[i];
+      if (t > 0) cuts.push(t);
+    }
+  }
+  cuts.sort((a, b) => a - b);
+  // A ray starting inside the box first meets its surface at the exit.
+  if (axes.every(i => lo[i] < 0 && hi[i] > 0)) return add(ZERO, dir, cuts[1]);
+
+  let t = 0;
+  for (let j = 1; j < cuts.length; j++) {
+    const start = cuts[j - 1], end = cuts[j];
+    const mid = start + (end - start) / 2;
+    let weightedEdge = 0, weight = 0;
+    for (const i of axes) {
+      const p = mid * dir[i];
+      if (p >= lo[i] && p <= hi[i]) continue;
+      weightedEdge += dir[i] * (p < lo[i] ? lo[i] : hi[i]);
+      weight += dir[i] * dir[i];
+    }
+    t = weight > 0 ? Math.max(start, Math.min(end, weightedEdge / weight)) : start;
+    if (t < end) break;
+  }
+  return [
+    Math.max(lo[0], Math.min(hi[0], t * dir[0])),
+    Math.max(lo[1], Math.min(hi[1], t * dir[1])),
+    Math.max(lo[2], Math.min(hi[2], t * dir[2])),
+  ];
+}
+
 function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
   s.sawing=s.hand==='weapon' && s.tool==='saw' && held && !s.rush && s.sawSeconds>0 && !s.overheated;
   if(!s.sawing) {
@@ -450,11 +493,7 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
   }
   s.sawTargets=s.targets.filter(t=>{
     if (t.hp<=0) return false;
-    // 在目标碰撞盒高度内取靠近准星的点，保留对高矮目标身体的判定。
-    const to=add(t.pos,s.position,-1);
-    const aimY=dir[1]*dot(to,dir);
-    const halfHeight=t.size[1]/2;
-    const contact: Point=[to[0],Math.min(to[1]+halfHeight,Math.max(to[1]-halfHeight,aimY)),to[2]];
+    const contact=sawContact(s.position,dir,t);
     const depth=dot(contact,dir);
     return depth>=0 && depth<=A.saw.range && length(add(contact,dir,-depth))<=A.saw.radius
       && wallTime(s,s.position,contact)>1;
@@ -530,7 +569,7 @@ function stepTargets(s: CombatSandbox, dt: number): void {
     t.hurt=remaining(t.hurt,dt);
     if(length(t.velocity)>0.01) {
       const delta=add(ZERO,t.velocity,dt*(t.slow>0?A.mine.slowFactor:1));
-      t.pos=slide(s,t.pos,delta,add(ZERO,t.size,0.5),t);
+      moveTarget(s,t,delta);
       t.velocity=add(ZERO,t.velocity,Math.exp(-2.6*dt));
     }
     t.slow=remaining(t.slow,dt);
@@ -572,6 +611,11 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
   s.events=s.events.filter(e=>s.time-e.at<2.2);
   // 眩晕：吞掉移动、冲刺、开火、换弹、技能与切换道具输入（视角由调用方减速）。
   if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined};
+  // 安全区：吞掉开火 / 按住 / 松开，并撤销正在蓄力、待出手的动作（E 冲刺照常位移，伤害在 stepRush 里跳过）。
+  if(s.safe) {
+    i={...i,held:false,pressed:false,released:false};
+    s.pendingStrike=null; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0;
+  }
   refillTimers(s,dt); stepTargets(s,dt);
   if(i.slot!==undefined) equipWeapon(s,LAB_TOOLS[i.slot-1]);
   const dir:Point=[Math.sin(i.yaw)*Math.cos(i.pitch),Math.sin(i.pitch),-Math.cos(i.yaw)*Math.cos(i.pitch)];
@@ -656,5 +700,5 @@ export function combatHud(s: CombatSandbox) {
   const status=(s.stun>0?'眩晕 '+s.stun.toFixed(1)+'s  ·  ':'')+(s.hand==='empty'?'[8] 空手':'['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool])+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
   return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar,
     keys:'1–7 换装　8 空手　E 突进　R 装填　H 受伤　T 复位　·　靠近自动拾箭',
-    hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark as string, time:s.time, stun:s.stun};
+    hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark as string, time:s.time, stun:s.stun, safe:s.safe};
 }

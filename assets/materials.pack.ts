@@ -41,6 +41,9 @@ export default definePack({
     'material/lab-shell': Materials.standard({
       surfaceModule: 'salvage_lab::pressure_shell', queue: RenderQueue.Transparent, renderState: waterBlend,
       parameters: [{ name: 'effectKind', type: 'f32' }], values: { effectKind: 0 } }),
+    'material/uv-scatter': Materials.standard({
+      surfaceModule: 'salvage_lab::uv_scatter', queue: RenderQueue.Transparent, renderState: sparkBlend,
+      parameters: [{ name: 'strength', type: 'f32' }], values: { strength: 0.26 } }),
     'material/lab-droplets': Materials.unlit([1, 1, 1, 1], { queue: RenderQueue.Transparent, renderState: waterBlend }),
     'material/lab-sparks': Materials.unlit([1, 1, 1, 1], { queue: RenderQueue.Transparent, renderState: sparkBlend }),
     // 震荡水雷体素水雾块：半透明无光照，多块叠加出体积感（线性 RGB，浅亮海蓝 / 青白泡沫）。

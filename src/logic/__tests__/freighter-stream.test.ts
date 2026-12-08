@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+import { MeshRenderer, PointLight, SpotLight } from '@forgeax/engine/render';
 import { BOARDING, SHIP_SHELLS, SUB_DIVE } from '../../data/room-modules.ts';
-import { RoomParts } from '../../data/room-models.ts';
+import { CEILING_UV_LAMP, RoomParts, STAIR_UV_LAMP, buildStairUvLamp } from '../../data/room-models.ts';
 import { TUNING } from '../../data/config.ts';
 import type { V3 } from '../../data/voxel-shapes.ts';
 import { shipLayout, type Piece } from '../freighter-layout.ts';
@@ -86,4 +87,47 @@ it('faces the port entrance from offshore and encloses both return routes',()=>{
     const outside=[...spawn];outside[axis]+=sign*200;
     expect(segmentBlocked(spawn,outside as unknown as V3,walls)).toBe(true);
   }
+});
+
+it('mounts safe-room UV strip lamps with downward SpotLights, volumetric scatters, and L+1 side-wall pair', async () => {
+  const {pieces}=shipLayout(4);
+  const uvPieces=pieces.filter(p=>p.key===STAIR_UV_LAMP||p.key===CEILING_UV_LAMP||p.key==='l0-v6-companionway');
+  expect(uvPieces.length).toBeGreaterThan(0);
+  for(const p of uvPieces){
+    const parts=p.parts();
+    expect(parts.model.lights?.length).toBeGreaterThan(0);
+    for(const l of parts.model.lights??[]){
+      expect(l.kind).toBe('spot');
+      expect(l.color).toBe('uv-purple');
+    }
+    expect(parts.scatters.length).toBeGreaterThan(0);
+  }
+  const l1Pair=pieces.filter(p=>p.key===STAIR_UV_LAMP&&Math.abs(p.pos[0]-21.5)<.01&&Math.abs(p.pos[2])>2.5);
+  expect(l1Pair.map(p=>p.turns).sort()).toEqual([1,3]);
+
+  const spawned:Array<Array<{component:unknown;data:Record<string,unknown>}>>=[];
+  let serial=0;
+  const ok=<T>(value:T)=>({unwrap:()=>value});
+  const world={
+    spawn(...components:Array<{component:unknown;data:Record<string,unknown>}>){spawned.push(components);return ok(++serial);},
+    despawn(){return ok(undefined);},
+  };
+  const assets={parseGuid:(g:string)=>g,async load(){return ok(++serial);},release(){return ok(undefined);}};
+  const lamp:Piece={key:STAIR_UV_LAMP,pos:[0,0,0],outside:false,turns:1,parts:buildStairUvLamp};
+  const stream=createFreighterStream({world,assets,salvagePlayer:{position:[0,0,0] as V3}} as never,
+    {meshes:{[STAIR_UV_LAMP]:STAIR_UV_LAMP},materials:['steel'],deckMaterial:'deck',decals:{},
+      uvScatter:{'uv-scatter-wall':{mesh:'scatter-mesh',mat:'scatter-mat'}}},
+    [lamp],0,false);
+  stream.update(.016,()=>10);
+  await flush();
+  const spot=spawned.flat().find(c=>c.component===SpotLight);
+  expect(spot).toBeDefined();
+  expect(spot!.data.castShadow).toBe(false);
+  const dir=spot!.data.direction as V3;
+  expect(dir[0]).toBeCloseTo(0,5);
+  expect(dir[1]).toBeLessThan(0);
+  expect(dir[2]).toBeGreaterThan(0.2);
+  expect(spawned.flat().filter(c=>c.component===PointLight)).toHaveLength(0);
+  expect(spawned.flat().filter(c=>c.component===MeshRenderer)).toHaveLength(2); // lamp mesh + scatter mesh
+  stream.dispose();
 });

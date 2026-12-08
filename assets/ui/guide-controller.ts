@@ -156,6 +156,7 @@ export async function createGuideUi(
   const combatStun=combatOverlay.querySelector<HTMLElement>('[data-combat-stun]')!;
   const combatStunVeil=combatOverlay.querySelector<HTMLElement>('[data-combat-stun-veil]')!;
   const combatMark=combatOverlay.querySelector<HTMLElement>('[data-combat-hitmark]')!;
+  const combatReticle=combatOverlay.querySelector<HTMLElement>('.reticle')!;
   let lastHurtAt=-10, lastMarkAt=-10;
   let combatBarRatio = 0;
   let combatBarColor: string = COLORS.hazardYellow;
@@ -470,6 +471,8 @@ export async function createGuideUi(
     combatOverlay.hidden=!combat;
     slot('lab-location').classList.toggle('combat',!!combat);
     if(combat) {
+      // 楼梯井安全区内不可攻击：隐藏准心。
+      combatReticle.style.visibility=combat.safe?'hidden':'';
       combatSpearBar.hidden=!combat.spear.active;
       combatSpearFill.style.width=(combat.spear.progress*100)+'%';
       combatAction.hidden=!combat.bar;
