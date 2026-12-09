@@ -7,6 +7,7 @@ import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/
 import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import { resolveGameEntity } from '../../assets/shared/scene-refs.ts';
 import { ARSENAL, LAB_TOOLS } from '../data/combat-arsenal.ts';
+import { HEADLAMP } from '../data/config.ts';
 import { packRounds } from '../logic/shell-packs.ts';
 import { UTILITY_POUCH_MESH, SHELL_PACK_MESH, HAND_MESH, HAND_VIEW, HELD_TOOL_SCALE, LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
 import { VOXEL_SURFACE_ORDER, lightColor } from '../data/palette.ts';
@@ -400,7 +401,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           const mat=async (id:string) => keep((await registry.load(assetGuid(PACKAGE_IDS.materials,'material/'+id),'material')).unwrap());
           const vox:Mat[]=[];
           for(const k of VOXEL_SURFACE_ORDER)vox.push(await mat('voxel-'+k));
-          // 手持模型用独立副本：头灯开启时受光降到 HEADLAMP.surfaceDim，墙、船、靶子用的共用 vox 不变；glow 自发光不受头灯影响，直接共用。
+          // 手持模型用独立副本：头灯开启时受光降到 HEADLAMP.surfaceDim.held，墙、船、靶子用的共用 vox 不变；glow 自发光不受头灯影响，直接共用。
           const held:Mat[]=vox.map((h,i)=>VOXEL_SURFACE_ORDER[i]==='glow'?h:keep(registry.copy(h).unwrap()));
           let heldDim=1;
           const dimHeld=(value:number) => {
@@ -1442,7 +1443,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           }
 
           function displayHand(s:CombatSandbox,dt:number) {
-            dimHeld(player.lampSurface ?? 1);
+            dimHeld(HEADLAMP.surfaceDim.held + (1 - HEADLAMP.surfaceDim.held) * (player.lampSurface ?? 1));
             if (s.hand !== 'weapon') {
               const key = s.hand === 'empty' ? HAND_MESH
                 : packRounds(s.ammoSlots[player.activeSlot]) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;

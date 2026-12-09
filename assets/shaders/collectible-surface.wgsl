@@ -4,7 +4,7 @@
 
 // Collectible body, identical for every grade: matte / metal / gloss response (material.kind 0/1/2),
 // a 360° self-lit floor in the body's own pigment, and a Fresnel rim.
-// lampDim scales only the lit albedo (headlamp on in a dive -> HEADLAMP.surfaceDim); the self-lit floor and rim stay.
+// lampDim scales only the lit albedo (headlamp on in a dive -> HEADLAMP.surfaceDim.item); the self-lit floor and rim stay.
 fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
   let base = input.vertexColor.rgb;
   let n = normalize(input.vertexNormalWS);

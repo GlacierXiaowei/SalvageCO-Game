@@ -196,7 +196,7 @@ export const camera: Plugin = {
               lampScale = 1;
             }
             wasLampOn = lampOn;
-            player.lampSurface = stepSmooth(player.lampSurface ?? 1, lampOn ? HEADLAMP.surfaceDim : 1, dt);
+            player.lampSurface = stepSmooth(player.lampSurface ?? 1, lampOn ? 0 : 1, dt);
             if (lamp !== undefined) {
               const back = HEADLAMP.setback;
               const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);

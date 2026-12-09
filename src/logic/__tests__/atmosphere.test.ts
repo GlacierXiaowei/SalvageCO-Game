@@ -109,7 +109,7 @@ describe('facing and headlamp', () => {
     expect(HEADLAMP.fill.intensity).toBe(8);
     expect(HEADLAMP.minScale).toBe(0.38);
     expect(HEADLAMP.fill.minScale).toBe(0.28);
-    expect(HEADLAMP.surfaceDim).toBe(0.8);
+    expect(HEADLAMP.surfaceDim).toEqual({ held: 0.6, item: 0.8 });
     expect(HEADLAMP.fill.range).toBeGreaterThanOrEqual(4);
     expect(HEADLAMP.fill.range).toBeLessThanOrEqual(5);
     expect(HEADLAMP.farDist).toBe(2.4);

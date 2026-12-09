@@ -5,7 +5,7 @@
 // 水下焦散：只在船外露天表面叠一层很淡、很慢的青蓝色流动波纹。
 // 底色仍是体素顶点色，PBR 保持全哑光（metallic 0 / roughness 1）；
 // causticsStrength <= 0.001（?caustics=0、大厅、船内、夜视仪）时直接返回基线结果，不做任何波纹计算。
-// lampDim：受光底色倍率，场景共用材质恒为 1；手持武器的独立副本在头灯开启时降到 HEADLAMP.surfaceDim。
+// lampDim：受光底色倍率，场景共用材质恒为 1；手持武器的独立副本在头灯开启时降到 HEADLAMP.surfaceDim.held。
 
 // 保留初版（f15c45c）脊线网形态，仅叠加非对称无理角低频柔边稀疏遮罩（约 80-85% 区域柔和归零）。
 fn caustic_plane(p: vec2<f32>, t: f32) -> f32 {

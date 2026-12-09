@@ -3,7 +3,7 @@ import type { Plugin } from '@forgeax/engine/plugin';
 import { MeshFilter, MeshRenderer, PointLight } from '@forgeax/engine/render';
 import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
-import { ITEMS, type ContainerKind, type ItemId } from '../data/config.ts';
+import { HEADLAMP, ITEMS, type ContainerKind, type ItemId } from '../data/config.ts';
 import { CONTAINER_MODELS, containerSolids, type ContainerPart, containerMeshKey } from '../data/game-models.ts';
 import { lightColor } from '../data/palette.ts';
 import { flyingLootPosition, type Container, type GroundItem } from '../logic/dive.ts';
@@ -98,7 +98,8 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
         fn() {
           clock += world.getResource(Time).delta;
           fx.updateClock(clock);
-          fx.setLampDim(state.lampSurface ?? 1);
+          const dim = HEADLAMP.surfaceDim.item;
+          fx.setLampDim(dim + (1 - dim) * (state.lampSurface ?? 1));
           if (seed !== state.seed) {
             for (const entity of [...entities]) remove(entity);
             containers.clear(); clearItems(); seed = state.seed;
