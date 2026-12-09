@@ -1,4 +1,5 @@
 import type { ItemId } from '../../src/data/config.ts';
+import type { SoundId } from '../../src/data/sounds.ts';
 import { money } from '../../src/data/zh.ts';
 import { emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, type CarriedSlot,
   type EquipmentBayView, type EquipmentGearView, type EquipmentId, type EquipmentStockView,
@@ -128,6 +129,7 @@ function nav(ctx: Ctx, state: EquipmentPageState, actions: EquipmentPageActions)
       if (state.tab === tab) return;
       clearEquipmentDraft(state);
       state.tab = tab;
+      (ctx as Ctx & { playSfx?: (id: SoundId) => void }).playSfx?.('book-flip-2');
       actions.redraw();
     });
     root.append(btn);
@@ -422,7 +424,13 @@ function bagPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState, 
     const tab = popButton(ctx, { label: CATEGORIES[category], variant: selected ? 'selected' : 'default', tier: 'xs' });
     tab.setAttribute('aria-pressed', String(selected));
     tab.dataset.bagCategory = category;
-    tab.addEventListener('click', () => { state.bagCategory = category; state.bagScroll = 0; actions.redraw(); });
+    tab.addEventListener('click', () => {
+      if (state.bagCategory === category) return;
+      state.bagCategory = category;
+      state.bagScroll = 0;
+      (ctx as Ctx & { playSfx?: (id: SoundId) => void }).playSfx?.('book-flip-2');
+      actions.redraw();
+    });
     categories.append(tab);
   }
   const stock = view.stock.filter(item => state.bagCategory === 'all' ||

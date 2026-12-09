@@ -1,13 +1,23 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { shipLayout } from '../../../assets/freighter-preview.pack.ts';
+import { shipGallery } from '../../data/arena-ship-gallery.ts';
 import { COMBAT, RULES } from '../../data/config.ts';
 import { SOUNDS, type SoundId } from '../../data/sounds.ts';
 import { damage, dropItem, stepDive } from '../dive.ts';
 import { plain } from '../loot.ts';
 import { acceptContract, closePanel, createSession, finishDive, openPanel, purchaseKit, returnToBase, startDive,
   type Session } from '../session.ts';
-import { soundCues, soundSnapshot } from '../sound-cues.ts';
+import {
+  createEelSlimeTracker,
+  eelDistanceGain,
+  eelSpatialVolume,
+  isBlockedByFloorSlab,
+  SOUND_DURATIONS,
+  soundCues,
+  soundSnapshot,
+} from '../sound-cues.ts';
 
 const AUDIO = fileURLToPath(new URL('../../../assets/audio/', import.meta.url));
 const view = { alert: null as string | null, bagOpen: false };
@@ -84,6 +94,93 @@ describe('sound table', () => {
     }
   });
 
+  it('keeps SOUND_DURATIONS aligned with WAV headers', () => {
+    for (const id of ids) {
+      const file = wav(`${AUDIO}${id}.wav`);
+      expect(Math.abs(SOUND_DURATIONS[id] - file.seconds), id).toBeLessThan(0.02);
+    }
+  });
+
+});
+
+describe('eel slime loop and spatial attenuation', () => {
+  it('waits 5-15s per live eel, draws uniformly from 3 slices, and restarts wait only after playback ends', () => {
+    const seq = [0.1, 0.7, 0.05, 0.2, 0.45, 0.85];
+    let cursor = 0;
+    const tracker = createEelSlimeTracker(() => seq[cursor++] ?? 0.5);
+    const eel1 = { id: 'eel-1', pos: [0, -24, 0] as const, alive: true };
+    const eel2 = { id: 'eel-2', pos: [4, -24, 0] as const, alive: true };
+
+    // Initial register sets independent waits: eel-1 = 5 + 0.1*10 = 6.0s, eel-2 = 5 + 0.7*10 = 12.0s.
+    expect(tracker.step(0.1, [eel1, eel2])).toEqual([]);
+    expect(tracker.step(5.9, [eel1, eel2])).toEqual([]);
+
+    // At 6.0s elapsed after init, eel-1 triggers clip 0 (0.05 -> slime-001-a, 1.85s); next wait draw 0.2 -> 7.0s.
+    expect(tracker.step(0.1, [eel1, eel2])).toEqual([
+      { id: 'eel-1', kind: 'start', clip: 'slime-001-a', pos: eel1.pos },
+    ]);
+    // During clip playback (1.0s < 1.85s), no stop or re-trigger.
+    expect(tracker.step(1.0, [eel1, eel2])).toEqual([]);
+    // At 1.85s playback end, eel-1 stops and starts its 7.0s wait.
+    expect(tracker.step(0.85, [eel1, eel2])).toEqual([{ id: 'eel-1', kind: 'stop' }]);
+
+    // After 4.2s more (total 6.05s from start of eel-2 wait), eel-2 still waits; at 12.0s (4.15 + 1.85? wait: 5.9+0.1+1.0+0.85=7.85s elapsed since init).
+    expect(tracker.step(4.1, [eel1, eel2])).toEqual([]);
+    // Now 11.95s elapsed for eel-2, +0.1s -> 12.05s triggers eel-2 with clip 1 (0.45 -> slime-001-b, 1.05s).
+    expect(tracker.step(0.1, [eel1, eel2])).toEqual([
+      { id: 'eel-2', kind: 'start', clip: 'slime-001-b', pos: eel2.pos },
+    ]);
+    // Death stops playing eel immediately and drops loop; removal does the same.
+    expect(tracker.step(0.2, [eel1, { ...eel2, alive: false }])).toEqual([
+      { id: 'eel-2', kind: 'stop' },
+    ]);
+    // eel-1 still needs 7.0 - (4.1 + 0.1 + 0.2) = 2.6s; verify exact post-clip wait timing.
+    expect(tracker.step(2.55, [eel1])).toEqual([]);
+    expect(tracker.step(0.1, [eel1])).toEqual([
+      { id: 'eel-1', kind: 'start', clip: 'slime-001-c', pos: eel1.pos },
+    ]);
+    expect(tracker.step(0.1, [])).toEqual([{ id: 'eel-1', kind: 'stop' }]);
+  });
+
+  it('attenuates by 3D distance, mutes at >= 8m, blocks through floor slabs, and stays audible in open atriums', () => {
+    expect(eelDistanceGain(2)).toBe(1);
+    expect(eelDistanceGain(7)).toBeCloseTo(0.5, 5);
+    expect(eelDistanceGain(8)).toBe(0);
+    expect(eelDistanceGain(10)).toBe(0);
+
+    const gallery = shipGallery(shipLayout(4));
+    const lobby = gallery.regions.find(r => r.id === 'b1StairLobby')!;
+    const hold = gallery.regions.find(r => r.id === 'RM-L02')!;
+    const corr = gallery.regions.find(r => r.id === 'westCorridor')!;
+
+    // 1. 隔着完整楼板（B1 楼梯厅站在实体楼板上方 vs B2 走廊或相邻舱室正下方，距离约 4m < 8m）：必须静音。
+    const aboveX = (lobby.min[0] + lobby.max[0]) / 2;
+    const aboveZ = (lobby.min[2] + lobby.max[2]) / 2;
+    const listenerB1: [number, number, number] = [aboveX, lobby.min[1] + 1.4, aboveZ];
+    const eelBelowB2: [number, number, number] = [aboveX, lobby.min[1] - 2.4, aboveZ];
+    expect(Math.hypot(listenerB1[0] - eelBelowB2[0], listenerB1[1] - eelBelowB2[1], listenerB1[2] - eelBelowB2[2])).toBeLessThan(8);
+    expect(isBlockedByFloorSlab(listenerB1, eelBelowB2, gallery.solids)).toBe(true);
+    expect(eelSpatialVolume(listenerB1, eelBelowB2, gallery.solids)).toBe(0);
+
+    // 2. 同一跨层挑空舱（RM-L02 西侧上层栈道内沿望向中央挑空下层，距离 < 8m 且无完整楼板隔挡）：可听。
+    const holdMidX = (hold.min[0] + hold.max[0]) / 2;
+    const holdMidZ = (hold.min[2] + hold.max[2]) / 2;
+    const holdCatwalkEdge: [number, number, number] = [hold.min[0] + 2.2, hold.min[1] + 4.8, holdMidZ];
+    const holdLower: [number, number, number] = [holdMidX - 2.0, hold.min[1] + 1.2, holdMidZ];
+    expect(Math.hypot(
+      holdCatwalkEdge[0] - holdLower[0],
+      holdCatwalkEdge[1] - holdLower[1],
+      holdCatwalkEdge[2] - holdLower[2],
+    )).toBeLessThan(8);
+    expect(isBlockedByFloorSlab(holdCatwalkEdge, holdLower, gallery.solids)).toBe(false);
+    expect(eelSpatialVolume(holdCatwalkEdge, holdLower, gallery.solids)).toBeGreaterThan(0);
+
+    // 3. 同层 B2 走廊内 < 8m 可听、>= 8m 静音。
+    const corrY = corr.min[1] + 1.4;
+    const corrMidZ = (corr.min[2] + corr.max[2]) / 2;
+    expect(eelSpatialVolume([corr.min[0] + 4, corrY, corrMidZ], [corr.min[0] + 9, corrY, corrMidZ], gallery.solids)).toBeGreaterThan(0);
+    expect(eelSpatialVolume([corr.min[0] + 2, corrY, corrMidZ], [corr.min[0] + 10.5, corrY, corrMidZ], gallery.solids)).toBe(0);
+  });
 });
 
 describe('sound cues', () => {

@@ -151,9 +151,17 @@ it('preserves settings tab and switch state beneath a prompt and restores its in
   await view.settle();
   expect(view.entries()).toHaveLength(1);
   const [settings] = view.entries();
+  const firstTab = view.query('.start-settings-tab:nth-child(1)', settings);
   const tab = view.query('.start-settings-tab:nth-child(2)', settings);
   const sync = view.query('[role="switch"]', settings);
+  const played = () => view.rawActions.filter(a => a.action === 'audio-play').map(a => a.id);
+  expect(played()).toEqual([]);
+  firstTab.click();
+  expect(played()).toEqual([]);
   tab.click();
+  expect(played()).toEqual(['book-flip-2']);
+  tab.click();
+  expect(played()).toEqual(['book-flip-2']);
   const oldSync = sync.getAttribute('aria-checked');
   sync.click();
   expect(sync.getAttribute('aria-checked')).not.toBe(oldSync);
@@ -726,4 +734,13 @@ it('inspects a collectible via item-detail button click or Y key and closes the 
   view.key('KeyY');
   await view.settle();
   expect(view.entries()).toHaveLength(1);
+});
+
+it('allows Space keydown on the start screen to bubble so WebAudio gesture unlock runs', async () => {
+  const view = await mount();
+  let bubbled = false;
+  const doc = view.slot('start-screen').ownerDocument;
+  doc.addEventListener('keydown', () => { bubbled = true; });
+  view.key('Space');
+  expect(bubbled).toBe(true);
 });

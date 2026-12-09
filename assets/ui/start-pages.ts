@@ -1,5 +1,5 @@
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
-import type { AudioSettings } from '../../src/data/sounds.ts';
+import type { AudioSettings, SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
 import { CHAMFERS, COLORS, SETTINGS_SLIDER, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
@@ -9,7 +9,10 @@ export interface SettingsAudioControls {
   read(): AudioSettings;
   set(bus: keyof AudioSettings, volume: number): void;
 }
-type SettingsContext = UiFactoryContext & { audioControls: SettingsAudioControls };
+type SettingsContext = UiFactoryContext & {
+  audioControls: SettingsAudioControls;
+  playSfx?: (id: SoundId) => void;
+};
 
 type StartOverlay = 'settings' | 'new' | 'exit';
 const ink = COLORS.ink;
@@ -241,6 +244,7 @@ function settingsTabs(ctx: UiFactoryContext, labels: readonly string[], select: 
   });
   for (const [index, tab] of buttons.entries()) {
     tab.addEventListener('click', () => {
+      if (tab.getAttribute('aria-pressed') === 'true') return;
       for (const candidate of buttons) {
         const pressed = String(candidate === tab);
         if (candidate.getAttribute('aria-pressed') === pressed) continue;
@@ -248,6 +252,7 @@ function settingsTabs(ctx: UiFactoryContext, labels: readonly string[], select: 
         ctx.refresh(candidate);
       }
       select(index);
+      (ctx as SettingsContext).playSfx?.('book-flip-2');
     });
   }
   tabs.append(...buttons);

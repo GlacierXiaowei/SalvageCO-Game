@@ -1,4 +1,5 @@
 import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
+import type { SoundId } from '../../src/data/sounds.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
 import { formatHubMoney, syncHubProfile } from './hub-pages.ts';
 import { createModalContent, type ModalEntry, type ModalSpec } from './modal-content.ts';
@@ -312,9 +313,13 @@ export function createModalStack(
     if (top?.spec.kind === 'potential-details') {
       if (action === 'potential-tab-levels' || action === 'potential-tab-skill') {
         const selected = action === 'potential-tab-levels' ? 'levels' : 'skill';
-        for (const page of top.panel.querySelectorAll<HTMLElement>('[data-potential-tab]')) {
-          page.hidden = page.dataset.potentialTab !== selected;
-          if (!page.hidden) page.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+        const targetPage = top.panel.querySelector<HTMLElement>(`[data-potential-tab="${selected}"]`);
+        if (targetPage?.hidden) {
+          for (const page of top.panel.querySelectorAll<HTMLElement>('[data-potential-tab]')) {
+            page.hidden = page.dataset.potentialTab !== selected;
+            if (!page.hidden) page.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+          }
+          (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.('book-flip-2');
         }
       }
       return true;

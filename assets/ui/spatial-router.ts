@@ -1,3 +1,4 @@
+import type { SoundId } from '../../src/data/sounds.ts';
 import type { SaveData } from '../../src/logic/save.ts';
 import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
 import type { SingleFlightQueue } from './action-queue.ts';
@@ -68,6 +69,7 @@ export function createSpatialRouter(
   let spatialTarget: SpatialRoute | null = null;
   const treasure = createTreasureFlow(view, deps);
   const potential = createPotentialFlow(view, deps);
+  const playSfx = (id: SoundId) => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
   type ReturnSourceRoute = 'hub' | 'prep';
   type SharedSubPage = 'equipment' | 'potential';
   const subPageReturnRoute: Record<SharedSubPage, ReturnSourceRoute> = {
@@ -123,6 +125,7 @@ export function createSpatialRouter(
       if (reversingHubEnter(action) || reversingPrepEnter(action)) cancelSpatialTransition();
       potential.reset();
       subPageReturnRoute.potential = source;
+      if (!deps.disposed) playSfx('force-field-004');
       void switchSpatialRoute(source, 'potential', 'forward');
       return true;
     }
@@ -350,6 +353,7 @@ export function createSpatialRouter(
       cancelSpatialTransition();
       if (interruptedTarget === 'equipment' || interruptedTarget === 'potential') {
         const source = subPageReturnRoute[interruptedTarget];
+        if (interruptedTarget === 'potential' && !deps.disposed) playSfx('force-field-003');
         void switchSpatialRoute(currentBase === interruptedTarget ? interruptedTarget : source, source, 'backward');
         return;
       }
@@ -373,6 +377,7 @@ export function createSpatialRouter(
     }
     pendingOfferId = null;
     if (deps.basePage === 'equipment' || deps.basePage === 'potential') {
+      if (deps.basePage === 'potential' && !deps.disposed) playSfx('force-field-003');
       void switchSpatialRoute(deps.basePage, subPageReturnRoute[deps.basePage], 'backward');
     } else if (deps.basePage === 'prep') {
       void switchSpatialRoute('prep', 'contracts', 'backward');

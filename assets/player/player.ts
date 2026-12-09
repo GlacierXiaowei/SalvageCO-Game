@@ -30,7 +30,8 @@ import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
-import { setAudioVolume } from '../../src/view/sound-view.ts';
+import { playUiSound, setAudioVolume } from '../../src/view/sound-view.ts';
+import { SOUNDS, type SoundId } from '../../src/data/sounds.ts';
 import { resolveGameEntity, type GameScene } from '../shared/scene-refs.ts';
 import { sampleInput } from './player-input.ts';
 import { COMBAT_LAYOUT } from '../../src/data/combat-gallery.ts';
@@ -329,6 +330,10 @@ const player: Plugin = {
         if (data?.channel !== 'salvage/ui') return;
         if (data.action === 'audio-volume') {
           setAudioVolume(world, data.audio);
+          return;
+        }
+        if (data.action === 'audio-play' && typeof data.id === 'string' && Object.hasOwn(SOUNDS, data.id)) {
+          playUiSound(world, data.id as SoundId);
           return;
         }
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');

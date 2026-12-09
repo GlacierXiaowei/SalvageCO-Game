@@ -1,6 +1,7 @@
 import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import { ok } from '@forgeax/engine/types';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
+import { AUDIO_ENGINE_RESOURCE_KEY, AudioListener } from '@forgeax/engine/audio';
 import { Context, joinPluginFiber, mountPluginAsset, type Plugin } from '@forgeax/engine/plugin';
 import { Camera } from '@forgeax/engine/render';
 import { worldDespawnScene } from '@forgeax/engine/scene';
@@ -10,11 +11,13 @@ export { objects } from '../../src/view/objects.ts';
 export { combatView } from '../../src/view/combat-view.ts';
 export { underwaterVfx } from '../../src/view/underwater-vfx.ts';
 export { underwaterCaustics } from '../../src/view/underwater-caustics.ts';
+export { soundView } from '../../src/view/sound-view.ts';
 import { collectibleAssetRefs } from '../collectibles.pack.ts';
 import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
 import { collectibleRadius } from '../../src/data/item-gallery.ts';
 import { GAME_MESHES } from '../../src/data/game-models.ts';
 import { VOXEL_SURFACE_ORDER } from '../../src/data/palette.ts';
+import { SOUNDS, type SoundId } from '../../src/data/sounds.ts';
 import type { ItemId } from '../../src/data/config.ts';
 import type { ItemRefs } from '../../src/view/collectible-fx.ts';
 const WORLD_PACKAGE = definePackageId('019fb7ce-3a00-7000-8000-000000000000');
@@ -28,6 +31,7 @@ const meshRefs = (...prefixes: string[]) => Object.fromEntries(Object.keys(GAME_
 type Stage = Exclude<SceneMode, 'none'>;
 interface SceneConfig {
   player: string;
+  soundView: string;
   scenes: Record<Stage, string>;
   views: Record<'camera' | 'objects' | 'combatView' | 'roomLab' | 'underwaterVfx' | 'underwaterCaustics', string>;
   collectibles: ItemRefs;
@@ -45,6 +49,9 @@ export const scene: Plugin.Object<SceneConfig> = {
       const playerFiber = (await mountPluginAsset(ctx, config.player)).unwrap();
       yield joinPluginFiber(playerFiber);
       await playerFiber.await();
+      const soundFiber = (await mountPluginAsset(ctx, config.soundView)).unwrap();
+      yield joinPluginFiber(soundFiber);
+      await soundFiber.await();
       const player = ctx.get('salvagePlayer') as SalvagePlayer;
       const views: Record<Stage, string[]> = {
         dive: [config.views.roomLab, config.views.objects, config.views.combatView, config.views.underwaterVfx, config.views.underwaterCaustics],
@@ -105,6 +112,12 @@ export const scene: Plugin.Object<SceneConfig> = {
               if (wanted() !== mode) return;
               world.addComponent(camera, { component: Camera, data: lens }).unwrap();
               yield () => world.removeComponent(camera, Camera).unwrap();
+              if (world.hasResource(AUDIO_ENGINE_RESOURCE_KEY)) {
+                world.addComponent(camera, { component: AudioListener, data: {} }).unwrap();
+                yield () => {
+                  if (world.hasComponent(camera, AudioListener)) world.removeComponent(camera, AudioListener).unwrap();
+                };
+              }
               player.bindSceneEntity(mode, resolveGameEntity(world, gameScene, 'player'));
             }, `salvage/stage/${mode}`);
             if (player.sceneReady) {
@@ -152,6 +165,7 @@ export default definePack({
       module: { specifier: './world.pack.ts', export: 'scene' },
       config: {
         player: { $asset: 'c034cc6c-b31f-5b16-89d6-4db4d05939d8' },
+        soundView: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/sound-view')) },
         scenes: Object.fromEntries(['dive', 'gallery', 'room-lab'].map(mode =>
           [mode, { $asset: guidText(assetGuid(PACKAGE_IDS.scene, `scene/${mode}`)) }])),
         views: {
@@ -164,6 +178,13 @@ export default definePack({
         },
         collectibles: collectibleAssetRefs(),
         itemRadii: Object.fromEntries(COLLECTIBLES.map(item => [item.id, collectibleRadius(item)])),
+      },
+    },
+    'plugin/sound-view': {
+      kind: 'plugin',
+      module: { specifier: './world.pack.ts', export: 'soundView' },
+      config: {
+        clips: Object.fromEntries((Object.keys(SOUNDS) as SoundId[]).map(id => [id, { $asset: SOUNDS[id].guid }])),
       },
     },
     // 怪物和容器使用通用体素材质，藏品使用独立的模型和材质。

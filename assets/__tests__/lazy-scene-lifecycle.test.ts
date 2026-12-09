@@ -10,7 +10,7 @@ import { camera } from '../camera/camera.pack.ts';
 import player from '../player/player.ts';
 import scenePack, { makeScene } from '../scene.pack.ts';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
-import worldPack, { combatView, objects, scene } from '../world/world.pack.ts';
+import worldPack, { combatView, objects, scene, soundView } from '../world/world.pack.ts';
 
 it('authors separate dive, gallery and lab assets with no old hub entities', async () => {
   expect(Object.keys(makeScene().entities).find(key => /^(hub-|lab-|gallery-)/.test(key))).toBeUndefined();
@@ -80,6 +80,7 @@ async function fixture(withResourceViews = false) {
   const plugins = new Map<string, Plugin>([
     ['c034cc6c-b31f-5b16-89d6-4db4d05939d8', player],
     ['2056f194-6791-5504-8ae1-d67c2bdfa28a', camera],
+    [programFor('sound-view'), soundView],
     [programFor('objects'), withResourceViews ? objects : view('objects')],
     [programFor('combat-view'), withResourceViews ? combatView : view('combat')],
     [programFor('underwater-vfx'), view('underwater-vfx')],
@@ -95,10 +96,10 @@ async function fixture(withResourceViews = false) {
   } as never);
   const authored = (await worldPack.build(undefined as never)).unwrap();
   const unpack = (value: unknown) => JSON.parse(JSON.stringify(value), (_key, entry) => entry?.$asset ?? entry);
-  const definitions = new Map(['objects', 'combat-view'].map(name => {
+  const definitions = new Map(['sound-view', 'objects', 'combat-view'].map(name => {
     const entry = authored[`plugin/${name}`];
     if (entry.kind !== 'plugin' || !('config' in entry)) throw new Error(`Expected ${name} config`);
-    return [programFor(name), withResourceViews ? unpack(entry.config) : {}];
+    return [programFor(name), name === 'sound-view' || withResourceViews ? unpack(entry.config) : {}];
   }));
   const resourceLeases = new Set<number>();
   let nextResource = 1000;

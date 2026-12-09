@@ -344,6 +344,15 @@ it('opens career data, switches tabs and refreshes expandable history after a st
   const details = await view.openDialog('详细数据');
   expect(Array.from(details.querySelectorAll('.profile-details-column h3'), node => node.textContent)).toEqual(['经济', '战利品', '撤离数据']);
   expect(view.query('.profile-details-season')?.hidden).toBe(false);
+  expect(view.audioPlays).toEqual([]);
+  view.click('profile-details-tab', '[data-tab="overview"]');
+  expect(view.audioPlays).toEqual([]);
+  view.click('profile-details-tab', '[data-tab="history"]');
+  expect(view.audioPlays).toEqual(['book-flip-2']);
+  view.click('profile-details-tab', '[data-tab="history"]');
+  expect(view.audioPlays).toEqual(['book-flip-2']);
+  view.click('profile-details-tab', '[data-tab="overview"]');
+  expect(view.audioPlays).toEqual(['book-flip-2', 'book-flip-2']);
   view.click('profile-details-tab', '[data-tab="history"]');
   expect(view.query('.profile-details-season')?.hidden).toBe(true);
   expect(view.query('.profile-details-history')?.textContent).toContain('暂无历史下潜战绩');
@@ -471,9 +480,14 @@ async function mountProfileUi(reducedMotion = true) {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, coach, sceneMode: 'none',
   } }));
+  const audioPlays: string[] = [];
   class ProfilePort extends EventTarget {
     start() {}
     postMessage(message: Record<string, unknown>) {
+      if (message.action === 'audio-play') {
+        audioPlays.push(String(message.id));
+        return;
+      }
       queueMicrotask(() => {
         if (message.action === 'start') coach = 'look';
         else applyProfileCommand(session, message);
@@ -508,7 +522,7 @@ async function mountProfileUi(reducedMotion = true) {
   click('menu-enter');
   await vi.waitFor(() => expect(query('[data-slot="hub"]')?.hidden).toBe(false), { interval: 5 });
   await vi.waitFor(() => expect(loading.hidden).toBe(true), { interval: 5 });
-  return { session, query, click, key, openDialog, send, animateCalls, Event: view.Event, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
+  return { session, query, click, key, openDialog, send, animateCalls, audioPlays, Event: view.Event, canvas: doc.querySelector<HTMLElement>('canvas#app')! };
 }
 
 it('animates hub badge hover/press, profile stagger, cover dropdown, avatar switch, and reward claim feedback cleanly', async () => {

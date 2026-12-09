@@ -611,7 +611,12 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
     origin.click();
   };
 
+  const played = () => v.actions.filter(a => a.action === 'audio-play').map((a: Record<string, unknown>) => a.id);
+  expect(played()).toEqual([]);
+  tab('gear');
+  expect(played()).toEqual([]);
   tab('shop');
+  expect(played()).toEqual(['book-flip-2']);
   expect(v.queryAll('.equipment-product')).toHaveLength(24);
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
@@ -644,6 +649,17 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   drag(2, 6);
   await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe('fixed:crowbar'));
   tab('bag');
+  expect(played()).toEqual(['book-flip-2', 'book-flip-2']);
+  const bagTab = (cat: string) => v.query(`[data-bag-category="${cat}"]`).click();
+  bagTab('all');
+  expect(played()).toEqual(['book-flip-2', 'book-flip-2']);
+  bagTab('tools');
+  expect(played()).toEqual(['book-flip-2', 'book-flip-2', 'book-flip-2']);
+  bagTab('loot');
+  expect(played()).toEqual(['book-flip-2', 'book-flip-2', 'book-flip-2', 'book-flip-2']);
+  bagTab('loot');
+  bagTab('all');
+  expect(played()).toEqual(['book-flip-2', 'book-flip-2', 'book-flip-2', 'book-flip-2', 'book-flip-2']);
   expect(v.query('.equipment-left').textContent).toContain('一键整理');
   expect(v.query('.equipment-page').textContent).not.toMatch(/一键出售|出售筛选|固有装备不可出售/);
   expect(v.query('.equipment-filter, .equipment-sale, .equipment-carry')).toBeNull();

@@ -1,3 +1,4 @@
+import type { SoundId } from '../../src/data/sounds.ts';
 import { canUpgradePotential, type PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { renderPotentialPage } from './potential-page.ts';
@@ -8,6 +9,7 @@ export function createPotentialFlow(
   deps: Pick<SpatialRouterDeps, 'basePage' | 'latestState' | 'post' | 'pushModal' | 'render'>,
 ) {
   let focused = false;
+  const playSfx = (id: SoundId) => (view.uiCtx as typeof view.uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
 
   function reject(result: PotentialUpgradeRejection) {
     if (deps.basePage === 'potential' && result.reason !== 'max-level') {
@@ -21,6 +23,7 @@ export function createPotentialFlow(
     switch (action) {
       case 'potential-focus':
         focused = !focused;
+        playSfx(focused ? 'force-field-004' : 'force-field-003');
         deps.render();
         return true;
       case 'potential-info':
@@ -47,6 +50,7 @@ export function createPotentialFlow(
   function handleBack(): boolean {
     if (!focused) return false;
     focused = false;
+    playSfx('force-field-003');
     deps.render();
     return true;
   }

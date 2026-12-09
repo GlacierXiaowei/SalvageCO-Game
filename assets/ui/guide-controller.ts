@@ -2,6 +2,7 @@ import { previewParams } from '../shared/preview-route.ts';
 import type { GameHost } from '@forgeax/engine/app';
 import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
 import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
+import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
@@ -293,7 +294,6 @@ export async function createGuideUi(
       const space = event.code === 'Space' && allowSpace;
       if (basePage === 'start' && space && latestState.saveLoaded) {
         event.preventDefault();
-        event.stopPropagation();
         const enterBtn = slot('start-screen').querySelector<HTMLButtonElement>('.start-enter');
         if (enterBtn) popMotion.tapKey(enterBtn);
         enterHub(false);
@@ -373,16 +373,20 @@ export async function createGuideUi(
     audio = saved;
     post({ action: 'audio-volume', audio });
   });
-  Object.assign(uiCtx, { audioControls: {
-    ready: audioReady,
-    read: () => audio,
-    set(bus, volume) {
-      audio = { ...audio, [bus]: volume };
-      post({ action: 'audio-volume', audio });
-      const snapshot = audio;
-      savingAudio = savingAudio.then(() => saveAudioSettings(snapshot));
-    },
-  } satisfies SettingsAudioControls });
+  const playSfx = (id: SoundId) => { post({ action: 'audio-play', id }); };
+  Object.assign(uiCtx, {
+    playSfx,
+    audioControls: {
+      ready: audioReady,
+      read: () => audio,
+      set(bus, volume) {
+        audio = { ...audio, [bus]: volume };
+        post({ action: 'audio-volume', audio });
+        const snapshot = audio;
+        savingAudio = savingAudio.then(() => saveAudioSettings(snapshot));
+      },
+    } satisfies SettingsAudioControls,
+  });
   void store.get().then(value => {
     stored = parseSave(value);
     hasSave = stored !== null;

@@ -1,4 +1,6 @@
 import { RULES } from '../data/config.ts';
+import type { Point } from '../data/ship.ts';
+import type { SoundId } from '../data/sounds.ts';
 import type { Session } from './session.ts';
 
 /**
@@ -64,4 +66,154 @@ export function soundCues(a: SoundSnapshot, b: SoundSnapshot): SoundCue[] {
   // 返航警戒（GDD §五【暂定】）：只在越过那一刻响一次。分级提示在 GDD 里是【待定】，没有做。
   if (a.oxygen > RULES.warningSeconds && b.oxygen <= RULES.warningSeconds) cues.push('return-threshold-crossed');
   return cues;
+}
+
+export const SOUND_DURATIONS: Record<SoundId, number> = {
+  'book-flip-2': 0.4304,
+  'force-field-003': 0.9559,
+  'force-field-004': 0.9544,
+  'slime-001-a': 1.85,
+  'slime-001-b': 1.05,
+  'slime-001-c': 1.8098,
+};
+
+export const EEL_SLIME_CLIPS = ['slime-001-a', 'slime-001-b', 'slime-001-c'] as const;
+export type EelSlimeClip = (typeof EEL_SLIME_CLIPS)[number];
+export const EEL_SLIME_WAIT = { min: 5, max: 15 } as const;
+export const EEL_SLIME_MAX_DISTANCE = 8;
+
+export interface EelSlimeActor {
+  readonly id: string;
+  readonly pos: Point;
+  readonly alive: boolean;
+}
+
+export type EelSlimeCommand =
+  | { readonly id: string; readonly kind: 'start'; readonly clip: EelSlimeClip; readonly pos: Point }
+  | { readonly id: string; readonly kind: 'stop' };
+
+interface EelSlimeState {
+  mode: 'waiting' | 'playing';
+  remaining: number;
+  clip: EelSlimeClip | null;
+}
+
+function randomWait(rng: () => number): number {
+  return EEL_SLIME_WAIT.min + rng() * (EEL_SLIME_WAIT.max - EEL_SLIME_WAIT.min);
+}
+
+/** 每只活电鳗独立随机等待 5–15s 播放一段粘液音，播完当前片段后再进入下一次等待。 */
+export function createEelSlimeTracker(rng: () => number = Math.random) {
+  const states = new Map<string, EelSlimeState>();
+
+  function step(dt: number, actors: readonly EelSlimeActor[]): EelSlimeCommand[] {
+    const commands: EelSlimeCommand[] = [];
+    const live = new Set<string>();
+    for (const actor of actors) if (actor.alive) live.add(actor.id);
+
+    for (const [id, entry] of states) {
+      if (live.has(id)) continue;
+      if (entry.mode === 'playing') commands.push({ id, kind: 'stop' });
+      states.delete(id);
+    }
+
+    for (const actor of actors) {
+      if (!actor.alive) continue;
+      const entry = states.get(actor.id);
+      if (!entry) {
+        states.set(actor.id, { mode: 'waiting', remaining: randomWait(rng), clip: null });
+        continue;
+      }
+      entry.remaining -= dt;
+      if (entry.mode === 'waiting' && entry.remaining <= 1e-6) {
+        const clip = EEL_SLIME_CLIPS[Math.min(EEL_SLIME_CLIPS.length - 1, Math.floor(rng() * EEL_SLIME_CLIPS.length))];
+        entry.mode = 'playing';
+        entry.clip = clip;
+        entry.remaining = SOUND_DURATIONS[clip];
+        commands.push({ id: actor.id, kind: 'start', clip, pos: actor.pos });
+      } else if (entry.mode === 'playing' && entry.remaining <= 1e-6) {
+        entry.mode = 'waiting';
+        entry.clip = null;
+        entry.remaining = randomWait(rng);
+        commands.push({ id: actor.id, kind: 'stop' });
+      }
+    }
+    return commands;
+  }
+
+  function reset(): EelSlimeCommand[] {
+    const commands: EelSlimeCommand[] = [];
+    for (const [id, entry] of states) {
+      if (entry.mode === 'playing') commands.push({ id, kind: 'stop' });
+    }
+    states.clear();
+    return commands;
+  }
+
+  return { step, reset };
+}
+
+export type AudioBox = { readonly min: Point; readonly max: Point };
+
+const SLAB_RAY_OFFSETS: readonly (readonly [number, number])[] = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]];
+
+/** 识别水平板厚候选盒（含 0.125m B1 嵌板与局部风化凹坑条，排除立墙与高箱）。 */
+export function isFloorSlab(box: AudioBox): boolean {
+  const dy = box.max[1] - box.min[1];
+  return dy > 0 && dy <= 0.85;
+}
+
+function segmentIntersectsBox(a: Point, b: Point, box: AudioBox): boolean {
+  let tMin = 0;
+  let tMax = 1;
+  for (let axis = 0; axis < 3; axis++) {
+    const delta = b[axis] - a[axis];
+    if (Math.abs(delta) < 1e-12) {
+      if (a[axis] < box.min[axis] || a[axis] > box.max[axis]) return false;
+      continue;
+    }
+    const inv = 1 / delta;
+    let lo = (box.min[axis] - a[axis]) * inv;
+    let hi = (box.max[axis] - a[axis]) * inv;
+    if (lo > hi) [lo, hi] = [hi, lo];
+    tMin = Math.max(tMin, lo);
+    tMax = Math.min(tMax, hi);
+    if (tMin > tMax) return false;
+  }
+  return true;
+}
+
+/** 仅当玩家与声源分居水平楼板上下两侧，且 5 条平行射线至少 3 条被板厚盒挡住时判为完整楼板隔挡。 */
+export function isBlockedByFloorSlab(listener: Point, source: Point, solids: readonly AudioBox[]): boolean {
+  const lowY = Math.min(listener[1], source[1]);
+  const highY = Math.max(listener[1], source[1]);
+  const slabs: AudioBox[] = [];
+  for (const box of solids) {
+    if (!isFloorSlab(box)) continue;
+    if (lowY <= box.min[1] + 0.05 && highY >= box.max[1] - 0.05) slabs.push(box);
+  }
+  if (!slabs.length) return false;
+  let hits = 0;
+  for (const [ox, oz] of SLAB_RAY_OFFSETS) {
+    const a: Point = [listener[0] + ox, listener[1], listener[2] + oz];
+    const b: Point = [source[0] + ox, source[1], source[2] + oz];
+    if (slabs.some(box => segmentIntersectsBox(a, b, box))) {
+      if (++hits >= 3) return true;
+    }
+  }
+  return false;
+}
+
+/** 配合 Web Audio 默认 inverse 衰减：6–8m 线性收尾至严格 0，≥ 8m 静音。 */
+export function eelDistanceGain(distance: number): number {
+  if (distance >= EEL_SLIME_MAX_DISTANCE) return 0;
+  if (distance <= 6) return 1;
+  return (EEL_SLIME_MAX_DISTANCE - distance) / 2;
+}
+
+export function eelSpatialVolume(listener: Point, source: Point, solids: readonly AudioBox[]): number {
+  const dist = Math.hypot(source[0] - listener[0], source[1] - listener[1], source[2] - listener[2]);
+  if (dist >= EEL_SLIME_MAX_DISTANCE) return 0;
+  if (isBlockedByFloorSlab(listener, source, solids)) return 0;
+  return eelDistanceGain(dist);
 }

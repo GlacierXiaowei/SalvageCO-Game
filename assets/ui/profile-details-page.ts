@@ -1,4 +1,5 @@
 import { ITEMS, type Quality } from '../../src/data/config.ts';
+import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
 import type { ContainerStatKey, DiveHistoryRecord, DiverProfileView } from '../../src/logic/diver-profile.ts';
 import { popBackButton, popButton, popExpandButton, popPanel } from './components.ts';
@@ -373,6 +374,7 @@ export function renderProfileDetails(ctx: DetailsContext, profile: DiverProfileV
       ctx.refresh(button);
     }
     if (!animateSwitch) return;
+    (ctx as DetailsContext & { playSfx?: (id: SoundId) => void }).playSfx?.('book-flip-2');
     const { duration: tabMs, offsetY: tabOffsetY, staggerStepMs, easing: tabEasing } = MOTION.detailsTabEnter;
     if (tab === 'overview') {
       const columns = Array.from(overview.root.children) as HTMLElement[];

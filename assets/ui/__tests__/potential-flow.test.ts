@@ -38,7 +38,7 @@ async function mount() {
 
   const session = createSession(11);
   session.company.profile.merit = 25000;
-  const actions: Array<{ action: string; offerId?: string }> = [];
+  const actions: Array<{ action: string; id?: string; offerId?: string }> = [];
   let sceneReady = false;
   let sceneFailed = false;
   let alert: string | null = null;
@@ -50,8 +50,9 @@ async function mount() {
   } }));
   class UiPort extends EventTarget {
     start() {}
-    postMessage(message: { action: string; offerId?: string }) {
+    postMessage(message: { action: string; id?: string; offerId?: string }) {
       actions.push(message);
+      if (message.action === 'audio-play') return;
       queueMicrotask(() => {
         switch (message.action) {
           case 'start': coach = 'look'; break;
@@ -113,8 +114,10 @@ async function mount() {
 
 it('opens from the hub, keeps the three locked slots inert and steps back through focus', async () => {
   const v = await mount();
+  const played = () => v.actions.filter(a => a.action === 'audio-play').map(a => a.id);
   v.click('open-potential');
   await v.visible('potential');
+  expect(played()).toEqual(['force-field-004']);
   expect(v.canvas.style.visibility).toBe('hidden');
   expect(v.query('.potential-cash .pop-cash-value').textContent).toBe('¥ ' + v.session.company.money.toLocaleString('en-US'));
   expect(v.queryAll('.potential-node--locked')).toHaveLength(3);
@@ -125,18 +128,24 @@ it('opens from the hub, keeps the three locked slots inert and steps back throug
   }
   v.click('potential-info');
   expect(v.query('[data-modal-kind="potential-info"]').textContent).toContain('主动技能每次仅可携带 1 个');
+  expect(played()).toEqual(['force-field-004']);
   v.key('Escape');
   await vi.waitFor(() => expect(v.query('[data-modal-kind="potential-info"]')).toBeNull(), { interval: 5 });
+  expect(played()).toEqual(['force-field-004']);
   v.click('potential-focus');
   expect(v.query('.potential-page').dataset.focused).toBe('true');
+  expect(played()).toEqual(['force-field-004', 'force-field-004']);
   v.key('Escape');
   expect(v.query('.potential-page').dataset.focused).toBe('false');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'force-field-003']);
   v.key('Escape');
   await v.visible('hub');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'force-field-003', 'force-field-003']);
 });
 
 it('switches detailed tabs, applies purchases, reports both failure reasons and returns to prep', async () => {
   const v = await mount();
+  const played = () => v.actions.filter(a => a.action === 'audio-play').map(a => a.id);
   const moneyAfterUnlock = 549_999;
   v.session.company.money = moneyAfterUnlock + 10_000;
   v.update();
@@ -147,7 +156,9 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   expect(v.query('.pop-potential-entry').textContent).toContain('未装备潜能');
   v.click('prep-open-potential');
   await v.visible('potential');
+  expect(played()).toEqual(['force-field-004']);
   v.click('potential-focus');
+  expect(played()).toEqual(['force-field-004', 'force-field-004']);
   v.click('potential-details');
   const details = () => v.query('[data-modal-kind="potential-details"]');
   const waitOpen = (kind: string) => vi.waitFor(() => {
@@ -157,14 +168,21 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
     expect(v.query('[data-modal-kind="' + kind + '"]')).toBeNull();
   }, { interval: 5 });
   await waitOpen('potential-details');
+  expect(played()).toEqual(['force-field-004', 'force-field-004']);
   expect(details().querySelector('[data-potential-tab="levels"]:not([hidden])')?.textContent).toContain('31,250,000');
+  // Re-clicking active tab stays silent; switching tabs plays book-flip-2 once per switch.
+  v.query<HTMLButtonElement>('[data-potential-tab="levels"] [data-ui-action="potential-tab-levels"]').click();
+  expect(played()).toEqual(['force-field-004', 'force-field-004']);
   v.click('potential-tab-skill');
   expect(details().querySelector('[data-potential-tab="skill"]:not([hidden])')?.textContent).toContain('保留墙体碰撞');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'book-flip-2']);
   v.query<HTMLButtonElement>('[data-potential-tab="skill"] [data-ui-action="potential-tab-levels"]').click();
   expect(details().querySelector('[data-potential-tab="levels"]:not([hidden])')).toBeTruthy();
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'book-flip-2', 'book-flip-2']);
   details().querySelector<HTMLButtonElement>('.pop-close-btn')!.click();
   await waitClosed('potential-details');
   expect(v.query('.potential-page').dataset.focused).toBe('true');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'book-flip-2', 'book-flip-2']);
   v.click('potential-upgrade');
   await vi.waitFor(() => expect(v.session.company.potential.swimmerLevel).toBe(1), { interval: 5 });
   expect(v.session.company.money).toBe(moneyAfterUnlock);
@@ -184,10 +202,17 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   await waitClosed('potential-feedback');
   v.click('potential-equip');
   await vi.waitFor(() => expect(v.session.company.potential.equippedActive).toBe('surge'), { interval: 5 });
+  v.click('potential-focus');
+  expect(v.query('.potential-page').dataset.focused).toBe('false');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'book-flip-2', 'book-flip-2', 'force-field-003']);
+  v.click('potential-focus');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'book-flip-2', 'book-flip-2', 'force-field-003', 'force-field-004']);
   v.slot('potential').querySelector<HTMLButtonElement>('[data-ui-action="contract-back"]')!.click();
   expect(v.query('.potential-page').dataset.focused).toBe('false');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'book-flip-2', 'book-flip-2', 'force-field-003', 'force-field-004', 'force-field-003']);
   v.slot('potential').querySelector<HTMLButtonElement>('[data-ui-action="contract-back"]')!.click();
   await v.visible('prep');
+  expect(played()).toEqual(['force-field-004', 'force-field-004', 'book-flip-2', 'book-flip-2', 'force-field-003', 'force-field-004', 'force-field-003', 'force-field-003']);
   expect(v.query('.pop-potential-entry').textContent).toContain('突飞猛进');
   expect(v.query('.pop-potential-bolt')).toBeTruthy();
 });
