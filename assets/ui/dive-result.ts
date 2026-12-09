@@ -1,4 +1,5 @@
 import { ITEMS } from '../../src/data/config.ts';
+import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { DIVER_LEVELS, diverLevelProgress, levelAtMerit } from '../../src/logic/diver-profile.ts';
 import { popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
@@ -16,6 +17,8 @@ export interface DiveResultOptions {
   readonly onSkipHudExit?: () => void;
 }
 const levelCode = (level: number) => 'LV' + String(level).padStart(2, '0');
+const playResultSfx = (view: ResultView, id: SoundId) =>
+  (view.uiCtx as typeof view.uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
 const isFeaturedItem = (quality: keyof typeof RESULT_QUALITY, antique?: boolean) =>
   Boolean(antique || quality === 'purple' || quality === 'gold' || quality === 'red');
 
@@ -180,6 +183,8 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
     let segEnd = Math.min(ceiling, r.meritAfter);
     let phase: 'delay' | 'fill' | 'pause' = 'delay';
     let phaseSince = view.win.performance.now();
+    let lastTickAt = -Infinity;
+    let lastTickMerit = segStart;
     paint(segStart, segLevel);
 
     const step = (now: number) => {
@@ -196,12 +201,19 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
         const easedT = sampleCubicBezier(RESULT_MOTION.levelEasing, rawT);
         const current = rawT >= 1 ? segEnd : segStart + Math.floor((segEnd - segStart) * easedT);
         paint(current, segLevel);
+        const levelUpThisFrame = rawT >= 1 && ceiling !== undefined && segEnd === ceiling;
+        if (!levelUpThisFrame && current > lastTickMerit && now - lastTickAt >= 75) {
+          lastTickMerit = current;
+          lastTickAt = now;
+          playResultSfx(view, 'result-merit-tick');
+        }
         if (rawT < 1) {
           frame = view.win.requestAnimationFrame(step);
           return;
         }
         if (ceiling !== undefined && segEnd === ceiling) {
           card.dataset.levelBurst = 'true';
+          playResultSfx(view, 'result-level-up');
           phase = 'pause';
           phaseSince += RESULT_MOTION.levelMs;
           frame = view.win.requestAnimationFrame(step);
@@ -219,6 +231,7 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
       segLevel = levelAtMerit(segStart);
       ceiling = DIVER_LEVELS[segLevel.level]?.merit;
       segEnd = ceiling !== undefined ? Math.min(ceiling, r.meritAfter) : r.meritAfter;
+      lastTickMerit = segStart;
       paint(segStart, segLevel);
       triggerPromotionPop();
       if (segStart === r.meritAfter || ceiling === undefined) {
@@ -486,6 +499,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
           parent.dataset.resultIntro = 'settled';
           curtainNode.style.setProperty('transform', 'translateY(0%)');
           curtainNode.style.setProperty('opacity', '1');
+          playResultSfx(view, ok ? 'result-success' : 'result-rescue');
           notifyCurtainCovered();
           return;
         }
@@ -510,6 +524,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
           impactTimer = view.win.setTimeout(() => {
             impactTimer = undefined;
             if (active !== r || phase !== 'items' || introSettled) return;
+            playResultSfx(view, ok ? 'result-success' : 'result-rescue');
             options.onSlamImpact?.(ok ? 'success' : 'rescue');
             if (!ok && titleNode?.isConnected) {
               const amp = RESULT_MOTION.rescueShakeAmpPx;

@@ -31,7 +31,7 @@ import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
-import { playUiSound, setAudioVolume } from '../../src/view/sound-view.ts';
+import { playUiSound, setAudioVolume, setLoopSound } from '../../src/view/sound-view.ts';
 import { SOUNDS, type SoundId } from '../../src/data/sounds.ts';
 import { resolveGameEntity, type GameScene } from '../shared/scene-refs.ts';
 import { sampleInput } from './player-input.ts';
@@ -334,6 +334,8 @@ const player: Plugin = {
 
     ctx.effect(function* () {
       yield ctx.provide('salvagePlayer', state);
+      world.insertResource('salvage/player', state);
+      yield () => world.removeResource('salvage/player');
       syncGate();
       yield () => clearResultBackdropTimer();
       yield () => host.setPointerLockAllowed?.(false);
@@ -364,7 +366,12 @@ const player: Plugin = {
           return;
         }
         if (data.action === 'audio-play' && typeof data.id === 'string' && Object.hasOwn(SOUNDS, data.id)) {
-          playUiSound(world, data.id as SoundId);
+          playUiSound(world, data.id as SoundId, typeof data.rate === 'number' ? data.rate : 1);
+          return;
+        }
+        if (data.action === 'audio-loop' && typeof data.key === 'string') {
+          const id = typeof data.id === 'string' && Object.hasOwn(SOUNDS, data.id) ? (data.id as SoundId) : null;
+          setLoopSound(world, data.key, id, { volume: typeof data.volume === 'number' ? data.volume : 1 });
           return;
         }
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
@@ -489,7 +496,10 @@ const player: Plugin = {
             if (state.bagOpen) cancelInspect(state.combat);
             hudAge = TUNING.hudInterval;
           }
-          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) state.nightVision = !state.nightVision;
+          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) {
+            state.nightVision = !state.nightVision;
+            playUiSound(world, 'nv-toggle');
+          }
           if (lab) {
             for (let i=1;i<=8;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
             const enabled=active();

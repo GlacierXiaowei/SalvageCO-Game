@@ -158,6 +158,7 @@ export function createSpatialRouter(
           pushModal({ kind: 'loadout-feedback', issue });
           return true;
         }
+        playSfx('ui-confirm');
         transitionQueue.enqueue(() => departFromPrep(offerId));
       }
       return true;
@@ -303,6 +304,7 @@ export function createSpatialRouter(
       if (deps.disposed || runId !== spatialRouteRunId) return;
       if (deps.latestState?.selectedOfferId === offerId) {
         pendingOfferId = null;
+        if (!deps.disposed) playSfx('ui-contract-stamp');
         if (!reducedMotion()) {
           const left = await animateRouteElements('contracts', 'leave', 'forward', runId, true);
           if (!left) return;

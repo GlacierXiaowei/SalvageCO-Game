@@ -1,3 +1,4 @@
+import type { SoundId } from '../../src/data/sounds.ts';
 import type { EquipmentId, RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
 import { clearEquipmentDraft, renderEquipmentPage, type EquipmentPageActions, type EquipmentPageState } from './equipment-pages.ts';
 import { MOTION, COLORS } from './tokens.ts';
@@ -20,14 +21,18 @@ type EquipmentView = Pick<GuideView, 'uiCtx' | 'slot' | 'rebuild' | 'animateHudV
 export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps) {
   const { uiCtx, slot, rebuild, animateHudValueHop, reducedMotion } = view;
   const { equipmentPage, render, post, backFromContractPage, cancelSpatialTransition, clearRouteInlineStyles } = deps;
+  const playSfx = (id: SoundId) => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
   let lastEquipmentHeaderMoney: number | null = null;
   const activeEquipmentTweens = new Set<TweenHandle>();
   let lastEquipmentTab: EquipmentPageState['tab'] | null = null;
   let lastEquipmentGear: {
     gearId: EquipmentId;
+    levels: Record<EquipmentId, number>;
     ratios: Partial<Record<RepairableEquipmentId, number>>;
     autoRepair: boolean;
   } | null = null;
+  let lastEquipmentCounts: { carried: number; stock: number; kits: number } | null = null;
+  let lastPendingAction: 'upgrade' | 'repair' | 'buy' | null = null;
   let lastEquipmentCarried: { tab: EquipmentPageState['tab']; slots: (string | null)[] } | null = null;
   let lastEquipmentLoot: { tab: EquipmentPageState['tab']; keys: Set<string> } | null = null;
   function trackEquipmentTween(handle: TweenHandle): TweenHandle {
@@ -47,6 +52,8 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
     cancelEquipmentTweens();
     lastEquipmentTab = null;
     lastEquipmentGear = null;
+    lastEquipmentCounts = null;
+    lastPendingAction = null;
     lastEquipmentCarried = null;
     lastEquipmentLoot = null;
   }
@@ -62,26 +69,29 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
       const actions: EquipmentPageActions = {
         back: backFromContractPage,
         redraw: render,
-        upgrade: id => post({ action: 'equipment-upgrade', id }),
-        repair: id => post({ action: 'equipment-repair', id }),
-        autoRepair: enabled => post({ action: 'equipment-auto-repair', enabled }),
-        buy: pending => post({ action: 'equipment-buy', pending }),
-        equip: key => post({ action: 'equipment-equip', key }),
-        unequip: slotIndex => post({ action: 'equipment-unequip', slotIndex }),
-        move: (fromIndex, toIndex) => post({ action: 'equipment-move', fromIndex, toIndex }),
-        sell: keys => post({ action: 'equipment-sell', keys }),
-        sort: () => post({ action: 'equipment-sort' }),
+        upgrade: id => { lastPendingAction = 'upgrade'; post({ action: 'equipment-upgrade', id }); },
+        repair: id => { lastPendingAction = 'repair'; post({ action: 'equipment-repair', id }); },
+        autoRepair: enabled => { lastPendingAction = null; post({ action: 'equipment-auto-repair', enabled }); },
+        buy: pending => { lastPendingAction = 'buy'; post({ action: 'equipment-buy', pending }); },
+        equip: key => { lastPendingAction = null; post({ action: 'equipment-equip', key }); },
+        unequip: slotIndex => { lastPendingAction = null; post({ action: 'equipment-unequip', slotIndex }); },
+        move: (fromIndex, toIndex) => { lastPendingAction = null; post({ action: 'equipment-move', fromIndex, toIndex }); },
+        sell: keys => { lastPendingAction = null; post({ action: 'equipment-sell', keys }); },
+        sort: () => { lastPendingAction = null; post({ action: 'equipment-sort' }); },
       };
       const { bagScroll: _, moving: __, purchase: ___, ...selection } = equipmentPage;
       const nextKey = JSON.stringify([selection, bay]);
       const equipRoot = slot('equipment');
+      const nextLevels = {} as Record<EquipmentId, number>;
       const nextRatios: Partial<Record<RepairableEquipmentId, number>> = {};
       for (const gear of bay.gear) {
+        nextLevels[gear.id] = gear.level;
         if (gear.durabilityMax !== null && gear.durability !== null) {
           nextRatios[gear.id as RepairableEquipmentId] = Math.min(1, gear.durability / gear.durabilityMax);
         }
       }
-      const nextGear = { gearId: equipmentPage.gearId, ratios: nextRatios, autoRepair: bay.autoRepair };
+      const nextGear = { gearId: equipmentPage.gearId, levels: nextLevels, ratios: nextRatios, autoRepair: bay.autoRepair };
+      const nextCounts = { carried: bay.carried.filter(Boolean).length, stock: bay.stock.length, kits: bay.kitStock };
       const nextCarriedSlots = bay.carried.map((item, idx) => {
         const pending = equipmentPage.pending[idx];
         return pending !== null ? `pending:${pending}` : (item?.key ?? null);
@@ -99,6 +109,9 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
         }
         const prevTab = lastEquipmentTab;
         const prevGear = lastEquipmentGear;
+        const prevCounts = lastEquipmentCounts;
+        const pendingAction = lastPendingAction;
+        lastPendingAction = null;
         const prevCarried = lastEquipmentCarried;
         const prevLoot = lastEquipmentLoot;
 
@@ -109,12 +122,32 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
 
         lastEquipmentTab = equipmentPage.tab;
         lastEquipmentGear = nextGear;
+        lastEquipmentCounts = nextCounts;
         lastEquipmentCarried = nextCarried;
         lastEquipmentLoot = nextLoot;
         lastEquipmentHeaderMoney = s.company.money;
         if (wasVisible && prevMoney !== null && s.company.money !== prevMoney) {
           const cashEl = equipRoot.querySelector<HTMLElement>('.contracts-cash .pop-cash-value');
           if (cashEl) animateHudValueHop(cashEl, COLORS.hazardYellow);
+        }
+
+        if (wasVisible && prevTab === equipmentPage.tab) {
+          const upgraded = prevGear ? bay.gear.some(gear => gear.level > prevGear.levels[gear.id]) : false;
+          const repaired = !upgraded && prevGear ? bay.gear.some(gear => {
+            if (gear.durabilityMax === null) return false;
+            const id = gear.id as RepairableEquipmentId;
+            const oldRatio = prevGear.ratios[id];
+            const newRatio = nextRatios[id];
+            return oldRatio !== undefined && newRatio !== undefined && newRatio > oldRatio;
+          }) : false;
+          const bought = pendingAction === 'buy'
+            && prevMoney !== null
+            && prevCounts !== null
+            && s.company.money < prevMoney
+            && (nextCounts.carried > prevCounts.carried || nextCounts.stock > prevCounts.stock || nextCounts.kits > prevCounts.kits);
+          if (upgraded) playSfx('ui-upgrade-done');
+          else if (repaired) playSfx('ui-equip-repair');
+          else if (bought) playSfx('ui-equip-buy');
         }
 
         if (wasVisible && !reducedMotion()) {
@@ -291,6 +324,7 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
       } else if (lastEquipmentTab === null) {
         lastEquipmentTab = equipmentPage.tab;
         lastEquipmentGear = nextGear;
+        lastEquipmentCounts = nextCounts;
         lastEquipmentCarried = nextCarried;
         lastEquipmentLoot = nextLoot;
         lastEquipmentHeaderMoney = s.company.money;

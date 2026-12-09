@@ -74,6 +74,8 @@ function mount(reduced = false) {
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = '<main data-slot="stage"><section data-slot="result-card"></section></main>';
   const view = createGuideView({ host, signal: new AbortController().signal, dispose() {}, resourceUrl: (src: string) => ({ ok: true, value: src }) }, doc.body, () => false);
+  const played: string[] = [];
+  Object.assign(view.uiCtx, { playSfx: (id: string) => played.push(id) });
   const onSlamImpact = vi.fn();
   const onCurtainCovered = vi.fn();
   const flow = createDiveResult(view, { onSlamImpact, onCurtainCovered });
@@ -92,7 +94,7 @@ function mount(reduced = false) {
     for (const [key, cb] of [...frames]) { frames.delete(key); cb(now); }
     await settleMicro();
   };
-  return { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered };
+  return { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered, played };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -108,7 +110,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   const r = publicSession(s).settlement!;
   expect([r.meritBefore, r.sales, r.meritAfter]).toEqual([15000, 94000, 109000]);
 
-  const { flow, root, text, frame, frames, animateCalls, onSlamImpact, onCurtainCovered } = mount();
+  const { flow, root, text, frame, frames, animateCalls, onSlamImpact, onCurtainCovered, played } = mount();
   root.dataset.resultCurtain = 'covered';
   root.dataset.resultSkip = 'true';
   root.dataset.resultIntro = 'settled';
@@ -175,6 +177,8 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   await frame(RESULT_MOTION.curtainMs - 50);
   expect(onSlamImpact).toHaveBeenCalledTimes(1);
   expect(onSlamImpact).toHaveBeenCalledWith('success');
+  expect(played.filter(id => id === 'result-success')).toHaveLength(1);
+  expect(played.filter(id => id === 'result-rescue')).toHaveLength(0);
   expect(animateCalls.some(call => call.el.classList.contains('result-title') && call.frames.some(f => f.marginLeft !== undefined))).toBe(false);
   expect(animateCalls.some(call => call.el.classList.contains('result-stripe') || call.el.classList.contains('result-dot-row'))).toBe(false);
   for (const node of [stripeTl, stripeBr, ...dotRows]) {
@@ -285,6 +289,8 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect([badge(), text('.result-rank-name'), caption()]).toEqual(['LV03', '正式打捞员', '4,000 / 180,000']);
   expect(text('.result-rank-path')).toBe('LV01  →  LV03');
   expect(frames.size).toBe(0);
+  expect(played.filter(id => id === 'result-merit-tick').length).toBeGreaterThan(0);
+  expect(played.filter(id => id === 'result-level-up')).toHaveLength(2);
 
   // Interrupting Page 1 entrance mid-flight via skipIntro or leave cleans all frames and VFX.
   flow.leave();
@@ -301,7 +307,7 @@ it('triggers lightweight 2D title micro-shake on rescue slam impact, animates re
   finishDive(s);
   const r = publicSession(s).settlement!;
 
-  const { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered } = mount();
+  const { flow, root, text, frame, frames, timers, animateCalls, onSlamImpact, onCurtainCovered, played } = mount();
   flow.enter(r);
   const headingCall = animateCalls.find(call => call.el.classList.contains('result-items-heading'));
   expect(headingCall).toBeDefined();
@@ -315,10 +321,11 @@ it('triggers lightweight 2D title micro-shake on rescue slam impact, animates re
   expect(flow.isIntroPlaying()).toBe(true);
   expect(onCurtainCovered).not.toHaveBeenCalled();
 
-  // Slam impact triggers onSlamImpact('rescue') + lightweight <= 5px 220ms 2D title bounce in rescue mode.
+  // Slam impact triggers onSlamImpact('rescue') + result-rescue + lightweight <= 5px 220ms 2D title bounce in rescue mode.
   await frame(RESULT_MOTION.introStartDelayMs + RESULT_MOTION.slamImpactMs);
   expect(onSlamImpact).toHaveBeenCalledTimes(1);
   expect(onSlamImpact).toHaveBeenCalledWith('rescue');
+  expect(played).toEqual(['result-rescue']);
   const shakeCall = animateCalls.find(call => call.el.classList.contains('result-title') && call.frames.some(f => f.marginLeft !== undefined));
   expect(shakeCall).toBeDefined();
   expect(shakeCall?.timing.duration).toBe(RESULT_MOTION.rescueShakeMs);

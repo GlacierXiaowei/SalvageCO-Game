@@ -17,6 +17,15 @@ const MENU_MODALS = new Map<string, 'settings' | 'new' | 'exit' | 'hub-menu'>([
   ['menu-settings', 'settings'], ['menu-new', 'new'], ['menu-exit', 'exit'], ['hub-menu', 'hub-menu'],
 ]);
 
+const DENY_MODAL_KINDS = new Set<ModalSpec['kind']>([
+  'unfinished',
+  'treasure-threshold',
+  'contract-feedback',
+  'loadout-feedback',
+  'safety-full',
+  'potential-feedback',
+]);
+
 export interface ModalStackDeps {
   readonly latestState: State | null;
   readonly basePage: BasePage;
@@ -38,6 +47,7 @@ export function createModalStack(
 ) {
   const { el, uiCtx, slot, show, shadow, win, popMotion, reducedMotion, animateHudValueHop } = view;
   const { post, render, buildShowcase } = deps;
+  const playSfx = (id: SoundId) => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
   const { buildModalPanel, setCoverMenuOpen, playProfileModalContentMotion, cancelProfileModalContentMotion } = createModalContent(view);
   const modalStack: ModalEntry[] = [];
   const topModal = () => modalStack.at(-1);
@@ -96,7 +106,7 @@ export function createModalStack(
       isDisposed: () => deps.disposed,
       reducedMotion,
       popMotion,
-      onPinLand: () => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.('modal-pin-land'),
+      onPinLand: () => playSfx('modal-pin-land'),
       onOpen() {
         if (entry.spec.kind === 'profile-editor' && entry.spec.field !== 'avatarId') {
           const input = panel.querySelector<HTMLInputElement | HTMLTextAreaElement>('.profile-editor-input');
@@ -109,6 +119,7 @@ export function createModalStack(
         if (!reducedMotion()) playProfileModalContentMotion(entry);
       },
     });
+    if (DENY_MODAL_KINDS.has(spec.kind)) playSfx('ui-deny');
     return true;
   }
 
@@ -139,6 +150,8 @@ export function createModalStack(
   }
 
   function popModal(entry: ModalEntry) {
+    if (entry.element.dataset.modalPhase === 'leave') return;
+    playSfx('ui-modal-close');
     leaveModal(entry, () => {
       modalStack.pop();
       releaseModal(entry);
@@ -163,6 +176,7 @@ export function createModalStack(
 
   function replaceProfileModal(entry: ModalEntry, next: ModalSpec) {
     if (entry.element.dataset.modalPhase === 'leave') return;
+    playSfx('ui-modal-close');
     leaveModal(entry, () => {
       modalStack.pop();
       releaseModal(entry);
@@ -215,6 +229,7 @@ export function createModalStack(
     const data = target.dataset;
     if (top && action === 'confirm-abort') {
       const closing = [...modalStack];
+      playSfx('ui-modal-close');
       void Promise.all(closing.map(entry => leaveModal(entry))).then(results => {
         if (deps.disposed || !results.every(Boolean)) return;
         clearModalStack();
@@ -225,6 +240,7 @@ export function createModalStack(
     }
     if (top?.spec.kind === 'safety-confirm' && action === 'confirm-safety-store') {
       if (deps.latestState?.safetyBox?.item === null) deps.onBagItemRemoved?.(top.spec.index);
+      playSfx('ui-confirm');
       post({ action: 'safety-store', index: top.spec.index });
       const underlying = modalStack.at(-2);
       if (underlying?.spec.kind === 'item-detail') {
@@ -385,7 +401,10 @@ export function createModalStack(
       } else if (top.rewards) {
         if (action === 'profile-reward-page') top.rewards.page(Number(data.delta));
         else if (action === 'profile-reward-select') top.rewards.select(Number(data.level));
-        else if (action === 'profile-claim') post({ action, level: Number(data.level) });
+        else if (action === 'profile-claim') {
+          playSfx('ui-confirm');
+          post({ action, level: Number(data.level) });
+        }
       }
       return true;
     }

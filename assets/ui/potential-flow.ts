@@ -9,6 +9,7 @@ export function createPotentialFlow(
   deps: Pick<SpatialRouterDeps, 'basePage' | 'latestState' | 'post' | 'pushModal' | 'render'>,
 ) {
   let focused = false;
+  let lastSwimmerLevel: number | null = null;
   const playSfx = (id: SoundId) => (view.uiCtx as typeof view.uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
 
   function reject(result: PotentialUpgradeRejection) {
@@ -58,8 +59,15 @@ export function createPotentialFlow(
   function render(base: boolean, state: State | null) {
     const slot = view.slot('potential');
     slot.hidden = !base || deps.basePage !== 'potential';
-    if (slot.hidden || !state) return;
+    if (slot.hidden || !state) {
+      lastSwimmerLevel = null;
+      return;
+    }
     const { potential, company: { money } } = state;
+    if (lastSwimmerLevel !== null && potential.swimmerLevel > lastSwimmerLevel) {
+      playSfx('ui-upgrade-done');
+    }
+    lastSwimmerLevel = potential.swimmerLevel;
     view.rebuild('potential', JSON.stringify([money, potential.swimmerLevel, potential.equippedActive]),
       root => root.append(renderPotentialPage(view.uiCtx, money, potential)));
     const page = slot.querySelector<HTMLElement>('.potential-page')!;
@@ -76,5 +84,5 @@ export function createPotentialFlow(
     view.slot('bg-layer').dataset.potentialFocused = active;
   }
 
-  return { handleAction, handleBack, render, reject, reset: () => { focused = false; } };
+  return { handleAction, handleBack, render, reject, reset: () => { focused = false; lastSwimmerLevel = null; } };
 }

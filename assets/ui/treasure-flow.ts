@@ -1,3 +1,4 @@
+import type { SoundId } from '../../src/data/sounds.ts';
 import { TREASURE_DRAW_OPTIONS, type TreasureBatch, type TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
 import type { ModalSpec } from './modal-stack.ts';
@@ -19,14 +20,24 @@ export function createTreasureFlow(
 ) {
   const { uiCtx, slot, win, reducedMotion, animateHudValueHop } = view;
   const { render, post, pushModal } = deps;
+  const playSfx = (id: SoundId) => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
+  const setSfxLoop = (key: string, id: SoundId | null, volume?: number) =>
+    (uiCtx as typeof uiCtx & { setSfxLoop?: (key: string, id: SoundId | null, volume?: number) => void }).setSfxLoop?.(key, id, volume);
   let treasurePage: HTMLElement | null = null;
   let lastHeaderState: { money: number; tickets: number } | null = null;
   let treasureRequest: { previousBatchId: number | undefined; count: TreasureDrawCount; sequence: number } | null = null;
   let treasureRolling = false;
+  let spinLoopActive = false;
   let treasureBatch: TreasureBatch | null = null;
   let treasureOverlay: HTMLElement | null = null;
   let treasureTimer: number | undefined;
   let exitCleanup: (() => void) | null = null;
+
+  function stopSpinLoop() {
+    if (!spinLoopActive) return;
+    spinLoopActive = false;
+    setSfxLoop('treasure-spin', null);
+  }
 
   function clearTimer() {
     if (treasureTimer !== undefined) win.clearTimeout(treasureTimer);
@@ -41,6 +52,7 @@ export function createTreasureFlow(
   function cancel() {
     clearExitListener();
     clearTimer();
+    stopSpinLoop();
     treasureRolling = false;
     treasureBatch = null;
     if (treasureOverlay) {
@@ -83,6 +95,7 @@ export function createTreasureFlow(
 
   function showRewards() {
     if (!treasureBatch) return;
+    stopSpinLoop();
     treasureRolling = false;
     const overlay = renderTreasureOverlay(uiCtx, treasureBatch);
     treasureBatch = null;
@@ -91,11 +104,13 @@ export function createTreasureFlow(
     const rewards = Array.from(overlay.querySelectorAll<HTMLElement>('[data-treasure-reward]'));
     if (reducedMotion()) {
       for (const reward of rewards) reward.hidden = false;
+      if (rewards.length) playSfx('gacha-reveal');
     } else {
       let next = 0;
       const reveal = () => {
         treasureTimer = undefined;
         rewards[next++].hidden = false;
+        playSfx('gacha-reveal');
         if (next < rewards.length) treasureTimer = win.setTimeout(reveal, TREASURE_MOTION.revealMs);
       };
       treasureTimer = win.setTimeout(reveal, TREASURE_MOTION.revealLeadMs);
@@ -113,6 +128,8 @@ export function createTreasureFlow(
     treasureRequest = { previousBatchId: s.treasure.lastBatch?.batchId, count, sequence: s.newGameSequence };
     treasureRolling = true;
     if (!reducedMotion()) {
+      spinLoopActive = true;
+      setSfxLoop('treasure-spin', count === 1 ? 'gacha-spin-1' : 'gacha-spin-10');
       treasureTimer = win.setTimeout(() => {
         treasureTimer = undefined;
         showRewards();
@@ -155,6 +172,7 @@ export function createTreasureFlow(
     if (hiddenRewards.length) {
       clearTimer();
       for (const reward of hiddenRewards) reward.hidden = false;
+      playSfx('gacha-reveal');
     } else {
       closeOverlay();
     }

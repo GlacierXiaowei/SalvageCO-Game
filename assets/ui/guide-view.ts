@@ -1,3 +1,4 @@
+import type { SoundId } from '../../src/data/sounds.ts';
 import type { combatHud } from '../../src/logic/combat-sandbox.ts';
 import type { UiInstance } from '@forgeax/engine/ui';
 import type { ZH } from '../../src/data/zh.ts';
@@ -52,16 +53,19 @@ export function createGuideView(mounted: UiInstance, uiRoot: HTMLElement, isLock
   const doc = mounted.host.ownerDocument;
   const win = doc.defaultView!;
   const reducedMotion = () => win.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-  const popMotion = createPopMotion(shadow, {
-    isLocked,
-    reducedMotion,
-  });
 
   const resolveUrl = (reference: string): string => {
     const resolved = mounted.resourceUrl(reference);
     return resolved.ok ? resolved.value : reference;
   };
   const uiCtx = createUiFactoryContext(doc, resolveUrl);
+  const playUiSfx = (id: SoundId) => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
+  const popMotion = createPopMotion(shadow, {
+    isLocked,
+    reducedMotion,
+    onPress: () => playUiSfx('ui-btn-press'),
+    onRelease: () => playUiSfx('ui-btn-release'),
+  });
 
   const slots = new Map<SlotName, HTMLElement>();
   const slot = (name: SlotName): HTMLElement => {

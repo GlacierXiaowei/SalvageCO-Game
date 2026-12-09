@@ -12,6 +12,8 @@ interface ButtonState {
 export interface PopMotionOptions {
   readonly isLocked?: () => boolean;
   readonly reducedMotion?: () => boolean;
+  readonly onPress?: (button: HTMLButtonElement) => void;
+  readonly onRelease?: (button: HTMLButtonElement) => void;
 }
 
 export interface PopMotionController {
@@ -427,8 +429,10 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
     const button = layeredButton(event.target);
     if (!button || !isButtonInteractive(button)) return;
     const state = stateOf(button);
+    const wasPressed = state.pressed;
     state.hovered = true;
     state.pressed = true;
+    if (!wasPressed) options.onPress?.(button);
     void animatePress(button, state);
   };
 
@@ -437,6 +441,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
       const state = states.get(button);
       if (!state?.pressed) continue;
       state.pressed = false;
+      options.onRelease?.(button);
       if (!button.isConnected) {
         stopButton(button);
         tracked.delete(button);
@@ -472,7 +477,12 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
       }
     },
     tapKey(button) {
-      if (reducedMotion() || !isButtonInteractive(button)) return;
+      if (!isButtonInteractive(button)) return;
+      options.onPress?.(button);
+      if (reducedMotion()) {
+        options.onRelease?.(button);
+        return;
+      }
       const state = stateOf(button);
       button.classList?.add(KEY_PRESSED_CLASS);
       const pressDone = animatePress(button, state);
@@ -480,19 +490,27 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
       void pressDone.then(completed => {
         button.classList?.remove(KEY_PRESSED_CLASS);
         if (!completed || disposed || !button.isConnected || state.token !== pressToken) return;
+        options.onRelease?.(button);
         if (state.hovered && isButtonInteractive(button)) animateHover(button, state);
         else animateRest(button, state);
       });
     },
     pressKey(button, code, onActivate) {
       if (activeKeyCode === code) return;
-      if (reducedMotion() || !isButtonInteractive(button)) {
+      if (!isButtonInteractive(button)) {
+        onActivate();
+        return;
+      }
+      if (reducedMotion()) {
+        options.onPress?.(button);
+        options.onRelease?.(button);
         onActivate();
         return;
       }
       const state = stateOf(button);
       activeKeyCode = code;
       button.classList?.add(KEY_PRESSED_CLASS);
+      options.onPress?.(button);
       const pressDone = animatePress(button, state);
       const pressToken = state.token;
       let settled = false;
@@ -509,6 +527,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
         cleanupListeners();
         if (activeKeyCode === code) activeKeyCode = null;
         button.classList?.remove(KEY_PRESSED_CLASS);
+        options.onRelease?.(button);
         if (button.isConnected && state.token === pressToken) animateRest(button, state);
       };
 
@@ -520,6 +539,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
         void pressDone.then(completed => {
           button.classList?.remove(KEY_PRESSED_CLASS);
           if (!completed || disposed || !button.isConnected || state.token !== pressToken || !isButtonInteractive(button)) return;
+          options.onRelease?.(button);
           if (state.hovered) animateHover(button, state);
           else animateRest(button, state);
           onActivate();

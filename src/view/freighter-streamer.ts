@@ -10,6 +10,7 @@ import type { V3 } from '../data/voxel-shapes.ts';
 import { BOARDING, DIVE_BOUNDS, SUB_DIVE } from '../data/room-modules.ts';
 import { add, rotate, doorCenterOffset, type Piece } from '../logic/freighter-layout.ts';
 import { attachContainerPart } from './objects.ts';
+import { playSpatialSound } from './sound-view.ts';
 import type {} from './types.ts';
 
 export type Config={meshes:Record<string,string>;materials:string[];deckMaterial:string;decals:Record<string,{mesh:string;mat:string}>;uvScatter?:Record<string,{mesh:string;mat:string}>};
@@ -251,8 +252,12 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       const nearby=[...swings.keys()].filter(p=>doorDistance(p)<=3).sort((a,b)=>doorDistance(a)-doorDistance(b))[0];
       if(!nearby)return;
       const door=aiDoor(nearby);
-      if(!door)nearby.opened=!nearby.opened;
-      else if(!door.locked)door.opened=!door.opened;
+      let nextOpened:boolean|undefined;
+      if(!door){nearby.opened=!nearby.opened;nextOpened=nearby.opened;}
+      else if(!door.locked){door.opened=!door.opened;nextOpened=door.opened;}
+      if(nextOpened===undefined)return;
+      const framePos=nearby.framePos??nearby.pos;
+      playSpatialSound(world,nextOpened?'door-open':'door-close',[framePos[0]+originX,framePos[1]+1.1,framePos[2]]);
     },
     update(dt:number,range:(p:Piece)=>number){
       if(failure)throw failure;

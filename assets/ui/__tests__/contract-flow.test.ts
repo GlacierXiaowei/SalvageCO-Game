@@ -563,13 +563,16 @@ it('repairs and upgrades gear with the checkbox, fitted meters and revised copy'
   expect(effects()).toEqual(['负重上限  15 kg', '负重上限  20 kg (+5 kg)']);
   expect(v.query('.equipment-detail-durability').textContent).toBe('当超出负重时，会降低游泳速度');
 
+  const played = () => v.actions.filter(a => a.action === 'audio-play').map((a: Record<string, unknown>) => a.id);
   v.query('[data-gear-id="suit"]').click();
   const cash = company.money;
   v.query('.equipment-upgrade').click();
   await vi.waitFor(() => expect(company.money).toBe(cash - 5000));
+  expect(played()).toContain('ui-upgrade-done');
   expect(v.query('.equipment-detail-level').textContent).toContain('Lv.2');
   v.query('.equipment-repair-all').click();
   await vi.waitFor(() => expect(company.equipment.durability.suit).toBe(25));
+  expect(played()).toContain('ui-equip-repair');
   const full = v.query('.equipment-details .equipment-durability-fill');
   expect(full.dataset.full).toBe('true');
   expect(full.style.width).toBe('100%');
@@ -612,11 +615,11 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   };
 
   const played = () => v.actions.filter(a => a.action === 'audio-play').map((a: Record<string, unknown>) => a.id);
-  expect(played()).toEqual([]);
+  expect(played()).toEqual(['ui-confirm']);
   tab('gear');
-  expect(played()).toEqual([]);
+  expect(played()).toEqual(['ui-confirm']);
   tab('shop');
-  expect(played()).toEqual(['book-flip-2']);
+  expect(played()).toEqual(['ui-confirm', 'book-flip-2']);
   expect(v.queryAll('.equipment-product')).toHaveLength(24);
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
@@ -641,6 +644,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   v.query('.equipment-buy').click();
   product('flare').click();
   await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe('product:repair'));
+  expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy']);
   expect(company.kits).toBe(2);
   expect(company.equipment.carried[0]).toBe('product:repair');
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
@@ -649,17 +653,17 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   drag(2, 6);
   await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe('fixed:crowbar'));
   tab('bag');
-  expect(played()).toEqual(['book-flip-2', 'book-flip-2']);
+  expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy', 'book-flip-2']);
   const bagTab = (cat: string) => v.query(`[data-bag-category="${cat}"]`).click();
   bagTab('all');
-  expect(played()).toEqual(['book-flip-2', 'book-flip-2']);
+  expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy', 'book-flip-2']);
   bagTab('tools');
-  expect(played()).toEqual(['book-flip-2', 'book-flip-2', 'book-flip-2']);
+  expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy', 'book-flip-2', 'book-flip-2']);
   bagTab('loot');
-  expect(played()).toEqual(['book-flip-2', 'book-flip-2', 'book-flip-2', 'book-flip-2']);
+  expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy', 'book-flip-2', 'book-flip-2', 'book-flip-2']);
   bagTab('loot');
   bagTab('all');
-  expect(played()).toEqual(['book-flip-2', 'book-flip-2', 'book-flip-2', 'book-flip-2', 'book-flip-2']);
+  expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy', 'book-flip-2', 'book-flip-2', 'book-flip-2', 'book-flip-2']);
   expect(v.query('.equipment-left').textContent).toContain('一键整理');
   expect(v.query('.equipment-page').textContent).not.toMatch(/一键出售|出售筛选|固有装备不可出售/);
   expect(v.query('.equipment-filter, .equipment-sale, .equipment-carry')).toBeNull();
@@ -882,8 +886,10 @@ it('shows loadout-feedback modal after buying invalid shell pack config and bloc
   v.click('contract-select');
   await v.visible('prep');
   const beforeScreen = v.session.screen;
+  const audioCountBeforeDepart = v.actions.filter(a => a.action === 'audio-play').length;
   v.click('contract-depart');
   await vi.waitFor(() => expect(v.query('.pop-confirm-heading')?.textContent).toBe('请调整背包配置'));
   expect(v.query('.pop-confirm-message').textContent).toBe('一局游戏最多携带两个气动喷子弹药袋');
   expect(v.session.screen).toBe(beforeScreen);
+  expect(v.actions.filter(a => a.action === 'audio-play').slice(audioCountBeforeDepart).map((a: Record<string, unknown>) => a.id)).toEqual(['ui-deny']);
 });

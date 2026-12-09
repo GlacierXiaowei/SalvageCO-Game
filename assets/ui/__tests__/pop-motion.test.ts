@@ -467,3 +467,65 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   expect(shadow.querySelector<HTMLElement>('[data-slot="equipment"]')!.hidden).toBe(false);
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 });
+
+it('separates onPress and onRelease by pointer and keyboard hold duration, including reduced-motion keyboard taps', async () => {
+  vi.useFakeTimers();
+  const { view, doc, root, finishAll } = createMotionDom(false);
+  const ctx = createUiFactoryContext(doc, src => src);
+  const btn = popButton(ctx, { label: '确认', tier: 'm', variant: 'primary' });
+  root.append(btn);
+  const events: Array<{ stage: 'press' | 'release'; at: number }> = [];
+  const controller = createPopMotion(root, {
+    onPress: () => events.push({ stage: 'press', at: Date.now() }),
+    onRelease: () => events.push({ stage: 'release', at: Date.now() }),
+  });
+  cleanup = () => {
+    controller.dispose();
+    ctx.dispose();
+  };
+
+  // Pointer hold separates press & release across hold duration.
+  dispatchPointer(view, btn, 'pointerdown', { button: 0 });
+  expect(events).toEqual([{ stage: 'press', at: Date.now() }]);
+  await vi.advanceTimersByTimeAsync(180);
+  expect(events).toHaveLength(1);
+  dispatchPointer(view, doc, 'pointerup');
+  expect(events).toHaveLength(2);
+  expect(events[1].stage).toBe('release');
+  expect(events[1].at - events[0].at).toBe(180);
+
+  // pressKey holds until keyup and separates press from release + onActivate.
+  events.length = 0;
+  let activated = 0;
+  controller.pressKey(btn, 'Space', () => { activated++; });
+  expect(events.map(e => e.stage)).toEqual(['press']);
+  expect(activated).toBe(0);
+  await vi.advanceTimersByTimeAsync(220);
+  expect(events).toHaveLength(1);
+  doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'Space' }));
+  await finishAll();
+  expect(events.map(e => e.stage)).toEqual(['press', 'release']);
+  expect(events[1].at - events[0].at).toBe(220);
+  expect(activated).toBe(1);
+
+  // Reduced-motion mode still fires onPress/onRelease for interactive keyboard actions, and ignores disabled buttons.
+  const reducedDom = createMotionDom(true);
+  const reducedCtx = createUiFactoryContext(reducedDom.doc, src => src);
+  const reducedBtn = popButton(reducedCtx, { label: '开始', tier: 'm', variant: 'primary' });
+  reducedDom.root.append(reducedBtn);
+  const reducedEvents: string[] = [];
+  const reducedController = createPopMotion(reducedDom.root, {
+    reducedMotion: () => true,
+    onPress: () => reducedEvents.push('press'),
+    onRelease: () => reducedEvents.push('release'),
+  });
+  reducedController.tapKey(reducedBtn);
+  reducedController.pressKey(reducedBtn, 'Space', () => reducedEvents.push('activate'));
+  expect(reducedEvents).toEqual(['press', 'release', 'press', 'release', 'activate']);
+  reducedEvents.length = 0;
+  reducedBtn.disabled = true;
+  reducedController.tapKey(reducedBtn);
+  expect(reducedEvents).toEqual([]);
+  reducedController.dispose();
+  reducedCtx.dispose();
+});

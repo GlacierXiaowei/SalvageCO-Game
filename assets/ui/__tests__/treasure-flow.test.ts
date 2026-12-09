@@ -105,6 +105,7 @@ it('routes through the treasure machine, explains the rules and blocks underfund
   const money = v.session.company.money;
   v.click('treasure-draw-single');
   expect(v.modal()!.textContent).toContain('300,000');
+  expect(v.actions.filter(a => a.action === 'audio-play').at(-1)?.id).toBe('ui-deny');
   v.esc();
   await v.wait(() => expect(v.modal()).toBeNull());
   v.click('treasure-draw-ten');
@@ -156,10 +157,14 @@ it('plays staged reel spin, two-step reward reveal, exit transition and ESC canc
   const singleBtn = v.slot('treasure').querySelector<HTMLButtonElement>('.treasure-draw--single')!;
   expect(reels.querySelectorAll('.treasure-reel-frame')).toHaveLength((TREASURE_MOTION.reelCycles * 3 + 1) * 3);
 
+  const loops = () => v.actions.filter(a => a.action === 'audio-loop').map(a => ({ key: a.key, id: a.id }));
+  const plays = () => v.actions.filter(a => a.action === 'audio-play').map(a => a.id);
+
   v.click('treasure-draw-ten');
   await vi.advanceTimersByTimeAsync(10);
   expect(reels.dataset.rolling).toBe('true');
   expect(singleBtn.disabled).toBe(true);
+  expect(loops()).toEqual([{ key: 'treasure-spin', id: 'gacha-spin-10' }]);
 
   await vi.advanceTimersByTimeAsync(TREASURE_MOTION.spinMs - 60);
   expect(reels.dataset.rolling).toBe('true');
@@ -169,14 +174,23 @@ it('plays staged reel spin, two-step reward reveal, exit transition and ESC canc
   expect(reels.dataset.rolling).toBe('false');
   expect(v.rewards()).toHaveLength(10);
   expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(0);
+  expect(loops()).toEqual([
+    { key: 'treasure-spin', id: 'gacha-spin-10' },
+    { key: 'treasure-spin', id: null },
+  ]);
 
+  const revealsBefore = plays().filter(id => id === 'gacha-reveal').length;
   await vi.advanceTimersByTimeAsync(TREASURE_MOTION.revealLeadMs);
   expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(1);
+  expect(plays().filter(id => id === 'gacha-reveal')).toHaveLength(revealsBefore + 1);
   await vi.advanceTimersByTimeAsync(TREASURE_MOTION.revealMs);
   expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(2);
+  expect(plays().filter(id => id === 'gacha-reveal')).toHaveLength(revealsBefore + 2);
 
+  // Batch skip plays gacha-reveal once for the remaining 8 rewards (never stacked 8x).
   v.click('treasure-continue');
   expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(10);
+  expect(plays().filter(id => id === 'gacha-reveal')).toHaveLength(revealsBefore + 3);
   const overlay = v.slot('treasure').querySelector<HTMLElement>('.treasure-overlay')!;
   expect(overlay.dataset.closing).toBeUndefined();
 
@@ -189,6 +203,22 @@ it('plays staged reel spin, two-step reward reveal, exit transition and ESC canc
   expect(v.slot('treasure').querySelector('.treasure-overlay')).toBeNull();
   expect(singleBtn.disabled).toBe(false);
 
+  // Single draw uses gacha-spin-1; ESC mid-spin immediately stops the spin loop without leaking.
+  const loopsBeforeSingle = loops().length;
+  v.click('treasure-draw-single');
+  await vi.advanceTimersByTimeAsync(20);
+  expect(loops().slice(loopsBeforeSingle)).toEqual([{ key: 'treasure-spin', id: 'gacha-spin-1' }]);
+  v.esc();
+  await vi.advanceTimersByTimeAsync(50);
+  expect(v.slot('hub').hidden).toBe(false);
+  expect(loops().slice(loopsBeforeSingle)).toEqual([
+    { key: 'treasure-spin', id: 'gacha-spin-1' },
+    { key: 'treasure-spin', id: null },
+  ]);
+
+  // Re-enter treasure and complete a full single draw.
+  v.click('open-treasure');
+  await vi.advanceTimersByTimeAsync(50);
   v.click('treasure-draw-single');
   await vi.advanceTimersByTimeAsync(TREASURE_MOTION.spinMs + TREASURE_MOTION.revealLeadMs + 10);
   expect(v.rewards().filter(node => !node.hasAttribute('hidden'))).toHaveLength(1);

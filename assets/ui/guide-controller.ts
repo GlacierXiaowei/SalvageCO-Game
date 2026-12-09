@@ -85,8 +85,12 @@ export async function createGuideUi(
       }
       if (router.handleAction(action, target)) return;
       if (action === 'result-next') {
-        if (diveResult.isIntroPlaying()) diveResult.skipIntro();
-        else diveResult.next();
+        if (diveResult.isIntroPlaying()) {
+          diveResult.skipIntro();
+        } else {
+          playSfx('ui-confirm');
+          diveResult.next();
+        }
       }
       else if (action === 'accept') post({ action, contract: data.contract });
       else if (action === 'launch') transitionQueue.enqueue(async () => {
@@ -111,13 +115,16 @@ export async function createGuideUi(
       else if (action === 'repay') post({ action, amount: Number(data.amount) });
       else if (action === 'drop' || action === 'safety-store') post({ action, index: Number(data.index) });
       else if (action === 'panel') post({ action, panel: data.panel });
-      else if (action === 'base') transitionQueue.enqueue(() => playLoadingTransition(() => {
-        diveHud.cancelExit();
-        resultCurtainCovered = false;
-        diveResult.leave();
-        basePage = 'hub';
-        post({ action });
-      }, { status: LOADING_STATUSES.returnHub, ready: () => latestState?.screen === 'base' && latestState.sceneMode === 'none' }));
+      else if (action === 'base') {
+        playSfx('ui-confirm');
+        transitionQueue.enqueue(() => playLoadingTransition(() => {
+          diveHud.cancelExit();
+          resultCurtainCovered = false;
+          diveResult.leave();
+          basePage = 'hub';
+          post({ action });
+        }, { status: LOADING_STATUSES.returnHub, ready: () => latestState?.screen === 'base' && latestState.sceneMode === 'none' }));
+      }
       else if (action === 'kit' || action === 'close' || action === 'toggle-bag') {
         post({ action });
       }
@@ -373,9 +380,11 @@ export async function createGuideUi(
     audio = saved;
     post({ action: 'audio-volume', audio });
   });
-  const playSfx = (id: SoundId) => { post({ action: 'audio-play', id }); };
+  const playSfx = (id: SoundId, rate?: number) => { post({ action: 'audio-play', id, rate }); };
+  const setSfxLoop = (key: string, id: SoundId | null, volume?: number) => { post({ action: 'audio-loop', key, id, volume }); };
   Object.assign(uiCtx, {
     playSfx,
+    setSfxLoop,
     audioControls: {
       ready: audioReady,
       read: () => audio,
@@ -421,6 +430,7 @@ export async function createGuideUi(
   function enterHub(reset: boolean, modal?: ModalEntry) {
     if (basePage !== 'start' || !latestState?.saveLoaded) return;
     const sequence = latestState.newGameSequence;
+    playSfx('ui-confirm');
     transitionQueue.enqueue(async () => {
       const arrows = slot('start-screen').querySelector<HTMLElement>('.start-enter-arrows > .pop-vector');
       const finished = modal ? await leaveModal(modal) : await playArrowSweep(arrows);

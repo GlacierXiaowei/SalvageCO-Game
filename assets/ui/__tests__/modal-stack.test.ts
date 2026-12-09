@@ -479,7 +479,8 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   view.action('confirm-safety-store', safeConfirm);
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'safety-store', index: 0 });
+  expect(view.rawActions.filter(a => a.action !== 'audio-play').at(-1)).toEqual({ channel: 'salvage/ui', action: 'safety-store', index: 0 });
+  expect(view.rawActions.filter(a => a.action === 'audio-play').slice(-2).map(a => a.id)).toEqual(['ui-confirm', 'ui-modal-close']);
 
   // Open item detail again and drop item
   view.action('open-item-detail', view.slot('inventory'));
@@ -488,7 +489,7 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   view.action('drop', view.entries()[0]);
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'drop', index: 0 });
+  expect(view.rawActions.filter(a => a.action !== 'audio-play').at(-1)).toEqual({ channel: 'salvage/ui', action: 'drop', index: 0 });
 
   // Full bag safety-remove shows 取出失败 / 背包已满 for both button and slot, then succeeds after freeing 1 slot.
   const fullItems = Array.from({ length: 8 }, () => ({ id: 'chip' as const, antique: false, price: 800, kg: 0.5 }));
@@ -498,10 +499,11 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
     safetyBox: { item: { id: 'amber', antique: true, price: 37500, kg: 0.8 } },
   });
   await view.settle();
-  const actionCountBefore = view.rawActions.length;
+  const nonAudioCountBefore = view.rawActions.filter(a => a.action !== 'audio-play').length;
   view.query('.dive-inv-safe-btn', view.slot('inventory')).click();
   await view.settle();
-  expect(view.rawActions).toHaveLength(actionCountBefore);
+  expect(view.rawActions.filter(a => a.action !== 'audio-play')).toHaveLength(nonAudioCountBefore);
+  expect(view.rawActions.at(-1)).toMatchObject({ action: 'audio-play', id: 'ui-deny' });
   expect(view.entries()).toHaveLength(1);
   expect(view.entries()[0].querySelector('.pop-confirm-heading')?.textContent).toBe('取出失败');
   expect(view.entries()[0].querySelector('.pop-confirm-message')?.textContent).toBe('背包已满');
@@ -510,7 +512,8 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
 
   view.query('.dive-inv-safe-slot', view.slot('inventory')).click();
   await view.settle();
-  expect(view.rawActions).toHaveLength(actionCountBefore);
+  expect(view.rawActions.filter(a => a.action !== 'audio-play')).toHaveLength(nonAudioCountBefore);
+  expect(view.rawActions.at(-1)).toMatchObject({ action: 'audio-play', id: 'ui-deny' });
   expect(view.entries()).toHaveLength(1);
   expect(view.entries()[0].querySelector('.pop-confirm-heading')?.textContent).toBe('取出失败');
   expect(view.entries()[0].querySelector('.pop-confirm-message')?.textContent).toBe('背包已满');
@@ -778,14 +781,14 @@ it('inspects a collectible via item-detail button click or Y key and closes the 
   view.action('inspect-item', detail);
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
+  expect(view.rawActions.filter(a => a.action !== 'audio-play').at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
 
   view.action('open-item-detail', view.slot('inventory'));
   await view.settle();
   view.key('KeyY');
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
+  expect(view.rawActions.filter(a => a.action !== 'audio-play').at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
 
   // Tool detail inspect button + KeyY triggers inspect-tool for modeled tools
   view.state('dive', {
@@ -804,14 +807,14 @@ it('inspects a collectible via item-detail button click or Y key and closes the 
   view.action('inspect-tool', toolDetail);
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-tool', index: 0 });
+  expect(view.rawActions.filter(a => a.action !== 'audio-play').at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-tool', index: 0 });
 
   view.slot('inventory').querySelector<HTMLElement>('.dive-inv-slot[data-loadout-index="0"]')?.click();
   await view.settle();
   view.key('KeyY');
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-tool', index: 0 });
+  expect(view.rawActions.filter(a => a.action !== 'audio-play').at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-tool', index: 0 });
 
   // Shell pack detail has no inspect button and ignores Y
   view.slot('inventory').querySelector<HTMLElement>('.dive-inv-slot[data-loadout-index="1"]')?.click();
@@ -832,7 +835,7 @@ it('allows Space keydown on the start screen to bubble so WebAudio gesture unloc
   expect(bubbled).toBe(true);
 });
 
-it('plays modal-pin-land only when a pin-close modal lands Beat 1, not on close, cancel, tab switch, or small modals', async () => {
+it('plays modal-pin-land only when a pin-close modal lands Beat 1, ui-deny on alert modals, and ui-modal-close on user close (not silent clear)', async () => {
   const view = await mount(false);
   const played = () => view.rawActions.filter(a => a.action === 'audio-play').map(a => a.id);
 
@@ -842,29 +845,46 @@ it('plays modal-pin-land only when a pin-close modal lands Beat 1, not on close,
   await view.finishMotion();
   expect(played()).toEqual(['modal-pin-land']);
 
-  // Tab switch plays book-flip-2 only; opening a small confirm modal without × stays silent.
+  // Tab switch plays book-flip-2 only; opening unfinished alert modal plays ui-deny (never modal-pin-land).
   const [settings] = view.entries();
   view.query('.start-settings-tab:nth-child(2)', settings).click();
   expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
   view.action('unfinished', settings);
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny']);
 
-  // Closing via Escape and closing settings via × do not emit modal-pin-land.
+  // Closing via Escape and closing settings via × emit ui-modal-close without replaying modal-pin-land.
   view.escape();
   await view.finishMotion();
   view.action('close-modal', settings);
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close']);
 
-  // Interrupting Beat 1 mid-enter with Escape and opening a small modal without × stay silent.
+  // Interrupting Beat 1 mid-enter with Escape plays ui-modal-close without modal-pin-land; opening menu-new stays silent.
   view.action('menu-settings');
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close']);
   view.escape();
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
 
   view.action('menu-new');
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
+
+  // Silent clearModalStack (screen change teardown) must NOT play ui-modal-close.
+  view.state('dive');
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
+
+  // User confirm-abort plays ui-modal-close once.
+  view.escape();
+  await view.finishMotion();
+  const [pause] = view.entries();
+  view.action('open-abort-confirm', pause);
+  await view.finishMotion();
+  const [, abortConfirm] = view.entries();
+  view.action('confirm-abort', abortConfirm);
+  await view.finishMotion();
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land', 'ui-modal-close']);
 });
