@@ -20,7 +20,7 @@
 | S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[样式分片](assets/ui/styles/)、[Token 分域](assets/ui/tokens/)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
 | UI-T7 深海秘宝 | [抽奖与保底](src/logic/treasure-gacha.ts)、[抽奖机](assets/ui/treasure-page.ts)、[Token](assets/ui/tokens/treasure.ts)、[样式](assets/ui/styles/08-treasure.css) | [抽奖与存档测试](src/logic/__tests__/treasure-gacha.test.ts)、[界面流程测试](assets/ui/__tests__/treasure-flow.test.ts) |
 | UI-T8 核心潜能 | [成长与携带](src/logic/core-potential.ts)、[潜能页](assets/ui/potential-page.ts)、[说明与详细弹窗](assets/ui/potential-modals.ts)、[页面交互](assets/ui/potential-flow.ts)、[Token](assets/ui/tokens/potential.ts)、[页面样式](assets/ui/styles/08-potential.css)、[弹窗样式](assets/ui/styles/08-potential.modals.css) | [成长与存档测试](src/logic/__tests__/core-potential.test.ts)、[潜能流程测试](assets/ui/__tests__/potential-flow.test.ts)、[整备台流程测试](assets/ui/__tests__/contract-flow.test.ts) |
-| S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[播放](src/view/sound-view.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
+| S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[常驻播放](src/view/sound-view.ts)、[探索音效](src/view/dive-audio.ts)、[战斗与怪物音效](src/view/combat-audio.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[探索音效测试](src/logic/__tests__/dive-audio.test.ts)、[战斗音效测试](src/logic/__tests__/combat-audio.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
 
 ### 试验场与测试房间速查表
@@ -119,7 +119,7 @@ pnpm exec forgeax project preview --port 4178
 | ship-assembler.ts | `assembleShip(seed, contractRank)`：固定舱位与门口对接、按种子抽取箱位与波次、到潜艇的返航路径 | map §10.3、S4 §6 |
 | freighter-layout.ts | 五层大货轮件清单组装（船壳、甲板、77 舱、门框/摆门参数、潜艇与观测机位），供正式下潜与 `?room-lab=ship` 共用 | S4 §1、§7 |
 | look.ts、input-latch.ts | 鼠标位移积分与俯仰限制；渲染帧按键边沿锁存、固定步消费一次 | controls |
-| `__tests__/` | 规则回归：rules、dive、economy、combat、monster-arena、hub、tutorial（含存档）、atmosphere、models、voxel、sounds、minimap、ship、movement、look、input-latch、ceiling-services、mess-layout、room-wear、ship-assembler、freighter-stream | architecture |
+| `__tests__/` | 规则回归：rules、dive、economy、combat、monster-arena、hub、tutorial（含存档）、atmosphere、models、voxel、sounds、dive-audio、combat-audio、minimap、ship、movement、look、input-latch、ceiling-services、mess-layout、room-wear、ship-assembler、freighter-stream | architecture |
 
 ## 引擎适配（`assets/`、`src/view`）
 
@@ -147,8 +147,9 @@ pnpm exec forgeax project preview --port 4178
 | assets/camera/camera.pack.ts | 相机跟随；每帧按 `airAt` 写雾、主光、天空光、背景色、**远裁剪面**；头灯跟随视线；SSAO 开关（`config.ts` 的 `RENDER`） |
 | src/view/objects.ts | 容器（箱体 + 箱盖 / 柜门两个体素网格、一个碰撞盒、箱缝点光）和散落物品（体素网格，慢转微浮，紫及以上带品质色点光）的 ECS 实体；摆放由 `placement.ts` 算 |
 | src/view/combat-view.ts | 战斗显示层：鮟鱇（体素网格 + 诱饵灯点光，死后换成不发光的网格）、射出去的叉子、第一人称的手和工具（挥击 / 后坐 / 换弹动作）。只读 `combat.ts` 的状态，只在潜水画面存在 |
-| src/view/sound-view.ts | 常驻音频播放与音量控制，处理 UI 非定位音和电鳗三维声源 |
-| assets/audio/*.wav、*.wav.meta.json | 已导入的单声道 WAV 与资源描述。导入后在 `src/data/sounds.ts` 登记 |
+| src/view/sound-view.ts | 常驻音频播放与音量控制：UI 2D 非定位音、空间/循环声源、电鳗三维声源，并每帧驱动 [dive-audio.ts](src/view/dive-audio.ts) 与 [combat-audio.ts](src/view/combat-audio.ts) |
+| src/view/dive-audio.ts、src/view/combat-audio.ts | 纯状态差分追踪器：拾取/丢弃/开箱/受伤、五把武器、道具、材质命中与五怪三维攻击音效命令生成 |
+| assets/audio/*.wav、*.wav.meta.json | 已导入的 69 个单声道 PCM16 WAV 与资源描述（`playback: 'buffer'`）。导入后在 `src/data/sounds.ts` 与 `src/logic/sound-cues.ts` 登记 |
 | src/view/types.ts | `SalvagePlayer` 服务类型（含 `alert`、`sound`） |
 | assets/shared/asset-refs.ts、scene-refs.ts | GUID；`resolveGameEntity`（必有）与 `findGameEntity`（可选）按键取场景实体 |
 
@@ -208,6 +209,7 @@ pnpm exec forgeax project preview --port 4178
 | scripts/hub-loop.mjs | 旧 3D 大厅循环自动化脚本（已过时，仅保留参考） |
 | [scripts/build-ui-css.mjs](scripts/build-ui-css.mjs) | `pnpm run ui:css` 从 [Token](assets/ui/tokens/) 与 [样式分片](assets/ui/styles/) 生成引擎单 CSS 入口；`pnpm run ui:css:check` 只读校验。 |
 | [scripts/normalize-sfx.mjs](scripts/normalize-sfx.mjs) | `pnpm run audio:normalize` 用本机 FFmpeg 将 `.assetlib` 原始 `.ogg` 按档位离线统一响度与 `-1.0 dBTP` 限峰，输出单声道 PCM16 WAV 至 `assets/audio/`。 |
+| `scripts/synth-modal-pin.mjs`、`scripts/synth-g{1,2,3a,3b,4,5}.mjs` | 离线 DSP 合成与 FFmpeg 规范化脚本，确定性生成全套 61 个新单声道 PCM16 WAV 音效。 |
 | scripts/gallery.mjs | 样张预览场景：带 `?gallery` 重载后进深水那份，按 1 到浅水那份，各截一张图。**不占鼠标，可无头跑**（`--headless true`，约 1 分钟） |
 | scripts/voxel-stats.ts | `node scripts/voxel-stats.ts`：样张每档的格子数、三角数、draw call，不开浏览器 |
 | scripts/ship-stats.ts | `node scripts/ship-stats.ts [--flat]`：沉船分块生成的实测（每块格子数、三角数、时间，整船合计与内存峰值） |
