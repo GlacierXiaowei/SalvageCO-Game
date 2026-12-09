@@ -5,9 +5,9 @@
 import { CONTRACT_ORDER, type ContainerKind, type ContractId } from '../src/data/config.ts';
 import { WRECK_DECALS } from '../src/data/decals.ts';
 import { CONTAINER_MODELS, GAME_MESHES, anglerMeshKey, containerMeshKey, itemMeshKey, toolMeshKey, BOAT_MESH, HAND_MESH } from '../src/data/game-models.ts';
-import { LOBBY_LIGHTS, LOBBY_MOUNTS } from '../src/data/lobby-layout.ts';
+import { LOBBY_MOUNTS } from '../src/data/lobby-layout.ts';
 import { sub, subDetail } from '../src/data/freighter-model.ts';
-import { HUB_CHUNKS, hubPart, seaModel } from '../src/data/hub-model.ts';
+import { HUB_CHUNKS } from '../src/data/hub-model.ts';
 import { ITEMS } from '../src/data/config.ts';
 import { SHIP_CHUNKS, shipModel } from '../src/data/ship-model.ts';
 import { createDive } from '../src/logic/dive.ts';
@@ -404,7 +404,7 @@ const cost = (key: string) => small.get(key)!;
 
 const chunks = (model: ReturnType<typeof shipModel>, list: readonly { lo: readonly [number, number, number]; hi: readonly [number, number, number] }[]) =>
   list.reduce((sum, chunk) => add(sum, measure(meshVoxels(voxelize(model, model.unit, chunk)))), zero);
-const wreck = chunks(shipModel(), SHIP_CHUNKS), hub = [...HUB_CHUNKS.map((_,i)=>hubPart(i).model),seaModel(),sub().model,subDetail()].reduce(
+const wreck = chunks(shipModel(), SHIP_CHUNKS), hub = [...HUB_CHUNKS.map(chunk=>chunk.build().model),sub().model,subDetail()].reduce(
   (sum,m)=>add(sum,measure(meshVoxels(voxelizeModel(m)))),zero);
 const mounted=LOBBY_MOUNTS.flatMap(m=>m.parts).reduce((sum,p)=>add(sum,cost(p.key)),zero);
 const decals: Cost = { tris: WRECK_DECALS.length * 2, draws: WRECK_DECALS.length };
@@ -452,7 +452,7 @@ console.log('');
 row('dive scene, everything drawn (upper bound)', diveScene);
 console.log(`point lights in a dive (upper bound)\t${topLights + 1} + headlamp spot`);
 row('hub scene', add(hub, mounted));
-console.log(`point lights in the hub\t${LOBBY_LIGHTS.length}`);
+console.log('point lights in the hub\t'+HUB_CHUNKS.reduce((n,c)=>n+(c.build().model.lights?.length??0),0));
 console.log('');
 console.log(`budget\ttris < 500000\tdraw calls < 300\tlocal lights <= 256`);
 console.log(`dive\t${diveScene.tris < 500000 ? 'ok' : 'OVER'}\t${diveScene.draws < 300 ? 'ok' : 'OVER'}\t${topLights + 2 <= 256 ? 'ok' : 'OVER'}`);

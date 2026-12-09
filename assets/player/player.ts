@@ -102,11 +102,12 @@ const player: Plugin = {
     };
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0; releaseLatch.consume(); };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
-    const freePreview = () => session.screen === 'base' && (state.gallery !== null || state.roomLab);
+    let lobbyPreview = false;
+    const freePreview = () => session.screen === 'base' && (lobbyPreview || state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
       if (session.screen === 'dive') return 'dive';
       if (session.screen === 'result') return resultBackdropActive ? 'dive' : 'none';
-      return state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : 'none';
+      return lobbyPreview || state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : 'none';
     };
     const stageAvailable = () => state.sceneReady && (fixedEntity !== null
       ? desiredStage() !== 'none'
@@ -167,6 +168,13 @@ const player: Plugin = {
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
       const labMode = new URLSearchParams(state.roomLabSearch).get('room-lab');
+      if (labMode === 'lobby') {
+        lobbyPreview = true;
+        Object.assign(state, { roomLab:false, gallery:null, nightVision:false, bagOpen:false, station:null });
+        drain();
+        syncStage();
+        return;
+      }
       if (labMode === 'combat' || labMode === 'arena' || labMode === 'ai') {
         if (!lab) {
           if(labMode==='ai'){
@@ -196,6 +204,7 @@ const player: Plugin = {
       syncStage();
     }
     function toHub(): void {
+      lobbyPreview = false;
       releaseResultBackdrop();
       if (lab) {
         world.removeResource('salvage/combat-lab');
@@ -255,7 +264,7 @@ const player: Plugin = {
     const projection = () => ({
       ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
       bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
-      station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
+      station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
       roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
       extractionMeters: diving() ? extractionDistance(state.position) : null,
       combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
@@ -357,7 +366,7 @@ const player: Plugin = {
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
         else if (data.action === 'drop' && typeof data.index === 'number' && diving()) dropItem(state, data.index, state.position);
         else if (data.action === 'gallery' && !state.gallery) enterGallery('deep');
-        else if (data.action === 'room-lab' && !state.roomLab) {
+        else if (data.action === 'room-lab' && !state.roomLab && !lobbyPreview) {
           const search = typeof data.search === 'string' ? data.search : '';
           state.roomLabSearch = search;
           if (new URLSearchParams(search).get('nv') === '1') state.nightVision = true;

@@ -4,7 +4,7 @@ import { FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { quat, vec3 } from '@forgeax/engine/math';
 import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
+import { ANTIALIAS_FXAA, AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, sceneEntity, Transform, worldResolveSceneEntity } from '@forgeax/engine/scene';
 import { ATMOSPHERE, HEADLAMP, RENDER, TUNING } from '../../src/data/config.ts';
 import { airAt, forwardOf, headlampFillScale, headlampScale, isInsideShip, stepSmooth } from '../../src/logic/atmosphere.ts';
@@ -20,13 +20,21 @@ export const camera: Plugin = {
     const fog = findGameEntity(world, ctx.gameScene, 'fog');
     const sun = findGameEntity(world, ctx.gameScene, 'sun');
     const ambient = findGameEntity(world, ctx.gameScene, 'ambient');
-    const lamp = findGameEntity(world, ctx.gameScene, 'headlamp');
+    const lobby = player.session.screen === 'base' && new URLSearchParams(player.roomLabSearch).get('room-lab') === 'lobby';
+    if (lobby) {
+      for (const light of [PointLight, SpotLight]) {
+        // The query reuses a row cursor. Copy the handle before advancing it.
+        const lights = Array.from(world.query({ with: [light] }).unwrap(), row => row.entity);
+        for (const entity of lights) world.removeComponent(entity, light).unwrap();
+      }
+    }
+    const lamp = lobby ? undefined : findGameEntity(world, ctx.gameScene, 'headlamp');
     const lampFillResolved = worldResolveSceneEntity(
       world,
       ctx.gameScene.root,
       sceneEntity(ctx.gameScene.sourceKey ?? 'scene/showcase', 'headlampFill'),
     );
-    const lampFill = lampFillResolved.ok ? lampFillResolved.value : undefined;
+    const lampFill = !lobby && lampFillResolved.ok ? lampFillResolved.value : undefined;
     let hasLens: boolean | undefined;
     let applied = '';
     let outsideMix: number | null = null;
@@ -65,6 +73,19 @@ export const camera: Plugin = {
      * 大厅与沉船共用一套雾、主光和天空光；水下按玩家是否位于货轮封闭舱室内以约 0.6s 平滑切换船内基准与船外 +10% 亮度。
      */
     const applyAir = (pos: readonly [number, number, number], dt: number) => {
+      if (lobby) {
+        if (!hasLens || applied === 'lobby') return;
+        if (fog !== undefined) world.set(fog, Fog, { near: 40, far: 170, color: [.46,.72,.89] }).unwrap();
+        if (sun !== undefined) world.set(sun, DirectionalLight, {
+          intensity: 1.45, color: [1,.96,.9], castShadow: true, mapSize: 2048, shadowDistance: 30, cascadeCount: 2,
+        }).unwrap();
+        if (ambient !== undefined) world.set(ambient, Skylight, {
+          intensity: 1.05, color: [.88,.95,1], groundColor: [.44,.57,.62],
+        }).unwrap();
+        world.set(camera, Camera, { clearColor: [.46,.72,.89,1], far: 230, exposure: .97, antialias: ANTIALIAS_FXAA }).unwrap();
+        applied = 'lobby';
+        return;
+      }
       const screen = player.roomLab || player.gallery !== null ? 'dive' : player.session.screen;
       const outsideTarget = player.roomLab || player.gallery !== null ? 0 : isInsideShip(pos) ? 0 : 1;
       if (screen === 'base' || outsideMix === null) {
@@ -98,6 +119,7 @@ export const camera: Plugin = {
           component: AmbientOcclusion,
           data: {
             ...aoParams,
+            ...(lobby ? { resolutionScale: 1, radius: .6 } : {}),
             algorithm: AMBIENT_OCCLUSION_ALGORITHMS.indexOf(algorithm),
             quality: AMBIENT_OCCLUSION_QUALITIES.indexOf(quality),
           },
@@ -110,7 +132,7 @@ export const camera: Plugin = {
         name: 'salvage-camera', after: [FixedUpdate, 'salvage-input'], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
           if (player.entity === null) return;
-          hasLens ??= world.hasComponent(camera, Camera);
+          if (!hasLens) hasLens = world.hasComponent(camera, Camera);
           applyEffects(true);
           const nowMs = performance.now();
           const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));

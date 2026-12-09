@@ -1,14 +1,13 @@
 import { definePack } from '@forgeax/engine/pack/source';
-import { sceneEntity, worldResolveSceneEntity } from '@forgeax/engine/scene';
 import { FixedUpdate, Time, Update } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { Camera, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
+import { Camera, DirectionalLight, Fog, Skylight } from '@forgeax/engine/render';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { LOBBY_CAMERAS, LOBBY_MOUNTS, LOBBY_SUB } from '../src/data/lobby-layout.ts';
-import { HUB_CHUNKS, hubPart } from '../src/data/hub-model.ts';
+import { HUB_CHUNKS, HUB_ASSETS } from '../src/data/hub-model.ts';
 import { hullPieces, sub } from '../src/data/freighter-model.ts';
 import { LAB_MESH_KEYS, MONSTER_MESHES } from '../src/data/game-models.ts';
 import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
@@ -337,8 +336,8 @@ export function finaleInspectionLayout(seed:number){
 
 function lobbyGallery(){
   const piece=(key:string,pos:V3,parts=()=>new RoomParts(key)):Piece=>({key,pos,turns:0,outside:false,parts});
-  const pieces=HUB_CHUNKS.map(([id],i)=>piece('hub-'+id,[0,0,0],()=>hubPart(i)));
-  pieces.push(piece('hub-sea',[0,0,0]),piece(LOBBY_SUB.key,LOBBY_SUB.start,sub));
+  const pieces=HUB_CHUNKS.map(({id,pos,build})=>piece('hub-'+id,pos,build));
+  pieces.push(piece(LOBBY_SUB.key,LOBBY_SUB.start,sub));
   for(const mount of LOBBY_MOUNTS)for(const {key,pos} of mount.parts)pieces.push(piece(key,pos));
   return {pieces,views:Object.values(LOBBY_CAMERAS).map(({pos:eye,target:look})=>({eye,look}))};
 }
@@ -363,9 +362,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
     };
     let {query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch??globalThis.location?.search??'');
     const camera=resolveGameEntity(world,ctx.gameScene,'camera'), fog=resolveGameEntity(world,ctx.gameScene,'fog');
-    const lobby=query.get('room-lab')==='lobby';
-    const headlamp=lobby?resolveGameEntity(world,ctx.gameScene,'headlamp'):undefined;
-    const fill=lobby?worldResolveSceneEntity(world,ctx.gameScene.root,sceneEntity(ctx.gameScene.sourceKey??'scene/showcase','headlampFill')).unwrap():undefined;
+    const lobby=query.get('room-lab')==='lobby' && player.session.screen==='base';
     const sun=resolveGameEntity(world,ctx.gameScene,'sun'),sky=resolveGameEntity(world,ctx.gameScene,'ambient');
     await ctx.effect(async function*(){
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
@@ -403,7 +400,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         delete player.toggleFreighterDoor;
       };
       yield stop;
-      mode=player.roomLab?'lab':'dive';
+      mode=player.roomLab||lobby?'lab':'dive';
       if(mode==='lab'){
         const lab=query.get('room-lab');
         const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
@@ -484,23 +481,20 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             if(input.justPressedCode('KeyN'))itemsDark=!itemsDark;
           }else for(let i=0;i<(lab==='lobby'?8:lab==='containers'?7:preset?6:5);i++)
             if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
-          const y=player.position[1], shipX=player.position[0]-originX;
-          const outside=preset||isInsideShip([shipX,y,player.position[2]])?0:1;
-          const air=lab==='lobby'?{far:270,color:[.44,.73,.94],fogNear:45,fogFar:175,
-            exposure:1,sun:2.25,sunColor:[1,.97,.93],castShadow:true,sky:1.35,skyColor:[.85,.94,1],groundColor:[.43,.55,.62]}:
-            airAt('dive',outside,player.nightVision);
-          world.set(camera,Camera,{far:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
-          world.set(fog,Fog,{near:air.fogNear,far:air.fogFar,color:air.color}).unwrap();
-          world.set(sun,DirectionalLight,{intensity:air.sun*(itemsDark?.08:1),color:air.sunColor,castShadow:air.castShadow}).unwrap();
-          world.set(sky,Skylight,{intensity:air.sky*(itemsDark?.08:1),color:air.skyColor,groundColor:air.groundColor}).unwrap();
-          if(headlamp!==undefined&&fill!==undefined){
-            world.set(headlamp,SpotLight,{intensity:0}).unwrap();
-            world.set(fill,PointLight,{intensity:0}).unwrap();
+          if(!lobby){
+            const y=player.position[1], shipX=player.position[0]-originX;
+            const outside=preset||isInsideShip([shipX,y,player.position[2]])?0:1;
+            const air=airAt('dive',outside,player.nightVision);
+            world.set(camera,Camera,{far:air.far,clearColor:[...air.color,1],exposure:air.exposure}).unwrap();
+            world.set(fog,Fog,{near:air.fogNear,far:air.fogFar,color:air.color}).unwrap();
+            world.set(sun,DirectionalLight,{intensity:air.sun*(itemsDark?.08:1),color:air.sunColor,castShadow:air.castShadow}).unwrap();
+            world.set(sky,Skylight,{intensity:air.sky*(itemsDark?.08:1),color:air.skyColor,groundColor:air.groundColor}).unwrap();
           }
           if((!combat||shipAI) && input.justPressedCode('KeyF'))stream.toggleDoor();
         }
         stream.update(world.getResource(Time).delta,p=>{
           if(mode==='lab'){
+            if(lobby)return 220;
             if(shipAI)return 55;
             if(combat||lab==='l0'||lab==='containers'||lab==='monsters')return 35;
             if(heavy||breach||mediumLab||smallLab||finale)return 48;
@@ -517,7 +511,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
 
 export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,plugins:true,build(){
   const meshes:Record<string,{$asset:string}>={};
-  for(const id of [...HUB_CHUNKS.map(([key])=>'hub-'+key),'hub-sea'])meshes[id]={$asset:ref('hub','mesh/chunk/'+id)};
+  for(const {id} of HUB_ASSETS)meshes['hub-'+id]={$asset:ref('hub','mesh/chunk/'+id)};
   const sceneryMeshes: Record<string,MeshAsset>={};
   for(const {model} of [...COMBAT_SCENERY,...MONSTER_SCENERY,...ARENA_SCENERY]){
     const key='mesh/'+model.id;
