@@ -428,13 +428,13 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         else if(!shipAI) jump(requested===null||preset?0:arrangement.viewIds!.indexOf(requested as RoomModuleId)+1);
       }else{
         seed=player.seed;
-        arrangement=shipLayout(seed);
+        arrangement=player.inspectLab?itemGallery(config.itemRadii):shipLayout(seed);
       }
-      stream=createFreighterStream(ctx,config,arrangement.pieces,mode==='lab'?originX:0,mode==='lab'&&mediumLab,
+      stream=createFreighterStream(ctx,config,arrangement.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
         mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery);
       if(mode==='dive'){
         await stream.loadEntry();
-        player.toggleFreighterDoor=stream.toggleDoor;
+        if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
       }
       world.addSystem(Update,{name:'salvage-freighter',
         after:preset?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],

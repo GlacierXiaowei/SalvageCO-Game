@@ -1,7 +1,7 @@
 import { Time, Update, type EntityHandle, type World } from '@forgeax/engine/ecs';
 import type { Context, Plugin } from '@forgeax/engine/plugin';
 import { MeshFilter, MeshRenderer } from '@forgeax/engine/render';
-import { Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
+import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import type { AssetHandle } from '@forgeax/engine/types';
 import type { Collectible, Grade, ItemPart } from '../data/collectible-models.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
@@ -44,7 +44,7 @@ const TAU=Math.PI*2;
 
 export type ItemRefs={meshes:Record<string,string>; materials:string[]};
 // baseR: horizontal outer radius of the model; particles orbit outside it.
-export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; onBench?:boolean; baseR:number}
+export interface LootSite {pos:V3; grade:Grade; item?:Collectible; antique?:boolean; onBench?:boolean; baseR:number; parent?:EntityHandle}
 
 const mul=(a:number[],b:number[])=>[
   a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
@@ -72,7 +72,8 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
   function mesh(id:string,materials:AssetHandle<'material'>[],pos:V3,scale:V3=[1,1,1]){
     const entity=world.spawn({component:Name,data:{value:id}},
       {component:Transform,data:{pos,scale}},{component:MeshFilter,data:{assetHandle:meshes.get(id)!}},
-      {component:MeshRenderer,data:{materials}}).unwrap();
+      {component:MeshRenderer,data:{materials}},
+      ...(site.parent===undefined?[]:[{component:ChildOf,data:{parent:site.parent}}])).unwrap();
     entities.push(entity);
     return entity;
   }
@@ -96,9 +97,9 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
           world.set(e,Transform,{pos:[px,py+(rotor?.height??0),pz],quat:yaw(0)}).unwrap();
           return;
         }
-        const bob=site.onBench?0:.022+.012*Math.sin(t*.85);
+        const bob=site.onBench||site.parent!==undefined?0:.022+.012*Math.sin(t*.85);
         world.set(e,Transform,{pos:[x,y+bob+(rotor?.height??0),z],
-          quat:rotor?spin(rotor,t):yaw(t*.21)}).unwrap();
+          quat:rotor?spin(rotor,t):site.parent!==undefined?yaw(0):yaw(t*.21)}).unwrap();
       });
     }
   }

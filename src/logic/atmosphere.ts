@@ -77,6 +77,10 @@ export function headlampScale(distance: number): number {
   const smooth = t * t * (3 - 2 * t);
   return HEADLAMP.minScale + (1 - HEADLAMP.minScale) * smooth;
 }
+/** 检视期间将头灯目标压到贴墙最暗档，结束后按当前障碍距离恢复。 */
+export function headlampTargetScale(distance: number, inspecting = false): number {
+  return inspecting ? HEADLAMP.minScale : headlampScale(distance);
+}
 /** 周身泛光随主头灯近墙缩放同步柔和收敛，防止贴墙刺眼。 */
 export function headlampFillScale(spotScale: number): number {
   const t = Math.max(0, Math.min(1, (spotScale - HEADLAMP.minScale) / (1 - HEADLAMP.minScale)));

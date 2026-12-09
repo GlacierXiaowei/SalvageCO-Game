@@ -15,6 +15,8 @@ import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
 import { collectibleRadius } from '../../src/data/item-gallery.ts';
 import { GAME_MESHES } from '../../src/data/game-models.ts';
 import { VOXEL_SURFACE_ORDER } from '../../src/data/palette.ts';
+import type { ItemId } from '../../src/data/config.ts';
+import type { ItemRefs } from '../../src/view/collectible-fx.ts';
 const WORLD_PACKAGE = definePackageId('019fb7ce-3a00-7000-8000-000000000000');
 /** 体素模型的四个材质槽（顺序即 VOXEL_SURFACE_ORDER）。 */
 const VOXEL_MATERIAL_REFS = VOXEL_SURFACE_ORDER.map(surface =>
@@ -28,6 +30,8 @@ interface SceneConfig {
   player: string;
   scenes: Record<Stage, string>;
   views: Record<'camera' | 'objects' | 'combatView' | 'roomLab' | 'underwaterVfx' | 'underwaterCaustics', string>;
+  collectibles: ItemRefs;
+  itemRadii: Record<ItemId, number>;
 }
 
 export const scene: Plugin.Object<SceneConfig> = {
@@ -72,6 +76,7 @@ export const scene: Plugin.Object<SceneConfig> = {
           scope.provide('assets', assets);
           scope.provide('pluginPrograms', ctx.pluginPrograms);
           scope.provide('salvagePlayer', player);
+          scope.provide('collectibleRefs', { refs: config.collectibles, itemRadii: config.itemRadii });
           if (ctx.gameHost) scope.provide('gameHost', ctx.gameHost);
           try {
             const dispose = await scope.effect(async function* () {
@@ -157,6 +162,8 @@ export default definePack({
           underwaterVfx: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/underwater-vfx')) },
           underwaterCaustics: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/underwater-caustics')) },
         },
+        collectibles: collectibleAssetRefs(),
+        itemRadii: Object.fromEntries(COLLECTIBLES.map(item => [item.id, collectibleRadius(item)])),
       },
     },
     // 怪物和容器使用通用体素材质，藏品使用独立的模型和材质。

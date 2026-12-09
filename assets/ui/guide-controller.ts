@@ -184,8 +184,9 @@ export async function createGuideUi(
   const rawSearch = searchParams.toString();
   const wantGallery = searchParams.has('gallery');
   const wantRoomLab = searchParams.has('room-lab');
+  const wantInspectLab = searchParams.has('inspect-lab');
   const kitTheme = searchParams.get('ui-kit');
-  const isPreview = wantGallery || wantRoomLab;
+  const isPreview = wantGallery || wantRoomLab || wantInspectLab;
   let previewRequestPending = isPreview;
   const wantShowcase = searchParams.get('ui-preview') === '1';
   let showcaseOpen = wantShowcase;
@@ -330,6 +331,15 @@ export async function createGuideUi(
           }
         }
       }
+    }
+    if (event.code === 'KeyY' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+        && (top?.spec.kind === 'item-detail' || top?.spec.kind === 'tool-detail')) {
+      const btn = top.panel.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"], [data-ui-action="inspect-tool"]');
+      if (btn) {
+        event.preventDefault();
+        popMotion.pressKey(btn, event.code, () => btn.click());
+      }
+      return;
     }
     if (event.code === 'Tab' && diving && !top) event.preventDefault();
     if (event.code !== 'Escape' || event.repeat) return;
@@ -477,7 +487,8 @@ export async function createGuideUi(
 
     if (previewRequestPending) {
       previewRequestPending = false;
-      if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
+      if (wantInspectLab && s.screen !== 'dive') post({ action: 'inspect-lab', search: rawSearch });
+      else if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
       else if (wantGallery && !s.gallery) post({ action: 'gallery' });
     }
     render();

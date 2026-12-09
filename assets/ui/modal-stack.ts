@@ -231,6 +231,16 @@ export function createModalStack(
       popModal(top);
       return true;
     }
+    if (top?.spec.kind === 'item-detail' && action === 'inspect-item') {
+      post({ action: 'inspect-item', index: top.spec.index });
+      popModal(top);
+      return true;
+    }
+    if (top?.spec.kind === 'tool-detail' && action === 'inspect-tool') {
+      post({ action: 'inspect-tool', index: top.spec.detail.index });
+      popModal(top);
+      return true;
+    }
     if (top?.spec.kind === 'item-detail' && action === 'drop') {
       deps.onBagItemRemoved?.(top.spec.index);
       post({ action: 'drop', index: top.spec.index });

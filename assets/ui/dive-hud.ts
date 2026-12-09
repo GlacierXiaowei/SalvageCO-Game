@@ -4,7 +4,7 @@ import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { SURGE_SPEC } from '../../src/logic/core-potential.ts';
-import { nearbyGroundItems } from '../../src/logic/dive.ts';
+import { defaultPickupItem, nearbyGroundItems } from '../../src/logic/dive.ts';
 import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
   popKeycap, vectorPath } from './components.ts';
 import { createDiveInventory } from './dive-inventory.ts';
@@ -132,7 +132,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       if (emptyHarpoon) parent.append(warning('无子弹', 'dive-warning--ammo'));
     });
 
-    let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonReloadRatio}|${s.harpoonMag}|${s.harpoonReserve}|${s.shotgunMag}|${s.shotgunReserve}|${s.mines}|${s.sawRatio}`;
+    let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonMag}|${s.harpoonReserve}|${s.shotgunMag}|${s.shotgunReserve}|${s.mines}|${s.sawRatio}`;
     for (let i = 0; i < hud.toolSlots; i++) {
       const item = loadout[i];
       toolsKey += `|${item ? `${item.id}:${item.icon}:${item.name}` : ''}`;
@@ -148,7 +148,7 @@ export function createDiveHud(deps: DiveHudDeps) {
           iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
           label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
           iconTint: i === selected ? COLORS.hazardYellow : COLORS.white,
-          durabilityRatio: item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio : undefined }));
+          durabilityRatio: item?.id === 'saw' ? s.sawRatio : undefined }));
       }
     });
 
@@ -184,7 +184,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     });
   }
 
-  function pickupRow(item: State['ground'][number], selected: boolean, full: boolean) {
+  function pickupRow(item: State['ground'][number], selected: boolean, canReplace: boolean) {
     const quality = DIVE_PICKUP_QUALITY[ITEMS[item.id].quality];
     const row = popDivePlate(uiCtx, el('div', 'dive-pickup-row'), hud.rowCut,
       selected ? COLORS.darkControl : DIVE_COLORS.pickupRow, selected ? COLORS.hazardYellow : DIVE_COLORS.pickupStroke, hud.rowStroke);
@@ -195,7 +195,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     name.style.color = quality;
     row.append(icon, name, el('span', 'dive-pickup-meta', `¥ ${money(item.price)}  ${item.kg} kg`));
     if (selected) {
-      if (full) row.append(popDivePlate(uiCtx, el('span', 'dive-replacement', '自动替换'),
+      if (canReplace) row.append(popDivePlate(uiCtx, el('span', 'dive-replacement', '自动替换'),
         hud.replacementCut, DIVE_COLORS.slotTrack, COLORS.ink, hud.rowStroke));
       row.append(popKeycap(uiCtx, 'F', 'yellow'));
     }
@@ -234,29 +234,34 @@ export function createDiveHud(deps: DiveHudDeps) {
       return;
     }
 
-    const targetItem = target?.type === 'item' ? target.id : null;
-    const full = s.full || s.bag.items.length >= RULES.slots;
+    const bagFull = s.bag.items.length >= RULES.slots;
+    let cheapestBagPrice = Infinity;
+    if (bagFull) {
+      for (const bagItem of s.bag.items) {
+        if (bagItem.price < cheapestBagPrice) cheapestBagPrice = bagItem.price;
+      }
+    }
     const position = s.position as unknown as Point;
-    let checkKey = `${position[0]}|${position[1]}|${position[2]}|${s.selectedPickupUid ?? ''}|${targetItem ?? ''}|${full ? 1 : 0}|${s.ground.length}`;
+    let checkKey = `${position[0]}|${position[1]}|${position[2]}|${s.selectedPickupUid ?? ''}|${bagFull ? cheapestBagPrice : -1}|${s.ground.length}`;
     for (let i = 0; i < s.ground.length; i++) {
       const g = s.ground[i];
-      checkKey += `|${g.uid}:${g.pos[0]},${g.pos[1]},${g.pos[2]}`;
+      checkKey += `|${g.uid}:${g.price}:${g.pos[0]},${g.pos[1]},${g.pos[2]}`;
     }
     if (checkKey === lastPickupCheck) return;
     lastPickupCheck = checkKey;
 
     const nearby = nearbyGroundItems(s, position);
-    const selectedUid = (s.selectedPickupUid && nearby.some(item => item.uid === s.selectedPickupUid))
-      ? s.selectedPickupUid
-      : (targetItem && nearby.some(item => item.uid === targetItem))
-        ? targetItem
-        : nearby[0]?.uid;
+    const selectedItem = (s.selectedPickupUid
+      ? nearby.find(item => item.uid === s.selectedPickupUid)
+      : undefined) ?? defaultPickupItem(nearby, item => item.price);
+    const selectedUid = selectedItem?.uid;
+    const canReplace = bagFull && selectedItem !== undefined && selectedItem.price > cheapestBagPrice;
     const selectedIndex = selectedUid ? Math.max(0, nearby.findIndex(item => item.uid === selectedUid)) : 0;
     const maxStart = Math.max(0, nearby.length - hud.pickupRows);
     const start = Math.min(maxStart, Math.max(0, selectedIndex - hud.pickupRows + 1));
     const visible = nearby.slice(start, start + hud.pickupRows);
     show('dive-pickup', visible.length > 0);
-    let renderKey = `${selectedUid ?? ''}|${full ? 1 : 0}`;
+    let renderKey = `${selectedUid ?? ''}|${canReplace ? 1 : 0}`;
     for (let i = 0; i < visible.length; i++) {
       const item = visible[i];
       renderKey += `|${item.uid}:${item.id}:${item.price}:${item.kg}`;
@@ -265,7 +270,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       if (!visible.length) return;
       popDivePlate(uiCtx, parent, hud.pickupCut, COLORS.ink);
       const rows = el('div', 'dive-pickup-rows');
-      rows.append(...visible.map(item => pickupRow(item, item.uid === selectedUid, full)));
+      rows.append(...visible.map(item => pickupRow(item, item.uid === selectedUid, canReplace)));
       const all = popDivePlate(uiCtx, el('div', 'dive-take-all'), hud.rowCut, COLORS.hazardYellow, COLORS.ink);
       all.append(el('span', '', '全部拾取'), popKeycap(uiCtx, 'G'));
       parent.append(rows, all);

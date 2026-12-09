@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ATMOSPHERE, CAMERA_OUTPUT, CULLING, HEADLAMP, NIGHT_VISION, RENDER } from '../../data/config.ts';
 import { BOARDING, SHIP_SHELLS, SUB_DIVE } from '../../data/room-modules.ts';
-import { airAt, facingQuat, forwardOf, headlampFillScale, headlampScale, isInsideShip, stepSmooth } from '../atmosphere.ts';
+import { airAt, facingQuat, forwardOf, headlampFillScale, headlampScale, headlampTargetScale, isInsideShip, stepSmooth } from '../atmosphere.ts';
 
 describe('underwater atmosphere', () => {
   it('classifies enclosed ship decks as interior and submarine/seabed/open deck as exterior', () => {
@@ -125,6 +125,15 @@ describe('facing and headlamp', () => {
     const dimmed = stepSmooth(1, HEADLAMP.minScale, 0.05);
     const brightened = stepSmooth(HEADLAMP.minScale, 1, 0.05);
     expect(1 - dimmed).toBeGreaterThan(brightened - HEADLAMP.minScale);
+
+    // 检视期间无视开阔距离将头灯压到贴墙最暗档，结束后按障碍距离恢复。
+    expect(headlampTargetScale(10, true)).toBe(HEADLAMP.minScale);
+    expect(headlampFillScale(headlampTargetScale(10, true))).toBeCloseTo(HEADLAMP.fill.minScale);
+    expect(headlampTargetScale(10, false)).toBeCloseTo(1);
+    const duringInspect = stepSmooth(1, headlampTargetScale(10, true), 0.5);
+    expect(duringInspect).toBeLessThan(0.5);
+    const afterInspect = stepSmooth(duringInspect, headlampTargetScale(10, false), 1.0);
+    expect(afterInspect).toBeGreaterThan(duringInspect);
   });
   it('keeps single-source render defaults aligned with current visuals', () => {
     expect(RENDER.antialias).toBe('fxaa');

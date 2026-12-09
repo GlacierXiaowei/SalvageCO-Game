@@ -12,6 +12,7 @@ import { createSession } from '../../../src/logic/session.ts';
 import { equipmentLimits, upgradeEquipment } from '../../../src/logic/equipment-bay.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { createDiveHud } from '../dive-hud.ts';
+import { renderItemDetailModal, renderToolDetailModal } from '../dive-inventory.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
 import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
@@ -43,7 +44,7 @@ async function mount() {
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
   };
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);
-  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, swaps, safetyConfirmCalls, document };
+  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, view, swaps, safetyConfirmCalls, document };
 }
 
 it('omits the retired coach card during the return tutorial step', async () => {
@@ -178,7 +179,8 @@ it('shows the opening bar and compact F hint, then selects just one pickup row a
   expect(query('.dive-open .dive-meter-fill')?.style.width).toBe('64%');
   expect(query('.dive-charge')?.hidden).toBe(true);
   expect(query('.dive-tool-progress')?.hidden).toBe(true);
-  const item = { id: 'watch', antique: false, price: 800, kg: 2, pos: [...state.position] };
+  const item = { id: 'watch', antique: false, price: 1500, kg: 0.2, pos: [...state.position] };
+  state.bag = { items: Array.from({ length: RULES.slots }, () => ({ id: 'chip', antique: false, price: 800, kg: 0.5 })) };
   Object.assign(state, { target: { type: 'item', id: 'b' }, ground: [{ ...item, uid: 'a' }, { ...item, uid: 'b' }], full: true });
   chest.opening.done = true;
   render();
@@ -206,7 +208,7 @@ it('always highlights one pickup row with F even without crosshair aim and slide
   expect(query('.dive-pickup')?.hidden).toBe(false);
   expect(shadow.querySelectorAll('.dive-pickup-row')).toHaveLength(4);
   expect(shadow.querySelectorAll('.dive-pickup-row kbd')).toHaveLength(1);
-  expect(query('.dive-pickup-row[data-selected="true"] .dive-pickup-meta')?.textContent).toContain('500');
+  expect(query('.dive-pickup-row[data-selected="true"] .dive-pickup-meta')?.textContent).toContain('1,000');
 
   state.selectedPickupUid = 'item-4';
   render();
@@ -468,4 +470,114 @@ it('triggers the centered hitmark on formal dive hits and resets across dives', 
   render();
   expect(mark.classList.contains('active')).toBe(true);
   expect(mark.classList.contains('shell')).toBe(true);
+});
+
+it('orders pickup rows by distance ascending while highlighting the highest-priced item by default', async () => {
+  const { state, render, shadow } = await mount();
+  const base = state.position;
+  state.selectedPickupUid = null;
+  state.ground = [
+    { uid: 'far-ruby', id: 'ruby', antique: false, price: 600000, kg: 0.1, pos: [base[0] + 0.9, base[1], base[2]] },
+    { uid: 'near-chip', id: 'chip', antique: false, price: 800, kg: 0.5, pos: [base[0] + 0.2, base[1], base[2]] },
+    { uid: 'mid-knife', id: 'knife', antique: false, price: 2500, kg: 0.6, pos: [base[0] + 0.5, base[1], base[2]] },
+  ];
+  render();
+  const rows = [...shadow.querySelectorAll('.dive-pickup-row')];
+  expect(rows.map(r => r.querySelector('.dive-pickup-meta')?.textContent?.trim())).toEqual([
+    '¥ 800  0.5 kg',
+    '¥ 2,500  0.6 kg',
+    '¥ 600,000  0.1 kg',
+  ]);
+  expect(rows.map(r => r.getAttribute('data-selected'))).toEqual(['false', 'false', 'true']);
+  expect(rows[2].querySelector('kbd')?.textContent).toBe('F');
+});
+
+it('shows the 自动替换 tag only when the selected pickup item can replace an item in a full bag', async () => {
+  const { state, query, render } = await mount();
+  const base = state.position;
+  state.selectedPickupUid = 'watch-1';
+  state.ground = [{ uid: 'watch-1', id: 'watch', antique: false, price: 1500, kg: 0.2, pos: [...base] }];
+
+  // Bag not full -> no 自动替换 tag even if state.full is stale.
+  state.full = true;
+  state.bag = { items: Array.from({ length: RULES.slots - 1 }, () => ({ id: 'chip', antique: false, price: 800, kg: 0.5 })) };
+  render();
+  expect(query('.dive-replacement')).toBeNull();
+
+  // Bag full, but cheapest bag item is pricier than ground item -> no tag.
+  state.bag = { items: Array.from({ length: RULES.slots }, () => ({ id: 'seal', antique: false, price: 150000, kg: 1.5 })) };
+  render();
+  expect(query('.dive-replacement')).toBeNull();
+
+  // Bag full, cheapest bag item equals ground item price -> no tag.
+  state.bag = { items: Array.from({ length: RULES.slots }, () => ({ id: 'watch', antique: false, price: 1500, kg: 0.2 })) };
+  render();
+  expect(query('.dive-replacement')).toBeNull();
+
+  // Bag full and ground item is strictly pricier than cheapest bag item -> shows 自动替换.
+  state.bag = {
+    items: [
+      ...Array.from({ length: RULES.slots - 1 }, () => ({ id: 'seal' as const, antique: false, price: 150000, kg: 1.5 })),
+      { id: 'chip', antique: false, price: 800, kg: 0.5 },
+    ],
+  };
+  render();
+  expect(query('.dive-replacement')?.textContent).toBe('自动替换');
+});
+
+it('omits reload bars on hotbar weapon slots while keeping saw durability and the center reload bar', async () => {
+  const { state, query, render, shadow } = await mount();
+  state.loadout = [
+    { id: 'crowbar', name: '撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
+    { id: 'harpoon', name: '鱼叉枪', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
+    { id: 'shotgun', name: '喷子', category: 'weapon', icon: 'shotgun', key: 'product:shotgun' },
+    { id: 'saw', name: '破拆锯', category: 'weapon', icon: 'saw', key: 'product:saw' },
+    null, null, null, null,
+  ];
+  state.harpoonReloadRatio = 0.45;
+  state.sawRatio = 0.6;
+  state.diveToolProgress = { label: '弩箭装填中', ratio: 0.45, recovering: true };
+  render();
+
+  const slots = [...shadow.querySelectorAll<HTMLElement>('.dive-tools .pop-slot')];
+  expect(slots).toHaveLength(4);
+  expect(slots[0].querySelector('.pop-slot-bar')).toBeNull();
+  expect(slots[1].querySelector('.pop-slot-bar')).toBeNull();
+  expect(slots[2].querySelector('.pop-slot-bar')).toBeNull();
+  const sawFill = slots[3].querySelector<HTMLElement>('.pop-slot-bar-fill');
+  expect(sawFill).toBeTruthy();
+  expect(sawFill?.style.width).toBe('60.0%');
+
+  expect(query('[data-slot="dive-tool-progress"]')?.hidden).toBe(false);
+  expect(query('[data-slot="dive-tool-label"]')?.textContent).toBe('弩箭装填中');
+  expect(query('[data-slot="dive-tool-fill"]')?.style.width).toBe('45%');
+});
+
+it('renders item detail with drop + centered Y inspect (no safety-store) and tool detail with inspect only for 7 modeled tools', async () => {
+  const { view } = await mount();
+  const modal = renderItemDetailModal(view.uiCtx, { id: 'amber', antique: false, price: 25000, kg: 0.8 }, 2, true);
+  expect(modal.querySelector('[data-ui-action="open-safety-confirm"]')).toBeNull();
+  const inspectBtn = modal.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"]');
+  const dropBtn = modal.querySelector<HTMLButtonElement>('[data-ui-action="drop"]');
+  expect(inspectBtn).toBeTruthy();
+  expect(dropBtn).toBeTruthy();
+  expect(inspectBtn?.classList.contains('pop-btn--dark-primary')).toBe(true);
+  expect(inspectBtn?.querySelector('.pop-btn-label')?.textContent).toBe('检视');
+  expect(inspectBtn?.querySelector('.pop-btn-wedge .pop-keycap--dark')?.textContent).toBe('Y');
+  expect(inspectBtn?.dataset.index).toBe('2');
+  expect(dropBtn?.classList.contains('pop-btn--dark-default')).toBe(true);
+  expect(dropBtn?.querySelector('.pop-btn-label')?.textContent).toBe('丢弃');
+  expect(dropBtn?.querySelector('.pop-keycap')).toBeNull();
+
+  // 7 modeled weapons/tools show only the inspect button (no drop); shell pack and utility items show no action buttons.
+  const crowbarModal = renderToolDetailModal(view.uiCtx, { index: 0, id: 'crowbar', icon: 'crowbar', name: '精密撬棍', meta: '武器', inspectable: true });
+  const toolInspectBtn = crowbarModal.querySelector<HTMLButtonElement>('[data-ui-action="inspect-tool"]');
+  expect(toolInspectBtn?.classList.contains('pop-btn--dark-primary')).toBe(true);
+  expect(toolInspectBtn?.querySelector('.pop-btn-wedge .pop-keycap--dark')?.textContent).toBe('Y');
+  expect(crowbarModal.querySelector('[data-ui-action="drop"]')).toBeNull();
+
+  const shellPackModal = renderToolDetailModal(view.uiCtx, { index: 4, id: 'shellPack', icon: 'spareTool', name: '气动霰弹组', meta: '道具    余量 8', inspectable: false });
+  expect(shellPackModal.querySelector('.dive-detail-actions')).toBeNull();
+  const oxygenModal = renderToolDetailModal(view.uiCtx, { index: 5, id: 'strongOxygen', icon: 'oxygenTank', name: '强效氧气瓶', meta: '道具', inspectable: false });
+  expect(oxygenModal.querySelector('.dive-detail-actions')).toBeNull();
 });

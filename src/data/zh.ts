@@ -80,7 +80,7 @@ export const ZH = {
   reloading: '装填',
   // 探索地图：只写所在位置的名字和第几层，不写图例。
   chart: { open: '开阔水域', deck: (n: number): string => `第 ${n} 层` },
-  bag: '背包', bagRunning: '氧气仍在消耗', bagValue: '估价合计', empty: '背包是空的', drop: '丢弃', antique: '[古董]',
+  bag: '背包', bagRunning: '氧气仍在消耗', bagValue: '估价合计', empty: '背包是空的', drop: '丢弃', inspect: '检视', antique: '[古董]',
   test: '测试补充',
 
   // 结算

@@ -1,5 +1,5 @@
 import { LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
-import { equipWeapon, stepCombatSandbox } from './combat-sandbox.ts';
+import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
 import { createCombat, stepCombat, type Combat } from './combat.ts';
@@ -24,7 +24,7 @@ export interface Dive {
   seed: number; contract: ContractId; oxygen: number; maxOxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
   failure: Failure | null;
   bag: Bag; containers: Container[]; ground: GroundItem[]; flyingLoot: FlyingLoot[];
-  target: Target | null; selectedPickupUid: string | null; full: boolean;
+  target: Target | null; selectedPickupUid: string | null; pickupLocked: boolean; full: boolean;
   stamina: number; staminaIdle: number; exhausted: boolean;
   durability: number; maxDurability: number; capacityKg: number;
   damageTaken: number; explorationSeconds: number; lightSeconds: number;
@@ -48,6 +48,11 @@ export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   /** 切换到的道具。 */
   tool?: LabTool;
   toolSlot?: number;
+  /** Y 边沿：第一人称检视；E 边沿：打断检视。 */
+  inspect?: boolean;
+  dash?: boolean;
+  wheel?: boolean;
+  bagOpen?: boolean;
   /** 地面拾取列表选品步进（-1 上移 / +1 下移）。 */
   pickupStep?: number }
 
@@ -122,7 +127,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     bag: createBag(), containers,
     ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
     flyingLoot: [],
-    target: null, selectedPickupUid: null, full: false,
+    target: null, selectedPickupUid: null, pickupLocked: false, full: false,
     stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
     damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
@@ -152,21 +157,41 @@ export function nearbyGroundItems<T extends { uid: string; pos: readonly number[
     .map(entry => entry.item);
 }
 
+export function defaultPickupItem<T extends { uid: string }>(
+  nearby: readonly T[],
+  priceOf: (item: T) => number,
+): T | undefined {
+  if (nearby.length === 0) return undefined;
+  let best = nearby[0];
+  let bestPrice = priceOf(best);
+  for (let i = 1; i < nearby.length; i++) {
+    const price = priceOf(nearby[i]);
+    if (price > bestPrice) {
+      best = nearby[i];
+      bestPrice = price;
+    }
+  }
+  return best;
+}
+
 function syncSelectedPickup(dive: Dive, position: Point, pickupStep = 0): GroundItem[] {
   const nearby = nearbyGroundItems(dive, position);
   if (nearby.length === 0) {
     dive.selectedPickupUid = null;
+    dive.pickupLocked = false;
     return nearby;
   }
   const currentIndex = dive.selectedPickupUid ? nearby.findIndex(item => item.uid === dive.selectedPickupUid) : -1;
   if (pickupStep !== 0) {
-    const baseIndex = Math.max(currentIndex, 0);
+    const baseIndex = currentIndex >= 0 ? currentIndex : nearby.indexOf(defaultPickupItem(nearby, faceValue)!);
     const nextIndex = ((baseIndex + pickupStep) % nearby.length + nearby.length) % nearby.length;
     dive.selectedPickupUid = nearby[nextIndex].uid;
+    dive.pickupLocked = true;
     return nearby;
   }
-  if (currentIndex >= 0) return nearby;
-  dive.selectedPickupUid = nearby[0].uid;
+  if (dive.pickupLocked && currentIndex >= 0) return nearby;
+  dive.pickupLocked = false;
+  dive.selectedPickupUid = defaultPickupItem(nearby, faceValue)!.uid;
   return nearby;
 }
 
@@ -299,14 +324,31 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
   return true;
 }
 
+export function inspectCollectible(dive: Dive, index: number): boolean {
+  if (dive.phase !== 'playing') return false;
+  const item = dive.bag.items[index];
+  if (!item) return false;
+  return startCollectibleInspect(dive.combat, item.id, item.antique);
+}
+
+/** 从背包详情触发指定槽位武器/工具的临时检视，不改变当前激活栏位。 */
+export function inspectLoadoutTool(dive: Dive, slotIndex: number): boolean {
+  if (dive.phase !== 'playing' || !dive.loadout) return false;
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= dive.loadout.length) return false;
+  const tool = toolAt(dive.loadout[slotIndex]);
+  if (!tool) return false;
+  return startToolInspect(dive.combat, tool);
+}
+
 /** 只有主动加速消耗体力；超重、氧气都与体力无关（铁律 6，GDD §5.1）。 */
 export const canSprint = (dive: Dive): boolean => !dive.exhausted && dive.stamina > 0;
 function rescue(dive: Dive, failure: Failure): void {
-  loseAll(dive.bag); dive.phase = 'failure'; dive.failure = failure; dive.target = null; dive.selectedPickupUid = null; dive.notice = null;
+  loseAll(dive.bag); dive.phase = 'failure'; dive.failure = failure; dive.target = null; dive.selectedPickupUid = null; dive.pickupLocked = false; dive.notice = null;
 }
 
 export function damage(dive: Dive, amount: number): void {
   if (dive.phase !== 'playing' || amount <= 0) return;
+  cancelInspect(dive.combat);
   const lost = Math.min(amount, dive.durability);
   dive.damageTaken += lost;
   dive.durability -= lost;
@@ -331,15 +373,26 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;
+  if (input.bagOpen || input.wheel || input.dash) cancelInspect(combat);
   if (input.toolSlot !== undefined) {
     if (dive.loadout) {
-      if (dive.activeSlot !== input.toolSlot && !packRounds(dive.loadout[input.toolSlot] ?? null)) {
-        dive.activeSlot = input.toolSlot;
-        equipWeapon(combat, activeDiveTool(dive), dive.loadout[dive.activeSlot] !== null);
+      const slotKey = dive.loadout[input.toolSlot] ?? null;
+      if (!packRounds(slotKey)) {
+        cancelInspect(combat);
+        if (dive.activeSlot !== input.toolSlot) {
+          dive.activeSlot = input.toolSlot;
+          equipWeapon(combat, activeDiveTool(dive), slotKey !== null);
+        }
       }
-    } else if (COMBAT.tools[input.toolSlot]) equipWeapon(combat, COMBAT.tools[input.toolSlot]);
+    } else if (COMBAT.tools[input.toolSlot]) {
+      cancelInspect(combat);
+      equipWeapon(combat, COMBAT.tools[input.toolSlot]);
+    }
   }
-  if (input.tool && !dive.loadout) equipWeapon(combat, input.tool);
+  if (input.tool && !dive.loadout) {
+    cancelInspect(combat);
+    equipWeapon(combat, input.tool);
+  }
   const equipped = activeDiveTool(dive);
   const serial = combat.serial, kits = combat.kits;
   combat.position = position;
@@ -348,8 +401,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   stepCombatSandbox(combat, {
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
     held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
-    released: !!equipped && !!input.attackReleased, reload: !!equipped && !!input.reload,
-    reset: false, hurt: false, dash: false,
+    released: !!equipped && !!input.attackReleased, reload: !!input.reload,
+    reset: false, hurt: false, dash: false, inspect: !!input.inspect,
   }, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;
@@ -376,8 +429,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   if (pressed && !openingContainer && !isTryingFlyingLoot(dive, position, input)) {
     const selectedIndex = dive.selectedPickupUid ? nearby.findIndex(item => item.uid === dive.selectedPickupUid) : -1;
     if (selectedIndex >= 0 && take(dive, nearby[selectedIndex])) {
-      nearby = nearbyGroundItems(dive, position);
-      dive.selectedPickupUid = nearby.length > 0 ? nearby[Math.min(selectedIndex, nearby.length - 1)].uid : null;
+      dive.pickupLocked = false;
+      nearby = syncSelectedPickup(dive, position);
     }
   }
   if (input.takeAll) {

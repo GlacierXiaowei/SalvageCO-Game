@@ -95,6 +95,7 @@ async function mount(reducedMotion = true) {
   const click = (selector: string, scope?: ParentNode) => query(selector, scope).click();
   const action = (name: string, scope?: ParentNode) => click('[data-ui-action="' + name + '"]', scope);
   const escape = () => doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
+  const key = (code: string) => doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code }));
   const entries = () => [...shadow.querySelectorAll<HTMLElement>('.modal-stack-entry')];
   const scrims = () => [...shadow.querySelectorAll('.modal-stack-scrim')];
   const settle = async () => {
@@ -140,7 +141,7 @@ async function mount(reducedMotion = true) {
   return {
     actions,
     rawActions,
-    slot, query, click, action, escape, entries, scrims, animations, settle, finishMotion, state, enterHub,
+    slot, query, click, action, escape, key, entries, scrims, animations, settle, finishMotion, state, enterHub,
   };
 }
 
@@ -397,11 +398,15 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   expect(detail.querySelector('.dive-detail-desc')?.textContent).toContain('翅脉');
   expect(detail.querySelector('.dive-detail-btn--drop')?.querySelector('.pop-shadow')).toBeNull();
 
-  // Open safety box confirm from item detail and confirm -> posts safety-store and closes both modals
-  view.action('open-safety-confirm', detail);
+  // Item detail has no safety-store button; close detail then open safety box confirm from inventory safe button -> posts safety-store
+  expect(detail.querySelector('[data-ui-action="open-safety-confirm"]')).toBeNull();
+  view.escape();
   await view.settle();
-  expect(view.entries()).toHaveLength(2);
-  const [, safeConfirm] = view.entries();
+  expect(view.entries()).toHaveLength(0);
+  view.action('open-safety-confirm', view.slot('inventory'));
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  const [safeConfirm] = view.entries();
   expect(safeConfirm.querySelector('.pop-close-btn')).toBeNull();
   expect(safeConfirm.querySelector('.pop-panel-title')?.textContent).toBe('安全箱存入');
   expect(safeConfirm.querySelector('.pop-panel-subtitle')).toBeNull();
@@ -565,8 +570,9 @@ it('animates underwater bag open/close with shared three-beat + pin motion, bloc
   expect(crowbarEntry.querySelector('.dive-detail-title')?.textContent).toBe('精密撬棍');
   expect(crowbarEntry.querySelector('.dive-detail-meta')?.textContent).toBe('武器');
   expect(crowbarEntry.querySelector('.dive-detail-desc')?.textContent).toBe('除了攻击力不高，还可以打开一些意想不到的门');
-  expect(crowbarEntry.querySelector('.dive-detail-actions')).toBeNull();
-  expect(crowbarEntry.querySelector('.dive-detail-modal--tool')).not.toBeNull();
+  expect(crowbarEntry.querySelector('.dive-detail-actions [data-ui-action="inspect-tool"]')).not.toBeNull();
+  expect(crowbarEntry.querySelector('[data-ui-action="drop"]')).toBeNull();
+  expect(crowbarEntry.querySelector('.dive-detail-modal--tool.dive-detail-modal--has-actions')).not.toBeNull();
   await view.finishMotion();
   await vi.advanceTimersByTimeAsync(MOTION.modalRevealMs + MOTION.modalShadowMs);
   view.escape();
@@ -657,4 +663,67 @@ it('animates underwater bag open/close with shared three-beat + pin motion, bloc
   expect(inv.dataset.modalPhase).toBeUndefined();
   expect(inv.style.getPropertyValue('margin-top')).toBe('');
   expect(view.animations.size).toBe(0);
+});
+
+it('inspects a collectible via item-detail button click or Y key and closes the modal', async () => {
+  const view = await mount(true);
+
+  view.state('dive', {
+    bagOpen: true,
+    bag: { items: [{ id: 'amber', antique: true, price: 37500, kg: 0.8 }] },
+    safetyBox: { item: null },
+  });
+  await view.settle();
+
+  view.action('open-item-detail', view.slot('inventory'));
+  await view.settle();
+  const [detail] = view.entries();
+  expect(detail.querySelector('[data-ui-action="inspect-item"] .pop-btn-label')?.textContent).toBe('检视');
+  expect(detail.querySelector('[data-ui-action="inspect-item"] .pop-btn-wedge .pop-keycap')?.textContent).toBe('Y');
+  view.action('inspect-item', detail);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
+
+  view.action('open-item-detail', view.slot('inventory'));
+  await view.settle();
+  view.key('KeyY');
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
+
+  // Tool detail inspect button + KeyY triggers inspect-tool for modeled tools
+  view.state('dive', {
+    bagOpen: true,
+    loadout: [
+      { id: 'crowbar', icon: 'crowbar', name: '精密撬棍', category: 'weapon' },
+      { id: 'shellPack', icon: 'spareTool', name: '气动霰弹组', category: 'item', key: 'product:shellPack' },
+      null, null, null, null, null, null,
+    ],
+  });
+  await view.settle();
+  view.slot('inventory').querySelector<HTMLElement>('.dive-inv-slot[data-loadout-index="0"]')?.click();
+  await view.settle();
+  const [toolDetail] = view.entries();
+  expect(toolDetail.querySelector('[data-ui-action="inspect-tool"] .pop-btn-wedge .pop-keycap')?.textContent).toBe('Y');
+  view.action('inspect-tool', toolDetail);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-tool', index: 0 });
+
+  view.slot('inventory').querySelector<HTMLElement>('.dive-inv-slot[data-loadout-index="0"]')?.click();
+  await view.settle();
+  view.key('KeyY');
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-tool', index: 0 });
+
+  // Shell pack detail has no inspect button and ignores Y
+  view.slot('inventory').querySelector<HTMLElement>('.dive-inv-slot[data-loadout-index="1"]')?.click();
+  await view.settle();
+  const [pouchDetail] = view.entries();
+  expect(pouchDetail.querySelector('[data-ui-action="inspect-tool"]')).toBeNull();
+  view.key('KeyY');
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
 });

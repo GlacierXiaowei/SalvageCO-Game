@@ -248,6 +248,15 @@ button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop
   object-fit: contain;
 }
 
+.pop-btn-wedge .pop-keycap {
+  min-width: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
 /* 特殊公共控件尺寸对齐 Pencil 标杆 */
 .pop-back-btn {
   min-width: 180px;

@@ -1,7 +1,7 @@
 import { createDive, stepDive, swapLoadoutSlots, activeDiveTool, type DiveInput } from '../dive.ts';
 import { publicDive } from '../projection.ts';
 import { describe, expect, it } from 'vitest';
-import { COMBAT, CONTRACT_ORDER, STAMINA, TUNING } from '../../data/config.ts';
+import { COMBAT, CONTRACT_ORDER, INSPECT, STAMINA, TUNING } from '../../data/config.ts';
 import { MONSTER_DENS, SHIP, shipSolids } from '../../data/ship.ts';
 import { createCombat, stepCombat, type Combat } from '../combat.ts';
 import { createRng } from '../loot.ts';
@@ -432,5 +432,76 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
     expect(s.position[2]).toBeGreaterThan(0.3);
     for (let i = 0; i < 120; i++) stepCombatSandbox(s, idleLabInput({ forward: 1 }), 0.016);
     expect(s.recoilVel).toEqual([0, 0, 0]);
+  });
+
+  it('inspects held weapons for 8.0s, ignores empty/item hand, handles interrupts, and ignores swim/sprint', () => {
+    expect(INSPECT.stages).toEqual({ raise: 0.4, palmUp: 0.8, faceA: 3.0, faceB: 3.0, putBack: 0.8 });
+    const stageSum = Object.values(INSPECT.stages).reduce((acc, v) => acc + v, 0);
+    expect(stageSum).toBeCloseTo(8.0, 6);
+    expect(INSPECT.duration).toBe(8.0);
+
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [dummy('target', -1.8)] });
+    stepCombatSandbox(s, idleLabInput({ slot: 3 }), 0.016);
+    expect(s.hand).toBe('weapon');
+    expect(s.tool).toBe('harpoon');
+
+    // Y enters inspect, swim + Shift sprint keep inspect active, and 8.0s finishes cleanly back to weapon.
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).toMatchObject({ target: { kind: 'weapon', tool: 'harpoon' } });
+    for (let i = 0; i < 40; i++) stepCombatSandbox(s, idleLabInput({ forward: 1, sprint: true }), 0.1);
+    expect(s.inspect).not.toBeNull();
+    for (let i = 0; i < 40; i++) stepCombatSandbox(s, idleLabInput({ forward: 1, sprint: true }), 0.1);
+    expect(s.inspect).toBeNull();
+    expect(s.hand).toBe('weapon');
+    expect(s.tool).toBe('harpoon');
+
+    // Empty or item hand ignores Y.
+    s.hand = 'empty';
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).toBeNull();
+    s.hand = 'item';
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).toBeNull();
+
+    // First left click cancels inspect WITHOUT firing, swinging, or punching; next click fires normally.
+    stepCombatSandbox(s, idleLabInput({ slot: 3 }), 0.016);
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).not.toBeNull();
+    const shotsBefore = s.loaded;
+    const eventsBefore = s.events.length;
+    stepCombatSandbox(s, idleLabInput({ pressed: true, held: true }), 0.016);
+    expect(s.inspect).toBeNull();
+    expect(s.loaded).toBe(shotsBefore);
+    expect(s.events.length).toBe(eventsBefore);
+    stepCombatSandbox(s, idleLabInput({ held: false, released: true }), 0.016);
+    stepCombatSandbox(s, idleLabInput({ pressed: true, held: true }), 0.016);
+    expect(s.loaded).toBe(shotsBefore - 1);
+
+    // R cancels inspect AND triggers reload simultaneously.
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).not.toBeNull();
+    stepCombatSandbox(s, idleLabInput({ reload: true }), 0.016);
+    expect(s.inspect).toBeNull();
+    expect(s.reloadLeft).toBeGreaterThan(0);
+
+    // Digit key cancels inspect AND switches weapon simultaneously.
+    stepCombatSandbox(s, idleLabInput({ slot: 1 }), 0.016);
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).not.toBeNull();
+    stepCombatSandbox(s, idleLabInput({ slot: 4 }), 0.016);
+    expect(s.inspect).toBeNull();
+    expect(s.tool).toBe('shotgun');
+
+    // Hurt and E dash each cancel inspect.
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).not.toBeNull();
+    stepCombatSandbox(s, idleLabInput({ hurt: true }), 0.016);
+    expect(s.inspect).toBeNull();
+
+    stepCombatSandbox(s, idleLabInput({ inspect: true }), 0.016);
+    expect(s.inspect).not.toBeNull();
+    stepCombatSandbox(s, idleLabInput({ dash: true }), 0.016);
+    expect(s.inspect).toBeNull();
+    expect(s.rush?.kind).toBe('dash');
   });
 });
