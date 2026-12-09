@@ -1,5 +1,5 @@
 import { LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
-import { equipWeapon, stepCombatSandbox } from './combat-sandbox.ts';
+import { cancelInspect, equipWeapon, startCollectibleInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
 import { createCombat, stepCombat, type Combat } from './combat.ts';
@@ -48,6 +48,11 @@ export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   /** 切换到的道具。 */
   tool?: LabTool;
   toolSlot?: number;
+  /** Y 边沿：第一人称检视；E 边沿：打断检视。 */
+  inspect?: boolean;
+  dash?: boolean;
+  wheel?: boolean;
+  bagOpen?: boolean;
   /** 地面拾取列表选品步进（-1 上移 / +1 下移）。 */
   pickupStep?: number }
 
@@ -299,6 +304,13 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
   return true;
 }
 
+export function inspectCollectible(dive: Dive, index: number): boolean {
+  if (dive.phase !== 'playing') return false;
+  const item = dive.bag.items[index];
+  if (!item) return false;
+  return startCollectibleInspect(dive.combat, item.id, item.antique);
+}
+
 /** 只有主动加速消耗体力；超重、氧气都与体力无关（铁律 6，GDD §5.1）。 */
 export const canSprint = (dive: Dive): boolean => !dive.exhausted && dive.stamina > 0;
 function rescue(dive: Dive, failure: Failure): void {
@@ -307,6 +319,7 @@ function rescue(dive: Dive, failure: Failure): void {
 
 export function damage(dive: Dive, amount: number): void {
   if (dive.phase !== 'playing' || amount <= 0) return;
+  cancelInspect(dive.combat);
   const lost = Math.min(amount, dive.durability);
   dive.damageTaken += lost;
   dive.durability -= lost;
@@ -331,15 +344,26 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;
+  if (input.bagOpen || input.wheel || input.dash) cancelInspect(combat);
   if (input.toolSlot !== undefined) {
     if (dive.loadout) {
-      if (dive.activeSlot !== input.toolSlot && !packRounds(dive.loadout[input.toolSlot] ?? null)) {
-        dive.activeSlot = input.toolSlot;
-        equipWeapon(combat, activeDiveTool(dive), dive.loadout[dive.activeSlot] !== null);
+      const slotKey = dive.loadout[input.toolSlot] ?? null;
+      if (!packRounds(slotKey)) {
+        cancelInspect(combat);
+        if (dive.activeSlot !== input.toolSlot) {
+          dive.activeSlot = input.toolSlot;
+          equipWeapon(combat, activeDiveTool(dive), slotKey !== null);
+        }
       }
-    } else if (COMBAT.tools[input.toolSlot]) equipWeapon(combat, COMBAT.tools[input.toolSlot]);
+    } else if (COMBAT.tools[input.toolSlot]) {
+      cancelInspect(combat);
+      equipWeapon(combat, COMBAT.tools[input.toolSlot]);
+    }
   }
-  if (input.tool && !dive.loadout) equipWeapon(combat, input.tool);
+  if (input.tool && !dive.loadout) {
+    cancelInspect(combat);
+    equipWeapon(combat, input.tool);
+  }
   const equipped = activeDiveTool(dive);
   const serial = combat.serial, kits = combat.kits;
   combat.position = position;
@@ -348,8 +372,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   stepCombatSandbox(combat, {
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
     held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
-    released: !!equipped && !!input.attackReleased, reload: !!equipped && !!input.reload,
-    reset: false, hurt: false, dash: false,
+    released: !!equipped && !!input.attackReleased, reload: !!input.reload,
+    reset: false, hurt: false, dash: false, inspect: !!input.inspect,
   }, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;

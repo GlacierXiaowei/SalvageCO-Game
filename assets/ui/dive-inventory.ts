@@ -171,6 +171,10 @@ export function renderItemDetailModal(
     ));
   }
   actions.append(drawFlatActionBtn(
+    ctx, `${ZH.inspect} [Y]`, COLORS.accentCyan, COLORS.ink, STROKES.control, hud.detailBtnCut,
+    'dive-detail-btn dive-detail-btn--inspect', { action: 'inspect-item', dataset: { index: String(index) } },
+  ));
+  actions.append(drawFlatActionBtn(
     ctx, ZH.drop, COLORS.accentMagenta, COLORS.white, STROKES.control, hud.detailBtnCut,
     'dive-detail-btn dive-detail-btn--drop', { action: 'drop', dataset: { index: String(index) } },
   ));

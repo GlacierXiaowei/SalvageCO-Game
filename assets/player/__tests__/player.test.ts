@@ -10,9 +10,10 @@ it('freezes movement while unlocked but leaves Tab available', () => {
   const w = snapshot(key => key === 'KeyW' || key === 'KeyC', () => false);
   expect(sampleInput(w, true)).toMatchObject({ forward: 1, right: 0, up: -1, attack: false });
 });
-it('maps G, R, left click and the number keys to take-all, reload, attack and tool selection', () => {
-  const input = snapshot(() => false, key => key === 'KeyG' || key === 'KeyR' || key === 'Digit2', true);
-  expect(sampleInput(input, true)).toMatchObject({ takeAll: true, reload: true, attack: true, toolSlot: 1 });
+it('maps G, R, Y, E, left click and the number keys to take-all, reload, inspect, dash, attack and tool selection', () => {
+  const input = snapshot(() => false, key => key === 'KeyG' || key === 'KeyR' || key === 'KeyY' || key === 'KeyE' || key === 'Digit2', true);
+  expect(sampleInput(input, true)).toMatchObject({ takeAll: true, reload: true, inspect: true, dash: true, attack: true, toolSlot: 1 });
+  expect(sampleInput(snapshot(() => false, key => key === 'KeyY' || key === 'KeyE'), false)).toMatchObject({ inspect: false, dash: false });
   expect(sampleInput(snapshot(() => false, key => key === 'Digit8'), true).toolSlot).toBe(7);
   expect(sampleInput(snapshot(() => false, key => key === 'Digit9'), true).toolSlot).toBeUndefined();
 });

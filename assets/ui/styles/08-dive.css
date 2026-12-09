@@ -357,12 +357,14 @@
   left: 0;
   right: 0;
   top: var(--fx-dive-detail-actions-y);
+  padding: 0 18px;
   display: flex;
   justify-content: center;
-  gap: var(--fx-dive-detail-btn-gap);
+  gap: 12px;
 }
 
 .dive-detail-btn {
+  flex: 0 1 auto;
   height: var(--fx-dive-detail-btn-height);
   font-size: var(--fx-font-size-section);
 }
@@ -373,6 +375,10 @@
 
 .dive-detail-btn--save {
   width: var(--fx-dive-detail-save-width);
+}
+
+.dive-detail-btn--inspect {
+  width: 132px;
 }
 
 .prompt {

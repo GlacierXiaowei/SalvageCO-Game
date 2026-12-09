@@ -331,6 +331,14 @@ export async function createGuideUi(
         }
       }
     }
+    if (event.code === 'KeyY' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+        && top?.spec.kind === 'item-detail') {
+      event.preventDefault();
+      const btn = top.panel.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"]');
+      if (btn) popMotion.pressKey(btn, event.code, () => btn.click());
+      else modals.handleAction('inspect-item', top.panel);
+      return;
+    }
     if (event.code === 'Tab' && diving && !top) event.preventDefault();
     if (event.code !== 'Escape' || event.repeat) return;
     if (latestState?.roomLab || latestState?.gallery) {

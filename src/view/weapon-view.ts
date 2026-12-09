@@ -7,7 +7,8 @@ import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/
 import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import { resolveGameEntity } from '../../assets/shared/scene-refs.ts';
 import { ARSENAL, LAB_TOOLS } from '../data/combat-arsenal.ts';
-import { HEADLAMP } from '../data/config.ts';
+import { INSPECT, HEADLAMP } from '../data/config.ts';
+import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
 import { packRounds } from '../logic/shell-packs.ts';
 import { UTILITY_POUCH_MESH, SHELL_PACK_MESH, HAND_MESH, HAND_VIEW, HELD_TOOL_SCALE, LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
 import { VOXEL_SURFACE_ORDER, lightColor } from '../data/palette.ts';
@@ -16,6 +17,7 @@ import { facingQuat } from '../logic/atmosphere.ts';
 import { shielded, type CombatSandbox, type LabEvent } from '../logic/combat-sandbox.ts';
 import type { ArenaSandbox } from '../logic/monster-arena.ts';
 import { createArenaRenderer } from './arena-lab-view.ts';
+import { loadCollectibleAssets, mountCollectible } from './collectible-fx.ts';
 import type {} from './types.ts';
 
 type Vec = [number, number, number];
@@ -322,6 +324,39 @@ function weaponPose(s: CombatSandbox, blends: PoseBlends) {
   return { pos: targetPos, quat: targetQuat };
 }
 
+const INSPECT_POSE_A = { pos: [0, -0.04, -0.46] as Vec, quat: eulerQuat(0.12, 0.35, -0.08) };
+const INSPECT_POSE_B = { pos: [-0.02, -0.06, -0.44] as Vec, quat: eulerQuat(0.68, 0.25, -0.45) };
+const INSPECT_POSE_C = { pos: [0.03, -0.03, -0.42] as Vec, quat: eulerQuat(0.18, 1.15, 0.12) };
+const INSPECT_POSE_D = { pos: [-0.03, -0.03, -0.42] as Vec, quat: eulerQuat(0.15, -1.25, -0.14) };
+const COLLECTIBLE_REST = { pos: [0.16, -0.42, -0.36] as Vec, quat: eulerQuat(-0.35, 0.2, 0.15) };
+
+function evalInspectPose(
+  elapsed: number, restPos: Vec, restQuat: Quat, restScale: number, inspectScale: number,
+): { pos: Vec; quat: Quat; scale: number } {
+  const { raise, palmUp, faceA, faceB, putBack } = INSPECT.stages;
+  const t1 = raise, t2 = t1 + palmUp, t3 = t2 + faceA, t4 = t3 + faceB, t5 = t4 + putBack;
+  const keys: readonly { t: number; pos: Vec; quat: Quat; scale: number }[] = [
+    { t: 0, pos: restPos, quat: restQuat, scale: restScale },
+    { t: t1, pos: INSPECT_POSE_A.pos, quat: INSPECT_POSE_A.quat, scale: inspectScale },
+    { t: t2, pos: INSPECT_POSE_B.pos, quat: INSPECT_POSE_B.quat, scale: inspectScale },
+    { t: t3, pos: INSPECT_POSE_C.pos, quat: INSPECT_POSE_C.quat, scale: inspectScale },
+    { t: t4, pos: INSPECT_POSE_D.pos, quat: INSPECT_POSE_D.quat, scale: inspectScale },
+    { t: t5, pos: restPos, quat: restQuat, scale: restScale },
+  ];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (elapsed <= b.t || i === keys.length - 2) {
+      const k = inOut((elapsed - a.t) / Math.max(1e-5, b.t - a.t));
+      return {
+        pos: lerpV3(a.pos, b.pos, k),
+        quat: slerpQuat(a.quat, b.quat, k),
+        scale: lerp(a.scale, b.scale, k),
+      };
+    }
+  }
+  return { pos: restPos, quat: restQuat, scale: restScale };
+}
+
 interface Particle {
   px: number; py: number; pz: number;
   vx: number; vy: number; vz: number;
@@ -379,6 +414,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
     const {world,assets,salvagePlayer:player}=ctx;
     if(!assets) throw new Error('Combat lab rendering requires assets');
     const registry=assets, camera=resolveGameEntity(world,ctx.gameScene,'camera');
+    const collectiblePack = ctx.get('collectibleRefs');
     type Mesh=ReturnType<Awaited<ReturnType<typeof registry.load<'mesh'>>>['unwrap']>;
     type Mat=ReturnType<Awaited<ReturnType<typeof registry.load<'material'>>>['unwrap']>;
     await ctx.effect(async function*(){
@@ -388,10 +424,17 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
       let active: { draw(s:CombatSandbox,dt:number):void; dispose():void }|undefined;
       let loading: Promise<void> | undefined, disposed=false, failure:unknown;
       async function enter(sandbox: CombatSandbox) {
-        const handles:number[]=[], roots=new Set<EntityHandle>();
+        const handles:number[]=[], cleanups: (() => void)[] = [], roots=new Set<EntityHandle>();
         const keep=<T extends number>(h:T) => {handles.push(h);return h;};
         const remove=(e:EntityHandle) => {world.despawn(e).unwrap();roots.delete(e);};
-        const close=()=>{for(const e of roots)remove(e);for(const h of handles.reverse())registry.release(h).unwrap();};
+        let collectibleView: { key: string; root: EntityHandle; instance: ReturnType<typeof mountCollectible> } | null = null;
+        const clearCollectibleView = () => {
+          if (!collectibleView) return;
+          collectibleView.instance.dispose();
+          world.despawn(collectibleView.root).unwrap();
+          collectibleView = null;
+        };
+        const close=()=>{clearCollectibleView();for(const e of roots)remove(e);for(const c of cleanups.reverse())c();for(const h of handles.reverse())registry.release(h).unwrap();};
         try {
           const meshes=new Map<string,Mesh>();
           for(const k of LAB_MESH_KEYS) meshes.set(k,keep((await registry.load(assetGuid(PACKAGE_IDS.models,k),'mesh')).unwrap()));
@@ -421,6 +464,18 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           ];
           const mistMats: readonly Mat[] = [await mat('lab-mist-sea'), await mat('lab-mist-foam')];
           const waveDeep = await mat('lab-wave-deep');
+          let collectibleFx: {
+            meshes: Map<string, Mesh>; materials: Map<string, Mat>;
+            updateClock(t: number): void; setLampDim(v: number): void;
+          } | undefined;
+          if (collectiblePack) {
+            const gen = loadCollectibleAssets(registry, collectiblePack.refs);
+            while (true) {
+              const next = await gen.next();
+              if (next.done) { collectibleFx = next.value; break; }
+              cleanups.push(next.value);
+            }
+          }
           if(disposed||current()!==sandbox){close();return;}
           const copy=(source:Mat,values:Record<string,number>) => {
             const h=keep(registry.copy(source).unwrap());registry.update(h,{values}).unwrap();return h;
@@ -447,7 +502,11 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             {component:ChildOf,data:{parent:camera}}).unwrap();
           roots.add(hand);
           let tool:EntityHandle|undefined, shown='',bodyKey='', spin=0, lastEvent=0;
+          let collectibleClock = 0, inspectReturnLeft = 0, lastInspectScale = HELD_TOOL_SCALE;
+          let wasInspectKind: 'weapon' | 'collectible' | null = null;
+          let returnFromPos: Vec = [...LAB_MODELS[0].pos];
           const initQuat = product(facingQuat(LAB_MODELS[0].yaw, LAB_MODELS[0].pitch), qz(LAB_MODELS[0].roll));
+          let returnFromQuat: Quat = initQuat, returnFromScale = HELD_TOOL_SCALE;
           const blends: PoseBlends = {
             freeze: 0, saw: 0, repair: 0, lanceMode: 'stab', thrustEndAt: -10, lastTool: '', lastActionAt: -10,
             lastPos: [...LAB_MODELS[0].pos], lastQuat: initQuat,
@@ -1444,6 +1503,69 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
 
           function displayHand(s:CombatSandbox,dt:number) {
             dimHeld(HEADLAMP.surfaceDim.held + (1 - HEADLAMP.surfaceDim.held) * (player.lampSurface ?? 1));
+            if (s.inspect?.target.kind === 'collectible') {
+              if (tool !== undefined) {
+                remove(tool);
+                tool = undefined;
+                parts.length = 0;
+                shown = '';
+                bodyKey = '';
+              }
+              const { itemId, antique } = s.inspect.target;
+              const item = COLLECTIBLE_BY_ID[itemId];
+              const key = `${item.id}:${antique ? 1 : 0}`;
+              if (collectibleFx && collectiblePack && collectibleView?.key !== key) {
+                clearCollectibleView();
+                const root = world.spawn(
+                  { component: Name, data: { value: 'inspect-collectible' } },
+                  { component: Transform, data: { pos: ZERO } },
+                  { component: ChildOf, data: { parent: hand } },
+                ).unwrap();
+                const instance = mountCollectible(world, {
+                  pos: ZERO, grade: item.grade, item, antique,
+                  baseR: collectiblePack.itemRadii[item.id], parent: root,
+                }, collectibleFx.meshes, collectibleFx.materials, 1);
+                collectibleView = { key, root, instance };
+              }
+              const inspectScale = 0.55 * item.inspectScale;
+              const pose = evalInspectPose(s.inspect.elapsed, COLLECTIBLE_REST.pos, COLLECTIBLE_REST.quat, inspectScale * 0.7, inspectScale);
+              transform(hand, pose.pos, pose.quat);
+              if (collectibleView && collectibleFx) {
+                transform(collectibleView.root, [0, -item.height * 0.5 * pose.scale, 0], IDENTITY, [pose.scale, pose.scale, pose.scale]);
+                collectibleClock += dt;
+                collectibleFx.updateClock(collectibleClock);
+                collectibleFx.setLampDim(HEADLAMP.surfaceDim.item + (1 - HEADLAMP.surfaceDim.item) * (player.lampSurface ?? 1));
+                collectibleView.instance.update(collectibleClock);
+              }
+              blends.lastPos = pose.pos; blends.lastQuat = pose.quat;
+              wasInspectKind = 'collectible';
+              return;
+            }
+            if (collectibleView) clearCollectibleView();
+            if (!s.inspect && wasInspectKind !== null) {
+              if (wasInspectKind === 'collectible') {
+                inspectReturnLeft = INSPECT.returnSeconds;
+                returnFromPos = [0.24, -0.48, -0.46];
+                if (s.hand === 'weapon') {
+                  const m = LAB_MODELS[LAB_TOOLS.indexOf(s.tool)];
+                  returnFromQuat = product(facingQuat(m.yaw, m.pitch), qz(m.roll));
+                } else {
+                  returnFromQuat = facingQuat(HAND_VIEW.yaw, HAND_VIEW.pitch);
+                }
+                returnFromScale = HELD_TOOL_SCALE;
+              } else if (wasInspectKind === 'weapon' && s.inspectCancelAt >= 0 && s.time - s.inspectCancelAt <= dt * 2 + 1e-4) {
+                inspectReturnLeft = INSPECT.returnSeconds;
+                returnFromPos = [...blends.lastPos];
+                returnFromQuat = [...blends.lastQuat];
+                returnFromScale = lastInspectScale;
+              }
+              wasInspectKind = null;
+            }
+            let returnBlend = 1;
+            if (!s.inspect && inspectReturnLeft > 0) {
+              inspectReturnLeft = Math.max(0, inspectReturnLeft - dt);
+              returnBlend = inOut(1 - inspectReturnLeft / INSPECT.returnSeconds);
+            }
             if (s.hand !== 'weapon') {
               const key = s.hand === 'empty' ? HAND_MESH
                 : packRounds(s.ammoSlots[player.activeSlot]) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;
@@ -1454,6 +1576,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 shown = key;
               }
               const bob = Math.sin(s.time * 1.7);
+              let pos: Vec, quat: Quat;
               if (s.hand === 'empty') {
                 const age = s.time - s.emptySwingAt;
                 const { hitDelay, cooldown } = ARSENAL.fist;
@@ -1474,16 +1597,22 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 // Reach the target at contact, then draw the arm back as the wrist finishes its swing.
                 const reachPhase = age < hitDelay ? clamp(age / hitDelay) : 1 - clamp((age - hitDelay) / hitDelay);
                 const extension = (1 - Math.cos(Math.PI * reachPhase)) / 2;
-                transform(hand, [
+                pos = [
                   x - 0.245 * (1 - Math.cos(angle)),
                   y + lift - 0.18 * sweep * sweep + 0.03 * extension + bob * 0.002,
                   z - 0.32 * extension,
-                ],
-                  eulerQuat(-0.76 + 0.55 * sweep, 0.54 - 0.92 * sweep, -0.76 + 2.04 * sweep));
+                ];
+                quat = eulerQuat(-0.76 + 0.55 * sweep, 0.54 - 0.92 * sweep, -0.76 + 2.04 * sweep);
               } else {
                 const [x,y,z] = LAB_MODELS[5].pos;
-                transform(hand, [x,y+bob*0.007,z], facingQuat(HAND_VIEW.yaw, HAND_VIEW.pitch+bob*0.007));
+                pos = [x,y+bob*0.007,z];
+                quat = facingQuat(HAND_VIEW.yaw, HAND_VIEW.pitch+bob*0.007);
               }
+              if (returnBlend < 1) {
+                pos = lerpV3(returnFromPos, pos, returnBlend);
+                quat = slerpQuat(returnFromQuat, quat, returnBlend);
+              }
+              transform(hand, pos, quat);
               return;
             }
             const model=LAB_MODELS[LAB_TOOLS.indexOf(s.tool)],age=s.time-s.actionAt;
@@ -1514,6 +1643,17 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 blends.freeze = 0;
               }
             }
+            if (s.inspect?.target.kind === 'weapon') {
+              const restQuat = product(facingQuat(model.yaw, model.pitch), qz(model.roll));
+              const pose = evalInspectPose(s.inspect.elapsed, [...model.pos], restQuat, HELD_TOOL_SCALE, HELD_TOOL_SCALE * model.inspectScale);
+              transform(hand, pose.pos, pose.quat);
+              transform(tool!, ZERO, IDENTITY, [pose.scale, pose.scale, pose.scale]);
+              blends.lastPos = pose.pos; blends.lastQuat = pose.quat;
+              lastInspectScale = pose.scale;
+              wasInspectKind = 'weapon';
+              for (const p of parts) transform(p.entity, p.at, IDENTITY);
+              return;
+            }
             const sawTarget = s.sawing ? 1 : 0;
             blends.saw += (sawTarget - blends.saw) * (1 - Math.exp(-(sawTarget > blends.saw ? 16 : 10) * dt));
             const repTarget = s.repairing ? 1 : 0;
@@ -1529,13 +1669,17 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             else lanceGlow = Math.max(0, lanceGlow - dt * Math.max(lanceFadeFrom, 0.05) / 0.18);
             // 顿挫：命中瞬间把手持武器动画压到 ~0.05x（视角与移动照常）。
             if(s.hitStop>0) blends.freeze+=dt*0.95;
-            const pose=weaponPose(s,blends);transform(hand,pose.pos,pose.quat);
-            blends.lastPos = pose.pos; blends.lastQuat = pose.quat;
+            const pose=weaponPose(s,blends);
+            const finalPos = returnBlend < 1 ? lerpV3(returnFromPos, pose.pos, returnBlend) : pose.pos;
+            const finalQuat = returnBlend < 1 ? slerpQuat(returnFromQuat, pose.quat, returnBlend) : pose.quat;
+            transform(hand,finalPos,finalQuat);
+            blends.lastPos = finalPos; blends.lastQuat = finalQuat;
             const throwingMine = s.pendingStrike?.kind === 'mine';
             const hideMine = s.tool === 'mine' && !throwingMine && (
               s.mines === 0 || (s.actionAt >= 0 && age >= ARSENAL.mine.throwDelay - 1e-6 && age < ARSENAL.mine.throwDelay + 0.12)
             );
-            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : HELD_TOOL_SIZE);
+            const toolScale = returnBlend < 1 ? lerp(returnFromScale, HELD_TOOL_SCALE, returnBlend) : HELD_TOOL_SCALE;
+            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [toolScale, toolScale, toolScale]);
             if(s.sawing&&s.hitStop<=0)spin=(spin+dt*58)%(2*Math.PI);
             for(const p of parts){
               let pos=p.at,rot=IDENTITY;

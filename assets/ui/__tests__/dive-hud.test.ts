@@ -12,6 +12,7 @@ import { createSession } from '../../../src/logic/session.ts';
 import { equipmentLimits, upgradeEquipment } from '../../../src/logic/equipment-bay.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { createDiveHud } from '../dive-hud.ts';
+import { renderItemDetailModal } from '../dive-inventory.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
 import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
@@ -43,7 +44,7 @@ async function mount() {
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
   };
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);
-  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, swaps, safetyConfirmCalls, document };
+  return { state, query, render: () => hud.renderHud(state, false), shadow, hud, view, swaps, safetyConfirmCalls, document };
 }
 
 it('omits the retired coach card during the return tutorial step', async () => {
@@ -468,4 +469,13 @@ it('triggers the centered hitmark on formal dive hits and resets across dives', 
   render();
   expect(mark.classList.contains('active')).toBe(true);
   expect(mark.classList.contains('shell')).toBe(true);
+});
+
+it('renders an inspect [Y] button inside item detail modals', async () => {
+  const { view } = await mount();
+  const modal = renderItemDetailModal(view.uiCtx, { id: 'amber', antique: false, price: 25000, kg: 0.8 }, 2, true);
+  const btn = modal.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"]');
+  expect(btn).toBeTruthy();
+  expect(btn?.textContent).toBe('检视 [Y]');
+  expect(btn?.dataset.index).toBe('2');
 });

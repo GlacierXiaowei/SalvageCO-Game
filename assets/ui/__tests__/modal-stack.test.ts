@@ -95,6 +95,7 @@ async function mount(reducedMotion = true) {
   const click = (selector: string, scope?: ParentNode) => query(selector, scope).click();
   const action = (name: string, scope?: ParentNode) => click('[data-ui-action="' + name + '"]', scope);
   const escape = () => doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
+  const key = (code: string) => doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code }));
   const entries = () => [...shadow.querySelectorAll<HTMLElement>('.modal-stack-entry')];
   const scrims = () => [...shadow.querySelectorAll('.modal-stack-scrim')];
   const settle = async () => {
@@ -140,7 +141,7 @@ async function mount(reducedMotion = true) {
   return {
     actions,
     rawActions,
-    slot, query, click, action, escape, entries, scrims, animations, settle, finishMotion, state, enterHub,
+    slot, query, click, action, escape, key, entries, scrims, animations, settle, finishMotion, state, enterHub,
   };
 }
 
@@ -657,4 +658,31 @@ it('animates underwater bag open/close with shared three-beat + pin motion, bloc
   expect(inv.dataset.modalPhase).toBeUndefined();
   expect(inv.style.getPropertyValue('margin-top')).toBe('');
   expect(view.animations.size).toBe(0);
+});
+
+it('inspects a collectible via item-detail button click or Y key and closes the modal', async () => {
+  const view = await mount(true);
+
+  view.state('dive', {
+    bagOpen: true,
+    bag: { items: [{ id: 'amber', antique: true, price: 37500, kg: 0.8 }] },
+    safetyBox: { item: null },
+  });
+  await view.settle();
+
+  view.action('open-item-detail', view.slot('inventory'));
+  await view.settle();
+  const [detail] = view.entries();
+  expect(detail.querySelector('[data-ui-action="inspect-item"]')?.textContent).toBe('检视 [Y]');
+  view.action('inspect-item', detail);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
+
+  view.action('open-item-detail', view.slot('inventory'));
+  await view.settle();
+  view.key('KeyY');
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'inspect-item', index: 0 });
 });
