@@ -10,12 +10,16 @@ import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId } from '../../src/dat
 import { type GalleryStop } from '../../src/data/gallery.ts';
 import { LAB_ORIGIN, LAB_VIEWS } from '../../src/data/room-models.ts';
 import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
-import { SUB_DIVE } from '../../src/data/room-modules.ts';
+import { SUB_DIVE, FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
+import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
+import { ROW_SIZE } from '../../src/data/item-gallery.ts';
+import { plain } from '../../src/logic/loot.ts';
+import { itemLift } from '../../src/logic/placement.ts';
 import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { nearbyGroundItems, canSprint, dropItem, inspectCollectible, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
+import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
@@ -142,10 +146,39 @@ const player: Plugin = {
     function enterDive(): void {
       releaseResultBackdrop();
       pauseOpen = false;
-      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false });
+      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: false });
       alert = null;
       session.dive = state;
       teleport(SUB_DIVE.spawn);
+      drain();
+      syncStage();
+    }
+    /** 检视验收展厅：带入完整潜水操控（拾取、背包、全武器 1–7 与全藏品展台），不限氧气。 */
+    function enterInspectLab(search = ''): void {
+      pauseOpen = false;
+      const dive = createDive(TUNING.seed, {
+        contract: 'C', safetyBox: true, oxygenSeconds: 9999, kits: 3,
+        loadout: ['fixed:crowbar', 'product:lance', 'fixed:harpoon', 'product:shotgun', 'product:saw', 'product:shockMine', 'product:repair', 'product:shellPack'],
+      });
+      dive.containers = [];
+      dive.ground = [
+        ...COLLECTIBLES.map((item, i) => {
+          const row = Math.floor(i / ROW_SIZE), count = Math.min(ROW_SIZE, COLLECTIBLES.length - row * ROW_SIZE);
+          const x = FREIGHTER_PREVIEW_X + ((count - 1) / 2 - i % ROW_SIZE) * 1.25;
+          const y = (row === 2 ? -24.25 : -24.24) + itemLift(item.id);
+          return { ...plain(item.id), uid: `inspect-${item.id}`, pos: [x, y, -2.5 * row] as const, taken: false };
+        }),
+        { ...plain('amber'), antique: true, uid: 'inspect-amber-antique', pos: [FREIGHTER_PREVIEW_X + 1.32, -24.24 + itemLift('amber'), 2.8] as const, taken: false },
+      ];
+      session.contract = 'C';
+      session.screen = 'dive';
+      Object.assign(state, dive, {
+        yaw: 0, pitch: -0.18, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: true,
+        nightVision: new URLSearchParams(search).get('nv') === '1',
+      });
+      alert = null;
+      session.dive = state;
+      teleport([FREIGHTER_PREVIEW_X, -23.4, 2.2]);
       drain();
       syncStage();
     }
@@ -205,7 +238,7 @@ const player: Plugin = {
       }
       state.fovCue = { mode: 'normal', charge: 0 };
       pauseOpen = false;
-      Object.assign(state, { yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false });
+      Object.assign(state, { yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false, inspectLab: false });
       teleport(HUB_SPAWN);
       drain();
       syncStage();
@@ -286,7 +319,8 @@ const player: Plugin = {
       };
 
       let frame = sampleInput(world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY), false);
-      if (params.has('room-lab')) enterRoomLab();
+      if (params.has('inspect-lab')) enterInspectLab(search);
+      else if (params.has('room-lab')) enterRoomLab();
       else if (params.has('gallery')) enterGallery('deep');
       let hudAge = 0;
 
@@ -366,6 +400,9 @@ const player: Plugin = {
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
         else if (data.action === 'drop' && typeof data.index === 'number' && diving()) dropItem(state, data.index, state.position);
         else if (data.action === 'gallery' && !state.gallery) enterGallery('deep');
+        else if (data.action === 'inspect-lab' && !state.inspectLab) {
+          enterInspectLab(typeof data.search === 'string' ? data.search : '');
+        }
         else if (data.action === 'room-lab' && !state.roomLab) {
           const search = typeof data.search === 'string' ? data.search : '';
           state.roomLabSearch = search;

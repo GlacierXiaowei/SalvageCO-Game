@@ -48,6 +48,7 @@ export interface SalvagePlayer extends Dive {
   /** 在体素样张预览场景里时是哪一份（src/data/gallery.ts）；不在时为 null。预览时 session 停在大厅不动。 */
   gallery: GalleryStop | null;
   roomLab: boolean;
+  inspectLab?: boolean;
   roomLabSeed: number;
   toggleFreighterDoor?: () => void;
   roomLabSearch?: string;
