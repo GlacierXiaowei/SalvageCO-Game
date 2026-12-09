@@ -288,8 +288,16 @@
   height: var(--fx-dive-detail-tool-height);
 }
 
+.dive-detail-modal--tool.dive-detail-modal--has-actions {
+  height: 312px;
+}
+
 .dive-detail-modal--compact {
   height: var(--fx-dive-detail-compact-height);
+}
+
+.dive-detail-modal--compact.dive-detail-modal--has-actions {
+  height: 228px;
 }
 
 .dive-detail-modal > .pop-face {
@@ -356,29 +364,20 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: var(--fx-dive-detail-actions-y);
-  padding: 0 18px;
+  bottom: 24px;
+  padding: 0 24px;
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 12px;
-}
-
-.dive-detail-btn {
-  flex: 0 1 auto;
-  height: var(--fx-dive-detail-btn-height);
-  font-size: var(--fx-font-size-section);
+  gap: 24px;
 }
 
 .dive-detail-btn--drop {
-  width: var(--fx-dive-detail-drop-width);
-}
-
-.dive-detail-btn--save {
-  width: var(--fx-dive-detail-save-width);
+  min-width: 176px;
 }
 
 .dive-detail-btn--inspect {
-  width: 132px;
+  min-width: 204px;
 }
 
 .prompt {

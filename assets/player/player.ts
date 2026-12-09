@@ -19,7 +19,7 @@ import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
+import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
@@ -369,6 +369,12 @@ const player: Plugin = {
         }
         else if (data.action === 'inspect-item' && state.bagOpen && diving() && typeof data.index === 'number') {
           if (inspectCollectible(state, data.index)) {
+            state.bagOpen = false;
+            drain();
+          }
+        }
+        else if (data.action === 'inspect-tool' && state.bagOpen && diving() && typeof data.index === 'number') {
+          if (inspectLoadoutTool(state, data.index)) {
             state.bagOpen = false;
             drain();
           }

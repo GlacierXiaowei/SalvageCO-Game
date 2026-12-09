@@ -12,7 +12,7 @@ import { createSession } from '../../../src/logic/session.ts';
 import { equipmentLimits, upgradeEquipment } from '../../../src/logic/equipment-bay.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { createDiveHud } from '../dive-hud.ts';
-import { renderItemDetailModal } from '../dive-inventory.ts';
+import { renderItemDetailModal, renderToolDetailModal } from '../dive-inventory.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
 import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
@@ -471,11 +471,31 @@ it('triggers the centered hitmark on formal dive hits and resets across dives', 
   expect(mark.classList.contains('shell')).toBe(true);
 });
 
-it('renders an inspect [Y] button inside item detail modals', async () => {
+it('renders item detail with drop + centered Y inspect (no safety-store) and tool detail with inspect only for 7 modeled tools', async () => {
   const { view } = await mount();
   const modal = renderItemDetailModal(view.uiCtx, { id: 'amber', antique: false, price: 25000, kg: 0.8 }, 2, true);
-  const btn = modal.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"]');
-  expect(btn).toBeTruthy();
-  expect(btn?.textContent).toBe('检视 [Y]');
-  expect(btn?.dataset.index).toBe('2');
+  expect(modal.querySelector('[data-ui-action="open-safety-confirm"]')).toBeNull();
+  const inspectBtn = modal.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"]');
+  const dropBtn = modal.querySelector<HTMLButtonElement>('[data-ui-action="drop"]');
+  expect(inspectBtn).toBeTruthy();
+  expect(dropBtn).toBeTruthy();
+  expect(inspectBtn?.classList.contains('pop-btn--dark-primary')).toBe(true);
+  expect(inspectBtn?.querySelector('.pop-btn-label')?.textContent).toBe('检视');
+  expect(inspectBtn?.querySelector('.pop-btn-wedge .pop-keycap--dark')?.textContent).toBe('Y');
+  expect(inspectBtn?.dataset.index).toBe('2');
+  expect(dropBtn?.classList.contains('pop-btn--dark-default')).toBe(true);
+  expect(dropBtn?.querySelector('.pop-btn-label')?.textContent).toBe('丢弃');
+  expect(dropBtn?.querySelector('.pop-keycap')).toBeNull();
+
+  // 7 modeled weapons/tools show only the inspect button (no drop); shell pack and utility items show no action buttons.
+  const crowbarModal = renderToolDetailModal(view.uiCtx, { index: 0, id: 'crowbar', icon: 'crowbar', name: '精密撬棍', meta: '武器', inspectable: true });
+  const toolInspectBtn = crowbarModal.querySelector<HTMLButtonElement>('[data-ui-action="inspect-tool"]');
+  expect(toolInspectBtn?.classList.contains('pop-btn--dark-primary')).toBe(true);
+  expect(toolInspectBtn?.querySelector('.pop-btn-wedge .pop-keycap--dark')?.textContent).toBe('Y');
+  expect(crowbarModal.querySelector('[data-ui-action="drop"]')).toBeNull();
+
+  const shellPackModal = renderToolDetailModal(view.uiCtx, { index: 4, id: 'shellPack', icon: 'spareTool', name: '气动霰弹组', meta: '道具    余量 8', inspectable: false });
+  expect(shellPackModal.querySelector('.dive-detail-actions')).toBeNull();
+  const oxygenModal = renderToolDetailModal(view.uiCtx, { index: 5, id: 'strongOxygen', icon: 'oxygenTank', name: '强效氧气瓶', meta: '道具', inspectable: false });
+  expect(oxygenModal.querySelector('.dive-detail-actions')).toBeNull();
 });

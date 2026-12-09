@@ -333,11 +333,12 @@ export async function createGuideUi(
       }
     }
     if (event.code === 'KeyY' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
-        && top?.spec.kind === 'item-detail') {
-      event.preventDefault();
-      const btn = top.panel.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"]');
-      if (btn) popMotion.pressKey(btn, event.code, () => btn.click());
-      else modals.handleAction('inspect-item', top.panel);
+        && (top?.spec.kind === 'item-detail' || top?.spec.kind === 'tool-detail')) {
+      const btn = top.panel.querySelector<HTMLButtonElement>('[data-ui-action="inspect-item"], [data-ui-action="inspect-tool"]');
+      if (btn) {
+        event.preventDefault();
+        popMotion.pressKey(btn, event.code, () => btn.click());
+      }
       return;
     }
     if (event.code === 'Tab' && diving && !top) event.preventDefault();

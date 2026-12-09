@@ -1,5 +1,5 @@
 import { LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
-import { cancelInspect, equipWeapon, startCollectibleInspect, stepCombatSandbox } from './combat-sandbox.ts';
+import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
 import { createCombat, stepCombat, type Combat } from './combat.ts';
@@ -309,6 +309,15 @@ export function inspectCollectible(dive: Dive, index: number): boolean {
   const item = dive.bag.items[index];
   if (!item) return false;
   return startCollectibleInspect(dive.combat, item.id, item.antique);
+}
+
+/** 从背包详情触发指定槽位武器/工具的临时检视，不改变当前激活栏位。 */
+export function inspectLoadoutTool(dive: Dive, slotIndex: number): boolean {
+  if (dive.phase !== 'playing' || !dive.loadout) return false;
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= dive.loadout.length) return false;
+  const tool = toolAt(dive.loadout[slotIndex]);
+  if (!tool) return false;
+  return startToolInspect(dive.combat, tool);
 }
 
 /** 只有主动加速消耗体力；超重、氧气都与体力无关（铁律 6，GDD §5.1）。 */

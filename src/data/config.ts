@@ -51,13 +51,13 @@ export const COMBAT = {
 /** 第一人称检视动作唯一调参表：五段时长（s）、总时长（s）与被打断后的回归平滑时长（s）。 */
 export const INSPECT = {
   stages: {
-    raise: 0.6,
+    raise: 0.4,
     palmUp: 0.8,
-    faceA: 1.0,
-    faceB: 1.0,
-    putBack: 0.6,
+    faceA: 3.0,
+    faceB: 3.0,
+    putBack: 0.8,
   },
-  duration: 4.0,
+  duration: 8.0,
   returnSeconds: 0.24,
 } as const;
 

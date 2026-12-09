@@ -38,6 +38,7 @@ export interface PopButtonOptions {
   readonly dataset?: Record<string, string>;
   readonly iconSrc?: string;
   readonly keycap?: string;
+  readonly wedgeKeycap?: string;
   readonly disabled?: boolean;
   readonly className?: string;
   readonly wedgeIconSrc?: string;
@@ -71,7 +72,7 @@ export function popButton(ctx: UiFactoryContext, opts: PopButtonOptions): HTMLBu
   btn.disabled = !!opts.disabled;
   attachDataset(btn, opts.action, opts.dataset);
 
-  const name = opts.ariaLabel ?? (opts.keycap ? opts.label : '');
+  const name = opts.ariaLabel ?? (opts.keycap || opts.wedgeKeycap ? opts.label : '');
   if (name) btn.setAttribute('aria-label', name);
   const face = el(ctx, 'span', 'pop-btn-face');
   const hasWedge = variant === 'primary' || variant === 'dark-primary' || variant === 'danger';
@@ -87,7 +88,9 @@ export function popButton(ctx: UiFactoryContext, opts: PopButtonOptions): HTMLBu
 
   if (hasWedge) {
     const wedge = el(ctx, 'span', 'pop-btn-wedge');
-    wedge.append(iconImg(ctx, opts.wedgeIconSrc ?? UI_ICONS.check, 'pop-btn-wedge-icon'));
+    wedge.append(opts.wedgeKeycap
+      ? popKeycap(ctx, opts.wedgeKeycap, 'dark')
+      : iconImg(ctx, opts.wedgeIconSrc ?? UI_ICONS.check, 'pop-btn-wedge-icon'));
     face.append(wedge);
   }
 

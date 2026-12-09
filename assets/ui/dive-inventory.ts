@@ -2,7 +2,7 @@ import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
-import { popCloseButton, popPanel, popSquareSlot, vectorPath, type UiFactoryContext } from './components.ts';
+import { popButton, popCloseButton, popPanel, popSquareSlot, vectorPath, type UiFactoryContext } from './components.ts';
 import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter, type PanelMotionTarget } from './panel-motion.ts';
 import { chamferPolygonPath, plateFace } from './pop-plate.ts';
 import type { PopMotionController } from './pop-motion.ts';
@@ -31,6 +31,8 @@ const TOOL_DESCS: Readonly<Record<string, string>> = {
   crowbar: '除了攻击力不高，还可以打开一些意想不到的门',
 };
 
+const INSPECTABLE_TOOL_IDS = new Set(['crowbar', 'lance', 'harpoon', 'shotgun', 'saw', 'shockMine', 'repair']);
+
 export interface ToolDetailSpec {
   readonly index: number;
   readonly id: string;
@@ -38,6 +40,7 @@ export interface ToolDetailSpec {
   readonly name: string;
   readonly meta: string;
   readonly desc?: string;
+  readonly inspectable?: boolean;
 }
 
 function formatLoadoutCount(s: State, item: { readonly id: string; readonly key?: string }): string | undefined {
@@ -67,6 +70,7 @@ export function describeLoadoutDetail(s: State, slotIndex: number): ToolDetailSp
     name: item.name,
     meta: extra ? `${kindLabel}    ${extra}` : kindLabel,
     desc: TOOL_DESCS[item.id],
+    inspectable: INSPECTABLE_TOOL_IDS.has(item.id),
   };
 }
 
@@ -159,25 +163,30 @@ export function renderItemDetailModal(
   ctx: UiFactoryContext,
   item: PublicItem,
   index: number,
-  safetyUnlocked: boolean,
+  _safetyUnlocked = false,
 ): HTMLElement {
   const qualityColor = DIVE_PICKUP_QUALITY[ITEMS[item.id].quality];
   const actions = ctx.doc.createElement('footer');
   actions.className = 'dive-detail-actions';
-  if (safetyUnlocked) {
-    actions.append(drawFlatActionBtn(
-      ctx, '存入安全箱', COLORS.hazardYellow, COLORS.ink, STROKES.control, hud.detailBtnCut,
-      'dive-detail-btn dive-detail-btn--save', { action: 'open-safety-confirm', dataset: { index: String(index) } },
-    ));
-  }
-  actions.append(drawFlatActionBtn(
-    ctx, `${ZH.inspect} [Y]`, COLORS.accentCyan, COLORS.ink, STROKES.control, hud.detailBtnCut,
-    'dive-detail-btn dive-detail-btn--inspect', { action: 'inspect-item', dataset: { index: String(index) } },
-  ));
-  actions.append(drawFlatActionBtn(
-    ctx, ZH.drop, COLORS.accentMagenta, COLORS.white, STROKES.control, hud.detailBtnCut,
-    'dive-detail-btn dive-detail-btn--drop', { action: 'drop', dataset: { index: String(index) } },
-  ));
+  actions.append(popButton(ctx, {
+    label: ZH.drop,
+    tier: 's',
+    variant: 'dark-default',
+    shadow: 'none',
+    action: 'drop',
+    dataset: { index: String(index) },
+    className: 'pop-modal-cancel-btn dive-detail-btn--drop',
+  }));
+  actions.append(popButton(ctx, {
+    label: ZH.inspect,
+    tier: 'm',
+    variant: 'dark-primary',
+    shadow: 'yellow',
+    wedgeKeycap: 'Y',
+    action: 'inspect-item',
+    dataset: { index: String(index) },
+    className: 'pop-modal-confirm-btn dive-detail-btn--inspect',
+  }));
 
   return renderDetailShell(ctx, {
     iconSrc: ITEM_ICONS[item.id],
@@ -193,8 +202,24 @@ export function renderItemDetailModal(
 
 export function renderToolDetailModal(ctx: UiFactoryContext, detail: ToolDetailSpec): HTMLElement {
   const iconSrc = TOOL_ICONS[detail.icon as keyof typeof TOOL_ICONS];
+  let actions: HTMLElement | undefined;
+  if (detail.inspectable) {
+    actions = ctx.doc.createElement('footer');
+    actions.className = 'dive-detail-actions';
+    actions.append(popButton(ctx, {
+      label: ZH.inspect,
+      tier: 'm',
+      variant: 'dark-primary',
+      shadow: 'yellow',
+      wedgeKeycap: 'Y',
+      action: 'inspect-tool',
+      dataset: { index: String(detail.index) },
+      className: 'pop-modal-confirm-btn dive-detail-btn--inspect',
+    }));
+  }
+  const baseClass = detail.desc ? 'dive-detail-modal--tool' : 'dive-detail-modal--compact';
   return renderDetailShell(ctx, {
-    className: detail.desc ? 'dive-detail-modal--tool' : 'dive-detail-modal--compact',
+    className: actions ? `${baseClass} dive-detail-modal--has-actions` : baseClass,
     iconSrc,
     iconColor: COLORS.white,
     boxColor: COLORS.hazardYellow,
@@ -202,6 +227,7 @@ export function renderToolDetailModal(ctx: UiFactoryContext, detail: ToolDetailS
     titleText: detail.name,
     metaText: detail.meta,
     descText: detail.desc,
+    actions,
   });
 }
 

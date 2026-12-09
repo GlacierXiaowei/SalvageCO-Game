@@ -6,7 +6,7 @@ import { MeshFilter, MeshRenderer, PointLight, Points, PointShapeValue, PointSiz
 import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import { resolveGameEntity } from '../../assets/shared/scene-refs.ts';
-import { ARSENAL, LAB_TOOLS } from '../data/combat-arsenal.ts';
+import { ARSENAL, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
 import { INSPECT, HEADLAMP } from '../data/config.ts';
 import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
 import { packRounds } from '../logic/shell-packs.ts';
@@ -331,17 +331,17 @@ const INSPECT_POSE_D = { pos: [-0.03, -0.03, -0.42] as Vec, quat: eulerQuat(0.15
 const COLLECTIBLE_REST = { pos: [0.16, -0.42, -0.36] as Vec, quat: eulerQuat(-0.35, 0.2, 0.15) };
 
 function evalInspectPose(
-  elapsed: number, restPos: Vec, restQuat: Quat, restScale: number, inspectScale: number,
-): { pos: Vec; quat: Quat; scale: number } {
+  elapsed: number, restPos: Vec, restQuat: Quat, restScale: number, inspectScale: number, offset: Point = ZERO,
+): { pos: Vec; quat: Quat; scale: number; pivotWeight: number } {
   const { raise, palmUp, faceA, faceB, putBack } = INSPECT.stages;
   const t1 = raise, t2 = t1 + palmUp, t3 = t2 + faceA, t4 = t3 + faceB, t5 = t4 + putBack;
-  const keys: readonly { t: number; pos: Vec; quat: Quat; scale: number }[] = [
-    { t: 0, pos: restPos, quat: restQuat, scale: restScale },
-    { t: t1, pos: INSPECT_POSE_A.pos, quat: INSPECT_POSE_A.quat, scale: inspectScale },
-    { t: t2, pos: INSPECT_POSE_B.pos, quat: INSPECT_POSE_B.quat, scale: inspectScale },
-    { t: t3, pos: INSPECT_POSE_C.pos, quat: INSPECT_POSE_C.quat, scale: inspectScale },
-    { t: t4, pos: INSPECT_POSE_D.pos, quat: INSPECT_POSE_D.quat, scale: inspectScale },
-    { t: t5, pos: restPos, quat: restQuat, scale: restScale },
+  const keys: readonly { t: number; pos: Vec; quat: Quat; scale: number; pivotWeight: number }[] = [
+    { t: 0, pos: restPos, quat: restQuat, scale: restScale, pivotWeight: 0 },
+    { t: t1, pos: add(INSPECT_POSE_A.pos, offset), quat: INSPECT_POSE_A.quat, scale: inspectScale, pivotWeight: 1 },
+    { t: t2, pos: add(INSPECT_POSE_B.pos, offset), quat: INSPECT_POSE_B.quat, scale: inspectScale, pivotWeight: 1 },
+    { t: t3, pos: add(INSPECT_POSE_C.pos, offset), quat: INSPECT_POSE_C.quat, scale: inspectScale, pivotWeight: 1 },
+    { t: t4, pos: add(INSPECT_POSE_D.pos, offset), quat: INSPECT_POSE_D.quat, scale: inspectScale, pivotWeight: 1 },
+    { t: t5, pos: restPos, quat: restQuat, scale: restScale, pivotWeight: 0 },
   ];
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i], b = keys[i + 1];
@@ -351,10 +351,11 @@ function evalInspectPose(
         pos: lerpV3(a.pos, b.pos, k),
         quat: slerpQuat(a.quat, b.quat, k),
         scale: lerp(a.scale, b.scale, k),
+        pivotWeight: lerp(a.pivotWeight, b.pivotWeight, k),
       };
     }
   }
-  return { pos: restPos, quat: restQuat, scale: restScale };
+  return { pos: restPos, quat: restQuat, scale: restScale, pivotWeight: 0 };
 }
 
 interface Particle {
@@ -503,7 +504,9 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           roots.add(hand);
           let tool:EntityHandle|undefined, shown='',bodyKey='', spin=0, lastEvent=0;
           let collectibleClock = 0, inspectReturnLeft = 0, lastInspectScale = HELD_TOOL_SCALE;
+          let lastInspectToolPos: Vec = [...ZERO], returnFromToolPos: Vec = [...ZERO];
           let wasInspectKind: 'weapon' | 'collectible' | null = null;
+          let wasInspectTool: LabTool | null = null;
           let returnFromPos: Vec = [...LAB_MODELS[0].pos];
           const initQuat = product(facingQuat(LAB_MODELS[0].yaw, LAB_MODELS[0].pitch), qz(LAB_MODELS[0].roll));
           let returnFromQuat: Quat = initQuat, returnFromScale = HELD_TOOL_SCALE;
@@ -1543,7 +1546,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             }
             if (collectibleView) clearCollectibleView();
             if (!s.inspect && wasInspectKind !== null) {
-              if (wasInspectKind === 'collectible') {
+              if (wasInspectKind === 'collectible' || s.hand !== 'weapon' || s.tool !== wasInspectTool) {
                 inspectReturnLeft = INSPECT.returnSeconds;
                 returnFromPos = [0.24, -0.48, -0.46];
                 if (s.hand === 'weapon') {
@@ -1553,20 +1556,24 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                   returnFromQuat = facingQuat(HAND_VIEW.yaw, HAND_VIEW.pitch);
                 }
                 returnFromScale = HELD_TOOL_SCALE;
+                returnFromToolPos = [...ZERO];
               } else if (wasInspectKind === 'weapon' && s.inspectCancelAt >= 0 && s.time - s.inspectCancelAt <= dt * 2 + 1e-4) {
                 inspectReturnLeft = INSPECT.returnSeconds;
                 returnFromPos = [...blends.lastPos];
                 returnFromQuat = [...blends.lastQuat];
                 returnFromScale = lastInspectScale;
+                returnFromToolPos = [...lastInspectToolPos];
               }
               wasInspectKind = null;
+              wasInspectTool = null;
             }
             let returnBlend = 1;
             if (!s.inspect && inspectReturnLeft > 0) {
               inspectReturnLeft = Math.max(0, inspectReturnLeft - dt);
               returnBlend = inOut(1 - inspectReturnLeft / INSPECT.returnSeconds);
             }
-            if (s.hand !== 'weapon') {
+            const inspectingWeapon = s.inspect?.target.kind === 'weapon';
+            if (!inspectingWeapon && s.hand !== 'weapon') {
               const key = s.hand === 'empty' ? HAND_MESH
                 : packRounds(s.ammoSlots[player.activeSlot]) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;
               if (shown !== key) {
@@ -1615,11 +1622,12 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
               transform(hand, pos, quat);
               return;
             }
-            const model=LAB_MODELS[LAB_TOOLS.indexOf(s.tool)],age=s.time-s.actionAt;
-            const key=model.emptyKey&&(s.loaded===0||s.reloadLeft>0||age<0.20)?model.emptyKey:model.key;
-            if(shown!==s.tool) {
+            const displayTool = inspectingWeapon ? s.inspect!.target.tool : s.tool;
+            const model=LAB_MODELS[LAB_TOOLS.indexOf(displayTool)],age=s.time-s.actionAt;
+            const key=model.emptyKey&&displayTool===s.tool&&s.hand==='weapon'&&(s.loaded===0||s.reloadLeft>0||age<0.20)?model.emptyKey:model.key;
+            if(shown!==displayTool) {
               if(tool!==undefined)remove(tool);
-              tool=entity('lab-held-'+s.tool,meshes.get(key)!,held,ZERO,hand);
+              tool=entity('lab-held-'+displayTool,meshes.get(key)!,held,ZERO,hand);
               parts.length=0;
               for(const part of model.parts){
                 const custom=part.role==='blade'?blade:part.role==='tip'?tip:part.role==='serum'?serum:null;
@@ -1627,9 +1635,9 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 if(part.role==='serum')glowLamp(e,ZERO,'med-mint',0.12,0.48);
                 parts.push({entity:e,at:part.at,role:part.role});
               }
-              shown=s.tool;bodyKey=key;blends.saw=0;blends.repair=0;
+              shown=displayTool;bodyKey=key;blends.saw=0;blends.repair=0;
               const restQuat = product(facingQuat(model.yaw, model.pitch), qz(model.roll));
-              blends.lastTool = s.tool; blends.lastActionAt = s.actionAt;
+              blends.lastTool = displayTool; blends.lastActionAt = s.actionAt;
               blends.lastPos = [...model.pos]; blends.lastQuat = restQuat;
               blends.fromPos = [...model.pos]; blends.fromQuat = restQuat;
             } else {
@@ -1643,14 +1651,23 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 blends.freeze = 0;
               }
             }
-            if (s.inspect?.target.kind === 'weapon') {
+            if (inspectingWeapon) {
               const restQuat = product(facingQuat(model.yaw, model.pitch), qz(model.roll));
-              const pose = evalInspectPose(s.inspect.elapsed, [...model.pos], restQuat, HELD_TOOL_SCALE, HELD_TOOL_SCALE * model.inspectScale);
+              const pose = evalInspectPose(
+                s.inspect!.elapsed, [...model.pos], restQuat, HELD_TOOL_SCALE, HELD_TOOL_SCALE * model.inspectScale,
+                model.inspectOffset ?? ZERO,
+              );
+              const piv = model.inspectPivot;
+              const toolPos: Vec = piv
+                ? [-piv[0] * pose.scale * pose.pivotWeight, -piv[1] * pose.scale * pose.pivotWeight, -piv[2] * pose.scale * pose.pivotWeight]
+                : [...ZERO];
               transform(hand, pose.pos, pose.quat);
-              transform(tool!, ZERO, IDENTITY, [pose.scale, pose.scale, pose.scale]);
+              transform(tool!, toolPos, IDENTITY, [pose.scale, pose.scale, pose.scale]);
               blends.lastPos = pose.pos; blends.lastQuat = pose.quat;
               lastInspectScale = pose.scale;
+              lastInspectToolPos = toolPos;
               wasInspectKind = 'weapon';
+              wasInspectTool = displayTool;
               for (const p of parts) transform(p.entity, p.at, IDENTITY);
               return;
             }
@@ -1679,7 +1696,8 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
               s.mines === 0 || (s.actionAt >= 0 && age >= ARSENAL.mine.throwDelay - 1e-6 && age < ARSENAL.mine.throwDelay + 0.12)
             );
             const toolScale = returnBlend < 1 ? lerp(returnFromScale, HELD_TOOL_SCALE, returnBlend) : HELD_TOOL_SCALE;
-            transform(tool!, hideMine ? [0, -5, 0] : ZERO, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [toolScale, toolScale, toolScale]);
+            const toolRestPos = returnBlend < 1 ? lerpV3(returnFromToolPos, [...ZERO], returnBlend) : ZERO;
+            transform(tool!, hideMine ? [0, -5, 0] : toolRestPos, IDENTITY, hideMine ? [0.001, 0.001, 0.001] : [toolScale, toolScale, toolScale]);
             if(s.sawing&&s.hitStop<=0)spin=(spin+dt*58)%(2*Math.PI);
             for(const p of parts){
               let pos=p.at,rot=IDENTITY;

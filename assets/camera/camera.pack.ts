@@ -7,7 +7,7 @@ import type { Plugin } from '@forgeax/engine/plugin';
 import { AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, sceneEntity, Transform, worldResolveSceneEntity } from '@forgeax/engine/scene';
 import { ATMOSPHERE, HEADLAMP, RENDER, TUNING } from '../../src/data/config.ts';
-import { airAt, forwardOf, headlampFillScale, headlampScale, isInsideShip, stepSmooth } from '../../src/logic/atmosphere.ts';
+import { airAt, forwardOf, headlampFillScale, headlampTargetScale, isInsideShip, stepSmooth } from '../../src/logic/atmosphere.ts';
 import '../../src/view/types.ts';
 import { findGameEntity, resolveGameEntity } from '../shared/scene-refs.ts';
 
@@ -190,7 +190,10 @@ export const camera: Plugin = {
           if (lamp !== undefined || lampFill !== undefined) {
             const lampOn = lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0);
             if (lampOn) {
-              const targetScale = headlampScale(Math.min(sampleWallDistance(p, yaw, pitch), targetDistance(p)));
+              const targetScale = headlampTargetScale(
+                Math.min(sampleWallDistance(p, yaw, pitch), targetDistance(p)),
+                player.combat.inspect !== null,
+              );
               lampScale = !wasLampOn ? targetScale : stepSmooth(lampScale, targetScale, dt);
             } else {
               lampScale = 1;

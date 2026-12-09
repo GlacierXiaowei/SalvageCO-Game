@@ -620,6 +620,13 @@ export function startWeaponInspect(s: CombatSandbox): boolean {
   s.inspect = { target: { kind: 'weapon', tool: s.tool }, elapsed: 0 };
   return true;
 }
+/** 从背包触发指定武器/工具的第一人称临时检视，不改动当前手持栏位以便结束后还原。 */
+export function startToolInspect(s: CombatSandbox, tool: LabTool): boolean {
+  if (s.stun > 0 || s.rush !== null) return false;
+  clearActiveAction(s);
+  s.inspect = { target: { kind: 'weapon', tool }, elapsed: 0 };
+  return true;
+}
 /** 从背包触发藏品第一人称检视，不改动当前手持武器栏位以便结束后还原。 */
 export function startCollectibleInspect(s: CombatSandbox, itemId: ItemId, antique: boolean): boolean {
   if (s.stun > 0 || s.rush !== null) return false;
