@@ -92,7 +92,7 @@ pnpm exec forgeax project preview --port 4178
 | voxel-shapes.ts | 体素建模的类型和形状工具：`VoxelModel`（含 `pivot`、`clip`、`lights`）、`Shape`（含一次扫描定色的 `pattern`）、`VOXEL_UNIT`、`box` `cbox` `rbox` `rod` `spike` `torus` `lathe` `relief` 等。做新模型从这里开始 | art §8.2 |
 | decals.ts | 像素贴画：`DECALS`（锈迹、藻、舱门号牌、警示牌）、`DECAL_PLACEMENTS`（样张上的）、`WRECK_DECALS`（沉船里的 65 张，`onWall` 按墙面朝向摆）、`decalFaceZ` | art §8.2 |
 | gallery.ts | 样张预览场景的位置与摆放参数 `GALLERY`（浅水、深水两份）；`render` 是预览里开的画面效果（只有屏幕空间环境光遮蔽） | art §8.1 |
-| sounds.ts | 音效表 `SOUNDS`（每种声音的 GUID、时长、音量、播放速度、同时发声上限）、`AMBIENCE`（水下底噪）、`FOOTSTEP`（大厅脚步）；各片段的来源写在文件头 | art §8.4 |
+| sounds.ts | 已接入音效的资源登记与片段时长 | S16 |
 
 ## 规则（`src/logic`，纯 TS，不 import 引擎）
 
@@ -111,7 +111,7 @@ pnpm exec forgeax project preview --port 4178
 | gallery.ts | 样张预览场景摆放 `galleryLayout`（小件前排台子上、大件后排） | art §8.1 |
 | tutorial.ts | 新手引导：`TUTORIAL_STEPS`、`stepTutorial`（只观察不改状态，做到了才进下一步）、`acknowledgeWelcome`、`finishTutorial` | 新增方向 |
 | save.ts | 存档的取出与校验：`toSave`、`parseSave`、`applySave`。只存公司账本和引导是否做完 | 新增方向 |
-| sound-cues.ts | 音效的触发规则：`soundSnapshot`（音效关心的状态）、`soundCues(前, 后)`（这一帧该响哪些）、`stepStride`（脚步）、`fadeToward`（底噪淡入淡出）、`SoundReport`（回报给投影的情况）。只读状态，不改规则 | 新增方向 |
+| sound-cues.ts | 电鳗日常、追击与受击声音的触发、计时及空间可听条件 | S16 |
 | projection.ts | 发给界面的唯一状态出口；不含未开容器内容、隐藏鉴定倍率、怪物位置 | loot §6.2 |
 | loot.ts、inventory.ts、opening.ts | 品质 / 物品 / 古董抽取与鉴定、背包与替换、开箱曲线 | loot §6.2–6.5、inventory §7.1–7.2 |
 | movement.ts、navigation.ts | 游泳向量与负重减速；返航折线与净空检查 | map §10.5–10.6、inventory §7.1 |
@@ -146,8 +146,8 @@ pnpm exec forgeax project preview --port 4178
 | assets/camera/camera.pack.ts | 相机跟随；每帧按 `airAt` 写雾、主光、天空光、背景色、**远裁剪面**；头灯跟随视线；SSAO 开关（`config.ts` 的 `RENDER`） |
 | src/view/objects.ts | 容器（箱体 + 箱盖 / 柜门两个体素网格、一个碰撞盒、箱缝点光）和散落物品（体素网格，慢转微浮，紫及以上带品质色点光）的 ECS 实体；摆放由 `placement.ts` 算 |
 | src/view/combat-view.ts | 战斗显示层：鮟鱇（体素网格 + 诱饵灯点光，死后换成不发光的网格）、射出去的叉子、第一人称的手和工具（挥击 / 后坐 / 换弹动作）。只读 `combat.ts` 的状态，只在潜水画面存在 |
-| src/view/sound-view.ts | 音效显示层：每帧取 `soundCues`，该响的生成一个带 `AudioSource` 的实体，播完删掉；水下底噪循环并淡入淡出；把触发次数和引擎音频后端状态写进 `state.sound`。全部是非空间声 |
-| assets/audio/*.wav、*.wav.meta.json | 21 个音效片段（PCM16 单声道副本）和引擎音频导入器的旁注。加一个声音：放进 wav → `pnpm exec forgeax asset import assets/audio/<名字>.wav --root . --json` → 把 GUID 填进 `src/data/sounds.ts` |
+| src/view/sound-view.ts | 常驻音频播放与音量控制，处理 UI 非定位音和电鳗三维声源 |
+| assets/audio/*.wav、*.wav.meta.json | 已导入的单声道 WAV 与资源描述。导入后在 `src/data/sounds.ts` 登记 |
 | src/view/types.ts | `SalvagePlayer` 服务类型（含 `alert`、`sound`） |
 | assets/shared/asset-refs.ts、scene-refs.ts | GUID；`resolveGameEntity`（必有）与 `findGameEntity`（可选）按键取场景实体 |
 
