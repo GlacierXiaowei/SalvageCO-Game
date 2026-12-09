@@ -76,6 +76,7 @@ export const SOUND_DURATIONS: Record<SoundId, number> = {
   'slime-001-b': 1.05,
   'slime-001-c': 1.8098,
   'slime-001-hit': 0.5,
+  'modal-pin-land': 0.12,
 };
 
 export const EEL_SLIME_CLIPS = ['slime-001-a', 'slime-001-b', 'slime-001-c'] as const;

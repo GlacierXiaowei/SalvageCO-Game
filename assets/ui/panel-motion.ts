@@ -28,6 +28,7 @@ export interface PanelMotionHooks {
   readonly reducedMotion: () => boolean;
   readonly popMotion?: PopMotionController;
   readonly onOpen?: () => void;
+  readonly onPinLand?: () => void;
   readonly onSettled?: () => void;
 }
 
@@ -156,6 +157,7 @@ export function startPanelEnter(target: PanelMotionTarget, hooks: PanelMotionHoo
     if (pinButton) {
       cancelTweens(pinButton, 'pin');
       clearPinInline(pinButton);
+      hooks.onPinLand?.();
     }
     host.dataset.modalPhase = 'open';
     interactive.inert = false;
@@ -167,10 +169,11 @@ export function startPanelEnter(target: PanelMotionTarget, hooks: PanelMotionHoo
   }
 
   void slide.finished.then(completed => {
-    if (!completed || host.dataset.modalPhase !== 'enter') return;
+    if (!completed || hooks.isDisposed?.() || host.dataset.modalPhase !== 'enter') return;
     if (pinButton) {
       cancelTweens(pinButton, 'pin');
       clearPinInline(pinButton);
+      hooks.onPinLand?.();
     }
     host.dataset.modalPhase = 'open';
     interactive.inert = false;

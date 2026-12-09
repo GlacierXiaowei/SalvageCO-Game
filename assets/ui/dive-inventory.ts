@@ -2,6 +2,7 @@ import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
+import type { SoundId } from '../../src/data/sounds.ts';
 import { popButton, popCloseButton, popPanel, popSquareSlot, type UiFactoryContext } from './components.ts';
 import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter, type PanelMotionTarget } from './panel-motion.ts';
 import { chamferPolygonPath, plateFace } from './pop-plate.ts';
@@ -611,6 +612,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
         isDisposed: deps.isDisposed,
         reducedMotion,
         popMotion: deps.popMotion,
+        onPinLand: () => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.('modal-pin-land'),
       });
       return;
     }

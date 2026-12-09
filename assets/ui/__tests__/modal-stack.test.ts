@@ -155,13 +155,13 @@ it('preserves settings tab and switch state beneath a prompt and restores its in
   const tab = view.query('.start-settings-tab:nth-child(2)', settings);
   const sync = view.query('[role="switch"]', settings);
   const played = () => view.rawActions.filter(a => a.action === 'audio-play').map(a => a.id);
-  expect(played()).toEqual([]);
+  expect(played()).toEqual(['modal-pin-land']);
   firstTab.click();
-  expect(played()).toEqual([]);
+  expect(played()).toEqual(['modal-pin-land']);
   tab.click();
-  expect(played()).toEqual(['book-flip-2']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
   tab.click();
-  expect(played()).toEqual(['book-flip-2']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
   const oldSync = sync.getAttribute('aria-checked');
   sync.click();
   expect(sync.getAttribute('aria-checked')).not.toBe(oldSync);
@@ -830,4 +830,41 @@ it('allows Space keydown on the start screen to bubble so WebAudio gesture unloc
   doc.addEventListener('keydown', () => { bubbled = true; });
   view.key('Space');
   expect(bubbled).toBe(true);
+});
+
+it('plays modal-pin-land only when a pin-close modal lands Beat 1, not on close, cancel, tab switch, or small modals', async () => {
+  const view = await mount(false);
+  const played = () => view.rawActions.filter(a => a.action === 'audio-play').map(a => a.id);
+
+  // Opening menu-settings does not play before Beat 1 settles; plays once when Beat 1 lands.
+  view.action('menu-settings');
+  expect(played()).toEqual([]);
+  await view.finishMotion();
+  expect(played()).toEqual(['modal-pin-land']);
+
+  // Tab switch plays book-flip-2 only; opening a small confirm modal without × stays silent.
+  const [settings] = view.entries();
+  view.query('.start-settings-tab:nth-child(2)', settings).click();
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+  view.action('unfinished', settings);
+  await view.finishMotion();
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+
+  // Closing via Escape and closing settings via × do not emit modal-pin-land.
+  view.escape();
+  await view.finishMotion();
+  view.action('close-modal', settings);
+  await view.finishMotion();
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+
+  // Interrupting Beat 1 mid-enter with Escape and opening a small modal without × stay silent.
+  view.action('menu-settings');
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+  view.escape();
+  await view.finishMotion();
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
+
+  view.action('menu-new');
+  await view.finishMotion();
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
 });

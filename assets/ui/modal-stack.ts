@@ -96,6 +96,7 @@ export function createModalStack(
       isDisposed: () => deps.disposed,
       reducedMotion,
       popMotion,
+      onPinLand: () => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.('modal-pin-land'),
       onOpen() {
         if (entry.spec.kind === 'profile-editor' && entry.spec.field !== 'avatarId') {
           const input = panel.querySelector<HTMLInputElement | HTMLTextAreaElement>('.profile-editor-input');
