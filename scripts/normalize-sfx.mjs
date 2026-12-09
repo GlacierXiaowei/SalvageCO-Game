@@ -51,6 +51,12 @@ const SFX_MANIFEST = [
     tier: 'standard',
     slice: { start: 2.90, end: 4.71 },
   },
+  {
+    id: 'slime-001-hit',
+    source: 'sci-fi-sounds/library-7306ff5c-a762-4c5d-aba8-044ee11cf372/Audio/slime_001.ogg',
+    tier: 'standard',
+    slice: { start: 4.08, end: 4.58 },
+  },
 ];
 
 function resolveAssetLibRoot() {

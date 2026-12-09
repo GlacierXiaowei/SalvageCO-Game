@@ -12,7 +12,7 @@ import {
   SOUND_DURATIONS,
   type AudioBox,
   type EelSlimeActor,
-  type EelSlimeClip,
+  type EelSlimeSound,
 } from '../logic/sound-cues.ts';
 
 export const SOUND_CONTROL_RESOURCE_KEY = 'salvage/sound';
@@ -92,7 +92,7 @@ export const soundView: Plugin.Object<{ clips: Record<SoundId, string> }> = {
 
       const uiVoices = new Map<SoundId, UiVoice[]>();
       const eelVoices = new Map<string, EelVoice>();
-      const pendingEels = new Map<string, { clip: EelSlimeClip; pos: Point; volume: number }>();
+      const pendingEels = new Map<string, { clip: EelSlimeSound; pos: Point; volume: number }>();
       const eelTracker = createEelSlimeTracker();
       let clock = 0;
 
@@ -184,7 +184,10 @@ export const soundView: Plugin.Object<{ clips: Record<SoundId, string> }> = {
             for (const t of arena.targets) {
               if (t.monster?.kind !== 'eel') continue;
               const alive = t.hp > 0 && t.monster.phase !== 'dead';
-              eels.push({ id: t.id, pos: t.pos, alive });
+              const brain = arena.arena.ship?.brains.get(t.id);
+              const chasing = alive && arena.arena.mode === 'active'
+                && (brain ? brain.phase === 'chase' : t.monster.phase !== 'idle');
+              eels.push({ id: t.id, pos: t.pos, alive, hp: t.hp, chasing });
               if (alive) eelPos.set(t.id, t.pos);
             }
           }
@@ -200,6 +203,7 @@ export const soundView: Plugin.Object<{ clips: Record<SoundId, string> }> = {
               pendingEels.delete(cmd.id);
               spawnEel(cmd.id, clip, cmd.pos, volume);
             } else {
+              stopEel(cmd.id);
               const token = { clip: cmd.clip, pos: cmd.pos, volume };
               pendingEels.set(cmd.id, token);
               void requestClip(cmd.clip).then(loaded => {

@@ -75,34 +75,43 @@ export const SOUND_DURATIONS: Record<SoundId, number> = {
   'slime-001-a': 1.85,
   'slime-001-b': 1.05,
   'slime-001-c': 1.8098,
+  'slime-001-hit': 0.5,
 };
 
 export const EEL_SLIME_CLIPS = ['slime-001-a', 'slime-001-b', 'slime-001-c'] as const;
 export type EelSlimeClip = (typeof EEL_SLIME_CLIPS)[number];
+export const EEL_SLIME_HIT_CLIP = 'slime-001-hit' as const;
+export type EelSlimeSound = EelSlimeClip | typeof EEL_SLIME_HIT_CLIP;
 export const EEL_SLIME_WAIT = { min: 5, max: 15 } as const;
+export const EEL_SLIME_CHASE_WAIT = { min: 3, max: 5 } as const;
 export const EEL_SLIME_MAX_DISTANCE = 8;
 
 export interface EelSlimeActor {
   readonly id: string;
   readonly pos: Point;
   readonly alive: boolean;
+  readonly hp: number;
+  readonly chasing: boolean;
 }
 
 export type EelSlimeCommand =
-  | { readonly id: string; readonly kind: 'start'; readonly clip: EelSlimeClip; readonly pos: Point }
+  | { readonly id: string; readonly kind: 'start'; readonly clip: EelSlimeSound; readonly pos: Point }
   | { readonly id: string; readonly kind: 'stop' };
 
 interface EelSlimeState {
-  mode: 'waiting' | 'playing';
+  mode: 'waiting' | 'ambient' | 'hit';
   remaining: number;
-  clip: EelSlimeClip | null;
+  clip: EelSlimeSound | null;
+  lastHp: number;
+  wasChasing: boolean;
 }
 
-function randomWait(rng: () => number): number {
-  return EEL_SLIME_WAIT.min + rng() * (EEL_SLIME_WAIT.max - EEL_SLIME_WAIT.min);
+function randomWait(rng: () => number, chasing: boolean): number {
+  const range = chasing ? EEL_SLIME_CHASE_WAIT : EEL_SLIME_WAIT;
+  return range.min + rng() * (range.max - range.min);
 }
 
-/** 每只活电鳗独立随机等待 5–15s 播放一段粘液音，播完当前片段后再进入下一次等待。 */
+/** 每只活电鳗独立循环随机叫声（平时 5–15s、追击 3–5s）并响应受击短音（播完才重新计时）。 */
 export function createEelSlimeTracker(rng: () => number = Math.random) {
   const states = new Map<string, EelSlimeState>();
 
@@ -113,7 +122,7 @@ export function createEelSlimeTracker(rng: () => number = Math.random) {
 
     for (const [id, entry] of states) {
       if (live.has(id)) continue;
-      if (entry.mode === 'playing') commands.push({ id, kind: 'stop' });
+      if (entry.mode !== 'waiting') commands.push({ id, kind: 'stop' });
       states.delete(id);
     }
 
@@ -121,21 +130,58 @@ export function createEelSlimeTracker(rng: () => number = Math.random) {
       if (!actor.alive) continue;
       const entry = states.get(actor.id);
       if (!entry) {
-        states.set(actor.id, { mode: 'waiting', remaining: randomWait(rng), clip: null });
+        states.set(actor.id, {
+          mode: 'waiting',
+          remaining: randomWait(rng, actor.chasing),
+          clip: null,
+          lastHp: actor.hp,
+          wasChasing: actor.chasing,
+        });
         continue;
       }
+
+      const tookDamage = actor.hp < entry.lastHp;
+      const enteredChase = actor.chasing && !entry.wasChasing;
+      entry.lastHp = actor.hp;
+      entry.wasChasing = actor.chasing;
       entry.remaining -= dt;
-      if (entry.mode === 'waiting' && entry.remaining <= 1e-6) {
+
+      if (entry.mode === 'hit') {
+        if (entry.remaining <= 1e-6) {
+          entry.mode = 'waiting';
+          entry.clip = null;
+          entry.remaining = randomWait(rng, actor.chasing);
+          commands.push({ id: actor.id, kind: 'stop' });
+        }
+        continue;
+      }
+
+      if (tookDamage) {
+        entry.mode = 'hit';
+        entry.clip = EEL_SLIME_HIT_CLIP;
+        entry.remaining = SOUND_DURATIONS[EEL_SLIME_HIT_CLIP];
+        commands.push({ id: actor.id, kind: 'start', clip: EEL_SLIME_HIT_CLIP, pos: actor.pos });
+        continue;
+      }
+
+      if (entry.mode === 'ambient') {
+        if (entry.remaining <= 1e-6) {
+          entry.mode = 'waiting';
+          entry.clip = null;
+          entry.remaining = randomWait(rng, actor.chasing);
+          commands.push({ id: actor.id, kind: 'stop' });
+        }
+        continue;
+      }
+
+      if (enteredChase) {
+        entry.remaining = randomWait(rng, true);
+      } else if (entry.remaining <= 1e-6) {
         const clip = EEL_SLIME_CLIPS[Math.min(EEL_SLIME_CLIPS.length - 1, Math.floor(rng() * EEL_SLIME_CLIPS.length))];
-        entry.mode = 'playing';
+        entry.mode = 'ambient';
         entry.clip = clip;
         entry.remaining = SOUND_DURATIONS[clip];
         commands.push({ id: actor.id, kind: 'start', clip, pos: actor.pos });
-      } else if (entry.mode === 'playing' && entry.remaining <= 1e-6) {
-        entry.mode = 'waiting';
-        entry.clip = null;
-        entry.remaining = randomWait(rng);
-        commands.push({ id: actor.id, kind: 'stop' });
       }
     }
     return commands;
@@ -144,7 +190,7 @@ export function createEelSlimeTracker(rng: () => number = Math.random) {
   function reset(): EelSlimeCommand[] {
     const commands: EelSlimeCommand[] = [];
     for (const [id, entry] of states) {
-      if (entry.mode === 'playing') commands.push({ id, kind: 'stop' });
+      if (entry.mode !== 'waiting') commands.push({ id, kind: 'stop' });
     }
     states.clear();
     return commands;

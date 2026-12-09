@@ -6,6 +6,7 @@ export const SOUNDS = {
   'slime-001-a': { guid: '01a25a58-1bcb-71e0-b035-3e51c27d60bf' }, // 怪物粘液组第 1 段，后续随机触发
   'slime-001-b': { guid: '01a25a58-74f8-7fa0-a442-8d03758d35ad' }, // 怪物粘液组第 2 段，后续随机触发
   'slime-001-c': { guid: '01a25a58-d886-728f-8505-e1933992261a' }, // 怪物粘液组第 3 段，后续随机触发
+  'slime-001-hit': { guid: '01a25b23-fe9c-7cbc-b4d5-f5e356457424' }, // 异化电鳗专属受击短音（0.50s）
 } as const;
 export type SoundId = keyof typeof SOUNDS;
 
