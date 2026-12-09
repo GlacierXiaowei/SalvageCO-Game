@@ -25,20 +25,29 @@ const diving = (contract: 'C' | 'B' = 'C') => {
   return session;
 };
 
-/** PCM WAV 的格式和时长，直接从文件头读。 */
+/** PCM WAV 的格式、时长与采样峰值，直接从文件头和数据块读。 */
 function wav(file: string) {
   const bytes = readFileSync(file), text = (at: number) => bytes.toString('latin1', at, at + 4);
   expect(text(0)).toBe('RIFF'); expect(text(8)).toBe('WAVE');
-  let format = 0, channels = 0, bits = 0, byteRate = 0, data = 0;
+  let format = 0, channels = 0, bits = 0, byteRate = 0, data = 0, dataAt = 0;
   for (let at = 12; at + 8 <= bytes.length;) {
     const size = bytes.readUInt32LE(at + 4);
     if (text(at) === 'fmt ') {
       format = bytes.readUInt16LE(at + 8); channels = bytes.readUInt16LE(at + 10);
       byteRate = bytes.readUInt32LE(at + 16); bits = bytes.readUInt16LE(at + 22);
-    } else if (text(at) === 'data') data = size;
+    } else if (text(at) === 'data') {
+      data = size;
+      dataAt = at + 8;
+    }
     at += 8 + size + (size % 2);
   }
-  return { format, channels, bits, seconds: data / byteRate, size: bytes.length };
+  let maxAmp = 0;
+  for (let i = dataAt; i + 2 <= dataAt + data; i += 2) {
+    const amp = Math.abs(bytes.readInt16LE(i)) / 32768;
+    if (amp > maxAmp) maxAmp = amp;
+  }
+  const peakDbfs = maxAmp === 0 ? -Infinity : 20 * Math.log10(maxAmp);
+  return { format, channels, bits, seconds: data / byteRate, size: bytes.length, peakDbfs };
 }
 
 describe('sound table', () => {
@@ -66,6 +75,13 @@ describe('sound table', () => {
     }
     // 整段解码进内存：全部片段加起来要远小于引擎默认的 64 MiB 音频缓存预算。
     expect(total).toBeLessThan(4 * 1024 * 1024);
+  });
+
+  it('keeps sample peak at or below -1.0 dBFS across all WAVs', () => {
+    for (const id of ids) {
+      const file = wav(`${AUDIO}${id}.wav`);
+      expect(file.peakDbfs, id).toBeLessThanOrEqual(-1.0);
+    }
   });
 
 });

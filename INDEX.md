@@ -205,6 +205,7 @@ pnpm exec forgeax project preview --port 4178
 | scripts/freighter-inspection.mjs | 整船自动巡检与视角截图脚本 |
 | scripts/hub-loop.mjs | 旧 3D 大厅循环自动化脚本（已过时，仅保留参考） |
 | [scripts/build-ui-css.mjs](scripts/build-ui-css.mjs) | `pnpm run ui:css` 从 [Token](assets/ui/tokens/) 与 [样式分片](assets/ui/styles/) 生成引擎单 CSS 入口；`pnpm run ui:css:check` 只读校验。 |
+| [scripts/normalize-sfx.mjs](scripts/normalize-sfx.mjs) | `pnpm run audio:normalize` 用本机 FFmpeg 将 `.assetlib` 原始 `.ogg` 按档位离线统一响度与 `-1.0 dBTP` 限峰，输出单声道 PCM16 WAV 至 `assets/audio/`。 |
 | scripts/gallery.mjs | 样张预览场景：带 `?gallery` 重载后进深水那份，按 1 到浅水那份，各截一张图。**不占鼠标，可无头跑**（`--headless true`，约 1 分钟） |
 | scripts/voxel-stats.ts | `node scripts/voxel-stats.ts`：样张每档的格子数、三角数、draw call，不开浏览器 |
 | scripts/ship-stats.ts | `node scripts/ship-stats.ts [--flat]`：沉船分块生成的实测（每块格子数、三角数、时间，整船合计与内存峰值） |

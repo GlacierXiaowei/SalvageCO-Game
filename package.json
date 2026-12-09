@@ -8,6 +8,7 @@
   "scripts": {
     "ui:css": "node --import tsx scripts/build-ui-css.mjs",
     "ui:css:check": "node --import tsx scripts/build-ui-css.mjs --check",
+    "audio:normalize": "node scripts/normalize-sfx.mjs",
     "predev": "pnpm run ui:css",
     "dev": "forgeax dev start",
     "prebuild": "pnpm run ui:css",
