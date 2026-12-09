@@ -62,6 +62,7 @@ function spin(r:NonNullable<ItemPart['rotor']>,t:number){
 export function mountCollectible(world:World,site:LootSite,meshes:Map<string,AssetHandle<'mesh'>>,
   mats:Map<string,AssetHandle<'material'>>,seed:number){
   const entities:EntityHandle[]=[], updates:((t:number)=>void)[]=[];
+  const models:((t:number,flightPos?:readonly number[])=>void)[]=[];
   const {pos:[x,y,z],grade,item,antique,baseR}=site, H=item?item.height:BARE_HEIGHT;
   const mat=(name:string)=>mats.get(name)!;
   // Particles are born around the lower body to waist (y+.03 .. y+.75H) and are gone by y+H+.18.
@@ -89,7 +90,12 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
     const kinds=KINDS.map(k=>mat(`item-lit-${k}`));
     for(const {model,crystal,rotor} of item.parts){
       const e=mesh(model.id,crystal?Array(4).fill(mat('item-translucent')):[...kinds,mat('item-glow')],site.pos);
-      updates.push(t=>{
+      models.push((t,flightPos)=>{
+        if(flightPos){
+          const [px,py,pz]=flightPos;
+          world.set(e,Transform,{pos:[px,py+(rotor?.height??0),pz],quat:yaw(0)}).unwrap();
+          return;
+        }
         const bob=site.onBench?0:.022+.012*Math.sin(t*.85);
         world.set(e,Transform,{pos:[x,y+bob+(rotor?.height??0),z],
           quat:rotor?spin(rotor,t):yaw(t*.21)}).unwrap();
@@ -129,7 +135,10 @@ export function mountCollectible(world:World,site:LootSite,meshes:Map<string,Ass
       bars[0](px,py,pz,e,f,f); bars[1](px,py,pz,f,e,f); bars[2](px,py,pz,f,f,e);
     });
   }
-  return {update(t:number){for(const move of updates)move(t);},
+  return {update(t:number,flightPos?:readonly number[]){
+      for(const move of models)move(t,flightPos);
+      if(!flightPos)for(const move of updates)move(t);
+    },
     dispose(){for(const e of entities)world.despawn(e).unwrap();}};
 }
 

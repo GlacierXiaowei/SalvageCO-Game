@@ -2,8 +2,8 @@ import { ARSENAL } from '../../data/combat-arsenal.ts';
 import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
-import { CHEST_BERTHS, MONSTER_DENS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS } from '../../data/ship.ts';
-import { activeDiveTool, canSprint, createDive, damage, dropItem, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
+import { CHEST_BERTHS, MONSTER_DENS, OBJECT_TUNING, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, type Point } from '../../data/ship.ts';
+import { activeDiveTool, canSprint, containerCenter, createDive, damage, dropItem, flyingLootPosition, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { plain } from '../loot.ts';
 
@@ -76,18 +76,42 @@ it('the free contract can yield purple and gold from ordinary containers', () =>
   }
   expect(qualities).toEqual(new Set(['white', 'blue', 'purple', 'gold']));
 });
-it('opening spawns physical loot once and requires another F press to put it in the bag', () => {
+it('launches all chest loot once at half lid, excludes it from F, G and aim for 0.9 s, then lets F take it', () => {
   const d = createDive(1, true), c = d.containers.find(c => c.id === 'test-small')!;
+  d.containers = [c];
+  c.contents = [plain('watch'), plain('knife')];
   const target = { type: 'container', id: c.id } as const;
-  stepDive(d, 0.1, [0, -24, 0], target, true, true);
+  const [x, y, z] = c.pos;
+  const atChest: Point = [x, y + 0.4, z - 0.9];
+  const launchTime = TUNING.lidSeconds / 2;
+  stepDive(d, launchTime - .01, atChest, target, true, true);
   expect(c.opening.done).toBe(true);
+  expect(d.flyingLoot).toHaveLength(0);
+  const value = sceneValue(d);
+  stepDive(d, .011, atChest, null, false, false);
+  expect(d.flyingLoot).toHaveLength(2);
+  const [flight] = d.flyingLoot;
+  const [fx, fy, fz] = flyingLootPosition(flight);
+  const position: Point = [fx, fy, fz - 0.7];
+  d.ground = [...d.ground, { ...plain('chip'), uid: 'other', pos: [fx, fy, fz - 1], taken: false }];
+  expect(targetAt(d, position, Math.PI, 0)?.type).not.toBe('item');
+  expect(nearbyGroundItems(d, position).map(i => i.uid)).toEqual(['other']);
+  stepDive(d, .4, position, null, false, true, { yaw: Math.PI, pitch: 0 });
   expect(d.bag.items).toHaveLength(0);
-  const n = d.ground.length, item = d.ground.at(-1)!;
-  stepDive(d, 0.1, [0, -24, 0], target, true, false);
-  expect(d.ground).toHaveLength(n);
-  stepDive(d, 0.1, [0, -24, 0], { type: 'item', id: item.uid }, false, true);
+  expect(d.selectedPickupUid).toBe('other');
+  d.ground = d.ground.filter(i => i.uid !== 'other');
+  stepDive(d, .498, atChest, null, false, false, { takeAll: true });
+  expect(d.bag.items).toHaveLength(0);
+  expect(d.flyingLoot).toHaveLength(2);
+  expect(sceneValue(d)).toBe(value);
+  stepDive(d, .002, atChest, null, false, false);
+  expect(d.flyingLoot).toHaveLength(0);
+  expect(d.ground.filter(i => i.uid.startsWith(c.id))).toHaveLength(2);
+  expect(sceneValue(d)).toBe(value);
+  const item = nearbyGroundItems(d, atChest)[0];
+  expect(d.selectedPickupUid).toBe(item.uid);
+  stepDive(d, .1, atChest, null, false, true);
   expect(d.bag.items.map(i => i.id)).toEqual([item.id]);
-  expect(item.taken).toBe(true);
 });
 it('a single locker press runs its 1 second door animation', () => {
   const d = createDive(1, true), c = d.containers.find(c => c.id === 'test-locker')!;
@@ -99,7 +123,8 @@ it('a single locker press runs its 1 second door animation', () => {
 it('a full bag leaves an item that is not worth more than the cheapest one in the world', () => {
   const d = createDive(1);
   for (let i = 0; i < RULES.slots; i++) addItem(d.bag, plain('knife'));
-  stepDive(d, 0.1, [0, -24, 0], { type: 'item', id: d.ground[0].uid }, false, true);
+  d.ground = [{ ...plain('chip'), uid: 'cheap', pos: [0, -24, 1], taken: false }];
+  stepDive(d, 0.1, [0, -24, 0], null, false, true);
   expect(d.full).toBe(true);
   expect(d.ground[0].taken).toBe(false);
   expect(d.notice).toBe(null);
@@ -293,9 +318,9 @@ it('adding monsters does not change the container layout for a seed', () => {
 it('defaults selectedPickupUid to nearest item without crosshair aim, picks up with F, and advances', () => {
   const d = createDive(1);
   d.ground = [
-    { ...plain('knife'), uid: 'b-far', pos: [0, -24, 2], taken: false },
-    { ...plain('seal'), uid: 'a-near', pos: [0, -24, 1], taken: false },
-    { ...plain('watch'), uid: 'c-end', pos: [0, -24, 2.5], taken: false },
+    { ...plain('knife'), uid: 'b-far', pos: [0, -24, .8], taken: false },
+    { ...plain('seal'), uid: 'a-near', pos: [0, -24, .4], taken: false },
+    { ...plain('watch'), uid: 'c-end', pos: [0, -24, 1.1], taken: false },
     { ...plain('ruby'), uid: 'too-far', pos: [0, -24, 5], taken: false },
   ];
   expect(nearbyGroundItems(d, [0, -24, 0]).map(i => i.uid)).toEqual(['a-near', 'b-far', 'c-end']);
@@ -313,6 +338,40 @@ it('defaults selectedPickupUid to nearest item without crosshair aim, picks up w
   stepDive(d, 0.1, [0, -24, 0], null, false, true);
   expect(d.bag.items.map(i => i.id)).toEqual(['seal', 'watch', 'knife']);
   expect(d.selectedPickupUid).toBe(null);
+});
+it('limits ground pickups to 1.2 m and opening to 1.2 m along the crosshair', () => {
+  const d = createDive(1, true);
+  const position: Point = [0, -24, 0];
+  const far = { ...plain('watch'), uid: 'far', pos: [OBJECT_TUNING.itemSize[0] / 2, -24, -1.18] as Point, taken: false };
+  d.ground = [far];
+  expect(targetAt(d, position, 0, 0)).toBeNull();
+  stepDive(d, .01, position, { type: 'item', id: far.uid }, false, true, { takeAll: true });
+  expect(far.taken).toBe(false);
+  const near = { ...far, uid: 'near', pos: [0, -24, -1.2] as Point };
+  d.ground = [far, near];
+  expect(targetAt(d, position, 0, 0)).toEqual({ type: 'item', id: near.uid });
+  stepDive(d, .01, position, null, false, true);
+  expect(near.taken).toBe(true);
+  d.ground = [];
+  for (const c of d.containers.filter(c => c.test)) {
+    const [x, y, z] = containerCenter(c);
+    const front = z > 0 ? -1 : 1, yaw = front < 0 ? Math.PI : 0;
+    const target = { type: 'container', id: c.id };
+    expect(targetAt(d, [x, y, z + front * 1.21], yaw, 0)).not.toEqual(target);
+    expect(targetAt(d, [x, y, z + front * 0.9], yaw, 0)).toEqual(target);
+  }
+});
+it('still offers and accepts extraction strictly within 3 m of the hatch', () => {
+  const d = createDive(1);
+  const [x, y, z] = SUB_DIVE.extraction;
+  const outside: Point = [x + 3.01, y, z], inside: Point = [x + 2.99, y, z];
+  const boat = { type: 'boat', id: 'boat' } as const;
+  expect(targetAt(d, outside, 0, 0)).not.toEqual(boat);
+  stepDive(d, .01, outside, boat, false, true);
+  expect(d.phase).toBe('playing');
+  expect(targetAt(d, inside, 0, 0)).toEqual(boat);
+  stepDive(d, .01, inside, boat, false, true);
+  expect(d.phase).toBe('success');
 });
 it('cycles selectedPickupUid with pickupStep and still prioritizes unfinished container opening on F', () => {
   const d = createDive(1, true);

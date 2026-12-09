@@ -6,7 +6,7 @@ import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@fo
 import { ITEMS, type ContainerKind, type ItemId } from '../data/config.ts';
 import { CONTAINER_MODELS, containerSolids, type ContainerPart, containerMeshKey } from '../data/game-models.ts';
 import { lightColor } from '../data/palette.ts';
-import { type Container, type GroundItem } from '../logic/dive.ts';
+import { flyingLootPosition, type Container, type GroundItem } from '../logic/dive.ts';
 import { containerPose, itemLift } from '../logic/placement.ts';
 import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
 import { loadCollectibleAssets, mountCollectible, type ItemRefs } from './collectible-fx.ts';
@@ -119,6 +119,13 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
             const shown = view ?? makeItem(item, index);
             if (!view) items.set(item.uid, shown);
             shown.update(clock);
+          });
+          state.flyingLoot.forEach((flight, index) => {
+            const { item } = flight;
+            const view = items.get(item.uid) ?? makeItem(item, state.ground.length + index);
+            items.set(item.uid, view);
+            const [x, y, z] = flyingLootPosition(flight);
+            view.update(clock, [x, y - itemLift(item.id), z]);
           });
         },
       }).unwrap();
