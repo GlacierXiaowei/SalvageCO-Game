@@ -151,27 +151,30 @@ export const ECONOMY = {
 } as const;
 
 export type Quality = 'white' | 'blue' | 'purple' | 'gold' | 'red';
-export type ItemId = 'valve' | 'watch' | 'copperCoil' | 'silver' | 'silverIngot' | 'vase' | 'candlestick' | 'compass'
-  | 'goldBar' | 'coins' | 'necklace' | 'bell' | 'ruby' | 'crown';
 /** antique: 该物品存在 [古董] 版（GDD §6.2，仅紫色及以上）。 */
 export interface Item { id: ItemId; quality: Quality; price: number; kg: number; antique?: true }
-// GDD §6.3 第一版物品表：价格与重量【暂定】，第 4 阶段校准。镶宝石金冠为【提案】占位（红色古董来源）。
-export const ITEMS: Record<ItemId, Item> = {
-  valve: { id: 'valve', quality: 'white', price: 2500, kg: 3 },
+// GDD §6.3 定稿名单，价格与重量暂定。
+const itemTable = {
+  chip: { id: 'chip', quality: 'white', price: 800, kg: 0.5 },
   watch: { id: 'watch', quality: 'white', price: 1500, kg: 0.2 },
-  copperCoil: { id: 'copperCoil', quality: 'blue', price: 9000, kg: 6 },
-  silver: { id: 'silver', quality: 'blue', price: 5000, kg: 1 },
-  silverIngot: { id: 'silverIngot', quality: 'purple', price: 45000, kg: 5 },
-  vase: { id: 'vase', quality: 'purple', price: 35000, kg: 2, antique: true },
-  candlestick: { id: 'candlestick', quality: 'purple', price: 30000, kg: 2.5, antique: true },
-  compass: { id: 'compass', quality: 'purple', price: 25000, kg: 0.8, antique: true },
-  goldBar: { id: 'goldBar', quality: 'gold', price: 350000, kg: 12 },
-  coins: { id: 'coins', quality: 'gold', price: 150000, kg: 1.5, antique: true },
-  necklace: { id: 'necklace', quality: 'gold', price: 80000, kg: 0.3, antique: true },
-  bell: { id: 'bell', quality: 'gold', price: 20000, kg: 10 },
+  knife: { id: 'knife', quality: 'white', price: 2500, kg: 0.6 },
+  telescope: { id: 'telescope', quality: 'blue', price: 5000, kg: 1 },
+  coral: { id: 'coral', quality: 'blue', price: 7000, kg: 1.5 },
+  helm: { id: 'helm', quality: 'blue', price: 9000, kg: 6 },
+  amber: { id: 'amber', quality: 'purple', price: 25000, kg: 0.8, antique: true },
+  candelabrum: { id: 'candelabrum', quality: 'purple', price: 30000, kg: 2.5, antique: true },
+  porcelain: { id: 'porcelain', quality: 'purple', price: 35000, kg: 2, antique: true },
+  casket: { id: 'casket', quality: 'purple', price: 45000, kg: 5 },
+  dumbbell: { id: 'dumbbell', quality: 'gold', price: 20000, kg: 10 },
+  pearl: { id: 'pearl', quality: 'gold', price: 80000, kg: 0.3, antique: true },
+  seal: { id: 'seal', quality: 'gold', price: 150000, kg: 1.5, antique: true },
+  clipper: { id: 'clipper', quality: 'gold', price: 350000, kg: 12 },
   ruby: { id: 'ruby', quality: 'red', price: 600000, kg: 0.1 },
-  crown: { id: 'crown', quality: 'red', price: 800000, kg: 1, antique: true },
-};
+  crown: { id: 'crown', quality: 'red', price: 800000, kg: 2, antique: true },
+  heart: { id: 'heart', quality: 'red', price: 1000000, kg: 5, antique: true },
+} as const;
+export type ItemId = keyof typeof itemTable;
+export const ITEMS: Record<ItemId, Item> = itemTable;
 // GDD §6.2 古董与鉴定【暂定】：表面估价 = 普通价 × faceMultiplier；真实价值 = 表面估价 × 鉴定倍率。
 export const ANTIQUE = {
   faceMultiplier: 1.5,
@@ -183,7 +186,7 @@ export const ANTIQUE = {
   ],
 } as const;
 export const PRICE_BANDS: Record<Quality, readonly [number, number]> = {
-  white: [1000, 3000], blue: [5000, 10000], purple: [20000, 50000],
+  white: [800, 3000], blue: [5000, 10000], purple: [20000, 50000],
   gold: [20000, 400000], red: [500000, Infinity],
 };
 export const QUALITY_COLORS: Record<Quality, string> = {
@@ -195,32 +198,40 @@ export interface ContainerRule {
   seconds: number;
   quality: Chance<Quality>[];
   count: Chance<number>[];
+  /** 两次抽取的不同品质池，或铜箱按首件品质追加一投。 */
+  second?: { quality: Chance<Quality>[]; after?: Quality };
+  /** 指定品质使用专属池，沿用该容器的古董规则。 */
+  items?: Partial<Record<Quality, readonly ItemId[]>>;
   /** 古董版规则（GDD §6.4）：省略为普通容器（古董权重 1/4）；'none' 只出普通版；'only' 只出古董版。 */
   antique?: 'mixed' | 'none' | 'only';
 }
-const single = (): Chance<number>[] => [{ value: 1, probability: 1 }];
-// 开启时长、品质概率沿用 GDD 暂定基线；数量按 11/10 会话确认。
+const fixedCount = (value: number): Chance<number>[] => [{ value, probability: 1 }];
+const bronzeQuality: Chance<Quality>[] = [{ value: 'blue', probability: 0.4 }, { value: 'purple', probability: 0.6 }];
+const premiumGold = ['pearl', 'seal', 'clipper'] as const;
+// GDD §6.4 七档容器与掉落。
 export const CONTAINERS: Record<ContainerKind, ContainerRule> = {
   small: { seconds: 0, quality: [
     { value: 'white', probability: 0.6 }, { value: 'blue', probability: 0.32 },
     { value: 'purple', probability: 0.06 }, { value: 'gold', probability: 0.02 },
-  ], count: single() },
-  locker: { seconds: 1.5, quality: [
-    { value: 'white', probability: 0.5 }, { value: 'blue', probability: 0.45 }, { value: 'purple', probability: 0.05 },
-  ], count: single() },
-  bronze: { seconds: 2, quality: [
-    { value: 'blue', probability: 0.4 }, { value: 'purple', probability: 0.6 },
-  ], count: single() },
+  ], count: fixedCount(1) },
+  locker: { seconds: 1, quality: [
+    { value: 'white', probability: 0.5 }, { value: 'blue', probability: 0.45 },
+    { value: 'purple', probability: 0.04 }, { value: 'gold', probability: 0.01 },
+  ], count: [{ value: 1, probability: 0.5 }, { value: 2, probability: 0.5 }] },
+  bronze: { seconds: 2, quality: bronzeQuality, count: fixedCount(1), second: { quality: bronzeQuality, after: 'blue' } },
   gold: { seconds: 2, quality: [
     { value: 'purple', probability: 0.7 }, { value: 'gold', probability: 0.3 },
-  ], count: single() },
-  platinum: { seconds: 3.5, quality: [{ value: 'gold', probability: 1 }], count: single() },
-  safe: { seconds: 5, quality: [
-    { value: 'gold', probability: 0.85 }, { value: 'red', probability: 0.15 },
-  ], count: single(), antique: 'none' },
-  ruby: { seconds: 5, quality: [
-    { value: 'gold', probability: 0.5 }, { value: 'red', probability: 0.5 },
-  ], count: [{ value: 1, probability: 0.7 }, { value: 2, probability: 0.3 }], antique: 'only' },
+  ], count: fixedCount(2) },
+  platinum: { seconds: 2, quality: [{ value: 'gold', probability: 1 }], count: fixedCount(1),
+    second: { quality: [{ value: 'purple', probability: 0.5 }, { value: 'gold', probability: 0.5 }] },
+    items: { gold: premiumGold } },
+  safe: { seconds: 4, quality: [
+    { value: 'gold', probability: 0.8 }, { value: 'red', probability: 0.2 },
+  ], count: fixedCount(2), antique: 'none', items: { gold: premiumGold, red: ['ruby'] } },
+  ruby: { seconds: 4, quality: [
+    { value: 'red', probability: 0.7 }, { value: 'gold', probability: 0.3 },
+  ], count: fixedCount(1), antique: 'only',
+    second: { quality: [{ value: 'red', probability: 0.2 }, { value: 'gold', probability: 0.8 }] } },
 };
 // 普通 A 级分布与测试补充严格分开；位置和初值均为实现暂定，待试玩。
 export type ContractId = 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS';
@@ -231,16 +242,13 @@ export interface ContractRule {
   ordinary: Range; bronze: Range; gold: Range; platinum: Range; safe: Range; ruby: Range;
   /** 「按概率刷」：命中后才按对应范围刷，否则为 0。 */
   chance?: Partial<Record<'safe' | 'ruby', number>>;
-  /** 限制小货匣与柜子可出的品质；其余品质的概率按比例归一到允许的品质上。 */
-  ordinaryQualities?: readonly Quality[];
 }
 const none: Range = [0, 0];
 // GDD §4.8 合同等级表：入场费与 C/B/A 数量【暂定】。
 // S 的保险箱概率、SS/SSS 的红宝石宝箱概率、SSS 的「略增」在 GDD 中为【待定】，
 // 这里的取值是实现暂定（2026-11-10 项目负责人授权自行补全），待试玩校准。
 export const CONTRACTS: Record<ContractId, ContractRule> = {
-  C: { id: 'C', fee: 0, ordinary: [3, 5], bronze: [0, 1], gold: none, platinum: none, safe: none, ruby: none,
-    ordinaryQualities: ['white', 'blue'] },
+  C: { id: 'C', fee: 0, ordinary: [3, 5], bronze: [0, 1], gold: none, platinum: none, safe: none, ruby: none },
   B: { id: 'B', fee: 5000, ordinary: [6, 10], bronze: [1, 3], gold: none, platinum: none, safe: none, ruby: none },
   A: { id: 'A', fee: 20000, ordinary: [6, 10], bronze: [3, 5], gold: [0, 1], platinum: none, safe: none, ruby: none },
   S: { id: 'S', fee: 100000, ordinary: [6, 10], bronze: [3, 5], gold: [1, 2], platinum: [0, 1], safe: [1, 1], ruby: none,

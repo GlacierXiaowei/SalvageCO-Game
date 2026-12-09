@@ -124,6 +124,15 @@ async function fixture(withResourceViews = false) {
     instantiate(handle: Handle) {
       return worldInstantiateSceneAsset(world, handle, data, undefined, new Set(), undefined, sources.get(handle));
     },
+    copy(source: number) {
+      expect(resourceLeases.has(source)).toBe(true);
+      resourceLeases.add(++nextResource);
+      return ok(nextResource);
+    },
+    update(handle: number) {
+      expect(resourceLeases.has(handle)).toBe(true);
+      return ok(undefined);
+    },
     release: (handle: Handle) => resourceLeases.delete(handle) ? ok(undefined) : release(handle),
     readPluginDefinition: async (guid: GuidString) => ok({
       guid, evidence, asset: { program: guid, config: definitions.get(guid) ?? {} },

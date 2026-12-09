@@ -92,7 +92,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const containers: Container[] = [];
   const add = (berth: Berth, kind: ContainerKind, test = false) => containers.push({ ...berth, kind, test,
     opening: createOpening(),
-    contents: rollKind(kind, rng, !test && (kind === 'small' || kind === 'locker') ? rule.ordinaryQualities : undefined), lid: 0 });
+    contents: rollKind(kind, rng), lid: 0 });
   const counts = rollCounts(rule, rng);
   for (const b of shuffle(ORDINARY_BERTHS, rng).slice(0, counts.ordinary)) add(b, b.kind!);
   const goldSlots = shuffle(CHEST_BERTHS.filter(b => b.gold), rng).slice(0, counts.gold);

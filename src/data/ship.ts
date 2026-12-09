@@ -229,9 +229,8 @@ export const TEST_BERTHS: Berth[] = [
 /** 甲板上的散件：pos 是物品中心。 */
 const LOOSE_Y = SHIP.deck + 0.3;
 export const LOOSE_ITEMS: { id: ItemId; pos: Point }[] = [
-  { id: 'valve', pos: [0, LOOSE_Y, 3] }, { id: 'silver', pos: [-1.5, LOOSE_Y, 2.6] },
-  { id: 'valve', pos: [1.5, LOOSE_Y, 2.6] }, { id: 'silver', pos: [-3.6, LOOSE_Y, 1] },
-  { id: 'valve', pos: [3.6, LOOSE_Y, 1] },
+  { id: 'chip', pos: [0, LOOSE_Y, 3] }, { id: 'watch', pos: [-1.5, LOOSE_Y, 2.6] },
+  { id: 'knife', pos: [1.5, LOOSE_Y, 2.6] },
 ];
 // 鮟鱇的巢：按顺序启用，合同等级决定用前几个。第一个在 3 号货舱（GDD §10.5），其余位置实现暂定，待试玩。
 // 都悬在舱室靠船壳的一侧、离门口和容器有一段距离。

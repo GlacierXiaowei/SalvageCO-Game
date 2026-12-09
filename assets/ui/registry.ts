@@ -78,27 +78,23 @@ export const BG_PLATES: Record<BgPlateId, BgPlate> = {
  * 14 种打捞藏品图标映射（1:1 覆盖 config.ts 中 ITEMS 全部键名）。
  */
 export const ITEM_ICONS: Record<ItemId, string> = {
-  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
-  valve: 'ui/icons/loot-coil.svg',
+  chip: 'ui/icons/loot-coil.svg',
   watch: 'ui/icons/loot-pocket-watch.svg',
-  copperCoil: 'ui/icons/loot-coil.svg',
-  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
-  silver: 'ui/icons/loot-coin-bag.svg',
-  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
-  silverIngot: 'ui/icons/loot-coin-bag.svg',
-  vase: 'ui/icons/loot-antique-vase.svg',
-  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
-  candlestick: 'ui/icons/loot-antique-vase.svg',
-  compass: 'ui/icons/loot-compass.svg',
-  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
-  goldBar: 'ui/icons/loot-coin-bag.svg',
-  coins: 'ui/icons/loot-coin-bag.svg',
-  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
-  necklace: 'ui/icons/loot-gem-ruby.svg',
-  // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
-  bell: 'ui/icons/loot-compass.svg',
+  knife: 'ui/icons/loot-coil.svg',
+  telescope: 'ui/icons/loot-compass.svg',
+  coral: 'ui/icons/loot-gem-ruby.svg',
+  helm: 'ui/icons/loot-compass.svg',
+  amber: 'ui/icons/loot-gem-ruby.svg',
+  candelabrum: 'ui/icons/loot-antique-vase.svg',
+  porcelain: 'ui/icons/loot-antique-vase.svg',
+  casket: 'ui/icons/loot-antique-vase.svg',
+  dumbbell: 'ui/icons/loot-coil.svg',
+  pearl: 'ui/icons/loot-gem-ruby.svg',
+  seal: 'ui/icons/loot-crown.svg',
+  clipper: 'ui/icons/loot-coin-bag.svg',
   ruby: 'ui/icons/loot-gem-ruby.svg',
   crown: 'ui/icons/loot-crown.svg',
+  heart: 'ui/icons/loot-compass.svg',
 };
 
 /** 武器、消耗品与潜水装备图标映射。 */

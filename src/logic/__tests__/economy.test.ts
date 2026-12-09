@@ -61,8 +61,8 @@ describe('settlement', () => {
   it('sells everything brought back; antiques sell at their appraised value, not face value', () => {
     const company = createCompany(), dive = createDive(1, { contract: 'A' });
     payFee(company, 'A');
-    addItem(dive.bag, plain('silver'));
-    addItem(dive.bag, { id: 'compass', antique: true, appraisal: 2 });
+    addItem(dive.bag, plain('telescope'));
+    addItem(dive.bag, { id: 'amber', antique: true, appraisal: 2 });
     dive.phase = 'success';
     const before = company.money;
     const s = settle(company, dive);
@@ -77,7 +77,7 @@ describe('settlement', () => {
   it('rescue loses the bag and the fee and adds no fine beyond the ordinary bill', () => {
     const company = createCompany(), dive = createDive(1, { contract: 'A' });
     payFee(company, 'A');
-    addItem(dive.bag, plain('goldBar'));
+    addItem(dive.bag, plain('clipper'));
     stepDive(dive, 1, [0, -5, 4], null, false, false);
     stepDive(dive, RULES.oxygenSeconds, [0, -5, 4], null, false, false);
     expect(dive.phase).toBe('failure');
@@ -140,7 +140,7 @@ describe('session loop', () => {
     expect(s.company.money).toBe(ECONOMY.startMoney - CONTRACTS.A.fee);
     expect(startDive(s, 'A')).toBe(false);
     expect(finishDive(s)).toBe(null);
-    addItem(s.dive.bag, plain('coins'));
+    addItem(s.dive.bag, plain('seal'));
     stepDive(s.dive, 0.1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
     const settlement = finishDive(s)!;
     expect(settlement.sales).toBe(150000);

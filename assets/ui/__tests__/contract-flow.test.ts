@@ -584,8 +584,8 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   const v = await mount();
   const company = v.session.company;
   warehouseEquipmentLoot(company, 12, [
-    { id: 'silver', antique: false, face: 5000, value: 5000 },
-    { id: 'valve', antique: false, face: 2500, value: 2500 },
+    { id: 'telescope', antique: false, face: 5000, value: 5000 },
+    { id: 'knife', antique: false, face: 2500, value: 2500 },
     { id: 'watch', antique: false, face: 1500, value: 1500 },
   ]);
   v.update();
@@ -668,7 +668,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   const beforeSale = company.money;
   v.query('.equipment-sell').click();
   await vi.waitFor(() => expect(company.money).toBe(beforeSale + 6500));
-  expect(company.equipment.loot.map(item => item.id)).toEqual(['valve']);
+  expect(company.equipment.loot.map(item => item.id)).toEqual(['knife']);
   expect(v.query<HTMLButtonElement>('.equipment-sell').disabled).toBe(true);
 
   tab('shop');

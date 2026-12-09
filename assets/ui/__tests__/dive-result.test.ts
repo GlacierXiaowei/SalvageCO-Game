@@ -102,7 +102,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   s.screen = 'dive';
   s.company.profile.merit = 15000;
   s.dive.phase = 'success';
-  s.dive.bag.items = [{ id: 'compass', antique: true, appraisal: 2 }, ...Array.from({ length: 7 }, () => plain('valve'))];
+  s.dive.bag.items = [{ id: 'amber', antique: true, appraisal: 2 }, ...Array.from({ length: 7 }, () => plain('knife'))];
   s.dive.safetyBox = { item: plain('watch') };
   finishDive(s);
   const r = publicSession(s).settlement!;
@@ -123,7 +123,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(text('.result-subtitle')).toBe('EXTRACTION COMPLETE');
   expect(root.querySelectorAll('.result-char')).toHaveLength('EXTRACTION COMPLETE'.length);
   expect([...root.querySelectorAll('.result-item-row')].map(row => row.childElementCount)).toEqual([5, 4]);
-  expect(text('.result-item-name')).toBe('[古董] 航海罗盘');
+  expect(text('.result-item-name')).toBe('[古董] 虫珀原石标本');
   expect(text('.result-item-price')).toBe('¥ 75,000');
   expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
 
@@ -345,7 +345,7 @@ it.each(['oxygen', 'breach'] as const)('settles %s immediately in reduced-motion
   s.screen = 'dive';
   s.dive.phase = 'failure';
   s.dive.failure = failure;
-  s.dive.bag.items = [plain('silver')];
+  s.dive.bag.items = [plain('telescope')];
   if (failure === 'breach') {
     s.company.profile.merit = 18_864_000;
     s.dive.safetyBox = { item: plain('watch') };

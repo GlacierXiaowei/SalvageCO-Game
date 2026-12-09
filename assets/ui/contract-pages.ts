@@ -14,9 +14,9 @@ type CompanyProjection = ReturnType<typeof publicCompany>;
 
 const OUTPUTS = {
   white: { label: '普通', icon: ITEM_ICONS.watch },
-  blue: { label: '精良', icon: ITEM_ICONS.copperCoil },
-  purple: { label: '稀有', icon: ITEM_ICONS.compass },
-  gold: { label: '贵重', icon: ITEM_ICONS.coins },
+  blue: { label: '精良', icon: ITEM_ICONS.helm },
+  purple: { label: '稀有', icon: ITEM_ICONS.amber },
+  gold: { label: '贵重', icon: ITEM_ICONS.seal },
   red: { label: '极品', icon: ITEM_ICONS.ruby },
 } as const satisfies Record<Quality, { label: string; icon: string }>;
 

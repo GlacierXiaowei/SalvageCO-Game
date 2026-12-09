@@ -27,6 +27,7 @@ export const PACKAGE_IDS = Object.freeze({
   'wreck-low-stern': definePackageId('019fb7ce-4003-7000-8000-000000000000'),
   'wreck-mid-stern': definePackageId('019fb7ce-4004-7000-8000-000000000000'),
   'wreck-top-stern': definePackageId('019fb7ce-4005-7000-8000-000000000000'),
+  collectibles: definePackageId('019fb7ce-4411-7000-8000-000000000000'),
   models: definePackageId('019fb7ce-4100-7000-8000-000000000000'),
   hub: definePackageId('019fb7ce-4200-7000-8000-000000000000'),
   roomLab: definePackageId('019fb7ce-4300-7000-8000-000000000000'),

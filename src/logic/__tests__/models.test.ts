@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { COMBAT, TUNING, type ContainerKind, type ItemId } from '../../data/config.ts';
+import { COMBAT, ITEMS, TUNING, type ContainerKind, type ItemId } from '../../data/config.ts';
 import { ANGLER_LIGHT, CONTAINER_MODELS, DIVE_BOAT, GAME_MESHES, HAND_MESH, HAND_VIEW, LAB_MESH_KEYS, LURE_COLORS, anglerMeshKey, anglerModel, containerMeshKey,
   handModel, itemMeshKey, toolMeshKey, toolModel, type ContainerModel } from '../../data/game-models.ts';
 import { hubSolids } from '../../data/hub.ts';
 import { ITEM_MODELS } from '../../data/item-models.ts';
+import { COLLECTIBLES } from '../../data/collectible-models.ts';
 import { MATERIAL_NAMES, voxelColor } from '../../data/palette.ts';
 import { CONTAINER_SIZE, OBJECT_TUNING, shipSolids } from '../../data/ship.ts';
 import type { VoxelModel } from '../../data/voxel-shapes.ts';
 import { facingQuat } from '../atmosphere.ts';
 import { LURES } from '../combat.ts';
-import { ITEM_AURA, containerFacing, containerPoint, containerPose, itemLift } from '../placement.ts';
+import { containerFacing, containerPoint, containerPose, itemLift } from '../placement.ts';
 import { meshVoxels } from '../voxel-mesh.ts';
 import { modelBounds, voxelizeModel } from '../voxelize.ts';
 
@@ -45,15 +46,15 @@ describe('game voxel models', () => {
   it('every material name used by the scene boxes exists in the palette', () => {
     for (const solid of [...shipSolids(), ...hubSolids()]) expect(MATERIAL_NAMES, `${solid.id}: ${solid.material}`).toContain(solid.material);
   });
-  it('items are one detail-precision model each, sitting on their base and no bigger than the pickup target', () => {
-    for (const [id, model] of Object.entries(ITEM_MODELS)) {
-      const [lo, hi] = modelBounds(model);
-      expect(model.unit, id).toBe(1 / 64);
-      expect(model.role, id).toBe('interactive');
-      // 圆杆的半径可以略低于底面，但不到一格：栅格化后没有格子在底面以下。
-      expect(lo[1], id).toBeGreaterThan(-model.unit);
-      for (const axis of [0, 1, 2]) expect(hi[axis] - lo[axis], id).toBeLessThanOrEqual(OBJECT_TUNING.itemSize[axis] + 1e-6);
-      expect(itemLift(id as ItemId), id).toBeCloseTo((lo[1] + hi[1]) / 2);
+  it('covers every loot ID exactly once with detailed collectible meshes of its quality', () => {
+    expect(COLLECTIBLES.map(item => item.id).sort()).toEqual(Object.keys(ITEMS).sort());
+    for (const item of COLLECTIBLES) {
+      expect(item.grade, item.id).toBe(ITEMS[item.id].quality);
+      expect(itemLift(item.id), item.id).toBeGreaterThan(0);
+      for (const { model } of item.parts) {
+        expect([1 / 128, 1 / 64], model.id).toContain(model.unit);
+        expect(meshVoxels(voxelizeModel(model)).quads, model.id).toBeGreaterThan(0);
+      }
     }
   });
 });
@@ -79,7 +80,6 @@ describe('containers', () => {
       if (glows(c.body) || glows(c.lid)) expect(c.light, kind).toBeDefined();
       if (c.light) expect(() => voxelColor(c.light!.color), kind).not.toThrow();
     }
-    for (const aura of Object.values(ITEM_AURA)) expect(voxelColor(aura!.color).surface).toBe('glow');
   });
   it('faces the corridor, and the lid turns about its hinge without moving the hinge', () => {
     const port = [10, -32, -4.5] as const, star = [10, -32, 4.5] as const;
