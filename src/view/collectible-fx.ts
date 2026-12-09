@@ -150,24 +150,31 @@ export async function* loadCollectibleAssets(assets: NonNullable<Context['assets
     yield ()=>assets.release(mesh).unwrap();
     onLoad?.();
   }
-  // Only particle materials need a per-session clock.
-  const clocked:AssetHandle<'material'>[]=[];
+  // Particle materials need a per-session clock; lit bodies get a per-session copy for headlamp dimming.
+  const clocked:AssetHandle<'material'>[]=[], lit:AssetHandle<'material'>[]=[];
   for(const [i,guid] of refs.materials.entries()){
     const name=ITEM_MATS[i];
     const source=(await assets.load(assets.parseGuid(guid),'material')).unwrap();
     yield ()=>assets.release(source).unwrap();
     onLoad?.();
-    if(!name.startsWith('item-spark-')&&!name.startsWith('item-mist-')&&!name.startsWith('item-antique-')){
+    const isLit=name.startsWith('item-lit-');
+    if(!isLit&&!name.startsWith('item-spark-')&&!name.startsWith('item-mist-')&&!name.startsWith('item-antique-')){
       materials.set(name,source);
       continue;
     }
     const copy=assets.copy(source).unwrap();
     yield ()=>assets.release(copy).unwrap();
     materials.set(name,copy);
-    clocked.push(copy);
+    (isLit?lit:clocked).push(copy);
   }
+  let lampDim=1;
   return { meshes, materials, updateClock(t: number) {
     for (const handle of clocked) assets.update(handle, { values: { clock: t } }).unwrap();
+  }, setLampDim(value: number) {
+    // 平滑过程中每帧都有微小变化；低于 0.001 的变化肉眼不可见，跳过以免每帧改材质。
+    if (Math.abs(value - lampDim) < 1e-3) return;
+    lampDim = value;
+    for (const handle of lit) assets.update(handle, { values: { lampDim: value } }).unwrap();
   } };
 }
 

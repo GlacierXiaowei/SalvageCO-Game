@@ -98,6 +98,7 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
         fn() {
           clock += world.getResource(Time).delta;
           fx.updateClock(clock);
+          fx.setLampDim(state.lampSurface ?? 1);
           if (seed !== state.seed) {
             for (const entity of [...entities]) remove(entity);
             containers.clear(); clearItems(); seed = state.seed;

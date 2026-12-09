@@ -38,8 +38,8 @@ export default definePack({
     // causticsStrength 默认 0（与基线一致），由 src/view/underwater-caustics.ts 在船外淡入。
     'material/voxel-matte': Materials.standard({
       surfaceModule: 'salvage_underwater::caustics',
-      parameters: [{ name: 'causticsStrength', type: 'f32' }],
-      values: { causticsStrength: 0 } }),
+      parameters: [{ name: 'causticsStrength', type: 'f32' }, { name: 'lampDim', type: 'f32' }],
+      values: { causticsStrength: 0, lampDim: 1 } }),
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
@@ -47,8 +47,8 @@ export default definePack({
     ...Object.fromEntries(['matte', 'metal', 'gloss'].map((kind, k) =>
       [`material/item-lit-${kind}`, Materials.standard({
         surfaceModule: 'salvage_lab::collectible_surface',
-        parameters: [{ name: 'kind', type: 'f32' }],
-        values: { kind: k } })])),
+        parameters: [{ name: 'kind', type: 'f32' }, { name: 'lampDim', type: 'f32' }],
+        values: { kind: k, lampDim: 1 } })])),
     'material/item-translucent': Materials.unlit([1,1,1,.28], {
       queue: RenderQueue.Transparent, renderState: { ...waterBlend, cullMode: 'back' } }),
     'material/item-glow': Materials.unlit([.88,.88,.88,1]),

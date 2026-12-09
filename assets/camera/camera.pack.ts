@@ -52,6 +52,15 @@ export const camera: Plugin = {
       dists.sort((a, b) => a - b);
       return dists[1];
     };
+    // 准星所对目标（dive.ts 的 targetAt 每帧已算好，最远 3m）：藏品没有碰撞体、射线打不到，这里复用其结果，不另扫描。
+    const targetDistance = (eye: readonly number[]): number => {
+      const target = player.target;
+      if (target?.type !== 'item' && target?.type !== 'container') return HEADLAMP.farDist;
+      const at = target.type === 'item'
+        ? player.ground.find(item => item.uid === target.id)?.pos
+        : player.containers.find(c => c.id === target.id)?.pos;
+      return at === undefined ? HEADLAMP.farDist : Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
+    };
     /**
      * 大厅与沉船共用一套雾、主光和天空光；水下按玩家是否位于货轮封闭舱室内以约 0.6s 平滑切换船内基准与船外 +10% 亮度。
      */
@@ -181,12 +190,13 @@ export const camera: Plugin = {
           if (lamp !== undefined || lampFill !== undefined) {
             const lampOn = lampBase > 0 && (player.roomLab || player.gallery !== null || player.lightSeconds > 0);
             if (lampOn) {
-              const targetScale = headlampScale(sampleWallDistance(p, yaw, pitch));
+              const targetScale = headlampScale(Math.min(sampleWallDistance(p, yaw, pitch), targetDistance(p)));
               lampScale = !wasLampOn ? targetScale : stepSmooth(lampScale, targetScale, dt);
             } else {
               lampScale = 1;
             }
             wasLampOn = lampOn;
+            player.lampSurface = stepSmooth(player.lampSurface ?? 1, lampOn ? HEADLAMP.surfaceDim : 1, dt);
             if (lamp !== undefined) {
               const back = HEADLAMP.setback;
               const direction = forwardOf(yaw, pitch - HEADLAMP.tiltDownDeg * Math.PI / 180);

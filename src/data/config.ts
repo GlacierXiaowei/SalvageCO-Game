@@ -81,16 +81,19 @@ export const NIGHT_VISION = {
 /**
  * 头灯双光方案：前向主聚光后移并配合前方宽采样平滑降光，range 匹配 12m 雾距避免远射；
  * 周身补光（fill）为 4.5m 无阴影 PointLight，照开角色前后左右墙壁与脚下，贴墙同步柔和收敛。
+ * 降光距离取前方墙距与准星所对藏品/宝箱距离的较小值。
+ * surfaceDim：头灯开启时手持武器与藏品本体的受光倍率（夜视仪、关灯时为 1），按 dimRate/brightenRate 平滑切换。
  * range 从灯源算起，锥角为半角，强度单位为坎德拉。
  */
 export const HEADLAMP = {
   intensity: 175, setback: 4.1, range: 16, tiltDownDeg: 5,
   innerConeDeg: 8.5, outerConeDeg: 19.0, color: [1, 1, 1] as readonly [number, number, number],
   minScale: 0.38, nearDist: 0.8, farDist: 2.4, dimRate: 8, brightenRate: 2.5,
+  surfaceDim: 0.8,
   fill: {
-    intensity: 10, range: 4.5, decay: 1.6, yOffset: -0.15,
+    intensity: 8, range: 4.5, decay: 1.6, yOffset: -0.15,
     color: [0.92, 0.97, 1] as readonly [number, number, number],
-    minScale: 0.38,
+    minScale: 0.28,
   },
 } as const;
 /**

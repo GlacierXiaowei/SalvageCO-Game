@@ -400,6 +400,18 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           const mat=async (id:string) => keep((await registry.load(assetGuid(PACKAGE_IDS.materials,'material/'+id),'material')).unwrap());
           const vox:Mat[]=[];
           for(const k of VOXEL_SURFACE_ORDER)vox.push(await mat('voxel-'+k));
+          // 手持模型用独立副本：头灯开启时受光降到 HEADLAMP.surfaceDim，墙、船、靶子用的共用 vox 不变；glow 自发光不受头灯影响，直接共用。
+          const held:Mat[]=vox.map((h,i)=>VOXEL_SURFACE_ORDER[i]==='glow'?h:keep(registry.copy(h).unwrap()));
+          let heldDim=1;
+          const dimHeld=(value:number) => {
+            // 平滑过程中每帧都有微小变化；低于 0.001 的变化肉眼不可见，跳过以免每帧改材质。
+            if(Math.abs(value-heldDim)<1e-3)return;
+            heldDim=value;
+            VOXEL_SURFACE_ORDER.forEach((k,i)=>{
+              if(k==='matte')registry.update(held[i],{values:{lampDim:value}}).unwrap();
+              else if(k!=='glow')registry.update(held[i],{values:{baseColor:[value,value,value,1]}}).unwrap();
+            });
+          };
           const effectSource=await mat('lab-hardware'), droplets=await mat('lab-droplets'), sparksMat=await mat('lab-sparks');
           const shardMats: readonly Mat[] = [
             await mat('lab-shard-steel'),
@@ -1430,13 +1442,14 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           }
 
           function displayHand(s:CombatSandbox,dt:number) {
+            dimHeld(player.lampSurface ?? 1);
             if (s.hand !== 'weapon') {
               const key = s.hand === 'empty' ? HAND_MESH
                 : packRounds(s.ammoSlots[player.activeSlot]) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;
               if (shown !== key) {
                 if (tool !== undefined) remove(tool);
                 parts.length = 0;
-                tool = entity(key, meshes.get(key)!, vox, ZERO, hand);
+                tool = entity(key, meshes.get(key)!, held, ZERO, hand);
                 shown = key;
               }
               const bob = Math.sin(s.time * 1.7);
@@ -1476,11 +1489,11 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             const key=model.emptyKey&&(s.loaded===0||s.reloadLeft>0||age<0.20)?model.emptyKey:model.key;
             if(shown!==s.tool) {
               if(tool!==undefined)remove(tool);
-              tool=entity('lab-held-'+s.tool,meshes.get(key)!,vox,ZERO,hand);
+              tool=entity('lab-held-'+s.tool,meshes.get(key)!,held,ZERO,hand);
               parts.length=0;
               for(const part of model.parts){
                 const custom=part.role==='blade'?blade:part.role==='tip'?tip:part.role==='serum'?serum:null;
-                const e=entity('lab-part-'+part.role,meshes.get(part.key)!,custom?format(custom):vox,part.at,tool);
+                const e=entity('lab-part-'+part.role,meshes.get(part.key)!,custom?format(custom):held,part.at,tool);
                 if(part.role==='serum')glowLamp(e,ZERO,'med-mint',0.12,0.48);
                 parts.push({entity:e,at:part.at,role:part.role});
               }
