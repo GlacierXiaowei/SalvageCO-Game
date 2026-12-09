@@ -1,4 +1,4 @@
-import { COMBAT, UPGRADES, type UpgradeId } from '../data/config.ts';
+import { COMBAT, UPGRADES, type ItemId, type UpgradeId } from '../data/config.ts';
 import { ROOM_IDS } from './minimap.ts';
 import { createCorePotentialState, parseCorePotentialState, type CorePotentialState } from './core-potential.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
@@ -47,6 +47,28 @@ export function toSave(session: Session, tutorialDone: boolean) {
 const whole = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
 
+const LEGACY_LOOT_IDS = new Map<string, ItemId>([
+  ['valve', 'knife'], ['copperCoil', 'helm'], ['silver', 'telescope'], ['silverIngot', 'casket'],
+  ['vase', 'porcelain'], ['candlestick', 'candelabrum'], ['compass', 'amber'], ['goldBar', 'clipper'],
+  ['coins', 'seal'], ['necklace', 'pearl'], ['bell', 'dumbbell'],
+]);
+const isRecord = (raw: unknown): raw is Record<string, unknown> =>
+  typeof raw === 'object' && raw !== null && !Array.isArray(raw);
+
+function migrateLootItem(raw: unknown): unknown {
+  if (!isRecord(raw) || typeof raw.id !== 'string') return raw;
+  const id = LEGACY_LOOT_IDS.get(raw.id);
+  return id === undefined ? raw : { ...raw, id };
+}
+
+function migrateLootProfile(raw: unknown): unknown {
+  if (!isRecord(raw) || !isRecord(raw.stats)) return raw;
+  const { stats } = raw;
+  const history = Array.isArray(stats.history) ? stats.history.map(row =>
+    isRecord(row) && Array.isArray(row.items) ? { ...row, items: row.items.map(migrateLootItem) } : row) : stats.history;
+  return { ...raw, stats: { ...stats, bestItem: migrateLootItem(stats.bestItem), history } };
+}
+
 function parseTreasure(raw: unknown): TreasureState | null {
   if (raw === undefined) return createTreasureState();
   if (typeof raw !== 'object' || raw === null) return null;
@@ -73,11 +95,15 @@ export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; 
   const ids = Object.keys(UPGRADES) as UpgradeId[];
   if (!ids.every(id => whole(upgrades[id], UPGRADES[id].levels.length - 1))) return null;
   const legacy = Object.fromEntries(ids.map(id => [id, upgrades[id]])) as Record<UpgradeId, number>;
-  const equipment = parseEquipmentBay(data.equipment, data.kits, legacy);
+  const rawBay: unknown = data.equipment;
+  const equipment = parseEquipmentBay(
+    isRecord(rawBay) && Array.isArray(rawBay.loot) ? { ...rawBay, loot: rawBay.loot.map(migrateLootItem) } : rawBay,
+    data.kits, legacy,
+  );
   if (!equipment) return null;
   // Before profiles, the only records of recovered value were sales and unsold warehouse loot.
   const legacyMerit = data.profile === undefined ? equipment.loot.reduce((sum, item) => sum + item.value, data.sold!) : 0;
-  const profile = parseDiverProfile(data.profile, legacyMerit);
+  const profile = parseDiverProfile(migrateLootProfile(data.profile), legacyMerit);
   if (!profile) return null;
   const treasure = parseTreasure(data.treasure);
   if (!treasure) return null;

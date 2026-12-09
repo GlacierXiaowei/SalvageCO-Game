@@ -110,17 +110,17 @@ describe('equipment bay', () => {
     const offer = s.board[0];
     s.selectedOfferId = offer.id;
     expect(launch(s, offer.id)).toBe(true);
-    s.dive.bag.items.push(plain('silver'), plain('vase'));
+    s.dive.bag.items.push(plain('telescope'), plain('porcelain'));
     expect(storeInSafetyBox(s.dive, 0)).toBe(true);
     stepDive(s.dive, s.dive.oxygen, [0, -5, 4], null, false, false);
     const cash = s.company.money;
-    expect(finishDive(s)?.items.map(i => i.id)).toEqual(['silver']);
+    expect(finishDive(s)?.items.map(i => i.id)).toEqual(['telescope']);
     expect(s.company.money).toBe(cash);
     const [silver] = equipmentView(s.company).stock;
     const keys = [silver.key, silver.key, 'fixed:crowbar'];
-    expect(sellEquipmentItems(s.company, keys)).toBe(ITEMS.silver.price);
+    expect(sellEquipmentItems(s.company, keys)).toBe(ITEMS.telescope.price);
     expect(sellEquipmentItems(s.company, keys)).toBe(0);
-    expect(s.company.money).toBe(cash + ITEMS.silver.price);
+    expect(s.company.money).toBe(cash + ITEMS.telescope.price);
   });
 
   it('moves individual copies between the bag and indexed carry slots without duplicating them', () => {

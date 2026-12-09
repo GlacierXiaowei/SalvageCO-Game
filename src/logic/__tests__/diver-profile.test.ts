@@ -47,8 +47,8 @@ describe('diver profile', () => {
     const monster = createDive(32, { contract: 'B' }).combat.monsters[0];
     dive.combat.monsters.push({ ...monster, state: 'dead' });
     dive.explorationSeconds = 62.5;
-    dive.bag.items.push(plain('watch'), plain('silver'), { id: 'compass', antique: true, appraisal: 2 },
-      { id: 'coins', antique: true, appraisal: 2.4 }, plain('ruby'));
+    dive.bag.items.push(plain('watch'), plain('telescope'), { id: 'amber', antique: true, appraisal: 2 },
+      { id: 'seal', antique: true, appraisal: 2.4 }, plain('ruby'));
     dive.phase = 'success';
     const result = finishDive(session)!;
     const stats = profile(session).stats;
@@ -100,6 +100,26 @@ describe('diver profile', () => {
     expect(bestItem!.value).toBe(live.bestItem!.value - 1);
     expect(lootByQuality.white).toBe(52);
     expect(containersByKind.crate).toBe(0);
+  });
+
+  it('migrates legacy loot IDs in the warehouse and history without changing recorded values', () => {
+    const session = createSession(32);
+    depart(session);
+    session.dive.bag.items.push(plain('amber'));
+    session.dive.phase = 'success';
+    finishDive(session);
+    const saved = toSave(session, true), stats = saved.profile.stats;
+    const old = { ...saved, equipment: { ...saved.equipment, loot: [
+      { key: 'loot:1:0', id: 'silverIngot', antique: false, value: 45000 },
+    ] }, profile: { ...saved.profile, stats: { ...stats,
+      bestItem: { ...stats.bestItem!, id: 'compass' },
+      history: stats.history.map(row => ({ ...row, items: [{ id: 'compass', value: 25000 }] })),
+    } } };
+    const migrated = parseSave(old);
+    expect(migrated?.equipment.loot).toEqual([{ key: 'loot:1:0', id: 'casket', antique: false, value: 45000 }]);
+    expect(migrated?.profile.stats.bestItem).toMatchObject({ id: 'amber', value: 25000 });
+    expect(migrated?.profile.stats.history[0].items).toEqual([{ id: 'amber', value: 25000 }]);
+    expect(old.profile.stats.bestItem.id).toBe('compass');
   });
 
   it('defaults missing fields in a V1 profile and rejects malformed fields when present', () => {
@@ -161,8 +181,8 @@ describe('diver profile', () => {
     const session = createSession(32);
     expect(isUnlocked(session.company, 'B')).toBe(false);
     depart(session);
-    addItem(session.dive.bag, plain('silver'));
-    addItem(session.dive.bag, { id: 'compass', antique: true, appraisal: 2 });
+    addItem(session.dive.bag, plain('telescope'));
+    addItem(session.dive.bag, { id: 'amber', antique: true, appraisal: 2 });
     session.dive.phase = 'success';
     const cash = session.company.money;
     expect(finishDive(session)?.sales).toBe(80_000);
@@ -264,8 +284,8 @@ describe('diver profile', () => {
     const dive = session.dive;
     const fee = session.diveFee;
     expect(dive.safetyBox).not.toBeNull();
-    dive.safetyBox!.item = plain('silverIngot');
-    addItem(dive.bag, plain('goldBar'));
+    dive.safetyBox!.item = plain('casket');
+    addItem(dive.bag, plain('clipper'));
     dive.containers[0].opening.done = true;
     dive.combat.monsters[0].state = 'dead';
     dive.explorationSeconds = 30;
@@ -274,7 +294,7 @@ describe('diver profile', () => {
     expect(profile(session).merit).toBe(70_000);
     returnToBase(session);
     depart(session);
-    addItem(session.dive.bag, plain('silver'));
+    addItem(session.dive.bag, plain('telescope'));
     session.dive.explorationSeconds = 60;
     session.dive.phase = 'success';
     finishDive(session);
@@ -354,7 +374,7 @@ describe('diver profile', () => {
   it('credits unsold V1 warehouse recoveries once and preserves that value when sold and reloaded', () => {
     const session = createSession(32);
     depart(session);
-    addItem(session.dive.bag, plain('silverIngot'));
+    addItem(session.dive.bag, plain('casket'));
     session.dive.phase = 'success';
     finishDive(session);
     const { profile: _profile, ...old } = toSave(session, true);

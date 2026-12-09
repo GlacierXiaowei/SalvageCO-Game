@@ -1,4 +1,4 @@
-// 容器和散落物品在场景里的摆放：朝向、箱盖与柜门的铰链、点光的位置。纯 TS，不 import 引擎；src/view/objects.ts 按这里的结果摆实体。
+// 容器与散落物品的摆放。显示层按这里的结果摆放实体。
 import type { ContainerModel } from '../data/game-models.ts';
 import { OBJECT_TUNING, type Point } from '../data/ship.ts';
 
@@ -39,24 +39,8 @@ export function containerPose(pos: Point, model: ContainerModel, lid: number): C
 }
 
 // ---- 散落的物品 ----
-import type { ItemId, Quality } from '../data/config.ts';
-import { ITEM_MODELS } from '../data/item-models.ts';
-import { modelBounds } from './voxelize.ts';
+import type { ItemId } from '../data/config.ts';
+import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
 
-/** 物品的位置是它的中心；模型原点在底面中心，所以网格要往下放半个模型高。 */
-const LIFT = Object.fromEntries(Object.entries(ITEM_MODELS).map(([id, model]) => {
-  const [lo, hi] = modelBounds(model);
-  return [id, (lo[1] + hi[1]) / 2];
-})) as Record<ItemId, number>;
-export const itemLift = (id: ItemId): number => LIFT[id];
-/** 物品在水里慢慢转、微微浮动：转速（弧度 / 秒）、浮动幅度（米）和快慢。实现暂定。 */
-export const ITEM_SPIN = { rate: 0.5, bob: 0.03, bobRate: 1.4 } as const;
-/**
- * 紫色及以上的物品带一圈品质色的光（GDD §6.1 外观表现为【待定】，实现暂定）：黑暗里一眼看出掉了好东西。
- * 白、蓝不带，靠头灯照。above 是灯在物品中心上方多高。
- */
-export const ITEM_AURA: Partial<Record<Quality, { color: string; intensity: number; range: number; above: number }>> = {
-  purple: { color: 'amethyst', intensity: 0.12, range: 1.2, above: 0.25 },
-  gold: { color: 'glow-gold', intensity: 0.2, range: 1.5, above: 0.25 },
-  red: { color: 'glow-red', intensity: 0.25, range: 1.6, above: 0.25 },
-};
+/** 拾取位置是中心，藏品展示实例以底部为原点。 */
+export const itemLift = (id: ItemId): number => COLLECTIBLE_BY_ID[id].height / 2;

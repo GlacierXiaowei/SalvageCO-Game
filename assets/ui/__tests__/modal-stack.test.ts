@@ -381,7 +381,7 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   const view = await mount();
   view.state('dive', {
     bagOpen: true,
-    bag: { items: [{ id: 'compass', antique: true, price: 37500, kg: 0.8 }] },
+    bag: { items: [{ id: 'amber', antique: true, price: 37500, kg: 0.8 }] },
     safetyBox: { item: null },
   });
   await view.settle();
@@ -391,9 +391,9 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   await view.settle();
   expect(view.entries()).toHaveLength(1);
   const [detail] = view.entries();
-  expect(detail.querySelector('.dive-detail-title')?.textContent).toBe('[古董] 航海罗盘');
+  expect(detail.querySelector('.dive-detail-title')?.textContent).toBe('[古董] 虫珀原石标本');
   expect(detail.querySelector('.dive-detail-meta')?.textContent).toBe('0.8 kg    ¥ 37,500');
-  expect(detail.querySelector('.dive-detail-desc')?.textContent).toContain('磁北');
+  expect(detail.querySelector('.dive-detail-desc')?.textContent).toContain('翅脉');
   expect(detail.querySelector('.dive-detail-btn--drop')?.querySelector('.pop-shadow')).toBeNull();
 
   // Open safety box confirm from item detail and confirm -> posts safety-store and closes both modals

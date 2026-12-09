@@ -273,7 +273,7 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   state.bag = {
     items: [
       { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
-      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+      { id: 'amber', antique: true, price: 37500, kg: 0.8 },
     ],
   };
   state.loadout = [
@@ -334,9 +334,9 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(safeBtn.dataset.uiAction).toBe('open-safety-confirm');
 
   // Safety box filled -> shows item name & 取出 button.
-  state.safetyBox = { item: { id: 'compass', antique: true, price: 37500, kg: 0.8 } };
+  state.safetyBox = { item: { id: 'amber', antique: true, price: 37500, kg: 0.8 } };
   render();
-  expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 航海罗盘');
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 虫珀原石标本');
   expect(query('.dive-inv-safe-btn')?.textContent).toBe('取出');
   expect(query('.dive-inv-safe-btn')?.dataset.uiAction).toBe('safety-remove');
 });
@@ -348,7 +348,7 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   state.bag = {
     items: [
       { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
-      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+      { id: 'amber', antique: true, price: 37500, kg: 0.8 },
     ],
   };
   state.loadout = [
