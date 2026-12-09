@@ -2,7 +2,7 @@ import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
-import { popButton, popCloseButton, popPanel, popSquareSlot, vectorPath, type UiFactoryContext } from './components.ts';
+import { popButton, popCloseButton, popPanel, popSquareSlot, type UiFactoryContext } from './components.ts';
 import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter, type PanelMotionTarget } from './panel-motion.ts';
 import { chamferPolygonPath, plateFace } from './pop-plate.ts';
 import type { PopMotionController } from './pop-motion.ts';
@@ -241,6 +241,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
   let lastState: State | null = null;
   let lastSeed: number | null = null;
   let selectedBagIndex: number | null = null;
+  let stagedBagIndex: number | null = null;
   let bagOpenVisual = false;
   let bagMotion: PanelMotionTarget | null = null;
   let bagRunId = 0;
@@ -248,6 +249,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
 
   function reset(clearLayout = false) {
     selectedBagIndex = null;
+    stagedBagIndex = null;
     if (clearLayout) {
       lastSeed = null;
       lootSlots.fill(null);
@@ -294,6 +296,8 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     }
     if (selectedBagIndex === removedIndex) selectedBagIndex = null;
     else if (selectedBagIndex !== null && selectedBagIndex > removedIndex) selectedBagIndex--;
+    if (stagedBagIndex === removedIndex) stagedBagIndex = null;
+    else if (stagedBagIndex !== null && stagedBagIndex > removedIndex) stagedBagIndex--;
   }
 
   function renderSection(titleText: string, modifier: string) {
@@ -389,10 +393,13 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     lastState = s;
     reconcileLootSlots(s.seed, s.bag.items.length);
     if (selectedBagIndex !== null && selectedBagIndex >= s.bag.items.length) selectedBagIndex = null;
+    if (s.safetyBox === null || s.safetyBox.item !== null || (stagedBagIndex !== null && stagedBagIndex >= s.bag.items.length)) {
+      stagedBagIndex = null;
+    }
 
     const key = JSON.stringify([
       s.seed, s.bag.items, lootSlots, s.safetyBox, s.loadout, s.activeSlot, s.spears, s.kits, s.shotgunAmmo, s.sawRatio, s.mines,
-      s.harpoonReloadRatio, selectedBagIndex,
+      s.harpoonReloadRatio, selectedBagIndex, stagedBagIndex,
     ]);
     rebuild('inventory', key, parent => {
       const { root, body } = popPanel(uiCtx, {
@@ -516,22 +523,32 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
           'dive-inv-safe-btn', { action: 'safety-remove' },
         );
       } else {
-        safeSlot = popSquareSlot(uiCtx, { size: 'bag', theme: 'dark' });
-        safeSlot.classList.add('dive-inv-slot', 'dive-inv-slot--safe-ready', 'dive-inv-safe-slot');
-        const depositGlyph = el('span', 'pop-slot-icon dive-inv-safe-deposit');
-        uiCtx.draw(depositGlyph, (w, h) => ({
-          markup: `<g transform="scale(${w / 24} ${h / 24})">${vectorPath(hud.invSafeDepositPath, 'none', COLORS.hazardYellow, 2.2, 'round')}</g>`,
-          stroke: 3,
-        }));
-        safeSlot.append(depositGlyph);
-        safeHintText = '将藏品拖拽到此处';
-        const storeIdx = selectedBagIndex !== null && selectedBagIndex < s.bag.items.length
-          ? selectedBagIndex
-          : (lootSlots.find((idx): idx is number => idx !== null) ?? 0);
-        safeBtn = drawFlatActionBtn(
-          uiCtx, '保存', COLORS.hazardYellow, COLORS.ink, STROKES.detail, hud.invSafeBtnCut,
-          'dive-inv-safe-btn', { action: 'open-safety-confirm', dataset: { index: String(storeIdx) }, disabled: s.bag.items.length === 0 },
-        );
+        const stagedItem = stagedBagIndex !== null ? s.bag.items[stagedBagIndex] : undefined;
+        if (stagedItem) {
+          const qualityColor = DIVE_PICKUP_QUALITY[ITEMS[stagedItem.id].quality];
+          safeSlot = popSquareSlot(uiCtx, {
+            size: 'bag',
+            theme: 'dark',
+            iconSrc: ITEM_ICONS[stagedItem.id],
+            iconTint: qualityColor,
+            label: itemName(stagedItem),
+          });
+          safeSlot.classList.add('dive-inv-slot', 'dive-inv-slot--filled', 'dive-inv-safe-slot');
+          safeSlot.style.borderColor = qualityColor;
+          safeHintText = itemName(stagedItem);
+          safeBtn = drawFlatActionBtn(
+            uiCtx, '保存', COLORS.hazardYellow, COLORS.ink, STROKES.detail, hud.invSafeBtnCut,
+            'dive-inv-safe-btn', { action: 'open-safety-confirm', dataset: { index: String(stagedBagIndex) } },
+          );
+        } else {
+          safeSlot = popSquareSlot(uiCtx, { size: 'bag', theme: 'dark' });
+          safeSlot.classList.add('dive-inv-slot', 'dive-inv-slot--empty', 'dive-inv-safe-slot');
+          safeHintText = '将藏品拖拽到此处';
+          safeBtn = drawFlatActionBtn(
+            uiCtx, '保存', COLORS.hazardYellow, COLORS.ink, STROKES.detail, hud.invSafeBtnCut,
+            'dive-inv-safe-btn', { disabled: true },
+          );
+        }
       }
 
       const safeHint = el('span', 'dive-inv-safe-hint', safeHintText);
@@ -552,13 +569,14 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
               },
             });
           }
-          if (unlocked) {
+          if (unlocked && !safeItem) {
             targets.push({
               hitEl: safeSection,
               highlightEl: safeSlot,
               onDrop: () => {
                 selectedBagIndex = bagIndex;
-                deps.onOpenSafetyConfirm?.(bagIndex);
+                stagedBagIndex = bagIndex;
+                if (lastState) renderInventory(lastState);
               },
             });
           }
@@ -610,6 +628,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     }
 
     bagOpenVisual = false;
+    stagedBagIndex = null;
     if (leaveDive || !bagMotion) {
       cancelMotion(true);
       reset(leaveDive);

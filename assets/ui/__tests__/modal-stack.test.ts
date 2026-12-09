@@ -398,11 +398,66 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   expect(detail.querySelector('.dive-detail-desc')?.textContent).toContain('翅脉');
   expect(detail.querySelector('.dive-detail-btn--drop')?.querySelector('.pop-shadow')).toBeNull();
 
-  // Item detail has no safety-store button; close detail then open safety box confirm from inventory safe button -> posts safety-store
+  // Item detail has no safety-store button; drag loot into safe slot stages it without opening confirm,
+  // cancel keeps staged item for re-save, closing bag clears stage, and confirm posts safety-store.
   expect(detail.querySelector('[data-ui-action="open-safety-confirm"]')).toBeNull();
   view.escape();
   await view.settle();
   expect(view.entries()).toHaveLength(0);
+
+  const stageFirstLoot = () => {
+    const loot0 = view.query('.dive-inv-grid--loot [data-loot-slot="0"]', view.slot('inventory'));
+    const safeBox = view.query('.dive-inv-section--safe', view.slot('inventory'));
+    const rect = (left: number, top: number, size = 60) => () => ({
+      left, top, right: left + size, bottom: top + size, width: size, height: size,
+    });
+    Object.defineProperty(loot0, 'getBoundingClientRect', { value: rect(100, 50), configurable: true });
+    Object.defineProperty(safeBox, 'getBoundingClientRect', { value: rect(100, 400, 200), configurable: true });
+    const ptr = (type: string, clientX: number, clientY: number) => {
+      const event = loot0.ownerDocument.createEvent('Event');
+      event.initEvent(type, true, true);
+      return loot0.dispatchEvent(Object.assign(event, {
+        button: 0, isPrimary: true, pointerId: 1, clientX, clientY,
+      }));
+    };
+    ptr('pointerdown', 120, 70);
+    ptr('pointermove', 150, 450);
+    ptr('pointerup', 150, 450);
+  };
+
+  stageFirstLoot();
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.query('.dive-inv-safe-slot', view.slot('inventory')).classList.contains('dive-inv-slot--filled')).toBe(true);
+  expect((view.query('.dive-inv-safe-btn', view.slot('inventory')) as HTMLButtonElement).disabled).toBe(false);
+
+  // Open safety confirm -> cancel keeps staged state -> re-open -> close bag clears staged state.
+  view.action('open-safety-confirm', view.slot('inventory'));
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  view.escape();
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(0);
+  expect(view.query('.dive-inv-safe-slot', view.slot('inventory')).classList.contains('dive-inv-slot--filled')).toBe(true);
+
+  view.action('open-safety-confirm', view.slot('inventory'));
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  view.state('dive', { bagOpen: false });
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+  view.state('dive', {
+    bagOpen: true,
+    bag: { items: [{ id: 'amber', antique: true, price: 37500, kg: 0.8 }] },
+    safetyBox: { item: null },
+  });
+  await view.settle();
+  expect(view.query('.dive-inv-safe-slot', view.slot('inventory')).classList.contains('dive-inv-slot--empty')).toBe(true);
+  expect((view.query('.dive-inv-safe-btn', view.slot('inventory')) as HTMLButtonElement).disabled).toBe(true);
+
+  // Re-stage and confirm -> posts safety-store.
+  stageFirstLoot();
+  await view.settle();
   view.action('open-safety-confirm', view.slot('inventory'));
   await view.settle();
   expect(view.entries()).toHaveLength(1);
@@ -426,6 +481,43 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   await view.settle();
   expect(view.entries()).toHaveLength(0);
   expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'drop', index: 0 });
+
+  // Full bag safety-remove shows 取出失败 / 背包已满 for both button and slot, then succeeds after freeing 1 slot.
+  const fullItems = Array.from({ length: 8 }, () => ({ id: 'chip' as const, antique: false, price: 800, kg: 0.5 }));
+  view.state('dive', {
+    bagOpen: true,
+    bag: { items: fullItems },
+    safetyBox: { item: { id: 'amber', antique: true, price: 37500, kg: 0.8 } },
+  });
+  await view.settle();
+  const actionCountBefore = view.rawActions.length;
+  view.query('.dive-inv-safe-btn', view.slot('inventory')).click();
+  await view.settle();
+  expect(view.rawActions).toHaveLength(actionCountBefore);
+  expect(view.entries()).toHaveLength(1);
+  expect(view.entries()[0].querySelector('.pop-confirm-heading')?.textContent).toBe('取出失败');
+  expect(view.entries()[0].querySelector('.pop-confirm-message')?.textContent).toBe('背包已满');
+  view.escape();
+  await view.finishMotion();
+
+  view.query('.dive-inv-safe-slot', view.slot('inventory')).click();
+  await view.settle();
+  expect(view.rawActions).toHaveLength(actionCountBefore);
+  expect(view.entries()).toHaveLength(1);
+  expect(view.entries()[0].querySelector('.pop-confirm-heading')?.textContent).toBe('取出失败');
+  expect(view.entries()[0].querySelector('.pop-confirm-message')?.textContent).toBe('背包已满');
+  view.escape();
+  await view.finishMotion();
+
+  view.state('dive', {
+    bagOpen: true,
+    bag: { items: fullItems.slice(0, 7) },
+    safetyBox: { item: { id: 'amber', antique: true, price: 37500, kg: 0.8 } },
+  });
+  await view.settle();
+  view.query('.dive-inv-safe-btn', view.slot('inventory')).click();
+  await view.settle();
+  expect(view.rawActions.at(-1)).toEqual({ channel: 'salvage/ui', action: 'safety-remove' });
 
   // Escape closes open bag instead of opening pause menu when no modal is open
   view.escape();
@@ -499,12 +591,7 @@ it('animates underwater bag open/close with shared three-beat + pin motion, bloc
   // Updating bag items while already open does not replay the enter animation.
   view.state('dive', {
     bagOpen: true,
-    bag: {
-      items: [
-        { id: 'amber', antique: true, price: 25000, kg: 0.8 },
-        { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
-      ],
-    },
+    bag: { items: [{ id: 'amber', antique: true, price: 37500, kg: 0.8 }] },
     safetyBox: { item: null },
   });
   await view.settle();

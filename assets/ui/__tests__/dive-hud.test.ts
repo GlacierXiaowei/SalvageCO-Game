@@ -328,14 +328,15 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(query('.dive-inv-safe-hint')?.textContent).toBe('Lv.5 背包解锁');
   expect((query('.dive-inv-safe-btn') as HTMLButtonElement).disabled).toBe(true);
 
-  // Safety box unlocked & empty -> 保存 opens confirm.
+  // Safety box unlocked & empty -> no yellow diamond, disabled 保存 button.
   state.safetyBox = { item: null };
   render();
+  expect(query('.dive-inv-safe-deposit')).toBeNull();
   expect(query('.dive-inv-safe-hint')?.textContent).toBe('将藏品拖拽到此处');
   const safeBtn = query('.dive-inv-safe-btn') as HTMLButtonElement;
-  expect(safeBtn.disabled).toBe(false);
+  expect(safeBtn.disabled).toBe(true);
   expect(safeBtn.textContent).toBe('保存');
-  expect(safeBtn.dataset.uiAction).toBe('open-safety-confirm');
+  expect(safeBtn.dataset.uiAction).toBeUndefined();
 
   // Safety box filled -> shows item name & 取出 button.
   state.safetyBox = { item: { id: 'amber', antique: true, price: 37500, kg: 0.8 } };
@@ -418,7 +419,7 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   expect(query('.dive-inv-grid--loot [data-loot-slot="1"]')?.dataset.index).toBe('0');
   expect(query('.dive-inv-grid--loot [data-loot-slot="5"]')?.classList.contains('dive-inv-slot--empty')).toBe(true);
 
-  // 3. Drag loot item from visual slot 1 onto safety box triggers confirm callback.
+  // 3. Drag loot item from visual slot 1 onto safety box stages it without opening confirm, and closing bag clears the stage.
   const loot1 = query('.dive-inv-grid--loot [data-loot-slot="1"]')!;
   const safeBox = query('.dive-inv-section--safe')!;
   Object.defineProperty(loot1, 'getBoundingClientRect', { value: rect(100, 50) });
@@ -427,7 +428,22 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   ptr(loot1, 'pointermove', 150, 450);
   expect(query('.dive-inv-safe-slot')?.dataset.dropTarget).toBe('true');
   ptr(loot1, 'pointerup', 150, 450);
-  expect(safetyConfirmCalls).toEqual([0]);
+  expect(safetyConfirmCalls).toEqual([]);
+  expect(query('.dive-inv-safe-slot')?.classList.contains('dive-inv-slot--filled')).toBe(true);
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 虫珀原石标本');
+  const stagedSaveBtn = query('.dive-inv-safe-btn') as HTMLButtonElement;
+  expect(stagedSaveBtn.disabled).toBe(false);
+  expect(stagedSaveBtn.dataset.uiAction).toBe('open-safety-confirm');
+  expect(stagedSaveBtn.dataset.index).toBe('0');
+  expect(query('.dive-inv-grid--loot [data-loot-slot="1"]')?.dataset.index).toBe('0');
+
+  state.bagOpen = false;
+  render();
+  state.bagOpen = true;
+  render();
+  expect(query('.dive-inv-safe-slot')?.classList.contains('dive-inv-slot--empty')).toBe(true);
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('将藏品拖拽到此处');
+  expect((query('.dive-inv-safe-btn') as HTMLButtonElement).disabled).toBe(true);
 
   // Prompt uses j6lOi dark chamfered plate with plain "点击画面继续" copy even after entering water.
   state.bagOpen = false;

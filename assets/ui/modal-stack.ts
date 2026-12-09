@@ -1,3 +1,4 @@
+import { RULES } from '../../src/data/config.ts';
 import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
 import { formatHubMoney, syncHubProfile } from './hub-pages.ts';
@@ -265,6 +266,15 @@ export function createModalStack(
       if (deps.diving && deps.latestState?.bagOpen && deps.latestState.safetyBox !== null && item) {
         pushModal({ kind: 'safety-confirm', index });
       }
+      return true;
+    }
+    if (action === 'safety-remove') {
+      if (!deps.diving || !deps.latestState?.bagOpen || !deps.latestState.safetyBox?.item) return true;
+      if (deps.latestState.bag.items.length >= RULES.slots) {
+        pushModal({ kind: 'safety-full' });
+        return true;
+      }
+      post({ action: 'safety-remove' });
       return true;
     }
     const menuModal = MENU_MODALS.get(action);

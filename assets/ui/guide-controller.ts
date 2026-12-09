@@ -109,7 +109,6 @@ export async function createGuideUi(
       else if (action === 'upgrade') post({ action, id: data.id });
       else if (action === 'repay') post({ action, amount: Number(data.amount) });
       else if (action === 'drop' || action === 'safety-store') post({ action, index: Number(data.index) });
-      else if (action === 'safety-remove') post({ action });
       else if (action === 'panel') post({ action, panel: data.panel });
       else if (action === 'base') transitionQueue.enqueue(() => playLoadingTransition(() => {
         diveHud.cancelExit();
@@ -470,7 +469,7 @@ export async function createGuideUi(
     if (s?.channel !== 'salvage/state') return;
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
     if (!loadingFlow.loading && latestState && s.screen !== latestState.screen) clearModalStack();
-    else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'tool-detail' || topModal()?.spec.kind === 'safety-confirm')) {
+    else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'tool-detail' || topModal()?.spec.kind === 'safety-confirm' || topModal()?.spec.kind === 'safety-full')) {
       clearModalStack();
     }
     if (s.screen !== 'result' || s.gallery || s.roomLab) {
