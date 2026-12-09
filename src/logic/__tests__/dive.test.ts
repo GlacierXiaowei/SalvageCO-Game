@@ -580,3 +580,80 @@ it('handles weapon and collectible inspect lifecycle, interrupts, and non-interr
   damage(d, 10);
   expect(d.combat.inspect).toBeNull();
 });
+
+it('keeps manual drops above B1 floor, on player side of walls, and unchanged in open water', () => {
+  // 1. B1 floor at y = -32: player resting at y = -31.64
+  const dFloor = createDive(1);
+  dFloor.ground = [];
+  addItem(dFloor.bag, plain('knife'));
+  dFloor.combat.layout.traceWall = (from, delta) => {
+    if (delta[1] >= 0) return Infinity;
+    const hitT = (-32 - from[1]) / delta[1];
+    return hitT >= 0 && hitT <= 1 ? hitT : Infinity;
+  };
+  const floorDrop = dropItem(dFloor, 0, [0, -31.64, 0])!;
+  expect(floorDrop.pos[1]).toBeGreaterThan(-32);
+  expect(nearbyGroundItems(dFloor, [0, -31.64, 0]).map(i => i.uid)).toEqual([floorDrop.uid]);
+  stepDive(dFloor, 0.1, [0, -31.64, 0], null, false, true);
+  expect(dFloor.bag.items.map(i => i.id)).toEqual(['knife']);
+
+  // 2. Wall at x = 0.25: player at [0, -30, 0] drops toward +x
+  const dWall = createDive(1);
+  dWall.ground = [];
+  addItem(dWall.bag, plain('watch'));
+  dWall.combat.layout.traceWall = (from, delta) => {
+    if (delta[0] <= 0) return Infinity;
+    const hitT = (0.25 - from[0]) / delta[0];
+    return hitT >= 0 && hitT <= 1 ? hitT : Infinity;
+  };
+  const wallDrop = dropItem(dWall, 0, [0, -30, 0])!;
+  expect(wallDrop.pos[0]).toBeLessThan(0.25);
+  expect(nearbyGroundItems(dWall, [0, -30, 0]).map(i => i.uid)).toEqual([wallDrop.uid]);
+  stepDive(dWall, 0.1, [0, -30, 0], null, false, true);
+  expect(dWall.bag.items.map(i => i.id)).toEqual(['watch']);
+
+  // 3. Open water: keeps original drop point, >1.2m out of list, <=1.2m picks up
+  const dOpen = createDive(1);
+  dOpen.ground = [];
+  addItem(dOpen.bag, plain('chip'));
+  dOpen.combat.layout.traceWall = () => Infinity;
+  const openDrop = dropItem(dOpen, 0, [0, -24, 0])!;
+  expect(openDrop.pos[0]).toBeCloseTo(TUNING.dropSpread, 5);
+  expect(openDrop.pos[1]).toBeCloseTo(-24 - TUNING.dropBelow, 5);
+  expect(openDrop.pos[2]).toBeCloseTo(0, 5);
+  expect(nearbyGroundItems(dOpen, [openDrop.pos[0] + 1.3, openDrop.pos[1], openDrop.pos[2]])).toEqual([]);
+  expect(nearbyGroundItems(dOpen, [0, -24, 0]).map(i => i.uid)).toEqual([openDrop.uid]);
+  stepDive(dOpen, 0.1, [0, -24, 0], null, false, true);
+  expect(dOpen.bag.items.map(i => i.id)).toEqual(['chip']);
+});
+
+it('blocks pickup across an intact deck slab even within 1.2m', () => {
+  const d = createDive(1);
+  d.ground = [{ ...plain('knife'), uid: 'below-deck', pos: [0, -32.4, 0], taken: false }];
+  // Deck slab at y = -32.0 between player (-31.5) and item (-32.4), distance = 0.9m <= 1.2m
+  d.combat.layout.traceWall = (from, delta) => {
+    const endY = from[1] + delta[1];
+    if ((from[1] > -32 && endY < -32) || (from[1] < -32 && endY > -32)) {
+      return (-32 - from[1]) / delta[1];
+    }
+    return Infinity;
+  };
+  expect(nearbyGroundItems(d, [0, -31.5, 0])).toEqual([]);
+  stepDive(d, 0.1, [0, -31.5, 0], null, false, true);
+  expect(d.bag.items).toHaveLength(0);
+});
+
+it('targets containers when raycast hits their own collider, but blocks through walls', () => {
+  const d = createDive(1);
+  const c = d.containers[0];
+  const center = containerCenter(c);
+  const playerPos: [number, number, number] = [center[0], center[1], center[2] + 0.9];
+
+  // Ray hits container's own outer face (0.2m from center, inside container bounds) -> still targetable
+  d.combat.layout.traceWall = (_from, delta) => (0.9 - 0.2) / Math.hypot(...delta);
+  expect(targetAt(d, playerPos, 0, 0)).toEqual({ type: 'container', id: c.id });
+
+  // Ray hits a wall 0.5m in front of center (outside container bounds) -> blocked
+  d.combat.layout.traceWall = (_from, delta) => (0.9 - 0.5) / Math.hypot(...delta);
+  expect(targetAt(d, playerPos, 0, 0)).toBe(null);
+});
