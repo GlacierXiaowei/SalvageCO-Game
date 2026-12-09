@@ -407,3 +407,31 @@ it('swaps permanent and reserve loadout slots and updates the active tool', () =
   expect(swapLoadoutSlots(d, 1, 5)).toBe(false);
   expect(swapLoadoutSlots(d, -1, 4)).toBe(false);
 });
+
+it('rejects swapping a shell pack into 1-4 underwater, ignores holding a shell pack slot, and clears hand if swapped onto active reserve slot', () => {
+  const d = createDive(1, {
+    loadout: ['fixed:crowbar', 'product:shotgun', null, null, 'product:flare', 'product:shellPack', null, null],
+  });
+  expect(d.activeSlot).toBe(0);
+  expect(d.combat.hand).toBe('weapon');
+
+  // Cannot swap shell pack from reserve (5) into permanent slots (0..3).
+  expect(swapLoadoutSlots(d, 5, 2)).toBe(false);
+  expect(swapLoadoutSlots(d, 2, 5)).toBe(false);
+  expect(d.loadout?.[5]).toBe('product:shellPack');
+  expect(d.loadout?.[2]).toBeNull();
+
+  // Pressing the shell pack slot digit (6 -> toolSlot 5) keeps activeSlot and held weapon unchanged.
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 5 });
+  expect(d.activeSlot).toBe(0);
+  expect(d.combat.hand).toBe('weapon');
+  expect(d.combat.tool).toBe('crowbar');
+
+  // Switch to reserve flare (slot 4), then swap shell pack (slot 5) onto active slot 4 -> hand becomes empty.
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 4 });
+  expect(d.activeSlot).toBe(4);
+  expect(d.combat.hand).toBe('item');
+  expect(swapLoadoutSlots(d, 5, 4)).toBe(true);
+  expect(d.loadout?.[4]).toBe('product:shellPack');
+  expect(d.combat.hand).toBe('empty');
+});

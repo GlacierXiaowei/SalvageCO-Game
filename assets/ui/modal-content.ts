@@ -11,6 +11,7 @@ import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
 
 import type { PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
+import type { CarriedValidationIssue } from '../../src/logic/shell-packs.ts';
 import { renderItemDetailModal, renderToolDetailModal, type ToolDetailSpec } from './dive-inventory.ts';
 import { renderPotentialDetails, renderPotentialFeedback, renderPotentialInfo } from './potential-modals.ts';
 import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
@@ -22,6 +23,7 @@ export type ModalSpec =
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
+  | { readonly kind: 'loadout-feedback'; readonly issue: CarriedValidationIssue }
   | { readonly kind: 'potential-info' | 'potential-details' }
   | { readonly kind: 'potential-feedback'; readonly result: PotentialUpgradeRejection }
   | { readonly kind: 'treasure-info' }
@@ -306,6 +308,17 @@ export function createModalContent(
           cancelAction: 'close-modal',
         });
       }
+      case 'loadout-feedback':
+        return popConfirmModal(uiCtx, {
+          title: '背包配置',
+          heading: '请调整背包配置',
+          message: modal.issue === 'too-many-shell-packs'
+            ? '一局游戏最多携带两个气动喷子弹药袋'
+            : '必须要携带气动喷子才能够携带气动喷子弹药袋',
+          showCancel: false,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        });
       case 'item-detail':
         return renderItemDetailModal(uiCtx, modal.item, modal.index, latestState?.safetyBox !== null);
       case 'tool-detail':

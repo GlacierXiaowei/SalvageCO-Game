@@ -4,6 +4,7 @@ import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
 import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH } from '../../src/data/zh.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
+import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
 import { platformStore, type SaveStore } from './save-store.ts';
 import { clearEquipmentDraft, createEquipmentPageState, syncEquipmentTransactions } from './equipment-pages.ts';
@@ -449,7 +450,10 @@ export async function createGuideUi(
       diveResult.leave();
     }
     latestState = s;
-    if (s.screen === 'base') syncEquipmentTransactions(equipmentPage, s.company.equipment);
+    if (s.screen === 'base' && syncEquipmentTransactions(equipmentPage, s.company.equipment)) {
+      const issue = validateCarriedShellPacks(s.company.equipment.carried.map(item => item?.key ?? null));
+      if (issue) pushModal({ kind: 'loadout-feedback', issue });
+    }
     checkLoadingReady();
     router.receive(s);
 

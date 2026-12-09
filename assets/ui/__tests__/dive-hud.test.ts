@@ -256,8 +256,9 @@ it('shows magazine / combined reserve on the belt and individual gun and pack to
   const check = (belt: string, gun: string, pack: string) => {
     Object.assign(state, publicDive(d));
     render();
-    expect(counts('.dive-tools .pop-slot-count')).toEqual([belt,'4/12',pack]);
-    expect(counts('.dive-inv-slot--permanent .pop-slot-count')).toEqual([gun,'16',pack]);
+    expect(counts('.dive-tools .pop-slot-count')).toEqual([belt,'4/12']);
+    expect(counts('.dive-inv-slot--permanent .pop-slot-count')).toEqual([gun,'16']);
+    expect(counts('.dive-inv-slot--reserve .pop-slot-count')).toEqual([pack]);
   };
   const tick = (dt:number,input:DiveInput) => stepDive(d,dt,[0,-9,38],null,false,false,input);
   check('2/18','8','12');

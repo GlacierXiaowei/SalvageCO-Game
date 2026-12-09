@@ -4,6 +4,7 @@ import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULE
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
 import { createCombat, stepCombat, type Combat } from './combat.ts';
 import { carriedToolView, type CarriedSlot } from './equipment-bay.ts';
+import { organizeDiveLoadout, packRounds, PERMANENT_SLOT_COUNT } from './shell-packs.ts';
 import { CHEST_BERTHS, CONTAINER_SIZE, LOOSE_ITEMS, OBJECT_TUNING, ORDINARY_BERTHS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, TEST_BERTHS,
   shipSolids, type Berth, type Point } from '../data/ship.ts';
 import { addItem, createBag, dropAt, loseAll, swapCheapest, type Bag } from './inventory.ts';
@@ -107,12 +108,13 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   if (opts.supplement ?? MODE.testSupplement) for (const b of TEST_BERTHS) add(b, b.kind!, true);
   // 怪物在容器之后生成，不影响同一种子的容器布局。
   const combat = createCombat(contract, rng, opts.kits ?? 0);
-  const loadout = opts.loadout ? [...opts.loadout] : null;
-  const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null)) : 0;
-  const initialTool = loadout && toolAt(loadout[activeSlot]);
+  const loadout = opts.loadout ? organizeDiveLoadout(opts.loadout) : null;
+  const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null && !packRounds(key))) : 0;
+  const initialSlot = loadout ? loadout[activeSlot] : null;
+  const initialTool = loadout && toolAt(initialSlot);
   if (loadout) {
     combat.ammoSlots = loadout;
-    equipWeapon(combat, initialTool ?? undefined, loadout[activeSlot] !== null);
+    equipWeapon(combat, initialTool ?? undefined, initialSlot !== null && !packRounds(initialSlot));
   }
   const maxDurability = opts.maxDurability ?? DURABILITY.max;
   const maxOxygen = opts.oxygenSeconds ?? RULES.oxygenSeconds;
@@ -286,9 +288,14 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
   if (!Number.isInteger(from) || !Number.isInteger(to)
     || from < 0 || to < 0 || from >= dive.loadout.length || to >= dive.loadout.length || from === to) return false;
   if (dive.loadout[from] === null && dive.loadout[to] === null) return false;
+  const fromKey = dive.loadout[from];
+  const toKey = dive.loadout[to];
+  if ((to < PERMANENT_SLOT_COUNT && packRounds(fromKey) > 0)
+    || (from < PERMANENT_SLOT_COUNT && packRounds(toKey) > 0)) return false;
   [dive.loadout[from], dive.loadout[to]] = [dive.loadout[to], dive.loadout[from]];
+  const activeKey = dive.loadout[dive.activeSlot];
   const tool = activeDiveTool(dive);
-  equipWeapon(dive.combat, tool, dive.loadout[dive.activeSlot] !== null);
+  equipWeapon(dive.combat, tool, activeKey !== null && !packRounds(activeKey));
   return true;
 }
 
@@ -326,7 +333,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   const combat = dive.combat;
   if (input.toolSlot !== undefined) {
     if (dive.loadout) {
-      if (dive.activeSlot !== input.toolSlot) {
+      if (dive.activeSlot !== input.toolSlot && !packRounds(dive.loadout[input.toolSlot] ?? null)) {
         dive.activeSlot = input.toolSlot;
         equipWeapon(combat, activeDiveTool(dive), dive.loadout[dive.activeSlot] !== null);
       }
