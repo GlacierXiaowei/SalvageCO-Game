@@ -452,7 +452,7 @@ it('animates underwater bag open/close with shared three-beat + pin motion, bloc
   // 1. Open bag: no full-screen scrim, enters from STAGE.height - invY with inert = true and Plan A pin-close.
   view.state('dive', {
     bagOpen: true,
-    bag: { items: [{ id: 'compass', antique: true, price: 37500, kg: 0.8 }] },
+    bag: { items: [{ id: 'amber', antique: true, price: 25000, kg: 0.8 }] },
     safetyBox: { item: null },
   });
   await view.settle();
@@ -496,7 +496,7 @@ it('animates underwater bag open/close with shared three-beat + pin motion, bloc
     bagOpen: true,
     bag: {
       items: [
-        { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+        { id: 'amber', antique: true, price: 25000, kg: 0.8 },
         { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
       ],
     },
@@ -543,7 +543,7 @@ it('animates underwater bag open/close with shared three-beat + pin motion, bloc
 
   // 2b. Clicking permanent crowbar & reserve weapon/item opens tool detail modal without bottom action buttons.
   const bagSnapshot = {
-    bag: { items: [{ id: 'compass', antique: true, price: 37500, kg: 0.8 }] },
+    bag: { items: [{ id: 'amber', antique: true, price: 25000, kg: 0.8 }] },
     loadout: [
       { id: 'crowbar', name: '精密撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
       { id: 'harpoon', name: '深海复合弓弩', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
