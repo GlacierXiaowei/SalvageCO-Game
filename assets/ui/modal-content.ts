@@ -32,6 +32,7 @@ export type ModalSpec =
   | { readonly kind: 'item-detail'; readonly index: number; readonly item: PublicItem }
   | { readonly kind: 'tool-detail'; readonly detail: ToolDetailSpec }
   | { readonly kind: 'safety-confirm'; readonly index: number }
+  | { readonly kind: 'safety-full' }
   | { readonly kind: 'diver-profile' }
   | { readonly kind: 'profile-rewards' }
   | { readonly kind: 'profile-details' }
@@ -331,6 +332,16 @@ export function createModalContent(
           message: '指定该物品后，该物品将在本次探险结束后被带出，\n且其重量不再计入背包总重量。',
           confirmLabel: '确认',
           confirmAction: 'confirm-safety-store',
+          cancelAction: 'close-modal',
+        });
+      case 'safety-full':
+        return popConfirmModal(uiCtx, {
+          theme: 'dark',
+          title: '安全箱取出',
+          heading: '取出失败',
+          message: '背包已满',
+          showCancel: false,
+          confirmAction: 'close-modal',
           cancelAction: 'close-modal',
         });
       case 'abort-confirm':

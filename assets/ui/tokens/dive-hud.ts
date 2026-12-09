@@ -64,7 +64,6 @@ export const DIVE_HUD = {
   exitPath: 'M26 3l23 42-23-9-23 9z', exitStroke: STROKES.detail,
   oxygenPulse: '1s', openingPush: '100ms',
   invHeaderWedgeTop: 128, invHeaderWedgeBottom: 108, invSectionStroke: 2.5,
-  invSafeDepositPath: 'M6 10l6-6 6 6-6 10z m0 0h12',
 } as const;
 
 export const DIVE_COLORS = {
