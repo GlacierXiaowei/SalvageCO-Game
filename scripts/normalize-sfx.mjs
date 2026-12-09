@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -108,8 +108,22 @@ function normalizeClip(srcPath, outPath, targetLufs) {
   return { before, after, gainDb, limited };
 }
 
+function exportBeforeWav(srcPath, beforePath) {
+  const res = spawnSync(
+    'ffmpeg',
+    ['-y', '-nostats', '-i', srcPath, '-ac', '1', '-c:a', 'pcm_s16le', beforePath],
+    { encoding: 'utf8' },
+  );
+  if (res.error) throw res.error;
+  if (res.status !== 0) {
+    throw new Error(`ffmpeg before-wav export failed for ${srcPath}:\n${res.stderr}`);
+  }
+}
+
 function main() {
   const assetLibRoot = resolveAssetLibRoot();
+  const compareDir = resolve(assetLibRoot, '../loudness-compare');
+  mkdirSync(compareDir, { recursive: true });
   const entries = SFX_MANIFEST.map(item => {
     const srcPath = resolve(assetLibRoot, item.source);
     if (!existsSync(srcPath)) {
@@ -126,6 +140,8 @@ function main() {
   let failed = false;
   for (const entry of entries) {
     const { before, after, gainDb, limited } = normalizeClip(entry.srcPath, entry.outPath, entry.targetLufs);
+    exportBeforeWav(entry.srcPath, resolve(compareDir, `${entry.id}-before.wav`));
+    copyFileSync(entry.outPath, resolve(compareDir, `${entry.id}-after.wav`));
     const notes = [`${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)}dB`];
     if (limited) notes.push('limited');
     if (after.truePeak > PEAK_CEILING_DBTP) {
