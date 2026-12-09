@@ -48,7 +48,7 @@ const whole = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number =
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
 
 const LEGACY_LOOT_IDS = new Map<string, ItemId>([
-  ['valve', 'knife'], ['copperCoil', 'helm'], ['silver', 'telescope'], ['silverIngot', 'casket'],
+  ['valve', 'knife'], ['copperCoil', 'drone'], ['helm', 'drone'], ['silver', 'telescope'], ['silverIngot', 'casket'],
   ['vase', 'porcelain'], ['candlestick', 'candelabrum'], ['compass', 'amber'], ['goldBar', 'clipper'],
   ['coins', 'seal'], ['necklace', 'pearl'], ['bell', 'dumbbell'],
 ]);

@@ -166,7 +166,7 @@ const itemTable = {
   knife: { id: 'knife', quality: 'white', price: 2500, kg: 0.6 },
   telescope: { id: 'telescope', quality: 'blue', price: 5000, kg: 1 },
   coral: { id: 'coral', quality: 'blue', price: 7000, kg: 1.5 },
-  helm: { id: 'helm', quality: 'blue', price: 9000, kg: 6 },
+  drone: { id: 'drone', quality: 'blue', price: 9500, kg: 4 },
   amber: { id: 'amber', quality: 'purple', price: 25000, kg: 0.8, antique: true },
   candelabrum: { id: 'candelabrum', quality: 'purple', price: 30000, kg: 2.5, antique: true },
   porcelain: { id: 'porcelain', quality: 'purple', price: 35000, kg: 2, antique: true },

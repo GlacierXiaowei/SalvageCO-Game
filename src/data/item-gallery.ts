@@ -8,6 +8,7 @@ import type { V3 } from './voxel-shapes.ts';
 export interface DisplaySite { pos: V3; grade: Grade; item?: Collectible; antique?: boolean; onBench?: boolean; baseR: number }
 // Work in mesh space (pivot included) and scan occupied cells, not the authoring shapes' loose bounds.
 export function collectibleRadius(item:Collectible){
+  if(item.particleRadius!==undefined)return item.particleRadius;
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,reach=0;
   for(const {model,rotor} of item.parts){
     const {cells,size:[nx,ny],unit,origin}=voxelizeModel(model);

@@ -75,7 +75,7 @@ export const BG_PLATES: Record<BgPlateId, BgPlate> = {
 };
 
 /**
- * 14 种打捞藏品图标映射（1:1 覆盖 config.ts 中 ITEMS 全部键名）。
+ * 17 种打捞藏品图标映射（1:1 覆盖 config.ts 中 ITEMS 全部键名）。
  */
 export const ITEM_ICONS: Record<ItemId, string> = {
   chip: 'ui/icons/loot-coil.svg',
@@ -83,7 +83,7 @@ export const ITEM_ICONS: Record<ItemId, string> = {
   knife: 'ui/icons/loot-coil.svg',
   telescope: 'ui/icons/loot-compass.svg',
   coral: 'ui/icons/loot-gem-ruby.svg',
-  helm: 'ui/icons/loot-compass.svg',
+  drone: 'ui/icons/loot-drone.svg',
   amber: 'ui/icons/loot-gem-ruby.svg',
   candelabrum: 'ui/icons/loot-antique-vase.svg',
   porcelain: 'ui/icons/loot-antique-vase.svg',

@@ -162,7 +162,7 @@ pnpm exec forgeax project preview --port 4178
 | assets/salvage.ui.html、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
 | [assets/ui/styles/](assets/ui/styles/) | CSS 源码分片按文件名字典序组装，减少动效的规则排在最后。**assets/salvage.ui.css 是引擎的自动生成入口，禁止手改或整文件读取。** |
 | [tokens.ts](assets/ui/tokens.ts)、[tokens/](assets/ui/tokens/) | 稳定导出入口。基础、大厅、合同、装备、档案分别维护常量与 CSS 变量分片，汇总时检查重名。 |
-| assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（14 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
+| assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（17 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
 | [components.ts](assets/ui/components.ts)、[pop-plate.ts](assets/ui/pop-plate.ts) | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，以及切角轮廓、错位阴影和弹窗顶栏的 SVG 绘制底层。 |
 | [profile-pages.ts](assets/ui/profile-pages.ts)、[profile-rewards-page.ts](assets/ui/profile-rewards-page.ts) | 档案主窗、工牌菜单与编辑器，以及等级奖励、轨道翻页与领奖交互。 |
 | [profile-details-page.ts](assets/ui/profile-details-page.ts)、[tokens/profile-details.ts](assets/ui/tokens/profile-details.ts)、[styles/07-profile.details.css](assets/ui/styles/07-profile.details.css) | 档案的详细数据、历史战绩与展开交互，以及对应的独立 Token 和样式。 |
@@ -193,7 +193,7 @@ pnpm exec forgeax project preview --port 4178
 | assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；**2D 大厅不转视角、潜水转视角、背包/未锁定时不转** |
 | assets/player/__tests__/player.test.ts | 输入映射 |
 | assets/player/__tests__/temporal-alignment.test.ts | 输入、固定步移动和物理读写的时序 |
-| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 14 藏品注册表与 `meta.json` 同步、Token 与 CSS 变量同步、单 CSS 入口与组装结果逐字节一致、`abortDive` 与无步行引导流转 |
+| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 17 藏品注册表与 `meta.json` 同步、Token 与 CSS 变量同步、单 CSS 入口与组装结果逐字节一致、`abortDive` 与无步行引导流转 |
 | [loading-flow.test.ts](assets/ui/__tests__/loading-flow.test.ts)、[modal-stack.test.ts](assets/ui/__tests__/modal-stack.test.ts)、[pop-motion.test.ts](assets/ui/__tests__/pop-motion.test.ts)、[contract-flow.test.ts](assets/ui/__tests__/contract-flow.test.ts) | 加载门控、弹窗栈、公共动效、切页反向中断与合同刷新滚动。 |
 | [dive-hud.test.ts](assets/ui/__tests__/dive-hud.test.ts) | 水下 HUD 三态、状态阈值、小地图与边缘指引、开箱及拾取提示。 |
 | assets/ui/__tests__/raw-mouse-lock.test.ts | 原始输入锁定与回退 |

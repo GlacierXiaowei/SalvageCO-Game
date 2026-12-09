@@ -14,6 +14,8 @@ export interface ItemPart {
 }
 export interface Collectible {
   id: ItemId; name: string; grade: Grade; inspectScale: number; height: number; parts: ItemPart[];
+  /** Optional override for particle orbit base radius (m) when wide/hollow silhouette inflates bounding radius. */
+  particleRadius?: number;
 }
 const u = VOXEL_UNIT.detail, tau = 2 * Math.PI;
 const metres = ([x,y,z]: V3): V3 => [x*u,y*u,z*u];
@@ -737,32 +739,47 @@ function controlModule():ItemPart[] {
   return benchPiece('control-module',board,fine,0,-1);
 }
 
-function standardHelm():ItemPart[]{
-  const grip=curve([[0,1.6],[5,1.9],[6,1.25],[8,1.8],[9.5,1.3],[11,1.7],
-    [13.4,1.3],[14.6,1.05],[16.3,1.8],[17.7,1.65],[18.3,1.05]]);
-  const helm=detail.field([-18,0,-7],[18,35,7],(x,y,z)=>{
-    const up=y-17, d=z-.075*up, r=Math.hypot(x,up);
-    const a=Math.atan2(up,x), pitch=tau/8;
-    const spoke=a-(Math.round(a/pitch-.5)+.5)*pitch;
-    const along=r*Math.cos(spoke), across=r*Math.sin(spoke);
-    if(r<=4.65 && Math.abs(d)<=2.65){
-      if(d< -1.5 && r>2.7 && Math.abs(Math.sin(3*a))<.52)return 'foil';
-      return r>3.7?'brass':'gold';
+function cameraDrone():ItemPart[]{
+  const shell='drone-shell', joint='drone-slate', blue='drone-blue', dark='ebony';
+  const frame=detail.field([-27,0,-23],[27,16,23],(x,y,z)=>{
+    const ax=Math.abs(x), az=Math.abs(z);
+    // Forward gimbal: a raised bezel leaves the glass one cell behind the rim.
+    const lens=Math.hypot(x,y-5);
+    if(z===-14 && lens<=3.5 && lens>=2.35)return shell;
+    if(z===-13 && lens<=3.6)return x===-1 && y===6?shell:'drone-lens';
+    if(z>=-12 && z<=-7 && lens<=(z===-7?3.3:4.1))return dark;
+    if(z>=-10 && z<=-8 && ax<=5 && y>=5 && y<=10 && (ax>=4 || y>=9))return joint;
+
+    const w=6-Math.max(0,az-6)*.55-(y===9 || y===15?1:0);
+    if(y>=9 && y<=15 && az<=10 && ax<=w){
+      if(y===15 && ((ax===3 && z>=-3 && z<=5) || (ax<=3 && (z===-3 || z===5))))return joint;
+      if(y===15 && z===6 && ax<=1)return dark;
+      if(z<=-8 && y>=12 && y<=13 && ax<=3 && x%2===0)return dark;
+      if(ax>=w-1 && az<=6 && y===12)return blue;
+      return y<=10?joint:shell;
     }
-    const hex=Math.max(Math.abs(x),Math.abs(.5*x+.866*up),Math.abs(.5*x-.866*up));
-    if(hex<=2.35 && Math.abs(d)<=3.85)return d< -3?'foil':'brass';
-    if(r>=10.3 && r<=13.8 && Math.abs(d)<=2.1){
-      if(r<11.35)return 'gold';
-      if(Math.abs(d)<.55)return 'brass';
-      return r>13 || Math.abs(spoke)<.045?'wood':'walnut';
+
+    // Mirror the motor mounts; park each propeller across its shaft.
+    const dx=ax-17, dz=az-13, motor=Math.hypot(dx,dz);
+    if(motor<=1.55 && y>=13 && y<=16)return dark;
+    const along=z<0?.80*dx+.60*dz:.60*dx-.80*dz;
+    const cross=z<0?-.60*dx+.80*dz:.80*dx+.60*dz;
+    const span=Math.abs(along);
+    if(y===15 && span<=10 && Math.abs(cross-.12*along)<=(span>8?1:1.55))
+      return span>8?joint:dark;
+    if(motor<=(y===10?1.9:2.55) && y>=10 && y<=13)return y===12?joint:dark;
+    const offset=az-(4+(ax-4)*9/13);
+    if(ax>=4 && ax<=17 && Math.abs(offset)<=1.8 && y>=10 && y<=12){
+      if(y===12 && z<0 && ax===14 && az===11)return x<0?'drone-port':'drone-starboard';
+      if(y===12 && x<0 && z>0 && ax>=11 && ax<=13 && Math.abs(offset)<.7)return 'tallow';
+      return ax<=7?joint:ax===9?blue:y===10?joint:shell;
     }
-    if(along<=18.3 && Math.hypot(across,d*.85)<=grip(along)){
-      if((along>=13.7 && along<14.6) || (along>5 && along<6))return 'brass';
-      return across>.65 || along>17.5?'wood':'walnut';
-    }
+    const footX=8-Math.floor(y/4);
+    if(y<=10 && Math.abs(ax-footX)<=1 && Math.abs(az-5)<=(y<=1?2:1))
+      return y<=1?dark:joint;
     return;
   });
-  return benchPiece('standard-helm',helm,u,0,0);
+  return benchPiece('camera-drone',frame,u,0,0);
 }
 
 export const COLLECTIBLES:Collectible[]=[
@@ -782,7 +799,7 @@ export const COLLECTIBLES:Collectible[]=[
   {id:'knife',name:'钛合金潜水刀',grade:'white',inspectScale:1.85,height:9*fine,parts:divingKnife()},
   {id:'watch',name:'船员旧怀表',grade:'white',inspectScale:2.25,height:22*fine,parts:crewWatch()},
   {id:'chip',name:'中控芯片',grade:'white',inspectScale:2.3,height:23*fine,parts:controlModule()},
-  {id:'helm',name:'标准舵轮',grade:'blue',inspectScale:1.24,height:35*u,parts:standardHelm()},
+  {id:'drone',name:'专业航拍无人机',grade:'blue',inspectScale:.94,height:17*u,particleRadius:.23,parts:cameraDrone()},
 ];
 
 export const COLLECTIBLE_BY_ID = Object.fromEntries(
