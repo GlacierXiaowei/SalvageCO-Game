@@ -185,6 +185,7 @@ export async function createGuideUi(
   const wantGallery = searchParams.has('gallery');
   const wantRoomLab = searchParams.has('room-lab');
   const wantInspectLab = searchParams.has('inspect-lab');
+  const wantDropLab = searchParams.has('drop-lab');
   const kitTheme = searchParams.get('ui-kit');
   const isPreview = wantGallery || wantRoomLab || wantInspectLab;
   let previewRequestPending = isPreview;
@@ -491,6 +492,7 @@ export async function createGuideUi(
     if (previewRequestPending) {
       previewRequestPending = false;
       if (wantInspectLab && s.screen !== 'dive') post({ action: 'inspect-lab', search: rawSearch });
+      else if (wantDropLab && s.screen !== 'dive') post({ action: 'drop-lab', search: rawSearch });
       else if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
       else if (wantGallery && !s.gallery) post({ action: 'gallery' });
     }

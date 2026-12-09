@@ -15,6 +15,7 @@ import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
 import { ROW_SIZE } from '../../src/data/item-gallery.ts';
 import { plain } from '../../src/logic/loot.ts';
 import { itemLift } from '../../src/logic/placement.ts';
+import { createOpening } from '../../src/logic/opening.ts';
 import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
@@ -184,6 +185,35 @@ const player: Plugin = {
       drain();
       syncStage();
     }
+    /** 丢弃与开箱验收场（?drop-lab）：平坦甲板 + 小货匣/储物柜/铜箱 + 地面散件，不限氧气。 */
+    function enterDropLab(search = ''): void {
+      pauseOpen = false;
+      const dive = createDive(TUNING.seed, {
+        contract: 'C', safetyBox: true, oxygenSeconds: 9999, kits: 3,
+        loadout: ['fixed:crowbar', 'product:lance', 'fixed:harpoon', 'product:shotgun', 'product:saw', 'product:shockMine', 'product:repair', 'product:shellPack'],
+      });
+      const deckY = -25;
+      dive.containers = [
+        { id: 'drop-lab-small', kind: 'small', pos: [FREIGHTER_PREVIEW_X - 1.4, deckY, 5.4], level: 1, zone: '测试甲板', test: true, opening: createOpening(), contents: [plain('watch')], lid: 0 },
+        { id: 'drop-lab-locker', kind: 'locker', pos: [FREIGHTER_PREVIEW_X, deckY, 5.4], level: 1, zone: '测试甲板', test: true, opening: createOpening(), contents: [plain('knife'), plain('chip')], lid: 0 },
+        { id: 'drop-lab-bronze', kind: 'bronze', pos: [FREIGHTER_PREVIEW_X + 1.4, deckY, 5.4], level: 1, zone: '测试甲板', test: true, opening: createOpening(), contents: [plain('amber'), plain('porcelain')], lid: 0 },
+      ];
+      dive.ground = [
+        { ...plain('watch'), uid: 'drop-lab-watch', pos: [FREIGHTER_PREVIEW_X - 0.8, deckY + itemLift('watch'), 4.4], taken: false },
+        { ...plain('knife'), uid: 'drop-lab-knife', pos: [FREIGHTER_PREVIEW_X + 0.8, deckY + itemLift('knife'), 4.4], taken: false },
+      ];
+      session.contract = 'C';
+      session.screen = 'dive';
+      Object.assign(state, dive, {
+        yaw: Math.PI, pitch: -0.15, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: true,
+        nightVision: new URLSearchParams(search).get('nv') !== '0',
+      });
+      alert = null;
+      session.dive = state;
+      teleport([FREIGHTER_PREVIEW_X, deckY + TUNING.playerRadius, 3.8]);
+      drain();
+      syncStage();
+    }
     /** 直接选合同出发（测试与调试入口）。 */
     function begin(contract: ContractId): boolean {
       if (!startDive(session, contract)) return false;
@@ -321,6 +351,7 @@ const player: Plugin = {
 
       let frame = sampleInput(world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY), false);
       if (params.has('inspect-lab')) enterInspectLab(search);
+      else if (params.has('drop-lab')) enterDropLab(search);
       else if (params.has('room-lab')) enterRoomLab();
       else if (params.has('gallery')) enterGallery('deep');
       let hudAge = 0;
@@ -428,6 +459,9 @@ const player: Plugin = {
         else if (data.action === 'gallery' && !state.gallery) enterGallery('deep');
         else if (data.action === 'inspect-lab' && !state.inspectLab) {
           enterInspectLab(typeof data.search === 'string' ? data.search : '');
+        }
+        else if (data.action === 'drop-lab' && !state.inspectLab) {
+          enterDropLab(typeof data.search === 'string' ? data.search : '');
         }
         else if (data.action === 'room-lab' && !state.roomLab) {
           const search = typeof data.search === 'string' ? data.search : '';

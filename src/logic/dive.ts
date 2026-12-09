@@ -290,12 +290,15 @@ export function flyingLootPosition({ item, from, elapsed }: FlyingLoot): Point {
 function launchLoot(dive: Dive, c: Container, elapsed: number) {
   const [x, floor, z] = c.pos, [, height, depth] = containerSize(c.kind);
   const facing = containerFacing(c.pos);
+  const launchHeight = c.kind === 'locker' ? 0.85 : height;
   c.contents.forEach((loot, i) => {
     const y = floor + itemLift(loot.id);
-    const pos: Point = [x + (i - (c.contents.length - 1) / 2) * OBJECT_TUNING.dropSpacing,
+    const desired: Point = [x + (i - (c.contents.length - 1) / 2) * OBJECT_TUNING.dropSpacing,
       y, z + facing * OBJECT_TUNING.dropForward];
+    const probeOrigin: Point = [x, y, z + facing * (depth / 2 + 0.12)];
+    const pos = resolveDropPosition(dive, probeOrigin, desired, loot.id);
     // Start over the front half of the opening and clear the rim before descending.
-    const from: Point = [x, y + height, z + facing * depth / 3];
+    const from: Point = [x, y + launchHeight, z + facing * depth / 3];
     dive.flyingLoot.push({ item: { ...lootOf(loot), uid: `${c.id}-${i}`, pos, taken: false }, from, elapsed });
   });
 }

@@ -6,6 +6,8 @@ import { CHEST_BERTHS, MONSTER_DENS, OBJECT_TUNING, PLATINUM_BERTHS, RUBY_BERTHS
 import { activeDiveTool, canSprint, containerCenter, createDive, damage, defaultPickupItem, dropItem, flyingLootPosition, inspectCollectible, inspectLoadoutTool, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { faceValue, plain } from '../loot.ts';
+import { createOpening } from '../opening.ts';
+import { itemLift } from '../placement.ts';
 
 const ids = (berths: { id: string }[]) => berths.map(b => b.id);
 const count = (d: ReturnType<typeof createDive>, kind: string) => d.containers.filter(c => c.kind === kind && !c.test).length;
@@ -656,4 +658,26 @@ it('targets containers when raycast hits their own collider, but blocks through 
   // Ray hits a wall 0.5m in front of center (outside container bounds) -> blocked
   d.combat.layout.traceWall = (_from, delta) => (0.9 - 0.5) / Math.hypot(...delta);
   expect(targetAt(d, playerPos, 0, 0)).toBe(null);
+});
+
+it('launches locker loot from door height (0.85m) and clamps chest landing in front of walls', () => {
+  const d = createDive(1);
+  d.ground = [];
+  d.containers = [{
+    id: 'locker-1', kind: 'locker', pos: [0, -25, 4], level: 1, zone: 'test', test: true,
+    opening: createOpening(), contents: [plain('knife')], lid: 0,
+  }];
+  // Wall at z = 3.5 (0.5m in front of locker at z = 4 facing -Z)
+  d.combat.layout.traceWall = (from, delta) => {
+    if (delta[2] >= 0) return Infinity;
+    const hitT = (3.5 - from[2]) / delta[2];
+    return hitT >= 0 && hitT <= 1 ? hitT : Infinity;
+  };
+  const pos: [number, number, number] = [0, -24.64, 3.6];
+  stepDive(d, 0.1, pos, { type: 'container', id: 'locker-1' }, true, true);
+  stepDive(d, 0.6, pos, { type: 'container', id: 'locker-1' }, false, false);
+  expect(d.flyingLoot).toHaveLength(1);
+  const flight = d.flyingLoot[0];
+  expect(flight.from[1]).toBeCloseTo(-25 + itemLift('knife') + 0.85, 4);
+  expect(flight.item.pos[2]).toBeGreaterThan(3.5);
 });
