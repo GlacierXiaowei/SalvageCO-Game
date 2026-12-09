@@ -25,6 +25,7 @@ export interface Dive {
   failure: Failure | null;
   bag: Bag; containers: Container[]; ground: GroundItem[]; flyingLoot: FlyingLoot[];
   target: Target | null; selectedPickupUid: string | null; pickupLocked: boolean; full: boolean;
+  nearbyPickupUids: string[] | null;
   stamina: number; staminaIdle: number; exhausted: boolean;
   durability: number; maxDurability: number; capacityKg: number;
   damageTaken: number; explorationSeconds: number; lightSeconds: number;
@@ -128,6 +129,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
     flyingLoot: [],
     target: null, selectedPickupUid: null, pickupLocked: false, full: false,
+    nearbyPickupUids: null,
     stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
     damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
@@ -141,15 +143,41 @@ export function containerSize(kind: ContainerKind): Point {
 export function containerCenter(c: Container): Point {
   return [c.pos[0], c.pos[1] + containerSize(c.kind)[1] / 2, c.pos[2]];
 }
+type TraceWall = (from: Point, delta: Point) => number;
+type DiveVisibility = {
+  readonly ground: readonly GroundItem[];
+  readonly nearbyPickupUids?: readonly string[] | null;
+  readonly combat?: { readonly layout?: { readonly traceWall?: TraceWall } };
+};
+
+function isSegmentBlocked(dive: Pick<DiveVisibility, 'combat'>, a: Point, b: Point): boolean {
+  const delta: Point = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const len = Math.hypot(delta[0], delta[1], delta[2]);
+  if (len <= 1e-6) return false;
+  const hit = dive.combat?.layout?.traceWall?.(a, delta);
+  if (hit !== undefined) return hit < 1 - 1e-4;
+  return segmentBlocked(a, b, solids);
+}
+
 export function nearbyGroundItems<T extends { uid: string; pos: readonly number[]; taken?: boolean }>(
-  dive: { readonly ground: readonly T[] },
+  dive: {
+    readonly ground: readonly T[];
+    readonly nearbyPickupUids?: readonly string[] | null;
+    readonly combat?: { readonly layout?: { readonly traceWall?: TraceWall } };
+  },
   position: Point,
 ): T[] {
+  const allowed = !dive.combat && dive.nearbyPickupUids ? new Set(dive.nearbyPickupUids) : null;
   return dive.ground
     .map(item => {
       if (item.taken) return null;
       const dist = distance(item.pos as Point, position);
-      if (dist > TUNING.pickupDistance || segmentBlocked(position, item.pos as Point, solids)) return null;
+      if (dist > TUNING.pickupDistance) return null;
+      if (allowed) {
+        if (!allowed.has(item.uid)) return null;
+      } else if (isSegmentBlocked(dive, position, item.pos as Point)) {
+        return null;
+      }
       return { item, dist };
     })
     .filter((entry): entry is { item: T; dist: number } => entry !== null)
@@ -175,7 +203,8 @@ export function defaultPickupItem<T extends { uid: string }>(
 }
 
 function syncSelectedPickup(dive: Dive, position: Point, pickupStep = 0): GroundItem[] {
-  const nearby = nearbyGroundItems(dive, position);
+  const nearby = nearbyGroundItems({ ground: dive.ground, combat: dive.combat }, position);
+  dive.nearbyPickupUids = nearby.map(item => item.uid);
   if (nearby.length === 0) {
     dive.selectedPickupUid = null;
     dive.pickupLocked = false;
@@ -198,11 +227,18 @@ function syncSelectedPickup(dive: Dive, position: Point, pickupStep = 0): Ground
 const viewForward = (yaw: number, pitch: number) =>
   [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
-function aimAlong(position: Point, forward: readonly number[], pos: Point, radius: number): number {
+function aimAlong(
+  position: Point,
+  forward: readonly number[],
+  pos: Point,
+  radius: number,
+  dive?: Pick<DiveVisibility, 'combat'>,
+): number {
   const delta = pos.map((v, i) => v - position[i]);
   const along = delta.reduce((s, v, i) => s + v * forward[i], 0);
   const miss = Math.hypot(...delta.map((v, i) => v - forward[i] * along));
-  return along > 0 && miss < radius && !segmentBlocked(position, pos, solids) ? along : Infinity;
+  const blocked = dive ? isSegmentBlocked(dive, position, pos) : segmentBlocked(position, pos, solids);
+  return along > 0 && miss < radius && !blocked ? along : Infinity;
 }
 
 export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number): Target | null {
@@ -211,7 +247,7 @@ export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number
   let nearest = Infinity;
   let target: Target | null = null;
   const check = (pos: Point, radius: number, reach: number, candidate: Target) => {
-    const along = aimAlong(position, forward, pos, radius);
+    const along = aimAlong(position, forward, pos, radius, dive);
     if (along <= reach && along < nearest) {
       nearest = along; target = candidate;
     }
@@ -249,7 +285,7 @@ function isTryingFlyingLoot(dive: Dive, position: Point, input: DiveInput): bool
   const forward = viewForward(input.yaw ?? 0, input.pitch ?? 0);
   // Consume F over airborne loot without making it an interaction target.
   return dive.flyingLoot.some(flight =>
-    aimAlong(position, forward, flyingLootPosition(flight), OBJECT_TUNING.itemSize[0]) <= TUNING.pickupDistance);
+    aimAlong(position, forward, flyingLootPosition(flight), OBJECT_TUNING.itemSize[0], dive) <= TUNING.pickupDistance);
 }
 
 const lootOf = (item: Loot): Loot => ({ id: item.id, antique: item.antique, appraisal: item.appraisal });
@@ -276,6 +312,35 @@ function take(dive: Dive, item: GroundItem): boolean {
   return true;
 }
 
+function resolveDropPosition(dive: Dive, position: Point, desired: Point, itemId: ItemId): Point {
+  const delta: Point = [desired[0] - position[0], desired[1] - position[1], desired[2] - position[2]];
+  const len = Math.hypot(delta[0], delta[1], delta[2]);
+  if (len <= 1e-6) return desired;
+  const margin = Math.max(itemLift(itemId) + 0.06, 0.18);
+  const probeScale = (len + margin) / len;
+  const probeDelta: Point = [delta[0] * probeScale, delta[1] * probeScale, delta[2] * probeScale];
+  const hit = dive.combat?.layout?.traceWall?.(position, probeDelta);
+  if (hit !== undefined) {
+    if (hit >= 1) return desired;
+    const safeDist = Math.max(0, hit * (len + margin) - margin);
+    const t = safeDist / len;
+    return [position[0] + delta[0] * t, position[1] + delta[1] * t, position[2] + delta[2] * t];
+  }
+  const probeEnd: Point = [position[0] + probeDelta[0], position[1] + probeDelta[1], position[2] + probeDelta[2]];
+  if (!segmentBlocked(position, probeEnd, solids)) return desired;
+  let lo = 0, hi = len;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    const t = mid / len;
+    const p: Point = [position[0] + delta[0] * t, position[1] + delta[1] * t, position[2] + delta[2] * t];
+    if (segmentBlocked(position, p, solids)) hi = mid;
+    else lo = mid;
+  }
+  const safeDist = Math.max(0, lo - margin);
+  const t = safeDist / len;
+  return [position[0] + delta[0] * t, position[1] + delta[1] * t, position[2] + delta[2] * t];
+}
+
 /** 背包界面手动丢弃（GDD §7.1）：东西留在原地，变成普通场景物品，可以再捡。 */
 export function dropItem(dive: Dive, index: number, position: Point): GroundItem | null {
   if (dive.phase !== 'playing') return null;
@@ -283,8 +348,14 @@ export function dropItem(dive: Dive, index: number, position: Point): GroundItem
   if (!loot) return null;
   const angle = dive.dropCount * 2.4;
   dive.full = false;
-  return place(dive, loot, [position[0] + Math.cos(angle) * TUNING.dropSpread, position[1] - TUNING.dropBelow,
-    position[2] + Math.sin(angle) * TUNING.dropSpread]);
+  const desired: Point = [
+    position[0] + Math.cos(angle) * TUNING.dropSpread,
+    position[1] - TUNING.dropBelow,
+    position[2] + Math.sin(angle) * TUNING.dropSpread,
+  ];
+  const item = place(dive, loot, resolveDropPosition(dive, position, desired, loot.id));
+  if (dive.nearbyPickupUids !== null) syncSelectedPickup(dive, position);
+  return item;
 }
 
 export function storeInSafetyBox(dive: Dive, index: number): boolean {

@@ -242,7 +242,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       }
     }
     const position = s.position as unknown as Point;
-    let checkKey = `${position[0]}|${position[1]}|${position[2]}|${s.selectedPickupUid ?? ''}|${bagFull ? cheapestBagPrice : -1}|${s.ground.length}`;
+    let checkKey = `${position[0]}|${position[1]}|${position[2]}|${s.selectedPickupUid ?? ''}|${s.nearbyPickupUids?.join(',') ?? ''}|${bagFull ? cheapestBagPrice : -1}|${s.ground.length}`;
     for (let i = 0; i < s.ground.length; i++) {
       const g = s.ground[i];
       checkKey += `|${g.uid}:${g.price}:${g.pos[0]},${g.pos[1]},${g.pos[2]}`;

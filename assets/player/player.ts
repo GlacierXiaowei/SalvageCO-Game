@@ -413,7 +413,18 @@ const player: Plugin = {
         else if (data.action === 'skip') finishTutorial(tutorial);
         else if (data.action === 'base') { if (returnToBase(session, 'profile') || freePreview()) toHub(); }
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
-        else if (data.action === 'drop' && typeof data.index === 'number' && diving()) dropItem(state, data.index, state.position);
+        else if (data.action === 'drop' && typeof data.index === 'number' && diving()) {
+          if (world.hasResource('PhysicsWorld')) {
+            const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
+            state.combat.layout.traceWall = (pos, d) => {
+              const length = Math.hypot(...d);
+              if (!length) return Infinity;
+              const hit = pw.raycast(vec3.create(...pos), vec3.create(d[0] / length, d[1] / length, d[2] / length), length, 0xffff_0001);
+              return hit ? hit.timeOfImpact / length : Infinity;
+            };
+          }
+          dropItem(state, data.index, state.position);
+        }
         else if (data.action === 'gallery' && !state.gallery) enterGallery('deep');
         else if (data.action === 'inspect-lab' && !state.inspectLab) {
           enterInspectLab(typeof data.search === 'string' ? data.search : '');
