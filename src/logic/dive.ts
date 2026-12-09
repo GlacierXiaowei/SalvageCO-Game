@@ -227,17 +227,36 @@ function syncSelectedPickup(dive: Dive, position: Point, pickupStep = 0): Ground
 const viewForward = (yaw: number, pitch: number) =>
   [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
+function isContainerBlocked(dive: Dive, position: Point, c: Container): boolean {
+  const center = containerCenter(c);
+  const delta: Point = [center[0] - position[0], center[1] - position[1], center[2] - position[2]];
+  const len = Math.hypot(delta[0], delta[1], delta[2]);
+  if (len <= 1e-6) return false;
+  const hit = dive.combat?.layout?.traceWall?.(position, delta);
+  if (hit === undefined) return segmentBlocked(position, center, solids);
+  if (hit >= 1 - 1e-4) return false;
+  const [sx, sy, sz] = containerSize(c.kind);
+  const hx = position[0] + delta[0] * hit;
+  const hy = position[1] + delta[1] * hit;
+  const hz = position[2] + delta[2] * hit;
+  const tol = 0.08;
+  return !(
+    Math.abs(hx - center[0]) <= sx / 2 + tol &&
+    Math.abs(hy - center[1]) <= sy / 2 + tol &&
+    Math.abs(hz - center[2]) <= sz / 2 + tol
+  );
+}
+
 function aimAlong(
   position: Point,
   forward: readonly number[],
   pos: Point,
   radius: number,
-  dive?: Pick<DiveVisibility, 'combat'>,
+  blocked: boolean,
 ): number {
   const delta = pos.map((v, i) => v - position[i]);
   const along = delta.reduce((s, v, i) => s + v * forward[i], 0);
   const miss = Math.hypot(...delta.map((v, i) => v - forward[i] * along));
-  const blocked = dive ? isSegmentBlocked(dive, position, pos) : segmentBlocked(position, pos, solids);
   return along > 0 && miss < radius && !blocked ? along : Infinity;
 }
 
@@ -246,17 +265,17 @@ export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number
   const forward = viewForward(yaw, pitch);
   let nearest = Infinity;
   let target: Target | null = null;
-  const check = (pos: Point, radius: number, reach: number, candidate: Target) => {
-    const along = aimAlong(position, forward, pos, radius, dive);
+  const check = (pos: Point, radius: number, reach: number, candidate: Target, blocked: boolean) => {
+    const along = aimAlong(position, forward, pos, radius, blocked);
     if (along <= reach && along < nearest) {
       nearest = along; target = candidate;
     }
   };
   for (const c of dive.containers)
-    check(containerCenter(c), TUNING.interactRadius, TUNING.containerDistance, { type: 'container', id: c.id });
+    check(containerCenter(c), TUNING.interactRadius, TUNING.containerDistance, { type: 'container', id: c.id }, isContainerBlocked(dive, position, c));
   for (const item of dive.ground) {
     if (!item.taken && distance(position, item.pos) <= TUNING.pickupDistance)
-      check(item.pos, OBJECT_TUNING.itemSize[0], TUNING.pickupDistance, { type: 'item', id: item.uid });
+      check(item.pos, OBJECT_TUNING.itemSize[0], TUNING.pickupDistance, { type: 'item', id: item.uid }, isSegmentBlocked(dive, position, item.pos));
   }
   return target;
 }
@@ -284,8 +303,10 @@ function launchLoot(dive: Dive, c: Container, elapsed: number) {
 function isTryingFlyingLoot(dive: Dive, position: Point, input: DiveInput): boolean {
   const forward = viewForward(input.yaw ?? 0, input.pitch ?? 0);
   // Consume F over airborne loot without making it an interaction target.
-  return dive.flyingLoot.some(flight =>
-    aimAlong(position, forward, flyingLootPosition(flight), OBJECT_TUNING.itemSize[0], dive) <= TUNING.pickupDistance);
+  return dive.flyingLoot.some(flight => {
+    const pos = flyingLootPosition(flight);
+    return aimAlong(position, forward, pos, OBJECT_TUNING.itemSize[0], isSegmentBlocked(dive, position, pos)) <= TUNING.pickupDistance;
+  });
 }
 
 const lootOf = (item: Loot): Loot => ({ id: item.id, antique: item.antique, appraisal: item.appraisal });

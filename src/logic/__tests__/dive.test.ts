@@ -642,3 +642,18 @@ it('blocks pickup across an intact deck slab even within 1.2m', () => {
   stepDive(d, 0.1, [0, -31.5, 0], null, false, true);
   expect(d.bag.items).toHaveLength(0);
 });
+
+it('targets containers when raycast hits their own collider, but blocks through walls', () => {
+  const d = createDive(1);
+  const c = d.containers[0];
+  const center = containerCenter(c);
+  const playerPos: [number, number, number] = [center[0], center[1], center[2] + 0.9];
+
+  // Ray hits container's own outer face (0.2m from center, inside container bounds) -> still targetable
+  d.combat.layout.traceWall = (_from, delta) => (0.9 - 0.2) / Math.hypot(...delta);
+  expect(targetAt(d, playerPos, 0, 0)).toEqual({ type: 'container', id: c.id });
+
+  // Ray hits a wall 0.5m in front of center (outside container bounds) -> blocked
+  d.combat.layout.traceWall = (_from, delta) => (0.9 - 0.5) / Math.hypot(...delta);
+  expect(targetAt(d, playerPos, 0, 0)).toBe(null);
+});
