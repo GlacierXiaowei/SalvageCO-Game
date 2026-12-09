@@ -1,6 +1,6 @@
 import { drawFromPacks, packReserve, shellPackKey } from './shell-packs.ts';
 import { ARSENAL as A, HIT_STOP, LAB_NAMES, LAB_TOOLS, SHIELD, type LabTool } from '../data/combat-arsenal.ts';
-import { DURABILITY, STAMINA, TUNING } from '../data/config.ts';
+import { INSPECT, DURABILITY, STAMINA, TUNING, type ItemId } from '../data/config.ts';
 import type { Point } from '../data/ship.ts';
 import { swimDelta, type SwimInput } from './movement.ts';
 import type { MonsterState } from './monster-arena.ts';
@@ -14,7 +14,7 @@ export interface CombatTargetSpec {
 export interface CombatLayout { traceWall?: (from: Point, delta: Point) => number; spawn: Point; solids: readonly Box[]; targets: readonly CombatTargetSpec[] }
 export interface CombatLabInput extends SwimInput {
   yaw: number; pitch: number; held: boolean; pressed: boolean; released: boolean; dash: boolean;
-  reload: boolean; reset: boolean; hurt: boolean; slot?: number;
+  reload: boolean; reset: boolean; hurt: boolean; slot?: number; inspect?: boolean;
 }
 export interface Target extends CombatTargetSpec {
   hp: number; maxHp: number; hurt: number; slow: number; velocity: Point;
@@ -57,8 +57,16 @@ interface Rush {
 interface PendingStrike { kind: 'fist' | 'crowbar' | 'lance' | 'mine'; left: number }
 export type LabEventKind = Effect;
 export type { LabEvent };
+export type InspectTarget =
+  | { kind: 'weapon'; tool: LabTool }
+  | { kind: 'collectible'; itemId: ItemId; antique: boolean };
+export interface InspectState {
+  target: InspectTarget;
+  elapsed: number;
+}
 export interface CombatSandbox {
   layout: CombatLayout; time: number; position: Point; tool: LabTool; hand: 'weapon' | 'empty' | 'item'; emptySwingAt: number; switchedAt: number; actionAt: number;
+  inspect: InspectState | null; inspectCancelAt: number; inspectSwallowHeld: boolean;
   pendingStrike: PendingStrike | null;
   cooldown: number; lanceHeld: boolean; lanceHoldTime: number; charging: boolean; charge: number; stamina: number; staminaIdle: number; exhausted: boolean;
   loaded: number; reserve: number; reloadLeft: number; shotgunLoaded: number; shotgunReserve: number; ammoSlots: (string | null)[]; sawSeconds: number; sawHeat: number;
@@ -100,6 +108,7 @@ const HARPOON_TOTAL = A.harpoon.capacity;
 export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
   return {
     layout, time: 0, position: layout.spawn, tool:'crowbar', hand:'weapon', emptySwingAt:-1, switchedAt:0, actionAt:-10, pendingStrike:null,
+    inspect: null, inspectCancelAt: -10, inspectSwallowHeld: false,
     cooldown:0, lanceHeld:false, lanceHoldTime:0, charging:false, charge:0, stamina:STAMINA.max, staminaIdle:0, exhausted:false,
     loaded:A.harpoon.clip, reserve:HARPOON_TOTAL-A.harpoon.clip, reloadLeft:0,
     shotgunLoaded:A.shotgun.clip, shotgunReserve:A.shotgun.capacity-A.shotgun.clip,
@@ -514,9 +523,10 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
     s.sawing=false; s.sawTargets=[]; s.sawTick=0; s.sawRunTime=0; s.sawBilled=0;
   }
 }
-/** 玩家挨打：E 突飞猛进全程无敌；挨打打断便携修复器读条。返回是否真的扣了血。 */
+/** 玩家挨打：E 突飞猛进全程无敌；挨打打断便携修复器读条与检视。返回是否真的扣了血。 */
 export function hurtPlayer(s: CombatSandbox,amount: number,from?: Point,monster?: string,heavy=false): boolean {
   if(s.rush?.kind==='dash') return false;
+  cancelInspect(s);
   s.hp=Math.max(0,s.hp-amount); s.repairTime=0; s.repairing=false;
   if(from) {
     s.hurtAt=s.time;
@@ -525,9 +535,10 @@ export function hurtPlayer(s: CombatSandbox,amount: number,from?: Point,monster?
   }
   return true;
 }
-/** 玩家眩晕（E 技能无敌帧期间免疫）：打断修复器读条与蓄力。返回是否生效。 */
+/** 玩家眩晕（E 技能无敌帧期间免疫）：打断修复器读条、蓄力与检视。返回是否生效。 */
 export function stunPlayer(s: CombatSandbox,seconds: number): boolean {
   if(s.rush?.kind==='dash' || seconds<=0) return false;
+  cancelInspect(s);
   s.stun=Math.max(s.stun,seconds); s.repairing=false; s.repairTime=0;
   s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.pendingStrike=null;
   return true;
@@ -590,16 +601,49 @@ function stepStamina(s: CombatSandbox,sprinting: boolean,dt: number): void {
     if(s.stamina>=STAMINA.resumeAt) s.exhausted=false;
   }
 }
-/** 切到空槽时也要取消未完成的蓄力、挥击、装填和修复。 */
+function clearActiveAction(s: CombatSandbox): void {
+  s.actionAt = -10; s.pendingStrike = null;
+  s.lanceHeld = false; s.lanceHoldTime = 0; s.charging = false; s.charge = 0; s.repairing = false; s.repairTime = 0; s.reloadLeft = 0;
+  s.sawing = false; s.sawRunTime = 0; s.sawBilled = 0; s.sawTargets = []; s.sawTick = 0;
+}
+/** 结束当前检视并记下时间，供显示层平滑插值回到正常手持。 */
+export function cancelInspect(s: CombatSandbox): boolean {
+  if (!s.inspect) return false;
+  s.inspect = null;
+  s.inspectCancelAt = s.time;
+  return true;
+}
+/** 手持武器时进入第一人称检视。空手/道具/突进/眩晕时不生效。 */
+export function startWeaponInspect(s: CombatSandbox): boolean {
+  if (s.hand !== 'weapon' || s.inspect !== null || s.stun > 0 || s.rush !== null) return false;
+  clearActiveAction(s);
+  s.inspect = { target: { kind: 'weapon', tool: s.tool }, elapsed: 0 };
+  return true;
+}
+/** 从背包触发指定武器/工具的第一人称临时检视，不改动当前手持栏位以便结束后还原。 */
+export function startToolInspect(s: CombatSandbox, tool: LabTool): boolean {
+  if (s.stun > 0 || s.rush !== null) return false;
+  clearActiveAction(s);
+  s.inspect = { target: { kind: 'weapon', tool }, elapsed: 0 };
+  return true;
+}
+/** 从背包触发藏品第一人称检视，不改动当前手持武器栏位以便结束后还原。 */
+export function startCollectibleInspect(s: CombatSandbox, itemId: ItemId, antique: boolean): boolean {
+  if (s.stun > 0 || s.rush !== null) return false;
+  clearActiveAction(s);
+  s.inspect = { target: { kind: 'collectible', itemId, antique }, elapsed: 0 };
+  return true;
+}
+/** 切到空槽时也要取消未完成的蓄力、挥击、装填、修复与检视。 */
 export function equipWeapon(s: CombatSandbox, tool: LabTool | undefined, occupied = false): void {
   const hand = tool ? 'weapon' : occupied ? 'item' : 'empty';
   if (s.hand === hand && (!tool || tool === s.tool)) return;
+  cancelInspect(s);
   s.hand = hand;
   s.emptySwingAt = -1;
   if (tool !== undefined) s.tool = tool;
-  s.switchedAt=s.time; s.actionAt=-10; s.pendingStrike=null;
-  s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0; s.reloadLeft=0;
-  s.sawing=false; s.sawRunTime=0; s.sawBilled=0; s.sawTargets=[]; s.sawTick=0;
+  s.switchedAt = s.time;
+  clearActiveAction(s);
 }
 export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number, externalSwim?: { moving: boolean; sprinting: boolean }): void {
   if(i.reset) {
@@ -609,19 +653,42 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
   }
   s.time+=dt;
   s.events=s.events.filter(e=>s.time-e.at<2.2);
-  // 眩晕：吞掉移动、冲刺、开火、换弹、技能与切换道具输入（视角由调用方减速）。
-  if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined};
+  // 眩晕：吞掉移动、冲刺、开火、换弹、技能、检视与切换道具输入（视角由调用方减速）。
+  if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined,inspect:false};
   // 安全区：吞掉开火 / 按住 / 松开，并撤销正在蓄力、待出手的动作（E 冲刺照常位移，伤害在 stepRush 里跳过）。
   if(s.safe) {
     i={...i,held:false,pressed:false,released:false};
     s.pendingStrike=null; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0;
   }
   refillTimers(s,dt); stepTargets(s,dt);
-  if(i.slot!==undefined) equipWeapon(s,LAB_TOOLS[i.slot-1]);
+  if(i.slot!==undefined) {
+    cancelInspect(s);
+    equipWeapon(s,LAB_TOOLS[i.slot-1]);
+  }
   const dir:Point=[Math.sin(i.yaw)*Math.cos(i.pitch),Math.sin(i.pitch),-Math.cos(i.yaw)*Math.cos(i.pitch)];
-  if(i.reload && s.hand === 'weapon') reload(s);
-  if(i.dash && s.charges>0 && !s.rush) startRush(s,'dash',dir);
+  if(i.reload) {
+    cancelInspect(s);
+    if(s.hand === 'weapon') reload(s);
+  }
+  if(i.dash) {
+    cancelInspect(s);
+    if(s.charges>0 && !s.rush) startRush(s,'dash',dir);
+  }
   if(i.hurt) hurtPlayer(s,40);
+  if(i.pressed && s.inspect) {
+    cancelInspect(s);
+    s.inspectSwallowHeld = true;
+    i = { ...i, pressed: false, held: false, released: false };
+  } else if (s.inspectSwallowHeld) {
+    if (!i.held) s.inspectSwallowHeld = false;
+    else i = { ...i, held: false, released: false };
+  }
+  if(s.inspect) {
+    s.inspect.elapsed += dt;
+    if(s.inspect.elapsed >= INSPECT.duration - 1e-8) s.inspect = null;
+  } else if(i.inspect) {
+    startWeaponInspect(s);
+  }
   if(i.pressed && s.hand !== 'item') press(s,dir);
   if(s.lanceHeld && i.held && !i.released) {
     s.lanceHoldTime+=dt;
@@ -634,7 +701,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
     if(!s.charging || s.charge<=1e-4) stabLance(s,dir);
     else startRush(s,'thrust',dir);
   }
-  const sawingNow=s.hand==='weapon' && s.tool==='saw' && i.held && !s.rush && s.sawSeconds>0 && !s.overheated;
+  const sawingNow=!s.inspect && s.hand==='weapon' && s.tool==='saw' && i.held && !s.rush && s.sawSeconds>0 && !s.overheated;
   if(s.rush) stepRush(s,s.rush,dt);
   else {
     const recoiling=s.recoilVel!==ZERO;
@@ -655,7 +722,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
     }
   }
   stepPendingStrike(s,dir,dt);
-  stepSaw(s,dir,i.held,dt);
+  stepSaw(s,dir,!s.inspect && i.held,dt);
   if(s.repairing) {
     if(moving || s.rush) {s.repairing=false; s.repairTime=0;}
     else {

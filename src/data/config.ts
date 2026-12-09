@@ -48,6 +48,19 @@ export const COMBAT = {
   monsters: { C: 0, B: 1, A: 1, S: 2, SS: 3, SSS: 4 },
 } as const;
 
+/** 第一人称检视动作唯一调参表：五段时长（s）、总时长（s）与被打断后的回归平滑时长（s）。 */
+export const INSPECT = {
+  stages: {
+    raise: 0.4,
+    palmUp: 0.8,
+    faceA: 3.0,
+    faceB: 3.0,
+    putBack: 0.8,
+  },
+  duration: 8.0,
+  returnSeconds: 0.24,
+} as const;
+
 // 作业平台大厅（2026-11-10 项目负责人新增方向，尚未并入 GDD）。数值实现暂定，待试玩。
 export const HUB = { walkSpeed: 3.4, gravity: 18, eye: 1.25, interactDistance: 3, interactRadius: 1.1 } as const;
 // 大厅与海里的大气：切换画面时由相机插件写进 Fog / DirectionalLight / Skylight。

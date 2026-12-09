@@ -1,11 +1,12 @@
 import type { EntityHandle } from '@forgeax/engine/ecs';
-import type { ContractId } from '../data/config.ts';
+import type { ContractId, ItemId } from '../data/config.ts';
 import type { GalleryStop } from '../data/gallery.ts';
 import type { StationId } from '../data/hub.ts';
 import type { V3 } from '../logic/movement.ts';
 import type { Dive } from '../logic/dive.ts';
 import type { Session } from '../logic/session.ts';
 import type { SoundReport } from '../logic/sound-cues.ts';
+import type { ItemRefs } from './collectible-fx.ts';
 /** 相机动态视角提示状态（供 camera.pack 读取并平滑插值 FOV）。 */
 export interface FovCue {
   readonly mode: 'normal' | 'sprint' | 'saw' | 'charge' | 'dash';
@@ -47,6 +48,7 @@ export interface SalvagePlayer extends Dive {
   /** 在体素样张预览场景里时是哪一份（src/data/gallery.ts）；不在时为 null。预览时 session 停在大厅不动。 */
   gallery: GalleryStop | null;
   roomLab: boolean;
+  inspectLab?: boolean;
   roomLabSeed: number;
   toggleFreighterDoor?: () => void;
   roomLabSearch?: string;
@@ -83,5 +85,6 @@ export function reportViewAssetProgress(
 declare module '@forgeax/engine/plugin' {
   interface EngineContextServices {
     salvagePlayer: SalvagePlayer;
+    collectibleRefs?: { refs: ItemRefs; itemRadii: Record<ItemId, number> };
   }
 }

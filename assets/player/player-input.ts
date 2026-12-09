@@ -20,6 +20,8 @@ export function sampleInput(input: InputSnapshot, enabled: boolean) {
     // 左键使用当前道具；获得鼠标锁定的那一次点击发生在锁定之前，不会算作出手。
     attack: enabled && input.mouse.justPressed(0),
     reload: pressed('KeyR'),
+    inspect: pressed('KeyY'),
+    dash: pressed('KeyE'),
     toolSlot,
     pickupStep, wheelStep: Math.sign(wheel),
     attackHeld: enabled && input.mouse.button(0), attackReleased: enabled && input.mouse.justReleased(0),

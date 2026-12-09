@@ -1767,6 +1767,15 @@ button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop
   object-fit: contain;
 }
 
+.pop-btn-wedge .pop-keycap {
+  min-width: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
 /* 特殊公共控件尺寸对齐 Pencil 标杆 */
 .pop-back-btn {
   min-width: 180px;
@@ -6477,8 +6486,16 @@ button.pop-slot {
   height: var(--fx-dive-detail-tool-height);
 }
 
+.dive-detail-modal--tool.dive-detail-modal--has-actions {
+  height: 312px;
+}
+
 .dive-detail-modal--compact {
   height: var(--fx-dive-detail-compact-height);
+}
+
+.dive-detail-modal--compact.dive-detail-modal--has-actions {
+  height: 228px;
 }
 
 .dive-detail-modal > .pop-face {
@@ -6545,23 +6562,20 @@ button.pop-slot {
   position: absolute;
   left: 0;
   right: 0;
-  top: var(--fx-dive-detail-actions-y);
+  bottom: 24px;
+  padding: 0 24px;
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: var(--fx-dive-detail-btn-gap);
-}
-
-.dive-detail-btn {
-  height: var(--fx-dive-detail-btn-height);
-  font-size: var(--fx-font-size-section);
+  gap: 24px;
 }
 
 .dive-detail-btn--drop {
-  width: var(--fx-dive-detail-drop-width);
+  min-width: 176px;
 }
 
-.dive-detail-btn--save {
-  width: var(--fx-dive-detail-save-width);
+.dive-detail-btn--inspect {
+  min-width: 204px;
 }
 
 .prompt {

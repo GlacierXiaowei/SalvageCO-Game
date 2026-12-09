@@ -482,6 +482,11 @@ export interface LabToolModel {
   yaw: number;
   pitch: number;
   roll: number;
+  inspectScale: number;
+  /** 检视阶段相机空间附加偏移，仅在检视展开姿态生效。 */
+  inspectOffset?: V3;
+  /** 检视旋转枢轴（模型局部坐标），用于把长条/偏心武器的转动中心移近机身中部。 */
+  inspectPivot?: V3;
   parts: readonly LabToolPart[];
 }
 
@@ -493,14 +498,14 @@ const register = (model:VoxelModel) => {
 };
 const part = (role:LabToolPart['role'],model:VoxelModel,at:V3):LabToolPart => ({role,key:register(model),at});
 export const LAB_MODELS: readonly LabToolModel[]=[
-  {key:toolMeshKey('crowbar',true),pos:[.46,-.48,-.46],yaw:-.08,pitch:-1.04,roll:.16,parts:[]},
-  {key:register(lanceBody()),pos:[.32,-.36,-.64],yaw:-.28,pitch:.06,roll:-.24,parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
-  {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),pos:[.31,-.33,-.52],yaw:-.16,pitch:.03,roll:-.10,parts:[]},
-  {key:register(twinBody()),pos:[.32,-.34,-.50],yaw:-.18,pitch:.04,roll:-.12,parts:[part('pump',twinPump(),PUMP_AT)]},
-  {key:register(cutterBody()),pos:[.28,-.50,-.52],yaw:-.26,pitch:-.20,roll:-.16,parts:[part('blade',cutterBlade(),BLADE_AT)]},
-  {key:register(pulseMine()),pos:[.30,-.32,-.50],yaw:-.20,pitch:.12,roll:-.12,parts:[]},
-  {key:register(injector),pos:[.31,-.33,-.48],yaw:-.30,pitch:.14,roll:.24,parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
-  {key:register(panoramaOptics()),pos:[.30,-.32,-.50],yaw:-.18,pitch:.04,roll:0,parts:[]},
+  {key:toolMeshKey('crowbar',true),pos:[.46,-.48,-.46],yaw:-.08,pitch:-1.04,roll:.16,inspectScale:0.85,inspectOffset:[0,-.26,-.18],parts:[]},
+  {key:register(lanceBody()),pos:[.32,-.36,-.64],yaw:-.28,pitch:.06,roll:-.24,inspectScale:0.62,inspectOffset:[0,-.02,-.02],inspectPivot:[0,0,-.188],parts:[part('tip',lanceTip(),LANCE_TIP_AT)]},
+  {key:toolMeshKey('harpoon',true),emptyKey:toolMeshKey('harpoon',false),pos:[.31,-.33,-.52],yaw:-.16,pitch:.03,roll:-.10,inspectScale:0.82,inspectOffset:[0,-.02,-.01],inspectPivot:[-.023,.047,-.266],parts:[]},
+  {key:register(twinBody()),pos:[.32,-.34,-.50],yaw:-.18,pitch:.04,roll:-.12,inspectScale:0.82,inspectOffset:[0,-.02,.03],inspectPivot:[0,.07,-.156],parts:[part('pump',twinPump(),PUMP_AT)]},
+  {key:register(cutterBody()),pos:[.28,-.50,-.52],yaw:-.26,pitch:-.20,roll:-.16,inspectScale:0.85,parts:[part('blade',cutterBlade(),BLADE_AT)]},
+  {key:register(pulseMine()),pos:[.30,-.32,-.50],yaw:-.20,pitch:.12,roll:-.12,inspectScale:1.05,inspectOffset:[0,-.02,.07],inspectPivot:[0,.117,0],parts:[]},
+  {key:register(injector),pos:[.31,-.33,-.48],yaw:-.30,pitch:.14,roll:.24,inspectScale:1.15,inspectOffset:[0,-.02,.03],inspectPivot:[0,.055,-.102],parts:[part('needle',needle,NEEDLE_AT),part('serum',serum,SERUM_AT)]},
+  {key:register(panoramaOptics()),pos:[.30,-.32,-.50],yaw:-.18,pitch:.04,roll:0,inspectScale:1.0,parts:[]},
 ];
 // 非战斗道具以封装收纳袋持握，霰弹组在袋口露出弹筒。
 const pouch: VoxelModel = { id: 'utility-pouch', unit: fine, pedestal: false, role: 'interactive', shapes: [

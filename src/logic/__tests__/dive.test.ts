@@ -3,7 +3,7 @@ import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
 import { CHEST_BERTHS, MONSTER_DENS, OBJECT_TUNING, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, type Point } from '../../data/ship.ts';
-import { activeDiveTool, canSprint, containerCenter, createDive, damage, defaultPickupItem, dropItem, flyingLootPosition, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
+import { activeDiveTool, canSprint, containerCenter, createDive, damage, defaultPickupItem, dropItem, flyingLootPosition, inspectCollectible, inspectLoadoutTool, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { faceValue, plain } from '../loot.ts';
 
@@ -504,4 +504,79 @@ it('keeps nearbyGroundItems ordered by distance ascending even when the farthest
   expect(nearbyGroundItems(d, pos).map(i => i.uid)).toEqual(['near-chip', 'mid-knife', 'far-ruby']);
   stepDive(d, 0.1, pos, null, false, false);
   expect(d.selectedPickupUid).toBe('far-ruby');
+});
+
+it('handles weapon and collectible inspect lifecycle, interrupts, and non-interrupts in dive', () => {
+  const d = createDive(1, {
+    loadout: ['fixed:crowbar', 'fixed:harpoon', 'product:flare', null, null, 'product:shellPack', null, null],
+  });
+  d.bag.items.push({ id: 'amber', antique: true, appraisal: 1 });
+  d.combat.loaded = 2;
+
+  // Empty, utility item, and shell pack ignore Y.
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 2, inspect: true });
+  expect(d.combat.hand).toBe('item');
+  expect(d.combat.inspect).toBeNull();
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 3, inspect: true });
+  expect(d.combat.hand).toBe('empty');
+  expect(d.combat.inspect).toBeNull();
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 5, inspect: true });
+  expect(d.combat.inspect).toBeNull();
+
+  // Hold harpoon (slot 1), trigger collectible inspect from bag, finish 8.0s -> restores harpoon.
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 1 });
+  expect(d.combat.tool).toBe('harpoon');
+  expect(inspectCollectible(d, 0)).toBe(true);
+  expect(d.combat.inspect?.target).toEqual({ kind: 'collectible', itemId: 'amber', antique: true });
+  // Swim & Shift sprint do not interrupt.
+  for (let i = 0; i < 40; i++) stepDive(d, 0.1, [0, -5, 4], null, false, false, { moving: true, sprinting: true });
+  expect(d.combat.inspect).not.toBeNull();
+  for (let i = 0; i < 40; i++) stepDive(d, 0.1, [0, -5, 4], null, false, false, { moving: true, sprinting: true });
+  expect(d.combat.inspect).toBeNull();
+  expect(d.combat.hand).toBe('weapon');
+  expect(d.combat.tool).toBe('harpoon');
+
+  // Inspecting another weapon (slot 0 crowbar) from bag keeps activeSlot=1 and restores harpoon after 8.0s.
+  expect(inspectLoadoutTool(d, 0)).toBe(true);
+  expect(d.activeSlot).toBe(1);
+  expect(d.combat.tool).toBe('harpoon');
+  expect(d.combat.inspect?.target).toEqual({ kind: 'weapon', tool: 'crowbar' });
+  for (let i = 0; i < 80; i++) stepDive(d, 0.1, [0, -5, 4], null, false, false, { moving: true });
+  expect(d.combat.inspect).toBeNull();
+  expect(d.activeSlot).toBe(1);
+  expect(d.combat.tool).toBe('harpoon');
+  expect(inspectLoadoutTool(d, 2)).toBe(false);
+  expect(inspectLoadoutTool(d, 5)).toBe(false);
+
+  // First left click during inspect cancels WITHOUT firing, and restores prior weapon.
+  expect(inspectCollectible(d, 0)).toBe(true);
+  const boltsBefore = d.combat.loaded;
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { attack: true, attackHeld: true });
+  expect(d.combat.inspect).toBeNull();
+  expect(d.combat.loaded).toBe(boltsBefore);
+
+  // R cancels and reloads; digit cancels and switches; wheel / bagOpen / damage / E dash each cancel.
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
+  expect(d.combat.inspect?.target).toEqual({ kind: 'weapon', tool: 'harpoon' });
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { reload: true });
+  expect(d.combat.inspect).toBeNull();
+  expect(d.combat.reloadLeft).toBeGreaterThan(0);
+
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 0 });
+  expect(d.combat.inspect).toBeNull();
+  expect(d.activeSlot).toBe(0);
+  expect(d.combat.tool).toBe('crowbar');
+
+  for (const interrupt of [{ wheel: true }, { bagOpen: true }, { dash: true }] as const) {
+    stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
+    expect(d.combat.inspect).not.toBeNull();
+    stepDive(d, 0.05, [0, -5, 4], null, false, false, interrupt);
+    expect(d.combat.inspect).toBeNull();
+  }
+
+  stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
+  expect(d.combat.inspect).not.toBeNull();
+  damage(d, 10);
+  expect(d.combat.inspect).toBeNull();
 });
