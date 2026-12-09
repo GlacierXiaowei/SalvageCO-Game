@@ -5,8 +5,9 @@
 import { CONTRACT_ORDER, type ContainerKind, type ContractId } from '../src/data/config.ts';
 import { WRECK_DECALS } from '../src/data/decals.ts';
 import { CONTAINER_MODELS, GAME_MESHES, anglerMeshKey, containerMeshKey, itemMeshKey, toolMeshKey, BOAT_MESH, HAND_MESH } from '../src/data/game-models.ts';
-import { HUB_LIGHTS } from '../src/data/hub.ts';
-import { HUB_CHUNKS, hubModel } from '../src/data/hub-model.ts';
+import { LOBBY_LIGHTS, LOBBY_MOUNTS } from '../src/data/lobby-layout.ts';
+import { sub, subDetail } from '../src/data/freighter-model.ts';
+import { HUB_CHUNKS, hubPart, seaModel } from '../src/data/hub-model.ts';
 import { ITEMS } from '../src/data/config.ts';
 import { SHIP_CHUNKS, shipModel } from '../src/data/ship-model.ts';
 import { createDive } from '../src/logic/dive.ts';
@@ -403,7 +404,9 @@ const cost = (key: string) => small.get(key)!;
 
 const chunks = (model: ReturnType<typeof shipModel>, list: readonly { lo: readonly [number, number, number]; hi: readonly [number, number, number] }[]) =>
   list.reduce((sum, chunk) => add(sum, measure(meshVoxels(voxelize(model, model.unit, chunk)))), zero);
-const wreck = chunks(shipModel(), SHIP_CHUNKS), hub = chunks(hubModel(), HUB_CHUNKS);
+const wreck = chunks(shipModel(), SHIP_CHUNKS), hub = [...HUB_CHUNKS.map((_,i)=>hubPart(i).model),seaModel(),sub().model,subDetail()].reduce(
+  (sum,m)=>add(sum,measure(meshVoxels(voxelizeModel(m)))),zero);
+const mounted=LOBBY_MOUNTS.flatMap(m=>m.parts).reduce((sum,p)=>add(sum,cost(p.key)),zero);
 const decals: Cost = { tris: WRECK_DECALS.length * 2, draws: WRECK_DECALS.length };
 const boat = cost(BOAT_MESH);
 
@@ -412,7 +415,7 @@ const row = (name: string, c: Cost) => console.log([name, Math.round(c.tris), c.
 row('wreck (30 chunks)', wreck);
 row('wreck decals', decals);
 row('dive boat', boat);
-row('hub (3 chunks) + hub boat', add(hub, boat));
+row('survey vessel + submarine + equipment', add(hub, mounted));
 
 /** 一局里的动态内容：全部容器、全部开出来的物品（最坏情况：全开且都没捡）、怪物、手和工具、六支叉子。 */
 function dive(contract: ContractId) {
@@ -448,8 +451,8 @@ const diveScene = add(diveTotal, { tris: 12, draws: 1 });
 console.log('');
 row('dive scene, everything drawn (upper bound)', diveScene);
 console.log(`point lights in a dive (upper bound)\t${topLights + 1} + headlamp spot`);
-row('hub scene', add(add(hub, boat), { tris: 24, draws: 2 }));
-console.log(`point lights in the hub\t${HUB_LIGHTS.length}`);
+row('hub scene', add(hub, mounted));
+console.log(`point lights in the hub\t${LOBBY_LIGHTS.length}`);
 console.log('');
 console.log(`budget\ttris < 500000\tdraw calls < 300\tlocal lights <= 256`);
 console.log(`dive\t${diveScene.tris < 500000 ? 'ok' : 'OVER'}\t${diveScene.draws < 300 ? 'ok' : 'OVER'}\t${topLights + 2 <= 256 ? 'ok' : 'OVER'}`);

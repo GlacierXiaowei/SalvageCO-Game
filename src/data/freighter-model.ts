@@ -3,7 +3,7 @@ import { upperHullPieces } from './l1-l2-assets.ts';
 import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES } from './room-modules.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
-import { type V3 } from './voxel-shapes.ts';
+import { cyl, rod, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type HullGroup = 'bow'|'mid'|'stern'|'topsides';
 export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 };
@@ -296,20 +296,72 @@ function weatherDecks():HullPiece[] {
   return [...groups.values()];
 }
 
-function sub() {
+export function sub() {
   const p=new RoomParts('submarine');
-  for(let i=0;i<24;i++) {
-    const x=-4.5+i*.375,r=Math.sqrt(1-((x+.1875)/4.5)**2);
-    p.drum(0,[x+.1875,0,0],1.15*r,.1875,i<4?'marine-glass':'safety-yellow');
-    p.solids.push({min:[x,-.8*r,-.86*r],max:[x+.375,.8*r,.86*r]});
+  const yellow='survey-yellow',steel='survey-basalt',silver='survey-silver',glass='survey-glass';
+  // Pressure barrel with laminated viewport at the negative-X nose.
+  const radius=(x:number)=>1.07*Math.sqrt(Math.max(0,1-((x+.37)/3.54)**2));
+  for(let i=0;i<64;i++){
+    const x=-3.875+i*.109375,r=radius(x+.0546875);
+    p.drum(0,[x+.0546875,.13,0],r,.0546875,x< -2.67?glass:yellow);
+    // Three stacked chords follow the round pressure body without filling its corners.
+    for(const [y0,y1,w] of [[-.94,-.54,.65],[-.54,.54,.96],[.54,.94,.65]]){
+      p.solids.push({min:[x,.13+y0*r,-w*r],max:[x+.109375,.13+y1*r,w*r]});
+    }
   }
-  p.block([-.88,.82,-.62],[.91,1.66,.62],steel);
-  p.drum(1,[0,1.67,0],.57,.10,'door-frame');
-  for(const z of [-1.02,1.02]) {
-    p.bar([-2.8,-1.32,z],[2.83,-1.32,z],.095,steel,true);
-    for(const x of [-1.8,1.8]) p.bar([x,-.51,z*.72],[x,-1.32,z],.08,steel,true);
+  for(const x of [-2.65,-2.49,1.91,2.85])p.ring(0,[x,.13,0],radius(x),.055,x===-2.49?silver:steel);
+  for(const side of [-1,1]){
+    const z=side*.90;
+    p.bar([-2.48,-1.28,z],[2.85,-1.28,z],.11,steel,true);
+    for(const x of [-1.7,1.9])p.bar([x,-.48,z*.72],[x,-1.27,z],.085,silver,true);
+    p.cbox([-.91,-.17,side>0?.94:-1.14],[1.17,.28,side>0?1.14:-.94],.09,steel,true);
+    for(let j=0;j<6;j++)p.bar([-.72+j*.30,-.03,side*1.146],[-.59+j*.30,.19,side*1.146],.037,silver);
+    // Paired articulated recovery arms; the claws remain open.
+    const shoulder:V3=[-1.64,-.51,z*.89],elbow:V3=[-2.65,-1.20,z],wrist:V3=[-3.89,-.92,z*.83];
+    p.bar(shoulder,elbow,.135,yellow,true);p.bar(elbow,wrist,.105,silver,true);
+    p.bar([-1.85,-.55,z],[-2.56,-.94,z],.055,steel);
+    for(const joint of [shoulder,elbow,wrist])p.drum(2,joint,.155,.105,steel,true);
+    for(const t of [-1,1]){
+      const jaw:V3=[-4.28,-.91+t*.19,z*.83];
+      p.bar(wrist,jaw,.068,steel,true);p.spike(jaw,[-4.48,-.90+t*.09,z*.83],.075,.035,silver,true);
+    }
+    const lamp:V3=[-2.60,.64,side*.67];
+    p.drum(0,lamp,.20,.24,steel,true);p.drum(0,[-2.86,lamp[1],lamp[2]],.157,.048,'survey-white',true);
+    p.ring(0,[-2.91,lamp[1],lamp[2]],.167,.035,silver);
+  }
+  p.lathe([0,1.03,0],.47,.60,y=>y<.12?.60:.48,yellow,true);
+  p.drum(1,[0,1.53,0],.53,.075,steel,true);
+  p.drum(1,[0,1.62,0],.45,.035,silver,true);
+  for(const x of [-.18,.18])p.bar([x,1.64,0],[x,1.76,0],.034,steel,true);
+  p.bar([-.18,1.76,0],[.18,1.76,0],.037,steel,true);
+  p.drum(0,[3.51,.12,0],.20,.69,steel,true);
+  for(const x of [3.72,4.39])p.ring(0,[x,.12,0],.72,.095,yellow);
+  // Shroud is hollow: reserve tangential collision segments, never a solid disk.
+  for(let i=0;i<24;i++){
+    const a=2*Math.PI*i/24,b=a+2*Math.PI/24;
+    const y=.12+.72*Math.cos(a),z=.72*Math.sin(a);
+    p.bar([3.73,y,z],[4.39,y,z],.095,yellow,true);
+    p.bar([4.39,y,z],[4.39,.12+.72*Math.cos(b),.72*Math.sin(b)],.077,steel,true);
+  }
+  for(let i=0;i<5;i++){
+    const a=i*2*Math.PI/5;
+    p.spike([4.03,.12,0],[4.18,.12+.59*Math.cos(a),.59*Math.sin(a)],.15,.085,silver,true);
   }
   return p;
+}
+
+// Fine hatch dogs, viewport studs, glass reflections and machined lamp grilles.
+export function subDetail(){
+  const u=1/64,shapes:Shape[]=[];
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    shapes.push(cyl(0,[-2.70,.13+.809*Math.cos(a),.809*Math.sin(a)],.038,.036,'survey-silver'));
+    if(i%2===0)shapes.push(cyl(1,[.385*Math.cos(a),1.665,.385*Math.sin(a)],.038,.025,'survey-basalt'));
+  }
+  for(const z of [-.67,.67])for(const d of [-.09,0,.09])
+    shapes.push(rod([-2.922,.64+d,z-.105],[-2.922,.64+d,z+.105],.014,'survey-silver'));
+  for(const sign of [-1,1])shapes.push(rod([-3.46,.65,sign*.102],[-3.27,.73,sign*.29],.026,'survey-sea'));
+  return {id:'submarine-trim',unit:u,pedestal:false,role:'scenery',shapes} satisfies VoxelModel;
 }
 
 export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {

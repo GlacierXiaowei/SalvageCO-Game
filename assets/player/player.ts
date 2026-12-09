@@ -397,7 +397,7 @@ const player: Plugin = {
               arenaDebugToggle.push(input.keyboard.justPressedCode('F8'));
             }
           } else if (state.roomLab) {
-            for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
+            if(params.get('room-lab')!=='lobby') for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
           } else if (state.gallery) {
             if (input.keyboard.justPressedCode('Digit1')) enterGallery('shallow');
             else if (input.keyboard.justPressedCode('Digit2')) enterGallery('deep');
