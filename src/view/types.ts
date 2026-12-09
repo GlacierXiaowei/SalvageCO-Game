@@ -49,6 +49,8 @@ export interface SalvagePlayer extends Dive {
   roomLabSearch?: string;
   /** 预览/实机夜视仪开关（按 N 切换，或 URL 传 &nv=1 默认开启）。 */
   nightVision: boolean;
+  /** 头灯压暗过渡（camera.pack 每帧写入）：0 = 头灯开启、完全压暗到 HEADLAMP.surfaceDim，1 = 不压暗；未写入时按 1。 */
+  lampSurface?: number;
   /** 结算 3D 背景过渡期是否激活（用于驱动 3D 海底压暗幕布与释放守卫）。 */
   resultBackdropActive?: boolean;
   /** 结算开场 3D 平面体素特效触发信号（仅在 result 3D 背景期由 UI 砸字时刻下发）。 */

@@ -28,16 +28,19 @@ export function clearEquipmentDraft(state: EquipmentPageState): void {
   state.pending.fill(null);
   state.status = '';
 }
-export function syncEquipmentTransactions(state: EquipmentPageState, view: EquipmentBayView): void {
+export function syncEquipmentTransactions(state: EquipmentPageState, view: EquipmentBayView): boolean {
+  let purchased = false;
   if (state.purchase?.every((id, index) => id === null || view.carried[index]?.key === 'product:' + id)) {
     state.purchase = null;
     clearEquipmentDraft(state);
+    purchased = true;
   }
   const move = state.moving;
-  if (!move || view.carried[move.to]?.key !== move.key) return;
+  if (!move || view.carried[move.to]?.key !== move.key) return purchased;
   const { from, to } = move;
   [state.pending[from], state.pending[to]] = [state.pending[to], state.pending[from]];
   state.moving = null;
+  return purchased;
 }
 const carryBusy = (state: EquipmentPageState) => state.moving !== null || state.purchase !== null;
 export interface EquipmentPageActions {

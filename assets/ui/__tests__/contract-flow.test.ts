@@ -584,8 +584,8 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   const v = await mount();
   const company = v.session.company;
   warehouseEquipmentLoot(company, 12, [
-    { id: 'silver', antique: false, face: 5000, value: 5000 },
-    { id: 'valve', antique: false, face: 2500, value: 2500 },
+    { id: 'telescope', antique: false, face: 5000, value: 5000 },
+    { id: 'knife', antique: false, face: 2500, value: 2500 },
     { id: 'watch', antique: false, face: 1500, value: 1500 },
   ]);
   v.update();
@@ -668,7 +668,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   const beforeSale = company.money;
   v.query('.equipment-sell').click();
   await vi.waitFor(() => expect(company.money).toBe(beforeSale + 6500));
-  expect(company.equipment.loot.map(item => item.id)).toEqual(['valve']);
+  expect(company.equipment.loot.map(item => item.id)).toEqual(['knife']);
   expect(v.query<HTMLButtonElement>('.equipment-sell').disabled).toBe(true);
 
   tab('shop');
@@ -828,4 +828,46 @@ it('rolls only .contracts-track on refresh with tickets, locks reentrancy, block
   await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
   expect(sentActions).not.toContain('refresh-board');
   expect(shadow.querySelector<HTMLElement>('.contracts-track')!.style.getPropertyValue('margin-left')).toBe('');
+});
+
+it('shows loadout-feedback modal after buying invalid shell pack config and blocks contract-depart until fixed', async () => {
+  const v = await mount();
+  const company = v.session.company;
+  company.money = 500_000;
+  v.update();
+  v.click('open-equipment');
+  await v.visible('equipment');
+  v.query('[data-equipment-tab="shop"]').click();
+
+  // Buy 1 shell pack without a shotgun -> modal warns about missing shotgun.
+  v.query('[data-product-id="shellPack"]').click();
+  v.query('.equipment-buy').click();
+  await vi.waitFor(() => expect(v.query('.pop-confirm-heading')?.textContent).toBe('请调整背包配置'));
+  expect(v.query('.pop-confirm-message').textContent).toBe('必须要携带气动喷子才能够携带气动喷子弹药袋');
+  v.click('close-modal');
+  await vi.waitFor(() => expect(v.slot('modal-layer').hidden).toBe(true));
+
+  // Buy a shotgun + 2 more shell packs (total 3) -> modal warns about 2-pack limit.
+  v.query('[data-product-id="shotgun"]').click();
+  v.query('[data-product-id="shellPack"]').click();
+  v.query('[data-product-id="shellPack"]').click();
+  v.query('.equipment-buy').click();
+  await vi.waitFor(() => expect(v.query('.pop-confirm-heading')?.textContent).toBe('请调整背包配置'));
+  expect(v.query('.pop-confirm-message').textContent).toBe('一局游戏最多携带两个气动喷子弹药袋');
+  v.click('close-modal');
+  await vi.waitFor(() => expect(v.slot('modal-layer').hidden).toBe(true));
+
+  // Leave equipment, go to contracts -> prep -> try contract-depart: blocked with same modal without launching.
+  v.key('Escape');
+  await v.visible('hub');
+  v.click('open-contracts');
+  await v.visible('contracts');
+  v.query('.contract-card').click();
+  v.click('contract-select');
+  await v.visible('prep');
+  const beforeScreen = v.session.screen;
+  v.click('contract-depart');
+  await vi.waitFor(() => expect(v.query('.pop-confirm-heading')?.textContent).toBe('请调整背包配置'));
+  expect(v.query('.pop-confirm-message').textContent).toBe('一局游戏最多携带两个气动喷子弹药袋');
+  expect(v.session.screen).toBe(beforeScreen);
 });

@@ -106,9 +106,10 @@ describe('facing and headlamp', () => {
   it('smoothly dims headlamp and body fill near walls and keeps fill range within 4-5m', () => {
     expect(HEADLAMP.intensity).toBe(175);
     expect(HEADLAMP.range).toBe(16);
-    expect(HEADLAMP.fill.intensity).toBe(10);
+    expect(HEADLAMP.fill.intensity).toBe(8);
     expect(HEADLAMP.minScale).toBe(0.38);
-    expect(HEADLAMP.fill.minScale).toBe(0.38);
+    expect(HEADLAMP.fill.minScale).toBe(0.28);
+    expect(HEADLAMP.surfaceDim).toEqual({ held: 0.6, item: 0.8 });
     expect(HEADLAMP.fill.range).toBeGreaterThanOrEqual(4);
     expect(HEADLAMP.fill.range).toBeLessThanOrEqual(5);
     expect(HEADLAMP.farDist).toBe(2.4);
@@ -119,7 +120,7 @@ describe('facing and headlamp', () => {
     const mid = headlampScale((HEADLAMP.nearDist + HEADLAMP.farDist) / 2);
     expect(mid).toBeGreaterThan(HEADLAMP.minScale);
     expect(mid).toBeLessThan(1);
-    expect(headlampFillScale(HEADLAMP.minScale)).toBeCloseTo(0.38);
+    expect(headlampFillScale(HEADLAMP.minScale)).toBeCloseTo(0.28);
     expect(headlampFillScale(1)).toBeCloseTo(1);
     const dimmed = stepSmooth(1, HEADLAMP.minScale, 0.05);
     const brightened = stepSmooth(HEADLAMP.minScale, 1, 0.05);

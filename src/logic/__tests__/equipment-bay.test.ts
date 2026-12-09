@@ -9,6 +9,7 @@ import { damage, repair, stepDive, storeInSafetyBox } from '../dive.ts';
 import { plain } from '../loot.ts';
 import { applySave, parseSave, toSave } from '../save.ts';
 import { createSession, finishDive, launch, cancelFailedLaunch } from '../session.ts';
+import { validateCarriedShellPacks } from '../shell-packs.ts';
 
 describe('equipment bay', () => {
   it('prices twelve shells and keeps the partial pack through settlement, storage and reload', () => {
@@ -24,9 +25,9 @@ describe('equipment bay', () => {
     tick(1.2,{toolSlot:2,attack:true});tick(1.2,{attack:true});
     tick(.01,{reload:true});tick(1.5);
     const saved = parseSave(toSave(s,true));
-    expect(saved?.equipment?.carried[3]).toBe('product:shellPack:10');
+    expect(saved?.equipment?.carried[4]).toBe('product:shellPack:10');
     s.dive.phase='success'; finishDive(s);
-    unequipCarriedSlot(c,3);
+    unequipCarriedSlot(c,4);
     const packs=equipmentView(c).stock.filter(item=>item.id==='shellPack');
     expect(packs.map(item=>item.key)).toEqual(['product:shellPack:10']);
     expect(equipFromBagToCarried(c,packs[0].key)).toBe(true);
@@ -110,17 +111,17 @@ describe('equipment bay', () => {
     const offer = s.board[0];
     s.selectedOfferId = offer.id;
     expect(launch(s, offer.id)).toBe(true);
-    s.dive.bag.items.push(plain('silver'), plain('vase'));
+    s.dive.bag.items.push(plain('telescope'), plain('porcelain'));
     expect(storeInSafetyBox(s.dive, 0)).toBe(true);
     stepDive(s.dive, s.dive.oxygen, [0, -5, 4], null, false, false);
     const cash = s.company.money;
-    expect(finishDive(s)?.items.map(i => i.id)).toEqual(['silver']);
+    expect(finishDive(s)?.items.map(i => i.id)).toEqual(['telescope']);
     expect(s.company.money).toBe(cash);
     const [silver] = equipmentView(s.company).stock;
     const keys = [silver.key, silver.key, 'fixed:crowbar'];
-    expect(sellEquipmentItems(s.company, keys)).toBe(ITEMS.silver.price);
+    expect(sellEquipmentItems(s.company, keys)).toBe(ITEMS.telescope.price);
     expect(sellEquipmentItems(s.company, keys)).toBe(0);
-    expect(s.company.money).toBe(cash + ITEMS.silver.price);
+    expect(s.company.money).toBe(cash + ITEMS.telescope.price);
   });
 
   it('moves individual copies between the bag and indexed carry slots without duplicating them', () => {
@@ -220,5 +221,59 @@ describe('equipment bay', () => {
     expect(applySave(fresh, legacy)).not.toBeNull();
     expect(equipmentView(fresh.company).gear.find(g => g.id === 'suit')?.level).toBe(2);
     expect(fresh.company.equipment.autoRepair).toBe(true);
+  });
+
+  it('allows buying over-limit or unbacked shell packs but blocks launch until fixed, and organizes 1-4 packs into 5-8 on dive entry', () => {
+    const s = createSession(2), c = s.company;
+    c.money = 500_000;
+    const offer = s.board[0];
+    s.selectedOfferId = offer.id;
+
+    // Buying a shell pack without a shotgun succeeds in shop, but launch is blocked without spending fee.
+    expect(buyEquipmentIntoCarried(c, [null, null, 'shellPack', null, null, null, null, null])).toBe(true);
+    expect(validateCarriedShellPacks(c.equipment.carried)).toBe('missing-shotgun');
+    const cashAfterFirstBuy = c.money;
+    expect(launch(s, offer.id)).toBe(false);
+    expect(s.screen).toBe('base');
+    expect(c.money).toBe(cashAfterFirstBuy);
+
+    // Buying a shotgun + 2 more shell packs (total 3) also succeeds in shop, and launch is blocked for >2 packs.
+    expect(buyEquipmentIntoCarried(c, [null, null, null, 'shotgun', 'shellPack', 'shellPack', null, null])).toBe(true);
+    expect(validateCarriedShellPacks(c.equipment.carried)).toBe('too-many-shell-packs');
+    expect(launch(s, offer.id)).toBe(false);
+    expect(s.screen).toBe('base');
+
+    // Unequipping 1 pack makes configuration valid; entering water swaps 1-4 packs to 5-8 preserving other items' order.
+    expect(unequipCarriedSlot(c, 5)).toBe(true);
+    expect(validateCarriedShellPacks(c.equipment.carried)).toBeNull();
+    c.equipment.carried = [
+      'fixed:crowbar', 'product:shellPack', 'fixed:harpoon', 'product:shotgun',
+      'product:flare', 'product:repair', 'product:shellPack', 'product:repair',
+    ];
+    expect(launch(s, offer.id)).toBe(true);
+    expect(s.dive.loadout).toEqual([
+      'fixed:crowbar', 'product:flare', 'fixed:harpoon', 'product:shotgun',
+      'product:shellPack', 'product:repair', 'product:shellPack', 'product:repair',
+    ]);
+  });
+
+  it('organizes shell packs placed in 1-4 by legacy saves into 5-8 upon entering water', () => {
+    const s = createSession(3), c = s.company;
+    c.money = 500_000;
+    expect(buyEquipmentProducts(c, ['shotgun', 'shellPack'])).toBe(true);
+    c.equipment.carried = ['fixed:crowbar', 'product:shellPack', 'product:shotgun', null, null, null, null, null];
+    const saved = JSON.parse(JSON.stringify(toSave(s, true)));
+
+    const restored = createSession(3);
+    expect(applySave(restored, saved)).not.toBeNull();
+    expect(restored.company.equipment.carried).toEqual([
+      'fixed:crowbar', 'product:shellPack', 'product:shotgun', null, null, null, null, null,
+    ]);
+    const offer = restored.board[0];
+    restored.selectedOfferId = offer.id;
+    expect(launch(restored, offer.id)).toBe(true);
+    expect(restored.dive.loadout).toEqual([
+      'fixed:crowbar', null, 'product:shotgun', null, 'product:shellPack', null, null, null,
+    ]);
   });
 });

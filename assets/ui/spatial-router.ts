@@ -1,4 +1,5 @@
 import type { SaveData } from '../../src/logic/save.ts';
+import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
 import type { SingleFlightQueue } from './action-queue.ts';
 import { renderContractBoard } from './contract-pages.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
@@ -148,7 +149,14 @@ export function createSpatialRouter(
     }
     if (action === 'contract-depart') {
       const offerId = deps.latestState!.selectedOfferId;
-      if (offerId && deps.basePage === 'prep') transitionQueue.enqueue(() => departFromPrep(offerId));
+      if (offerId && deps.basePage === 'prep') {
+        const issue = validateCarriedShellPacks(deps.latestState!.company.equipment.carried.map(item => item?.key ?? null));
+        if (issue) {
+          pushModal({ kind: 'loadout-feedback', issue });
+          return true;
+        }
+        transitionQueue.enqueue(() => departFromPrep(offerId));
+      }
       return true;
     }
     return false;

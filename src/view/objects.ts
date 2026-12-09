@@ -3,15 +3,17 @@ import type { Plugin } from '@forgeax/engine/plugin';
 import { MeshFilter, MeshRenderer, PointLight } from '@forgeax/engine/render';
 import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
-import { ITEMS, type ContainerKind } from '../data/config.ts';
-import { CONTAINER_MODELS, containerSolids, type ContainerPart, containerMeshKey, itemMeshKey } from '../data/game-models.ts';
+import { HEADLAMP, ITEMS, type ContainerKind, type ItemId } from '../data/config.ts';
+import { CONTAINER_MODELS, containerSolids, type ContainerPart, containerMeshKey } from '../data/game-models.ts';
 import { lightColor } from '../data/palette.ts';
-import { type Container, type GroundItem } from '../logic/dive.ts';
-import { ITEM_AURA, ITEM_SPIN, containerPose, itemLift, turnY } from '../logic/placement.ts';
+import { flyingLootPosition, type Container, type GroundItem } from '../logic/dive.ts';
+import { containerPose, itemLift } from '../logic/placement.ts';
+import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
+import { loadCollectibleAssets, mountCollectible, type ItemRefs } from './collectible-fx.ts';
 import { reportViewAssetProgress } from './types.ts';
 
 interface ContainerView { lid: EntityHandle; last: number }
-interface ItemView { mesh: EntityHandle; light: EntityHandle | null; phase: number }
+type ItemView = ReturnType<typeof mountCollectible>;
 
 /** Child transforms keep mechanical parts and gem lights aligned in both the dive and the gallery. */
 export function attachContainerPart(world:World, parent:EntityHandle, kind:ContainerKind, part:ContainerPart) {
@@ -30,14 +32,15 @@ export function attachContainerPart(world:World, parent:EntityHandle, kind:Conta
     {component:PointLight,data:{color:lightColor(lamp.color),intensity:lamp.intensity,range:lamp.range}}).unwrap();
 }
 
-export const objects: Plugin.Object<{ meshes: Record<string, string>; materials: string[] }> = {
+export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRadii: Record<ItemId, number> }> = {
   name: 'salvage/objects', inject: ['world', 'assets', 'salvagePlayer'],
   async apply(ctx, config) {
     const { world, assets, salvagePlayer: state } = ctx;
     if (!assets) throw new Error('Salvage objects require assets');
     await ctx.effect(async function* () {
       const entries = Object.entries(config.meshes);
-      const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length,
+      const fxAssetCount = Object.keys(config.collectibles.meshes).length + config.collectibles.materials.length;
+      const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length + fxAssetCount,
         60, 65, 'LOADING // 正在部署打捞物资');
       const meshes = new Map<string, ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>>();
       for (const [key, guid] of entries) {
@@ -53,6 +56,7 @@ export const objects: Plugin.Object<{ meshes: Record<string, string>; materials:
         yield () => assets.release(material).unwrap();
         completeAsset();
       }
+      const fx = yield* loadCollectibleAssets(assets, config.collectibles, completeAsset);
       const entities = new Set<EntityHandle>();
       const containers = new Map<string, ContainerView>();
       const items = new Map<string, ItemView>();
@@ -66,9 +70,6 @@ export const objects: Plugin.Object<{ meshes: Record<string, string>; materials:
           { component: MeshFilter, data: { assetHandle: mesh } }, { component: MeshRenderer, data: { materials: [...materials] } },
         ).unwrap());
       };
-      const light = (pos: readonly number[], color: string, intensity: number, range: number) => keep(world.spawn(
-        { component: Transform, data: { pos: [...pos] } },
-        { component: PointLight, data: { color: lightColor(color), intensity, range } }).unwrap());
       const remove = (entity: EntityHandle) => { world.despawn(entity).unwrap(); entities.delete(entity); };
 
       const makeContainer = (c: Container) => {
@@ -79,21 +80,29 @@ export const objects: Plugin.Object<{ meshes: Record<string, string>; materials:
         attachContainerPart(world,body,c.kind,'body');
         attachContainerPart(world,lid,c.kind,'lid');
       };
-      const makeItem = (item: GroundItem, index: number): ItemView => {
-        const lift = itemLift(item.id), phase = index * 1.7;
-        const mesh = model(item.uid, itemMeshKey(item.id), [item.pos[0], item.pos[1] - lift, item.pos[2]], turnY(phase));
-        // 紫色及以上的物品带一圈品质色的光，真的照亮它自己和周围的地板。
-        const aura = ITEM_AURA[ITEMS[item.id].quality];
-        return { mesh, phase, light: aura ? light([item.pos[0], item.pos[1] + aura.above, item.pos[2]], aura.color, aura.intensity, aura.range) : null };
+      const makeItem = (item: GroundItem, index: number): ItemView => mountCollectible(world, {
+        pos: [item.pos[0], item.pos[1] - itemLift(item.id), item.pos[2]],
+        item: COLLECTIBLE_BY_ID[item.id], grade: ITEMS[item.id].quality,
+        antique: item.antique, baseR: config.itemRadii[item.id],
+      }, fx.meshes, fx.materials, index);
+      const clearItems = () => {
+        for (const view of items.values()) view.dispose();
+        items.clear();
       };
-      yield () => { for (const entity of entities) world.despawn(entity).unwrap(); };
+      yield () => {
+        clearItems();
+        for (const entity of entities) world.despawn(entity).unwrap();
+      };
       world.addSystem(Update, {
         name: 'salvage-objects', after: [FixedUpdate], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
           clock += world.getResource(Time).delta;
+          fx.updateClock(clock);
+          const dim = HEADLAMP.surfaceDim.item;
+          fx.setLampDim(dim + (1 - dim) * (state.lampSurface ?? 1));
           if (seed !== state.seed) {
             for (const entity of [...entities]) remove(entity);
-            containers.clear(); items.clear(); seed = state.seed;
+            containers.clear(); clearItems(); seed = state.seed;
             for (const c of state.containers) makeContainer(c);
           }
           for (const c of state.containers) {
@@ -106,15 +115,19 @@ export const objects: Plugin.Object<{ meshes: Record<string, string>; materials:
           state.ground.forEach((item, index) => {
             const view = items.get(item.uid);
             if (item.taken) {
-              if (view) { remove(view.mesh); if (view.light !== null) remove(view.light); items.delete(item.uid); }
+              if (view) { view.dispose(); items.delete(item.uid); }
               return;
             }
             const shown = view ?? makeItem(item, index);
             if (!view) items.set(item.uid, shown);
-            // 慢慢转、微微浮动：水里的东西是活的，也和不动的场景分得开。
-            const bob = Math.sin(clock * ITEM_SPIN.bobRate + shown.phase) * ITEM_SPIN.bob;
-            world.set(shown.mesh, Transform, { pos: [item.pos[0], item.pos[1] - itemLift(item.id) + bob, item.pos[2]],
-              quat: turnY(shown.phase + clock * ITEM_SPIN.rate) }).unwrap();
+            shown.update(clock);
+          });
+          state.flyingLoot.forEach((flight, index) => {
+            const { item } = flight;
+            const view = items.get(item.uid) ?? makeItem(item, state.ground.length + index);
+            items.set(item.uid, view);
+            const [x, y, z] = flyingLootPosition(flight);
+            view.update(clock, [x, y - itemLift(item.id), z]);
           });
         },
       }).unwrap();

@@ -10,6 +10,9 @@ export { objects } from '../../src/view/objects.ts';
 export { combatView } from '../../src/view/combat-view.ts';
 export { underwaterVfx } from '../../src/view/underwater-vfx.ts';
 export { underwaterCaustics } from '../../src/view/underwater-caustics.ts';
+import { collectibleAssetRefs } from '../collectibles.pack.ts';
+import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
+import { collectibleRadius } from '../../src/data/item-gallery.ts';
 import { GAME_MESHES } from '../../src/data/game-models.ts';
 import { VOXEL_SURFACE_ORDER } from '../../src/data/palette.ts';
 const WORLD_PACKAGE = definePackageId('019fb7ce-3a00-7000-8000-000000000000');
@@ -156,14 +159,16 @@ export default definePack({
         },
       },
     },
-    // 两个显示插件用的都是体素网格（assets/models.pack.ts）和四个体素材质。
+    // 怪物和容器使用通用体素材质，藏品使用独立的模型和材质。
     'plugin/combat-view': {
       kind: 'plugin', module: { specifier: './world.pack.ts', export: 'combatView' },
       config: { meshes: meshRefs('mesh/angler/'), materials: VOXEL_MATERIAL_REFS },
     },
     'plugin/objects': {
       kind: 'plugin', module: { specifier: './world.pack.ts', export: 'objects' },
-      config: { meshes: meshRefs('mesh/container/', 'mesh/item/'), materials: VOXEL_MATERIAL_REFS },
+      config: { meshes: meshRefs('mesh/container/'), materials: VOXEL_MATERIAL_REFS,
+        collectibles: collectibleAssetRefs(),
+        itemRadii: Object.fromEntries(COLLECTIBLES.map(item => [item.id, collectibleRadius(item)])) },
     },
     'plugin/underwater-vfx': {
       kind: 'plugin', module: { specifier: './world.pack.ts', export: 'underwaterVfx' },

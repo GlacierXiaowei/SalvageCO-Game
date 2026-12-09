@@ -1179,6 +1179,8 @@
   --fx-dive-inv-safe-btn-cut: 7px;
   --fx-dive-detail-width: 496px;
   --fx-dive-detail-height: 336px;
+  --fx-dive-detail-tool-height: 236px;
+  --fx-dive-detail-compact-height: 152px;
   --fx-dive-detail-chamfer: 14px;
   --fx-dive-detail-close-right: 20px;
   --fx-dive-detail-close-top: 16px;
@@ -2335,64 +2337,64 @@ button.pop-slot {
   pointer-events: auto;
 }
 
-.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="shadow"] [data-pop-layered="true"] > .pop-shadow {
+.pop-modal-host[data-modal-phase="open"][data-modal-reveal="shadow"] [data-pop-layered="true"] > .pop-shadow {
   transition: margin-left var(--fx-modal-shadow-time) var(--fx-modal-settle-ease), margin-top var(--fx-modal-shadow-time) var(--fx-modal-settle-ease);
 }
 
-.modal-stack-entry[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
-.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="hidden"] [data-pop-layered="true"] > .pop-shadow,
-.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="content"] [data-pop-layered="true"] > .pop-shadow {
+.pop-modal-host[data-modal-phase="enter"] [data-pop-layered="true"] > .pop-shadow,
+.pop-modal-host[data-modal-phase="open"][data-modal-reveal="hidden"] [data-pop-layered="true"] > .pop-shadow,
+.pop-modal-host[data-modal-phase="open"][data-modal-reveal="content"] [data-pop-layered="true"] > .pop-shadow {
   margin-left: 0;
   margin-top: 0;
   transition: none;
 }
 
-.modal-stack-entry[data-modal-phase="enter"] .pop-modal-pin-close > .pop-shadow,
-.modal-stack-entry[data-pin-shadow="hidden"] .pop-modal-pin-close > .pop-shadow,
-.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="hidden"] .pop-modal-pin-close > .pop-shadow,
-.modal-stack-entry[data-modal-phase="open"][data-modal-reveal="content"] .pop-modal-pin-close > .pop-shadow {
+.pop-modal-host[data-modal-phase="enter"] .pop-modal-pin-close > .pop-shadow,
+.pop-modal-host[data-pin-shadow="hidden"] .pop-modal-pin-close > .pop-shadow,
+.pop-modal-host[data-modal-phase="open"][data-modal-reveal="hidden"] .pop-modal-pin-close > .pop-shadow,
+.pop-modal-host[data-modal-phase="open"][data-modal-reveal="content"] .pop-modal-pin-close > .pop-shadow {
   visibility: hidden;
 }
 
-.modal-stack-entry[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow {
+.pop-modal-host[data-modal-phase="leave"] [data-pop-layered="true"] > .pop-shadow {
   margin-left: 0;
   margin-top: 0;
   transition: margin-left var(--fx-modal-fold-time) ease-out, margin-top var(--fx-modal-fold-time) ease-out;
 }
 
-.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"] > .pop-face {
+.pop-modal-host[data-modal-phase="leave"] button[data-pop-layered="true"] > .pop-face {
   left: 0;
   top: 0;
   transition: none;
 }
 
-.modal-stack-entry[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
+.pop-modal-host[data-modal-phase="leave"] button[data-pop-layered="true"]:active:not(:disabled) > .pop-face > .pop-face-vector {
   filter: none;
 }
 
-.modal-stack-entry[data-has-pin-close="true"] .pop-modal-pin-close {
+.pop-modal-host[data-has-pin-close="true"] .pop-modal-pin-close {
   transform-origin: center;
 }
 
-.modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
-.modal-stack-entry .hub-menu-heading > :not(.pop-modal-pin-close),
-.modal-stack-entry .pop-panel-header > :not(.pop-panel-header-actions),
-.modal-stack-entry .pop-panel-header-actions > :not(.pop-modal-pin-close) {
+.pop-modal-host > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+.pop-modal-host .hub-menu-heading > :not(.pop-modal-pin-close),
+.pop-modal-host .pop-panel-header > :not(.pop-panel-header-actions),
+.pop-modal-host .pop-panel-header-actions > :not(.pop-modal-pin-close) {
   transition: opacity var(--fx-modal-reveal-time) var(--fx-modal-settle-ease);
 }
 
-.modal-stack-entry[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
-.modal-stack-entry[data-modal-phase="enter"] .hub-menu-heading > :not(.pop-modal-pin-close),
-.modal-stack-entry[data-modal-phase="enter"] .pop-panel-header > :not(.pop-panel-header-actions),
-.modal-stack-entry[data-modal-phase="enter"] .pop-panel-header-actions > :not(.pop-modal-pin-close) {
+.pop-modal-host[data-modal-phase="enter"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+.pop-modal-host[data-modal-phase="enter"] .hub-menu-heading > :not(.pop-modal-pin-close),
+.pop-modal-host[data-modal-phase="enter"] .pop-panel-header > :not(.pop-panel-header-actions),
+.pop-modal-host[data-modal-phase="enter"] .pop-panel-header-actions > :not(.pop-modal-pin-close) {
   opacity: 0;
   transition: none;
 }
 
-.modal-stack-entry[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
-.modal-stack-entry[data-modal-phase="leave"] .hub-menu-heading > :not(.pop-modal-pin-close),
-.modal-stack-entry[data-modal-phase="leave"] .pop-panel-header > :not(.pop-panel-header-actions),
-.modal-stack-entry[data-modal-phase="leave"] .pop-panel-header-actions > :not(.pop-modal-pin-close) {
+.pop-modal-host[data-modal-phase="leave"] > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+.pop-modal-host[data-modal-phase="leave"] .hub-menu-heading > :not(.pop-modal-pin-close),
+.pop-modal-host[data-modal-phase="leave"] .pop-panel-header > :not(.pop-panel-header-actions),
+.pop-modal-host[data-modal-phase="leave"] .pop-panel-header-actions > :not(.pop-modal-pin-close) {
   opacity: 0;
   transition: opacity var(--fx-modal-fold-time) ease-out;
 }
@@ -6489,6 +6491,14 @@ button.pop-slot {
   pointer-events: auto;
 }
 
+.dive-detail-modal--tool {
+  height: var(--fx-dive-detail-tool-height);
+}
+
+.dive-detail-modal--compact {
+  height: var(--fx-dive-detail-compact-height);
+}
+
 .dive-detail-modal > .pop-face {
   height: 100%;
 }
@@ -8124,11 +8134,11 @@ button.pop-slot {
 @media (prefers-reduced-motion: reduce) {
   button[data-pop-layered="true"] > .pop-shadow,
   button[data-pop-layered="true"] > .pop-face,
-  .modal-stack-entry [data-pop-layered="true"] > .pop-shadow,
-  .modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
-  .modal-stack-entry .hub-menu-heading > :not(.pop-modal-pin-close),
-  .modal-stack-entry .pop-panel-header > :not(.pop-panel-header-actions),
-  .modal-stack-entry .pop-panel-header-actions > :not(.pop-modal-pin-close) {
+  .pop-modal-host [data-pop-layered="true"] > .pop-shadow,
+  .pop-modal-host > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+  .pop-modal-host .hub-menu-heading > :not(.pop-modal-pin-close),
+  .pop-modal-host .pop-panel-header > :not(.pop-panel-header-actions),
+  .pop-modal-host .pop-panel-header-actions > :not(.pop-modal-pin-close) {
     /* Override the phase-specific transition rules above. */
     transition: none !important;
   }

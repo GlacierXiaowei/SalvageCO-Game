@@ -256,8 +256,9 @@ it('shows magazine / combined reserve on the belt and individual gun and pack to
   const check = (belt: string, gun: string, pack: string) => {
     Object.assign(state, publicDive(d));
     render();
-    expect(counts('.dive-tools .pop-slot-count')).toEqual([belt,'4/12',pack]);
-    expect(counts('.dive-inv-slot--permanent .pop-slot-count')).toEqual([gun,'16',pack]);
+    expect(counts('.dive-tools .pop-slot-count')).toEqual([belt,'4/12']);
+    expect(counts('.dive-inv-slot--permanent .pop-slot-count')).toEqual([gun,'16']);
+    expect(counts('.dive-inv-slot--reserve .pop-slot-count')).toEqual([pack]);
   };
   const tick = (dt:number,input:DiveInput) => stepDive(d,dt,[0,-9,38],null,false,false,input);
   check('2/18','8','12');
@@ -273,7 +274,7 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   state.bag = {
     items: [
       { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
-      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+      { id: 'amber', antique: true, price: 37500, kg: 0.8 },
     ],
   };
   state.loadout = [
@@ -313,12 +314,13 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(permSlots[1].querySelector('.pop-slot-bar')).toBeTruthy();
   expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('16');
 
-  // Click reserve slot 4 then permanent slot 3 to trigger swap.
+  // Filled reserve and permanent tool slots open detail modal on click (swap is drag-only).
   const reserve0 = shadow.querySelector<HTMLElement>('.dive-inv-grid--reserve .dive-inv-slot[data-loadout-index="4"]')!;
-  expect(hud.handleInventoryAction('dive-loadout-slot', reserve0)).toBe(true);
-  expect(query('.dive-inv-slot[data-loadout-index="4"]')?.classList.contains('is-swap-selected')).toBe(true);
-  expect(hud.handleInventoryAction('dive-loadout-slot', permSlots[3])).toBe(true);
-  expect(swaps).toEqual([[4, 3]]);
+  expect(reserve0.dataset.uiAction).toBe('open-tool-detail');
+  expect(permSlots[0].dataset.uiAction).toBe('open-tool-detail');
+  expect(permSlots[3].dataset.uiAction).toBeUndefined();
+  expect(hud.handleInventoryAction('open-tool-detail', reserve0)).toBe(false);
+  expect(swaps).toEqual([]);
 
   // Safety box locked -> disabled button with Lv.5 hint.
   expect(query('.dive-inv-safe-hint')?.textContent).toBe('Lv.5 背包解锁');
@@ -334,9 +336,9 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(safeBtn.dataset.uiAction).toBe('open-safety-confirm');
 
   // Safety box filled -> shows item name & 取出 button.
-  state.safetyBox = { item: { id: 'compass', antique: true, price: 37500, kg: 0.8 } };
+  state.safetyBox = { item: { id: 'amber', antique: true, price: 37500, kg: 0.8 } };
   render();
-  expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 航海罗盘');
+  expect(query('.dive-inv-safe-hint')?.textContent).toBe('[古董] 虫珀原石标本');
   expect(query('.dive-inv-safe-btn')?.textContent).toBe('取出');
   expect(query('.dive-inv-safe-btn')?.dataset.uiAction).toBe('safety-remove');
 });
@@ -348,7 +350,7 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   state.bag = {
     items: [
       { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
-      { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+      { id: 'amber', antique: true, price: 37500, kg: 0.8 },
     ],
   };
   state.loadout = [

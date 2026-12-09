@@ -1,11 +1,11 @@
 @media (prefers-reduced-motion: reduce) {
   button[data-pop-layered="true"] > .pop-shadow,
   button[data-pop-layered="true"] > .pop-face,
-  .modal-stack-entry [data-pop-layered="true"] > .pop-shadow,
-  .modal-stack-entry > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
-  .modal-stack-entry .hub-menu-heading > :not(.pop-modal-pin-close),
-  .modal-stack-entry .pop-panel-header > :not(.pop-panel-header-actions),
-  .modal-stack-entry .pop-panel-header-actions > :not(.pop-modal-pin-close) {
+  .pop-modal-host [data-pop-layered="true"] > .pop-shadow,
+  .pop-modal-host > * > .pop-face > :not(.pop-face-vector):not(.pop-modal-pin-close):not(.hub-menu-heading):not(.pop-panel-header),
+  .pop-modal-host .hub-menu-heading > :not(.pop-modal-pin-close),
+  .pop-modal-host .pop-panel-header > :not(.pop-panel-header-actions),
+  .pop-modal-host .pop-panel-header-actions > :not(.pop-modal-pin-close) {
     /* Override the phase-specific transition rules above. */
     transition: none !important;
   }

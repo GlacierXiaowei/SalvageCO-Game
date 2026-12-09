@@ -15,11 +15,11 @@ describe('loot data', () => {
       expect(it.price).toBeLessThanOrEqual(hi);
     }
   });
-  it('the first item table has 14 items, every quality is stocked, and antiques exist only from purple up', () => {
-    expect(Object.keys(ITEMS)).toHaveLength(14);
+  it('the final item table has 17 items, every quality is stocked, and antiques exist only from purple up', () => {
+    expect(Object.keys(ITEMS)).toHaveLength(17);
     for (const q of Object.keys(PRICE_BANDS) as Quality[]) expect(itemsOf(q).length).toBeGreaterThan(0);
     const antiques = Object.values(ITEMS).filter(i => i.antique);
-    expect(antiques).toHaveLength(6);
+    expect(antiques).toHaveLength(7);
     for (const i of antiques) expect(['purple', 'gold', 'red']).toContain(i.quality);
     for (const [id, item] of Object.entries(ITEMS)) expect(item.id).toBe(id);
   });
@@ -31,16 +31,7 @@ describe('loot data', () => {
   });
   it('open times match the confirmed table', () => {
     const t = kinds.map((k) => CONTAINERS[k].seconds);
-    expect(t).toEqual([0, 1.5, 2, 2, 3.5, 5, 5]);
-  });
-  it('only ruby container may yield 2 items; others fixed at 1', () => {
-    for (const k of kinds) {
-      const counts = CONTAINERS[k].count.map((c) => c.value);
-      expect(counts).toEqual(k === 'ruby' ? [1, 2] : [1]);
-    }
-  });
-  it('ruby container only drops gold or red', () => {
-    expect(CONTAINERS.ruby.quality.map((c) => c.value).sort()).toEqual(['gold', 'red']);
+    expect(t).toEqual([0, 1, 2, 2, 2, 4, 4]);
   });
   it('A-tier gold/platinum totals respect the caps', () => {
     expect(CONTRACT_A.gold[1]).toBeLessThanOrEqual(CONTAINER_LIMITS.gold);
@@ -49,29 +40,32 @@ describe('loot data', () => {
 });
 
 describe('loot rolls', () => {
-  it('ruby container: ~70% one item, ~30% two (seeded 20000 rolls)', () => {
+  it('bronze chests add a second roll only when their first item is blue', () => {
     const rng = createRng(1);
-    let two = 0;
-    const N = 20000;
-    for (let i = 0; i < N; i++) if (rollKind('ruby', rng).length === 2) two++;
-    expect(two / N).toBeGreaterThan(0.28);
-    expect(two / N).toBeLessThan(0.32);
-  });
-  it('platinum drops gold at 100%', () => {
-    const rng = createRng(2);
-    for (let i = 0; i < 2000; i++) {
-      const loot = rollKind('platinum', rng);
-      expect(loot).toHaveLength(1);
-      expect(ITEMS[loot[0].id].quality).toBe('gold');
+    const counts = new Set<number>();
+    for (let i = 0; i < 100; i++) {
+      const loot = rollKind('bronze', rng);
+      expect(loot).toHaveLength(ITEMS[loot[0].id].quality === 'blue' ? 2 : 1);
+      counts.add(loot.length);
     }
+    expect(counts).toEqual(new Set([1, 2]));
   });
-  it('quality frequencies track the table (safe: 15% red)', () => {
-    const rng = createRng(3);
-    let red = 0;
-    const N = 20000;
-    for (let i = 0; i < N; i++) if (ITEMS[rollKind('safe', rng)[0].id].quality === 'red') red++;
-    expect(red / N).toBeGreaterThan(0.135);
-    expect(red / N).toBeLessThan(0.165);
+  it('premium containers enforce both roll distributions and their exclusions', () => {
+    const rng = createRng(2), trials = 2000;
+    const red = [0, 0]; let purple = 0, safeRed = 0;
+    for (let i = 0; i < trials; i++) {
+      const platinum = rollKind('platinum', rng), safe = rollKind('safe', rng), ruby = rollKind('ruby', rng);
+      expect(platinum).toHaveLength(2);
+      expect(safe).toHaveLength(2);
+      expect(ruby).toHaveLength(2);
+      expect(ITEMS[platinum[0].id].quality).toBe('gold');
+      if (ITEMS[platinum[1].id].quality === 'purple') purple++;
+      for (const item of [...platinum, ...safe, ...ruby]) expect(item.id).not.toBe('dumbbell');
+      for (const item of safe) if (ITEMS[item.id].quality === 'red') { expect(item.id).toBe('ruby'); safeRed++; }
+      ruby.forEach((item, index) => { if (ITEMS[item.id].quality === 'red') red[index]++; });
+    }
+    for (const [actual, expected] of [[purple / trials, 0.5], [safeRed / (2 * trials), 0.2],
+      [red[0] / trials, 0.7], [red[1] / trials, 0.2]]) expect(Math.abs(actual - expected)).toBeLessThan(0.04);
   });
   it('is reproducible by seed', () => {
     const a = createRng(9), b = createRng(9);
@@ -81,11 +75,11 @@ describe('loot rolls', () => {
 
 describe('antiques and appraisal', () => {
   it('face value is 1.5x the plain price; plain items sell at their fixed price', () => {
-    expect(faceValue(plain('compass'))).toBe(25000);
-    expect(trueValue(plain('compass'))).toBe(25000);
-    expect(faceValue({ id: 'compass', antique: true })).toBe(37500);
-    expect(trueValue({ id: 'compass', antique: true, appraisal: 2 })).toBe(75000);
-    expect(trueValue({ id: 'compass', antique: true, appraisal: 0.5 })).toBe(18800);
+    expect(faceValue(plain('amber'))).toBe(25000);
+    expect(trueValue(plain('amber'))).toBe(25000);
+    expect(faceValue({ id: 'amber', antique: true })).toBe(37500);
+    expect(trueValue({ id: 'amber', antique: true, appraisal: 2 })).toBe(75000);
+    expect(trueValue({ id: 'amber', antique: true, appraisal: 0.5 })).toBe(18800);
   });
   it('appraisal bands sum to 100%, stay within 0.5-4x and average about 1.4x', () => {
     expect(ANTIQUE.appraisal.reduce((s, b) => s + b.probability, 0)).toBeCloseTo(1, 10);
@@ -127,47 +121,41 @@ describe('antiques and appraisal', () => {
     expect(antique / N).toBeGreaterThan(expected - 0.012);
     expect(antique / N).toBeLessThan(expected + 0.012);
   });
-  it('restricting a container to allowed qualities never yields anything else', () => {
-    const rng = createRng(8);
-    for (let i = 0; i < 3000; i++) {
-      for (const loot of rollKind('small', rng, ['white', 'blue'])) expect(['white', 'blue']).toContain(ITEMS[loot.id].quality);
-    }
-  });
 });
 
 describe('inventory & load', () => {
   it('rejects the 9th item and leaves the bag unchanged', () => {
     const bag = createBag();
-    for (let i = 0; i < 8; i++) expect(addItem(bag, plain('valve'))).toBe('ok');
+    for (let i = 0; i < 8; i++) expect(addItem(bag, plain('knife'))).toBe('ok');
     expect(addItem(bag, plain('ruby'))).toBe('full');
     expect(bag.items).toHaveLength(8);
   });
   it('sums kg and value; loseAll empties', () => {
     const bag = createBag();
-    addItem(bag, plain('valve')); addItem(bag, plain('ruby'));
-    expect(bagKg(bag)).toBeCloseTo(3.1);
+    addItem(bag, plain('knife')); addItem(bag, plain('ruby'));
+    expect(bagKg(bag)).toBeCloseTo(0.7);
     expect(bagValue(bag)).toBe(602500);
     loseAll(bag);
     expect(bag.items).toHaveLength(0);
   });
   it('swaps only for something worth more than the cheapest item, comparing antiques at face value', () => {
     const bag = createBag();
-    addItem(bag, plain('silver')); addItem(bag, plain('watch')); addItem(bag, plain('coins'));
+    addItem(bag, plain('telescope')); addItem(bag, plain('watch')); addItem(bag, plain('seal'));
     expect(swapCheapest(bag, plain('watch'))).toBe(null);
-    expect(bag.items.map(i => i.id)).toEqual(['silver', 'watch', 'coins']);
-    expect(swapCheapest(bag, plain('valve'))!.id).toBe('watch');
-    expect(bag.items.map(i => i.id)).toEqual(['silver', 'valve', 'coins']);
-    // 古董罗盘的表面估价 37,500：即使隐藏倍率很低，也按表面估价比较。
-    const poor = { id: 'compass', antique: true, appraisal: 0.5 } as const;
-    expect(swapCheapest(bag, poor)!.id).toBe('valve');
+    expect(bag.items.map(i => i.id)).toEqual(['telescope', 'watch', 'seal']);
+    expect(swapCheapest(bag, plain('knife'))!.id).toBe('watch');
+    expect(bag.items.map(i => i.id)).toEqual(['telescope', 'knife', 'seal']);
+    // 古董虫珀的表面估价 37,500：即使隐藏倍率很低，也按表面估价比较。
+    const poor = { id: 'amber', antique: true, appraisal: 0.5 } as const;
+    expect(swapCheapest(bag, poor)!.id).toBe('knife');
     expect(swapCheapest(createBag(), plain('ruby'))).toBe(null);
   });
   it('drops one slot by index and ignores slots that do not exist', () => {
     const bag = createBag();
-    addItem(bag, plain('valve')); addItem(bag, plain('ruby'));
+    addItem(bag, plain('knife')); addItem(bag, plain('ruby'));
     expect(dropAt(bag, 5)).toBe(null);
     expect(dropAt(bag, -1)).toBe(null);
-    expect(dropAt(bag, 0)!.id).toBe('valve');
+    expect(dropAt(bag, 0)!.id).toBe('knife');
     expect(bag.items.map(i => i.id)).toEqual(['ruby']);
   });
   it('slows 2.5% per kg over 15kg, floors at 40%', () => {

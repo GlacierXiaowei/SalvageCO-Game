@@ -147,7 +147,7 @@ describe('sound cues', () => {
     const session = diving(), dive = session.dive;
     expect(cuesOf(session, () => { dive.combat.hits += 1; })).toEqual(['target-hit']);
     expect(cuesOf(session, () => { dive.containers[0].opening.done = true; })).toEqual(['container-opened']);
-    expect(cuesOf(session, () => { dive.bag.items.push(plain('valve')); })).toEqual(['item-picked-up']);
+    expect(cuesOf(session, () => { dive.bag.items.push(plain('knife')); })).toEqual(['item-picked-up']);
     // 满包替换：件数不变，有一件被换下。
     expect(cuesOf(session, () => { dive.dropCount += 1; })).toEqual(['item-picked-up']);
     expect(cuesOf(session, () => dropItem(dive, 0, HERE))).toEqual(['item-dropped']);
@@ -173,7 +173,7 @@ describe('sound cues', () => {
 
     // 紧急救援：背包清空、耐久归零都发生在同一步，只响救援这一声。
     const lost = diving();
-    lost.dive.bag.items.push(plain('valve'));
+    lost.dive.bag.items.push(plain('knife'));
     const before = snap(lost);
     damage(lost.dive, lost.dive.maxDurability);
     stepDive(lost.dive, 1 / 60, HERE, null, false, false);

@@ -48,29 +48,31 @@ export function rollAppraisal(rng: Rng): number {
  * 在指定品质里抽一件：各物品普通版等权重，古董版权重为普通版的 ANTIQUE.weight。
  * mode='none' 只出普通版（保险箱），'only' 只出古董版（红宝石宝箱）。
  */
-export function rollLoot(quality: Quality, rng: Rng, mode: ContainerRule['antique'] = 'mixed'): Loot {
+export function rollLoot(
+  quality: Quality, rng: Rng, mode: ContainerRule['antique'] = 'mixed', pool: readonly ItemId[] = itemsOf(quality),
+): Loot {
   const candidates: Chance<{ id: ItemId; antique: boolean }>[] = [];
-  for (const id of itemsOf(quality)) {
+  for (const id of pool) {
     if (mode !== 'only') candidates.push({ value: { id, antique: false }, probability: 1 });
     if (mode !== 'none' && ITEMS[id].antique) {
       candidates.push({ value: { id, antique: true }, probability: mode === 'only' ? 1 : ANTIQUE.weight });
     }
   }
-  // 该品质没有古董版时退回普通版，避免空池。
-  if (!candidates.length) for (const id of itemsOf(quality)) candidates.push({ value: { id, antique: false }, probability: 1 });
   const chosen = pick(candidates, rng);
   return { ...chosen, appraisal: chosen.antique ? rollAppraisal(rng) : 1 };
 }
 
-/** 数量与品质各自独立抽取。allowed 限制可出的品质，其余概率按比例归到允许的品质上。 */
-export function rollContainer(rule: ContainerRule, rng: Rng, allowed?: readonly Quality[]): Loot[] {
-  const restricted = allowed ? rule.quality.filter(c => allowed.includes(c.value)) : rule.quality;
-  const qualities = restricted.length ? restricted : rule.quality;
+export function rollContainer(rule: ContainerRule, rng: Rng): Loot[] {
+  const draw = (chances: readonly Chance<Quality>[]) => {
+    const quality = pick(chances, rng);
+    return rollLoot(quality, rng, rule.antique, rule.items?.[quality]);
+  };
   const n = pick(rule.count, rng);
   const out: Loot[] = [];
-  for (let i = 0; i < n; i++) out.push(rollLoot(pick(qualities, rng), rng, rule.antique));
+  for (let i = 0; i < n; i++) out.push(draw(rule.quality));
+  const second = rule.second;
+  if (second && (second.after === undefined || ITEMS[out[0].id].quality === second.after)) out.push(draw(second.quality));
   return out;
 }
 
-export const rollKind = (kind: ContainerKind, rng: Rng, allowed?: readonly Quality[]): Loot[] =>
-  rollContainer(CONTAINERS[kind], rng, allowed);
+export const rollKind = (kind: ContainerKind, rng: Rng): Loot[] => rollContainer(CONTAINERS[kind], rng);

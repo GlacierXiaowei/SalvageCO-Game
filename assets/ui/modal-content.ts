@@ -2,7 +2,7 @@ import { ZH } from '../../src/data/zh.ts';
 import { popButton, popConfirmModal, popPanel, popUnfinishedModal } from './components.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { renderHubMenu } from './hub-pages.ts';
-import type { PinOrigin } from './pop-motion.ts';
+import type { PanelMotionTarget } from './panel-motion.ts';
 import { renderProfileDetails } from './profile-details-page.ts';
 import { renderDiverProfile, renderLevelRewards, renderProfileEditor } from './profile-pages.ts';
 import { renderStartOverlay } from './start-pages.ts';
@@ -11,7 +11,8 @@ import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
 
 import type { PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
-import { renderItemDetailModal } from './dive-inventory.ts';
+import type { CarriedValidationIssue } from '../../src/logic/shell-packs.ts';
+import { renderItemDetailModal, renderToolDetailModal, type ToolDetailSpec } from './dive-inventory.ts';
 import { renderPotentialDetails, renderPotentialFeedback, renderPotentialInfo } from './potential-modals.ts';
 import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
 import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts';
@@ -22,12 +23,14 @@ export type ModalSpec =
   | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
+  | { readonly kind: 'loadout-feedback'; readonly issue: CarriedValidationIssue }
   | { readonly kind: 'potential-info' | 'potential-details' }
   | { readonly kind: 'potential-feedback'; readonly result: PotentialUpgradeRejection }
   | { readonly kind: 'treasure-info' }
   | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount }
   | { readonly kind: 'abort-confirm' }
   | { readonly kind: 'item-detail'; readonly index: number; readonly item: PublicItem }
+  | { readonly kind: 'tool-detail'; readonly detail: ToolDetailSpec }
   | { readonly kind: 'safety-confirm'; readonly index: number }
   | { readonly kind: 'diver-profile' }
   | { readonly kind: 'profile-rewards' }
@@ -41,9 +44,8 @@ export interface ModalEntry {
   readonly element: HTMLElement;
   readonly panel: HTMLElement;
   readonly scrim: HTMLElement;
+  readonly motion: PanelMotionTarget;
   readonly rewards?: ReturnType<typeof renderLevelRewards>;
-  pinOrigin?: PinOrigin;
-  revealTimer?: ReturnType<typeof setTimeout>;
   contentTweens?: TweenHandle[];
 }
 
@@ -306,8 +308,21 @@ export function createModalContent(
           cancelAction: 'close-modal',
         });
       }
+      case 'loadout-feedback':
+        return popConfirmModal(uiCtx, {
+          title: '背包配置',
+          heading: '请调整背包配置',
+          message: modal.issue === 'too-many-shell-packs'
+            ? '一局游戏最多携带两个气动喷子弹药袋'
+            : '必须要携带气动喷子才能够携带气动喷子弹药袋',
+          showCancel: false,
+          confirmAction: 'close-modal',
+          cancelAction: 'close-modal',
+        });
       case 'item-detail':
         return renderItemDetailModal(uiCtx, modal.item, modal.index, latestState?.safetyBox !== null);
+      case 'tool-detail':
+        return renderToolDetailModal(uiCtx, modal.detail);
       case 'safety-confirm':
         return popConfirmModal(uiCtx, {
           theme: 'dark',

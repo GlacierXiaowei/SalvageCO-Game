@@ -2,18 +2,18 @@ import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
 import { formatHubMoney, syncHubProfile } from './hub-pages.ts';
 import { createModalContent, type ModalEntry, type ModalSpec } from './modal-content.ts';
-import { buildModalPinKeyframes, buildModalPinLeaveKeyframes, computePinLeaveTarget, readPinOrigin, readPinScale } from './pop-motion.ts';
+import { describeLoadoutDetail } from './dive-inventory.ts';
+import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter } from './panel-motion.ts';
 import { syncProfileDetails } from './profile-details-page.ts';
 import { renderLevelRewards, syncDiverProfile, syncProfileAvatarEditor } from './profile-pages.ts';
-import { COLORS, MOTION, STAGE } from './tokens.ts';
-import { cancelTweens, tweenFrames, tweenTo } from './tween.ts';
+import { COLORS } from './tokens.ts';
+import { cancelTweens } from './tween.ts';
 
 export type { ModalEntry, ModalSpec } from './modal-content.ts';
 
 const MENU_MODALS = new Map<string, 'settings' | 'new' | 'exit' | 'hub-menu'>([
   ['menu-settings', 'settings'], ['menu-new', 'new'], ['menu-exit', 'exit'], ['hub-menu', 'hub-menu'],
 ]);
-const modalSlide = { mode: 'margin', balanceMargin: true } as const;
 
 export interface ModalStackDeps {
   readonly latestState: State | null;
@@ -51,38 +51,27 @@ export function createModalStack(
   const openUnfinished = (feature?: string, theme: 'light' | 'dark' = 'light') =>
     pushModal({ kind: 'unfinished', feature, theme });
 
-  function cancelRevealTimer(entry: ModalEntry) {
-    if (entry.revealTimer === undefined) return;
-    clearTimeout(entry.revealTimer);
-    entry.revealTimer = undefined;
-  }
-
-  function clearPinInline(pinButton: HTMLElement) {
-    pinButton.style.removeProperty('left');
-    pinButton.style.removeProperty('top');
-    pinButton.style.removeProperty('transform');
-  }
-
   function pushModal(spec: ModalSpec): boolean {
     const previous = topModal();
     if (previous && JSON.stringify(previous.spec) === JSON.stringify(spec)) return false;
 
-    const element = el('div', 'modal-stack-entry');
+    const element = el('div', 'modal-stack-entry pop-modal-host');
     const scrim = el('div', 'modal-stack-scrim');
     const rewards = spec.kind === 'profile-rewards' ? renderLevelRewards(uiCtx, deps.latestState!.company.profile) : undefined;
     const panel = spec.kind === 'profile-rewards' ? rewards!.root : buildModalPanel(spec, deps.latestState, profileAvatarDraft);
-    const entry: ModalEntry = { id: ++modalSequence, spec, element, panel, scrim, rewards };
-    const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
+    const id = ++modalSequence;
+    const motion = {
+      host: element,
+      motionTarget: panel,
+      scrim,
+      stageElement: slot('stage'),
+    };
+    const entry: ModalEntry = { id, spec, element, panel, scrim, motion, rewards };
     element.dataset.modalId = String(entry.id);
-    element.dataset.modalPhase = 'enter';
-    element.dataset.modalReveal = 'hidden';
     if (panel.dataset.modalKind === 'confirm') element.dataset.modalKind = 'confirm';
-    if (pinButton) element.dataset.hasPinClose = 'true';
     scrim.setAttribute('aria-hidden', 'true');
-    panel.inert = true;
     element.append(scrim, panel);
-    tweenTo(panel, { y: STAGE.height }, { ...modalSlide, duration: 0 });
-    tweenTo(scrim, { opacity: 0 }, { duration: 0 });
+    preparePanelEnter(motion);
     for (const name of ['start-screen', 'hub', 'contracts', 'treasure', 'potential', 'prep', 'dive', 'result', 'showcase'] as const) {
       popMotion.resetScope(slot(name), false);
     }
@@ -101,67 +90,27 @@ export function createModalStack(
     render();
     rewards?.revealSelection();
 
-    const slide = tweenTo(panel, { y: 0 }, { ...modalSlide, ...MOTION.modalEnter });
-    tweenTo(scrim, { opacity: 1 }, MOTION.scrimEnter);
-    if (pinButton) {
-      const origin = readPinOrigin(pinButton);
-      entry.pinOrigin = origin;
-      const pinTween = tweenFrames(
-        pinButton,
-        ['left', 'top', 'transform'],
-        buildModalPinKeyframes(MOTION.modalPin.samples, STAGE.height, origin),
-        {
-          channel: 'pin',
-          duration: MOTION.modalEnter.duration,
-          easing: 'linear',
-        },
-      );
-      void pinTween.finished.then(completed => {
-        if (completed && element.dataset.modalPhase === 'enter') clearPinInline(pinButton);
-      });
-    }
-    void slide.finished.then(completed => {
-      if (!completed || element.dataset.modalPhase !== 'enter') return;
-      if (pinButton) {
-        cancelTweens(pinButton, 'pin');
-        clearPinInline(pinButton);
-      }
-      element.dataset.modalPhase = 'open';
-      panel.inert = false;
-      if (entry.spec.kind === 'profile-editor' && entry.spec.field !== 'avatarId') {
-        const input = panel.querySelector<HTMLInputElement | HTMLTextAreaElement>('.profile-editor-input');
-        if (input) {
-          input.focus();
-          const end = input.value.length;
-          input.setSelectionRange?.(end, end);
+    startPanelEnter(motion, {
+      isDisposed: () => deps.disposed,
+      reducedMotion,
+      popMotion,
+      onOpen() {
+        if (entry.spec.kind === 'profile-editor' && entry.spec.field !== 'avatarId') {
+          const input = panel.querySelector<HTMLInputElement | HTMLTextAreaElement>('.profile-editor-input');
+          if (input) {
+            input.focus();
+            const end = input.value.length;
+            input.setSelectionRange?.(end, end);
+          }
         }
-      }
-      if (reducedMotion()) {
-        element.dataset.modalReveal = 'settled';
-        popMotion.syncHover(panel);
-        return;
-      }
-      element.dataset.modalReveal = 'content';
-      playProfileModalContentMotion(entry);
-      entry.revealTimer = setTimeout(() => {
-        if (deps.disposed || element.dataset.modalPhase !== 'open') return;
-        element.dataset.modalReveal = 'shadow';
-        entry.revealTimer = setTimeout(() => {
-          entry.revealTimer = undefined;
-          if (deps.disposed || element.dataset.modalPhase !== 'open') return;
-          element.dataset.modalReveal = 'settled';
-          popMotion.syncHover(panel);
-        }, MOTION.modalShadowMs);
-      }, MOTION.modalRevealMs);
+        if (!reducedMotion()) playProfileModalContentMotion(entry);
+      },
     });
     return true;
   }
 
   function leaveModal(entry: ModalEntry, finish?: () => void): Promise<boolean> {
-    const { element, panel, scrim } = entry;
-    const wasEntering = element.dataset.modalPhase === 'enter';
-    const delay = wasEntering ? 0 : MOTION.modalFoldMs;
-    cancelRevealTimer(entry);
+    const { panel } = entry;
     cancelProfileModalContentMotion(entry);
     const coverMenu = panel.querySelector<HTMLElement>('.profile-cover-menu');
     if (coverMenu) {
@@ -169,67 +118,11 @@ export function createModalStack(
       const menuShadow = coverMenu.querySelector<HTMLElement>(':scope > .pop-shadow');
       if (menuShadow) cancelTweens(menuShadow);
     }
-    popMotion.resetScope(panel);
-    if (wasEntering) element.dataset.pinShadow = 'hidden';
-    element.dataset.modalPhase = 'leave';
-    element.dataset.modalReveal = 'hidden';
-    panel.inert = true;
-
-    cancelTweens(panel);
-    const rawPanelY = panel.style.getPropertyValue('margin-top')
-      || panel.ownerDocument.defaultView?.getComputedStyle(panel).getPropertyValue('margin-top')
-      || '0';
-    const panelStartY = Number.parseFloat(rawPanelY) || 0;
-    const slide = tweenTo(panel, { y: STAGE.height }, { ...modalSlide, ...MOTION.modalLeave, delay });
-    const fade = tweenTo(scrim, { opacity: 0 }, { ...MOTION.modalLeave, delay });
-
-    const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
-    if (pinButton && !reducedMotion()) {
-      cancelTweens(pinButton, 'pin');
-      const origin = entry.pinOrigin ?? readPinOrigin(pinButton);
-      const parsePx = (raw: string, fallback: number) => (raw && raw !== 'auto' ? Number.parseFloat(raw) || 0 : fallback);
-      const style = pinButton.ownerDocument.defaultView?.getComputedStyle(pinButton);
-      const startLeft = parsePx(pinButton.style.getPropertyValue('left') || style?.getPropertyValue('left') || '', origin.x);
-      const startTop = parsePx(pinButton.style.getPropertyValue('top') || style?.getPropertyValue('top') || '', origin.y);
-      const startScale = readPinScale(pinButton);
-      const endScale = Math.max(startScale, MOTION.modalPinLeave.scale);
-      const startScreenX = startLeft - origin.x;
-      const startScreenY = (startTop - origin.y) + panelStartY;
-      const target = computePinLeaveTarget(
-        pinButton,
-        slot('stage'),
-        startScreenX,
-        startScreenY,
-        startScale,
-        endScale,
-      );
-      const leaveFrames = buildModalPinLeaveKeyframes({
-        origin,
-        startLeft,
-        startTop,
-        startScale,
-        panelStartY,
-        endScreenX: target.dx,
-        endScreenY: target.dy,
-        endScale,
-      });
-      tweenFrames(pinButton, ['left', 'top', 'transform'], leaveFrames, {
-        channel: 'pin',
-        duration: MOTION.modalLeave.duration,
-        easing: 'linear',
-        delay,
-      });
-    }
-
-    return Promise.all([slide.finished, fade.finished]).then(([slid, faded]) => {
-      if (slid && faded) finish?.();
-      return slid && faded;
-    });
+    return leavePanelMotion(entry.motion, { reducedMotion, popMotion }, finish);
   }
 
   function releaseModal(entry: ModalEntry) {
-    const { element, panel, scrim } = entry;
-    cancelRevealTimer(entry);
+    const { element, panel } = entry;
     cancelProfileModalContentMotion(entry);
     const coverMenu = panel.querySelector<HTMLElement>('.profile-cover-menu');
     if (coverMenu) {
@@ -237,14 +130,7 @@ export function createModalStack(
       const menuShadow = coverMenu.querySelector<HTMLElement>(':scope > .pop-shadow');
       if (menuShadow) cancelTweens(menuShadow);
     }
-    popMotion.resetScope(panel);
-    const pinButton = panel.querySelector<HTMLElement>('.pop-modal-pin-close');
-    if (pinButton) {
-      cancelTweens(pinButton);
-      clearPinInline(pinButton);
-    }
-    cancelTweens(panel);
-    cancelTweens(scrim);
+    resetPanelMotion(entry.motion, popMotion);
     uiCtx.release(element);
     element.remove();
   }
@@ -355,6 +241,12 @@ export function createModalStack(
       const index = Number(data.index);
       const item = deps.latestState?.bag.items[index];
       if (deps.diving && deps.latestState?.bagOpen && item) pushModal({ kind: 'item-detail', index, item });
+      return true;
+    }
+    if (action === 'open-tool-detail') {
+      const index = Number(data.loadoutIndex);
+      const detail = deps.latestState ? describeLoadoutDetail(deps.latestState, index) : null;
+      if (deps.diving && deps.latestState?.bagOpen && detail) pushModal({ kind: 'tool-detail', detail });
       return true;
     }
     if (action === 'open-safety-confirm') {

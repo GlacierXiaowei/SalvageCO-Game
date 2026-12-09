@@ -6,6 +6,7 @@ import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipF
   keepOwnedRepairSlots, moveCarriedSlot, repairAllEquipment, repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems,
   sortEquipmentStock, unequipCarriedSlot, upgradeEquipment,
   ownedAfterDive, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
+import { validateCarriedShellPacks } from './shell-packs.ts';
 import { generateContractBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
 import { toggleEquipPotential, upgradeCorePotential, type PotentialUpgradeResult } from './core-potential.ts';
@@ -82,7 +83,9 @@ export function acceptContract(session: Session, contract: ContractId, progress:
 /** 出发：付入场费（不退），按当前装备生成本局。付不起或未解锁则原地不动。 */
 export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false,
   progress: ContractProgress = warehouseLoot ? 'profile' : 'legacy', location?: string): boolean {
-  if (session.screen !== 'base' || !payFee(session.company, contract, feeOverride, progress)) return false;
+  if (session.screen !== 'base') return false;
+  if (warehouseLoot && validateCarriedShellPacks(session.company.equipment.carried) !== null) return false;
+  if (!payFee(session.company, contract, feeOverride, progress)) return false;
   session.diveFee = feeOverride ?? CONTRACTS[contract].fee;
   session.diveLocation = location;
   session.diveDeepestMeters = null;

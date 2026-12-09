@@ -251,9 +251,9 @@ describe('combat sandbox arsenal tuning', () => {
     const cycle = () => {tick(1.2,{attack:true});tick(1.2,{attack:true});tick(.01,{reload:true});tick(1.5);};
     const empty = createDive(1,{contract:'C',loadout:['product:shotgun']});
     expect(publicDive(empty).shotgunReserve).toBe(6);
-    swapLoadoutSlots(d,6,3);
+    swapLoadoutSlots(d,6,4);
     for(let i=0;i<6;i++) cycle();
-    expect(d.loadout![3]).toBeNull();
+    expect(d.loadout![4]).toBeNull();
     expect(c.shotgunReserve).toBe(6);
     expect(publicDive(d).shotgunReserve).toBe(7);
     cycle();
