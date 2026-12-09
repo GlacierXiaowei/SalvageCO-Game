@@ -178,7 +178,8 @@ it('shows the opening bar and compact F hint, then selects just one pickup row a
   expect(query('.dive-open .dive-meter-fill')?.style.width).toBe('64%');
   expect(query('.dive-charge')?.hidden).toBe(true);
   expect(query('.dive-tool-progress')?.hidden).toBe(true);
-  const item = { id: 'watch', antique: false, price: 800, kg: 2, pos: [...state.position] };
+  const item = { id: 'watch', antique: false, price: 1500, kg: 0.2, pos: [...state.position] };
+  state.bag = { items: Array.from({ length: RULES.slots }, () => ({ id: 'chip', antique: false, price: 800, kg: 0.5 })) };
   Object.assign(state, { target: { type: 'item', id: 'b' }, ground: [{ ...item, uid: 'a' }, { ...item, uid: 'b' }], full: true });
   chest.opening.done = true;
   render();
@@ -206,7 +207,7 @@ it('always highlights one pickup row with F even without crosshair aim and slide
   expect(query('.dive-pickup')?.hidden).toBe(false);
   expect(shadow.querySelectorAll('.dive-pickup-row')).toHaveLength(4);
   expect(shadow.querySelectorAll('.dive-pickup-row kbd')).toHaveLength(1);
-  expect(query('.dive-pickup-row[data-selected="true"] .dive-pickup-meta')?.textContent).toContain('500');
+  expect(query('.dive-pickup-row[data-selected="true"] .dive-pickup-meta')?.textContent).toContain('1,000');
 
   state.selectedPickupUid = 'item-4';
   render();
@@ -468,4 +469,85 @@ it('triggers the centered hitmark on formal dive hits and resets across dives', 
   render();
   expect(mark.classList.contains('active')).toBe(true);
   expect(mark.classList.contains('shell')).toBe(true);
+});
+
+it('orders pickup rows by distance ascending while highlighting the highest-priced item by default', async () => {
+  const { state, render, shadow } = await mount();
+  const base = state.position;
+  state.selectedPickupUid = null;
+  state.ground = [
+    { uid: 'far-ruby', id: 'ruby', antique: false, price: 600000, kg: 0.1, pos: [base[0] + 0.9, base[1], base[2]] },
+    { uid: 'near-chip', id: 'chip', antique: false, price: 800, kg: 0.5, pos: [base[0] + 0.2, base[1], base[2]] },
+    { uid: 'mid-knife', id: 'knife', antique: false, price: 2500, kg: 0.6, pos: [base[0] + 0.5, base[1], base[2]] },
+  ];
+  render();
+  const rows = [...shadow.querySelectorAll('.dive-pickup-row')];
+  expect(rows.map(r => r.querySelector('.dive-pickup-meta')?.textContent?.trim())).toEqual([
+    '¥ 800  0.5 kg',
+    '¥ 2,500  0.6 kg',
+    '¥ 600,000  0.1 kg',
+  ]);
+  expect(rows.map(r => r.getAttribute('data-selected'))).toEqual(['false', 'false', 'true']);
+  expect(rows[2].querySelector('kbd')?.textContent).toBe('F');
+});
+
+it('shows the 自动替换 tag only when the selected pickup item can replace an item in a full bag', async () => {
+  const { state, query, render } = await mount();
+  const base = state.position;
+  state.selectedPickupUid = 'watch-1';
+  state.ground = [{ uid: 'watch-1', id: 'watch', antique: false, price: 1500, kg: 0.2, pos: [...base] }];
+
+  // Bag not full -> no 自动替换 tag even if state.full is stale.
+  state.full = true;
+  state.bag = { items: Array.from({ length: RULES.slots - 1 }, () => ({ id: 'chip', antique: false, price: 800, kg: 0.5 })) };
+  render();
+  expect(query('.dive-replacement')).toBeNull();
+
+  // Bag full, but cheapest bag item is pricier than ground item -> no tag.
+  state.bag = { items: Array.from({ length: RULES.slots }, () => ({ id: 'seal', antique: false, price: 150000, kg: 1.5 })) };
+  render();
+  expect(query('.dive-replacement')).toBeNull();
+
+  // Bag full, cheapest bag item equals ground item price -> no tag.
+  state.bag = { items: Array.from({ length: RULES.slots }, () => ({ id: 'watch', antique: false, price: 1500, kg: 0.2 })) };
+  render();
+  expect(query('.dive-replacement')).toBeNull();
+
+  // Bag full and ground item is strictly pricier than cheapest bag item -> shows 自动替换.
+  state.bag = {
+    items: [
+      ...Array.from({ length: RULES.slots - 1 }, () => ({ id: 'seal' as const, antique: false, price: 150000, kg: 1.5 })),
+      { id: 'chip', antique: false, price: 800, kg: 0.5 },
+    ],
+  };
+  render();
+  expect(query('.dive-replacement')?.textContent).toBe('自动替换');
+});
+
+it('omits reload bars on hotbar weapon slots while keeping saw durability and the center reload bar', async () => {
+  const { state, query, render, shadow } = await mount();
+  state.loadout = [
+    { id: 'crowbar', name: '撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
+    { id: 'harpoon', name: '鱼叉枪', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
+    { id: 'shotgun', name: '喷子', category: 'weapon', icon: 'shotgun', key: 'product:shotgun' },
+    { id: 'saw', name: '破拆锯', category: 'weapon', icon: 'saw', key: 'product:saw' },
+    null, null, null, null,
+  ];
+  state.harpoonReloadRatio = 0.45;
+  state.sawRatio = 0.6;
+  state.diveToolProgress = { label: '弩箭装填中', ratio: 0.45, recovering: true };
+  render();
+
+  const slots = [...shadow.querySelectorAll<HTMLElement>('.dive-tools .pop-slot')];
+  expect(slots).toHaveLength(4);
+  expect(slots[0].querySelector('.pop-slot-bar')).toBeNull();
+  expect(slots[1].querySelector('.pop-slot-bar')).toBeNull();
+  expect(slots[2].querySelector('.pop-slot-bar')).toBeNull();
+  const sawFill = slots[3].querySelector<HTMLElement>('.pop-slot-bar-fill');
+  expect(sawFill).toBeTruthy();
+  expect(sawFill?.style.width).toBe('60.0%');
+
+  expect(query('[data-slot="dive-tool-progress"]')?.hidden).toBe(false);
+  expect(query('[data-slot="dive-tool-label"]')?.textContent).toBe('弩箭装填中');
+  expect(query('[data-slot="dive-tool-fill"]')?.style.width).toBe('45%');
 });

@@ -3,9 +3,9 @@ import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
 import { CHEST_BERTHS, MONSTER_DENS, OBJECT_TUNING, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, type Point } from '../../data/ship.ts';
-import { activeDiveTool, canSprint, containerCenter, createDive, damage, dropItem, flyingLootPosition, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
+import { activeDiveTool, canSprint, containerCenter, createDive, damage, defaultPickupItem, dropItem, flyingLootPosition, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
-import { plain } from '../loot.ts';
+import { faceValue, plain } from '../loot.ts';
 
 const ids = (berths: { id: string }[]) => berths.map(b => b.id);
 const count = (d: ReturnType<typeof createDive>, kind: string) => d.containers.filter(c => c.kind === kind && !c.test).length;
@@ -108,7 +108,7 @@ it('launches all chest loot once at half lid, excludes it from F, G and aim for 
   expect(d.flyingLoot).toHaveLength(0);
   expect(d.ground.filter(i => i.uid.startsWith(c.id))).toHaveLength(2);
   expect(sceneValue(d)).toBe(value);
-  const item = nearbyGroundItems(d, atChest)[0];
+  const item = defaultPickupItem(nearbyGroundItems(d, atChest), faceValue)!;
   expect(d.selectedPickupUid).toBe(item.uid);
   stepDive(d, .1, atChest, null, false, true);
   expect(d.bag.items.map(i => i.id)).toEqual([item.id]);
@@ -385,6 +385,8 @@ it('cycles selectedPickupUid with pickupStep and still prioritizes unfinished co
   stepDive(d, 0.1, pos, { type: 'container', id: c.id }, false, true);
   expect(c.opening.started).toBe(true);
   expect(d.bag.items).toHaveLength(0);
+  expect(d.selectedPickupUid).toBe('second');
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: -1 });
   expect(d.selectedPickupUid).toBe('first');
   stepDive(d, 0.1, pos, null, false, false, { pickupStep: -1 });
   expect(d.selectedPickupUid).toBe('third');
@@ -394,7 +396,7 @@ it('cycles selectedPickupUid with pickupStep and still prioritizes unfinished co
   expect(d.selectedPickupUid).toBe('second');
   stepDive(d, 0.1, pos, null, false, true);
   expect(d.bag.items.map(i => i.id)).toEqual(['seal']);
-  expect(d.selectedPickupUid).toBe('third');
+  expect(d.selectedPickupUid).toBe('first');
 });
 
 it('swaps permanent and reserve loadout slots and updates the active tool', () => {
@@ -434,4 +436,72 @@ it('rejects swapping a shell pack into 1-4 underwater, ignores holding a shell p
   expect(swapLoadoutSlots(d, 5, 4)).toBe(true);
   expect(d.loadout?.[4]).toBe('product:shellPack');
   expect(d.combat.hand).toBe('empty');
+});
+
+it('defaults selectedPickupUid to highest displayed price in 1.2m and breaks ties by nearest distance', () => {
+  const d = createDive(1);
+  const pos: Point = [0, -24, 0];
+  d.ground = [
+    { ...plain('watch'), uid: 'near-cheap', pos: [0, -24, 0.3], taken: false },
+    { ...plain('candelabrum'), uid: 'mid-plain', pos: [0, -24, 0.6], taken: false },
+    { id: 'amber', antique: true, appraisal: 1.5, uid: 'far-antique', pos: [0, -24, 1.0], taken: false },
+    { ...plain('ruby'), uid: 'out-of-range', pos: [0, -24, 1.3], taken: false },
+  ];
+  stepDive(d, 0.1, pos, null, false, false);
+  // Antique amber faceValue is 37500 > candelabrum 30000 > watch 1500.
+  expect(d.selectedPickupUid).toBe('far-antique');
+  stepDive(d, 0.1, pos, null, false, true);
+  expect(d.bag.items.map(i => i.id)).toEqual(['amber']);
+
+  // Tie-break by nearest distance when top price matches.
+  d.ground = [
+    { ...plain('knife'), uid: 'tie-far', pos: [0, -24, 0.9], taken: false },
+    { ...plain('knife'), uid: 'tie-near', pos: [0, -24, 0.4], taken: false },
+    { ...plain('watch'), uid: 'cheaper', pos: [0, -24, 0.2], taken: false },
+  ];
+  d.selectedPickupUid = null;
+  stepDive(d, 0.1, pos, null, false, false);
+  expect(d.selectedPickupUid).toBe('tie-near');
+});
+
+it('keeps manual pickup selection until the item is taken or leaves 1.2m, then returns to highest price', () => {
+  const d = createDive(1);
+  const pos: Point = [0, -24, 0];
+  d.ground = [
+    { ...plain('watch'), uid: 'near-watch', pos: [0, -24, 0.3], taken: false },
+    { ...plain('chip'), uid: 'mid-chip', pos: [0, -24, 0.5], taken: false },
+    { ...plain('seal'), uid: 'far-seal', pos: [0, -24, 0.9], taken: false },
+  ];
+  stepDive(d, 0.1, pos, null, false, false);
+  expect(d.selectedPickupUid).toBe('far-seal');
+
+  // Manually move up to mid-chip; even when a pricier ruby enters range, stay on mid-chip.
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: -1 });
+  expect(d.selectedPickupUid).toBe('mid-chip');
+  d.ground.push({ ...plain('ruby'), uid: 'new-ruby', pos: [0, -24, 0.8], taken: false });
+  stepDive(d, 0.1, pos, null, false, false);
+  expect(d.selectedPickupUid).toBe('mid-chip');
+
+  // Taking mid-chip with F resets back to highest-price priority (new-ruby).
+  stepDive(d, 0.1, pos, null, false, true);
+  expect(d.selectedPickupUid).toBe('new-ruby');
+
+  // Manually select near-watch, then move out of 1.2m of near-watch while far-seal & new-ruby stay within 1.2m.
+  stepDive(d, 0.1, pos, null, false, false, { pickupStep: -1 });
+  expect(d.selectedPickupUid).toBe('near-watch');
+  stepDive(d, 0.1, [0, -24, 1.6], null, false, false);
+  expect(d.selectedPickupUid).toBe('new-ruby');
+});
+
+it('keeps nearbyGroundItems ordered by distance ascending even when the farthest item is default-selected', () => {
+  const d = createDive(1);
+  const pos: Point = [0, -24, 0];
+  d.ground = [
+    { ...plain('ruby'), uid: 'far-ruby', pos: [0, -24, 1.0], taken: false },
+    { ...plain('chip'), uid: 'near-chip', pos: [0, -24, 0.2], taken: false },
+    { ...plain('knife'), uid: 'mid-knife', pos: [0, -24, 0.5], taken: false },
+  ];
+  expect(nearbyGroundItems(d, pos).map(i => i.uid)).toEqual(['near-chip', 'mid-knife', 'far-ruby']);
+  stepDive(d, 0.1, pos, null, false, false);
+  expect(d.selectedPickupUid).toBe('far-ruby');
 });

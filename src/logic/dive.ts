@@ -24,7 +24,7 @@ export interface Dive {
   seed: number; contract: ContractId; oxygen: number; maxOxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
   failure: Failure | null;
   bag: Bag; containers: Container[]; ground: GroundItem[]; flyingLoot: FlyingLoot[];
-  target: Target | null; selectedPickupUid: string | null; full: boolean;
+  target: Target | null; selectedPickupUid: string | null; pickupLocked: boolean; full: boolean;
   stamina: number; staminaIdle: number; exhausted: boolean;
   durability: number; maxDurability: number; capacityKg: number;
   damageTaken: number; explorationSeconds: number; lightSeconds: number;
@@ -122,7 +122,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     bag: createBag(), containers,
     ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
     flyingLoot: [],
-    target: null, selectedPickupUid: null, full: false,
+    target: null, selectedPickupUid: null, pickupLocked: false, full: false,
     stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
     damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
@@ -152,21 +152,41 @@ export function nearbyGroundItems<T extends { uid: string; pos: readonly number[
     .map(entry => entry.item);
 }
 
+export function defaultPickupItem<T extends { uid: string }>(
+  nearby: readonly T[],
+  priceOf: (item: T) => number,
+): T | undefined {
+  if (nearby.length === 0) return undefined;
+  let best = nearby[0];
+  let bestPrice = priceOf(best);
+  for (let i = 1; i < nearby.length; i++) {
+    const price = priceOf(nearby[i]);
+    if (price > bestPrice) {
+      best = nearby[i];
+      bestPrice = price;
+    }
+  }
+  return best;
+}
+
 function syncSelectedPickup(dive: Dive, position: Point, pickupStep = 0): GroundItem[] {
   const nearby = nearbyGroundItems(dive, position);
   if (nearby.length === 0) {
     dive.selectedPickupUid = null;
+    dive.pickupLocked = false;
     return nearby;
   }
   const currentIndex = dive.selectedPickupUid ? nearby.findIndex(item => item.uid === dive.selectedPickupUid) : -1;
   if (pickupStep !== 0) {
-    const baseIndex = Math.max(currentIndex, 0);
+    const baseIndex = currentIndex >= 0 ? currentIndex : nearby.indexOf(defaultPickupItem(nearby, faceValue)!);
     const nextIndex = ((baseIndex + pickupStep) % nearby.length + nearby.length) % nearby.length;
     dive.selectedPickupUid = nearby[nextIndex].uid;
+    dive.pickupLocked = true;
     return nearby;
   }
-  if (currentIndex >= 0) return nearby;
-  dive.selectedPickupUid = nearby[0].uid;
+  if (dive.pickupLocked && currentIndex >= 0) return nearby;
+  dive.pickupLocked = false;
+  dive.selectedPickupUid = defaultPickupItem(nearby, faceValue)!.uid;
   return nearby;
 }
 
@@ -302,7 +322,7 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
 /** 只有主动加速消耗体力；超重、氧气都与体力无关（铁律 6，GDD §5.1）。 */
 export const canSprint = (dive: Dive): boolean => !dive.exhausted && dive.stamina > 0;
 function rescue(dive: Dive, failure: Failure): void {
-  loseAll(dive.bag); dive.phase = 'failure'; dive.failure = failure; dive.target = null; dive.selectedPickupUid = null; dive.notice = null;
+  loseAll(dive.bag); dive.phase = 'failure'; dive.failure = failure; dive.target = null; dive.selectedPickupUid = null; dive.pickupLocked = false; dive.notice = null;
 }
 
 export function damage(dive: Dive, amount: number): void {
@@ -376,8 +396,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   if (pressed && !openingContainer && !isTryingFlyingLoot(dive, position, input)) {
     const selectedIndex = dive.selectedPickupUid ? nearby.findIndex(item => item.uid === dive.selectedPickupUid) : -1;
     if (selectedIndex >= 0 && take(dive, nearby[selectedIndex])) {
-      nearby = nearbyGroundItems(dive, position);
-      dive.selectedPickupUid = nearby.length > 0 ? nearby[Math.min(selectedIndex, nearby.length - 1)].uid : null;
+      dive.pickupLocked = false;
+      nearby = syncSelectedPickup(dive, position);
     }
   }
   if (input.takeAll) {
