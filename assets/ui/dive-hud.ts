@@ -9,6 +9,7 @@ import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar,
   popKeycap, vectorPath } from './components.ts';
 import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap } from './dive-minimap.ts';
+import type { PopMotionController } from './pop-motion.ts';
 import { iconImg } from './pop-plate.ts';
 import { TOOL_ICONS, ITEM_ICONS, UI_ICONS } from './registry.ts';
 import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, RESULT_MOTION } from './tokens.ts';
@@ -16,7 +17,9 @@ import type { State, GuideView } from './guide-view.ts';
 import { tweenFrames, type TweenHandle } from './tween.ts';
 
 type DiveHudDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'rebuild' | 'text' | 'width' | 'el'> & {
+  readonly popMotion?: PopMotionController;
   readonly reducedMotion?: () => boolean;
+  readonly isDisposed?: () => boolean;
   readonly onOpenSafetyConfirm?: (index: number) => void;
   readonly onSwapLoadout?: (from: number, to: number) => void;
 };
@@ -327,6 +330,7 @@ export function createDiveHud(deps: DiveHudDeps) {
   }
 
   function startExit(onDone: () => void) {
+    inventory.cancelMotion(true);
     if (deps.reducedMotion?.()) {
       clearExitState();
       hideCenterSlots();
@@ -386,11 +390,10 @@ export function createDiveHud(deps: DiveHudDeps) {
 
     if (dive && s) {
       renderDive(s, firstPerson);
-      if (s.bagOpen) inventory.renderInventory(s);
-      else inventory.reset(false);
+      inventory.sync(s, s.bagOpen);
     }
     else {
-      inventory.reset(!dive);
+      inventory.sync(null, false);
       lastStamina = undefined;
       staminaFlow = 'draining';
       lastMarkAt = -10;
@@ -404,6 +407,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     renderPrompt,
     startExit,
     cancelExit: clearExitState,
+    cancelBagMotion: () => inventory.cancelMotion(true),
     isExiting: () => exiting,
     handleInventoryAction: inventory.handleAction,
     notifyBagRemoved: inventory.notifyBagRemoved,

@@ -63,7 +63,7 @@ it('faces the port entrance from offshore and encloses both return routes',()=>{
   const sub=pieces.find(p=>p.key==='submarine')!;
   const {spawn,extraction,yaw,pitch}=SUB_DIVE;
   const forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
-  const delta=BOARDING.map((v,i)=>v+(i===1?3.1:0)-spawn[i]);
+  const delta=BOARDING.map((v,i)=>v+(i===1?1.2:0)-spawn[i]);
   expect(forward.reduce((sum,v,i)=>sum+v*delta[i],0)/Math.hypot(...delta)).toBeCloseTo(1);
   expect(spawn[1]).toBeLessThan(TUNING.surfaceY);
   for(const point of [extraction,spawn]){

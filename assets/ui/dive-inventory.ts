@@ -3,12 +3,17 @@ import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
 import { popCloseButton, popPanel, popSquareSlot, vectorPath, type UiFactoryContext } from './components.ts';
+import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter, type PanelMotionTarget } from './panel-motion.ts';
 import { chamferPolygonPath, plateFace } from './pop-plate.ts';
+import type { PopMotionController } from './pop-motion.ts';
 import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './registry.ts';
-import { COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, EQUIPMENT_DRAG_THRESHOLD, STROKES } from './tokens.ts';
+import { COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, EQUIPMENT_DRAG_THRESHOLD, STAGE, STROKES } from './tokens.ts';
 import type { GuideView, State } from './guide-view.ts';
 
-type DiveInventoryDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'rebuild' | 'el'> & {
+type DiveInventoryDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'rebuild' | 'el' | 'show'> & {
+  readonly popMotion?: PopMotionController;
+  readonly reducedMotion?: () => boolean;
+  readonly isDisposed?: () => boolean;
   readonly onOpenSafetyConfirm?: (index: number) => void;
   readonly onSwapLoadout?: (from: number, to: number) => void;
 };
@@ -19,7 +24,51 @@ type DropTarget = {
   readonly onDrop: () => void;
 };
 
-const toolsFallback = COMBAT.tools.map(id => ({ id, icon: id, name: ZH.tools[id] }));
+const toolsFallback: readonly { readonly id: string; readonly icon: string; readonly name: string; readonly category?: string }[] =
+  COMBAT.tools.map(id => ({ id, icon: id, name: ZH.tools[id], category: id === 'repair' ? 'item' : 'weapon' }));
+
+const TOOL_DESCS: Readonly<Record<string, string>> = {
+  crowbar: '除了攻击力不高，还可以打开一些意想不到的门',
+};
+
+export interface ToolDetailSpec {
+  readonly index: number;
+  readonly id: string;
+  readonly icon: string;
+  readonly name: string;
+  readonly meta: string;
+  readonly desc?: string;
+}
+
+function formatLoadoutCount(s: State, item: { readonly id: string; readonly key?: string }): string | undefined {
+  if (item.id === 'harpoon') return String(s.spears);
+  if (item.id === SHELL_PACK && item.key) return String(packRounds(item.key));
+  if (item.id === 'shotgun') return String(s.shotgunAmmo);
+  if (item.id === 'shockMine') return `×${s.mines}`;
+  if (item.id === 'repair') return `×${s.kits}`;
+  return undefined;
+}
+
+export function describeLoadoutDetail(s: State, slotIndex: number): ToolDetailSpec | null {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0) return null;
+  const item = (s.loadout ?? toolsFallback)[slotIndex] ?? null;
+  if (!item) return null;
+  const kindLabel = item.category === 'item' ? '道具' : '武器';
+  const countText = formatLoadoutCount(s, item as { id: string; key?: string });
+  const extra = item.id === 'saw'
+    ? `电量 ${Math.round(s.sawRatio * 100)}%`
+    : countText !== undefined
+      ? `余量 ${countText}`
+      : undefined;
+  return {
+    index: slotIndex,
+    id: item.id,
+    icon: item.icon,
+    name: item.name,
+    meta: extra ? `${kindLabel}    ${extra}` : kindLabel,
+    desc: TOOL_DESCS[item.id],
+  };
+}
 
 function drawFlatActionBtn(
   ctx: UiFactoryContext,
@@ -46,15 +95,22 @@ function drawFlatActionBtn(
   return btn;
 }
 
-export function renderItemDetailModal(
+function renderDetailShell(
   ctx: UiFactoryContext,
-  item: PublicItem,
-  index: number,
-  safetyUnlocked: boolean,
+  opts: {
+    readonly className?: string;
+    readonly iconSrc: string;
+    readonly iconColor: string;
+    readonly boxColor: string;
+    readonly titleColor: string;
+    readonly titleText: string;
+    readonly metaText: string;
+    readonly descText?: string;
+    readonly actions?: HTMLElement;
+  },
 ): HTMLElement {
-  const qualityColor = DIVE_PICKUP_QUALITY[ITEMS[item.id].quality];
   const root = ctx.doc.createElement('section');
-  root.className = 'dive-detail-modal';
+  root.className = opts.className ? `dive-detail-modal ${opts.className}` : 'dive-detail-modal';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', '物品详情');
@@ -71,27 +127,41 @@ export function renderItemDetailModal(
 
   const iconBox = ctx.doc.createElement('div');
   iconBox.className = 'dive-detail-icon-box';
-  iconBox.style.borderColor = qualityColor;
+  iconBox.style.borderColor = opts.boxColor;
   const icon = ctx.doc.createElement('span');
   icon.className = 'pop-slot-icon pop-slot-icon--tinted dive-detail-icon';
-  icon.style.maskImage = `url("${ctx.resolveUrl(ITEM_ICONS[item.id])}")`;
-  icon.style.backgroundColor = qualityColor;
+  icon.style.maskImage = `url("${ctx.resolveUrl(opts.iconSrc)}")`;
+  icon.style.backgroundColor = opts.iconColor;
   icon.setAttribute('aria-hidden', 'true');
   iconBox.append(icon);
 
   const title = ctx.doc.createElement('h2');
   title.className = 'dive-detail-title';
-  title.style.color = qualityColor;
-  title.textContent = itemName(item);
+  title.style.color = opts.titleColor;
+  title.textContent = opts.titleText;
 
   const meta = ctx.doc.createElement('div');
   meta.className = 'dive-detail-meta';
-  meta.textContent = `${item.kg} kg    ¥ ${money(item.price)}`;
+  meta.textContent = opts.metaText;
 
-  const desc = ctx.doc.createElement('p');
-  desc.className = 'dive-detail-desc';
-  desc.textContent = ZH.itemDescs[item.id];
+  face.append(close, iconBox, title, meta);
+  if (opts.descText) {
+    const desc = ctx.doc.createElement('p');
+    desc.className = 'dive-detail-desc';
+    desc.textContent = opts.descText;
+    face.append(desc);
+  }
+  if (opts.actions) face.append(opts.actions);
+  return root;
+}
 
+export function renderItemDetailModal(
+  ctx: UiFactoryContext,
+  item: PublicItem,
+  index: number,
+  safetyUnlocked: boolean,
+): HTMLElement {
+  const qualityColor = DIVE_PICKUP_QUALITY[ITEMS[item.id].quality];
   const actions = ctx.doc.createElement('footer');
   actions.className = 'dive-detail-actions';
   if (safetyUnlocked) {
@@ -105,25 +175,63 @@ export function renderItemDetailModal(
     'dive-detail-btn dive-detail-btn--drop', { action: 'drop', dataset: { index: String(index) } },
   ));
 
-  face.append(close, iconBox, title, meta, desc, actions);
-  return root;
+  return renderDetailShell(ctx, {
+    iconSrc: ITEM_ICONS[item.id],
+    iconColor: qualityColor,
+    boxColor: qualityColor,
+    titleColor: qualityColor,
+    titleText: itemName(item),
+    metaText: `${item.kg} kg    ¥ ${money(item.price)}`,
+    descText: ZH.itemDescs[item.id],
+    actions,
+  });
+}
+
+export function renderToolDetailModal(ctx: UiFactoryContext, detail: ToolDetailSpec): HTMLElement {
+  const iconSrc = TOOL_ICONS[detail.icon as keyof typeof TOOL_ICONS];
+  return renderDetailShell(ctx, {
+    className: detail.desc ? 'dive-detail-modal--tool' : 'dive-detail-modal--compact',
+    iconSrc,
+    iconColor: COLORS.white,
+    boxColor: COLORS.hazardYellow,
+    titleColor: COLORS.hazardYellow,
+    titleText: detail.name,
+    metaText: detail.meta,
+    descText: detail.desc,
+  });
 }
 
 export function createDiveInventory(deps: DiveInventoryDeps) {
-  const { uiCtx, slot, rebuild, el } = deps;
+  const { uiCtx, slot, rebuild, el, show } = deps;
+  const inventoryHost = slot('inventory');
+  const stageElement = uiCtx.doc.defaultView ? inventoryHost.closest<HTMLElement>('[data-slot="stage"]') : null;
+  const reducedMotion = () => deps.reducedMotion?.()
+    ?? (uiCtx.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true);
+  const bagTravel = STAGE.height - hud.invY;
   let lastState: State | null = null;
   let lastSeed: number | null = null;
   let selectedBagIndex: number | null = null;
-  let selectedLoadoutSlot: number | null = null;
+  let bagOpenVisual = false;
+  let bagMotion: PanelMotionTarget | null = null;
+  let bagRunId = 0;
   const lootSlots: Array<number | null> = Array(RULES.slots).fill(null);
 
   function reset(clearLayout = false) {
     selectedBagIndex = null;
-    selectedLoadoutSlot = null;
     if (clearLayout) {
       lastSeed = null;
       lootSlots.fill(null);
     }
+  }
+
+  function cancelMotion(hide = true) {
+    bagRunId++;
+    bagOpenVisual = false;
+    if (bagMotion) {
+      resetPanelMotion(bagMotion, deps.popMotion);
+      bagMotion = null;
+    }
+    if (hide) show('inventory', false);
   }
 
   function reconcileLootSlots(seed: number, count: number) {
@@ -164,15 +272,10 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     return section;
   }
 
-  function renderLoadoutSlot(s: State, loadout: readonly ({ id: string; icon: string; name: string } | null)[], slotIndex: number, keycap?: string) {
+  function renderLoadoutSlot(s: State, loadout: readonly ({ id: string; icon: string; name: string; key?: string } | null)[], slotIndex: number, keycap?: string) {
     const item = loadout[slotIndex] ?? null;
-    const canSwap = s.loadout !== null;
-    const isSwapSelected = selectedLoadoutSlot === slotIndex;
     const isActive = s.activeSlot === slotIndex;
-    const countText = item?.id === 'harpoon' ? String(s.spears)
-      : item?.id === SHELL_PACK ? String(packRounds(s.loadout![slotIndex]!.key))
-      : item?.id === 'shotgun' ? String(s.shotgunAmmo) : item?.id === 'shockMine' ? `×${s.mines}`
-      : item?.id === 'repair' ? `×${s.kits}` : undefined;
+    const countText = item ? formatLoadoutCount(s, item) : undefined;
     const durabilityRatio = item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio : undefined;
     const node = popSquareSlot(uiCtx, {
       size: 'bag',
@@ -183,7 +286,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
       keycap,
       countText,
       durabilityRatio,
-      action: canSwap ? 'dive-loadout-slot' : undefined,
+      action: item ? 'open-tool-detail' : undefined,
       dataset: { loadoutIndex: String(slotIndex) },
     });
     node.classList.add(
@@ -192,7 +295,6 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
       item ? 'dive-inv-slot--filled' : 'dive-inv-slot--empty',
     );
     if (isActive && item) node.classList.add('is-active-tool');
-    if (isSwapSelected) node.classList.add('is-swap-selected');
     return node;
   }
 
@@ -257,11 +359,10 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     lastState = s;
     reconcileLootSlots(s.seed, s.bag.items.length);
     if (selectedBagIndex !== null && selectedBagIndex >= s.bag.items.length) selectedBagIndex = null;
-    if (selectedLoadoutSlot !== null && !s.loadout) selectedLoadoutSlot = null;
 
     const key = JSON.stringify([
       s.seed, s.bag.items, lootSlots, s.safetyBox, s.loadout, s.activeSlot, s.spears, s.kits, s.shotgunAmmo, s.sawRatio, s.mines,
-      s.harpoonReloadRatio, selectedBagIndex, selectedLoadoutSlot,
+      s.harpoonReloadRatio, selectedBagIndex,
     ]);
     rebuild('inventory', key, parent => {
       const { root, body } = popPanel(uiCtx, {
@@ -310,7 +411,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
       }
       lootSection.append(lootGrid);
 
-      // 2. 武器和道具（第 1 排 4 格备用槽 + 常驻物品小字 + 第 2 排 4 格常驻槽 1–4，支持点击与拖拽互换）
+      // 2. 武器和道具（第 1 排 4 格备用槽 + 常驻物品小字 + 第 2 排 4 格常驻槽 1–4，点击查看详情、拖拽互换位置）
       const toolsSection = renderSection('武器和道具', 'tools');
       const loadout = s.loadout ?? toolsFallback;
       const toolSlotEls: HTMLElement[] = Array(hud.toolSlots * 2);
@@ -338,7 +439,6 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
               hitEl: targetEl,
               highlightEl: targetEl,
               onDrop: () => {
-                selectedLoadoutSlot = null;
                 deps.onSwapLoadout?.(fromIdx, toIdx);
               },
             })
@@ -441,34 +541,74 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     });
   }
 
+  function sync(s: State | null, open: boolean) {
+    if (s && open) {
+      renderInventory(s);
+      if (bagOpenVisual) return;
+      bagOpenVisual = true;
+      bagRunId++;
+      const reversingLeave = inventoryHost.dataset.modalPhase === 'leave' && !inventoryHost.hidden;
+      const target: PanelMotionTarget = bagMotion ?? {
+        host: inventoryHost,
+        motionTarget: inventoryHost,
+        interactionTarget: inventoryHost,
+        stageElement,
+        panelTravel: bagTravel,
+        balanceMargin: false,
+      };
+      bagMotion = { ...target, fromCurrent: reversingLeave, pinOrigin: bagMotion?.pinOrigin };
+      preparePanelEnter(bagMotion);
+      show('inventory', true);
+      startPanelEnter(bagMotion, {
+        isDisposed: deps.isDisposed,
+        reducedMotion,
+        popMotion: deps.popMotion,
+      });
+      return;
+    }
+
+    const leaveDive = !s || s.screen !== 'dive';
+    if (!bagOpenVisual) {
+      if (leaveDive) {
+        cancelMotion(true);
+        reset(true);
+      } else if (!bagMotion) {
+        show('inventory', false);
+        reset(false);
+      }
+      return;
+    }
+
+    bagOpenVisual = false;
+    if (leaveDive || !bagMotion) {
+      cancelMotion(true);
+      reset(leaveDive);
+      return;
+    }
+
+    const runId = ++bagRunId;
+    const leavingTarget = bagMotion;
+    void leavePanelMotion(leavingTarget, {
+      reducedMotion,
+      popMotion: deps.popMotion,
+    }, () => {
+      if (runId !== bagRunId || bagOpenVisual) return;
+      show('inventory', false);
+      resetPanelMotion(leavingTarget, deps.popMotion);
+      if (bagMotion === leavingTarget) bagMotion = null;
+      reset(false);
+    });
+  }
+
   function handleAction(action: string, target: HTMLElement): boolean {
+    if (inventoryHost.inert) return true;
     if (action === 'open-item-detail') {
       const idx = Number(target.dataset.index);
       if (Number.isInteger(idx) && idx >= 0) selectedBagIndex = idx;
       return false;
     }
-    if (action !== 'dive-loadout-slot') return false;
-    if (!lastState?.loadout) return true;
-    const idx = Number(target.dataset.loadoutIndex);
-    if (!Number.isInteger(idx) || idx < 0 || idx >= lastState.loadout.length) return true;
-    if (selectedLoadoutSlot === null) {
-      if (lastState.loadout[idx] !== null) {
-        selectedLoadoutSlot = idx;
-        renderInventory(lastState);
-      }
-      return true;
-    }
-    if (selectedLoadoutSlot === idx) {
-      selectedLoadoutSlot = null;
-      renderInventory(lastState);
-      return true;
-    }
-    const from = selectedLoadoutSlot;
-    selectedLoadoutSlot = null;
-    renderInventory(lastState);
-    deps.onSwapLoadout?.(from, idx);
-    return true;
+    return false;
   }
 
-  return { renderInventory, handleAction, reset, notifyBagRemoved };
+  return { renderInventory, sync, cancelMotion, handleAction, reset, notifyBagRemoved };
 }

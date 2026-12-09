@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { publicSession } from '../../../src/logic/projection.ts';
 import { createSession } from '../../../src/logic/session.ts';
 import { createGuideUi } from '../guide-controller.ts';
-import { MOTION, STAGE } from '../tokens.ts';
+import { DIVE_HUD, MOTION, STAGE } from '../tokens.ts';
 
 // ForgeaX UI already ships LinkeDOM for its importer. Use the same DOM in Node
 // and supply only the browser clock and animation APIs the runtime needs.
@@ -15,6 +15,7 @@ const html = readFileSync(new URL('../../salvage.ui.html', import.meta.url), 'ut
 let ui: Awaited<ReturnType<typeof createGuideUi>> | undefined;
 
 afterEach(() => {
+  vi.useRealTimers();
   ui?.dispose();
   ui = undefined;
   vi.unstubAllGlobals();
@@ -440,4 +441,220 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   expect(abortModal.querySelector('.pop-confirm-message')?.textContent)
     .toBe('直接放弃将不予结算，损失全部普通背包物品\n（已指定存入安全箱的物品除外）。');
   expect(abortModal.querySelector('.pop-modal-confirm-btn .pop-btn-label')?.textContent).toBe('确认');
+});
+
+it('animates underwater bag open/close with shared three-beat + pin motion, blocks clicks during motion, and animates item-detail modal', async () => {
+  const view = await mount(false);
+  vi.useFakeTimers();
+  const bagTravel = STAGE.height - DIVE_HUD.invY;
+  const inv = view.slot('inventory');
+
+  // 1. Open bag: no full-screen scrim, enters from STAGE.height - invY with inert = true and Plan A pin-close.
+  view.state('dive', {
+    bagOpen: true,
+    bag: { items: [{ id: 'compass', antique: true, price: 37500, kg: 0.8 }] },
+    safetyBox: { item: null },
+  });
+  await view.settle();
+  expect(inv.hidden).toBe(false);
+  expect(inv.classList.contains('pop-modal-host')).toBe(true);
+  expect(inv.dataset.modalPhase).toBe('enter');
+  expect(inv.dataset.modalReveal).toBe('hidden');
+  expect(inv.dataset.hasPinClose).toBe('true');
+  expect(inv.inert).toBe(true);
+  expect(view.scrims()).toHaveLength(0);
+  expect(view.animations.get(inv)?.frames).toEqual([
+    { marginTop: `${bagTravel}px` },
+    { marginTop: '0px' },
+  ]);
+  expect(view.animations.get(inv)?.timing).toMatchObject(MOTION.modalEnter);
+  const bagPin = view.query('.pop-modal-pin-close', inv);
+  expect(view.animations.get(bagPin)?.frames[0]).toMatchObject({
+    left: `${MOTION.modalPin.dx.toFixed(2)}px`,
+    top: `${(MOTION.modalPin.dy - bagTravel).toFixed(2)}px`,
+    transform: `scale(${MOTION.modalPin.scale.toFixed(4)})`,
+  });
+
+  // Clicking an item during Beat 1 enter is blocked (inert = true).
+  view.action('open-item-detail', inv);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+
+  // Beat 1 settles -> unlocks immediately at open (content -> shadow -> settled).
+  await view.finishMotion();
+  expect(inv.dataset.modalPhase).toBe('open');
+  expect(inv.dataset.modalReveal).toBe('content');
+  expect(inv.inert).toBe(false);
+
+  await vi.advanceTimersByTimeAsync(MOTION.modalRevealMs);
+  expect(inv.dataset.modalReveal).toBe('shadow');
+  await vi.advanceTimersByTimeAsync(MOTION.modalShadowMs);
+  expect(inv.dataset.modalReveal).toBe('settled');
+
+  // Updating bag items while already open does not replay the enter animation.
+  view.state('dive', {
+    bagOpen: true,
+    bag: {
+      items: [
+        { id: 'compass', antique: true, price: 37500, kg: 0.8 },
+        { id: 'ruby', antique: false, price: 600000, kg: 0.1 },
+      ],
+    },
+    safetyBox: { item: null },
+  });
+  await view.settle();
+  expect(inv.dataset.modalPhase).toBe('open');
+  expect(inv.dataset.modalReveal).toBe('settled');
+  expect(view.animations.size).toBe(0);
+
+  // 2. Clicking an item opens item-detail modal with full three-beat + pin animation and scrim.
+  view.action('open-item-detail', inv);
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  expect(view.scrims()).toHaveLength(1);
+  const [detailEntry] = view.entries();
+  const detailPanel = view.query('.dive-detail-modal', detailEntry);
+  const detailPin = view.query('.dive-detail-close', detailEntry);
+  expect(detailEntry.dataset.modalPhase).toBe('enter');
+  expect(detailEntry.dataset.hasPinClose).toBe('true');
+  expect(detailPanel.inert).toBe(true);
+  expect(view.animations.get(detailPanel)?.timing).toMatchObject(MOTION.modalEnter);
+  expect(view.animations.get(detailPin)?.timing).toMatchObject({ duration: MOTION.modalEnter.duration, easing: 'linear' });
+
+  await view.finishMotion();
+  expect(detailEntry.dataset.modalPhase).toBe('open');
+  expect(detailEntry.dataset.modalReveal).toBe('content');
+  expect(detailPanel.inert).toBe(false);
+  await vi.advanceTimersByTimeAsync(MOTION.modalRevealMs + MOTION.modalShadowMs);
+  expect(detailEntry.dataset.modalReveal).toBe('settled');
+
+  // Closing item-detail plays leave animation and returns to the still-open bag.
+  view.escape();
+  expect(detailEntry.dataset.modalPhase).toBe('leave');
+  expect(view.animations.get(detailPanel)?.timing).toMatchObject({
+    delay: MOTION.modalFoldMs,
+    duration: MOTION.modalLeave.duration,
+    easing: MOTION.modalLeave.easing,
+  });
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(0);
+  expect(inv.hidden).toBe(false);
+  expect(inv.inert).toBe(false);
+
+  // 2b. Clicking permanent crowbar & reserve weapon/item opens tool detail modal without bottom action buttons.
+  const bagSnapshot = {
+    bag: { items: [{ id: 'compass', antique: true, price: 37500, kg: 0.8 }] },
+    loadout: [
+      { id: 'crowbar', name: '精密撬棍', category: 'weapon', icon: 'crowbar', key: 'fixed:crowbar' },
+      { id: 'harpoon', name: '深海复合弓弩', category: 'weapon', icon: 'harpoon', key: 'fixed:harpoon' },
+      null, null,
+      { id: 'shockMine', name: '震荡水雷×4', category: 'item', icon: 'shockMine', key: 'product:shockMine' },
+      null, null, null,
+    ],
+    spears: 16,
+    mines: 4,
+    safetyBox: { item: null },
+  };
+  view.state('dive', { bagOpen: true, ...bagSnapshot });
+  await view.settle();
+  const crowbarSlot = view.query('.dive-inv-slot[data-loadout-index="0"]', inv);
+  crowbarSlot.click();
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  const crowbarEntry = view.entries()[0];
+  expect(crowbarEntry.querySelector('.dive-detail-title')?.textContent).toBe('精密撬棍');
+  expect(crowbarEntry.querySelector('.dive-detail-meta')?.textContent).toBe('武器');
+  expect(crowbarEntry.querySelector('.dive-detail-desc')?.textContent).toBe('除了攻击力不高，还可以打开一些意想不到的门');
+  expect(crowbarEntry.querySelector('.dive-detail-actions')).toBeNull();
+  expect(crowbarEntry.querySelector('.dive-detail-modal--tool')).not.toBeNull();
+  await view.finishMotion();
+  await vi.advanceTimersByTimeAsync(MOTION.modalRevealMs + MOTION.modalShadowMs);
+  view.escape();
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(0);
+  expect(inv.hidden).toBe(false);
+
+  const mineSlot = view.query('.dive-inv-slot[data-loadout-index="4"]', inv);
+  mineSlot.click();
+  await view.settle();
+  expect(view.entries()).toHaveLength(1);
+  const mineEntry = view.entries()[0];
+  expect(mineEntry.querySelector('.dive-detail-title')?.textContent).toBe('震荡水雷×4');
+  expect(mineEntry.querySelector('.dive-detail-meta')?.textContent).toBe('道具    余量 ×4');
+  expect(mineEntry.querySelector('.dive-detail-desc')).toBeNull();
+  expect(mineEntry.querySelector('.dive-detail-modal--compact')).not.toBeNull();
+  await view.finishMotion();
+  await vi.advanceTimersByTimeAsync(MOTION.modalRevealMs + MOTION.modalShadowMs);
+  view.escape();
+  await view.finishMotion();
+  expect(view.entries()).toHaveLength(0);
+
+  // 3. Closing bag folds content/shadow (95ms), locks inert = true, slides down (165ms), and hides on finish.
+  view.state('dive', { bagOpen: false, ...bagSnapshot });
+  await view.settle();
+  expect(inv.hidden).toBe(false);
+  expect(inv.dataset.modalPhase).toBe('leave');
+  expect(inv.dataset.modalReveal).toBe('hidden');
+  expect(inv.inert).toBe(true);
+  expect(view.animations.get(inv)?.frames).toEqual([
+    { marginTop: '0px' },
+    { marginTop: `${bagTravel}px` },
+  ]);
+  expect(view.animations.get(inv)?.timing).toMatchObject({
+    delay: MOTION.modalFoldMs,
+    duration: MOTION.modalLeave.duration,
+    easing: MOTION.modalLeave.easing,
+  });
+  const liveBagPin = view.query('.pop-modal-pin-close', inv);
+  expect(view.animations.get(liveBagPin)?.timing).toMatchObject({
+    delay: MOTION.modalFoldMs,
+    duration: MOTION.modalLeave.duration,
+  });
+
+  // Clicking an item during leave is blocked.
+  view.action('open-item-detail', inv);
+  await view.settle();
+  expect(view.entries()).toHaveLength(0);
+
+  // Reopening mid-leave reverses smoothly from the live margin-top without hiding or jumping.
+  view.animations.get(inv)!.frame = { 'margin-top': '410px' };
+  view.animations.get(liveBagPin)!.frame = { left: '16px', top: '-430px', transform: 'scale(1.2)' };
+  view.state('dive', { bagOpen: true, ...bagSnapshot });
+  await view.settle();
+  expect(inv.hidden).toBe(false);
+  expect(inv.dataset.modalPhase).toBe('enter');
+  expect(inv.inert).toBe(true);
+  expect(view.animations.get(inv)?.frames).toEqual([
+    { marginTop: '410px' },
+    { marginTop: '0px' },
+  ]);
+  const reversedBagPin = view.query('.pop-modal-pin-close', inv);
+  expect(view.animations.get(reversedBagPin)?.frames[0]).toEqual({
+    offset: 0,
+    left: '16.00px',
+    top: '-430.00px',
+    transform: 'scale(1.2000)',
+  });
+
+  // Interrupting mid-enter to close immediately leaves with 0ms delay and hides pin shadow.
+  view.animations.get(inv)!.frame = { 'margin-top': '280px' };
+  view.state('dive', { bagOpen: false, ...bagSnapshot });
+  await view.settle();
+  expect(inv.dataset.modalPhase).toBe('leave');
+  expect(inv.dataset.pinShadow).toBe('hidden');
+  expect(view.animations.get(inv)?.frames).toEqual([
+    { marginTop: '280px' },
+    { marginTop: `${bagTravel}px` },
+  ]);
+  expect(view.animations.get(inv)?.timing).toMatchObject({
+    delay: 0,
+    duration: MOTION.modalLeave.duration,
+    easing: MOTION.modalLeave.easing,
+  });
+
+  await view.finishMotion();
+  expect(inv.hidden).toBe(true);
+  expect(inv.dataset.modalPhase).toBeUndefined();
+  expect(inv.style.getPropertyValue('margin-top')).toBe('');
+  expect(view.animations.size).toBe(0);
 });

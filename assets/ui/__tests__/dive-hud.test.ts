@@ -313,12 +313,13 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
   expect(permSlots[1].querySelector('.pop-slot-bar')).toBeTruthy();
   expect(permSlots[1].querySelector('.pop-slot-count')?.textContent).toBe('16');
 
-  // Click reserve slot 4 then permanent slot 3 to trigger swap.
+  // Filled reserve and permanent tool slots open detail modal on click (swap is drag-only).
   const reserve0 = shadow.querySelector<HTMLElement>('.dive-inv-grid--reserve .dive-inv-slot[data-loadout-index="4"]')!;
-  expect(hud.handleInventoryAction('dive-loadout-slot', reserve0)).toBe(true);
-  expect(query('.dive-inv-slot[data-loadout-index="4"]')?.classList.contains('is-swap-selected')).toBe(true);
-  expect(hud.handleInventoryAction('dive-loadout-slot', permSlots[3])).toBe(true);
-  expect(swaps).toEqual([[4, 3]]);
+  expect(reserve0.dataset.uiAction).toBe('open-tool-detail');
+  expect(permSlots[0].dataset.uiAction).toBe('open-tool-detail');
+  expect(permSlots[3].dataset.uiAction).toBeUndefined();
+  expect(hud.handleInventoryAction('open-tool-detail', reserve0)).toBe(false);
+  expect(swaps).toEqual([]);
 
   // Safety box locked -> disabled button with Lv.5 hint.
   expect(query('.dive-inv-safe-hint')?.textContent).toBe('Lv.5 背包解锁');

@@ -46,7 +46,7 @@ const pixels = {
   invSlotKeyTop: 3, invSlotKeyRight: 5, invSlotKeyFont: 12,
   invSafeSlotX: 24, invSafeSlotY: 44, invSafeHintX: 98, invSafeHintWidth: 126, invSafeHintFont: 13,
   invSafeBtnX: 236, invSafeBtnY: 54, invSafeBtnWidth: 80, invSafeBtnHeight: 40, invSafeBtnCut: 7,
-  detailWidth: 496, detailHeight: 336, detailChamfer: CHAMFERS.m,
+  detailWidth: 496, detailHeight: 336, detailToolHeight: 236, detailCompactHeight: 152, detailChamfer: CHAMFERS.m,
   detailCloseRight: 20, detailCloseTop: 16,
   detailIconBoxX: 32, detailIconBoxY: 30, detailIconBoxSize: 84, detailIconSize: 48,
   detailCopyX: 134, detailTitleY: 36, detailTitleFont: 28, detailMetaY: 78, detailMetaFont: 24,

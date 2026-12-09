@@ -284,6 +284,14 @@
   pointer-events: auto;
 }
 
+.dive-detail-modal--tool {
+  height: var(--fx-dive-detail-tool-height);
+}
+
+.dive-detail-modal--compact {
+  height: var(--fx-dive-detail-compact-height);
+}
+
 .dive-detail-modal > .pop-face {
   height: 100%;
 }

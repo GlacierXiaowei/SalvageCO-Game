@@ -2,7 +2,7 @@ import { ZH } from '../../src/data/zh.ts';
 import { popButton, popConfirmModal, popPanel, popUnfinishedModal } from './components.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { renderHubMenu } from './hub-pages.ts';
-import type { PinOrigin } from './pop-motion.ts';
+import type { PanelMotionTarget } from './panel-motion.ts';
 import { renderProfileDetails } from './profile-details-page.ts';
 import { renderDiverProfile, renderLevelRewards, renderProfileEditor } from './profile-pages.ts';
 import { renderStartOverlay } from './start-pages.ts';
@@ -11,7 +11,7 @@ import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
 
 import type { PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
-import { renderItemDetailModal } from './dive-inventory.ts';
+import { renderItemDetailModal, renderToolDetailModal, type ToolDetailSpec } from './dive-inventory.ts';
 import { renderPotentialDetails, renderPotentialFeedback, renderPotentialInfo } from './potential-modals.ts';
 import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
 import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts';
@@ -28,6 +28,7 @@ export type ModalSpec =
   | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount }
   | { readonly kind: 'abort-confirm' }
   | { readonly kind: 'item-detail'; readonly index: number; readonly item: PublicItem }
+  | { readonly kind: 'tool-detail'; readonly detail: ToolDetailSpec }
   | { readonly kind: 'safety-confirm'; readonly index: number }
   | { readonly kind: 'diver-profile' }
   | { readonly kind: 'profile-rewards' }
@@ -41,9 +42,8 @@ export interface ModalEntry {
   readonly element: HTMLElement;
   readonly panel: HTMLElement;
   readonly scrim: HTMLElement;
+  readonly motion: PanelMotionTarget;
   readonly rewards?: ReturnType<typeof renderLevelRewards>;
-  pinOrigin?: PinOrigin;
-  revealTimer?: ReturnType<typeof setTimeout>;
   contentTweens?: TweenHandle[];
 }
 
@@ -308,6 +308,8 @@ export function createModalContent(
       }
       case 'item-detail':
         return renderItemDetailModal(uiCtx, modal.item, modal.index, latestState?.safetyBox !== null);
+      case 'tool-detail':
+        return renderToolDetailModal(uiCtx, modal.detail);
       case 'safety-confirm':
         return popConfirmModal(uiCtx, {
           theme: 'dark',

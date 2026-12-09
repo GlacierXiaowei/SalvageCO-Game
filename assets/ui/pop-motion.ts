@@ -54,7 +54,7 @@ function readOffset(button: HTMLButtonElement): number {
   const host = resolveLayeredHost(button) ?? button;
   const inline = host.style.getPropertyValue('--fx-offset').trim();
   const raw = inline
-    || host.ownerDocument.defaultView?.getComputedStyle(host).getPropertyValue('--fx-offset').trim()
+    || host.ownerDocument.defaultView?.getComputedStyle?.(host).getPropertyValue('--fx-offset').trim()
     || '0';
   return Number.parseFloat(raw) || 0;
 }
@@ -109,7 +109,7 @@ export interface PinOrigin {
 
 /** Reads the resting CSS left/top origin (in unzoomed logical px) for a pin-close button. */
 export function readPinOrigin(button: HTMLElement): PinOrigin {
-  const style = button.ownerDocument.defaultView?.getComputedStyle(button);
+  const style = button.ownerDocument.defaultView?.getComputedStyle?.(button);
   if (!style) return { x: 0, y: 0 };
   const parse = (raw: string) => (raw && raw !== 'auto' ? Number.parseFloat(raw) || 0 : 0);
   return { x: parse(style.getPropertyValue('left')), y: parse(style.getPropertyValue('top')) };
@@ -118,7 +118,7 @@ export function readPinOrigin(button: HTMLElement): PinOrigin {
 /** Reads the live numeric 2D scale on a pin-close button from computed or inline transform. */
 export function readPinScale(button: HTMLElement): number {
   const view = button.ownerDocument.defaultView;
-  const raw = (view?.getComputedStyle(button).getPropertyValue('transform') || button.style.getPropertyValue('transform')).trim();
+  const raw = (view?.getComputedStyle?.(button).getPropertyValue('transform') || button.style.getPropertyValue('transform')).trim();
   if (!raw || raw === 'none') return 1;
   const matrix = /^matrix\(\s*([^,]+),/i.exec(raw);
   if (matrix) return Number.parseFloat(matrix[1]) || 1;
@@ -212,6 +212,13 @@ export function buildModalPinLeaveKeyframes(params: PinLeaveParams): Keyframe[] 
   return frames;
 }
 
+export interface PinEnterStart {
+  readonly panelStartY: number;
+  readonly startScreenX: number;
+  readonly startScreenY: number;
+  readonly startScale: number;
+}
+
 /**
  * Samples local keyframes for Plan A pin-close collision:
  * compensates panelY(t) so the close button swoops diagonally in screen coordinates
@@ -220,21 +227,26 @@ export function buildModalPinLeaveKeyframes(params: PinLeaveParams): Keyframe[] 
  */
 export function buildModalPinKeyframes(
   samples = MOTION.modalPin.samples,
-  panelTravel = STAGE.height,
+  panelTravel: number = STAGE.height,
   origin?: PinOrigin,
+  from?: PinEnterStart,
 ): Keyframe[] {
   const { dx, dy, scale, easing } = MOTION.modalPin;
   const panelEasing = MOTION.modalEnter.easing;
+  const startPanelY = from?.panelStartY ?? panelTravel;
+  const startScreenX = from?.startScreenX ?? dx;
+  const startScreenY = from?.startScreenY ?? dy;
+  const startScale = from?.startScale ?? scale;
   const frames: Keyframe[] = [];
   for (let i = 0; i <= samples; i++) {
     const u = i / samples;
     const panelProgress = sampleCubicBezier(panelEasing, u);
     const pinProgress = sampleCubicBezier(easing, u);
-    const panelY = panelTravel * (1 - panelProgress);
-    const screenX = dx * (1 - pinProgress);
-    const screenY = dy * (1 - pinProgress);
+    const panelY = startPanelY * (1 - panelProgress);
+    const screenX = startScreenX * (1 - pinProgress);
+    const screenY = startScreenY * (1 - pinProgress);
     const localY = screenY - panelY;
-    const currentScale = 1 + (scale - 1) * (1 - pinProgress);
+    const currentScale = 1 + (startScale - 1) * (1 - pinProgress);
     frames.push(origin ? {
       offset: u,
       left: `${(origin.x + screenX).toFixed(2)}px`,
@@ -278,7 +290,7 @@ export function createPopMotion(root: ShadowRoot | HTMLElement, options: PopMoti
   function isButtonInteractive(button: HTMLButtonElement): boolean {
     if (disposed || !button.isConnected || button.disabled || isLocked()) return false;
     if (button.closest?.('[inert]')) return false;
-    const modal = button.closest?.<HTMLElement>('.modal-stack-entry');
+    const modal = button.closest?.<HTMLElement>('.pop-modal-host, .modal-stack-entry');
     if (!modal) return true;
     const phase = modal.dataset.modalPhase;
     const reveal = modal.dataset.modalReveal;

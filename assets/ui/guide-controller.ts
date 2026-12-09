@@ -52,6 +52,7 @@ export async function createGuideUi(
       const top = topModal();
       if (!top && modals.leavingHubMenu) return;
       if (top && (top.element.dataset.modalPhase !== 'open' || !top.panel.contains(target))) return;
+      if (!top && slot('inventory').contains(target) && slot('inventory').inert) return;
       const data = target.dataset;
       if (action === 'menu-enter') {
         enterHub(false);
@@ -190,6 +191,7 @@ export async function createGuideUi(
   const { buildShowcase, updateShowcase } = createShowcase(view, kitTheme);
   const diveHud = createDiveHud({
     ...view,
+    isDisposed: () => disposed,
     onOpenSafetyConfirm(index) {
       if (diving && latestState?.bagOpen && latestState.safetyBox !== null && latestState.bag.items[index]) {
         pushModal({ kind: 'safety-confirm', index });
@@ -439,7 +441,7 @@ export async function createGuideUi(
     if (s?.channel !== 'salvage/state') return;
     if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
     if (!loadingFlow.loading && latestState && s.screen !== latestState.screen) clearModalStack();
-    else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'safety-confirm')) {
+    else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'tool-detail' || topModal()?.spec.kind === 'safety-confirm')) {
       clearModalStack();
     }
     if (s.screen !== 'result' || s.gallery || s.roomLab) {
@@ -519,6 +521,7 @@ export async function createGuideUi(
     if (previewRequestPending || s?.gallery || s?.roomLab) {
       diving = false;
       diveHud.cancelExit();
+      diveHud.cancelBagMotion();
       resultCurtainCovered = false;
       prevScreen = s?.screen ?? null;
       router.cancelTreasure();
@@ -562,7 +565,6 @@ export async function createGuideUi(
     show('cockpit', base && basePage === 'cockpit');
     if (resultScreen && s.settlement) diveResult.enter(s.settlement);
     show('result', resultScreen);
-    show('inventory', !!(dive && s?.bagOpen));
     if (start) rebuild('start-screen', String(hasSave), parent => parent.append(renderStartPage(uiCtx, hasSave)));
     if (hub && s) rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
 
@@ -603,6 +605,7 @@ export async function createGuideUi(
     dispose() {
       disposed = true;
       diveHud.cancelExit();
+      diveHud.cancelBagMotion();
       diveResult.leave();
       win.removeEventListener('keydown', blockTransitionKey, true);
       router.cancelContractRefresh();
