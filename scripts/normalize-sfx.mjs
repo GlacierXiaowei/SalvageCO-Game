@@ -7,6 +7,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO_DIR = resolve(ROOT, 'assets/audio');
 const PEAK_CEILING_DBTP = -1.0;
 const LIMITER_CEILING_LINEAR = 0.87; // -1.21 dBFS sample ceiling to keep 4x oversampled true peak <= -1.0 dBTP
+const FADE_IN_SEC = 0.015;
+const FADE_OUT_SEC = 0.030;
 
 const TIERS = {
   light: -24.0,
@@ -14,7 +16,7 @@ const TIERS = {
   heavy: -14.0,
 };
 
-/** 片段 -> 来源路径（相对 .assetlib/extracted） -> 响度档位 */
+/** 片段 -> 来源路径（相对 .assetlib/extracted） -> 响度档位（可选切片起止秒） */
 const SFX_MANIFEST = [
   {
     id: 'book-flip-2',
@@ -24,17 +26,30 @@ const SFX_MANIFEST = [
   {
     id: 'force-field-004',
     source: 'sci-fi-sounds/library-7306ff5c-a762-4c5d-aba8-044ee11cf372/Audio/forceField_004.ogg',
-    tier: 'standard',
+    tier: 'heavy',
   },
   {
     id: 'force-field-003',
     source: 'sci-fi-sounds/library-7306ff5c-a762-4c5d-aba8-044ee11cf372/Audio/forceField_003.ogg',
-    tier: 'standard',
+    tier: 'heavy',
   },
   {
-    id: 'slime-001',
+    id: 'slime-001-a',
     source: 'sci-fi-sounds/library-7306ff5c-a762-4c5d-aba8-044ee11cf372/Audio/slime_001.ogg',
     tier: 'standard',
+    slice: { start: 0.00, end: 1.85 },
+  },
+  {
+    id: 'slime-001-b',
+    source: 'sci-fi-sounds/library-7306ff5c-a762-4c5d-aba8-044ee11cf372/Audio/slime_001.ogg',
+    tier: 'standard',
+    slice: { start: 1.85, end: 2.90 },
+  },
+  {
+    id: 'slime-001-c',
+    source: 'sci-fi-sounds/library-7306ff5c-a762-4c5d-aba8-044ee11cf372/Audio/slime_001.ogg',
+    tier: 'standard',
+    slice: { start: 2.90, end: 4.71 },
   },
 ];
 
@@ -49,10 +64,23 @@ function resolveAssetLibRoot() {
   throw new Error(`Asset library directory not found. Checked:\n  - ${candidates.join('\n  - ')}`);
 }
 
-function measure(filePath, forceMono) {
+function sliceFilters(slice) {
+  if (!slice) return [];
+  const dur = slice.end - slice.start;
+  const fadeOutStart = Math.max(0, dur - FADE_OUT_SEC);
+  return [
+    `atrim=start=${slice.start.toFixed(2)}:end=${slice.end.toFixed(2)}`,
+    'asetpts=PTS-STARTPTS',
+    `afade=t=in:st=0:d=${FADE_IN_SEC.toFixed(3)}`,
+    `afade=t=out:st=${fadeOutStart.toFixed(3)}:d=${FADE_OUT_SEC.toFixed(3)}`,
+  ];
+}
+
+function measure(filePath, forceMono, preFilters = []) {
   const args = ['-nostats', '-i', filePath];
   if (forceMono) args.push('-ac', '1');
-  args.push('-filter_complex', 'ebur128=peak=true', '-f', 'null', '-');
+  const filterChain = [...preFilters, 'ebur128=peak=true'].join(',');
+  args.push('-filter_complex', filterChain, '-f', 'null', '-');
 
   const res = spawnSync('ffmpeg', args, { encoding: 'utf8' });
   if (res.error) {
@@ -74,7 +102,9 @@ function measure(filePath, forceMono) {
     throw new Error(`Failed to parse ebur128 metrics for ${filePath}.\nLog tail:\n${summary}`);
   }
 
-  const duration = Number(durMatch[1]) * 3600 + Number(durMatch[2]) * 60 + Number(durMatch[3]);
+  const duration = preFilters.length > 0 && filePath.endsWith('.ogg')
+    ? undefined
+    : Number(durMatch[1]) * 3600 + Number(durMatch[2]) * 60 + Number(durMatch[3]);
   return {
     duration,
     lufs: Number(iMatch[1]),
@@ -82,12 +112,16 @@ function measure(filePath, forceMono) {
   };
 }
 
-function normalizeClip(srcPath, outPath, targetLufs) {
-  const before = measure(srcPath, true);
+function normalizeClip(srcPath, outPath, targetLufs, slice) {
+  const preFilters = sliceFilters(slice);
+  const before = measure(srcPath, true, preFilters);
+  if (before.duration === undefined && slice) {
+    before.duration = slice.end - slice.start;
+  }
   const gainDb = targetLufs - before.lufs;
   const predictedPeak = before.truePeak + gainDb;
 
-  const filters = [`volume=${gainDb.toFixed(2)}dB`];
+  const filters = [...preFilters, `volume=${gainDb.toFixed(2)}dB`];
   let limited = false;
   if (predictedPeak > PEAK_CEILING_DBTP) {
     filters.push(`alimiter=limit=${LIMITER_CEILING_LINEAR}:attack=0.1:release=50:level=disabled`);
@@ -108,12 +142,14 @@ function normalizeClip(srcPath, outPath, targetLufs) {
   return { before, after, gainDb, limited };
 }
 
-function exportBeforeWav(srcPath, beforePath) {
-  const res = spawnSync(
-    'ffmpeg',
-    ['-y', '-nostats', '-i', srcPath, '-ac', '1', '-c:a', 'pcm_s16le', beforePath],
-    { encoding: 'utf8' },
-  );
+function exportBeforeWav(srcPath, beforePath, slice) {
+  const preFilters = sliceFilters(slice);
+  const args = ['-y', '-nostats', '-i', srcPath, '-ac', '1'];
+  if (preFilters.length > 0) {
+    args.push('-af', preFilters.join(','));
+  }
+  args.push('-c:a', 'pcm_s16le', beforePath);
+  const res = spawnSync('ffmpeg', args, { encoding: 'utf8' });
   if (res.error) throw res.error;
   if (res.status !== 0) {
     throw new Error(`ffmpeg before-wav export failed for ${srcPath}:\n${res.stderr}`);
@@ -139,8 +175,8 @@ function main() {
   console.log('id\ttier\ttarget\tbefore(dur/LUFS/dBTP)\tafter(dur/LUFS/dBTP)\tnote');
   let failed = false;
   for (const entry of entries) {
-    const { before, after, gainDb, limited } = normalizeClip(entry.srcPath, entry.outPath, entry.targetLufs);
-    exportBeforeWav(entry.srcPath, resolve(compareDir, `${entry.id}-before.wav`));
+    const { before, after, gainDb, limited } = normalizeClip(entry.srcPath, entry.outPath, entry.targetLufs, entry.slice);
+    exportBeforeWav(entry.srcPath, resolve(compareDir, `${entry.id}-before.wav`), entry.slice);
     copyFileSync(entry.outPath, resolve(compareDir, `${entry.id}-after.wav`));
     const notes = [`${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)}dB`];
     if (limited) notes.push('limited');

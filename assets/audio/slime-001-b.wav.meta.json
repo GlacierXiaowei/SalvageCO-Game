@@ -2,13 +2,13 @@
   "schemaVersion": "1.0.0",
   "kind": "external-asset-package",
   "importer": "audio",
-  "source": "slime-001.wav",
+  "source": "slime-001-b.wav",
   "importSettings": {
     "playback": "buffer"
   },
   "subAssets": [
     {
-      "guid": "01a2594a-6cc0-70be-bc46-4f2b192903ec",
+      "guid": "01a25a58-74f8-7fa0-a442-8d03758d35ad",
       "sourceIndex": 0,
       "kind": "audio",
       "sourceKey": "audio:audio"
