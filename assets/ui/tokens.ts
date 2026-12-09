@@ -13,7 +13,7 @@ import { TREASURE_CSS_VARIABLES } from './tokens/treasure.ts';
 
 export {
   STAGE, COLORS, LOADING_THEMES, STROKES, OFFSETS,
-  SIZES, CHAMFERS, FONT_SIZES, SPACING, FONTS, UI_TIERS,
+  SIZES, CHAMFERS, FONT_SIZES, SPACING, FONTS, UI_TIERS, SETTINGS_SLIDER,
   innerChamfer, chamferPolygonPath, computeStageScale,
   type LoadingThemeId, type UiTier,
 } from './tokens/base.ts';

@@ -82,7 +82,6 @@ async function fixture(withResourceViews = false) {
     ['2056f194-6791-5504-8ae1-d67c2bdfa28a', camera],
     [programFor('objects'), withResourceViews ? objects : view('objects')],
     [programFor('combat-view'), withResourceViews ? combatView : view('combat')],
-    [programFor('sound-view'), { apply() {} }],
     [programFor('underwater-vfx'), view('underwater-vfx')],
     [programFor('underwater-caustics'), view('underwater-caustics')],
     [guidText(assetGuid(PACKAGE_IDS.preview, 'plugin/room-lab')), view('preview')],

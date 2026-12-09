@@ -2,13 +2,13 @@
   "schemaVersion": "1.0.0",
   "kind": "external-asset-package",
   "importer": "audio",
-  "source": "fire.wav",
+  "source": "force-field-003.wav",
   "importSettings": {
     "playback": "buffer"
   },
   "subAssets": [
     {
-      "guid": "01a1c6d2-6149-7daf-89d3-f816e8f01b74",
+      "guid": "01a25949-c0a2-7915-a073-1bdc4928ced2",
       "sourceIndex": 0,
       "kind": "audio",
       "sourceKey": "audio:audio"

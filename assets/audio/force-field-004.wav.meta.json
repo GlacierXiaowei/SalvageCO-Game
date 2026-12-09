@@ -2,13 +2,13 @@
   "schemaVersion": "1.0.0",
   "kind": "external-asset-package",
   "importer": "audio",
-  "source": "swing.wav",
+  "source": "force-field-004.wav",
   "importSettings": {
     "playback": "buffer"
   },
   "subAssets": [
     {
-      "guid": "01a1c6d2-6164-7b41-a083-3893eabf13ed",
+      "guid": "01a2594a-2237-7c3b-b038-5c549f3d6214",
       "sourceIndex": 0,
       "kind": "audio",
       "sourceKey": "audio:audio"

@@ -1,6 +1,15 @@
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
+import type { AudioSettings } from '../../src/data/sounds.ts';
+import { ZH } from '../../src/data/zh.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
-import { CHAMFERS, COLORS, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
+import { CHAMFERS, COLORS, SETTINGS_SLIDER, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
+
+export interface SettingsAudioControls {
+  ready: Promise<void>;
+  read(): AudioSettings;
+  set(bus: keyof AudioSettings, volume: number): void;
+}
+type SettingsContext = UiFactoryContext & { audioControls: SettingsAudioControls };
 
 type StartOverlay = 'settings' | 'new' | 'exit';
 const ink = COLORS.ink;
@@ -215,7 +224,7 @@ const settingsTabIcons = [
   'M1 5h22v14H1Z',
 ] as const;
 
-function settingsTabs(ctx: UiFactoryContext, labels: readonly string[]): HTMLElement {
+function settingsTabs(ctx: UiFactoryContext, labels: readonly string[], select: (index: number) => void): HTMLElement {
   const tabs = element(ctx, 'aside', 'start-settings-tabs');
   const buttons = labels.map((label, index) => {
     const tab = element(ctx, 'button', 'start-control start-settings-tab');
@@ -230,7 +239,7 @@ function settingsTabs(ctx: UiFactoryContext, labels: readonly string[]): HTMLEle
     }).append(element(ctx, 'span', 'start-settings-tab-label', label));
     return tab;
   });
-  for (const tab of buttons) {
+  for (const [index, tab] of buttons.entries()) {
     tab.addEventListener('click', () => {
       for (const candidate of buttons) {
         const pressed = String(candidate === tab);
@@ -238,6 +247,7 @@ function settingsTabs(ctx: UiFactoryContext, labels: readonly string[]): HTMLEle
         candidate.setAttribute('aria-pressed', pressed);
         ctx.refresh(candidate);
       }
+      select(index);
     });
   }
   tabs.append(...buttons);
@@ -263,15 +273,71 @@ function segments(ctx: UiFactoryContext, options: readonly string[], active: str
   return control;
 }
 
-function settingsPanel(ctx: UiFactoryContext): HTMLElement {
+const rectPath = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}Z`;
+
+function drawSettingsSlider(ctx: UiFactoryContext, control: HTMLElement, position: () => { fill: number; thumb: number }) {
+  const s = SETTINGS_SLIDER;
+  ctx.draw(control, () => {
+    const { fill, thumb } = position();
+    return {
+      stroke: STROKES.control,
+      markup: vectorPath(rectPath(0, s.trackY, s.width, s.trackH), white, ink, STROKES.control)
+        + shape(rectPath(s.inset, s.trackY + s.inset, fill, s.trackH - 2 * s.inset), yellow)
+        + vectorPath(rectPath(thumb, s.thumbY, s.thumbW, s.thumbH), ink, white, STROKES.shadowXs)
+        + shape(rectPath(thumb + (s.thumbW - s.markW) / 2, s.thumbY + (s.thumbH - s.markH) / 2,
+          s.markW, s.markH), yellow)
+        + translate(s.valueX, s.valueY, shape(chamferPolygonPath(s.valueW, s.valueH, CHAMFERS.fieldValue), ink)),
+    };
+  });
+}
+
+function volumeRow(ctx: SettingsContext, bus: keyof AudioSettings, label: string): HTMLElement {
+  const control = element(ctx, 'div', 'start-setting-control start-setting-field');
+  const input = element(ctx, 'input', 'start-setting-volume');
+  const value = element(ctx, 'span', 'start-setting-field-value start-condensed');
+  input.type = 'range';
+  input.min = '0';
+  input.max = '100';
+  input.setAttribute('aria-label', label);
+  drawSettingsSlider(ctx, control, () => {
+    const { width, thumbW, inset } = SETTINGS_SLIDER;
+    const ratio = input.valueAsNumber / 100;
+    return { fill: (width - 2 * inset) * ratio, thumb: (width - thumbW) * ratio };
+  });
+  const refresh = () => {
+    value.textContent = input.value + '%';
+    input.setAttribute('aria-valuetext', value.textContent);
+    ctx.refresh(control);
+  };
+  const sync = () => {
+    input.value = String(Math.round(ctx.audioControls.read()[bus] * 100));
+    refresh();
+  };
+  input.addEventListener('input', () => {
+    ctx.audioControls.set(bus, input.valueAsNumber / 100);
+    refresh();
+  });
+  control.append(input, value);
+  sync();
+  void ctx.audioControls.ready.then(sync);
+  return settingRow(ctx, label, control);
+}
+
+function settingsPanel(ctx: SettingsContext): HTMLElement {
   const { panel, face } = modal(ctx, 'settings');
   const config = PLACEHOLDERS.settings;
   const close = popCloseButton(ctx, { action: 'close-modal', pin: true });
   close.classList.add('start-settings-close');
   face.append(close);
 
-  const tabs = settingsTabs(ctx, config.tabs);
   const rows = element(ctx, 'div', 'start-settings-rows');
+  const audioRows = element(ctx, 'div', 'start-settings-rows');
+  audioRows.hidden = true;
+  audioRows.append(volumeRow(ctx, 'music', ZH.musicVolume), volumeRow(ctx, 'sfx', ZH.sfxVolume));
+  const tabs = settingsTabs(ctx, config.tabs, index => {
+    rows.hidden = index === config.audioTab;
+    audioRows.hidden = !rows.hidden;
+  });
   const resolution = element(ctx, 'div', 'start-setting-control start-setting-step');
   const lower = placeholder(ctx, 'start-setting-stepper', '分辨率', '降低分辨率');
   const higher = placeholder(ctx, 'start-setting-stepper', '分辨率', '提高分辨率');
@@ -281,13 +347,8 @@ function settingsPanel(ctx: UiFactoryContext): HTMLElement {
   resolution.append(lower, resolutionLabel, higher);
 
   const field = placeholder(ctx, 'start-setting-control start-setting-field', '视野角度', '视野角度 ' + config.fieldOfView);
-  ctx.draw(field, () => ({
-    stroke: STROKES.control,
-    markup: vectorPath('M0 17h320v18H0Z', white, ink, STROKES.control)
-      + shape('M4 21h176v10H4Z', yellow)
-      + vectorPath('M168 8h26v36h-26Z', ink, white, STROKES.shadowXs)
-      + shape('M177 16h4v16h-4Z', yellow)
-      + translate(340, 2, shape(chamferPolygonPath(88, 48, CHAMFERS.fieldValue), ink)),
+  drawSettingsSlider(ctx, field, () => ({
+    fill: SETTINGS_SLIDER.fieldOfViewFill, thumb: SETTINGS_SLIDER.fieldOfViewThumbX,
   }));
   field.append(element(ctx, 'span', 'start-setting-field-value start-condensed', config.fieldOfView));
 
@@ -333,10 +394,10 @@ function settingsPanel(ctx: UiFactoryContext): HTMLElement {
     decorate: () => shape('M206 2h48l14 14v46h-78Z', yellow)
       + translate(218, 19, '<g transform="scale(1.166667 1)">' + confirmCheck() + '</g>'),
   }).append(element(ctx, 'span', 'start-settings-apply-label', '应用设置'));
-  face.append(tabs, rows, reset, apply);
+  face.append(tabs, rows, audioRows, reset, apply);
   return panel;
 }
 
 export function renderStartOverlay(ctx: UiFactoryContext, kind: StartOverlay): HTMLElement {
-  return kind === 'settings' ? settingsPanel(ctx) : confirmation(ctx, kind);
+  return kind === 'settings' ? settingsPanel(ctx as SettingsContext) : confirmation(ctx, kind);
 }

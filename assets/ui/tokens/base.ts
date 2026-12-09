@@ -188,7 +188,16 @@ export function computeStageScale(viewportWidth: number, viewportHeight: number)
   return Math.min(viewportWidth / STAGE.width, viewportHeight / STAGE.height);
 }
 
+// Pencil WEN8L, also used by the existing field-of-view placeholder.
+export const SETTINGS_SLIDER = {
+  width: 320, trackY: 17, trackH: 18, inset: 4,
+  thumbY: 8, thumbW: 26, thumbH: 36, markW: 4, markH: 16,
+  fieldOfViewFill: 176, fieldOfViewThumbX: 168,
+  valueX: 340, valueY: 2, valueW: 88, valueH: 48,
+} as const;
+
 export const BASE_CSS_VARIABLES = {
+  '--fx-settings-slider-width': `${SETTINGS_SLIDER.width}px`,
   '--fx-stage-height': `${STAGE.height}px`,
   '--fx-hover-travel': `${BASE_MOTION.hoverTravel}px`,
   '--fx-modal-enter-time': `${BASE_MOTION.modalEnter.duration}ms`,

@@ -188,6 +188,7 @@ export const PLACEHOLDERS = {
   // TODO(placeholder): 画板预设值，实际设置接入时由设置系统提供。
   settings: {
     tabs: ['画面', '音频', '操控', '按键'],
+    audioTab: 1,
     displayModes: ['窗口', '无边框', '全屏'],
     displayMode: '无边框',
     resolution: '1920 × 1080',

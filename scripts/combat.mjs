@@ -11,20 +11,11 @@ const DEN = [10.5, -30.4, -5.4];
 /** @param {import('@forgeax/engine/devkit').PlayContext} play */
 export default async function combat(play) {
   const { state, lock, lookAt, walk, swim, button, use: attack } = createHelpers(play);
-  let audio = null;
   /** 界面上某个反馈层（hurt / hit）被触发过几次：触发后 on 类一直留着，所以只看有没有。 */
   const flashed = async name => {
     await play.advance(0.15);
     return play.page.locator(`[data-slot="${name}"].on`).count();
   };
-  /** 音效层累计触发的次数。只说明「该响的触发了、引擎没有报错」，证明不了喇叭里真的有声音。 */
-  const sound = async () => {
-    const heard = (await play.advance(0.1)).sound;
-    assert(heard?.ready, 'the engine audio plugin is installed');
-    assert.equal(heard.error, null, 'the audio backend reports no error');
-    return { ...heard, count: id => heard.played[id] ?? 0 };
-  };
-
   await play.step('skip-tutorial', async () => {
     const first = await play.waitFor(s => s.saveLoaded);
     assert.equal(first.coach, 'welcome');
@@ -109,9 +100,6 @@ export default async function combat(play) {
     const ready = await state();
     assert.equal(ready.loaded, true);
     assert.equal(ready.spears, 5);
-    const heard = await sound();
-    // 这时鮟鱇已经在游过来，咬没咬到第一口取决于前面截图花了多少真实时间，所以这里不查 bite。
-    assert.deepEqual(['tool', 'fire', 'hit', 'reload', 'swing'].map(heard.count), [1, 1, 1, 1, 0]);
   });
 
   const bitten = await play.step('bitten-then-crowbar-kill', async () => {
@@ -132,10 +120,6 @@ export default async function combat(play) {
     const calm = await play.advance(6);
     assert.equal(calm.durability, dead.durability, 'a dead angler stops biting');
     await play.screenshot('06-angler-dead');
-    const heard = await sound();
-    assert(heard.count('swing') >= 2, `swings: ${heard.count('swing')}`);
-    assert.equal(heard.count('hit'), calm.hits);
-    assert.equal(heard.count('bite'), (calm.maxDurability - calm.durability) / 18, 'one sound per bite');
     return calm.maxDurability - calm.durability;
   });
 
@@ -150,9 +134,6 @@ export default async function combat(play) {
     await attack();
     const repaired = await play.waitFor(s => s.kits === 0);
     assert.equal(repaired.durability, Math.min(repaired.maxDurability, before.durability + 50));
-    const heard = await sound();
-    assert.equal(heard.count('repair'), 1);
-    assert.equal(heard.count('warning'), 0);
   });
 
   await play.step('oxygen-runs-out-rescue', async () => {
@@ -172,15 +153,9 @@ export default async function combat(play) {
     assert(result.settlement.bill.total <= 9000);
     await play.screenshot('09-rescue-result');
     await play.advance(1);
-    const heard = await sound();
-    assert.equal(heard.count('warning'), 1, 'the return warning sounds once');
-    assert.equal(heard.count('rescue'), 1);
-    assert.equal(heard.count('success'), 0);
-    assert.equal(heard.bed, 0);
-    audio = { context: heard.context, active: heard.active, played: heard.played };
     await button('回到平台').click();
     await play.waitFor(s => s.screen === 'base');
     await lock();
   });
-  return { bitten, kill: 'harpoon + crowbar', rescue: 'oxygen', audio };
+  return { bitten, kill: 'harpoon + crowbar', rescue: 'oxygen' };
 }

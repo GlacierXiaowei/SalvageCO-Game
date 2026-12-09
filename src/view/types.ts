@@ -5,7 +5,6 @@ import type { StationId } from '../data/hub.ts';
 import type { V3 } from '../logic/movement.ts';
 import type { Dive } from '../logic/dive.ts';
 import type { Session } from '../logic/session.ts';
-import type { SoundReport } from '../logic/sound-cues.ts';
 /** 相机动态视角提示状态（供 camera.pack 读取并平滑插值 FOV）。 */
 export interface FovCue {
   readonly mode: 'normal' | 'sprint' | 'saw' | 'charge' | 'dash';
@@ -42,8 +41,6 @@ export interface SalvagePlayer extends Dive {
   station: StationId | null;
   /** 月池控制台拒绝下水的原因（没接合同 / 付不起）；几秒后清掉。 */
   alert: string | null;
-  /** 音效显示层回报的情况（src/view/sound-view.ts 写入）；没有挂音效层时为空。 */
-  sound?: SoundReport;
   /** 在体素样张预览场景里时是哪一份（src/data/gallery.ts）；不在时为 null。预览时 session 停在大厅不动。 */
   gallery: GalleryStop | null;
   roomLab: boolean;

@@ -9,6 +9,8 @@ export const ZH = {
   company: '深海回收公司',
   money: '资金', loan: '船贷余额', sold: '累计出售', dives: '下潜次数', close: '关闭',
   resume: '点击画面继续',
+  musicVolume: '音乐音量',
+  sfxVolume: '音效音量',
 
   // 首次进入：开场只说处境，玩法交给引导一步步教。
   welcome: {

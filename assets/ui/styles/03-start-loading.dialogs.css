@@ -151,6 +151,8 @@
   gap: 16px;
 }
 
+.start-settings-rows[hidden] { display: none; }
+
 .start-setting-row {
   position: relative;
   width: 892px;
@@ -230,6 +232,21 @@
   text-align: center;
   color: var(--fx-color-accent-cyan);
   font-size: 24px;
+}
+
+.start-setting-volume {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fx-settings-slider-width);
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.start-setting-field:has(.start-setting-volume:focus-visible) {
+  outline: var(--fx-stroke-control) solid var(--fx-color-accent-cyan);
 }
 
 .start-setting-sync {

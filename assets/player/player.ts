@@ -26,6 +26,7 @@ import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand
 import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
   tutorialStep } from '../../src/logic/tutorial.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
+import { setAudioVolume } from '../../src/view/sound-view.ts';
 import { resolveGameEntity, type GameScene } from '../shared/scene-refs.ts';
 import { sampleInput } from './player-input.ts';
 import { COMBAT_LAYOUT } from '../../src/data/combat-gallery.ts';
@@ -264,7 +265,6 @@ const player: Plugin = {
       chart: publicChart(session.explored, state.position),
       coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
       saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
-      sound: state.sound ? { ...state.sound, played: { ...state.sound.played } } : null,
     });
     const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
 
@@ -293,6 +293,10 @@ const player: Plugin = {
       const receive = (e: MessageEvent) => {
         const data = e.data;
         if (data?.channel !== 'salvage/ui') return;
+        if (data.action === 'audio-volume') {
+          setAudioVolume(world, data.audio);
+          return;
+        }
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
         else if (data.action === 'refresh-board') refreshBoard(session);
         else if (data.action === 'potential-upgrade' || data.action === 'potential-equip') {

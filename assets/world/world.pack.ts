@@ -8,12 +8,10 @@ import { resolveGameEntity } from '../shared/scene-refs.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
 export { objects } from '../../src/view/objects.ts';
 export { combatView } from '../../src/view/combat-view.ts';
-export { soundView } from '../../src/view/sound-view.ts';
 export { underwaterVfx } from '../../src/view/underwater-vfx.ts';
 export { underwaterCaustics } from '../../src/view/underwater-caustics.ts';
 import { GAME_MESHES } from '../../src/data/game-models.ts';
 import { VOXEL_SURFACE_ORDER } from '../../src/data/palette.ts';
-import { SOUNDS } from '../../src/data/sounds.ts';
 const WORLD_PACKAGE = definePackageId('019fb7ce-3a00-7000-8000-000000000000');
 /** 体素模型的四个材质槽（顺序即 VOXEL_SURFACE_ORDER）。 */
 const VOXEL_MATERIAL_REFS = VOXEL_SURFACE_ORDER.map(surface =>
@@ -25,7 +23,6 @@ const meshRefs = (...prefixes: string[]) => Object.fromEntries(Object.keys(GAME_
 type Stage = Exclude<SceneMode, 'none'>;
 interface SceneConfig {
   player: string;
-  sound: string;
   scenes: Record<Stage, string>;
   views: Record<'camera' | 'objects' | 'combatView' | 'roomLab' | 'underwaterVfx' | 'underwaterCaustics', string>;
 }
@@ -127,22 +124,11 @@ export const scene: Plugin.Object<SceneConfig> = {
         }).finally(() => { work = undefined; });
       };
       player.onStageChange = schedule;
-      // Audio definitions and clips load alongside the first 2D frame.
-      const sound = (async () => {
-        const mounted = await mountPluginAsset(ctx, config.sound);
-        if (!mounted.ok) {
-          if (!stopped) ctx.logger.error('Salvage audio could not load', mounted.error);
-          return;
-        }
-        return joinPluginFiber(mounted.value);
-      })();
       yield async () => {
         stopped = true;
         delete player.onStageChange;
         await work;
         await reconcile();
-        const disposeSound = await sound;
-        await disposeSound?.();
       };
       schedule();
     });
@@ -158,7 +144,6 @@ export default definePack({
       module: { specifier: './world.pack.ts', export: 'scene' },
       config: {
         player: { $asset: 'c034cc6c-b31f-5b16-89d6-4db4d05939d8' },
-        sound: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/sound-view')) },
         scenes: Object.fromEntries(['dive', 'gallery', 'room-lab'].map(mode =>
           [mode, { $asset: guidText(assetGuid(PACKAGE_IDS.scene, `scene/${mode}`)) }])),
         views: {
@@ -170,11 +155,6 @@ export default definePack({
           underwaterCaustics: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/underwater-caustics')) },
         },
       },
-    },
-    // 音效：片段的 GUID 在 src/data/sounds.ts（来自 assets/audio/*.wav.meta.json）。
-    'plugin/sound-view': {
-      kind: 'plugin', module: { specifier: './world.pack.ts', export: 'soundView' },
-      config: { clips: Object.fromEntries(Object.entries(SOUNDS).map(([id, sound]) => [id, { $asset: sound.guid }])) },
     },
     // 两个显示插件用的都是体素网格（assets/models.pack.ts）和四个体素材质。
     'plugin/combat-view': {

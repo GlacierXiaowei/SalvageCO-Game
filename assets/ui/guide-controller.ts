@@ -5,11 +5,11 @@ import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { ZH } from '../../src/data/zh.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
-import { platformStore, type SaveStore } from './save-store.ts';
+import { loadAudioSettings, parseAudioSettings, platformStore, saveAudioSettings, type SaveStore } from './save-store.ts';
 import { clearEquipmentDraft, createEquipmentPageState, syncEquipmentTransactions } from './equipment-pages.ts';
 import { renderCockpitPage, renderDivePrep } from './contract-pages.ts';
 import { renderHubPage } from './hub-pages.ts';
-import { renderStartPage } from './start-pages.ts';
+import { renderStartPage, type SettingsAudioControls } from './start-pages.ts';
 import { vectorPath } from './components.ts';
 import { applyDesignTokens, COLORS, STROKES, chamferPolygonPath } from './tokens.ts';
 import { BG_PLATES, LOADING_STATUSES, applyBgPlate } from './registry.ts';
@@ -352,6 +352,24 @@ export async function createGuideUi(
 
   // 存档同步
   let disposed = false, fetched = false, hasSave = false, stored: unknown = null, written = '', lastDiveSaveSig = '';
+  const defaults = parseAudioSettings(null);
+  let audio = defaults;
+  let savingAudio = Promise.resolve();
+  const audioReady = loadAudioSettings().then(saved => {
+    if (disposed || audio !== defaults) return;
+    audio = saved;
+    post({ action: 'audio-volume', audio });
+  });
+  Object.assign(uiCtx, { audioControls: {
+    ready: audioReady,
+    read: () => audio,
+    set(bus, volume) {
+      audio = { ...audio, [bus]: volume };
+      post({ action: 'audio-volume', audio });
+      const snapshot = audio;
+      savingAudio = savingAudio.then(() => saveAudioSettings(snapshot));
+    },
+  } satisfies SettingsAudioControls });
   void store.get().then(value => {
     stored = parseSave(value);
     hasSave = stored !== null;
