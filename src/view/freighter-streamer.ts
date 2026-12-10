@@ -243,8 +243,8 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     }
   }
   return {
-    async loadEntry(){
-      for(let i=0;i<priority.length;i+=4) await Promise.all(priority.slice(i,i+4).map(loadPiece));
+    async loadEntry(entry:Piece[]=priority){
+      for(let i=0;i<entry.length;i+=4) await Promise.all(entry.slice(i,i+4).map(loadPiece));
     },
     get mounted(){return mounted.size;}, get ready(){return ready;},
     toggleDoor(){

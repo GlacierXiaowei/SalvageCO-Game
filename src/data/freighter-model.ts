@@ -3,7 +3,7 @@ import { upperHullPieces } from './l1-l2-assets.ts';
 import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES } from './room-modules.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
-import { cbox, custom, cyl, ell, rod, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
+import { cbox, custom, cyl, rod, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type HullGroup = 'bow'|'mid'|'stern'|'topsides';
 export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 };
@@ -296,9 +296,12 @@ function weatherDecks():HullPiece[] {
   return [...groups.values()];
 }
 
+const cockpitCenter:V3=[-2.72,.48,0];
+const cockpitRadius=1.01;
+
 export function sub() {
   const p=new RoomParts('submarine'), yellow='survey-yellow', graphite='survey-basalt', alloy='survey-silver';
-  const abs=Math.abs, clamp=(t:number)=>Math.min(1,Math.max(0,t));
+  const clamp=(t:number)=>Math.min(1,Math.max(0,t));
   // A broad monocoque surrounds the crew sphere and tapers to a detachable tail cassette.
   const envelope=(x:number)=>{
     const bow=clamp((x+2.82)/.76), tail=clamp((4.15-x)/1.55);
@@ -324,27 +327,26 @@ export function sub() {
       },mat));
     }
   }
-  // Cockpit tub, sky-tinted optical edges, recessed interior and one visible bucket seat.
-  const dome:V3=[-2.72,.48,0],r=1.01;
-  p.model.shapes.push(ell(dome,[r,r,r],glassPaint));
-  p.model.shapes.push(custom([-3.78,-.24,-1.07],[-2.69,1.47,1.07],([x,y,z])=>{
-    const nx=(x-dome[0])/r,ny=(y-dome[1])/r,nz=z/r;
-    const d=nx*nx+ny*ny+nz*nz;
-    // Keep the yellow sill, a dark optical rim and the top arc; the clear cap transmits the cockpit.
-    return nx<.03 && ny>-.62 && ny<.94 && abs(nz)<.94 && d<=1.035;
-  },null));
+  const dome=cockpitCenter,r=cockpitRadius;
+  // Clear the pressure hull back to the cockpit bulkhead before fitting the glazed nose.
+  p.model.shapes.push(custom([-3.76,-.55,-1.03],[-2.69,1.51,1.03],([x,y,z])=>
+    (x-dome[0])**2+(y-dome[1])**2+z*z<=r*r,null));
+  p.model.shapes.push({kind:'pattern',min:[-3.76,-.55,-1.03],max:[dome[0],1.51,1.03],
+    materialAt:([x,y,z])=>{
+      const dx=x-dome[0],dy=y-dome[1],radius=Math.hypot(dx,dy,z);
+      if(radius>r || radius<r-.085)return;
+      const depth=-dx/r, height=dy/r, side=Math.abs(z)/r;
+      if(depth<.20 || height<-.66)return 'survey-glass';
+      if(depth<.38 || height<-.53)return 'fore-navy';
+      if(height>.67 || side>.82 || height<-.44)return 'locker-blue';
+    }});
   p.ring(0,dome,1.018,.077,yellow);
   p.ring(0,[-2.80,.48,0],1.0,.049,alloy);
-  p.drum(0,[-2.69,.48,0],.89,.042,'survey-glass');
-  // Optical blue crescents curve around the clear central aperture.
-  p.model.shapes.push(custom([-3.75,-.52,-1.02],[-2.73,1.50,1.02],([x,y,z])=>{
-    const nx=x+2.72,ny=y-.48,d=Math.hypot(nx,ny,z);
-    return d>.965&&d<1.015&&(ny<-.45||ny>.77||Math.abs(z)>.80);
-  },glassPaint));
+  p.drum(0,[-2.69,.48,0],.89,.042,'rubber-carbon');
   p.rbox([-3.30,-.10,-.35],[-2.72,.04,.35],.06,alloy);
-  p.rbox([-3.22,.02,-.30],[-2.73,.17,.30],.08,'survey-teal');
-  p.rbox([-2.88,.08,-.31],[-2.73,.75,.31],.09,'survey-teal');
-  p.rbox([-2.87,.72,-.20],[-2.73,.97,.20],.065,graphite);
+  p.rbox([-3.22,.02,-.30],[-2.73,.17,.30],.08,'item-drone-slate');
+  p.rbox([-2.88,.08,-.31],[-2.73,.75,.31],.09,'item-drone-slate');
+  p.rbox([-2.87,.72,-.20],[-2.73,.97,.20],.065,'fore-slate');
   for(const side of [-1,1]){
     const z=side*.36;
     p.rbox([-3.16,.24,z-.055],[-2.83,.32,z+.055],.045,alloy);
@@ -409,22 +411,28 @@ export function sub() {
   p.bar([-.19,1.729,0],[.19,1.729,0],.037,graphite,true);
   return p;
 }
-const glassPaint='survey-glass';
-
 // The optical reflections follow the hemisphere surface. Fine cab instruments and fitting bolts
 // share the existing sub mesh while keeping the pressure body on the coarser grid.
 export function subDetail(){
   const shapes:Shape[]=[];
-  const sphere=(azi:number,elev:number):V3=>[-2.72-1.022*Math.cos(elev)*Math.cos(azi),
-    .48+1.022*Math.sin(elev),1.022*Math.cos(elev)*Math.sin(azi)];
+  // A cool ceiling strip bends across the crown, narrowing towards both ends.
+  shapes.push({kind:'pattern',min:[-3.75,.91,-.94],max:[-2.79,1.48,.94],
+    materialAt:([x,y,z])=>{
+      const dx=cockpitCenter[0]-x,dy=y-cockpitCenter[1],radius=Math.hypot(dx,dy,z);
+      if(radius<cockpitRadius-.006 || radius>cockpitRadius+.016)return;
+      const angle=Math.atan2(z,dx);
+      if(angle< -1.30 || angle>.89)return;
+      const along=(angle+1.30)/2.19;
+      const halfWidth=.060*Math.sin(Math.PI*along);
+      const height=dy/radius-(.59+.19*Math.cos(angle+.42));
+      if(Math.abs(height)>halfWidth)return;
+      return height>halfWidth*.25 ? 'survey-silver' : 'med-glass';
+    }});
   for(const side of [-1,1]){
     const z=side*.52;
     shapes.push(cbox([-3.06,.18,z-.098],[-2.83,.42,z+.098],.04,'survey-basalt'));
     shapes.push(cyl(0,[-3.066,.32,z],.072,.019,'survey-silver'),
       cyl(0,[-3.09,.32,z],.051,.012,'survey-cyan'));
-    for(const [angle,span,paint] of [[.88,.63,'survey-cyan'],[1.03,.53,'survey-sea'],[.40,.24,'survey-white']] as const){
-      for(let n=0;n<8;n++)shapes.push(rod(sphere(side*angle,.17+span*n/8),sphere(side*angle,.17+span*(n+1)/8),.017,paint));
-    }
     for(let i=0;i<6;i++){
       const a=side*(.33+.36*i);
       shapes.push(cyl(0,[-2.864,.48+.985*Math.cos(a),.985*Math.sin(a)],.039,.025,'survey-basalt'));

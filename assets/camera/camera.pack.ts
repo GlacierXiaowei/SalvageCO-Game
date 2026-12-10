@@ -75,14 +75,15 @@ export const camera: Plugin = {
     const applyAir = (pos: readonly [number, number, number], dt: number) => {
       if (lobby) {
         if (!hasLens || applied === 'lobby') return;
-        if (fog !== undefined) world.set(fog, Fog, { near: 40, far: 170, color: [.46,.72,.89] }).unwrap();
+        if (fog !== undefined) world.set(fog, Fog, { near: 62, far: 210, color: [0.46, 0.76, 0.96] }).unwrap();
         if (sun !== undefined) world.set(sun, DirectionalLight, {
-          intensity: 1.45, color: [1,.96,.9], castShadow: true, mapSize: 2048, shadowDistance: 30, cascadeCount: 2,
+          direction: [0.22, -0.24, -0.945], intensity: 2.95, color: [1.0, 0.79, 0.44],
+          castShadow: true, mapSize: 2048, shadowDistance: 46, cascadeCount: 2, normalBias: 0.04,
         }).unwrap();
         if (ambient !== undefined) world.set(ambient, Skylight, {
-          intensity: 1.05, color: [.88,.95,1], groundColor: [.44,.57,.62],
+          intensity: 0.56, color: [0.78, 0.89, 1.0], groundColor: [0.34, 0.40, 0.46],
         }).unwrap();
-        world.set(camera, Camera, { clearColor: [.46,.72,.89,1], far: 230, exposure: .97, antialias: ANTIALIAS_FXAA }).unwrap();
+        world.set(camera, Camera, { clearColor: [0.46, 0.76, 0.96, 1], far: 230, exposure: 0.90, antialias: ANTIALIAS_FXAA }).unwrap();
         applied = 'lobby';
         return;
       }
@@ -119,12 +120,14 @@ export const camera: Plugin = {
           component: AmbientOcclusion,
           data: {
             ...aoParams,
-            ...(lobby ? { resolutionScale: 1, radius: .6 } : {}),
+            ...(lobby ? { resolutionScale: 0.5, radius: 0.42, intensity: 0.42, directLightingStrength: 0.18 } : {}),
             algorithm: AMBIENT_OCCLUSION_ALGORITHMS.indexOf(algorithm),
             quality: AMBIENT_OCCLUSION_QUALITIES.indexOf(quality),
           },
         }).unwrap();
-      } else world.removeComponent(camera, AmbientOcclusion).unwrap();
+      } else {
+        world.removeComponent(camera, AmbientOcclusion).unwrap();
+      }
     };
     ctx.effect(function* () {
       yield () => applyEffects(false);

@@ -81,6 +81,20 @@ const wallStains = Object.fromEntries(
 
 /** 体素模型专用的颜色（线性 RGB）。名字不在这里时去 LIT（哑光）、UNLIT（发光）里找。 */
 export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }> = {
+  'lobby-deck': maritimePaint(0x9ea7ac,'matte'),
+  'lobby-weld': maritimePaint(0x889196,'matte'),
+  'lobby-shell-steel': maritimePaint(0xcdd5da,'metal'),
+  'lobby-sheet-edge': maritimePaint(0xb0bac0,'metal'),
+  'lobby-girder': maritimePaint(0x768087,'metal'),
+  'dna-wall-panel': maritimePaint(0x5b6770,'matte'),
+  'dna-pillar-light': maritimePaint(0xc8d1d8,'matte'),
+  'dna-trim-dark': maritimePaint(0x36414a,'matte'),
+  'dna-floor-pad': maritimePaint(0x4b565f,'matte'),
+  'dna-core-white': maritimePaint(0xe4fbff,'glow'),
+  'dna-cyan-glow': maritimePaint(0x38d2ff,'glow'),
+  'dna-screen-blue': maritimePaint(0x28a8e8,'glow'),
+  'dna-steel-blue': maritimePaint(0x2c4962,'matte'),
+  'dna-pipe-grey': maritimePaint(0x8b99a6,'matte'),
   'survey-floor': maritimePaint(0xacb7c0,'matte'),
   'survey-teal-steel': maritimePaint(0x18676b,'metal'),
   'survey-lamp': maritimePaint(0xe2f9ff,'glow'),

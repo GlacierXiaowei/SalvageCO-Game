@@ -1,8 +1,9 @@
 import { definePack } from '@forgeax/engine/pack/source';
-import { FixedUpdate, Time, Update } from '@forgeax/engine/ecs';
+import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { Camera, DirectionalLight, Fog, Skylight } from '@forgeax/engine/render';
+import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, RectAreaLight, Skylight, VolumetricFog, VolumetricFogSamplingValue } from '@forgeax/engine/render';
+import { Name, Transform } from '@forgeax/engine/scene';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
@@ -336,12 +337,12 @@ export function finaleInspectionLayout(seed:number){
 
 function lobbyGallery(){
   const piece=(key:string,pos:V3,parts=()=>new RoomParts(key)):Piece=>({key,pos,turns:0,outside:false,parts});
-  const pieces=HUB_CHUNKS.map(({id,pos,build})=>piece('hub-'+id,pos,build));
+  const pieces=HUB_CHUNKS.filter(({id})=>id!=='research-helix').map(({id,pos,build})=>piece('hub-'+id,pos,build));
   pieces.push(piece(LOBBY_SUB.key,LOBBY_SUB.start,sub));
   for(const mount of LOBBY_MOUNTS)for(const {key,pos} of mount.parts)pieces.push(piece(key,pos));
   return {pieces,views:Object.values(LOBBY_CAMERAS).map(({pos:eye,target:look})=>({eye,look}))};
 }
-export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number[]}>={
+export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number[]; lobbyWater:string[]; lobbyFogDensity:string; dnaTank:{mesh:string;mat:string}; dnaHelixMesh:string}>={
   name:'salvage/freighter',inject:['world','assets','salvagePlayer','gameScene','gameHost'],
   async apply(ctx,config){
     const {world,assets,salvagePlayer:player}=ctx;
@@ -372,6 +373,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         ?world.getResource<ArenaSandbox>('salvage/combat-lab').arena.ship:undefined;
       let itemsDark=false, itemRow=ITEM_ROWS-1;
       let stopMonsterMist:(() => void)|undefined;
+      let dnaHelixEntity:EntityHandle|undefined;
+      let dnaHelixAngle=0;
       let mode:'lab'|'dive'|undefined;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
         read:()=>({seed,view,active:!!stream,ready:stream?.ready??false,mounted:stream?.mounted??0,
@@ -393,6 +396,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       }
       const stop=()=>{
         if(stopMonsterMist){stopMonsterMist();stopMonsterMist=undefined;}
+        dnaHelixEntity=undefined;
         stream?.dispose();
         stream=undefined;
         arrangement=undefined;
@@ -404,7 +408,81 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       if(mode==='lab'){
         const lab=query.get('room-lab');
         const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
-        if(lab==='lobby')arrangement=lobbyGallery();
+        if(lab==='lobby'){
+          arrangement=lobbyGallery();
+          const mesh=(await assets.load(assets.parseGuid(config.meshes.plate),'mesh')).unwrap();
+          yield ()=>{assets.release(mesh).unwrap();};
+          const surfaces=[
+            {name:'Moon pool water',pos:[originX,-.70,8.5],scale:[12,.02,7]},
+            {name:'Open sea',pos:[originX,-1.57,0],scale:[204,.02,204]},
+          ];
+          for(const [i,{name,pos,scale}] of surfaces.entries()){
+            const material=(await assets.load(assets.parseGuid(config.lobbyWater[i]),'material')).unwrap();
+            yield ()=>{assets.release(material).unwrap();};
+            const entity=world.spawn({component:Name,data:{value:name}},{component:Transform,data:{pos,scale}},
+              {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[material]}}).unwrap();
+            yield ()=>{world.despawn(entity).unwrap();};
+          }
+          const downQuat=[Math.SQRT1_2,0,0,Math.SQRT1_2] as const;
+          for(const [name,pos,width,height,intensity] of [
+            ['Ceiling light forward',[originX,6.75,-4.5],20,14,0.22],
+            ['Ceiling light moonpool',[originX,8.20,7.5],18,10,0.10],
+          ] as const){
+            const area=world.spawn(
+              {component:Name,data:{value:name}},
+              {component:Transform,data:{pos,quat:downQuat}},
+              {component:RectAreaLight,data:{color:[0.90,0.96,1.0],intensity,width,height,range:24}},
+            ).unwrap();
+            yield ()=>{world.despawn(area).unwrap();};
+          }
+          const fogDensity=(await assets.load(assets.parseGuid(config.lobbyFogDensity),'texture')).unwrap();
+          yield ()=>{assets.release(fogDensity).unwrap();};
+          const volFogEntity=world.spawn(
+            {component:Name,data:{value:'Lobby portal volumetric light'}},
+            {component:VolumetricFog,data:{
+              light:sun,
+              density:fogDensity,
+              sampling:VolumetricFogSamplingValue.density,
+              boundsMin:[originX-11.5,-0.6,-3.0],
+              boundsMax:[originX+11.5,8.6,13.2],
+              extinction:[0.014,0.014,0.014],
+              albedo:[1.0,0.85,0.56],
+              emission:[0,0,0],
+              anisotropy:0.64,
+              maxDistance:46,
+            }},
+          ).unwrap();
+          yield ()=>{world.despawn(volFogEntity).unwrap();};
+          const helixMesh=(await assets.load(assets.parseGuid(config.dnaHelixMesh),'mesh')).unwrap();
+          yield ()=>{assets.release(helixMesh).unwrap();};
+          const helixMats=await Promise.all(config.materials.map(guid=>assets.load(assets.parseGuid(guid),'material').then(r=>r.unwrap())));
+          yield ()=>{for(const m of helixMats)assets.release(m).unwrap();};
+          const helixEntity=world.spawn(
+            {component:Name,data:{value:'Lobby DNA helix'}},
+            {component:Transform,data:{pos:[originX-11.8,0,2.55]}},
+            {component:MeshFilter,data:{assetHandle:helixMesh}},
+            {component:MeshRenderer,data:{materials:helixMats}},
+          ).unwrap();
+          dnaHelixEntity=helixEntity;
+          yield ()=>{dnaHelixEntity=undefined;world.despawn(helixEntity).unwrap();};
+          const tankMesh=(await assets.load(assets.parseGuid(config.dnaTank.mesh),'mesh')).unwrap();
+          yield ()=>{assets.release(tankMesh).unwrap();};
+          const tankMat=(await assets.load(assets.parseGuid(config.dnaTank.mat),'material')).unwrap();
+          yield ()=>{assets.release(tankMat).unwrap();};
+          const tankEntity=world.spawn(
+            {component:Name,data:{value:'Lobby DNA tank'}},
+            {component:Transform,data:{pos:[originX-11.8,0,2.55]}},
+            {component:MeshFilter,data:{assetHandle:tankMesh}},
+            {component:MeshRenderer,data:{materials:[tankMat]}},
+          ).unwrap();
+          yield ()=>{world.despawn(tankEntity).unwrap();};
+          const dnaLight=world.spawn(
+            {component:Name,data:{value:'Lobby DNA glow'}},
+            {component:Transform,data:{pos:[originX-11.8,2.20,2.55]}},
+            {component:PointLight,data:{color:[0.22,0.82,1.0],intensity:3.2,range:7.5,decay:2}},
+          ).unwrap();
+          yield ()=>{world.despawn(dnaLight).unwrap();};
+        }
         else if(shipAI){
           arrangement=shipAI.gallery;
           seed=player.roomLabSeed;
@@ -433,7 +511,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         }
         player.roomLabSeed=seed;
         const requested=query.get('room');
-        if(lab==='ship' && query.get('station')==='submarine')jump(arrangement.views.length-1);
+        if(lobby) jump(Math.max(0,Object.keys(LOBBY_CAMERAS).indexOf(query.get('station')??'hub')));
+        else if(lab==='ship' && query.get('station')==='submarine')jump(arrangement.views.length-1);
         else if(monsters) jump(-1,MONSTER_OVERVIEW);
         else if(lab==='items') jump(ITEM_VIEW.firstRow+itemRow);
         else if(containers) jump(3);
@@ -448,7 +527,9 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       }
       stream=createFreighterStream(ctx,config,arrangement.pieces,mode==='lab'?originX:0,mode==='lab'&&mediumLab,
         mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery);
-      if(mode==='dive'){
+      if(lobby){
+        await stream.loadEntry(arrangement.pieces);
+      }else if(mode==='dive'){
         await stream.loadEntry();
         player.toggleFreighterDoor=stream.toggleDoor;
       }
@@ -492,7 +573,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           }
           if((!combat||shipAI) && input.justPressedCode('KeyF'))stream.toggleDoor();
         }
-        stream.update(world.getResource(Time).delta,p=>{
+        const dt=world.getResource(Time).delta;
+        if(lobby&&dnaHelixEntity!==undefined){
+          dnaHelixAngle=(dnaHelixAngle+dt*0.55)%(Math.PI*2);
+          world.set(dnaHelixEntity,Transform,{quat:[0,Math.sin(dnaHelixAngle/2),0,Math.cos(dnaHelixAngle/2)]}).unwrap();
+        }
+        stream.update(dt,p=>{
           if(mode==='lab'){
             if(lobby)return 220;
             if(shipAI)return 55;
@@ -549,7 +635,12 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   const itemRefs=collectibleAssetRefs();
   meshes.plate={$asset:ref('geometry','mesh/box')};
   return ok({...sceneryMeshes,[`mesh/${gauge.id}`]:gaugeMesh.value,'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},
-    config:{meshes,itemRefs,itemRadii:COLLECTIBLES.map(collectibleRadius),deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
+    config:{meshes,itemRefs,itemRadii:COLLECTIBLES.map(collectibleRadius),
+      lobbyWater:['pool-water','open-water'].map(name=>({$asset:ref('hub','material/'+name)})),
+      lobbyFogDensity:{$asset:ref('hub','texture/lobby-fog-density')},
+      dnaTank:{mesh:{$asset:ref('hub','mesh/dna-tank')},mat:{$asset:ref('hub','material/dna-tank')}},
+      dnaHelixMesh:{$asset:ref('hub','mesh/chunk/research-helix')},
+      deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
       decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}])),
       uvScatter:{
         'uv-scatter-wall':{mesh:{$asset:ref('junctions','mesh/uv-scatter-wall')},mat:{$asset:ref('materials','material/uv-scatter')}},
