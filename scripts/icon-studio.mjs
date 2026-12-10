@@ -11,12 +11,14 @@ import { TREASURE_CSS_VARIABLES } from '../assets/ui/tokens/treasure.ts';
 
 const tools = ['crowbar','lance','harpoon','shotgun','saw','shockMine','repair','goggles'];
 const grades = ['blue','purple','purple','gold','red','purple','blue','gold'];
-// Object poses only. The orthographic camera always looks straight at the backdrop.
+// Show the most recognizable face without perspective or a three-quarter view.
 const poses = {
-  heart: [180,0,0], porcelain: [165,12,0], drone: [158,34,0], watch: [168,58,-12],
-  crowbar: [-90,0,43], lance: [-42,24,40], harpoon: [-74,-48,34],
-  shotgun: [-104,13,26], saw: [-90,0,24], repair: [-90,0,32],
-  shellPack: [153,17,-9],
+  pearl: [180,0,0], telescope: [180,0,0], chip: [180,0,0],
+  heart: [180,0,0], porcelain: [180,0,0], drone: [180,90,0], watch: [180,72,0],
+  knife: [0,0,27], goggles: [180,20,0],
+  crowbar: [-90,0,43], lance: [-90,0,44], harpoon: [-90,0,28],
+  shotgun: [-90,0,26], saw: [-90,0,24], repair: [-90,0,32],
+  shellPack: [0,0,0],
 };
 const rad = d => d * Math.PI / 180;
 function rotate([x,y,z], [yaw=0,pitch=0,roll=0]) {
@@ -56,9 +58,6 @@ function wallAt(wall,grade,antique,x,y){
   }
   return wall.map(v=>v*(grade==='blue'||grade==='purple'?firstLight:edge));
 }
-const unit = a => a.map(v=>v/Math.hypot(...a));
-const keyLight = unit([-.57,.83,.48]), fill = unit([.88,.12,.31]), half = unit([-.57,.83,1.48]);
-const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const size=256, aa=4, hi=size*aa;
 function render(id, antique) {
   const {grade,parts} = subject(id);
@@ -91,10 +90,8 @@ function render(id, antique) {
         if(n[2]<=1e-6 || (mat==='gloss' && mesh.normals[j*3+2]===1 && mesh.positions[j*3+2]===backFaceZ))continue;
         const [a,b,c]=[screen[j],screen[indices[i+1]],screen[indices[i+2]]];
         const albedo = mesh.colors.subarray(j*4,j*4+3);
-        const lighting = mat==='glow' ? 1.09 : .43+.68*Math.max(0,dot(n,keyLight))+.26*Math.max(0,dot(n,fill));
-        const highlight = (id==='lance' && mat==='metal' ? 74 : ({gloss:57,metal:33,matte:7,glow:4})[mat])
-          *Math.max(0,dot(n,half))**(mat==='gloss'?14:8);
-        const [r,g,bl]=Array.from(albedo,v=>byte(v*255*lighting+highlight+5));
+        const tone = mat==='glow' ? 1.08 : .89+.11*n[2];
+        const [r,g,bl]=Array.from(albedo,v=>byte(v*255*tone+4));
         const translucent=crystal && Math.abs(mesh.normals[j*3+2])>.5;
         const target=translucent?glass:frame, zbuffer=translucent?glassDepth:depth;
         const divisor=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
@@ -127,13 +124,8 @@ function render(id, antique) {
       const blocked = depth[k]!==-Infinity, gloss=glassDepth[k]>depth[k];
       const color = blocked ? undefined : wallAt(wall,grade,antique,hx/(hi-1),hy/(hi-1));
       if(blocked||gloss){occupied++; mask[y*size+x]=255;}
-      let occlusion=0;
-      if(blocked){
-        const threshold=2.5/scale;
-        for(const s of [-5*hi,-3,3,5*hi]) if(depth[k+s]>depth[k]+threshold) occlusion++;
-      }
       for(let i=0;i<3;i++){
-        let col = blocked ? frame[3*k+i]*(1-occlusion*.047) : color[i];
+        let col = blocked ? frame[3*k+i] : color[i];
         if(gloss) col=col*.46+glass[3*k+i]*.54;
         accum[i]+=col*col;
       }
