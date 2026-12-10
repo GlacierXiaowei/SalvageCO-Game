@@ -14,7 +14,7 @@ const grades = ['blue','purple','purple','gold','red','purple','blue','gold'];
 // Show the most recognizable face without perspective or a three-quarter view.
 const poses = {
   pearl: [180,0,0], telescope: [180,0,0], chip: [180,0,0],
-  heart: [180,0,0], porcelain: [180,0,0], drone: [180,90,0], watch: [180,72,0],
+  heart: [180,0,0], porcelain: [180,0,0], drone: [180,90,0], watch: [180,72,180],
   knife: [0,0,27], goggles: [180,20,0],
   crowbar: [-90,0,43], lance: [-90,0,44], harpoon: [-90,0,28],
   shotgun: [-90,0,26], saw: [-90,0,24], repair: [-90,0,32],
