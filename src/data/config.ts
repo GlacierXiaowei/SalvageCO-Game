@@ -3,7 +3,6 @@ export const RULES = {
   slots: 8, capacityKg: 15, penaltyPerKg: 0.025, minimumSpeedFactor: 0.4,
   oxygenSeconds: 600, warningSeconds: 180,
   walkSpeed: 2, sprintSpeed: 3.5,
-  tapGrace: 0.5,
 } as const;
 
 // 实现暂定，待试玩。
@@ -14,7 +13,7 @@ export const TUNING = {
   interactRadius: 0.7, playerRadius: 0.36,
   lootLaunchLid: 0.5, lootFlightSeconds: 0.9,
   surfaceY: 0, spawn: [0, 0.7, 4] as const, ladder: [0, -0.4, 2] as const,
-  opening: { deceleration: 0.3, dwell: 0.2, rollbackRamp: 0.7, rollbackRate: 0.22 },
+  opening: { tapInterval: 0.2, rollbackRate: 0.03 },
   lidSeconds: 0.45, hudInterval: 0.08,
   fogNear: 8, fogFar: 28, seed: 20261110,
   initialPitch: -0.15, cameraFar: 250, cameraFov: 76, // 【暂定】垂直视野，与 0.36 m 玩家碰撞球配合。
@@ -233,7 +232,7 @@ export const CONTAINERS: Record<ContainerKind, ContainerRule> = {
     { value: 'white', probability: 0.6 }, { value: 'blue', probability: 0.32 },
     { value: 'purple', probability: 0.06 }, { value: 'gold', probability: 0.02 },
   ], count: fixedCount(1) },
-  locker: { seconds: 1, quality: [
+  locker: { seconds: 0, quality: [
     { value: 'white', probability: 0.5 }, { value: 'blue', probability: 0.45 },
     { value: 'purple', probability: 0.04 }, { value: 'gold', probability: 0.01 },
   ], count: [{ value: 1, probability: 0.5 }, { value: 2, probability: 0.5 }] },

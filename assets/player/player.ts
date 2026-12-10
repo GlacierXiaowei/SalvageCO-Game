@@ -640,7 +640,8 @@ const player: Plugin = {
                 }
                 state.fovCue = combat.charging ? { mode: 'charge', charge: combat.charge }
                   : { mode: combat.sawing ? 'saw' : sprinting ? 'sprint' : 'normal', charge: 0 };
-                if (reveal(session.explored, state.position) || tool !== undefined || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
+                if (reveal(session.explored, state.position) || tool !== undefined || pickupStep !== 0
+                    || state.selectedPickupUid !== prevSelected || (pressed && target?.type === 'container')) {
                   hudAge = TUNING.hudInterval;
                 }
                 if (finishDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }

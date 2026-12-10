@@ -194,7 +194,7 @@ export async function createGuideUi(
   const wantInspectLab = searchParams.has('inspect-lab');
   const wantDropLab = searchParams.has('drop-lab');
   const kitTheme = searchParams.get('ui-kit');
-  const isPreview = wantGallery || wantRoomLab || wantInspectLab;
+  const isPreview = wantGallery || wantRoomLab || wantInspectLab || wantDropLab;
   let previewRequestPending = isPreview;
   const wantShowcase = searchParams.get('ui-preview') === '1';
   let showcaseOpen = wantShowcase;

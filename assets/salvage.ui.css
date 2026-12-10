@@ -1223,7 +1223,7 @@
   --fx-dive-color-inv-slot-empty-bg: #0B101B;
   --fx-dive-color-inv-slot-empty-border: #334155;
   --fx-dive-oxygen-pulse: 1s;
-  --fx-dive-opening-push: 100ms;
+  --fx-dive-opening-push: 60ms;
   --fx-dive-row-stroke: 2px;
   --fx-dive-inv-section-stroke: 2.5px;
   --fx-result-stripe-w: 320px;
