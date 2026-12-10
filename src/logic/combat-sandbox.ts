@@ -591,13 +591,19 @@ function stepTargets(s: CombatSandbox, dt: number): void {
     t.slow=remaining(t.slow,dt);
   }
 }
+function spendStamina(s: CombatSandbox, baseCost: number, durationMultiplier: number): number {
+  const paid = Math.min(s.stamina, baseCost / durationMultiplier);
+  s.stamina = remaining(s.stamina, paid);
+  return paid;
+}
 function stepStamina(s: CombatSandbox,sprinting: boolean,dt: number,
   durationMultiplier: number, recoveryMultiplier: number): void {
   if(s.charging) {
-    const cost=Math.min((1-s.charge)*A.lance.stamina,dt*A.lance.stamina/A.lance.windup,s.stamina);
-    s.charge=Math.min(1,s.charge+cost/A.lance.stamina); s.stamina=remaining(s.stamina,cost);
+    const baseCost = Math.min(1 - s.charge, dt / A.lance.windup) * A.lance.stamina;
+    const paid = spendStamina(s, baseCost, durationMultiplier);
+    s.charge = Math.min(1, s.charge + paid * durationMultiplier / A.lance.stamina);
   }
-  if(sprinting) s.stamina=remaining(s.stamina,STAMINA.drainPerSecond*dt/durationMultiplier);
+  if(sprinting) spendStamina(s, STAMINA.drainPerSecond * dt, durationMultiplier);
   if(s.charging||sprinting) {
     s.staminaIdle=0;
     if(s.stamina===0) s.exhausted=true;

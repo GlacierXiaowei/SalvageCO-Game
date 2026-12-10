@@ -22,8 +22,7 @@ export const TUNING = {
   noticeSeconds: 4, dropBelow: 0.4, dropSpread: 0.35,
 } as const;
 
-// GDD §5.1 体力：规则【已确认】，数值在 GDD 中为【待定】。以下为实现暂定（2026-11-10 授权自行补全），待试玩。
-// 满体力可连续加速 8 秒；停手 1 秒后开始回复，10 秒回满；耗尽后回到 resumeAt 才能再次加速。
+// GDD §5.1：Shift 基础消耗已确认，其余体力基线暂定。
 export const STAMINA = { max: 100, drainPerSecond: 10, recoverPerSecond: 10, recoverDelay: 1, resumeAt: 20 } as const;
 
 // GDD §12.3 装备耐久：规则【已确认】，上限在 GDD 中为【待定】。实现暂定。
