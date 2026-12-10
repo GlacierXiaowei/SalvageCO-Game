@@ -29,7 +29,7 @@ const listings: Record<ContractId, Listing> = {
   C: { fee: 0, estMin: 12000, estMax: 38000, layers: shallow,
     title: '近海边角残骸清理', location: '七号浅海区 -40m', client: '深海回收公司外包部',
     briefing: '“零门槛兜底单，浅水零怪无压力，捡回破铜烂铁也算赚。”', risk: '极少怪或零怪',
-    outputs: ['blue', 'blue', 'white', 'white', 'white', 'white'] },
+    outputs: ['blue', 'blue', 'blue', 'white', 'white', 'white'] },
   B: { fee: 5000, estMin: 32000, estMax: 90000, layers: shallow,
     title: '沉没补给舰二号舱', location: '灰岩海峡 -75m', client: '远洋保险清算所',
     briefing: '“标准理赔勘查单，舱门锈死了点，记得带好撬棍下水。”', risk: '基础怪群',
@@ -54,13 +54,13 @@ const listings: Record<ContractId, Listing> = {
 
 function sampleOutputIcons(qualities: readonly Quality[], rng: Rng): ItemId[] {
   const remaining = new Map<Quality, ItemId[]>();
-  return qualities.map(quality => {
+  return qualities.flatMap(quality => {
     let pool = remaining.get(quality);
-    if (!pool?.length) {
+    if (!pool) {
       pool = itemsOf(quality);
       remaining.set(quality, pool);
     }
-    return pool.splice(Math.floor(rng() * pool.length), 1)[0];
+    return pool.splice(Math.floor(rng() * pool.length), 1);
   });
 }
 

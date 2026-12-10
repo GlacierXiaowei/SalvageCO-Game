@@ -8,7 +8,7 @@ import { abortDive, cancelFailedLaunch, createSession, finishDive, launch, refre
 describe('contract board', () => {
   it('keeps each rank’s quality mix while varying its representative items', () => {
     const expected = {
-      C: 'blue blue white white white white',
+      C: 'blue blue blue white white white',
       B: 'purple purple blue blue white white',
       A: 'gold gold purple purple blue blue',
       S: 'red red gold gold purple purple',
@@ -18,10 +18,12 @@ describe('contract board', () => {
     const seen = new Set<string>();
     for (const tier of CONTRACT_ORDER) {
       for (let seed = 0; seed < 12; seed++) {
-        const offer = generateContractBoard(seed, tier).find(offer => offer.tier === tier)!;
-        expect(offer.outputs.map(id => ITEMS[id].quality).join(' ')).toBe(expected[tier]);
-        expect(new Set(offer.outputs).size).toBe(tier === 'C' ? 5 : 6);
-        if (tier === 'C') seen.add(offer.outputs.join(' '));
+        const board = generateContractBoard(seed, tier);
+        for (const offer of board) {
+          expect(offer.outputs.map(id => ITEMS[id].quality).join(' ')).toBe(expected[offer.tier]);
+          expect(new Set(offer.outputs).size).toBe(6);
+        }
+        if (tier === 'C') seen.add(board[0].outputs.join(' '));
       }
     }
     expect(seen.size).toBeGreaterThan(1);
