@@ -354,6 +354,7 @@
   --fx-eq-shop-grid-gap: 24px;
   --fx-eq-shop-item-step: 142px;
   --fx-eq-shop-name-gap: 6px;
+  --fx-eq-shop-name-font: 13px;
   --fx-eq-shop-item-font: 15px;
   --fx-eq-shop-price-font: 19px;
   --fx-eq-shop-icon: 40px;
@@ -4839,7 +4840,12 @@ button.pop-slot {
 .equipment-product .pop-slot { width: var(--fx-eq-gear-icon); height: var(--fx-eq-gear-icon); }
 .equipment-products--item .pop-slot { width: var(--fx-size-slot-hud); height: var(--fx-size-slot-hud); }
 .equipment-product .pop-slot-icon { width: var(--fx-eq-shop-icon); height: var(--fx-eq-shop-icon); }
-.equipment-product-name { margin-top: var(--fx-eq-shop-name-gap); font-size: var(--fx-font-size-tab-xs); font-weight: 800; }
+.equipment-product-name {
+  margin-top: var(--fx-eq-shop-name-gap);
+  font-size: var(--fx-eq-shop-name-font);
+  font-weight: 800;
+  white-space: nowrap;
+}
 .equipment-product-price { font-size: var(--fx-font-size-sub-en); }
 .equipment-products--item .equipment-product-name { font-size: var(--fx-eq-shop-item-font); }
 .equipment-products--item .equipment-product-price { font-size: var(--fx-eq-shop-price-font); }
@@ -4870,6 +4876,7 @@ button.pop-slot {
   height: var(--fx-eq-slot-size);
 }
 .equipment-slot .pop-slot-icon { width: var(--fx-eq-bag-icon); height: var(--fx-eq-bag-icon); }
+.equipment-page .pop-slot > .pop-slot-icon--photo { width: 100%; height: 100%; object-fit: cover; }
 .equipment-carried-slots button { cursor: grab; }
 .equipment-carried-slots [data-dragging="true"] {
   cursor: grabbing;

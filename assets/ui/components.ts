@@ -274,13 +274,14 @@ export function popSquareSlot(ctx: UiFactoryContext, opts: PopSquareSlotOptions 
       wing ? COLORS.darkCooldownStroke : opts.selected ? COLORS.hazardYellow : COLORS.darkStroke);
   }
   if (opts.iconSrc) {
-    if (opts.iconTint && !opts.iconSrc.endsWith('.png')) {
+    const photo = opts.iconSrc.endsWith('.png');
+    if (opts.iconTint && !photo) {
       const icon = el(ctx, 'span', 'pop-slot-icon pop-slot-icon--tinted');
       icon.style.maskImage = `url("${ctx.resolveUrl(opts.iconSrc)}")`;
       icon.style.backgroundColor = opts.iconTint;
       if (opts.label) icon.setAttribute('aria-label', opts.label);
       node.append(icon);
-    } else node.append(iconImg(ctx, opts.iconSrc, 'pop-slot-icon', opts.label ?? ''));
+    } else node.append(iconImg(ctx, opts.iconSrc, photo ? 'pop-slot-icon pop-slot-icon--photo' : 'pop-slot-icon', opts.label ?? ''));
   }
   if (opts.keycap) {
     node.append(el(ctx, 'span', 'pop-slot-key', opts.keycap));

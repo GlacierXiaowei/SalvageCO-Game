@@ -99,6 +99,7 @@ export const EQUIPMENT_LAYOUT = {
   'shop-grid-gap': 24,
   'shop-item-step': 142,
   'shop-name-gap': 6,
+  'shop-name-font': 13,
   'shop-item-font': 15,
   'shop-price-font': 19,
   'shop-icon': 40,
