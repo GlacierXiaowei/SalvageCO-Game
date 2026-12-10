@@ -1,3 +1,4 @@
+import { ARSENAL } from '../data/combat-arsenal.ts';
 import type { Company } from './economy.ts';
 
 export type CorePotentialId = 'swimmer';
@@ -26,10 +27,10 @@ export const CORE_POTENTIAL_LEVELS: Record<CorePotentialId, readonly CorePotenti
     { level: 2, cost: 250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .15, staminaBonus: .40, recoveryReduction: .10, cooldownSeconds: 25 },
     { level: 3, cost: 1_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .20, staminaBonus: .60, recoveryReduction: .20, cooldownSeconds: 20 },
     { level: 4, cost: 6_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .25, staminaBonus: .80, recoveryReduction: .30, cooldownSeconds: 15 },
-    { level: 5, cost: 31_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .25, staminaBonus: 1, recoveryReduction: .40, cooldownSeconds: 10 },
+    { level: 5, cost: 31_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .25, staminaBonus: 1, recoveryReduction: .40, cooldownSeconds: ARSENAL.dash.recharge },
   ],
 };
-export const SURGE_SPEC = { key: 'E', distanceMeters: 3.5, durationSeconds: .25, maxCharges: 3, startingCharges: 2, damage: 25 } as const;
+export const SURGE_SPEC = { key: 'E', maxCharges: ARSENAL.dash.max } as const;
 
 export type PotentialUpgradeResult =
   | { ok: true; nextLevel: number; cost: number; minRequired: number }

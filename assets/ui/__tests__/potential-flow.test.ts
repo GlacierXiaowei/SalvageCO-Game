@@ -174,7 +174,9 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   v.query<HTMLButtonElement>('[data-potential-tab="levels"] [data-ui-action="potential-tab-levels"]').click();
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004', 'modal-pin-land']);
   v.click('potential-tab-skill');
-  expect(details().querySelector('[data-potential-tab="skill"]:not([hidden])')?.textContent).toContain('保留墙体碰撞');
+  const skillCopy = details().querySelector('[data-potential-tab="skill"]:not([hidden])')?.textContent;
+  expect(skillCopy).toContain('初始等级冷却 30 秒），最多充能3次，开局默认充能两层');
+  expect(skillCopy).toContain('按E向准星方向冲刺4.5米，持续0.28秒，可直接穿过怪物。释放期间免疫一切伤害，对路径上所有敌人各造成1次固定25点伤害');
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004', 'modal-pin-land', 'book-flip-2']);
   v.query<HTMLButtonElement>('[data-potential-tab="skill"] [data-ui-action="potential-tab-levels"]').click();
   expect(details().querySelector('[data-potential-tab="levels"]:not([hidden])')).toBeTruthy();

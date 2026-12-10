@@ -1,11 +1,11 @@
-import { CORE_POTENTIAL_LEVELS, RESERVE_FLOOR, SURGE_SPEC, type PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
+import { ARSENAL } from '../../src/data/combat-arsenal.ts';
+import { CORE_POTENTIAL_LEVELS, RESERVE_FLOOR, type PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
 import { popButton, popConfirmModal, popPanel, type UiFactoryContext } from './components.ts';
 import { chamferPolygonPath, el, vectorPath } from './pop-plate.ts';
 import { potentialMoney, potentialPercent } from './potential-page.ts';
 import { COLORS, POTENTIAL_LAYOUT, TREASURE_LAYOUT } from './tokens.ts';
 
 const levels = CORE_POTENTIAL_LEVELS.swimmer;
-const unlocked = levels[1].cooldownSeconds!;
 
 function modalDots() {
   const L = TREASURE_LAYOUT;
@@ -79,14 +79,14 @@ function overview(ctx: UiFactoryContext, level: number) {
 }
 
 function skillDetails(ctx: UiFactoryContext, level: number) {
-  const s = SURGE_SPEC;
-  const cooldown = levels[level].cooldownSeconds;
+  const { range, duration, damage, max } = ARSENAL.dash;
+  const initial = levels[1].cooldownSeconds;
+  const cooldown = levels[level].cooldownSeconds ?? '未解锁';
+  const current = typeof cooldown === 'number' ? cooldown + ' 秒' : cooldown;
   const rules = el(ctx, 'dl', 'potential-rules potential-rules--skill');
   rules.append(
-    ruleRow(ctx, '突飞猛进', '当前冷却 ' + (cooldown === null ? '未解锁' : cooldown + ' 秒') + '（初始冷却 ' + unlocked +
-      ' 秒），最多充能 ' + s.maxCharges + ' 次（开局默认 ' + s.startingCharges + ' 层）'),
-    ruleRow(ctx, '技能详细', '按 ' + s.key + ' 向准星方向前刺 ' + s.distanceMeters + ' 米（耗时 ' + s.durationSeconds +
-      ' 秒），释放期间无敌且不可连按\n可穿过怪物并保留墙体碰撞，对路径上所有敌人各造成 1 次固定 ' + s.damage + ' 点伤害'),
+    ruleRow(ctx, '突飞猛进', `冷却 ${current}（初始等级冷却 ${initial} 秒），最多充能${max}次，开局默认充能两层`),
+    ruleRow(ctx, '技能详细', `按E向准星方向冲刺${range}米，持续${duration}秒，可直接穿过怪物。释放期间免疫一切伤害，对路径上所有敌人各造成1次固定${damage}点伤害`),
   );
   return rules;
 }

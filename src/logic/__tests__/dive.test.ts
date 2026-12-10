@@ -598,6 +598,7 @@ it('only releases a carried surge and applies passive stamina bonuses without ca
   expect(equipped.combat.surgeCooldown).toBe(25);
   step(equipped, true);
   expect(equipped.combat.rush?.kind).toBe('dash');
+  expect(equipped.combat.rush).toMatchObject({ distance: 4.5, duration: 0.28, damage: 25 });
   expect(equipped.combat.charges).toBe(1);
   expect(equipped.combat.recharging).toBeCloseTo(0.05);
 });

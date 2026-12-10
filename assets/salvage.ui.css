@@ -3042,11 +3042,11 @@ button.pop-slot {
 }
 
 .start-exit {
-  left: 0;
+  left: 98px;
 }
 
 .start-settings {
-  left: 98px;
+  left: 0;
 }
 
 .start-settings-icon {
