@@ -1,4 +1,4 @@
-import type { Quality } from '../../src/data/config.ts';
+import { ITEMS, type ItemId } from '../../src/data/config.ts';
 import { ZH } from '../../src/data/zh.ts';
 import type { ContractOffer } from '../../src/logic/contract-board.ts';
 import type { EquipmentId } from '../../src/logic/equipment-bay.ts';
@@ -13,13 +13,9 @@ import { CHAMFERS, COLORS, CONTRACT_ART, CONTRACT_LAYOUT, STAGE, STROKES, chamfe
 
 type CompanyProjection = ReturnType<typeof publicCompany>;
 
-const OUTPUTS = {
-  white: { label: '普通', icon: ITEM_ICONS.watch },
-  blue: { label: '精良', icon: ITEM_ICONS.telescope },
-  purple: { label: '稀有', icon: ITEM_ICONS.amber },
-  gold: { label: '贵重', icon: ITEM_ICONS.seal },
-  red: { label: '极品', icon: ITEM_ICONS.ruby },
-} as const satisfies Record<Quality, { label: string; icon: string }>;
+const OUTPUT_QUALITY_LABELS = {
+  white: '普通', blue: '精良', purple: '稀有', gold: '贵重', red: '极品',
+} as const;
 
 const EQUIPMENT = {
   suit: { label: '潜水服', icon: TOOL_ICONS.divingSuit },
@@ -57,17 +53,18 @@ function money(amount: number): string {
   return amount.toLocaleString('en-US');
 }
 
-function outputLine(ctx: UiFactoryContext, qualities: readonly Quality[], label: string): HTMLElement {
+function outputLine(ctx: UiFactoryContext, items: readonly ItemId[], label: string): HTMLElement {
   const root = node(ctx, 'span', 'contract-output');
   const row = node(ctx, 'span', 'contract-output-row');
-  for (const quality of qualities) {
-    const output = OUTPUTS[quality];
+  for (const id of items) {
+    const { quality } = ITEMS[id];
+    const qualityLabel = OUTPUT_QUALITY_LABELS[quality];
     const slot = node(ctx, 'span', 'contract-output-slot');
     slot.dataset.quality = quality;
     slot.setAttribute('role', 'img');
-    slot.setAttribute('aria-label', output.label);
-    slot.title = output.label;
-    slot.append(iconImg(ctx, output.icon, 'contract-output-icon'));
+    slot.setAttribute('aria-label', qualityLabel);
+    slot.title = qualityLabel;
+    slot.append(iconImg(ctx, ITEM_ICONS[id], 'contract-output-icon'));
     row.append(slot);
   }
   root.append(node(ctx, 'span', 'contract-output-label', label), row);
