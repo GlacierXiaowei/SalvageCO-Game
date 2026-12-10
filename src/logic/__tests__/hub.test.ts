@@ -128,7 +128,7 @@ describe('hub session', () => {
     expect(purchaseKit(s)).toBe(false);
     expect(purchaseUpgrade(s, 'suit')).toBe(false);
   });
-  it('a dive uses the purchased capacity, suit and kits, and unused kits come back even after a rescue', () => {
+  it('a dive uses purchased capacity and suit and loses carried repair kits on rescue', () => {
     const s = createSession(1);
     s.company.money = 10_000_000;
     purchaseUpgrade(s, 'capacity'); purchaseUpgrade(s, 'suit');
@@ -138,12 +138,11 @@ describe('hub session', () => {
     expect(s.dive.capacityKg).toBe(UPGRADES.capacity.levels[1]);
     expect(s.dive.maxDurability).toBe(UPGRADES.suit.levels[1]);
     expect(s.dive.durability).toBe(UPGRADES.suit.levels[1]);
-    expect(s.dive.combat.kits).toBe(2);
-    expect(s.company.kits).toBe(0);
-    s.dive.combat.kits = 1;
+    expect(s.dive.combat.kits).toBe(6);
+    expect(s.company.kits).toBe(2);
     s.dive.phase = 'failure'; s.dive.failure = 'oxygen';
     finishDive(s);
-    expect(s.company.kits).toBe(1);
+    expect(s.company.kits).toBe(0);
     expect(returnToBase(s)).toBe(true);
     // 免费合同始终付得起，选中的合同保留到下一趟。
     expect(s.contract).toBe('C');

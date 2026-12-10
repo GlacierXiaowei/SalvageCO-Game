@@ -3,9 +3,9 @@ import { createDive, type Dive } from './dive.ts';
 import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgradeValue, type Company, type ContractProgress, type Settlement } from './economy.ts';
 import { loseAll } from './inventory.ts';
 import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipFromBagToCarried, equipmentLimits,
-  keepOwnedRepairSlots, moveCarriedSlot, repairAllEquipment, repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems,
+  emptyCarriedSlots, moveCarriedSlot, repairAllEquipment, repairEquipment, repairPortableEquipment, repairGoggles, REPAIR_KIT_KEY, sellEquipmentItems,
   sortEquipmentStock, unequipCarriedSlot, upgradeEquipment,
-  ownedAfterDive, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
+  inventoryAfterDive, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { validateCarriedShellPacks } from './shell-packs.ts';
 import { generateContractBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
@@ -98,17 +98,14 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     if (spent) session.launchRepair = { spent, durability };
   }
   session.seed += 1;
-  const loadout = warehouseLoot ? company.equipment.carried : undefined;
-  const kits = loadout ? loadout.filter(key => key === REPAIR_KIT_KEY).length : company.kits;
+  const loadout = company.equipment.carried;
   const limits = equipmentLimits(company);
   // The legacy contract entry keeps the original upgrade stats for existing callers.
   if (!warehouseLoot) {
     limits.capacityKg = upgradeValue(company, 'capacity');
     limits.maxDurability = upgradeValue(company, 'suit');
   }
-  session.dive = createDive(session.seed, { contract, kits, loadout, ...limits });
-  // 带上的修复器先出库，回来时把没用完的还回去。
-  company.kits -= session.dive.combat.kits;
+  session.dive = createDive(session.seed, { contract, loadout, gogglesSeconds: company.equipment.gogglesSeconds, ...limits });
   session.settlement = null;
   session.panel = null;
   session.screen = 'dive';
@@ -144,11 +141,12 @@ export function finishDive(session: Session): Settlement | null {
     stats.deepestMeters = Math.max(stats.deepestMeters ?? 0, session.diveDeepestMeters);
   }
   session.launchRepair = null;
-  // 道具栏不属于战利品背包，紧急救援也不丢（GDD §7.3）。
-  session.company.kits += session.dive.combat.kits;
-  if (session.dive.loadout) session.company.equipment.owned = ownedAfterDive(session.company.equipment, session.dive.loadout);
-  session.company.equipment.carried = session.dive.loadout ?? keepOwnedRepairSlots(session.company.equipment.carried, session.company.kits);
-  session.dive.combat.kits = 0;
+  const { company, dive } = session;
+  const returned = dive.phase === 'success' && dive.loadout ? dive.loadout : emptyCarriedSlots();
+  const inventory = inventoryAfterDive(company.equipment, company.kits, returned);
+  company.kits = inventory.kits;
+  Object.assign(company.equipment, { owned: inventory.owned, legacyFixed: inventory.legacyFixed, carried: returned,
+    gogglesSeconds: dive.phase === 'success' ? dive.gogglesSeconds : null });
   session.screen = 'result';
   return session.settlement;
 }
@@ -174,8 +172,6 @@ export function cancelFailedLaunch(session: Session): boolean {
     session.launchRepair = null;
   }
   session.company.dives -= 1;
-  session.company.kits += session.dive.combat.kits;
-  session.dive.combat.kits = 0;
   session.screen = 'base';
   return true;
 }
@@ -240,11 +236,17 @@ export function applyEquipmentCommand(session: Session, message: Record<string, 
       if (id === undefined) repairAllEquipment(c);
       else if (typeof id === 'string' && Object.hasOwn(EQUIPMENT_DURABILITY, id)) repairEquipment(c, id as RepairableEquipmentId);
       break;
+    case 'equipment-repair-portable':
+      repairPortableEquipment(c);
+      break;
+    case 'equipment-repair-goggles':
+      repairGoggles(c);
+      break;
     case 'equipment-auto-repair':
       if (typeof enabled === 'boolean') c.equipment.autoRepair = enabled;
       break;
     case 'equipment-buy':
-      if (Array.isArray(pending) && pending.every(id => id === null || typeof id === 'string')) buyEquipmentIntoCarried(c, pending);
+      if (Array.isArray(pending) && pending.every(id => id === null || typeof id === 'string')) buyEquipmentIntoCarried(c, pending, message.goggles === true);
       break;
     case 'equipment-equip':
       if (typeof key === 'string') equipFromBagToCarried(c, key);

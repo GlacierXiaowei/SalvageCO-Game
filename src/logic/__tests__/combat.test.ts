@@ -151,7 +151,7 @@ describe('formal dive weapon wiring', () => {
     tick(d,.15,{},pos);
     expect(d.combat.projectiles[0].kind).toBe('mine');
     tick(d,.01,{toolSlot:1},pos);
-    expect(d.combat.mines).toBe(ARSENAL.mine.capacity-1);
+    expect(d.loadout?.[0]).toBe('product:shockMine:3');
     const blasts = new Set<number>();
     for(let i=0;i<120;i++) {
       tick(d,.02,{},pos);

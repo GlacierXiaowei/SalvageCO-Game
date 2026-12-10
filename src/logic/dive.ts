@@ -1,4 +1,5 @@
-import { LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
+import { ARSENAL, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
+import { chargeKey, MINE_KEY, mineCount, REPAIR_KIT_KEY, repairUses } from './consumable-slots.ts';
 import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
@@ -29,6 +30,7 @@ export interface Dive {
   stamina: number; staminaIdle: number; exhausted: boolean;
   durability: number; maxDurability: number; capacityKg: number;
   damageTaken: number; explorationSeconds: number; lightSeconds: number;
+  gogglesSeconds: number | null;
   safetyBox: { item: Loot | null } | null;
   notice: SwapNotice | null; noticeLeft: number; dropCount: number;
   /** 武器、道具与怪物（GDD §十二）。 */
@@ -37,7 +39,7 @@ export interface Dive {
   activeSlot: number;
 }
 export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
-  oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean;
+  oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean; gogglesSeconds?: number | null;
   /** 出发前买好的便携修复器数量。 */
   kits?: number; loadout?: readonly CarriedSlot[] }
 /** 每个固定步的附加输入；F 的边沿仍走 stepDive 的位置参数。 */
@@ -65,6 +67,13 @@ function toolAt(key: CarriedSlot): LabTool | undefined {
 
 export function activeDiveTool(dive: Dive): LabTool | undefined {
   return dive.loadout ? toolAt(dive.loadout[dive.activeSlot]) : dive.combat.tool;
+}
+
+function equipDiveSlot(combat: Combat, key: CarriedSlot, reset = false): void {
+  if (reset) equipWeapon(combat, undefined);
+  combat.kits = repairUses(key);
+  combat.mines = mineCount(key);
+  equipWeapon(combat, toolAt(key), key !== null && !packRounds(key));
 }
 
 const solids = shipSolids();
@@ -117,10 +126,9 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const loadout = opts.loadout ? organizeDiveLoadout(opts.loadout) : null;
   const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null && !packRounds(key))) : 0;
   const initialSlot = loadout ? loadout[activeSlot] : null;
-  const initialTool = loadout && toolAt(initialSlot);
   if (loadout) {
     combat.ammoSlots = loadout;
-    equipWeapon(combat, initialTool ?? undefined, initialSlot !== null && !packRounds(initialSlot));
+    equipDiveSlot(combat, initialSlot);
   }
   const maxDurability = opts.maxDurability ?? DURABILITY.max;
   const maxOxygen = opts.oxygenSeconds ?? RULES.oxygenSeconds;
@@ -132,7 +140,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     nearbyPickupUids: null,
     stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
-    damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
+    damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity, gogglesSeconds: opts.gogglesSeconds ?? null,
     safetyBox: opts.safetyBox ? { item: null } : null,
     notice: null, noticeLeft: 0, dropCount: 0, combat, loadout, activeSlot };
 }
@@ -413,9 +421,7 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
   if ((to < PERMANENT_SLOT_COUNT && packRounds(fromKey) > 0)
     || (from < PERMANENT_SLOT_COUNT && packRounds(toKey) > 0)) return false;
   [dive.loadout[from], dive.loadout[to]] = [dive.loadout[to], dive.loadout[from]];
-  const activeKey = dive.loadout[dive.activeSlot];
-  const tool = activeDiveTool(dive);
-  equipWeapon(dive.combat, tool, activeKey !== null && !packRounds(activeKey));
+  if (from === dive.activeSlot || to === dive.activeSlot) equipDiveSlot(dive.combat, dive.loadout[dive.activeSlot], true);
   return true;
 }
 
@@ -476,7 +482,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
         cancelInspect(combat);
         if (dive.activeSlot !== input.toolSlot) {
           dive.activeSlot = input.toolSlot;
-          equipWeapon(combat, activeDiveTool(dive), slotKey !== null);
+          equipDiveSlot(combat, slotKey, true);
         }
       }
     } else if (COMBAT.tools[input.toolSlot]) {
@@ -489,7 +495,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     equipWeapon(combat, input.tool);
   }
   const equipped = activeDiveTool(dive);
-  const serial = combat.serial, kits = combat.kits;
+  const serial = combat.serial, kits = combat.kits, mines = combat.mines;
   combat.position = position;
   combat.hp = dive.durability; combat.maxHp = dive.maxDurability;
   combat.stamina = dive.stamina; combat.staminaIdle = dive.staminaIdle; combat.exhausted = dive.exhausted;
@@ -501,7 +507,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;
-  if (combat.kits < kits && dive.loadout) dive.loadout[dive.activeSlot] = null;
+  if (dive.loadout && combat.kits < kits) dive.loadout[dive.activeSlot] = chargeKey(REPAIR_KIT_KEY, combat.kits, ARSENAL.repair.capacity);
+  if (dive.loadout && combat.mines < mines) dive.loadout[dive.activeSlot] = chargeKey(MINE_KEY, combat.mines, ARSENAL.mine.capacity);
   if (dive.loadout && dive.loadout[dive.activeSlot] === null) equipWeapon(combat, undefined);
   for (const event of combat.events) if (event.id > serial) {
     if (event.kind === 'hit') combat.hits++;

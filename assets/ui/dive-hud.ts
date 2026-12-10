@@ -1,5 +1,6 @@
 import { ammoLabel } from '../../src/logic/combat-sandbox.ts';
 import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
+import { mineCount, repairUses } from '../../src/logic/consumable-slots.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
@@ -141,9 +142,9 @@ export function createDiveHud(deps: DiveHudDeps) {
       for (let i = 0; i < hud.toolSlots; i++) {
         const item = loadout[i];
         const count = item?.id === 'harpoon' ? ammoLabel(s.harpoonMag, s.harpoonReserve)
-          : item?.id === 'shockMine' ? `×${s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
+          : item?.id === 'shockMine' ? `×${s.loadout ? mineCount(s.loadout[i]?.key ?? null) : s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
           : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key))
-          : item?.id === 'repair' ? `×${s.kits}` : undefined;
+          : item?.id === 'repair' ? `×${s.loadout ? repairUses(s.loadout[i]?.key ?? null) : s.kits}` : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
           iconSrc: item ? toolIcon(item) : undefined,
           label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
@@ -162,7 +163,8 @@ export function createDiveHud(deps: DiveHudDeps) {
       durabilityRatio: equipped ? charges / SURGE_SPEC.maxCharges : undefined,
     });
     const activeNv = !!s.nightVision;
-    rebuild('dive-light', `${activeNv}`, parent => {
+    const hasNv = s.gogglesRatio !== null;
+    rebuild('dive-light', `${activeNv}|${hasNv}`, parent => {
       const slotNode = popSquareSlot(uiCtx, {
         hudFace: 'wing',
         iconSrc: UI_ICONS.diveNightVision,
@@ -174,10 +176,11 @@ export function createDiveHud(deps: DiveHudDeps) {
         slotNode.querySelector('.pop-vector')?.remove();
         popDivePlate(uiCtx, slotNode, hud.slotCut, COLORS.ink, COLORS.hazardYellow);
       }
-      parent.append(slotNode, popKeycap(uiCtx, 'N'));
+      parent.append(slotNode);
+      if (hasNv || activeNv) parent.append(popKeycap(uiCtx, 'N'));
     });
     const lightFill = slot('dive-light').querySelector<HTMLElement>('.pop-slot-bar-fill')!;
-    const lightWidth = `${s.lightRatio * 100}%`;
+    const lightWidth = `${(activeNv ? s.gogglesRatio ?? 1 : s.lightRatio) * 100}%`;
     if (lightFill.style.width !== lightWidth) lightFill.style.width = lightWidth;
     addWing('dive-bag', 'I', 'bag', {
       iconSrc: UI_ICONS.backpack, label: '背包', action: 'toggle-bag',

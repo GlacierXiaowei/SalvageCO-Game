@@ -149,7 +149,7 @@ const player: Plugin = {
     function enterDive(): void {
       releaseResultBackdrop();
       pauseOpen = false;
-      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: false });
+      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: false, nightVision: false });
       alert = null;
       session.dive = state;
       teleport(SUB_DIVE.spawn);
@@ -496,7 +496,7 @@ const player: Plugin = {
             if (state.bagOpen) cancelInspect(state.combat);
             hudAge = TUNING.hudInterval;
           }
-          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) {
+          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || (diving() && (state.inspectLab || (state.gogglesSeconds ?? 0) > 0)))) {
             state.nightVision = !state.nightVision;
             playUiSound(world, 'nv-toggle');
           }
@@ -632,6 +632,10 @@ const player: Plugin = {
                   reload: reloadLatch.consume(), inspect: inspectLatch.consume(), dash: dashLatch.consume(), wheel, bagOpen: state.bagOpen,
                   toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
+                if (state.nightVision && state.gogglesSeconds !== null) {
+                  state.gogglesSeconds = Math.max(0, state.gogglesSeconds - dt);
+                  if (state.gogglesSeconds === 0) state.nightVision = false;
+                }
                 if (combat.position !== state.position) {
                   const from = state.position, to = combat.position;
                   pw.moveAndSlide(entity, vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]));
