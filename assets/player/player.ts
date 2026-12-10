@@ -401,6 +401,22 @@ const player: Plugin = {
       chart: publicChart(session.explored, state.position),
       saveLoaded: loaded, startSequence, newGameSequence, save: { ...toSave(session) },
     });
+    const seedDamagedDemo = (s: typeof session) => {
+      const bay = s.company.equipment;
+      bay.instances = {
+        'fixed:crowbar': { id: 'crowbar', uses: 1 },
+        'fixed:harpoon': { id: 'harpoon', ammo: 10 },
+        'inst:shotgun:1': { id: 'shotgun', ammo: 5 },
+        'inst:repair:2': { id: 'repair', uses: 3 },
+        'inst:goggles:3': { id: 'goggles', seconds: 240 },
+      };
+      bay.carried[2] = 'inst:shotgun:1';
+      bay.carried[3] = 'inst:repair:2';
+      bay.nightVision = { key: 'inst:goggles:3', seconds: 240 };
+      bay.owned = { ...bay.owned, shotgun: 1 };
+      bay.nextInstanceId = 4;
+      s.company.kits = 1;
+    };
     const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
 
     ctx.effect(function* () {
@@ -551,7 +567,12 @@ const player: Plugin = {
           enterRoomLab();
         } else if (data.action === 'load' && !loaded) {
           loaded = true;
-          applySave(session, data.save);
+          if (data.mode === 'fast' || data.mode === 'normal') {
+            setSessionGameMode(session, data.mode);
+            if (data.damaged) seedDamagedDemo(session);
+          } else {
+            applySave(session, data.save);
+          }
         }
         syncStage();
         send();

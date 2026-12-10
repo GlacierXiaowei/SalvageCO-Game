@@ -195,6 +195,9 @@ export async function createGuideUi(
   const wantInspectLab = searchParams.has('inspect-lab');
   const wantDropLab = searchParams.has('drop-lab');
   const wantTutorialLab = searchParams.has('tutorial-lab');
+  const previewModeParam = searchParams.get('mode');
+  const previewMode = previewModeParam === 'fast' || previewModeParam === 'normal' ? previewModeParam : null;
+  const previewDamaged = searchParams.get('damaged') === '1';
   const kitTheme = searchParams.get('ui-kit');
   const isPreview = wantGallery || wantRoomLab || wantInspectLab || wantDropLab || wantTutorialLab;
   let previewRequestPending = isPreview;
@@ -399,11 +402,15 @@ export async function createGuideUi(
     } satisfies SettingsAudioControls,
   });
   void store.get().then(value => {
-    stored = parseSave(value);
+    stored = previewMode ? null : parseSave(value);
     hasSave = stored !== null;
     fetched = true;
     if (!disposed) {
-      post({ action: 'load', save: stored });
+      post({
+        action: 'load',
+        save: stored,
+        ...(previewMode ? { mode: previewMode, damaged: previewDamaged } : {}),
+      });
       checkLoadingReady();
       render();
     }
@@ -417,7 +424,16 @@ export async function createGuideUi(
   }
 
   function syncSave(s: State) {
-    if (!s.saveLoaded) { if (fetched) post({ action: 'load', save: stored }); return; }
+    if (!s.saveLoaded) {
+      if (fetched) {
+        post({
+          action: 'load',
+          save: stored,
+          ...(previewMode ? { mode: previewMode, damaged: previewDamaged } : {}),
+        });
+      }
+      return;
+    }
     if (loadingFlow.loading || (basePage === 'start' && s.screen === 'base')) return;
     if (s.screen === 'dive' && s.save) {
       const doneFlag = s.save.tutorial?.completed ?? s.save.tutorialDone ?? false;
@@ -441,7 +457,10 @@ export async function createGuideUi(
       if (!finished) return;
       await playLoadingTransition(() => {
         basePage = 'hub';
-        post({ action: reset ? 'new-game' : 'start' });
+        post({
+          action: reset ? 'new-game' : 'start',
+          ...(previewMode ? { mode: previewMode } : {}),
+        });
       }, {
         status: reset ? LOADING_STATUSES.newGame : LOADING_STATUSES.toHub,
         ready: () => !!latestState?.saveLoaded && latestState.screen === 'base'
