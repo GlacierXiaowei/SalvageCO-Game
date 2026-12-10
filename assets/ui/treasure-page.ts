@@ -1,6 +1,6 @@
 
 import {
-  TREASURE_DRAW_OPTIONS, type TreasureBatch, type TreasureDrawCount, type TreasureRewardResult,
+  TREASURE_DRAW_OPTIONS, treasureDrawThreshold, type TreasureBatch, type TreasureDrawCount, type TreasureRewardResult,
 } from '../../src/logic/treasure-gacha.ts';
 import { popBackButton, popButton, popConfirmModal, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
 import { el, iconImg, vectorPath } from './pop-plate.ts';
@@ -171,12 +171,11 @@ export function renderTreasureOverlay(ctx: UiFactoryContext, batch: TreasureBatc
 }
 
 const treasureRules = [
-  ['开启条件', '持有现金 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[1].threshold) + ' 可单抽，≥ ' +
-    formatMoney(TREASURE_DRAW_OPTIONS[10].threshold) + ' 可十连'],
+  ['开启条件', '单抽 ≥ ¥300,000；十连 ≥ ¥800,000（首次十连免30万保留，≥ ¥500,000）'],
   ['单次消耗', '抽一次 ' + formatMoney(TREASURE_DRAW_OPTIONS[1].cost) + '    抽十次 ' + formatMoney(TREASURE_DRAW_OPTIONS[10].cost)],
-  ['保底机制', '每 10 抽必出蓝色及以上皮肤，每 60 抽必出紫色及以上皮肤\n刷新券享有独立保底机制，每 15 抽必出一个刷新券'],
+  ['保底机制', '每 10 抽必出蓝色及以上现金，每 60 抽必出紫色及以上现金\n刷新券享有独立保底机制，每 15 抽必出一个刷新券'],
   ['白色品质', '现金 ¥ 500 / ¥ 2,000 / ¥ 3,000 / ¥ 5,000'],
-  ['蓝及以上', '武器皮肤 / 工具皮肤 / 怪兽皮肤 / 合同刷新券 / 高额现金'],
+  ['蓝及以上', '蓝：合同刷新券 ×1 / 现金 ¥ 30,000    紫：¥ 150,000\n金：¥ 500,000    红：¥ 2,000,000'],
 ] as const;
 
 function rulePanelHalftone(): string {
@@ -218,10 +217,10 @@ export function renderTreasureInfo(ctx: UiFactoryContext): HTMLElement {
   return root;
 }
 
-export function renderTreasureThreshold(ctx: UiFactoryContext, count: TreasureDrawCount): HTMLElement {
+export function renderTreasureThreshold(ctx: UiFactoryContext, count: TreasureDrawCount, totalDraws = 1): HTMLElement {
   return popConfirmModal(ctx, {
     title: '深海秘宝',
-    heading: (count === 1 ? '单抽' : '十连') + '需持有 ' + formatMoney(TREASURE_DRAW_OPTIONS[count].threshold),
+    heading: (count === 1 ? '单抽' : '十连') + '需持有 ' + formatMoney(treasureDrawThreshold(totalDraws, count)),
     message: '',
     showCancel: false,
     confirmAction: 'close-modal',

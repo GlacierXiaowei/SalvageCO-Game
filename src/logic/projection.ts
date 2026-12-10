@@ -26,6 +26,9 @@ export function publicDive(dive: Dive) {
   return {
     seed: dive.seed, contract: dive.contract, oxygen: dive.oxygen, phase: dive.phase, failure: dive.failure,
     enteredWater: dive.enteredWater, full: dive.full,
+    hasNightVision: dive.hasNightVision,
+    nightVisionActive: dive.nightVisionActive,
+    nightVisionRatio: dive.maxNightVisionSeconds > 0 ? Math.min(1, dive.nightVisionSeconds / dive.maxNightVisionSeconds) : 0,
     target: dive.target ? { ...dive.target } : null,
     selectedPickupUid: dive.selectedPickupUid,
     ...(dive.nearbyPickupUids ? { nearbyPickupUids: [...dive.nearbyPickupUids] } : {}),

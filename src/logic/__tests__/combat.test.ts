@@ -223,7 +223,7 @@ describe('combat sandbox arsenal tuning', () => {
     expect(target.hp).toBeCloseTo(hp-damage);
     expect(target).toMatchObject({shield, poise:0, lastSource:'fist', lastHeavy:false});
     expect(s.hitStop).toBeCloseTo(.02);
-    step(.21,true);
+    step(.09,true);
     expect(s.emptySwingAt).toBe(started);
     step(.01,true);
     expect(s.emptySwingAt).toBe(s.time);

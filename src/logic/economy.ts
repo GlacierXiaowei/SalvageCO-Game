@@ -20,7 +20,7 @@ export interface Company {
   potential: CorePotentialState;
   profile?: DiverProfile;
 }
-export const INITIAL_REFRESH_TICKETS = 3;
+export const INITIAL_REFRESH_TICKETS = 0;
 
 export const createCompany = (): Company => ({ money: ECONOMY.startMoney, loan: ECONOMY.loan, sold: 0, dives: 0,
   upgrades: { capacity: 0, suit: 0 }, kits: 0, refreshTickets: INITIAL_REFRESH_TICKETS, equipment: createEquipmentBay(),

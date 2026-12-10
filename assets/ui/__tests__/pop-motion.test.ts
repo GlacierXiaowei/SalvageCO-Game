@@ -415,7 +415,7 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   };
   await settle();
   port.dispatchEvent(new MessageEvent('message', {
-    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {} },
+    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence: 0, save: {} },
   }));
   await settle();
   for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {
@@ -429,7 +429,7 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   await finishAll();
   await finishAll();
   port.dispatchEvent(new MessageEvent('message', {
-    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, coach: 'look', save: {} },
+    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence: 1, save: {} },
   }));
   await settle();
   for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {

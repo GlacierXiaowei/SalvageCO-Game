@@ -42,10 +42,10 @@ async function mount() {
   let sceneReady = false;
   let sceneFailed = false;
   let alert: string | null = null;
-  let coach = 'welcome';
+  let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
+    newGameSequence: 0, startSequence, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
     sceneReady, sceneFailed, position: [0, 0, 0],
   } }));
   class UiPort extends EventTarget {
@@ -55,7 +55,7 @@ async function mount() {
       if (message.action === 'audio-play') return;
       queueMicrotask(() => {
         switch (message.action) {
-          case 'start': coach = 'look'; break;
+          case 'start': startSequence++; break;
           case 'potential-upgrade':
           case 'potential-equip': applyPotentialCommand(session, message); break;
           case 'refresh-board': refreshBoard(session); break;
@@ -127,7 +127,9 @@ it('opens from the hub, keeps the three locked slots inert and steps back throug
     expect(node.textContent).not.toMatch(/Lv\.\d.*解锁/i);
   }
   v.click('potential-info');
-  expect(v.query('[data-modal-kind="potential-info"]').textContent).toContain('主动技能每次仅可携带 1 个');
+  const infoText = v.query('[data-modal-kind="potential-info"]').textContent!;
+  expect(infoText).toContain('主动技能每次仅可携带 1 个');
+  expect(infoText).toContain('首次升级核心潜能仅需 ¥10,000 且不限保留现金');
   expect(played()).toEqual(['ui-confirm', 'force-field-004', 'modal-pin-land']);
   v.key('Escape');
   await vi.waitFor(() => expect(v.query('[data-modal-kind="potential-info"]')).toBeNull(), { interval: 5 });
@@ -174,7 +176,9 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   v.query<HTMLButtonElement>('[data-potential-tab="levels"] [data-ui-action="potential-tab-levels"]').click();
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004', 'modal-pin-land']);
   v.click('potential-tab-skill');
-  expect(details().querySelector('[data-potential-tab="skill"]:not([hidden])')?.textContent).toContain('保留墙体碰撞');
+  const skillText = details().querySelector('[data-potential-tab="skill"]:not([hidden])')?.textContent ?? '';
+  expect(skillText).toContain('保留墙体碰撞');
+  expect(skillText).toContain('【斩杀返还】若在释放「突飞猛进」突进期间直接击杀敌人，立即返还 1 次使用次数（单次突进最多返还 1 次，不超过 3 层上限）');
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004', 'modal-pin-land', 'book-flip-2']);
   v.query<HTMLButtonElement>('[data-potential-tab="skill"] [data-ui-action="potential-tab-levels"]').click();
   expect(details().querySelector('[data-potential-tab="levels"]:not([hidden])')).toBeTruthy();
@@ -222,4 +226,19 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   expect(played()).toEqual([...basePlayed, 'force-field-003', 'force-field-004', 'force-field-003', 'force-field-003']);
   expect(v.query('.pop-potential-entry').textContent).toContain('突飞猛进');
   expect(v.query('.pop-potential-bolt')).toBeTruthy();
+});
+
+it('displays first-upgrade ¥ 10,000 price at Lv.3 when discount is unused and restores full price after upgrade', async () => {
+  const v = await mount();
+  v.session.company.potential = { swimmerLevel: 3, equippedActive: 'surge', firstUpgradeDiscountUsed: false };
+  v.session.company.money = 550_000;
+  v.update();
+  v.click('open-potential');
+  await v.visible('potential');
+  v.click('potential-focus');
+  expect(v.query('.potential-upgrade-cost').textContent).toBe('¥ 10,000');
+  v.click('potential-upgrade');
+  await vi.waitFor(() => expect(v.session.company.potential.swimmerLevel).toBe(4), { interval: 5 });
+  expect(v.session.company.money).toBe(540_000);
+  expect(v.query('.potential-upgrade-cost').textContent).toBe('¥ 31,250,000');
 });

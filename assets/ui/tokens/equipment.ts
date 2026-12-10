@@ -86,6 +86,7 @@ export const EQUIPMENT_LAYOUT = {
   'effect-pad-y': 18,
   'effect-content-y': 56,
   'actions-y': 827,
+  'shop-actions-y': 735,
   'action-height': 86,
   'repair-width': 222,
   'upgrade-width': 226,

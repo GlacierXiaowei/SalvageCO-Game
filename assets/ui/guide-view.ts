@@ -6,7 +6,6 @@ import type { SaveData } from '../../src/logic/save.ts';
 import type { publicChart } from '../../src/logic/minimap.ts';
 import type { publicSession } from '../../src/logic/projection.ts';
 import type { SceneMode } from '../../src/view/types.ts';
-import type { TutorialStep } from '../../src/logic/tutorial.ts';
 import { createUiFactoryContext } from './components.ts';
 import { createPopMotion } from './pop-motion.ts';
 import type { SlotName } from './slots.ts';
@@ -24,10 +23,8 @@ export type State = ReturnType<typeof publicSession> & {
   pointerLocked: boolean;
   alert: keyof typeof ZH.alerts | null;
   chart: ReturnType<typeof publicChart>;
-  coach: TutorialStep | null;
-  coachIndex: number;
-  coachTotal: number;
   saveLoaded: boolean;
+  startSequence?: number;
   newGameSequence: number;
   save: SaveData;
   gallery: string | null;
@@ -46,6 +43,10 @@ export type State = ReturnType<typeof publicSession> & {
   markAt?: number;
   mark?: string;
   combatTime?: number;
+  hideMinimap?: boolean;
+  extractionPoint?: readonly [number, number, number] | null;
+  waypoints?: readonly { id: string; label: string; pos: readonly [number, number, number] }[];
+  tutorialMode?: boolean;
 };
 
 export function createGuideView(mounted: UiInstance, uiRoot: HTMLElement, isLocked: () => boolean) {

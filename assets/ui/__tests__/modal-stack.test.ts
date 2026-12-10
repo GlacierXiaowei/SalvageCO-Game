@@ -75,11 +75,13 @@ async function mount(reducedMotion = true) {
 
   const actions: string[] = [];
   const rawActions: Array<Record<string, unknown>> = [];
+  let startSequence = 0;
   class UiPort extends EventTarget {
     start() {}
     postMessage(message: Record<string, unknown>) {
       actions.push(String(message.action));
       rawActions.push(message);
+      if (message.action === 'start') startSequence++;
     }
   }
   const port = new UiPort();
@@ -110,7 +112,7 @@ async function mount(reducedMotion = true) {
   const state = (screen: typeof session.screen, patch: Record<string, unknown> = {}) => {
     session.screen = screen;
     port.dispatchEvent(new MessageEvent('message', { data: {
-      ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
+      ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence, save: {},
       position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
       ...patch,
     } }));

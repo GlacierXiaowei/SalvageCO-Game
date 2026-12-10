@@ -8,11 +8,11 @@ import { defaultPickupItem, nearbyGroundItems } from '../../src/logic/dive.ts';
 import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
   popKeycap, vectorPath } from './components.ts';
 import { createDiveInventory } from './dive-inventory.ts';
-import { createDiveMinimap } from './dive-minimap.ts';
+import { createDiveMinimap, projectWaypoint } from './dive-minimap.ts';
 import type { PopMotionController } from './pop-motion.ts';
 import { iconImg } from './pop-plate.ts';
 import { TOOL_ICONS, ITEM_ICONS, UI_ICONS } from './registry.ts';
-import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, RESULT_MOTION } from './tokens.ts';
+import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, RESULT_MOTION, STAGE } from './tokens.ts';
 import type { State, GuideView } from './guide-view.ts';
 import { tweenFrames, type TweenHandle } from './tween.ts';
 
@@ -161,11 +161,11 @@ export function createDiveHud(deps: DiveHudDeps) {
       countText: equipped ? `${charges}/${SURGE_SPEC.maxCharges}` : undefined,
       durabilityRatio: equipped ? charges / SURGE_SPEC.maxCharges : undefined,
     });
-    const activeNv = !!s.nightVision;
+    const activeNv = Boolean(s.nightVisionActive ?? s.nightVision);
     rebuild('dive-light', `${activeNv}`, parent => {
       const slotNode = popSquareSlot(uiCtx, {
         hudFace: 'wing',
-        iconSrc: UI_ICONS.diveNightVision,
+        iconSrc: activeNv ? UI_ICONS.diveNightVision : TOOL_ICONS.helmetLight,
         label: activeNv ? '夜视仪' : '头灯',
         durabilityRatio: 1,
         dataset: { nightVision: String(activeNv) },
@@ -177,7 +177,8 @@ export function createDiveHud(deps: DiveHudDeps) {
       parent.append(slotNode, popKeycap(uiCtx, 'N'));
     });
     const lightFill = slot('dive-light').querySelector<HTMLElement>('.pop-slot-bar-fill')!;
-    const lightWidth = `${s.lightRatio * 100}%`;
+    const lightRatio = Math.max(0, Math.min(1, activeNv ? (s.nightVisionRatio ?? s.lightRatio) : s.lightRatio));
+    const lightWidth = `${lightRatio * 100}%`;
     if (lightFill.style.width !== lightWidth) lightFill.style.width = lightWidth;
     addWing('dive-bag', 'I', 'bag', {
       iconSrc: UI_ICONS.backpack, label: '背包', action: 'toggle-bag',
@@ -277,6 +278,32 @@ export function createDiveHud(deps: DiveHudDeps) {
     });
   }
 
+  function renderWaypoints(s: State) {
+    const waypoints = s.waypoints;
+    if (!waypoints || waypoints.length === 0) {
+      show('dive-waypoints', false);
+      return;
+    }
+    show('dive-waypoints', true);
+    const layer = slot('dive-waypoints');
+    const children: HTMLElement[] = [];
+    for (const wp of waypoints) {
+      const proj = projectWaypoint(s, wp.pos, STAGE);
+      const node = el('div', 'dive-waypoint');
+      const clampedX = Math.round(Math.max(80, Math.min(STAGE.width - 80, proj.x)));
+      const clampedY = Math.round(Math.max(60, Math.min(STAGE.height - 90, proj.y)));
+      node.style.left = `${clampedX}px`;
+      node.style.top = `${clampedY}px`;
+      node.dataset.offscreen = String(proj.offScreen);
+      const pip = el('span', 'dive-waypoint-pip');
+      const tag = el('span', 'dive-waypoint-tag');
+      tag.append(el('span', '', `${wp.label} `), el('span', 'dive-waypoint-dist', `${Math.round(proj.distance)}m`));
+      node.append(pip, tag);
+      children.push(node);
+    }
+    layer.replaceChildren(...children);
+  }
+
   function renderDive(s: State, firstPerson: boolean) {
     const seconds = Math.max(0, Math.ceil(s.oxygen));
     updateTopTimer(timer, `${twoDigits(Math.floor(seconds / 60))}:${twoDigits(seconds % 60)}`, s.oxygen <= RULES.warningSeconds);
@@ -284,6 +311,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     renderBottom(s);
     renderStamina(s);
     renderMinimap(s);
+    renderWaypoints(s);
     lastMarkAt = syncHitmark(slot('dive-hitmark'), s.markAt, s.combatTime, s.mark, lastMarkAt);
     if (firstPerson) renderInteraction(s);
   }

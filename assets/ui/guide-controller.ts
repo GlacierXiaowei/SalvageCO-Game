@@ -161,6 +161,7 @@ export async function createGuideUi(
   const combatLabel=combatOverlay.querySelector<HTMLElement>('[data-combat-label]')!;
   const combatBar=combatOverlay.querySelector<HTMLElement>('[data-combat-bar]')!;
   const combatHit=combatOverlay.querySelector<HTMLElement>('[data-combat-hit]')!;
+  combatHit.hidden = true;
   const combatHurt=combatOverlay.querySelector<HTMLElement>('[data-combat-hurt]')!;
   const combatStun=combatOverlay.querySelector<HTMLElement>('[data-combat-stun]')!;
   const combatStunVeil=combatOverlay.querySelector<HTMLElement>('[data-combat-stun-veil]')!;
@@ -193,12 +194,13 @@ export async function createGuideUi(
   const wantRoomLab = searchParams.has('room-lab');
   const wantInspectLab = searchParams.has('inspect-lab');
   const wantDropLab = searchParams.has('drop-lab');
+  const wantTutorialLab = searchParams.has('tutorial-lab');
   const kitTheme = searchParams.get('ui-kit');
-  const isPreview = wantGallery || wantRoomLab || wantInspectLab;
+  const isPreview = wantGallery || wantRoomLab || wantInspectLab || wantDropLab || wantTutorialLab;
   let previewRequestPending = isPreview;
   const wantShowcase = searchParams.get('ui-preview') === '1';
   let showcaseOpen = wantShowcase;
-  const { buildShowcase, updateShowcase } = createShowcase(view, kitTheme);
+  const { buildShowcase, updateShowcase, dispose: disposeShowcase } = createShowcase(view, kitTheme);
   const diveHud = createDiveHud({
     ...view,
     isDisposed: () => disposed,
@@ -418,7 +420,8 @@ export async function createGuideUi(
     if (!s.saveLoaded) { if (fetched) post({ action: 'load', save: stored }); return; }
     if (loadingFlow.loading || (basePage === 'start' && s.screen === 'base')) return;
     if (s.screen === 'dive' && s.save) {
-      const sig = `${s.save.kits ?? 0}|${s.save.tutorialDone ? 1 : 0}|${s.save.explored?.length ?? 0}|${s.save.money ?? 0}|${s.save.dives ?? 0}`;
+      const doneFlag = s.save.tutorial?.completed ?? s.save.tutorialDone ?? false;
+      const sig = `${s.save.kits ?? 0}|${s.save.gameMode ?? ''}|${doneFlag ? 1 : 0}|${s.save.explored?.length ?? 0}|${s.save.money ?? 0}|${s.save.dives ?? 0}`;
       if (sig === lastDiveSaveSig) return;
       lastDiveSaveSig = sig;
     } else {
@@ -430,6 +433,7 @@ export async function createGuideUi(
   function enterHub(reset: boolean, modal?: ModalEntry) {
     if (basePage !== 'start' || !latestState?.saveLoaded) return;
     const sequence = latestState.newGameSequence;
+    const startSeq = latestState.startSequence ?? 0;
     playSfx('ui-confirm');
     transitionQueue.enqueue(async () => {
       const arrows = slot('start-screen').querySelector<HTMLElement>('.start-enter-arrows > .pop-vector');
@@ -441,7 +445,7 @@ export async function createGuideUi(
       }, {
         status: reset ? LOADING_STATUSES.newGame : LOADING_STATUSES.toHub,
         ready: () => !!latestState?.saveLoaded && latestState.screen === 'base'
-          && (reset ? latestState.newGameSequence !== sequence : latestState.coach !== 'welcome'),
+          && (reset ? latestState.newGameSequence !== sequence : (latestState.startSequence ?? 0) !== startSeq),
       });
     });
   }
@@ -503,6 +507,7 @@ export async function createGuideUi(
       previewRequestPending = false;
       if (wantInspectLab && s.screen !== 'dive') post({ action: 'inspect-lab', search: rawSearch });
       else if (wantDropLab && s.screen !== 'dive') post({ action: 'drop-lab', search: rawSearch });
+      else if (wantTutorialLab && s.screen !== 'dive') post({ action: 'tutorial-lab', search: rawSearch });
       else if (wantRoomLab && !s.roomLab) post({ action: 'room-lab', search: rawSearch });
       else if (wantGallery && !s.gallery) post({ action: 'gallery' });
     }
@@ -515,7 +520,8 @@ export async function createGuideUi(
       return;
     }
     const s = latestState;
-    show('nv-vignette', !!s?.nightVision && (s.roomLab || !!s.gallery || s.screen === 'dive'));
+    const nvActive = s?.screen === 'dive' && !s.roomLab && !s.gallery ? !!(s.nightVisionActive ?? s.nightVision) : !!s?.nightVision;
+    show('nv-vignette', nvActive && (!!s?.roomLab || !!s?.gallery || s?.screen === 'dive'));
     show('lab-location', !!s?.roomLab);
     const combat=s?.combatLab;
     combatOverlay.hidden=!combat;
@@ -538,7 +544,8 @@ export async function createGuideUi(
       } else {
         lastCombatBarKey='';
       }
-      combatHit.textContent=combat.hit;
+      combatHit.textContent = '';
+      combatHit.hidden = true;
       // 被怪物打中：屏幕边缘红闪（重放 CSS 动画）。
       if(combat.hurtAt!==lastHurtAt){
         if(combat.hurtAt>lastHurtAt && combat.time-combat.hurtAt<0.3){
@@ -662,6 +669,7 @@ export async function createGuideUi(
       equipment.cancelEquipmentTweens();
       loadingFlow.cancelSweeps();
       popMotion.dispose();
+      disposeShowcase();
       loadingFlow.dispose();
       clearModalStack();
       stageObserver.disconnect();

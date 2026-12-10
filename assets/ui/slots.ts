@@ -26,6 +26,7 @@ export const SLOT_NAMES = [
   'dive-tools',
   'dive-minimap',
   'dive-exit',
+  'dive-waypoints',
   'dive-stamina',
   'dive-status',
   'dive-low-durability',
@@ -50,10 +51,10 @@ export const SLOT_NAMES = [
   // 潜后结算底座
   'result',
   'result-card',
-  // 水下引导
   // 全局暗幕、弹窗容器与组件样板预览台
   'scrim',
   'modal-layer',
+  'tutorial-layer',
   'showcase',
   // 第一人称锁鼠提示（仅用于 dive / ?room-lab / ?gallery）
   'prompt',

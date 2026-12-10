@@ -1,8 +1,10 @@
 import { definePack } from '@forgeax/engine/pack/source';
-import { FixedUpdate, Time, Update } from '@forgeax/engine/ecs';
+import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
+import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { Camera, DirectionalLight, Fog, Skylight } from '@forgeax/engine/render';
+import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, Skylight } from '@forgeax/engine/render';
+import { Name, Transform } from '@forgeax/engine/scene';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
@@ -35,6 +37,10 @@ import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers
 import { add, rotate, modelIds, mountPassageLamp, sharedFramePiece, shipLayout, type Piece, type View } from '../src/logic/freighter-layout.ts';
 export { shipLayout, doorCenterOffset } from '../src/logic/freighter-layout.ts';
 import { createFreighterStream, type Config } from '../src/view/freighter-streamer.ts';
+import {
+  TUTORIAL_CHUNK_REFS, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SUB, tutorialShipSolids,
+  type TutorialGateId,
+} from '../src/data/tutorial-ship.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
 const groupOf=(id:RoomModuleId)=>roomGroups.find(([,ids])=>ids.includes(id))![0];
@@ -358,6 +364,9 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
+      const tutorialEntities: EntityHandle[] = [];
+      const tutorialHandles: number[] = [];
+      const gateBodies = new Map<TutorialGateId, EntityHandle>();
       const shipAI=query.get('room-lab')==='ai'&&player.roomLab
         ?world.getResource<ArenaSandbox>('salvage/combat-lab').arena.ship:undefined;
       let itemsDark=false, itemRow=ITEM_ROWS-1;
@@ -385,6 +394,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         if(stopMonsterMist){stopMonsterMist();stopMonsterMist=undefined;}
         stream?.dispose();
         stream=undefined;
+        for (const body of gateBodies.values()) world.despawn(body).unwrap();
+        gateBodies.clear();
+        for (const e of tutorialEntities) world.despawn(e).unwrap();
+        tutorialEntities.length = 0;
+        for (const h of tutorialHandles.reverse()) assets.release(h).unwrap();
+        tutorialHandles.length = 0;
         arrangement=undefined;
         mode=undefined;
         delete player.toggleFreighterDoor;
@@ -426,21 +441,114 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         else if(!preset&&query.has('station')&&arrangement.stationIds!.includes(query.get('station')!))
           jump(arrangement.viewIds!.length+9+arrangement.stationIds!.indexOf(query.get('station')!));
         else if(!shipAI) jump(requested===null||preset?0:arrangement.viewIds!.indexOf(requested as RoomModuleId)+1);
+      }else if (player.tutorialMode) {
+        let disposedTutorial = false;
+        tutorialHandles.length = 0;
+        const loadMesh = async (guid: string) => {
+          const handle = (await assets.load(assets.parseGuid(guid), 'mesh')).unwrap();
+          if (disposedTutorial) { assets.release(handle).unwrap(); return null; }
+          tutorialHandles.push(handle);
+          return handle;
+        };
+        const loadMat = async (guid: string) => {
+          const handle = (await assets.load(assets.parseGuid(guid), 'material')).unwrap();
+          if (disposedTutorial) { assets.release(handle).unwrap(); return null; }
+          tutorialHandles.push(handle);
+          return handle;
+        };
+        const materials = await Promise.all(config.materials.map(loadMat));
+        const deckMat = await loadMat(config.deckMaterial);
+        const total = TUTORIAL_CHUNK_REFS.length + 2;
+        let done = 0;
+        const bump = () => player.reportLoadProgress(45 + Math.round((15 * ++done) / total), 'LOADING // 正在加载新手沉船');
+        if (!materials.some(m => m === null) && deckMat !== null) {
+          const voxelMats = materials as NonNullable<typeof materials[number]>[];
+          for (const chunk of TUTORIAL_CHUNK_REFS) {
+            const mesh = await loadMesh(config.meshes[chunk.id]);
+            if (mesh === null) { disposedTutorial = true; break; }
+            tutorialEntities.push(world.spawn(
+              { component: Name, data: { value: `Tutorial ${chunk.id}` } },
+              { component: Transform, data: { pos: [0, 0, 0] } },
+              { component: MeshFilter, data: { assetHandle: mesh } },
+              { component: MeshRenderer, data: { materials: [...voxelMats] } },
+            ).unwrap());
+            bump();
+          }
+          if (!disposedTutorial) {
+            const subMesh = await loadMesh(config.meshes.submarine);
+            if (subMesh !== null) {
+              tutorialEntities.push(world.spawn(
+                { component: Name, data: { value: 'Tutorial Submarine' } },
+                { component: Transform, data: { pos: [...TUTORIAL_SUB.mooring] } },
+                { component: MeshFilter, data: { assetHandle: subMesh } },
+                { component: MeshRenderer, data: { materials: [...voxelMats] } },
+                { component: RigidBody, data: { type: RigidBodyTypeValue.static } },
+                { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: [4.5, 1.15, 1.15] } },
+              ).unwrap());
+            }
+            bump();
+          }
+          if (!disposedTutorial) {
+            const plateMesh = await loadMesh(config.meshes.plate);
+            if (plateMesh !== null) {
+              tutorialEntities.push(world.spawn(
+                { component: Name, data: { value: 'Tutorial Hatch Plug' } },
+                { component: Transform, data: { pos: [...TUTORIAL_HATCH_PLUG.pos], scale: [...TUTORIAL_HATCH_PLUG.size] } },
+                { component: MeshFilter, data: { assetHandle: plateMesh } },
+                { component: MeshRenderer, data: { materials: [deckMat] } },
+              ).unwrap());
+            }
+            bump();
+          }
+          if (!disposedTutorial) {
+            for (const s of tutorialShipSolids()) {
+              tutorialEntities.push(world.spawn(
+                { component: Name, data: { value: `Tutorial Solid ${s.id}` } },
+                { component: Transform, data: { pos: [...s.pos] } },
+                { component: RigidBody, data: { type: RigidBodyTypeValue.static } },
+                { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: s.size.map(v => v / 2) } },
+              ).unwrap());
+            }
+            for (const gate of TUTORIAL_GATES) {
+              if (player.tutorialScene?.gates[gate.id]) continue;
+              const body = world.spawn(
+                { component: Name, data: { value: `Tutorial Gate ${gate.id}` } },
+                { component: Transform, data: { pos: [...gate.pos] } },
+                { component: RigidBody, data: { type: RigidBodyTypeValue.static } },
+                { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: gate.size.map(v => v / 2) } },
+              ).unwrap();
+              gateBodies.set(gate.id, body);
+            }
+          }
+        }
       }else{
         seed=player.seed;
         arrangement=player.inspectLab?itemGallery(config.itemRadii):shipLayout(seed);
       }
-      stream=createFreighterStream(ctx,config,arrangement.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
-        mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery);
-      if(mode==='dive'){
-        await stream.loadEntry();
-        if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
+      if (!player.tutorialMode) {
+        stream=createFreighterStream(ctx,config,arrangement!.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
+          mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery);
+        if(mode==='dive'){
+          await stream.loadEntry();
+          if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
+        }
       }
       world.addSystem(Update,{name:'salvage-freighter',
         after:preset?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
         before:preset?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
         if(!player.sceneReady)return;
+        if (player.tutorialMode) {
+          if (player.tutorialScene) {
+            for (const [gateId, body] of gateBodies) {
+              if (player.tutorialScene.gates[gateId]) {
+                world.despawn(body).unwrap();
+                gateBodies.delete(gateId);
+              }
+            }
+          }
+          return;
+        }
         if(!stream)return;
         const lab=query.get('room-lab');
         const combat=!!shipAI||lab==='combat'||lab==='arena';
@@ -528,6 +636,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   meshes['item-bench']={$asset:ref('collectibles','mesh/item-bench')};
   const itemRefs=collectibleAssetRefs();
   meshes.plate={$asset:ref('geometry','mesh/box')};
+  for (const chunk of TUTORIAL_CHUNK_REFS) meshes[chunk.id] = { $asset: ref(chunk.pack, chunk.meshKey) };
   return ok({...sceneryMeshes,[`mesh/${gauge.id}`]:gaugeMesh.value,'plugin/room-lab':{kind:'plugin',module:{specifier:'./freighter-preview.pack.ts',export:'preview'},
     config:{meshes,itemRefs,itemRadii:COLLECTIBLES.map(collectibleRadius),deckMaterial:{$asset:ref('materials','material/floor')},materials:VOXEL_MATERIALS.map(name=>({$asset:ref('materials',`material/${name}`)})),
       decals:Object.fromEntries(DECALS.map(({id})=>[id,{mesh:{$asset:ref('decals',`mesh/${id}`)},mat:{$asset:ref('decals',`material/${id}`)}}])),

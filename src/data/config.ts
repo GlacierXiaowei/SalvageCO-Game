@@ -147,8 +147,6 @@ export const CAMERA_OUTPUT = {
   bloom: false,
   bloomIntensity: 0,
 } as const;
-// 新手引导（2026-11-10 新增方向）：每一步由玩家真的做了那件事来推进，阈值实现暂定。
-export const TUTORIAL = { turnRadians: 1.2, walkMeters: 3, swimDepth: 6 } as const;
 // 装备升级：负重上限可升级【已确认】（GDD §7.1）；潜水服耐久升级与全部档位、价格为实现暂定。
 export const UPGRADES = {
   capacity: { levels: [15, 20, 25, 30], prices: [60000, 180000, 500000] },

@@ -16,9 +16,11 @@ export interface CorePotentialLevelSpec {
 export interface CorePotentialState {
   swimmerLevel: number;
   equippedActive: CoreActiveSkillId | null;
+  firstUpgradeDiscountUsed?: boolean;
 }
 
 export const RESERVE_FLOOR = 300_000;
+export const FIRST_POTENTIAL_UPGRADE_COST = 10_000;
 export const CORE_POTENTIAL_LEVELS: Record<CorePotentialId, readonly CorePotentialLevelSpec[]> = {
   swimmer: [
     { level: 0, cost: 0, reserveFloor: 0, speedBonus: 0, staminaBonus: 0, recoveryReduction: 0, cooldownSeconds: null },
@@ -37,13 +39,30 @@ export type PotentialUpgradeResult =
 export type PotentialUpgradeRejection = Extract<PotentialUpgradeResult, { ok: false }>;
 
 export function createCorePotentialState(): CorePotentialState {
-  return { swimmerLevel: 0, equippedActive: null };
+  return { swimmerLevel: 0, equippedActive: null, firstUpgradeDiscountUsed: false };
+}
+
+export function potentialUpgradeTerms(state: CorePotentialState, id: CorePotentialId): {
+  next: CorePotentialLevelSpec;
+  cost: number;
+  reserveFloor: number;
+  discounted: boolean;
+} | null {
+  const next = CORE_POTENTIAL_LEVELS[id][state.swimmerLevel + 1];
+  if (!next) return null;
+  const discounted = !state.firstUpgradeDiscountUsed;
+  return {
+    next,
+    cost: discounted ? FIRST_POTENTIAL_UPGRADE_COST : next.cost,
+    reserveFloor: discounted ? 0 : next.reserveFloor,
+    discounted,
+  };
 }
 
 export function canUpgradePotential(money: number, state: CorePotentialState, id: CorePotentialId): PotentialUpgradeResult {
-  const next = CORE_POTENTIAL_LEVELS[id][state.swimmerLevel + 1];
-  if (!next) return { ok: false, reason: 'max-level', cost: 0, minRequired: 0 };
-  const { cost, reserveFloor } = next;
+  const terms = potentialUpgradeTerms(state, id);
+  if (!terms) return { ok: false, reason: 'max-level', cost: 0, minRequired: 0 };
+  const { next, cost, reserveFloor } = terms;
   const minRequired = cost + reserveFloor;
   if (money < cost) return { ok: false, reason: 'insufficient-funds', cost, minRequired };
   if (money < minRequired) return { ok: false, reason: 'reserve-floor', cost, minRequired };
@@ -55,6 +74,7 @@ export function upgradeCorePotential(company: Pick<Company, 'money' | 'potential
   if (result.ok) {
     company.money -= result.cost;
     company.potential.swimmerLevel = result.nextLevel;
+    company.potential.firstUpgradeDiscountUsed = true;
   }
   return result;
 }
@@ -80,9 +100,14 @@ export function potentialModifiers(state: CorePotentialState) {
 
 export function parseCorePotentialState(raw: unknown): CorePotentialState | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { swimmerLevel, equippedActive } = raw as Partial<CorePotentialState>;
+  const { swimmerLevel, equippedActive, firstUpgradeDiscountUsed } = raw as Partial<CorePotentialState>;
   if (typeof swimmerLevel !== 'number' || !Number.isInteger(swimmerLevel)
     || swimmerLevel < 0 || swimmerLevel >= CORE_POTENTIAL_LEVELS.swimmer.length) return null;
   if (equippedActive !== null && (equippedActive !== 'surge' || swimmerLevel === 0)) return null;
-  return { swimmerLevel, equippedActive };
+  if (firstUpgradeDiscountUsed !== undefined && typeof firstUpgradeDiscountUsed !== 'boolean') return null;
+  return {
+    swimmerLevel,
+    equippedActive,
+    firstUpgradeDiscountUsed: firstUpgradeDiscountUsed ?? (swimmerLevel > 0),
+  };
 }

@@ -4,14 +4,84 @@ import {
 } from './components.ts';
 import { ALL_REGISTERED_RESOURCES, ITEM_ICONS, LOADING_PATTERNS, TOOL_ICONS, UI_ICONS } from './registry.ts';
 import { LOADING_THEMES } from './tokens.ts';
+import type { TutorialPositionPreset } from './tokens/tutorial.ts';
+import { createTutorialOverlay, type TutorialOverlay } from './tutorial-overlay.ts';
 import type { GuideView } from './guide-view.ts';
 
-type ShowcaseDeps = Pick<GuideView, 'slot' | 'uiCtx' | 'rebuild' | 'el' | 'resolveUrl'>;
-export function createShowcase({ slot, uiCtx, rebuild, el, resolveUrl }: ShowcaseDeps, kitTheme: string | null) {
+type ShowcaseDeps = Pick<GuideView, 'slot' | 'uiCtx' | 'rebuild' | 'el' | 'resolveUrl'>
+  & Partial<Pick<GuideView, 'reducedMotion' | 'win'>>;
+
+const TUTORIAL_POS_LABELS: Record<TutorialPositionPreset, string> = {
+  top: '上',
+  bottom: '下',
+  left: '左',
+  right: '右',
+  center: '中',
+};
+
+export function createShowcase(deps: ShowcaseDeps, kitTheme: string | null) {
+  const { slot, uiCtx, rebuild, el, resolveUrl } = deps;
   let showcasePage = 1;
   let showcaseClicks = 0;
   let showcaseFilter = false;
   let showcaseExpanded = false;
+  let tutorialPos: TutorialPositionPreset = 'center';
+  let tutorialOverlay: TutorialOverlay | null = null;
+  let showcaseObserver: MutationObserver | null = null;
+
+  const ensureTutorialOverlay = () => {
+    if (!tutorialOverlay) {
+      tutorialOverlay = createTutorialOverlay({
+        uiCtx,
+        stage: slot('stage'),
+        doc: uiCtx.doc,
+        win: deps.win,
+        reducedMotion: deps.reducedMotion,
+      });
+    }
+    return tutorialOverlay;
+  };
+
+  function showInfoSample(pos: TutorialPositionPreset, step: 1 | 2 = 1) {
+    const overlay = ensureTutorialOverlay();
+    const feedback = slot('showcase').querySelector<HTMLElement>('.showcase-feedback');
+    if (step === 1) {
+      overlay.show({
+        mode: 'info',
+        position: pos,
+        text: '欢迎来到{{深海回收公司}}！按{{空格}}或点击空白处继续查看下一步引导定位。',
+        onAdvance: () => {
+          const nextPos: TutorialPositionPreset = pos === 'bottom' ? 'center' : 'bottom';
+          tutorialPos = nextPos;
+          syncTutorialPosButtons(nextPos);
+          showInfoSample(nextPos, 2);
+          if (feedback) feedback.textContent = `信息态已推进至 ${TUTORIAL_POS_LABELS[nextPos]}  ${++showcaseClicks}`;
+        },
+      });
+    } else {
+      overlay.show({
+        mode: 'info',
+        position: pos,
+        text: '信息态已平滑移动至{{新预设位置}}，再次点击或按{{空格}}即可收起引导框。',
+        onAdvance: () => {
+          overlay.hide();
+          if (feedback) feedback.textContent = `信息态示例已完成  ${++showcaseClicks}`;
+        },
+      });
+    }
+  }
+
+  function syncTutorialPosButtons(active: TutorialPositionPreset) {
+    const showcase = slot('showcase');
+    for (const button of showcase.querySelectorAll<HTMLButtonElement>('[data-preview="tutorial-pos"]')) {
+      const selected = button.dataset.pos === active;
+      button.classList.toggle('pop-btn--selected', selected);
+      button.classList.toggle('pop-btn--dark-default', !selected);
+      button.setAttribute('aria-pressed', String(selected));
+      uiCtx.refresh(button);
+    }
+  }
+
   function updateShowcase(target: HTMLElement) {
     const showcase = slot('showcase');
     const feedback = showcase.querySelector<HTMLElement>('.showcase-feedback')!;
@@ -49,6 +119,38 @@ export function createShowcase({ slot, uiCtx, rebuild, el, resolveUrl }: Showcas
       }
       uiCtx.refresh(target);
       message = showcaseFilter ? '已开启样板筛选' : '已关闭样板筛选';
+    } else if (preview === 'tutorial-pos') {
+      const nextPos = (target.dataset.pos as TutorialPositionPreset) ?? 'center';
+      tutorialPos = nextPos;
+      syncTutorialPosButtons(nextPos);
+      const overlay = ensureTutorialOverlay();
+      if (overlay.isVisible()) {
+        overlay.setPosition(nextPos);
+      } else {
+        showInfoSample(nextPos, 1);
+      }
+      message = `引导框位置：${TUTORIAL_POS_LABELS[nextPos]}`;
+    } else if (preview === 'tutorial-info') {
+      showInfoSample(tutorialPos, 1);
+      message = `预览信息态打字机（${TUTORIAL_POS_LABELS[tutorialPos]}）`;
+    } else if (preview === 'tutorial-guide') {
+      const overlay = ensureTutorialOverlay();
+      const guidePos: TutorialPositionPreset = tutorialPos === 'right' || tutorialPos === 'bottom' ? 'left' : tutorialPos;
+      overlay.show({
+        mode: 'guide',
+        position: guidePos,
+        text: '请点击右侧脉冲高亮框内的{{撬棍}}装备槽，暗幕会拦截其余区域点击。',
+        target: () => showcase.querySelector<HTMLElement>('[data-preview="tutorial-target"]'),
+      });
+      message = '预览引导态围洞 + 闪烁光标';
+    } else if (preview === 'tutorial-hide') {
+      tutorialOverlay?.hide();
+      message = '已隐藏引导框';
+    } else if (preview === 'tutorial-target') {
+      if (tutorialOverlay?.isVisible()) {
+        tutorialOverlay.hide();
+        message = '已命中洞口目标：撬棍';
+      }
     }
     feedback.textContent = `${message}  ${++showcaseClicks}`;
   }
@@ -153,7 +255,10 @@ export function createShowcase({ slot, uiCtx, rebuild, el, resolveUrl }: Showcas
       const darkRow3 = el('div', 'showcase-row');
       darkRow3.append(
         popSquareSlot(uiCtx, { size: 'hud', theme: 'dark' }),
-        popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '撬棍', action: 'showcase-feedback', iconSrc: TOOL_ICONS.crowbar, keycap: '1', selected: true, durabilityRatio: 1 }),
+        popSquareSlot(uiCtx, {
+          size: 'hud', theme: 'dark', label: '撬棍', action: 'showcase-feedback',
+          dataset: { preview: 'tutorial-target' }, iconSrc: TOOL_ICONS.crowbar, keycap: '1', selected: true, durabilityRatio: 1,
+        }),
         popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '鱼叉枪', action: 'showcase-feedback', iconSrc: TOOL_ICONS.harpoon, keycap: '2', countText: '6', durabilityRatio: 0.8 }),
         popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '维修包', action: 'showcase-feedback', iconSrc: TOOL_ICONS.repair, keycap: '3', countText: '2' }),
         popSquareSlot(uiCtx, { size: 'hud', theme: 'dark', label: '核心潜能', action: 'showcase-feedback', iconSrc: UI_ICONS.potentialSkillBolt, keycap: 'E', countText: '2/3' }),
@@ -174,7 +279,65 @@ export function createShowcase({ slot, uiCtx, rebuild, el, resolveUrl }: Showcas
         }),
       );
 
-      darkZone.append(darkRow1, darkRow2, darkRow3, darkRow4);
+      const tutorialRow = el('div', 'showcase-row');
+      for (const pos of ['top', 'bottom', 'left', 'right', 'center'] as const) {
+        const posBtn = popButton(uiCtx, {
+          label: TUTORIAL_POS_LABELS[pos],
+          tier: 's',
+          variant: pos === tutorialPos ? 'selected' : 'dark-default',
+          shadow: 'none',
+          action: 'showcase-feedback',
+          dataset: { preview: 'tutorial-pos', pos },
+          className: 'showcase-tutorial-btn',
+        });
+        posBtn.setAttribute('aria-pressed', String(pos === tutorialPos));
+        tutorialRow.append(posBtn);
+      }
+      tutorialRow.append(
+        popButton(uiCtx, {
+          label: '信息态打字机',
+          tier: 's',
+          variant: 'dark-default',
+          shadow: 'none',
+          action: 'showcase-feedback',
+          dataset: { preview: 'tutorial-info' },
+          className: 'showcase-tutorial-btn',
+        }),
+        popButton(uiCtx, {
+          label: '引导态围洞+光标',
+          tier: 's',
+          variant: 'dark-default',
+          shadow: 'none',
+          action: 'showcase-feedback',
+          dataset: { preview: 'tutorial-guide' },
+          className: 'showcase-tutorial-btn',
+        }),
+        popButton(uiCtx, {
+          label: '隐藏',
+          tier: 's',
+          variant: 'dark-default',
+          shadow: 'none',
+          action: 'showcase-feedback',
+          dataset: { preview: 'tutorial-hide' },
+          className: 'showcase-tutorial-btn',
+        }),
+      );
+
+      darkZone.append(
+        darkRow1,
+        darkRow2,
+        darkRow3,
+        darkRow4,
+        el('div', 'showcase-zone-title', '引导框原型预览 // TUTORIAL OVERLAY'),
+        tutorialRow,
+      );
+      if (!showcaseObserver && typeof MutationObserver !== 'undefined') {
+        const showcaseSlot = slot('showcase');
+        showcaseObserver = new MutationObserver(() => {
+          if (showcaseSlot.hidden) tutorialOverlay?.hide();
+        });
+        showcaseObserver.observe(showcaseSlot, { attributes: true, attributeFilter: ['hidden'] });
+      }
       lightZone.hidden = kitTheme === 'dark';
       darkZone.hidden = kitTheme === 'light';
       grid.append(lightZone, darkZone);
@@ -198,5 +361,11 @@ export function createShowcase({ slot, uiCtx, rebuild, el, resolveUrl }: Showcas
       parent.append(header, grid, iconsBar);
     });
   };
-  return { buildShowcase, updateShowcase };
+  const dispose = () => {
+    showcaseObserver?.disconnect();
+    showcaseObserver = null;
+    tutorialOverlay?.dispose();
+    tutorialOverlay = null;
+  };
+  return { buildShowcase, updateShowcase, dispose };
 }

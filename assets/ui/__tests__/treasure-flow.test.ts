@@ -38,10 +38,10 @@ async function mount(reduced = true) {
 
   const session = createSession(11);
   const actions: Record<string, unknown>[] = [];
-  let coach = 'welcome';
+  let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach, alert: null, sceneMode: 'none',
+    newGameSequence: 0, startSequence, alert: null, sceneMode: 'none',
     sceneReady: false, sceneFailed: false, position: [0, 0, 0],
   } }));
   class UiPort extends EventTarget {
@@ -49,7 +49,7 @@ async function mount(reduced = true) {
     postMessage(message: Record<string, unknown>) {
       actions.push(message);
       queueMicrotask(() => {
-        if (message.action === 'start') coach = 'look';
+        if (message.action === 'start') startSequence++;
         applyTreasureCommand(session, message);
         send();
       });
@@ -95,9 +95,10 @@ it('routes through the treasure machine, explains the rules and blocks underfund
   expect(v.canvas.style.visibility).toBe('hidden');
   v.click('treasure-info');
   const info = v.modal()!.textContent!;
-  for (const label of ['开启条件', '单次消耗', '保底机制', '白色品质', '蓝及以上']) {
+  for (const label of ['开启条件', '单次消耗', '保底机制', '白色品质', '蓝及以上', '¥ 30,000', '¥ 150,000', '¥ 500,000', '¥ 2,000,000', '500,000']) {
     expect(info).toContain(label);
   }
+  expect(info).not.toContain('皮肤');
   expect(info).not.toMatch(/\d\s*[%％]/);
   v.esc();
   await v.wait(() => expect(v.modal()).toBeNull());

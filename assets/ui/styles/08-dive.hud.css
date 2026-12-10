@@ -432,6 +432,49 @@
   --fx-btn-font: var(--fx-dive-esc-btn-font);
 }
 
+/* 简单穿墙引导信标（仅显示在引导场景，独立于潜艇黄色光标） */
+.dive-waypoints {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+.dive-waypoint {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 140px;
+  margin-left: -70px;
+  margin-top: -28px;
+  pointer-events: none;
+}
+.dive-waypoint-pip {
+  width: 18px;
+  height: 18px;
+  background: var(--fx-color-hazard-yellow);
+  border: 3px solid var(--fx-color-ink);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.dive-waypoint-tag {
+  padding: 2px 8px;
+  background: var(--fx-color-dark-control);
+  border: 2px solid var(--fx-color-hazard-yellow);
+  color: var(--fx-color-white);
+  font-family: var(--fx-font-ui-chinese);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.dive-waypoint-dist {
+  color: var(--fx-color-hazard-yellow);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 16px;
+  font-weight: 900;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pop-timer.is-low .pop-timer-clock { animation: none; }
   .dive-open.is-opening .dive-meter-fill { transition: none; }

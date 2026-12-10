@@ -49,7 +49,8 @@ describe('contract board', () => {
   it('consumes one ticket per refresh, clears selection, and rejects stale offers and empty tickets', () => {
     const s = createSession(17);
     expect(s.board).toHaveLength(3);
-    expect(s.company.refreshTickets).toBe(3);
+    expect(s.company.refreshTickets).toBe(0);
+    s.company.refreshTickets = 3;
     const stale = s.board[0];
     expect(selectOffer(s, stale.id)).toBe(true);
     expect(refreshBoard(s)).toBe(true);
@@ -69,6 +70,7 @@ describe('contract board', () => {
     outcome => {
       const s = createSession(17);
       s.company.profile.merit = 25000;
+      s.company.refreshTickets = 3;
       expect(refreshBoard(s)).toBe(true);
       expect(s.board).toHaveLength(5);
       const [offer] = s.board;
@@ -95,6 +97,7 @@ describe('contract board', () => {
     const s = createSession(17);
     s.company.profile.merit = 25000;
     s.company.kits = 1;
+    s.company.refreshTickets = 1;
     refreshBoard(s);
     const { money, dives } = s.company;
     const [offer] = s.board;
@@ -110,6 +113,7 @@ describe('contract board', () => {
   it('preserves ticket count and the active board across reloads and migrates a v1 save', () => {
     const s = createSession(17);
     s.company.profile.merit = 285000;
+    s.company.refreshTickets = 3;
     refreshBoard(s);
     const save = toSave(s, true);
     expect(save.version).toBe(SAVE_VERSION);
@@ -118,7 +122,7 @@ describe('contract board', () => {
     expect(loaded.board).toEqual(s.board);
     const { refreshTickets: _tickets, boardSeed: _seed, profile: _profile, ...legacy } = save;
     legacy.sold = 285000;
-    expect(applySave(loaded, legacy)).toMatchObject({ refreshTickets: 3 });
+    expect(applySave(loaded, legacy)).toMatchObject({ refreshTickets: 0 });
     expect(loaded.board).toHaveLength(6);
   });
 });

@@ -13,7 +13,7 @@ import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
 import { SUB_DIVE, FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
 import { ROW_SIZE } from '../../src/data/item-gallery.ts';
-import { plain } from '../../src/logic/loot.ts';
+import { createRng, plain, rollKind } from '../../src/logic/loot.ts';
 import { itemLift } from '../../src/logic/placement.ts';
 import { createOpening } from '../../src/logic/opening.ts';
 import { extractionDistance } from '../../src/logic/navigation.ts';
@@ -27,9 +27,12 @@ import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
 import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand, applyProfileCommand, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
-  recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, startDive } from '../../src/logic/session.ts';
-import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, finishTutorial, stepTutorial, tutorialDone,
-  tutorialStep } from '../../src/logic/tutorial.ts';
+  recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, setSessionGameMode, startDive } from '../../src/logic/session.ts';
+import { TUTORIAL_CHEST, TUTORIAL_SUB } from '../../src/data/tutorial-ship.ts';
+import {
+  activeTutorialWaypoint, createTutorialArena, createTutorialSceneState, openTutorialGate, stepTutorialScene,
+  tutorialSolidBoxes,
+} from '../../src/logic/tutorial-scene.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
 import { playUiSound, setAudioVolume, setLoopSound } from '../../src/view/sound-view.ts';
 import { SOUNDS, type SoundId } from '../../src/data/sounds.ts';
@@ -53,7 +56,6 @@ const player: Plugin = {
     const initialScene = ctx.get('gameScene') as GameScene | undefined;
     const fixedEntity = initialScene ? resolveGameEntity(world, initialScene, 'player') : null;
     const session = createSession(TUNING.seed);
-    const tutorial = createTutorial();
     let lab: ReturnType<typeof createCombatSandbox> | undefined;
     // ?room-lab=arena：同一套武器沙盒外加实怪（F1–F6 刷怪、K 切换主动交战 / 木桩呆立）。
     let arena: ArenaSandbox | undefined;
@@ -149,10 +151,70 @@ const player: Plugin = {
     function enterDive(): void {
       releaseResultBackdrop();
       pauseOpen = false;
-      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: false });
+      Object.assign(state, session.dive, {
+        yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null,
+        roomLab: false, inspectLab: false, tutorialMode: false, tutorialScene: undefined, hideMinimap: false,
+        extractionPoint: undefined, waypoints: undefined, nightVision: session.dive.nightVisionActive,
+      });
       alert = null;
       session.dive = state;
       teleport(SUB_DIVE.spawn);
+      drain();
+      syncStage();
+    }
+    /** 单层旧木船新手场景验收场（?tutorial-lab=1）：10 块顶层木船、3 段空气墙、3+2 木桩、3 波刷怪、1 铜宝箱与潜艇撤离。 */
+    function enterTutorialDive(search = ''): void {
+      releaseResultBackdrop();
+      pauseOpen = false;
+      const tutorialScene = createTutorialSceneState();
+      const arena = createTutorialArena(tutorialScene);
+      const nvOn = new URLSearchParams(search).get('nv') === '1';
+      const dive = createDive(TUNING.seed, {
+        contract: 'C',
+        oxygenSeconds: 9999,
+        kits: 3,
+        hasNightVision: true,
+        nightVisionSeconds: 420,
+        nightVisionActive: nvOn,
+        tutorialMode: true,
+        extractionPoint: TUTORIAL_SUB.extraction,
+        combat: Object.assign(arena, { monsters: [], hits: 0, shotCount: 0, swing: 0 }),
+        loadout: ['fixed:crowbar', 'product:lance', 'fixed:harpoon', 'product:shotgun', 'product:saw', 'product:shockMine', 'product:repair', 'product:shellPack'],
+      });
+      dive.containers = [{
+        id: TUTORIAL_CHEST.id,
+        kind: TUTORIAL_CHEST.kind,
+        pos: TUTORIAL_CHEST.pos,
+        level: 1,
+        zone: TUTORIAL_CHEST.zone,
+        test: true,
+        opening: createOpening(),
+        contents: rollKind(TUTORIAL_CHEST.kind, createRng(TUNING.seed)),
+        lid: 0,
+      }];
+      dive.ground = [];
+      session.contract = 'C';
+      session.screen = 'dive';
+      const activeWp = activeTutorialWaypoint(tutorialScene);
+      Object.assign(state, dive, {
+        yaw: TUTORIAL_SUB.spawnYaw,
+        pitch: 0,
+        bagOpen: false,
+        message: '',
+        station: null,
+        gallery: null,
+        roomLab: false,
+        inspectLab: false,
+        tutorialMode: true,
+        tutorialScene,
+        hideMinimap: true,
+        extractionPoint: TUTORIAL_SUB.extraction,
+        waypoints: activeWp ? [{ id: activeWp.id, label: activeWp.label, pos: activeWp.pos }] : [],
+        nightVision: dive.nightVisionActive,
+      });
+      alert = null;
+      session.dive = state;
+      teleport(TUTORIAL_SUB.spawn);
       drain();
       syncStage();
     }
@@ -270,7 +332,13 @@ const player: Plugin = {
       }
       state.fovCue = { mode: 'normal', charge: 0 };
       pauseOpen = false;
-      Object.assign(state, { yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false, inspectLab: false });
+      for (const body of targetBodies.values()) world.despawn(body).unwrap();
+      targetBodies.clear();
+      Object.assign(state, {
+        yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false, inspectLab: false,
+        tutorialMode: false, tutorialScene: undefined, hideMinimap: false, extractionPoint: undefined, waypoints: undefined,
+        nightVision: false,
+      });
       teleport(HUB_SPAWN);
       drain();
       syncStage();
@@ -278,8 +346,8 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
+    let startSequence = 0;
     let newGameSequence = 0;
-    let toolUsed = false;
     const params = previewParams(globalThis.location?.search);
     const search = params.toString();
     const state: SalvagePlayer = Object.assign(session.dive, {
@@ -322,13 +390,16 @@ const player: Plugin = {
       bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
       station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
       roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
-      extractionMeters: diving() ? extractionDistance(state.position) : null,
+      hideMinimap: Boolean(state.hideMinimap),
+      extractionPoint: state.extractionPoint ? [...state.extractionPoint] : null,
+      waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, label: w.label, pos: [...w.pos] })) : [],
+      tutorialMode: Boolean(state.tutorialMode),
+      extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
       combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
       sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
       sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
       chart: publicChart(session.explored, state.position),
-      coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
-      saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
+      saveLoaded: loaded, startSequence, newGameSequence, save: { ...toSave(session) },
     });
     const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
 
@@ -354,6 +425,7 @@ const player: Plugin = {
       let frame = sampleInput(world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY), false);
       if (params.has('inspect-lab')) enterInspectLab(search);
       else if (params.has('drop-lab')) enterDropLab(search);
+      else if (params.has('tutorial-lab')) enterTutorialDive(search);
       else if (params.has('room-lab')) enterRoomLab();
       else if (params.has('gallery')) enterGallery('deep');
       let hudAge = 0;
@@ -437,18 +509,17 @@ const player: Plugin = {
           swapLoadoutSlots(state, data.from, data.to);
         }
         else if (data.action === 'close') closePanel(session);
-        else if (data.action === 'start') acknowledgeWelcome(tutorial);
+        else if (data.action === 'start') startSequence++;
         else if (data.action === 'new-game' && loaded && session.screen === 'base') {
-          const fresh = createSession(TUNING.seed);
+          const mode = data.mode === 'fast' ? 'fast' : 'normal';
+          const fresh = createSession(TUNING.seed, mode);
+          if (data.mode === 'fast' || data.mode === 'normal') setSessionGameMode(fresh, mode);
           Object.assign(session, fresh, { dive: state });
-          Object.assign(state, fresh.dive, { message: '', alert: null });
-          Object.assign(tutorial, createTutorial());
-          acknowledgeWelcome(tutorial);
+          Object.assign(state, fresh.dive, { message: '', alert: null, tutorialMode: false, tutorialScene: undefined, hideMinimap: false, extractionPoint: undefined, waypoints: undefined, nightVision: false });
           alert = null;
           newGameSequence++;
           toHub();
         }
-        else if (data.action === 'skip') finishTutorial(tutorial);
         else if (data.action === 'base') { if (returnToBase(session, 'profile') || freePreview()) toHub(); }
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
         else if (data.action === 'drop' && typeof data.index === 'number' && diving()) {
@@ -470,6 +541,9 @@ const player: Plugin = {
         else if (data.action === 'drop-lab' && !state.inspectLab) {
           enterDropLab(typeof data.search === 'string' ? data.search : '');
         }
+        else if (data.action === 'tutorial-lab' && !state.tutorialMode) {
+          enterTutorialDive(typeof data.search === 'string' ? data.search : '');
+        }
         else if (data.action === 'room-lab' && !state.roomLab) {
           const search = typeof data.search === 'string' ? data.search : '';
           state.roomLabSearch = search;
@@ -477,7 +551,7 @@ const player: Plugin = {
           enterRoomLab();
         } else if (data.action === 'load' && !loaded) {
           loaded = true;
-          if (applySave(session, data.save)?.tutorialDone) finishTutorial(tutorial);
+          applySave(session, data.save);
         }
         syncStage();
         send();
@@ -497,8 +571,19 @@ const player: Plugin = {
             hudAge = TUNING.hudInterval;
           }
           if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) {
-            state.nightVision = !state.nightVision;
-            playUiSound(world, 'nv-toggle');
+            if (diving() && !state.inspectLab && !state.tutorialMode) {
+              if (state.hasNightVision && state.nightVisionSeconds > 0) {
+                state.nightVisionActive = !state.nightVisionActive;
+                state.nightVision = state.nightVisionActive;
+                playUiSound(world, 'nv-toggle');
+              }
+            } else {
+              state.nightVision = !state.nightVision;
+              if (state.tutorialMode && state.hasNightVision && state.nightVisionSeconds > 0) {
+                state.nightVisionActive = state.nightVision;
+              }
+              playUiSound(world, 'nv-toggle');
+            }
           }
           if (lab) {
             for (let i=1;i<=8;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
@@ -624,7 +709,6 @@ const player: Plugin = {
                 }
                 pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0;
                 const attack = attackLatch.consume();
-                if (attack || tool !== undefined) toolUsed = true;
                 sprinting = sprint && moving;
                 const prevSelected = state.selectedPickupUid;
                 stepDive(state, dt, state.position, target, frame.interact, pressed, {
@@ -632,6 +716,29 @@ const player: Plugin = {
                   reload: reloadLatch.consume(), inspect: inspectLatch.consume(), dash: dashLatch.consume(), wheel, bagOpen: state.bagOpen,
                   toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
+                state.nightVision = state.nightVisionActive;
+                if (state.tutorialMode && state.tutorialScene) {
+                  const res = stepTutorialScene(state.tutorialScene, state.position, combat as unknown as ArenaSandbox, dt);
+                  let gateChanged = res.openedGates.length > 0;
+                  if (res.arrivedWaypointId === 'gate-w1' && openTutorialGate(state.tutorialScene, 'W1')) gateChanged = true;
+                  if (res.arrivedWaypointId === 'dummies' && openTutorialGate(state.tutorialScene, 'W2')) gateChanged = true;
+                  if (gateChanged) combat.layout = { ...combat.layout, solids: tutorialSolidBoxes(state.tutorialScene.gates) };
+                  const activeWp = activeTutorialWaypoint(state.tutorialScene);
+                  state.waypoints = activeWp ? [{ id: activeWp.id, label: activeWp.label, pos: activeWp.pos }] : [];
+                  const live = new Set(combat.targets.map(t => t.id));
+                  for (const [id, body] of targetBodies) if (!live.has(id)) { world.despawn(body).unwrap(); targetBodies.delete(id); }
+                  for (const t of combat.targets) {
+                    const body = targetBodies.get(t.id);
+                    if (t.hp <= 0) {
+                      if (body !== undefined) { world.despawn(body).unwrap(); targetBodies.delete(t.id); }
+                    } else if (body === undefined) {
+                      targetBodies.set(t.id, world.spawn({ component: Transform, data: { pos: [...t.pos] } },
+                        { component: RigidBody, data: { type: RigidBodyTypeValue.kinematic } },
+                        { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: t.size.map(v => v / 2) } }).unwrap());
+                    } else world.set(body, Transform, { pos: [...t.pos] }).unwrap();
+                  }
+                  if (res.arrivedWaypointId || res.spawnedWave || res.justCleared) hudAge = TUNING.hudInterval;
+                }
                 if (combat.position !== state.position) {
                   const from = state.position, to = combat.position;
                   pw.moveAndSlide(entity, vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]));
@@ -640,7 +747,7 @@ const player: Plugin = {
                 }
                 state.fovCue = combat.charging ? { mode: 'charge', charge: combat.charge }
                   : { mode: combat.sawing ? 'saw' : sprinting ? 'sprint' : 'normal', charge: 0 };
-                if (reveal(session.explored, state.position) || tool !== undefined || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
+                if ((!state.tutorialMode && reveal(session.explored, state.position)) || tool !== undefined || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
                   hudAge = TUNING.hudInterval;
                 }
                 if (finishDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
@@ -649,16 +756,8 @@ const player: Plugin = {
           }
           if (alert && (alert.left -= dt) <= 0) alert = null;
           state.alert = alert?.code ?? null;
-          const progressed = stepTutorial(tutorial, {
-            screen: session.screen, panel: session.panel, contract: session.contract !== null,
-            turned: 0, moved: 0, depth: session.screen === 'dive' ? -state.position[1] : 0, sprinting,
-            opened: session.screen === 'dive' && state.containers.some(c => c.opening.done),
-            carrying: session.screen === 'dive' && state.bag.items.length > 0, bagOpen: state.bagOpen, toolUsed,
-            hubWalkDisabled: true,
-          });
-          toolUsed = false;
           hudAge += dt;
-          if (progressed || hudAge >= TUNING.hudInterval) { send(); hudAge = 0; }
+          if (hudAge >= TUNING.hudInterval) { send(); hudAge = 0; }
         },
       }).unwrap();
       yield () => world.removeSystem(FixedUpdate, 'salvage-swim').unwrap();

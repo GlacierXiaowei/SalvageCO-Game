@@ -1,9 +1,11 @@
-import { LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
+import { ARSENAL, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
 import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
 import { createCombat, stepCombat, type Combat } from './combat.ts';
-import { carriedToolView, type CarriedSlot } from './equipment-bay.ts';
+import { stepMonsterArena, type ArenaSandbox } from './monster-arena.ts';
+import { carriedToolView, createFullInstance, DEGRADABLE_SPECS, NIGHT_VISION_MAX_SECONDS, productIdOfKey,
+  type CarriedSlot, type EquipmentInstance } from './equipment-bay.ts';
 import { organizeDiveLoadout, packRounds, PERMANENT_SLOT_COUNT } from './shell-packs.ts';
 import { CHEST_BERTHS, CONTAINER_SIZE, LOOSE_ITEMS, OBJECT_TUNING, ORDINARY_BERTHS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, TEST_BERTHS,
   shipSolids, type Berth, type Point } from '../data/ship.ts';
@@ -29,17 +31,25 @@ export interface Dive {
   stamina: number; staminaIdle: number; exhausted: boolean;
   durability: number; maxDurability: number; capacityKg: number;
   damageTaken: number; explorationSeconds: number; lightSeconds: number;
+  hasNightVision: boolean; nightVisionActive: boolean; nightVisionSeconds: number; maxNightVisionSeconds: number;
   safetyBox: { item: Loot | null } | null;
   notice: SwapNotice | null; noticeLeft: number; dropCount: number;
   /** 武器、道具与怪物（GDD §十二）。 */
   combat: Combat;
   loadout: CarriedSlot[] | null;
   activeSlot: number;
+  slotInstances: Record<string, EquipmentInstance> | null;
+  loadedToolKeys: Partial<Record<'harpoon' | 'shotgun' | 'saw', string>>;
+  tutorialMode?: boolean;
+  extractionPoint?: Point;
 }
 export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
   oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean;
   /** 出发前买好的便携修复器数量。 */
-  kits?: number; loadout?: readonly CarriedSlot[] }
+  kits?: number; loadout?: readonly CarriedSlot[];
+  instances?: Readonly<Record<string, EquipmentInstance>>;
+  hasNightVision?: boolean; nightVisionActive?: boolean; nightVisionSeconds?: number; maxNightVisionSeconds?: number;
+  combat?: Combat; tutorialMode?: boolean; extractionPoint?: Point }
 /** 每个固定步的附加输入；F 的按住与边沿仍走 stepDive 的位置参数。 */
 export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   /** 左键边沿：使用当前道具；yaw / pitch 为出手时的视角。 */
@@ -91,6 +101,55 @@ export function rollCounts(rule: ContractRule, rng: Rng) {
   };
 }
 
+function loadWeaponInstanceToCombat(combat: Combat, tool: LabTool | undefined, key: CarriedSlot,
+  slotInstances: Record<string, EquipmentInstance> | null, loadedToolKeys: Dive['loadedToolKeys']): void {
+  if (!key || !slotInstances) return;
+  const inst = slotInstances[key];
+  if (!inst) return;
+  if (tool === 'harpoon' && loadedToolKeys.harpoon !== key) {
+    const ammo = Math.max(0, Math.min(ARSENAL.harpoon.capacity, inst.ammo ?? ARSENAL.harpoon.capacity));
+    combat.loaded = Math.min(ARSENAL.harpoon.clip, ammo);
+    combat.reserve = Math.max(0, ammo - combat.loaded);
+    loadedToolKeys.harpoon = key;
+  } else if (tool === 'shotgun' && loadedToolKeys.shotgun !== key) {
+    const ammo = Math.max(0, Math.min(ARSENAL.shotgun.capacity, inst.ammo ?? ARSENAL.shotgun.capacity));
+    combat.shotgunLoaded = Math.min(ARSENAL.shotgun.clip, ammo);
+    combat.shotgunReserve = Math.max(0, ammo - combat.shotgunLoaded);
+    loadedToolKeys.shotgun = key;
+  } else if (tool === 'saw' && loadedToolKeys.saw !== key) {
+    combat.sawSeconds = Math.max(0, Math.min(ARSENAL.saw.seconds, inst.seconds ?? ARSENAL.saw.seconds));
+    loadedToolKeys.saw = key;
+  }
+}
+
+function saveCombatToSlotInstance(dive: Dive, slotIndex: number): void {
+  if (!dive.loadout || !dive.slotInstances) return;
+  const key = dive.loadout[slotIndex];
+  if (!key) return;
+  const inst = dive.slotInstances[key];
+  if (!inst) return;
+  const tool = toolAt(key);
+  if (tool === 'harpoon') inst.ammo = dive.combat.loaded + dive.combat.reserve;
+  else if (tool === 'shotgun') inst.ammo = dive.combat.shotgunLoaded + dive.combat.shotgunReserve;
+  else if (tool === 'saw') inst.seconds = dive.combat.sawSeconds;
+}
+
+export function syncDiveInstances(dive: Dive): Record<string, EquipmentInstance> | null {
+  saveCombatToSlotInstance(dive, dive.activeSlot);
+  if (!dive.slotInstances) return null;
+  const out: Record<string, EquipmentInstance> = {};
+  for (const [k, v] of Object.entries(dive.slotInstances)) out[k] = { ...v };
+  return out;
+}
+
+function sumRepairUses(loadout: readonly CarriedSlot[], slotInstances: Record<string, EquipmentInstance>): number {
+  let total = 0;
+  for (const key of loadout) {
+    if (key !== null && productIdOfKey(key) === 'repair') total += slotInstances[key]?.uses ?? 0;
+  }
+  return total;
+}
+
 /**
  * 船体与容器位固定，每局按合同等级决定刷几个、刷在哪、装什么（GDD §10.5）：
  * 斑驳可刷在任何宝箱位；金质只刷在货舱和船头仓库；华丽、保险箱、红宝石宝箱只刷在专属位；没刷到的位空着。
@@ -113,17 +172,49 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   for (const b of shuffle(RUBY_BERTHS, rng).slice(0, counts.ruby)) add(b, 'ruby');
   if (opts.supplement ?? MODE.testSupplement) for (const b of TEST_BERTHS) add(b, b.kind!, true);
   // 怪物在容器之后生成，不影响同一种子的容器布局。
-  const combat = createCombat(contract, rng, opts.kits ?? 0);
+  const combat = opts.combat ?? createCombat(contract, rng, opts.kits ?? 0);
   const loadout = opts.loadout ? organizeDiveLoadout(opts.loadout) : null;
   const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null && !packRounds(key))) : 0;
   const initialSlot = loadout ? loadout[activeSlot] : null;
   const initialTool = loadout && toolAt(initialSlot);
+  let slotInstances: Record<string, EquipmentInstance> | null = null;
+  const loadedToolKeys: Dive['loadedToolKeys'] = {};
   if (loadout) {
+    slotInstances = {};
+    let hasInstancedRepair = false;
+    for (const key of loadout) {
+      if (key === null) continue;
+      const id = productIdOfKey(key);
+      if (!Object.hasOwn(DEGRADABLE_SPECS, id) || id === 'goggles') continue;
+      const existing = opts.instances?.[key];
+      if (existing) {
+        slotInstances[key] = { ...existing };
+        if (id === 'repair') hasInstancedRepair = true;
+      } else if (key.startsWith('inst:')) {
+        slotInstances[key] = createFullInstance(id);
+        if (id === 'repair') hasInstancedRepair = true;
+      } else if (id === 'repair') {
+        slotInstances[key] = { id: 'repair', uses: 1 };
+      } else {
+        slotInstances[key] = createFullInstance(id);
+      }
+    }
     combat.ammoSlots = loadout;
+    if (hasInstancedRepair) combat.kits = sumRepairUses(loadout, slotInstances);
+    for (const tool of ['harpoon', 'shotgun', 'saw'] as const) {
+      const preferred = toolAt(initialSlot) === tool ? initialSlot : loadout.find(k => toolAt(k) === tool) ?? null;
+      loadWeaponInstanceToCombat(combat, tool, preferred, slotInstances, loadedToolKeys);
+    }
     equipWeapon(combat, initialTool ?? undefined, initialSlot !== null && !packRounds(initialSlot));
   }
   const maxDurability = opts.maxDurability ?? DURABILITY.max;
   const maxOxygen = opts.oxygenSeconds ?? RULES.oxygenSeconds;
+  const maxNightVisionSeconds = opts.maxNightVisionSeconds ?? NIGHT_VISION_MAX_SECONDS;
+  const hasNightVision = opts.hasNightVision ?? false;
+  const nightVisionSeconds = hasNightVision
+    ? Math.max(0, Math.min(maxNightVisionSeconds, opts.nightVisionSeconds ?? maxNightVisionSeconds))
+    : 0;
+  const nightVisionActive = Boolean(hasNightVision && nightVisionSeconds > 0 && opts.nightVisionActive);
   return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
     bag: createBag(), containers,
     ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
@@ -133,8 +224,10 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
     damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
+    hasNightVision, nightVisionActive, nightVisionSeconds, maxNightVisionSeconds,
+    tutorialMode: opts.tutorialMode, extractionPoint: opts.extractionPoint,
     safetyBox: opts.safetyBox ? { item: null } : null,
-    notice: null, noticeLeft: 0, dropCount: 0, combat, loadout, activeSlot };
+    notice: null, noticeLeft: 0, dropCount: 0, combat, loadout, activeSlot, slotInstances, loadedToolKeys };
 }
 
 export function containerSize(kind: ContainerKind): Point {
@@ -261,7 +354,7 @@ function aimAlong(
 }
 
 export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number): Target | null {
-  if (extractionDistance(position) < TUNING.interactDistance) return { type: 'boat', id: 'boat' };
+  if (extractionDistance(position, dive.extractionPoint) < TUNING.interactDistance) return { type: 'boat', id: 'boat' };
   const forward = viewForward(yaw, pitch);
   let nearest = Infinity;
   let target: Target | null = null;
@@ -412,9 +505,13 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
   const toKey = dive.loadout[to];
   if ((to < PERMANENT_SLOT_COUNT && packRounds(fromKey) > 0)
     || (from < PERMANENT_SLOT_COUNT && packRounds(toKey) > 0)) return false;
+  if (from === dive.activeSlot || to === dive.activeSlot) saveCombatToSlotInstance(dive, dive.activeSlot);
   [dive.loadout[from], dive.loadout[to]] = [dive.loadout[to], dive.loadout[from]];
   const activeKey = dive.loadout[dive.activeSlot];
   const tool = activeDiveTool(dive);
+  if (tool === 'harpoon' || tool === 'shotgun' || tool === 'saw') {
+    loadWeaponInstanceToCombat(dive.combat, tool, activeKey, dive.slotInstances, dive.loadedToolKeys);
+  }
   equipWeapon(dive.combat, tool, activeKey !== null && !packRounds(activeKey));
   return true;
 }
@@ -464,7 +561,12 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   if (dive.enteredWater) {
     dive.oxygen = Math.max(0, dive.oxygen - dt);
     dive.explorationSeconds += dt;
-    dive.lightSeconds = Math.max(0, dive.lightSeconds - dt);
+    if (dive.nightVisionActive && dive.nightVisionSeconds > 0) {
+      dive.nightVisionSeconds = Math.max(0, dive.nightVisionSeconds - dt);
+      if (dive.nightVisionSeconds === 0) dive.nightVisionActive = false;
+    } else {
+      dive.lightSeconds = Math.max(0, dive.lightSeconds - dt);
+    }
   }
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;
@@ -475,8 +577,13 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
       if (!packRounds(slotKey)) {
         cancelInspect(combat);
         if (dive.activeSlot !== input.toolSlot) {
+          saveCombatToSlotInstance(dive, dive.activeSlot);
           dive.activeSlot = input.toolSlot;
-          equipWeapon(combat, activeDiveTool(dive), slotKey !== null);
+          const nextTool = activeDiveTool(dive);
+          if (nextTool === 'harpoon' || nextTool === 'shotgun' || nextTool === 'saw') {
+            loadWeaponInstanceToCombat(combat, nextTool, slotKey, dive.slotInstances, dive.loadedToolKeys);
+          }
+          equipWeapon(combat, nextTool, slotKey !== null);
         }
       }
     } else if (COMBAT.tools[input.toolSlot]) {
@@ -489,19 +596,39 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     equipWeapon(combat, input.tool);
   }
   const equipped = activeDiveTool(dive);
+  const activeKey = dive.loadout ? dive.loadout[dive.activeSlot] : null;
+  const activeRepairInst = activeKey && activeKey.startsWith('inst:repair:') && dive.slotInstances
+    ? dive.slotInstances[activeKey]
+    : undefined;
+  const maskEmptyRepair = Boolean(activeRepairInst && (activeRepairInst.uses ?? 0) <= 0);
   const serial = combat.serial, kits = combat.kits;
+  if (maskEmptyRepair) combat.kits = 0;
   combat.position = position;
   combat.hp = dive.durability; combat.maxHp = dive.maxDurability;
   combat.stamina = dive.stamina; combat.staminaIdle = dive.staminaIdle; combat.exhausted = dive.exhausted;
-  stepCombatSandbox(combat, {
+  const combatInput = {
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
     held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
     released: !!equipped && !!input.attackReleased, reload: !!input.reload,
     reset: false, hurt: false, dash: false, inspect: !!input.inspect,
-  }, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
+  };
+  if ('arena' in combat) {
+    stepMonsterArena(combat as ArenaSandbox, combatInput, dt);
+  } else {
+    stepCombatSandbox(combat, combatInput, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
+  }
+  if (maskEmptyRepair) combat.kits = kits;
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;
-  if (combat.kits < kits && dive.loadout) dive.loadout[dive.activeSlot] = null;
+  if (!maskEmptyRepair && combat.kits < kits && dive.loadout) {
+    const usedKits = kits - combat.kits;
+    if (activeRepairInst) {
+      activeRepairInst.uses = Math.max(0, (activeRepairInst.uses ?? 0) - usedKits);
+    } else {
+      dive.loadout[dive.activeSlot] = null;
+    }
+  }
+  saveCombatToSlotInstance(dive, dive.activeSlot);
   if (dive.loadout && dive.loadout[dive.activeSlot] === null) equipWeapon(combat, undefined);
   for (const event of combat.events) if (event.id > serial) {
     if (event.kind === 'hit') combat.hits++;
@@ -515,7 +642,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   dive.target = target;
   if (pressed || input.takeAll) dive.full = false;
   let nearby = syncSelectedPickup(dive, position, input.pickupStep);
-  if (pressed && target?.type === 'boat' && extractionDistance(position) < TUNING.interactDistance) {
+  if (pressed && target?.type === 'boat' && extractionDistance(position, dive.extractionPoint) < TUNING.interactDistance) {
     dive.phase = 'success'; return;
   }
   const openingContainer = target?.type === 'container'

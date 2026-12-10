@@ -341,6 +341,7 @@
   --fx-eq-effect-pad-y: 18px;
   --fx-eq-effect-content-y: 56px;
   --fx-eq-actions-y: 827px;
+  --fx-eq-shop-actions-y: 735px;
   --fx-eq-action-height: 86px;
   --fx-eq-repair-width: 222px;
   --fx-eq-upgrade-width: 226px;
@@ -1292,6 +1293,27 @@
   --fx-result-continue-shadow-delay: 5960ms;
   --fx-result-burst-time: 420ms;
   --fx-result-settle-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fx-tutorial-z-index: 48;
+  --fx-tutorial-width: 560px;
+  --fx-tutorial-min-height: 112px;
+  --fx-tutorial-pad-top: 20px;
+  --fx-tutorial-pad-x: 26px;
+  --fx-tutorial-pad-bottom: 18px;
+  --fx-tutorial-font-size: 20px;
+  --fx-tutorial-font-weight: 800;
+  --fx-tutorial-line-height: 1.45;
+  --fx-tutorial-text-color: #FFFFFF;
+  --fx-tutorial-em-color: #FFD348;
+  --fx-tutorial-hint-font-size: 14px;
+  --fx-tutorial-hint-font-weight: 700;
+  --fx-tutorial-hint-color: #CBD5E1;
+  --fx-tutorial-hint-gap: 12px;
+  --fx-tutorial-scrim-color: rgba(11, 22, 34, 0.55);
+  --fx-tutorial-highlight-color: #FFD348;
+  --fx-tutorial-highlight-stroke: 3px;
+  --fx-tutorial-highlight-pulse-time: 1100ms;
+  --fx-tutorial-cursor-size: 44px;
+  --fx-tutorial-cursor-blink-time: 800ms;
 }
 
 :host {
@@ -4818,6 +4840,14 @@ button.pop-slot {
 .equipment-upgrade { width: var(--fx-eq-upgrade-width); margin-left: auto; }
 .equipment-upgrade .pop-btn-content { padding: 0 var(--fx-space-gap-sm); }
 .equipment-buy, .equipment-sell { width: 100%; }
+.equipment-page[data-tab="shop"] .equipment-actions {
+  flex-direction: column;
+  top: var(--fx-eq-shop-actions-y);
+}
+.equipment-shop-repair-all {
+  --fx-btn-height: var(--fx-eq-repair-all-height);
+  width: 100%;
+}
 
 .equipment-shop-title--weapon, .equipment-shop-title--item { font-size: var(--fx-board-code-font); }
 .equipment-shop-title--item { top: var(--fx-eq-item-title-top); }
@@ -7054,6 +7084,49 @@ button.pop-slot {
   --fx-btn-font: var(--fx-dive-esc-btn-font);
 }
 
+/* 简单穿墙引导信标（仅显示在引导场景，独立于潜艇黄色光标） */
+.dive-waypoints {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+.dive-waypoint {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 140px;
+  margin-left: -70px;
+  margin-top: -28px;
+  pointer-events: none;
+}
+.dive-waypoint-pip {
+  width: 18px;
+  height: 18px;
+  background: var(--fx-color-hazard-yellow);
+  border: 3px solid var(--fx-color-ink);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.dive-waypoint-tag {
+  padding: 2px 8px;
+  background: var(--fx-color-dark-control);
+  border: 2px solid var(--fx-color-hazard-yellow);
+  color: var(--fx-color-white);
+  font-family: var(--fx-font-ui-chinese);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.dive-waypoint-dist {
+  color: var(--fx-color-hazard-yellow);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 16px;
+  font-weight: 900;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pop-timer.is-low .pop-timer-clock { animation: none; }
   .dive-open.is-opening .dive-meter-fill { transition: none; }
@@ -7996,6 +8069,152 @@ button.pop-slot {
   .treasure-reward:not([hidden]) .treasure-inner-glow {
     animation: none;
   }
+}
+
+/* 新手引导遮罩与引导框（复刻水下「总价值面板」暗色极简风格，无白底、无错位阴影、无步数显示）。 */
+.tutorial-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--fx-tutorial-z-index, 48);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tutorial-capture {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.tutorial-scrim-group {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.tutorial-scrim {
+  position: absolute;
+  background: var(--fx-tutorial-scrim-color, rgba(11, 22, 34, 0.55));
+  pointer-events: auto;
+}
+
+.tutorial-highlight {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: var(--fx-tutorial-highlight-stroke, 3px) solid var(--fx-tutorial-highlight-color, #FFD348);
+  box-shadow: 0 0 18px rgba(255, 211, 72, 0.7);
+  animation: tutorial-highlight-pulse var(--fx-tutorial-highlight-pulse-time, 1100ms) ease-in-out infinite;
+}
+
+.tutorial-cursor {
+  position: absolute;
+  z-index: 3;
+  width: var(--fx-tutorial-cursor-size, 44px);
+  height: var(--fx-tutorial-cursor-size, 44px);
+  pointer-events: none;
+  animation: tutorial-cursor-blink var(--fx-tutorial-cursor-blink-time, 800ms) ease-in-out infinite;
+}
+
+.tutorial-box {
+  position: absolute;
+  z-index: 4;
+  width: var(--fx-tutorial-width, 560px);
+  min-height: var(--fx-tutorial-min-height, 112px);
+  padding: var(--fx-tutorial-pad-top, 20px) var(--fx-tutorial-pad-x, 26px) var(--fx-tutorial-pad-bottom, 18px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--fx-tutorial-hint-gap, 12px);
+  isolation: isolate;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.tutorial-box[data-mode="info"] {
+  cursor: pointer;
+}
+
+.tutorial-box > .pop-vector {
+  z-index: -1;
+}
+
+.tutorial-body {
+  position: relative;
+  z-index: 1;
+  font-family: var(--fx-font-ui-chinese);
+  font-size: var(--fx-tutorial-font-size, 20px);
+  font-weight: var(--fx-tutorial-font-weight, 800);
+  line-height: var(--fx-tutorial-line-height, 1.45);
+  color: var(--fx-tutorial-text-color, #FFFFFF);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tutorial-sizer {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tutorial-live {
+  position: absolute;
+  inset: 0;
+}
+
+.tutorial-em {
+  color: var(--fx-tutorial-em-color, #FFD348);
+}
+
+.tutorial-hint {
+  position: relative;
+  z-index: 1;
+  align-self: flex-end;
+  text-align: right;
+  font-family: var(--fx-font-ui-chinese);
+  font-size: var(--fx-tutorial-hint-font-size, 14px);
+  font-weight: var(--fx-tutorial-hint-font-weight, 700);
+  line-height: 1.2;
+  color: var(--fx-tutorial-hint-color, #CBD5E1);
+}
+
+@keyframes tutorial-highlight-pulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 18px rgba(255, 211, 72, 0.72);
+  }
+  50% {
+    opacity: 0.62;
+    box-shadow: 0 0 8px rgba(255, 211, 72, 0.3);
+  }
+}
+
+@keyframes tutorial-cursor-blink {
+  0%, 100% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 0.45;
+    transform: translate(4px, 4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-highlight,
+  .tutorial-cursor {
+    animation: none;
+  }
+}
+
+.showcase-tutorial-btn {
+  --fx-btn-height: 40px;
+  --fx-btn-font: var(--fx-font-size-tab-xs);
+  --fx-btn-chamfer: var(--fx-chamfer-xs);
+  --fx-btn-stroke: var(--fx-stroke-control-sm);
 }
 
 .result-screen, .result-card, .result-curtain, .result-item-accent {

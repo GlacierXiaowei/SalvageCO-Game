@@ -13,12 +13,29 @@ describe('core potential', () => {
     });
     expect(upgradeCorePotential(company, 'swimmer')).toEqual({ ok: true, nextLevel: 1, cost: 10_000, minRequired: 10_000 });
     expect(company.money).toBe(0);
-    expect(company.potential).toEqual({ swimmerLevel: 1, equippedActive: null });
+    expect(company.potential).toEqual({ swimmerLevel: 1, equippedActive: null, firstUpgradeDiscountUsed: true });
+  });
+
+  it('applies first-upgrade ¥ 10,000 discount and reserve waiver at any level, then restores normal pricing', () => {
+    const { company } = createSession(1);
+    company.potential = { swimmerLevel: 3, equippedActive: 'surge', firstUpgradeDiscountUsed: false };
+    company.money = 10_000;
+    expect(canUpgradePotential(9_999, company.potential, 'swimmer')).toEqual({
+      ok: false, reason: 'insufficient-funds', cost: 10_000, minRequired: 10_000,
+    });
+    expect(upgradeCorePotential(company, 'swimmer')).toEqual({
+      ok: true, nextLevel: 4, cost: 10_000, minRequired: 10_000,
+    });
+    expect(company.money).toBe(0);
+    expect(company.potential).toEqual({ swimmerLevel: 4, equippedActive: 'surge', firstUpgradeDiscountUsed: true });
+    expect(canUpgradePotential(31_549_999, company.potential, 'swimmer')).toEqual({
+      ok: false, reason: 'reserve-floor', cost: 31_250_000, minRequired: 31_550_000,
+    });
   });
 
   it('reserves exactly ¥ 300,000 after upgrades after Lv.1', () => {
     const { company } = createSession(1);
-    company.potential.swimmerLevel = 1;
+    company.potential = { swimmerLevel: 1, equippedActive: null, firstUpgradeDiscountUsed: true };
     company.money = 549_999;
     expect(canUpgradePotential(249_999, company.potential, 'swimmer')).toMatchObject({ reason: 'insufficient-funds' });
     expect(upgradeCorePotential(company, 'swimmer')).toEqual({
@@ -60,15 +77,24 @@ describe('core potential', () => {
     session.company.potential = { swimmerLevel: 2, equippedActive: 'surge' };
     const save = toSave(session, true);
     session.company.potential.equippedActive = null;
-    expect(applySave(session, save)?.potential).toEqual({ swimmerLevel: 2, equippedActive: 'surge' });
+    expect(applySave(session, save)?.potential).toEqual({
+      swimmerLevel: 2, equippedActive: 'surge', firstUpgradeDiscountUsed: true,
+    });
     const projection = publicSession(session);
-    expect(projection.potential).toEqual({ swimmerLevel: 2, equippedActive: 'surge' });
+    expect(projection.potential).toEqual({ swimmerLevel: 2, equippedActive: 'surge', firstUpgradeDiscountUsed: true });
     expect(projection.potential).not.toBe(session.company.potential);
+    expect(parseCorePotentialState({ swimmerLevel: 0, equippedActive: null })).toEqual({
+      swimmerLevel: 0, equippedActive: null, firstUpgradeDiscountUsed: false,
+    });
+    expect(parseCorePotentialState({ swimmerLevel: 3, equippedActive: 'surge', firstUpgradeDiscountUsed: false })).toEqual({
+      swimmerLevel: 3, equippedActive: 'surge', firstUpgradeDiscountUsed: false,
+    });
   });
 
   it.each([null, [], { swimmerLevel: '1', equippedActive: null }, { swimmerLevel: 1.5, equippedActive: null },
     { swimmerLevel: 6, equippedActive: null }, { swimmerLevel: 0, equippedActive: 'surge' },
-    { swimmerLevel: 1, equippedActive: 'unknown' }, { swimmerLevel: 1 }])('rejects malformed saved potential %j', raw => {
+    { swimmerLevel: 1, equippedActive: 'unknown' }, { swimmerLevel: 1 },
+    { swimmerLevel: 1, equippedActive: null, firstUpgradeDiscountUsed: 'yes' }])('rejects malformed saved potential %j', raw => {
     expect(parseCorePotentialState(raw)).toBeNull();
     expect(parseSave({ ...toSave(createSession(1), true), potential: raw })).toBeNull();
   });
@@ -93,6 +119,8 @@ describe('core potential', () => {
     session.screen = 'base';
     applyPotentialCommand(session, { action: 'potential-upgrade', id: 'swimmer' });
     applyPotentialCommand(session, { action: 'potential-equip', id: 'swimmer' });
-    expect(session.company.potential).toEqual({ swimmerLevel: 1, equippedActive: 'surge' });
+    expect(session.company.potential).toEqual({
+      swimmerLevel: 1, equippedActive: 'surge', firstUpgradeDiscountUsed: true,
+    });
   });
 });

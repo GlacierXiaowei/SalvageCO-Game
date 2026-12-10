@@ -205,6 +205,14 @@
 .equipment-upgrade { width: var(--fx-eq-upgrade-width); margin-left: auto; }
 .equipment-upgrade .pop-btn-content { padding: 0 var(--fx-space-gap-sm); }
 .equipment-buy, .equipment-sell { width: 100%; }
+.equipment-page[data-tab="shop"] .equipment-actions {
+  flex-direction: column;
+  top: var(--fx-eq-shop-actions-y);
+}
+.equipment-shop-repair-all {
+  --fx-btn-height: var(--fx-eq-repair-all-height);
+  width: 100%;
+}
 
 .equipment-shop-title--weapon, .equipment-shop-title--item { font-size: var(--fx-board-code-font); }
 .equipment-shop-title--item { top: var(--fx-eq-item-title-top); }

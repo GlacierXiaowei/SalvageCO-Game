@@ -423,10 +423,10 @@ it('scatters dive HUD on entry, keeps 3D canvas visible without prompt until cur
     const canvas = doc.querySelector<HTMLElement>('canvas#app')!;
     const sendState = (sceneMode: 'dive' | 'none') => port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(s), channel: 'salvage/state', saveLoaded: true, save: toSave(s, true),
-      newGameSequence: 0, coach: null, sceneMode, sceneReady: sceneMode === 'dive', sceneFailed: false,
+      newGameSequence: 0, startSequence: 1, sceneMode, sceneReady: sceneMode === 'dive', sceneFailed: false,
       pointerLocked: s.screen === 'dive', position: [0, 0, 0], yaw: 0, pitch: 0,
       chart: { deck: 1, room: null, zone: null, explored: [] }, bagOpen: false, alert: null,
-      coachIndex: 0, coachTotal: 0, gallery: null, roomLab: false, roomLabSeed: 0,
+      gallery: null, roomLab: false, roomLabSeed: 0,
     } }));
 
     // Boot loading curtain finishes on initial dive state.

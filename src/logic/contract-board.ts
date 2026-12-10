@@ -25,7 +25,7 @@ type Listing = Omit<ContractOffer, 'id' | 'tier'>;
 // GDD economy §4.8.2. Contract licenses are governed by diver-profile.ts.
 const listings: Record<ContractId, Listing> = {
   C: { fee: 0, estMin: 12000, estMax: 38000, layers: shallow,
-    title: '近海边角残骸清理', location: '七号浅海区 -40m', client: '深海回收公司外包部',
+    title: '近海边角残骸清理', location: '七号浅海区 -40m', client: '海域管理集团外包部',
     briefing: '“零门槛兜底单，浅水零怪无压力，捡回破铜烂铁也算赚。”', risk: '极少怪或零怪',
     outputs: ['blue', 'white', 'white'] },
   B: { fee: 5000, estMin: 32000, estMax: 90000, layers: shallow,
