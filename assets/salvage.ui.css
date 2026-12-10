@@ -3327,56 +3327,31 @@ button.pop-slot {
   height: var(--fx-size-btn-s-h);
 }
 
-.start-setting-segments,
-.start-setting-step {
-  display: flex;
-  box-shadow: inset 0 0 0 var(--fx-stroke-control) var(--fx-color-ink);
-}
-
-.start-setting-segment,
-.start-setting-stepper {
-  display: grid;
-  position: relative;
-  place-items: center;
-}
-
-.start-setting-segment {
-  flex: 1;
-  font-size: var(--fx-font-size-sub-en);
-  font-weight: 700;
-}
-
-.start-setting-segment[aria-pressed="true"] {
-  color: var(--fx-color-ink);
-  background: var(--fx-color-hazard-yellow);
-  box-shadow: inset 0 0 0 var(--fx-stroke-control) var(--fx-color-ink);
-  font-weight: 900;
-}
-
-.start-setting-segment:hover,
-.start-setting-stepper:hover {
-  text-decoration: underline;
-}
-
-.start-setting-stepper {
-  width: 58px;
-  color: var(--fx-color-white);
-  background: var(--fx-color-ink);
-}
-
-.start-setting-stepper .pop-vector,
 .start-setting-field .pop-vector {
   top: 0;
   left: 0;
 }
 
-.start-setting-resolution {
-  flex: 1;
-  text-align: center;
-  align-self: center;
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: 1px;
+.start-settings-keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 892px;
+}
+
+.start-settings-keys .start-setting-row {
+  width: auto;
+}
+
+.start-settings-keys .start-setting-name {
+  font-size: var(--fx-font-size-sub-en);
+}
+
+.start-settings-keycaps {
+  position: absolute;
+  top: 28px;
+  right: 24px;
+  display: flex;
+  gap: var(--fx-dive-wing-key-gap);
 }
 
 .start-setting-field-value {
@@ -3403,57 +3378,6 @@ button.pop-slot {
   outline: var(--fx-stroke-control) solid var(--fx-color-accent-cyan);
 }
 
-.start-setting-sync {
-  left: 708px;
-  width: 152px;
-}
-
-.start-setting-sync-face {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.start-setting-sync-thumb {
-  position: absolute;
-  left: 80px;
-  top: 8px;
-  width: 62px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  background: var(--fx-color-ink);
-}
-
-.start-setting-sync-thumb::after {
-  content: "";
-  width: var(--fx-stroke-control);
-  height: 18px;
-  background: var(--fx-color-white);
-  box-shadow: 10px 0 var(--fx-color-white);
-  transform: translateX(-5px);
-}
-
-.start-setting-sync-value {
-  inset: 0 auto 0 var(--fx-stroke-control);
-  display: grid;
-  place-items: center;
-  width: 50%;
-  font-size: var(--fx-font-size-section);
-  line-height: 32px;
-}
-
-.start-setting-sync[data-checked="false"] .start-setting-sync-thumb {
-  transform: translateX(-70px);
-}
-
-.start-setting-sync[data-checked="false"] .start-setting-sync-value {
-  left: auto;
-  right: var(--fx-stroke-control);
-}
-
 .start-settings-reset {
   top: 680px;
   left: 40px;
@@ -3471,21 +3395,6 @@ button.pop-slot {
 .start-settings-reset-label {
   top: 15px;
   left: 66px;
-  font-size: var(--fx-font-size-section);
-  line-height: 32px;
-}
-
-.start-settings-apply {
-  top: 676px;
-  left: 944px;
-  width: 270px;
-  height: 64px;
-  color: var(--fx-color-white);
-}
-
-.start-settings-apply-label {
-  top: 16px;
-  left: 38px;
   font-size: var(--fx-font-size-section);
   line-height: 32px;
 }

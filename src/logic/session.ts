@@ -106,7 +106,7 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     limits.capacityKg = upgradeValue(company, 'capacity');
     limits.maxDurability = upgradeValue(company, 'suit');
   }
-  session.dive = createDive(session.seed, { contract, kits, loadout, ...limits });
+  session.dive = createDive(session.seed, { contract, kits, loadout, ...limits, potential: company.potential });
   // 带上的修复器先出库，回来时把没用完的还回去。
   company.kits -= session.dive.combat.kits;
   session.settlement = null;

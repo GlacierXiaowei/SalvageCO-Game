@@ -620,7 +620,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(played()).toEqual(['ui-confirm']);
   tab('shop');
   expect(played()).toEqual(['ui-confirm', 'book-flip-2']);
-  expect(v.queryAll('.equipment-product')).toHaveLength(24);
+  expect(v.queryAll('.equipment-product')).toHaveLength(8);
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
   product('repair').click();
@@ -634,22 +634,22 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   carry(0).click();
   expect(company.equipment.carried[0]).toBe('fixed:crowbar');
   drag(2, 0);
-  product('flare').click();
+  product('lance').click();
   await vi.waitFor(() => expect(carry(2).dataset.carryKey).toBe('fixed:crowbar'));
-  expect(v.queryAll('[data-pending-product="flare"]')).toHaveLength(0);
+  expect(v.queryAll('[data-pending-product="lance"]')).toHaveLength(0);
   expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
   expect(carry(0).dataset.pendingProduct).toBe('repair');
   drag(3, 7);
   expect(carry(7).dataset.pendingProduct).toBe('repair');
   v.query('.equipment-buy').click();
-  product('flare').click();
+  product('lance').click();
   await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe('product:repair'));
   expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy']);
   expect(company.kits).toBe(2);
   expect(company.equipment.carried[0]).toBe('product:repair');
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
 
-  product('flare').click();
+  product('lance').click();
   drag(2, 6);
   await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe('fixed:crowbar'));
   tab('bag');
@@ -693,7 +693,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
 
   tab('shop');
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
-  product('flare').click();
+  product('lance').click();
   v.key('Escape');
   await v.visible('hub');
   v.click('open-equipment');
@@ -725,13 +725,13 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   v.click('prep-open-tools');
   await v.visible('equipment');
   expect(v.query('[data-equipment-tab="shop"]').getAttribute('aria-pressed')).toBe('true');
-  product('flare').click();
+  product('shockMine').click();
   v.query('.equipment-buy').click();
-  await vi.waitFor(() => expect(company.equipment.carried.includes('product:flare')).toBe(true));
+  await vi.waitFor(() => expect(company.equipment.carried.includes('product:shockMine')).toBe(true));
   tab('gear');
   v.key('Escape');
   await v.visible('prep');
-  expect(v.queryAll('.prep-panel--tools .prep-slot').some(slot => slot.title === '照明信号弹')).toBe(true);
+  expect(v.queryAll('.prep-panel--tools .prep-slot').some(slot => slot.title === '震荡水雷×4')).toBe(true);
 
   v.key('Escape');
   await v.visible('contracts');

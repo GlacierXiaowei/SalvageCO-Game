@@ -203,8 +203,8 @@ describe('combat sandbox arsenal tuning', () => {
     expect(lab.events).toHaveLength(0);
     stepCombatSandbox(lab,idleLabInput({slot:1}),.01);
     expect(lab.hand).toBe('weapon');
-    const d = createDive(1,{contract:'C', loadout:[null,'fixed:harpoon','product:flare']});
-    for (const [slot, hand] of [[0,'empty'],[1,'weapon'],[2,'item']] as const) {
+    const d = createDive(1,{contract:'C', loadout:[null,'fixed:harpoon','product:repair']});
+    for (const [slot, hand] of [[0,'empty'],[1,'weapon'],[2,'weapon']] as const) {
       stepDive(d,.01,[0,-9,38],null,false,false,{toolSlot:slot,attack:true});
       expect(d.combat.hand).toBe(hand);
     }
@@ -375,6 +375,8 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
       { ...dummy('first kill', -2), hp: 20 }, { ...dummy('second kill', -3.6), hp: 20 },
     ] });
     s.charges = charges;
+    s.surgeCooldown = 30;
+    s.recharging = charges === 2 ? 15 : 0;
     stepCombatSandbox(s, idleLabInput({ dash: true }), 0.025);
     expect(s.charges).toBe(charges - 1);
     while (s.targets[2].hp > 0 && s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
@@ -382,6 +384,8 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
     expect(s.targets[2].hp).toBe(0);
     expect(s.targets[3].hp).toBeGreaterThan(0);
     expect(s.charges).toBe(charges);
+    if (charges === 2) expect(s.recharging).toBeCloseTo(15 + s.time);
+    else expect(s.recharging).toBe(0);
     while (s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
     expect(s.targets[1].hp).toBeGreaterThan(0);
     expect(s.targets[3].hp).toBe(0);

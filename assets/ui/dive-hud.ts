@@ -152,15 +152,19 @@ export function createDiveHud(deps: DiveHudDeps) {
       }
     });
 
-    const equipped = s.potential.equippedActive === 'surge';
-    const charges = s.surgeCharges ?? SURGE_SPEC.startingCharges;
-    addWing('dive-potential', SURGE_SPEC.key, `${equipped}|${charges}`, {
-      hudFace: equipped && charges > 0 ? 'ready' : 'wing',
-      iconSrc: equipped ? UI_ICONS.potentialSkillBolt : undefined, label: '突飞猛进',
-      iconTint: charges > 0 ? COLORS.ink : COLORS.darkCooldownStroke,
-      countText: equipped ? `${charges}/${SURGE_SPEC.maxCharges}` : undefined,
-      durabilityRatio: equipped ? charges / SURGE_SPEC.maxCharges : undefined,
-    });
+    show('dive-potential', s.surge !== null);
+    if (s.surge) {
+      const { charges, progress } = s.surge;
+      addWing('dive-potential', SURGE_SPEC.key, String(charges), {
+        hudFace: charges > 0 ? 'ready' : 'wing',
+        iconSrc: UI_ICONS.potentialSkillBolt, label: '突飞猛进',
+        iconTint: charges > 0 ? COLORS.ink : COLORS.darkCooldownStroke,
+        countText: `${charges}/${SURGE_SPEC.maxCharges}`,
+        durabilityRatio: 1,
+      });
+      const fill = slot('dive-potential').querySelector<HTMLElement>('.pop-slot-bar-fill')!;
+      fill.style.width = (charges === SURGE_SPEC.maxCharges ? 1 : progress) * 100 + '%';
+    }
     const activeNv = !!s.nightVision;
     rebuild('dive-light', `${activeNv}`, parent => {
       const slotNode = popSquareSlot(uiCtx, {

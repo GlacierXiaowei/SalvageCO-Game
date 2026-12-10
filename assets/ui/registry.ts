@@ -105,7 +105,6 @@ export const TOOL_ICONS = {
   repair: 'ui/icons/item-repair-kit.svg',
   // 扩展道具与装备槽位图标
   divingKnife: 'ui/icons/item-diving-knife.svg',
-  flare: 'ui/icons/item-flare.svg',
   shockMine: 'ui/icons/item-shock-mine.svg',
   shockSpear: 'ui/icons/item-shock-spear.svg',
   sonarBeacon: 'ui/icons/item-sonar-beacon.svg',
@@ -137,9 +136,7 @@ export const UI_ICONS = {
   helmContract: 'ui/icons/helm-contract.svg',
   // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
   medalPlaceholder: 'ui/icons/medal-placeholder.svg',
-  menuCodex: 'ui/icons/menu-codex.svg',
   menuHamburger: 'ui/icons/menu-hamburger.svg',
-  menuManual: 'ui/icons/menu-manual.svg',
   minimapBoatGuide: 'ui/icons/minimap-boat-guide.svg',
   minimapChestClosed: 'ui/icons/minimap-chest-closed.svg',
   minimapChestOpened: 'ui/icons/minimap-chest-opened.svg',
@@ -181,18 +178,6 @@ export const LOADING_STATUS = 'LOADING // 前往七号平台';
 
 /** 未实装系统与静态占位数据结构：统一在此维护，严禁散落写死在页面模板中。 */
 export const PLACEHOLDERS = {
-  // TODO(placeholder): 画板预设值，实际设置接入时由设置系统提供。
-  settings: {
-    tabs: ['画面', '音频', '操控', '按键'],
-    audioTab: 1,
-    displayModes: ['窗口', '无边框', '全屏'],
-    displayMode: '无边框',
-    resolution: '1920 × 1080',
-    fieldOfView: '90°',
-    frameRates: ['60', '120', '不限'],
-    frameRate: '120',
-    verticalSync: '开',
-  },
   // TODO(placeholder): 档案等级与头像系统尚未接入后端持久化，后续由档案模块替换
   diverProfile: {
     callsign: '潜水员 XXXX',

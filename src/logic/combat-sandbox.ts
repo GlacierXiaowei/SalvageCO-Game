@@ -73,6 +73,7 @@ export interface CombatSandbox {
   sawRunTime: number; sawBilled: number;
   overheated: boolean; sawing: boolean; sawTargets: Target[]; sawTick: number; mines: number; kits: number;
   repairTime: number; repairing: boolean; hp: number; maxHp: number; charges: number; recharging: number; rush: Rush | null;
+  surgeCooldown: number | null;
   /** 喷子后坐力：沿开火反方向的速度，与游泳位移叠加，按水阻指数衰减。 */
   recoilVel: Point;
   targets: Target[]; projectiles: Projectile[]; events: LabEvent[]; serial: number; lastHit: {target: Target; damage: number} | null;
@@ -115,7 +116,7 @@ export function createCombatSandbox(layout: CombatLayout): CombatSandbox {
     ammoSlots:[shellPackKey(A.shotgun.reservePack)],
     sawSeconds:A.saw.seconds, sawHeat:0, sawRunTime:0, sawBilled:0, overheated:false, sawing:false, sawTargets:[], sawTick:0,
     mines:A.mine.capacity, kits:A.repair.capacity, repairTime:0, repairing:false, hp:DURABILITY.max, maxHp:DURABILITY.max,
-    charges:A.dash.initial, recharging:0, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
+    charges:A.dash.initial, recharging:0, surgeCooldown:A.dash.recharge, rush:null, recoilVel:ZERO, projectiles:[], events:[], serial:0, lastHit:null,
     targets:layout.targets.map(t=>spawnTarget(t)), hitStop:0, hurtAt:-10, markAt:-10, mark:'flesh', stun:0, safe:false,
   };
 }
@@ -266,8 +267,7 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
       if (rush.kind==='dash') {
         strike(s,t,rush.damage,rush.dir,'dash',HIT_STOP.dash,KNOCK.dash);
         if (t.hp<=0 && !rush.dashRefunded) {
-          s.charges=Math.min(A.dash.max,s.charges+1);
-          if (s.charges===A.dash.max) s.recharging=0;
+          if (s.surgeCooldown !== null) advanceSurgeCharge(s, s.surgeCooldown);
           rush.dashRefunded=true;
         }
       } else strike(s,t,rush.damage,rush.dir,'lance',HIT_STOP.thrust,KNOCK.thrust,
@@ -562,12 +562,17 @@ function refillTimers(s: CombatSandbox, dt: number): void {
       }
     }
   }
-  if(s.charges<A.dash.max) {
-    s.recharging+=dt;
-    if(s.recharging+1e-8>=A.dash.recharge) {
-      s.charges++; s.recharging=s.charges===A.dash.max?0:Math.max(0,s.recharging-A.dash.recharge);
-    }
+  advanceSurgeCharge(s, dt);
+}
+
+function advanceSurgeCharge(s: CombatSandbox, seconds: number): void {
+  if (s.surgeCooldown === null || s.charges === A.dash.max) return;
+  s.recharging += seconds;
+  while (s.charges < A.dash.max && s.recharging + 1e-8 >= s.surgeCooldown) {
+    s.charges++;
+    s.recharging = Math.max(0, s.recharging - s.surgeCooldown);
   }
+  if (s.charges === A.dash.max) s.recharging = 0;
 }
 function stepTargets(s: CombatSandbox, dt: number): void {
   for(const t of s.targets) {
@@ -586,18 +591,21 @@ function stepTargets(s: CombatSandbox, dt: number): void {
     t.slow=remaining(t.slow,dt);
   }
 }
-function stepStamina(s: CombatSandbox,sprinting: boolean,dt: number): void {
+function stepStamina(s: CombatSandbox,sprinting: boolean,dt: number,
+  durationMultiplier: number, recoveryMultiplier: number): void {
   if(s.charging) {
     const cost=Math.min((1-s.charge)*A.lance.stamina,dt*A.lance.stamina/A.lance.windup,s.stamina);
     s.charge=Math.min(1,s.charge+cost/A.lance.stamina); s.stamina=remaining(s.stamina,cost);
   }
-  if(sprinting) s.stamina=remaining(s.stamina,STAMINA.drainPerSecond*dt);
+  if(sprinting) s.stamina=remaining(s.stamina,STAMINA.drainPerSecond*dt/durationMultiplier);
   if(s.charging||sprinting) {
     s.staminaIdle=0;
     if(s.stamina===0) s.exhausted=true;
   } else {
     s.staminaIdle+=dt;
-    if(s.staminaIdle>=STAMINA.recoverDelay) s.stamina=Math.min(STAMINA.max,s.stamina+STAMINA.recoverPerSecond*dt);
+    if(s.staminaIdle>=STAMINA.recoverDelay*recoveryMultiplier) {
+      s.stamina=Math.min(STAMINA.max,s.stamina+STAMINA.recoverPerSecond*dt/recoveryMultiplier);
+    }
     if(s.stamina>=STAMINA.resumeAt) s.exhausted=false;
   }
 }
@@ -645,7 +653,9 @@ export function equipWeapon(s: CombatSandbox, tool: LabTool | undefined, occupie
   s.switchedAt = s.time;
   clearActiveAction(s);
 }
-export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number, externalSwim?: { moving: boolean; sprinting: boolean }): void {
+export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number, externalSwim?: {
+  moving: boolean; sprinting: boolean; durationMultiplier?: number; recoveryMultiplier?: number;
+}): void {
   if(i.reset) {
     const time=s.time,serial=s.serial,tool=s.tool,hand=s.hand;
     Object.assign(s,createCombatSandbox(s.layout),{time,serial,tool,hand,switchedAt:time});
@@ -672,7 +682,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
   }
   if(i.dash) {
     cancelInspect(s);
-    if(s.charges>0 && !s.rush) startRush(s,'dash',dir);
+    if(s.surgeCooldown !== null && s.charges>0 && !s.rush) startRush(s,'dash',dir);
   }
   if(i.hurt) hurtPlayer(s,40);
   if(i.pressed && s.inspect) {
@@ -696,7 +706,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
   }
   const moving=externalSwim?.moving ?? (i.forward!==0 || i.right!==0 || i.up!==0);
   const sprinting=externalSwim?.sprinting ?? (i.sprint && moving && !s.exhausted && s.stamina>0 && !s.rush);
-  stepStamina(s,sprinting,dt);
+  stepStamina(s,sprinting,dt,externalSwim?.durationMultiplier ?? 1,externalSwim?.recoveryMultiplier ?? 1);
   if(s.lanceHeld && (i.released||!i.held)) {
     if(!s.charging || s.charge<=1e-4) stabLance(s,dir);
     else startRush(s,'thrust',dir);

@@ -33,17 +33,13 @@ const item = (id: string, name: string, price: number, icon = id): EquipmentProd
 export const SHOP_PRODUCTS: readonly EquipmentProduct[] = [
   weapon('crowbar', LAB_NAMES.crowbar, 400), weapon('harpoon', LAB_NAMES.harpoon, 1200), weapon('lance', LAB_NAMES.lance, 12000, 'shockSpear'),
   weapon('shotgun', LAB_NAMES.shotgun, 48000, 'harpoon'), weapon('saw', LAB_NAMES.saw, 90000, 'divingKnife'),
-  weapon('divingKnife', '潜水刀', 600),
-  weapon('shockSpear', '电击矛', 2400), weapon('anchorHook', '磁力锚钩', 3200, 'harpoon'),
   item(SHELL_PACK, '气动霰弹组', ARSENAL.shotgun.shellRepairPrice * ARSENAL.shotgun.reservePack, 'spareTool'),
-  item('shockMine', '震荡水雷×4', 800), item('repair', '便携修复器', 800), item('strongOxygen', '强效氧气瓶', 500, 'oxygenTank'),
-  item('sonarBeacon', '声呐信标', 650), item('flare', '照明信号弹', 300), item('sealant', '防水密封胶', 450, 'repair'),
-  item('grapple', '磁力抓钩', 950, 'harpoon'), item('buoy', '应急浮标', 350, 'shockMine'),
-  item('searchlight', '强光探照灯', 400, 'helmetLight'), item('spareTank', '备用气罐', 700, 'oxygenTank'),
-  item('pulseBeacon', '脉冲信标', 550, 'sonarBeacon'), item('glowsticks', '冷光棒×4', 250, 'flare'),
-  item('welder', '快速焊枪', 600, 'repair'), item('netBag', '扩容网袋', 900, 'repair'),
-  item('stunGun', '高压电击枪', 1100, 'shockSpear'),
+  item('shockMine', '震荡水雷×4', 800), item('repair', '便携修复器', 800),
 ];
+const retiredProducts = new Set([
+  'divingKnife', 'shockSpear', 'anchorHook', 'strongOxygen', 'sonarBeacon', 'flare', 'sealant', 'grapple',
+  'buoy', 'searchlight', 'spareTank', 'pulseBeacon', 'glowsticks', 'welder', 'netBag', 'stunGun',
+]);
 const products = new Map(SHOP_PRODUCTS.map(p => [p.id, p]));
 const fixedProducts = SHOP_PRODUCTS.slice(0, 2);
 export const REPAIR_KIT_KEY = 'product:repair';
@@ -289,6 +285,7 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
   }
   const owned: EquipmentBay['owned'] = {};
   for (const [id, count] of Object.entries(raw.owned)) {
+    if (retiredProducts.has(id)) continue;
     if (id === 'repair' || (!products.has(id) && !packRounds(productKey(id))) || !whole(count, 1)) return null;
     owned[id] = count;
   }
@@ -300,6 +297,7 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
   for (const [index, key] of raw.carried.entries()) {
     if (key === null) continue;
     if (typeof key !== 'string') return null;
+    if (key.startsWith('product:') && retiredProducts.has(key.slice('product:'.length))) continue;
     const count = available.get(key);
     if (!count) return null;
     available.set(key, count - 1);

@@ -30,6 +30,9 @@ export function publicDive(dive: Dive) {
     selectedPickupUid: dive.selectedPickupUid,
     ...(dive.nearbyPickupUids ? { nearbyPickupUids: [...dive.nearbyPickupUids] } : {}),
     stamina: dive.stamina, staminaMax: STAMINA.max, exhausted: dive.exhausted,
+    surge: c.surgeCooldown === null ? null : {
+      charges: c.charges, progress: c.recharging / c.surgeCooldown,
+    },
     durability: dive.durability, maxDurability: dive.maxDurability, capacityKg: dive.capacityKg,
     notice: dive.notice ? { dropped: { ...dive.notice.dropped, price: faceValue(dive.notice.dropped) },
       taken: { ...dive.notice.taken, price: faceValue(dive.notice.taken) } } : null,

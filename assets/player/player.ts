@@ -609,7 +609,8 @@ const player: Plugin = {
                   return hit ? hit.timeOfImpact / length : Infinity;
                 };
                 const speed = combat.rush ? 0 : combat.charging || combat.sawing ? ARSENAL.saw.moveScale : 1;
-                const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag), dt * speed, state.capacityKg);
+                const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag),
+                  dt * speed * state.potentialModifiers.swimSpeedMultiplier, state.capacityKg);
                 pw.moveAndSlide(entity, vec3.create(...delta));
                 state.position = readPosition();
                 recordDiveDepth(session, state.position[1]);
@@ -638,7 +639,8 @@ const player: Plugin = {
                   state.position = readPosition();
                   combat.position = state.position;
                 }
-                state.fovCue = combat.charging ? { mode: 'charge', charge: combat.charge }
+                state.fovCue = combat.rush?.kind === 'dash' ? { mode: 'dash', charge: 0 }
+                  : combat.charging ? { mode: 'charge', charge: combat.charge }
                   : { mode: combat.sawing ? 'saw' : sprinting ? 'sprint' : 'normal', charge: 0 };
                 if (reveal(session.explored, state.position) || tool !== undefined || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
                   hudAge = TUNING.hudInterval;

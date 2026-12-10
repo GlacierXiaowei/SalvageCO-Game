@@ -152,16 +152,16 @@ describe('equipment bay', () => {
     const c = createCompany();
     const pending = Array<string | null>(CARRY_MAX).fill(null);
     pending[7] = 'repair';
-    pending[4] = 'flare';
+    pending[4] = 'shockMine';
     const cash = c.money;
-    pending[1] = 'flare';
+    pending[1] = 'shockMine';
     expect(buyEquipmentIntoCarried(c, pending)).toBe(false);
     expect(c.money).toBe(cash);
-    expect(c.equipment.owned.flare).toBeUndefined();
+    expect(c.equipment.owned.shockMine).toBeUndefined();
     pending[1] = null;
     expect(buyEquipmentIntoCarried(c, pending)).toBe(true);
-    expect(c.money).toBe(cash - 1100);
-    expect(c.equipment.carried).toEqual(['fixed:crowbar', 'fixed:harpoon', null, null, 'product:flare', null, null, 'product:repair']);
+    expect(c.money).toBe(cash - 1600);
+    expect(c.equipment.carried).toEqual(['fixed:crowbar', 'fixed:harpoon', null, null, 'product:shockMine', null, null, 'product:repair']);
     expect(equipmentView(c).stock).toEqual([]);
   });
 
@@ -169,14 +169,14 @@ describe('equipment bay', () => {
     const s = createSession(2);
     const offer = s.board[0];
     s.selectedOfferId = offer.id;
-    buyEquipmentProducts(s.company, ['repair', 'repair', 'repair', 'flare']);
+    buyEquipmentProducts(s.company, ['repair', 'repair', 'repair', 'shockMine']);
     equipFromBagToCarried(s.company, 'product:repair');
     moveCarriedSlot(s.company, 2, 7);
     equipFromBagToCarried(s.company, 'product:repair');
-    equipFromBagToCarried(s.company, 'product:flare');
+    equipFromBagToCarried(s.company, 'product:shockMine');
     expect(launch(s, offer.id)).toBe(true);
     expect(s.company.kits).toBe(1);
-    expect(s.dive.loadout).toEqual(['fixed:crowbar', 'fixed:harpoon', 'product:repair', 'product:flare', null, null, null, 'product:repair']);
+    expect(s.dive.loadout).toEqual(['fixed:crowbar', 'fixed:harpoon', 'product:repair', 'product:shockMine', null, null, null, 'product:repair']);
     damage(s.dive, 20);
     stepDive(s.dive, 0, [0, -5, 4], null, false, false, { toolSlot: 7, attack: true });
     stepDive(s.dive, 5, [0, -5, 4], null, false, false);
@@ -248,11 +248,11 @@ describe('equipment bay', () => {
     expect(validateCarriedShellPacks(c.equipment.carried)).toBeNull();
     c.equipment.carried = [
       'fixed:crowbar', 'product:shellPack', 'fixed:harpoon', 'product:shotgun',
-      'product:flare', 'product:repair', 'product:shellPack', 'product:repair',
+      'product:shockMine', 'product:repair', 'product:shellPack', 'product:repair',
     ];
     expect(launch(s, offer.id)).toBe(true);
     expect(s.dive.loadout).toEqual([
-      'fixed:crowbar', 'product:flare', 'fixed:harpoon', 'product:shotgun',
+      'fixed:crowbar', 'product:shockMine', 'fixed:harpoon', 'product:shotgun',
       'product:shellPack', 'product:repair', 'product:shellPack', 'product:repair',
     ]);
   });

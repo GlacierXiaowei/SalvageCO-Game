@@ -394,6 +394,12 @@ export async function createGuideUi(
         const snapshot = audio;
         savingAudio = savingAudio.then(() => saveAudioSettings(snapshot));
       },
+      reset() {
+        const snapshot = parseAudioSettings(null);
+        audio = snapshot;
+        post({ action: 'audio-volume', audio });
+        savingAudio = savingAudio.then(() => saveAudioSettings(snapshot));
+      },
     } satisfies SettingsAudioControls,
   });
   void store.get().then(value => {

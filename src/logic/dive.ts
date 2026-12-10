@@ -3,6 +3,7 @@ import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, 
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
 import { createCombat, stepCombat, type Combat } from './combat.ts';
+import { CORE_POTENTIAL_LEVELS, createCorePotentialState, potentialModifiers, type CorePotentialState } from './core-potential.ts';
 import { carriedToolView, type CarriedSlot } from './equipment-bay.ts';
 import { organizeDiveLoadout, packRounds, PERMANENT_SLOT_COUNT } from './shell-packs.ts';
 import { CHEST_BERTHS, CONTAINER_SIZE, LOOSE_ITEMS, OBJECT_TUNING, ORDINARY_BERTHS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, TEST_BERTHS,
@@ -33,13 +34,14 @@ export interface Dive {
   notice: SwapNotice | null; noticeLeft: number; dropCount: number;
   /** 武器、道具与怪物（GDD §十二）。 */
   combat: Combat;
+  potentialModifiers: ReturnType<typeof potentialModifiers>;
   loadout: CarriedSlot[] | null;
   activeSlot: number;
 }
 export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
   oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean;
   /** 出发前买好的便携修复器数量。 */
-  kits?: number; loadout?: readonly CarriedSlot[] }
+  kits?: number; loadout?: readonly CarriedSlot[]; potential?: CorePotentialState }
 /** 每个固定步的附加输入；F 的按住与边沿仍走 stepDive 的位置参数。 */
 export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   /** 左键边沿：使用当前道具；yaw / pitch 为出手时的视角。 */
@@ -114,6 +116,11 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   if (opts.supplement ?? MODE.testSupplement) for (const b of TEST_BERTHS) add(b, b.kind!, true);
   // 怪物在容器之后生成，不影响同一种子的容器布局。
   const combat = createCombat(contract, rng, opts.kits ?? 0);
+  const potential = opts.potential ?? createCorePotentialState();
+  const modifiers = potentialModifiers(potential);
+  combat.surgeCooldown = modifiers.activeSkill === 'surge'
+    ? CORE_POTENTIAL_LEVELS.swimmer[potential.swimmerLevel].cooldownSeconds : null;
+  if (combat.surgeCooldown === null) combat.charges = 0;
   const loadout = opts.loadout ? organizeDiveLoadout(opts.loadout) : null;
   const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null && !packRounds(key))) : 0;
   const initialSlot = loadout ? loadout[activeSlot] : null;
@@ -130,7 +137,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     flyingLoot: [],
     target: null, selectedPickupUid: null, pickupLocked: false, full: false,
     nearbyPickupUids: null,
-    stamina: STAMINA.max, staminaIdle: 0, exhausted: false,
+    stamina: STAMINA.max, staminaIdle: 0, exhausted: false, potentialModifiers: modifiers,
     durability: maxDurability, maxDurability, capacityKg: opts.capacityKg ?? RULES.capacityKg,
     damageTaken: 0, explorationSeconds: 0, lightSeconds: opts.lightSeconds ?? Infinity,
     safetyBox: opts.safetyBox ? { item: null } : null,
@@ -468,7 +475,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;
-  if (input.bagOpen || input.wheel || input.dash) cancelInspect(combat);
+  const dash = !!input.dash && !input.bagOpen && combat.surgeCooldown !== null;
+  if (input.bagOpen || input.wheel || dash) cancelInspect(combat);
   if (input.toolSlot !== undefined) {
     if (dive.loadout) {
       const slotKey = dive.loadout[input.toolSlot] ?? null;
@@ -493,12 +501,15 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   combat.position = position;
   combat.hp = dive.durability; combat.maxHp = dive.maxDurability;
   combat.stamina = dive.stamina; combat.staminaIdle = dive.staminaIdle; combat.exhausted = dive.exhausted;
+  const dashWasActive = combat.rush?.kind === 'dash';
   stepCombatSandbox(combat, {
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
     held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
     released: !!equipped && !!input.attackReleased, reload: !!input.reload,
-    reset: false, hurt: false, dash: false, inspect: !!input.inspect,
-  }, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
+    reset: false, hurt: false, dash, inspect: !!input.inspect,
+  }, dt, { moving: !!input.moving, sprinting: !!input.sprinting && !dashWasActive && combat.rush === null,
+    durationMultiplier: dive.potentialModifiers.staminaDurationMultiplier,
+    recoveryMultiplier: dive.potentialModifiers.staminaRecoveryMultiplier });
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;
   if (combat.kits < kits && dive.loadout) dive.loadout[dive.activeSlot] = null;
@@ -508,8 +519,10 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     if (event.kind === 'shotgun' || event.kind === 'harpoon') combat.shotCount++;
     if (event.kind === 'swing' || event.kind === 'stab' || event.kind === 'thrust') combat.swing++;
   }
-  const bite = stepCombat(combat, dt, position);
-  if (bite > 0) { damage(dive, bite); combat.repairing = false; combat.repairTime = 0; }
+  const bite = stepCombat(combat, dt, combat.position);
+  if (bite > 0 && !dashWasActive && combat.rush?.kind !== 'dash') {
+    damage(dive, bite); combat.repairing = false; combat.repairTime = 0;
+  }
   if (dive.durability <= 0) { rescue(dive, 'breach'); return; }
   if (dive.oxygen === 0) { rescue(dive, 'oxygen'); return; }
   dive.target = target;

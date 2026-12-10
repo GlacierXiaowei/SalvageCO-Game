@@ -75,7 +75,8 @@ it('updates the stable clock and switches its pulse and amount at the low-oxygen
 it('binds durability, inventory pressure, the three hotkeys and four visible tool slots', async () => {
   const { state, query, render, shadow } = await mount();
   Object.assign(state, { durability: 51, maxDurability: 100, kg: 9, capacityKg: 8, tool: 'harpoon', spears: 0,
-    nightVision: true, potential: { equippedActive: 'surge', swimmerLevel: 1 } });
+    nightVision: true, potential: { equippedActive: 'surge', swimmerLevel: 1 },
+    surge: { charges: 2, progress: 0.5 } });
   render();
   expect(query('.pop-progress--health')?.dataset.fillTone).toBe('white');
   expect(query('.dive-low-durability')?.hidden).toBe(true);

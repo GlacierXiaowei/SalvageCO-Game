@@ -20,7 +20,7 @@ import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts'
 type ProfileField = 'nickname' | 'signature' | 'avatarId';
 export type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
-  | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
+  | { readonly kind: 'settings' | 'settings-reset' | 'new' | 'exit' | 'hub-menu' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'loadout-feedback'; readonly issue: CarriedValidationIssue }
@@ -265,13 +265,15 @@ export function createModalContent(
         return renderProfileEditor(uiCtx, latestState!.company.profile, modal.field, profileAvatarDraft);
       case 'profile-details':
         return renderProfileDetails(uiCtx, latestState!.company.profile);
-      case 'exit-browser':
+      case 'settings-reset':
         return popConfirmModal(uiCtx, {
-          title: '退出游戏',
-          heading: '请关闭浏览器标签页退出游戏',
+          title: '恢复默认值',
+          heading: '是否要恢复默认值',
           message: '',
-          showCancel: false,
-          confirmAction: 'close-modal',
+          confirmLabel: '确认',
+          cancelLabel: '取消',
+          showClose: false,
+          confirmAction: 'menu-settings-reset-confirm',
           cancelAction: 'close-modal',
         });
       case 'unfinished':

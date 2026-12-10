@@ -40,7 +40,6 @@ export type State = ReturnType<typeof publicSession> & {
   sceneLoadProgress?: number;
   sceneLoadStage?: string;
   nightVision?: boolean;
-  surgeCharges?: number;
   spearCharge?: number;
   diveToolProgress?: { label: string; ratio: number; recovering?: boolean };
   markAt?: number;
