@@ -40,7 +40,7 @@ export interface DiveOptions { supplement?: boolean; contract?: ContractId; capa
   oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean;
   /** 出发前买好的便携修复器数量。 */
   kits?: number; loadout?: readonly CarriedSlot[] }
-/** 每个固定步的附加输入；F 的按住与边沿仍走 stepDive 的位置参数。 */
+/** 每个固定步的附加输入；F 的边沿仍走 stepDive 的位置参数。 */
 export interface DiveInput { takeAll?: boolean; sprinting?: boolean;
   /** 左键边沿：使用当前道具；yaw / pitch 为出手时的视角。 */
   attack?: boolean; attackHeld?: boolean; attackReleased?: boolean; moving?: boolean; yaw?: number; pitch?: number;
@@ -457,7 +457,7 @@ export function repair(dive: Dive, amount: number): number {
 }
 
 /** 一次固定步只消费一次按键边沿；开箱物品进入场景，必须再按 F（单拿）或 G（全拿）才拾取。 */
-export function stepDive(dive: Dive, dt: number, position: Point, target: Target | null, held: boolean, pressed: boolean,
+export function stepDive(dive: Dive, dt: number, position: Point, target: Target | null, _held: boolean, pressed: boolean,
   input: DiveInput = {}): void {
   if (dive.phase !== 'playing') return;
   if (position[1] < TUNING.surfaceY) dive.enteredWater = true;
@@ -537,14 +537,11 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   for (const flight of dive.flyingLoot) flight.elapsed += dt;
   for (const c of dive.containers) {
     const lastLid = c.lid;
-    const selected = target?.type === 'container' && target.id === c.id;
-    const action = c.kind === 'locker' ? (selected && pressed) || c.opening.started : selected && (held || pressed);
-    stepOpening(c.opening, dt, action, CONTAINERS[c.kind].seconds);
-    if (c.kind === 'locker') c.lid = c.opening.progress;
-    else if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
+    const tapped = pressed && openingContainer === c;
+    stepOpening(c.opening, dt, tapped, CONTAINERS[c.kind].seconds);
+    if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
     if (lastLid < TUNING.lootLaunchLid && c.lid >= TUNING.lootLaunchLid) {
-      const lidSeconds = c.kind === 'locker' ? CONTAINERS.locker.seconds : TUNING.lidSeconds;
-      launchLoot(dive, c, dt - (TUNING.lootLaunchLid - lastLid) * lidSeconds);
+      launchLoot(dive, c, dt - (TUNING.lootLaunchLid - lastLid) * TUNING.lidSeconds);
     }
   }
   const landed = dive.flyingLoot.filter(flight => flight.elapsed >= TUNING.lootFlightSeconds);
