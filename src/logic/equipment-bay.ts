@@ -222,7 +222,7 @@ export function sellEquipmentItems(c: Company, keys: readonly string[]): number 
 
 export type EquipmentToolView = Omit<EquipmentProduct, 'price'> & { key: string };
 export type EquipmentStockView = EquipmentToolView |
-  { key: string; id: ItemId; name: string; category: 'loot'; icon: string; quality: Quality; price: number };
+  { key: string; id: ItemId; name: string; category: 'loot'; icon: string; quality: Quality; price: number; antique: boolean };
 export type EquipmentGearView = {
   id: EquipmentId; level: number; maxLevel: number; current: EquipmentLevel; next: EquipmentLevel | null;
   durability: number | null; durabilityMax: number | null; repairCost: number;
@@ -249,7 +249,7 @@ function equipmentStock(c: Company): EquipmentStockView[] {
   });
   return [...fixed, ...uncarried, ...c.equipment.loot.map(
     ({ key, id, antique, value }): EquipmentStockView => ({ key, id, name: itemName({ id, antique }),
-      category: 'loot', icon: id, price: value, quality: ITEMS[id].quality }))];
+      category: 'loot', icon: id, price: value, quality: ITEMS[id].quality, antique }))];
 }
 
 export function equipmentView(c: Company): EquipmentBayView {

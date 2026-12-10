@@ -791,7 +791,8 @@
   --fx-color-treasure-crt-window: #7FA63E;
   --fx-color-treasure-crt-text: #9EE046;
   --fx-color-treasure-crt-scan: #18280A24;
-  --fx-color-treasure-rarity-purple: #B85CFF;
+  --fx-color-treasure-rarity-blue: #60A5FA;
+  --fx-color-treasure-rarity-purple: #C084FC;
   --fx-color-treasure-rarity-red: #FF334B;
   --fx-color-treasure-chest-gold-light: #FFF1A4;
   --fx-color-treasure-purple-core: #DFACFF;
@@ -804,15 +805,15 @@
   --fx-treasure-white-inner-blur: 16px;
   --fx-treasure-white-outer-alpha: 0.5;
   --fx-treasure-white-inner-alpha: 0.7;
-  --fx-treasure-blue-color: #28D8DE;
-  --fx-treasure-blue-core: #28D8DE;
+  --fx-treasure-blue-color: #60A5FA;
+  --fx-treasure-blue-core: #60A5FA;
   --fx-treasure-blue-outer: 160px;
   --fx-treasure-blue-inner: 100px;
   --fx-treasure-blue-outer-blur: 36px;
   --fx-treasure-blue-inner-blur: 16px;
   --fx-treasure-blue-outer-alpha: 0.9;
   --fx-treasure-blue-inner-alpha: 0.95;
-  --fx-treasure-purple-color: #B85CFF;
+  --fx-treasure-purple-color: #C084FC;
   --fx-treasure-purple-core: #DFACFF;
   --fx-treasure-purple-outer: 170px;
   --fx-treasure-purple-inner: 108px;
@@ -4297,10 +4298,7 @@ button.pop-slot {
 .contract-output-icon {
   width: var(--fx-card-output-icon);
   height: var(--fx-card-output-icon);
-  background: currentColor;
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
+  object-fit: contain;
 }
 
 .contract-earnings {
@@ -4923,14 +4921,6 @@ button.pop-slot {
   pointer-events: auto;
 }
 .equipment-bag-grid button { cursor: pointer; }
-.equipment-loot-glyph {
-  width: var(--fx-eq-bag-icon);
-  height: var(--fx-eq-bag-icon);
-  background: currentColor;
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
-}
 .equipment-slot[data-quality="blue"] { color: var(--fx-color-loading-blue); border-color: currentColor; }
 .equipment-slot[data-quality="purple"] { color: var(--fx-color-contract-purple); border-color: currentColor; }
 .equipment-slot[data-quality="gold"] { color: var(--fx-color-contract-gold); border-color: currentColor; }

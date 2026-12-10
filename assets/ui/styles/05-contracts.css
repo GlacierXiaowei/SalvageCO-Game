@@ -302,10 +302,7 @@
 .contract-output-icon {
   width: var(--fx-card-output-icon);
   height: var(--fx-card-output-icon);
-  background: currentColor;
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
+  object-fit: contain;
 }
 
 .contract-earnings {

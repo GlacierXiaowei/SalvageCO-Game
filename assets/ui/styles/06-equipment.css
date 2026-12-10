@@ -310,14 +310,6 @@
   pointer-events: auto;
 }
 .equipment-bag-grid button { cursor: pointer; }
-.equipment-loot-glyph {
-  width: var(--fx-eq-bag-icon);
-  height: var(--fx-eq-bag-icon);
-  background: currentColor;
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
-}
 .equipment-slot[data-quality="blue"] { color: var(--fx-color-loading-blue); border-color: currentColor; }
 .equipment-slot[data-quality="purple"] { color: var(--fx-color-contract-purple); border-color: currentColor; }
 .equipment-slot[data-quality="gold"] { color: var(--fx-color-contract-gold); border-color: currentColor; }

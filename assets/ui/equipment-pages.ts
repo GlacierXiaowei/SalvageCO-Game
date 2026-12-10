@@ -1,11 +1,10 @@
-import type { ItemId } from '../../src/data/config.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { money } from '../../src/data/zh.ts';
 import { emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, type CarriedSlot,
   type EquipmentBayView, type EquipmentGearView, type EquipmentId, type EquipmentStockView,
   type EquipmentToolView, type RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
 import { popBackButton, popButton, popCashCapsule, popSidebarTab, popSquareSlot, type UiFactoryContext } from './components.ts';
-import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './registry.ts';
+import { lootIcon, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
 import { COLORS, CONTRACT_ART, EQUIPMENT_BAG_MIN_SLOTS, EQUIPMENT_COLORS, EQUIPMENT_DRAG_THRESHOLD, OFFSETS } from './tokens.ts';
 
 type Tab = 'gear' | 'shop' | 'bag';
@@ -81,7 +80,7 @@ function image(ctx: Ctx, source: string, classes: string) {
   return img;
 }
 function itemIcon(item: Product | EquipmentStockView) {
-  return item.category === 'loot' ? ITEM_ICONS[item.id as ItemId] : TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS];
+  return item.category === 'loot' ? lootIcon(item) : toolIcon(item);
 }
 function button(ctx: Ctx, classes: string, label: string, onClick: () => void) {
   const btn = node(ctx, 'button', 'contract-control ' + classes);
@@ -245,7 +244,7 @@ function gearPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
 }
 
 function stockSlot(ctx: Ctx, item: EquipmentStockView | null, selected: boolean, onSelect?: () => void) {
-  const slot = popSquareSlot(ctx, { theme: 'light', selected, iconSrc: item && item.category !== 'loot' ? itemIcon(item) : undefined,
+  const slot = popSquareSlot(ctx, { theme: 'light', selected, iconSrc: item ? itemIcon(item) : undefined,
     label: item?.name, action: onSelect ? 'equipment-stock' : undefined });
   slot.classList.add('equipment-slot');
   if (!item) {
@@ -256,9 +255,7 @@ function stockSlot(ctx: Ctx, item: EquipmentStockView | null, selected: boolean,
   slot.title = item.name;
   if (item.category === 'loot') {
     slot.dataset.quality = item.quality;
-    const glyph = node(ctx, 'span', 'equipment-loot-glyph');
-    glyph.style.maskImage = `url("${ctx.resolveUrl(itemIcon(item))}")`;
-    slot.append(glyph);
+    slot.querySelector('.pop-slot-icon')?.classList.add('equipment-loot-glyph');
     if (selected) slot.append(image(ctx, UI_ICONS.checkStroke, 'equipment-sale-check'));
     slot.setAttribute('aria-pressed', String(selected));
   }

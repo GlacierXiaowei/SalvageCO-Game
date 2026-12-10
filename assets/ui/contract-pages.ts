@@ -7,7 +7,8 @@ import {
   popBackButton, popButton, popCashCapsule, popKeycap, popPagerButton, popPotentialEntry,
   popSquareSlot, vectorPath, type UiFactoryContext,
 } from './components.ts';
-import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './registry.ts';
+import { ITEM_ICONS, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
+import { iconImg } from './pop-plate.ts';
 import { CHAMFERS, COLORS, CONTRACT_ART, CONTRACT_LAYOUT, STAGE, STROKES, chamferPolygonPath } from './tokens.ts';
 
 type CompanyProjection = ReturnType<typeof publicCompany>;
@@ -66,9 +67,7 @@ function outputLine(ctx: UiFactoryContext, qualities: readonly Quality[], label:
     slot.setAttribute('role', 'img');
     slot.setAttribute('aria-label', output.label);
     slot.title = output.label;
-    const glyph = node(ctx, 'span', 'contract-output-icon');
-    glyph.style.maskImage = `url("${ctx.resolveUrl(output.icon)}")`;
-    slot.append(glyph);
+    slot.append(iconImg(ctx, output.icon, 'contract-output-icon'));
     row.append(slot);
   }
   root.append(node(ctx, 'span', 'contract-output-label', label), row);
@@ -375,7 +374,7 @@ function prepTools(ctx: UiFactoryContext, company: CompanyProjection): HTMLEleme
   for (let i = 0; i < carryMax; i++) {
     const item = carried[i];
     const tone = i < carryMax / 2 ? 'carried' : 'reserve';
-    slots.append(item ? prepSlot(ctx, tone, TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS], item.name) : prepSlot(ctx, tone));
+    slots.append(item ? prepSlot(ctx, tone, toolIcon(item), item.name) : prepSlot(ctx, tone));
   }
   return prepPanel(ctx, slots, 'tools', 'prep-open-tools', '武器和道具');
 }

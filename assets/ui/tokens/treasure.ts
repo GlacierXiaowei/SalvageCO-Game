@@ -54,13 +54,13 @@ export const TREASURE_LAYOUT = {
 const colors = {
   'crt-body': '#4B6B24', 'crt-border': '#18280A', 'crt-ink': '#0F2A0E',
   'crt-window': '#7FA63E', 'crt-text': '#9EE046', 'crt-scan': '#18280A24',
-  'rarity-purple': '#B85CFF', 'rarity-red': '#FF334B', 'chest-gold-light': '#FFF1A4',
+  'rarity-blue': '#60A5FA', 'rarity-purple': '#C084FC', 'rarity-red': '#FF334B', 'chest-gold-light': '#FFF1A4',
   'purple-core': '#DFACFF', 'red-core': '#FF8FA3',
 } as const;
 
 const glows = {
   white: { color: COLORS.white, core: COLORS.white, outer: 152, inner: 96, outerBlur: 36, innerBlur: 16, outerAlpha: 0.5, innerAlpha: 0.7 },
-  blue: { color: COLORS.accentCyan, core: COLORS.accentCyan, outer: 160, inner: 100, outerBlur: 36, innerBlur: 16, outerAlpha: 0.9, innerAlpha: 0.95 },
+  blue: { color: colors['rarity-blue'], core: colors['rarity-blue'], outer: 160, inner: 100, outerBlur: 36, innerBlur: 16, outerAlpha: 0.9, innerAlpha: 0.95 },
   purple: { color: colors['rarity-purple'], core: colors['purple-core'], outer: 170, inner: 108, outerBlur: 40, innerBlur: 18, outerAlpha: 0.95, innerAlpha: 1 },
   gold: { color: COLORS.hazardYellow, core: colors['chest-gold-light'], outer: 184, inner: 114, outerBlur: 44, innerBlur: 20, outerAlpha: 1, innerAlpha: 1 },
   red: { color: colors['rarity-red'], core: colors['red-core'], outer: 196, inner: 120, outerBlur: 48, innerBlur: 22, outerAlpha: 1, innerAlpha: 1 },

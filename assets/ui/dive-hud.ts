@@ -11,7 +11,7 @@ import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap } from './dive-minimap.ts';
 import type { PopMotionController } from './pop-motion.ts';
 import { iconImg } from './pop-plate.ts';
-import { TOOL_ICONS, ITEM_ICONS, UI_ICONS } from './registry.ts';
+import { lootIcon, toolIcon, UI_ICONS } from './registry.ts';
 import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, RESULT_MOTION } from './tokens.ts';
 import type { State, GuideView } from './guide-view.ts';
 import { tweenFrames, type TweenHandle } from './tween.ts';
@@ -145,7 +145,7 @@ export function createDiveHud(deps: DiveHudDeps) {
           : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key))
           : item?.id === 'repair' ? `×${s.kits}` : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
-          iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
+          iconSrc: item ? toolIcon(item) : undefined,
           label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
           iconTint: i === selected ? COLORS.hazardYellow : COLORS.white,
           durabilityRatio: item?.id === 'saw' ? s.sawRatio : undefined }));
@@ -189,7 +189,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     const row = popDivePlate(uiCtx, el('div', 'dive-pickup-row'), hud.rowCut,
       selected ? COLORS.darkControl : DIVE_COLORS.pickupRow, selected ? COLORS.hazardYellow : DIVE_COLORS.pickupStroke, hud.rowStroke);
     row.dataset.selected = String(selected);
-    const icon = iconImg(uiCtx, ITEM_ICONS[item.id], 'dive-pickup-icon');
+    const icon = iconImg(uiCtx, lootIcon(item), 'dive-pickup-icon');
     icon.style.borderColor = quality;
     const name = el('span', 'dive-pickup-name', itemName(item));
     name.style.color = quality;

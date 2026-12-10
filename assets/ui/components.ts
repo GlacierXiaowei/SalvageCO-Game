@@ -274,7 +274,7 @@ export function popSquareSlot(ctx: UiFactoryContext, opts: PopSquareSlotOptions 
       wing ? COLORS.darkCooldownStroke : opts.selected ? COLORS.hazardYellow : COLORS.darkStroke);
   }
   if (opts.iconSrc) {
-    if (opts.iconTint) {
+    if (opts.iconTint && !opts.iconSrc.endsWith('.png')) {
       const icon = el(ctx, 'span', 'pop-slot-icon pop-slot-icon--tinted');
       icon.style.maskImage = `url("${ctx.resolveUrl(opts.iconSrc)}")`;
       icon.style.backgroundColor = opts.iconTint;

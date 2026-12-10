@@ -89,7 +89,7 @@ it('binds durability, inventory pressure, the three hotkeys and four visible too
   expect(query('.dive-wing--light .pop-slot')?.dataset.nightVision).toBe('true');
   expect(query('.dive-wing--light .pop-slot-count')).toBeNull();
   const lightIcon = query('.dive-wing--light img.pop-slot-icon') as HTMLImageElement | null;
-  expect(lightIcon?.getAttribute('src')).toBe('ui/icons/dive-night-vision.svg');
+  expect(lightIcon?.getAttribute('src')).toBe('ui/icons/goggles.png');
   expect(query('.dive-wing--light .pop-slot-icon--tinted')).toBeNull();
   expect(query('.dive-wing--potential .pop-slot')?.dataset.hudFace).toBe('ready');
   expect(query('.dive-wing--bag .pop-slot-count')).toBeNull();
