@@ -55,6 +55,10 @@ export async function createGuideUi(
       if (!top && modals.leavingHubMenu) return;
       if (top && (top.element.dataset.modalPhase !== 'open' || !top.panel.contains(target))) return;
       if (!top && slot('inventory').contains(target) && slot('inventory').inert) return;
+      if (action === 'open-map' || action === 'close-map') {
+        if (diving && !top && !showcaseOpen) post({ action });
+        return;
+      }
       const data = target.dataset;
       if (action === 'menu-enter') {
         enterHub(false);
@@ -348,7 +352,14 @@ export async function createGuideUi(
       }
       return;
     }
-    if (event.code === 'Tab' && diving && !top) event.preventDefault();
+    if (event.code === 'KeyM' && diving && !top && !showcaseOpen) {
+      if (!event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !latestState?.bagOpen && !latestState?.pauseOpen) {
+        event.preventDefault();
+        post({ action: 'toggle-map' });
+      }
+      return;
+    }
+    if (event.code === 'Tab' && diving && !top && !latestState?.mapOpen) event.preventDefault();
     if (event.code !== 'Escape' || event.repeat) return;
     if (latestState?.roomLab || latestState?.gallery) {
       if (!latestState.pointerLocked) post({ action: 'base' });
@@ -360,7 +371,10 @@ export async function createGuideUi(
       showcaseOpen = false;
       renderLocalModals();
     } else if (diving) {
-      if (latestState?.bagOpen) post({ action: 'toggle-bag' });
+      if (latestState?.mapOpen) {
+        event.preventDefault();
+        post({ action: 'close-map' });
+      } else if (latestState?.bagOpen) post({ action: 'toggle-bag' });
       else openPause();
     } else if (basePage === 'contracts' || basePage === 'prep' || basePage === 'equipment' || basePage === 'treasure' || basePage === 'potential') {
       backFromContractPage();

@@ -47,7 +47,7 @@ async function mount() {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, coach, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
     sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
-    chart: { deck: 1, room: null, zone: null, explored: [] },
+    chart: { deck: 'L0', room: null, zone: null, explored: [] },
   } }));
   class UiPort extends EventTarget {
     start() {}

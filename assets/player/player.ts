@@ -22,7 +22,7 @@ import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
 import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
-import { publicChart, reveal } from '../../src/logic/minimap.ts';
+import { chartAt, publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
@@ -69,6 +69,8 @@ const player: Plugin = {
     let pickupStepLatch = 0, wheelLatch = 0;
     const releaseLatch = createEdgeLatch();
     let pauseOpen = false;
+    // M 键全屏探索地图（UI-T11）：与背包互斥，打开时释放鼠标锁定，氧气与时间照常流逝。
+    let mapOpen = false;
     let resultBackdropActive = false;
     let resultBackdropTimer: ReturnType<typeof setTimeout> | undefined;
     let resultVfxSeq = 0;
@@ -119,10 +121,10 @@ const player: Plugin = {
       ? desiredStage() !== 'none'
       : state.sceneMode === desiredStage());
     // 新版 2D 大厅不再开启第一人称视角与步行；仅潜水局内及 ?room-lab / ?gallery 试验场允许锁鼠与转视角。
-    const active = () => state.pointerLocked && stageAvailable() && (freePreview() || (diving() && !state.bagOpen && !pauseOpen));
+    const active = () => state.pointerLocked && stageAvailable() && (freePreview() || (diving() && !state.bagOpen && !mapOpen && !pauseOpen));
     let gate: boolean | undefined;
     const syncGate = () => {
-      const allowed = stageAvailable() && ((diving() && !state.bagOpen && !pauseOpen) || freePreview());
+      const allowed = stageAvailable() && ((diving() && !state.bagOpen && !mapOpen && !pauseOpen) || freePreview());
       if (!allowed) state.pointerLocked = false;
       if (allowed !== gate) { gate = allowed; host.setPointerLockAllowed?.(allowed); }
     };
@@ -149,6 +151,7 @@ const player: Plugin = {
     function enterDive(): void {
       releaseResultBackdrop();
       pauseOpen = false;
+      mapOpen = false;
       Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: false });
       alert = null;
       session.dive = state;
@@ -319,7 +322,7 @@ const player: Plugin = {
 
     const projection = () => ({
       ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
-      bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
+      bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
       station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
       roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
       extractionMeters: diving() ? extractionDistance(state.position) : null,
@@ -327,6 +330,12 @@ const player: Plugin = {
       sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
       sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
       chart: publicChart(session.explored, state.position),
+      // 鮟鱇保持拟态时不会在地图上提前暴露。
+      mapMonsters: diving() ? state.combat.monsters.filter(m => {
+        if (m.state === 'idle' || m.state === 'dead' || m.hp <= 0) return false;
+        const { room } = chartAt(m.pos);
+        return room !== null && session.explored.includes(room.id);
+      }).map(m => ({ id: m.id, pos: [...m.pos] })) : [],
       coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
       saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
     });
@@ -400,7 +409,7 @@ const player: Plugin = {
           state.sceneFailed = false;
           toHub();
         } else if (data.action === 'abort' && diving()) {
-          if (abortDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; drain(); }
+          if (abortDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; mapOpen = false; drain(); }
         } else if (data.action === 'result-vfx' && session.screen === 'result' && resultBackdropActive) {
           if (data.outcome === 'success' || data.outcome === 'rescue' || data.outcome === 'clear') {
             state.resultVfxCue = { id: ++resultVfxSeq, outcome: data.outcome };
@@ -408,9 +417,15 @@ const player: Plugin = {
           }
           return;
         } else if (data.action === 'result-release-scene') releaseResultBackdrop();
-        else if (data.action === 'pause' && diving()) pauseOpen = true;
+        else if (data.action === 'pause' && diving()) { pauseOpen = true; mapOpen = false; }
+        else if (data.action === 'close-map') mapOpen = false;
+        else if ((data.action === 'toggle-map' || data.action === 'open-map')
+            && diving() && stageAvailable() && !pauseOpen && !state.bagOpen) {
+          mapOpen = data.action === 'open-map' || !mapOpen;
+          if (mapOpen) cancelInspect(state.combat);
+        }
         else if (data.action === 'resume' && diving()) pauseOpen = false;
-        else if (data.action === 'toggle-bag' && diving() && !pauseOpen) {
+        else if (data.action === 'toggle-bag' && diving() && !pauseOpen && !mapOpen) {
           state.bagOpen = !state.bagOpen;
           if (state.bagOpen) cancelInspect(state.combat);
         }
@@ -491,7 +506,7 @@ const player: Plugin = {
         fn() {
           const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
           state.pointerLocked = input.mouse.pointerLocked;
-          if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen) {
+          if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen && !mapOpen) {
             state.bagOpen = !state.bagOpen;
             if (state.bagOpen) cancelInspect(state.combat);
             hudAge = TUNING.hudInterval;
@@ -643,7 +658,7 @@ const player: Plugin = {
                 if (reveal(session.explored, state.position) || tool !== undefined || pickupStep !== 0 || state.selectedPickupUid !== prevSelected) {
                   hudAge = TUNING.hudInterval;
                 }
-                if (finishDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
+                if (finishDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; mapOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
               }
             }
           }

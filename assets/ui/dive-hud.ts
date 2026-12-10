@@ -9,6 +9,7 @@ import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar,
   popKeycap, vectorPath } from './components.ts';
 import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap } from './dive-minimap.ts';
+import { createDiveExploreMap } from './dive-explore-map.ts';
 import type { PopMotionController } from './pop-motion.ts';
 import { iconImg } from './pop-plate.ts';
 import { TOOL_ICONS, ITEM_ICONS, UI_ICONS } from './registry.ts';
@@ -51,6 +52,7 @@ export function syncHitmark(
 export function createDiveHud(deps: DiveHudDeps) {
   const { uiCtx, slot, show, rebuild, text, width, el } = deps;
   const renderMinimap = createDiveMinimap(deps);
+  const renderExploreMap = createDiveExploreMap(deps);
   const inventory = createDiveInventory(deps);
   for (const name of ['open-bar', 'dive-tool-progress'] as const) {
     const meter = slot(name).querySelector<HTMLElement>('.dive-meter')!;
@@ -380,16 +382,18 @@ export function createDiveHud(deps: DiveHudDeps) {
 
   function renderHud(s: State | null, overlay: boolean) {
     const dive = s?.screen === 'dive';
+    const mapState = dive && s.mapOpen ? s : null;
+    renderExploreMap(mapState);
     if (dive && exiting) clearExitState();
     if (!dive && exiting) {
       renderPrompt(false, '');
       return;
     }
-    const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
+    const firstPerson = !!(dive && s?.pointerLocked && !overlay && !mapState && !s.pauseOpen);
     show('reticle', firstPerson);
     show('focus', firstPerson);
     renderPrompt(
-      !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen),
+      !!(dive && s && !s.pointerLocked && !overlay && !mapState && !s.pauseOpen),
       s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单' : ZH.resume,
     );
 

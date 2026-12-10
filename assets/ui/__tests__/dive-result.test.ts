@@ -425,7 +425,7 @@ it('scatters dive HUD on entry, keeps 3D canvas visible without prompt until cur
       ...publicSession(s), channel: 'salvage/state', saveLoaded: true, save: toSave(s, true),
       newGameSequence: 0, coach: null, sceneMode, sceneReady: sceneMode === 'dive', sceneFailed: false,
       pointerLocked: s.screen === 'dive', position: [0, 0, 0], yaw: 0, pitch: 0,
-      chart: { deck: 1, room: null, zone: null, explored: [] }, bagOpen: false, alert: null,
+      chart: { deck: 'L0', room: null, zone: null, explored: [] }, bagOpen: false, alert: null,
       coachIndex: 0, coachTotal: 0, gallery: null, roomLab: false, roomLabSeed: 0,
     } }));
 

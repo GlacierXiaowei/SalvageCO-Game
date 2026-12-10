@@ -209,9 +209,7 @@
   height: var(--fx-dive-map-size);
 }
 .dive-map-content, .dive-map-regions { position: absolute; inset: 0; }
-.dive-map-room, .dive-map-player, .dive-map-chest { position: absolute; }
-.dive-map-room { background: var(--fx-dive-color-map-room); }
-.dive-map-room[data-aisle="true"] { background: var(--fx-dive-color-map-aisle); }
+.dive-map-player, .dive-map-chest { position: absolute; }
 .dive-map-player { width: var(--fx-dive-map-player-size); height: var(--fx-dive-map-player-size); }
 .dive-map-chest {
   width: var(--fx-dive-map-chest-size);

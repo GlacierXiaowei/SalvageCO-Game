@@ -1,18 +1,11 @@
 import { SUB_DIVE } from '../../src/data/room-modules.ts';
 import { TUNING } from '../../src/data/config.ts';
 import { SHIP } from '../../src/data/ship.ts';
-import { ROOMS } from '../../src/logic/minimap.ts';
 import { popDivePlate, popKeycap, vectorPath } from './components.ts';
+import { createDiveMapLayer, fitDeck } from './dive-map-layer.ts';
 import type { GuideView, State } from './guide-view.ts';
-import { iconImg } from './pop-plate.ts';
-import { UI_ICONS } from './registry.ts';
+import { EXPLORE_MAP_DECKS } from './registry.ts';
 import { COLORS, DIVE_COLORS, DIVE_HUD as hud, STAGE } from './tokens.ts';
-
-const deckLabel = { 1: 'L0', 2: 'B1', 3: 'B2' } as const;
-const mapScale = (hud.mapSize - 2 * hud.mapPadding) / SHIP.length;
-const mapX = (x: number) => hud.mapSize / 2 + x * mapScale;
-const mapY = (z: number) => hud.mapSize / 2 + z * mapScale;
-const boundMap = (v: number) => Math.min(hud.mapSize - hud.mapPadding, Math.max(hud.mapPadding, v));
 
 /** Project the extraction point through the same vertical FOV and aspect ratio as the dive camera. */
 export function diveExitCue({ position, yaw, pitch }: Pick<State, 'position' | 'yaw' | 'pitch'>) {
@@ -53,62 +46,38 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
     popDivePlate(uiCtx, map, hud.mapCut, DIVE_COLORS.map, COLORS.darkStroke);
     const content = el('div', 'dive-map-content');
     const regions = el('div', 'dive-map-regions');
-    const player = iconImg(uiCtx, UI_ICONS.minimapPlayerArrow, 'dive-map-player', '玩家位置');
     const legend = el('div', 'dive-map-legend');
     legend.append(el('span', 'dive-map-deck'), popKeycap(uiCtx, 'M', 'yellow'));
-    content.append(regions, player, legend);
+    const open = el('button', 'dive-minimap-open');
+    open.type = 'button';
+    open.dataset.uiAction = 'open-map';
+    open.setAttribute('aria-label', '探索地图');
+    open.setAttribute('aria-keyshortcuts', 'M');
+    content.append(regions, legend, open);
     map.append(content);
   });
   const map = slot('dive-minimap');
   const regions = map.querySelector<HTMLElement>('.dive-map-regions')!;
-  const player = map.querySelector<HTMLElement>('.dive-map-player')!;
+  const layer = createDiveMapLayer(uiCtx, regions, 'mini');
   const deck = map.querySelector<HTMLElement>('.dive-map-deck')!;
   const exit = slot('dive-exit');
   uiCtx.draw(exit, () => ({
     stroke: hud.exitStroke,
     markup: vectorPath(hud.exitPath, COLORS.hazardYellow, COLORS.ink, hud.exitStroke),
   }));
-  let geometryKey = '';
   let lastPoseKey = '';
 
   return (state: State) => {
-    const { chart, containers, position, yaw, pitch } = state;
-    let key = `${chart.deck}|${chart.explored.join(',')}`;
-    for (let i = 0; i < containers.length; i++) {
-      const c = containers[i];
-      if (c.level === chart.deck) key += `|${c.id}:${c.pos[0]},${c.pos[2]}:${c.opening.done ? 1 : 0}`;
-    }
-    if (key !== geometryKey) {
-      geometryKey = key;
-      const visible = ROOMS.filter(room => room.deck === chart.deck && chart.explored.includes(room.id));
-      const chests = containers.filter(c => c.level === chart.deck && visible.some(room =>
-        c.pos[0] >= room.x0 && c.pos[0] <= room.x1 && c.pos[2] >= room.z0 && c.pos[2] <= room.z1));
-      const rooms = visible.map(room => {
-        const tile = el('div', 'dive-map-room');
-        tile.dataset.aisle = String(room.id.includes('aisle'));
-        tile.style.left = mapX(room.x0) + 'px';
-        tile.style.top = mapY(room.z0) + 'px';
-        tile.style.width = (room.x1 - room.x0) * mapScale + 'px';
-        tile.style.height = (room.z1 - room.z0) * mapScale + 'px';
-        return tile;
-      });
-      const marks = chests.map(c => {
-        const icon = iconImg(uiCtx, c.opening.done ? UI_ICONS.minimapChestOpened : UI_ICONS.minimapChestClosed,
-          'dive-map-chest', c.opening.done ? '已开容器' : '未开容器');
-        icon.style.left = mapX(c.pos[0]) + 'px';
-        icon.style.top = mapY(c.pos[2]) + 'px';
-        return icon;
-      });
-      regions.replaceChildren(...rooms, ...marks);
-      deck.textContent = deckLabel[chart.deck];
-    }
+    const { chart, position, yaw, pitch } = state;
+    const art = EXPLORE_MAP_DECKS[chart.deck];
+    const size = hud.mapSize - 2 * hud.mapPadding;
+    const factor = fitDeck(chart.deck, size, size);
+    layer.sync(state, chart.deck);
+    layer.paint(state, chart.deck, factor, (hud.mapSize - art.width * factor) / 2, (hud.mapSize - art.height * factor) / 2);
+    if (deck.textContent !== art.label) deck.textContent = art.label;
     const poseKey = `${position[0]}|${position[1]}|${position[2]}|${yaw}|${pitch}`;
     if (poseKey === lastPoseKey) return;
     lastPoseKey = poseKey;
-
-    player.style.left = boundMap(mapX(position[0])) + 'px';
-    player.style.top = boundMap(mapY(position[2])) + 'px';
-    player.style.transform = `translate(-50%, -50%) rotate(${yaw}rad)`;
 
     const cue = diveExitCue(state);
     show('dive-exit', cue !== null);

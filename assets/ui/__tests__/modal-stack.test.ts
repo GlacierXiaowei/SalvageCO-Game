@@ -111,7 +111,7 @@ async function mount(reducedMotion = true) {
     session.screen = screen;
     port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
-      position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
+      position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 'L0', room: null, zone: null, explored: [] },
       ...patch,
     } }));
   };
@@ -144,6 +144,26 @@ async function mount(reducedMotion = true) {
     slot, query, click, action, escape, key, entries, scrims, animations, settle, finishMotion, state, enterHub,
   };
 }
+
+it('routes M, the minimap and map close controls without opening the pause menu', async () => {
+  const view = await mount();
+  const actions = () => view.rawActions.filter(a => a.action !== 'audio-play').map(a => a.action);
+  view.state('dive', { mapOpen: false, pointerLocked: true });
+  view.key('KeyM');
+  view.action('open-map');
+  expect(actions().slice(-2)).toEqual(['toggle-map', 'open-map']);
+  view.state('dive', { mapOpen: true, pointerLocked: false });
+  expect(view.slot('dive-map').hidden).toBe(false);
+  view.key('KeyM');
+  view.action('close-map', view.slot('dive-map'));
+  view.escape();
+  expect(actions().slice(-3)).toEqual(['toggle-map', 'close-map', 'close-map']);
+  expect(view.entries()).toHaveLength(0);
+  view.state('dive', { mapOpen: false, pointerLocked: false });
+  expect(view.slot('dive-map').hidden).toBe(true);
+  view.escape();
+  expect(actions().at(-1)).toBe('pause');
+});
 
 it('preserves settings tab and switch state beneath a prompt and restores its interaction', async () => {
   const view = await mount();

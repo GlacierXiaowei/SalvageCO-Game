@@ -38,7 +38,7 @@ async function mount() {
   const session = createSession(1);
   const state: State = {
     ...publicSession(session), screen: 'dive', pointerLocked: true, coach: null, channel: 'salvage/state',
-    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
+    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 'L0', room: null, zone: null, explored: [] },
     bagOpen: false, alert: null, coachIndex: 0, coachTotal: 0, saveLoaded: true, newGameSequence: 0,
     save: toSave(session, true), gallery: null, roomLab: false, roomLabSeed: 0,
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
@@ -128,13 +128,13 @@ it('shows directional stamina changes and only shows the extraction arrow off sc
   expect(query('.dive-stamina')?.dataset.flow).toBe('draining');
   expect(query('.dive-exit-arrow')?.hidden).toBe(false);
   state.stamina += 1;
-  const room = ROOMS.find(r => r.id === 'd1-bridge')!;
-  state.position = [(room.x0 + room.x1) / 2, SHIP.deck + 1, (room.z0 + room.z1) / 2];
+  const room = ROOMS.find(r => r.deck === 'L0')!;
+  state.position = [(SHIP.bridge.x0 + SHIP.bridge.x1) / 2, SHIP.deck + 1, 0];
   state.chart = { ...publicChart([], [0, 0, 0]), deck: room.deck, room: room.id, explored: [room.id] };
   render();
   expect(query('.dive-stamina')?.dataset.flow).toBe('recovering');
   expect(query('.dive-exit-arrow')?.hidden).toBe(true);
-  expect(query('.dive-map-room')).toBeTruthy();
+  expect(query('.dive-map-regions clipPath rect')).toBeTruthy();
   expect(query('.dive-map-player')).toBeTruthy();
   expect(query('.dive-map-legend')?.textContent).toBe('L0M');
   state.position[1] = SHIP.deck + SHIP.bridge.height + 1;
@@ -156,6 +156,33 @@ it('keeps the upward extraction arrow from covering the oxygen clock', async () 
   expect(Number(rotation)).toBeCloseTo(0);
 });
 
+it('switches five map decks and reveals container markers only in charted rooms at their actual altitude', async () => {
+  const { state, query, render, shadow } = await mount();
+  const room = ROOMS.find(r => r.deck === 'B1')!;
+  const pos = [(room.x0 + room.x1) / 2, -32, (room.z0 + room.z1) / 2];
+  state.containers = [{ id: 'b1-chest', pos, level: 1, opening: { done: false } }] as State['containers'];
+  Object.assign(state, { mapOpen: true, pointerLocked: false });
+  render();
+  const map = '[data-slot="dive-map"]';
+  expect(query(map)?.hidden).toBe(false);
+  expect(query('[data-slot="prompt"]')?.hidden).toBe(true);
+  expect([...shadow.querySelectorAll<HTMLElement>(`${map} [data-deck]`)].map(el => el.dataset.deck))
+    .toEqual(['L+2', 'L+1', 'L0', 'B1', 'B2']);
+  query(`${map} [data-deck="B1"]`)!.click();
+  expect(query(`${map} .dive-deck-fog`)?.getAttribute('href')).toBe('ui/maps/deck-b1.svg');
+  expect(query(`${map} .dive-map-chest`)).toBeNull();
+  state.chart.explored.push(room.id);
+  render();
+  expect(query(`${map} .dive-map-chest`)?.getAttribute('alt')).toBe('未开宝箱');
+  state.containers[0].opening.done = true;
+  render();
+  expect(query(`${map} .dive-map-chest`)?.getAttribute('alt')).toBe('已开宝箱');
+  expect(query(`${map} .dive-map-player`)?.hidden).toBe(true);
+  query(`${map} .dive-map-actions button:last-child`)!.click();
+  expect(query(`${map} [data-deck="L0"]`)?.getAttribute('aria-pressed')).toBe('true');
+  expect(query(`${map} .dive-map-player`)?.hidden).toBe(false);
+});
+
 it('projects a depleting light and keeps the unlimited helmet meter full', () => {
   const session = createSession(42);
   session.dive.lightSeconds = equipmentLimits(session.company).lightSeconds / 2;
@@ -170,7 +197,7 @@ it('projects a depleting light and keeps the unlimited helmet meter full', () =>
 
 it('shows the opening bar and compact F hint, then selects just one pickup row and marks full bags', async () => {
   const { state, query, render, shadow } = await mount();
-  const chest = { id: 'c', opening: { started: true, done: false, progress: .64 } } as State['containers'][number];
+  const chest = { id: 'c', pos: [0, -28, 0], opening: { started: true, done: false, progress: .64 } } as State['containers'][number];
   Object.assign(state, { target: { type: 'container', id: chest.id }, containers: [chest] });
   render();
   expect(query('.reticle')?.hidden).toBe(false);

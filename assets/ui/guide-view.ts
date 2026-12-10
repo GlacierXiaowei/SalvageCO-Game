@@ -20,6 +20,8 @@ export type State = ReturnType<typeof publicSession> & {
   yaw: number;
   pitch: number;
   bagOpen: boolean;
+  mapOpen?: boolean;
+  mapMonsters?: readonly { id: string; pos: readonly number[] }[];
   pauseOpen?: boolean;
   pointerLocked: boolean;
   alert: keyof typeof ZH.alerts | null;
