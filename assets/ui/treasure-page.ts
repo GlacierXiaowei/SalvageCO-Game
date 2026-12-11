@@ -1,6 +1,7 @@
 
 import {
-  FIRST_TEN_DRAW_THRESHOLD, TREASURE_DRAW_OPTIONS, type TreasureBatch, type TreasureDrawCount, type TreasureRewardResult,
+  TREASURE_CASH, TREASURE_DRAW_OPTIONS, TREASURE_PITY_CAPS, TREASURE_TICKET_AMOUNT,
+  type TreasureBatch, type TreasureDrawCount, type TreasureRewardResult,
 } from '../../src/logic/treasure-gacha.ts';
 import { popBackButton, popButton, popConfirmModal, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
 import { el, iconImg, vectorPath } from './pop-plate.ts';
@@ -171,13 +172,19 @@ export function renderTreasureOverlay(ctx: UiFactoryContext, batch: TreasureBatc
 }
 
 const treasureRules = [
-  ['开启条件', '单抽 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[1].threshold)
-    + '；十连 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[10].threshold)
-    + '（首次十连免保留，≥ ' + formatMoney(FIRST_TEN_DRAW_THRESHOLD) + '）'],
+  ['开启条件', '当前现金需满足：单抽 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[1].threshold)
+    + '；十连 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[10].threshold)],
   ['单次消耗', '抽一次 ' + formatMoney(TREASURE_DRAW_OPTIONS[1].cost) + '    抽十次 ' + formatMoney(TREASURE_DRAW_OPTIONS[10].cost)],
-  ['保底机制', '每 10 抽必出蓝色及以上现金，每 60 抽必出紫色及以上现金\n刷新券享有独立保底机制，每 15 抽必出一个刷新券'],
-  ['白色品质', '现金 ¥ 500 / ¥ 2,000 / ¥ 3,000 / ¥ 5,000'],
-  ['蓝及以上', '蓝：合同刷新券 ×1 / 现金 ¥ 30,000    紫：¥ 150,000\n金：¥ 500,000    红：¥ 2,000,000'],
+  ['保底机制', [
+    `每 ${TREASURE_PITY_CAPS.pityBlueSkin} 抽必出蓝色及以上品质物品，每 ${TREASURE_PITY_CAPS.pityPurpleSkin} 抽必出紫色及以上品质物品`,
+    `每 ${TREASURE_PITY_CAPS.pityGold} 抽必出金色及以上品质物品`,
+    `刷新券享有独立保底机制，每 ${TREASURE_PITY_CAPS.pityTicket} 抽必出一个刷新券`,
+  ].join('\n')],
+  ['白色品质', '现金 ' + TREASURE_CASH.white.map(formatMoney).join(' / ')],
+  ['蓝色品质', `现金 ${formatMoney(TREASURE_CASH.blue)} 或合同刷新券 ×${TREASURE_TICKET_AMOUNT}`],
+  ['紫色品质', '现金 ' + formatMoney(TREASURE_CASH.purple)],
+  ['金色品质', '现金 ' + formatMoney(TREASURE_CASH.gold)],
+  ['红色品质', '现金 ' + formatMoney(TREASURE_CASH.red)],
 ] as const;
 
 function rulePanelHalftone(): string {
