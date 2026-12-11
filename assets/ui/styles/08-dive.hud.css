@@ -104,6 +104,21 @@
   width: var(--fx-dive-slot-icon);
   height: var(--fx-dive-slot-icon);
 }
+.dive-tools .pop-slot-icon--photo {
+  position: absolute;
+  inset: calc(var(--fx-stroke-detail) / 2);
+  width: calc(100% - var(--fx-stroke-detail));
+  height: calc(100% - var(--fx-stroke-detail));
+  object-fit: cover;
+  clip-path: polygon(0 0, calc(100% - var(--fx-dive-slot-cut)) 0, 100% var(--fx-dive-slot-cut),
+    100% 100%, var(--fx-dive-slot-cut) 100%, 0 calc(100% - var(--fx-dive-slot-cut)));
+}
+.dive-tools .pop-slot-icon--photo ~ .pop-slot-key,
+.dive-inv-slot .pop-slot-icon--photo ~ .pop-slot-key {
+  background: var(--fx-dive-color-count);
+  border-radius: var(--fx-dive-count-radius);
+  padding-inline: var(--fx-dive-inv-slot-key-top);
+}
 .pop-slot--dive .pop-slot-key {
   top: var(--fx-dive-slot-key-top);
   right: var(--fx-dive-slot-key-right);

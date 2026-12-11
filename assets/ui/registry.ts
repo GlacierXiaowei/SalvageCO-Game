@@ -161,7 +161,7 @@ export const UI_ICONS = {
   close: 'ui/icons/close.svg',
   currencyYenBadge: 'ui/icons/currency-yen-badge.svg',
   currencyYen: 'ui/icons/currency-yen.svg',
-  diveNightVision: PRODUCT_PHOTOS.goggles,
+  diveNightVision: 'ui/icons/dive-night-vision.svg',
   dnaPotential: 'ui/icons/dna-potential.svg',
   filter: 'ui/icons/filter.svg',
   helmContract: 'ui/icons/helm-contract.svg',
