@@ -18,7 +18,7 @@ import { BG_PLATES, LOADING_STATUSES, applyBgPlate } from './registry.ts';
 import { createGuideView, type BasePage, type GuideView, type State } from './guide-view.ts';
 import { createShowcase } from './showcase.ts';
 import { createDiveResult } from './dive-result.ts';
-import { createDiveHud, createHitmark, syncHurtFlash } from './dive-hud.ts';
+import { createDiveHud, syncHurtFlash } from './dive-hud.ts';
 import { createLoadingFlow } from './loading-flow.ts';
 import { createEquipmentView } from './equipment-view.ts';
 import { createModalStack, type ModalEntry } from './modal-stack.ts';
@@ -167,8 +167,6 @@ export async function createGuideUi(
     },
   });
   const combatOverlay=shadow.querySelector<HTMLElement>('.combat-lab-overlay')!;
-  const combatSpearBar=combatOverlay.querySelector<HTMLElement>('[data-combat-spear-bar]')!;
-  const combatSpearFill=combatOverlay.querySelector<HTMLElement>('[data-combat-spear-fill]')!;
   const combatAction=combatOverlay.querySelector<HTMLElement>('[data-combat-action]')!;
   const combatLabel=combatOverlay.querySelector<HTMLElement>('[data-combat-label]')!;
   const combatBar=combatOverlay.querySelector<HTMLElement>('[data-combat-bar]')!;
@@ -177,8 +175,6 @@ export async function createGuideUi(
   const combatHurt=combatOverlay.querySelector<HTMLElement>('[data-combat-hurt]')!;
   const combatStun=combatOverlay.querySelector<HTMLElement>('[data-combat-stun]')!;
   const combatStunVeil=combatOverlay.querySelector<HTMLElement>('[data-combat-stun-veil]')!;
-  const combatMark=createHitmark(combatOverlay.querySelector<HTMLElement>('[data-combat-hitmark]')!);
-  const combatReticle=combatOverlay.querySelector<HTMLElement>('.reticle')!;
   let lastHurtAt=-10;
   let combatBarRatio = 0;
   let combatBarColor: string = COLORS.hazardYellow;
@@ -614,10 +610,6 @@ export async function createGuideUi(
     combatOverlay.hidden=!combat;
     slot('lab-location').classList.toggle('combat',!!combat);
     if(combat) {
-      const reticleVisible = s.pointerLocked && !combat.safe;
-      combatReticle.style.visibility = reticleVisible ? '' : 'hidden';
-      combatSpearBar.hidden=!combat.spear.active;
-      combatSpearFill.style.width=(combat.spear.progress*100)+'%';
       combatAction.hidden=!combat.bar;
       if(combat.bar) {
         combatLabel.textContent=combat.bar.label;
@@ -634,20 +626,15 @@ export async function createGuideUi(
       combatHit.textContent = showLabHitDetails ? combat.hit : '';
       combatHit.hidden = !combatHit.textContent;
       lastHurtAt = syncHurtFlash(combatHurt, combat.hurtAt, combat.time, lastHurtAt);
-      // 打中目标：准星中央 ✕ 闪一下（白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。
-      combatMark.sync(reticleVisible, combat.markAt, combat.time, combat.mark);
       // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。
       const stunned=combat.stun>0;
       combatStun.hidden=!stunned; combatStunVeil.hidden=!stunned;
       if(stunned) combatStun.textContent='眩晕 '+combat.stun.toFixed(1)+'s';
       text('lab-location',combat.status+'\n'+combat.keys+'　N '+(s!.nightVision?'夜视':'头灯'));
-    } else {
-      combatMark.reset();
-      if (s?.roomLab) {
-        const [x, y, z] = s.position;
-        const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
-        text('lab-location', `种子 ${s.roomLabSeed}   X ${(x - FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);
-      }
+    } else if (s?.roomLab) {
+      const [x, y, z] = s.position;
+      const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
+      text('lab-location', `种子 ${s.roomLabSeed}   X ${(x - FREIGHTER_PREVIEW_X).toFixed(2)}   Y ${y.toFixed(2)}   Z ${z.toFixed(2)} m   |   ${nvLabel} [按N切换]`);
     }
 
     const bgLayer = slot('bg-layer');
@@ -684,9 +671,13 @@ export async function createGuideUi(
       renderLocalModals();
       syncCanvasVisibility(doc, true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
-      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'potential', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus'] as const) {
+      for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'potential', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'focus'] as const) {
         show(name, false);
       }
+      diveHud.renderAim(combat ? {
+        safe: combat.safe, spearCharge: combat.spear.active ? combat.spear.progress : undefined,
+        markAt: combat.markAt, mark: combat.mark, combatTime: combat.time,
+      } : null, !!(combat && s?.pointerLocked));
       renderPrompt(!!(s?.roomLab || s?.gallery) && !s.pointerLocked, ZH.resume);
       return;
     }

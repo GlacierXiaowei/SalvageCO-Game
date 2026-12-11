@@ -8,7 +8,7 @@ import { PACKAGE_IDS } from './shared/asset-refs.ts';
 // 颜色表在 src/data/palette.ts；这里只把它变成材质资产。
 export { MATERIAL_NAMES } from '../src/data/palette.ts';
 
-const { metal, gloss, glow } = VOXEL_SURFACES;
+const { metal, gloss, glow, 'cockpit-glass': cockpitGlass } = VOXEL_SURFACES;
 const waterBlend = {
   depthWriteEnabled: false, cullMode: 'none',
   blend: {
@@ -43,6 +43,8 @@ export default definePack({
     'material/voxel-metal': Materials.standard({ baseColor: [1, 1, 1, 1], ...metal }),
     'material/voxel-gloss': Materials.standard({ baseColor: [1, 1, 1, 1], ...gloss }),
     'material/voxel-glow': Materials.unlit([glow.strength, glow.strength, glow.strength, 1]),
+    'material/voxel-cockpit-glass': Materials.unlit([1, 1, 1, cockpitGlass.opacity], {
+      queue: RenderQueue.Transparent, renderState: { ...waterBlend, cullMode: 'back' } }),
     // 藏品本体：全品质统一走 collectible_surface（360° 固有色自亮保底 + 菲涅尔轮廓光，固定本体色提亮），无点光。
     ...Object.fromEntries(['matte', 'metal', 'gloss'].map((kind, k) =>
       [`material/item-lit-${kind}`, Materials.standard({

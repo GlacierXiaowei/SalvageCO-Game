@@ -6085,25 +6085,8 @@ button.pop-slot {
   pointer-events: none;
 }
 
-.combat-spear-bar {
-  position: absolute;
-  left: 50%;
-  top: 554px;
-  width: 60px;
-  height: 6px;
-  transform: translateX(-50%);
-  background: #334155;
-}
-
-.combat-spear-bar[hidden],
 .combat-action-hud[hidden] {
   display: none;
-}
-
-.combat-spear-fill {
-  width: 0;
-  height: 100%;
-  background: var(--fx-color-white);
 }
 
 .combat-hit {
@@ -6844,6 +6827,7 @@ button.pop-slot {
 .dive-stamina svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .dive-stamina[data-flow="recovering"] { color: var(--fx-color-white); }
 
+.reticle, .dive-charge { pointer-events: none; }
 .reticle {
   left: var(--fx-dive-reticle-x);
   top: var(--fx-dive-reticle-y);
