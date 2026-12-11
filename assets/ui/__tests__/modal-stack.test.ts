@@ -167,11 +167,33 @@ it('routes M, the minimap and map close controls without opening the pause menu'
   expect(actions().at(-1)).toBe('pause');
 });
 
-it('only restores audio defaults when the confirmation is accepted', async () => {
+it('only restores audio and render-scale defaults when the confirmation is accepted', async () => {
   const view = await mount();
   view.action('menu-settings');
   await view.settle();
   const [settings] = view.entries();
+  const tabs = [...settings.querySelectorAll<HTMLButtonElement>('.start-settings-tab')];
+  expect(tabs.map(t => t.textContent?.trim())).toEqual(['画面', '音频', '按键']);
+  expect(tabs.map(t => t.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  const resetBtn = view.query('.start-settings-reset', settings) as HTMLButtonElement;
+  expect(resetBtn.hidden).toBe(false);
+  const options = [...settings.querySelectorAll<HTMLButtonElement>('.start-setting-option')];
+  expect(options.map(o => o.textContent?.trim())).toEqual(['720P', '1080P', '无上限']);
+  expect(options.map(o => o.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+
+  options[0].click();
+  expect(options.map(o => o.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'render-scale', maxRenderShortSide: 720 }));
+
+  options[2].click();
+  expect(options.map(o => o.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+  expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'render-scale', maxRenderShortSide: 0 }));
+
+  tabs[2].click();
+  expect(resetBtn.hidden).toBe(true);
+  tabs[1].click();
+  expect(resetBtn.hidden).toBe(false);
+
   const slider = view.query('.start-setting-volume', settings) as HTMLInputElement;
   slider.value = '35';
   const input = slider.ownerDocument.createEvent('Event');
@@ -182,12 +204,15 @@ it('only restores audio defaults when the confirmation is accepted', async () =>
   view.action('close-modal', view.entries()[1]);
   await view.settle();
   expect(slider.value).toBe('35');
+  expect(options.map(o => o.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
   view.action('menu-settings-reset', settings);
   await view.settle();
   view.action('menu-settings-reset-confirm', view.entries()[1]);
   await view.settle();
   expect(slider.value).toBe('100');
+  expect(options.map(o => o.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
   expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'audio-volume', audio: { music: 1, sfx: 1 } }));
+  expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'render-scale', maxRenderShortSide: 1080 }));
 });
 
 it.each([

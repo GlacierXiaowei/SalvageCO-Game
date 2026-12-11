@@ -1,6 +1,7 @@
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
 import type { AudioSettings, SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
+import type { GraphicsSettings, RenderShortSide } from './save-store.ts';
 import { UI_ICONS } from './registry.ts';
 import { CHAMFERS, COLORS, SETTINGS_SLIDER, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
 
@@ -10,8 +11,15 @@ export interface SettingsAudioControls {
   set(bus: keyof AudioSettings, volume: number): void;
   reset(): void;
 }
+export interface SettingsGraphicsControls {
+  ready: Promise<void>;
+  read(): GraphicsSettings;
+  setRenderShortSide(value: RenderShortSide): void;
+  reset(): void;
+}
 type SettingsContext = UiFactoryContext & {
   audioControls: SettingsAudioControls;
+  graphicsControls: SettingsGraphicsControls;
   playSfx?: (id: SoundId) => void;
 };
 
@@ -219,9 +227,16 @@ function confirmation(ctx: UiFactoryContext, kind: 'new' | 'exit'): HTMLElement 
 }
 
 const settingsTabIcons = [
+  'M2 3h20v14H2Z M8 19h8v2H8Z',
   'M2 9h5l6-5v16l-6-5H2Z M16.5 7.5l2-2c2 2 3 4.2 3 6.5s-1 4.5-3 6.5l-2-2c1.5-1.5 2.2-3 2.2-4.5s-.7-3-2.2-4.5Z',
   'M1 5h22v14H1Z',
 ] as const;
+
+const RENDER_SCALE_OPTIONS: readonly { readonly value: RenderShortSide; readonly label: string }[] = [
+  { value: 720, label: '720P' },
+  { value: 1080, label: '1080P' },
+  { value: 0, label: '无上限' },
+];
 
 function settingsTabs(ctx: UiFactoryContext, labels: readonly string[], select: (index: number) => void): HTMLElement {
   const tabs = element(ctx, 'aside', 'start-settings-tabs');
@@ -306,10 +321,40 @@ function volumeRow(ctx: SettingsContext, bus: keyof AudioSettings, label: string
     refresh();
   });
   control.append(input, value);
-  control.addEventListener('audio-reset', sync);
+  control.addEventListener('settings-reset', sync);
   sync();
   void ctx.audioControls.ready.then(sync);
   return settingRow(ctx, label, control);
+}
+
+function renderScaleRow(ctx: SettingsContext): HTMLElement {
+  const control = element(ctx, 'div', 'start-setting-control start-setting-segmented');
+  control.setAttribute('role', 'group');
+  control.setAttribute('aria-label', '渲染分辨率');
+  const buttons = RENDER_SCALE_OPTIONS.map(option => {
+    const btn = element(ctx, 'button', 'start-setting-option', option.label);
+    btn.type = 'button';
+    btn.dataset.renderShortSide = String(option.value);
+    btn.setAttribute('aria-pressed', 'false');
+    btn.addEventListener('click', () => {
+      if (btn.getAttribute('aria-pressed') === 'true') return;
+      ctx.graphicsControls?.setRenderShortSide(option.value);
+      sync();
+      ctx.playSfx?.('ui-btn-release');
+    });
+    return btn;
+  });
+  const sync = () => {
+    const current = ctx.graphicsControls?.read().renderShortSide ?? 1080;
+    for (const [index, btn] of buttons.entries()) {
+      btn.setAttribute('aria-pressed', String(RENDER_SCALE_OPTIONS[index].value === current));
+    }
+  };
+  control.append(...buttons);
+  control.addEventListener('settings-reset', sync);
+  sync();
+  void ctx.graphicsControls?.ready.then(sync);
+  return settingRow(ctx, '渲染分辨率', control);
 }
 
 function settingsPanel(ctx: SettingsContext): HTMLElement {
@@ -318,7 +363,10 @@ function settingsPanel(ctx: SettingsContext): HTMLElement {
   close.classList.add('start-settings-close');
   face.append(close);
 
+  const displayRows = element(ctx, 'div', 'start-settings-rows');
+  displayRows.append(renderScaleRow(ctx));
   const audioRows = element(ctx, 'div', 'start-settings-rows');
+  audioRows.hidden = true;
   audioRows.append(volumeRow(ctx, 'music', ZH.musicVolume), volumeRow(ctx, 'sfx', ZH.sfxVolume));
   const keyRows = element(ctx, 'div', 'start-settings-rows start-settings-keys');
   keyRows.hidden = true;
@@ -333,10 +381,11 @@ function settingsPanel(ctx: SettingsContext): HTMLElement {
     caps.append(...keys.map(key => popKeycap(ctx, key)));
     keyRows.append(settingRow(ctx, label, caps));
   }
-  const tabs = settingsTabs(ctx, ['音频', '按键'], index => {
-    audioRows.hidden = index !== 0;
-    keyRows.hidden = index === 0;
-    reset.hidden = index !== 0;
+  const tabs = settingsTabs(ctx, ['画面', '音频', '按键'], index => {
+    displayRows.hidden = index !== 0;
+    audioRows.hidden = index !== 1;
+    keyRows.hidden = index !== 2;
+    reset.hidden = index === 2;
     reset.style.display = reset.hidden ? 'none' : '';
   });
   const reset = button(ctx, 'start-settings-reset', 'menu-settings-reset');
@@ -344,7 +393,7 @@ function settingsPanel(ctx: SettingsContext): HTMLElement {
     icon(ctx, UI_ICONS.reset, 'start-settings-reset-icon'),
     element(ctx, 'span', 'start-settings-reset-label', '恢复默认'),
   );
-  face.append(tabs, audioRows, keyRows, reset);
+  face.append(tabs, displayRows, audioRows, keyRows, reset);
   return panel;
 }
 

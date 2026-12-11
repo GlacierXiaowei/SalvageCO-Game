@@ -5,6 +5,7 @@ import { FRAME_START_SCAN_SYSTEM_NAME, INPUT_SNAPSHOT_RESOURCE_KEY, type InputSn
 import { vec3 } from '@forgeax/engine/math';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue, type PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
+import { CameraView } from '@forgeax/engine/render';
 import { Transform } from '@forgeax/engine/scene';
 import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId } from '../../src/data/config.ts';
 import { type GalleryStop } from '../../src/data/gallery.ts';
@@ -464,10 +465,21 @@ const player: Plugin = {
     };
     const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
 
+    const renderScale = { maxRenderShortSide: 1080 };
+    const syncCameraViews = () => {
+      if (world.components.resolve(CameraView.name) !== CameraView) return;
+      const entities = Array.from(world.query({ with: [CameraView] }).unwrap(), row => row.entity);
+      for (const entity of entities) {
+        world.set(entity, CameraView, { maxRenderShortSide: renderScale.maxRenderShortSide }).unwrap();
+      }
+    };
+
     ctx.effect(function* () {
       yield ctx.provide('salvagePlayer', state);
       world.insertResource('salvage/player', state);
       yield () => world.removeResource('salvage/player');
+      world.insertResource('salvage/render-scale', renderScale);
+      yield () => world.removeResource('salvage/render-scale');
       syncGate();
       yield () => clearResultBackdropTimer();
       yield () => host.setPointerLockAllowed?.(false);
@@ -496,6 +508,14 @@ const player: Plugin = {
         if (data?.channel !== 'salvage/ui') return;
         if (data.action === 'dive-warmup-finished') {
           state.diveWarmupRequested = false;
+          return;
+        }
+        if (data.action === 'render-scale') {
+          const value = data.maxRenderShortSide;
+          if (value === 720 || value === 1080 || value === 0) {
+            renderScale.maxRenderShortSide = value;
+            syncCameraViews();
+          }
           return;
         }
         if (data.action === 'audio-volume') {

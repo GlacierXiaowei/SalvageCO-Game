@@ -1,6 +1,6 @@
 import { RULES } from '../../src/data/config.ts';
 import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
-import type { SettingsAudioControls } from './start-pages.ts';
+import type { SettingsAudioControls, SettingsGraphicsControls } from './start-pages.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
 import { formatHubMoney, syncHubProfile } from './hub-pages.ts';
@@ -306,10 +306,15 @@ export function createModalStack(
       return true;
     }
     if (action === 'menu-settings-reset-confirm' && top?.spec.kind === 'settings-reset') {
-      (uiCtx as typeof uiCtx & { audioControls: SettingsAudioControls }).audioControls.reset();
-      modalStack.at(-2)?.panel.querySelectorAll('.start-setting-field').forEach(field => {
+      const settingsCtx = uiCtx as typeof uiCtx & {
+        audioControls: SettingsAudioControls;
+        graphicsControls?: SettingsGraphicsControls;
+      };
+      settingsCtx.audioControls.reset();
+      settingsCtx.graphicsControls?.reset();
+      modalStack.at(-2)?.panel.querySelectorAll('.start-setting-field, .start-setting-segmented').forEach(field => {
         const event = field.ownerDocument.createEvent('Event');
-        event.initEvent('audio-reset', false, false);
+        event.initEvent('settings-reset', false, false);
         field.dispatchEvent(event);
       });
       popModal(top);
