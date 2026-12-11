@@ -1,6 +1,10 @@
 import type { SoundId } from '../../src/data/sounds.ts';
 import type { SaveData } from '../../src/logic/save.ts';
 import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
+import {
+  createLobbyCameraTween, isCurrentLobbyRoute, lobbyCameraNow, sampleLobbyCameraTween,
+  type LobbyCameraTween, type LobbyRoute,
+} from '../../src/logic/lobby-camera.ts';
 import type { SingleFlightQueue } from './action-queue.ts';
 import { renderContractBoard } from './contract-pages.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
@@ -67,6 +71,10 @@ export function createSpatialRouter(
   let spatialBusy = false;
   let spatialFrom: SpatialRoute | null = null;
   let spatialTarget: SpatialRoute | null = null;
+  let lobbyStationSeq = 0;
+  let lobbyStation: LobbyRoute | null = null;
+  let lobbyTween: LobbyCameraTween | null = null;
+  let lobbyTimer: number | undefined;
   const treasure = createTreasureFlow(view, deps);
   const potential = createPotentialFlow(view, deps);
   const playSfx = (id: SoundId) => (uiCtx as typeof uiCtx & { playSfx?: (id: SoundId) => void }).playSfx?.(id);
@@ -234,10 +242,113 @@ export function createSpatialRouter(
     spatialTarget = null;
     deps.deferRouteRender = false;
     pendingOfferId = null;
+    if (lobbyTimer !== undefined) {
+      win.clearTimeout(lobbyTimer);
+      lobbyTimer = undefined;
+    }
     cancelSweeps();
     cancelTrackRoll();
     cancelRouteElements();
     checkLoadingReady();
+  }
+
+  function receiveLobbyStation(s: State): void {
+    if (!s.lobbyStationSeq || s.lobbyStationSeq === lobbyStationSeq) return;
+    lobbyStationSeq = s.lobbyStationSeq;
+    lobbyStation = s.lobbyStationIndex === 0 ? 'hub' : s.lobbyStationIndex === 1 ? 'contracts' : null;
+    lobbyTween = null;
+    cancelSpatialTransition();
+    for (const route of ['hub', 'contracts'] as const) {
+      clearRouteInlineStyles(route);
+      slot(route).style.removeProperty('visibility');
+      slot(route).hidden = route !== lobbyStation;
+      slot(route).inert = false;
+    }
+    deps.basePage = lobbyStation ?? 'start';
+  }
+
+  function openLobbyContracts(): void {
+    switchLobbyRoute('contracts');
+  }
+
+  function backFromLobbyContracts(): void {
+    switchLobbyRoute('hub');
+  }
+
+  function switchLobbyRoute(to: LobbyRoute): void {
+    if (!lobbyStation || deps.disposed || (spatialTarget ?? lobbyStation) === to) return;
+    const startMs = lobbyCameraNow(win.performance);
+    const fromProgress = lobbyTween ? sampleLobbyCameraTween(lobbyTween, startMs).progress : Number(lobbyStation === 'contracts');
+    lobbyTween = createLobbyCameraTween(fromProgress, to === 'contracts' ? 1 : 0, startMs);
+    const endMs = startMs + lobbyTween.durationMs;
+    const from = to === 'contracts' ? 'hub' : 'contracts';
+    const direction = to === 'contracts' ? 'forward' : 'backward';
+
+    cancelSpatialTransition();
+    const runId = spatialRouteRunId;
+    const current = () => !deps.disposed && isCurrentLobbyRoute(runId, to, spatialRouteRunId, spatialTarget);
+    spatialBusy = true;
+    spatialTarget = to;
+    const contracts = slot('contracts');
+    contracts.inert = true;
+    post({ action: 'lobby-camera', target: to, startMs, stationSeq: lobbyStationSeq });
+
+    if (!slot(from).hidden) {
+      if (to === 'contracts' && !reducedMotion()) {
+        void playArrowSweep(slot('hub').querySelector<HTMLElement>('.hub-contract-arrows > .pop-vector'));
+      }
+      void animateRouteElements(from, 'leave', direction, runId, true).then(left => {
+        if (!left || !current()) return;
+        slot(from).hidden = true;
+        clearRouteInlineStyles(from);
+        popMotion.resetScope(slot(from));
+      });
+    }
+
+    const enterMs = to === 'contracts' ? MOTION.routeRailEnter.duration : MOTION.routeEnter.duration;
+    function enter() {
+      if (!current()) return;
+      const target = slot(to);
+      const fromCurrent = !target.hidden;
+      deps.basePage = to;
+      if (!fromCurrent) target.style.visibility = 'hidden';
+      target.hidden = false;
+      render();
+      if (reducedMotion()) {
+        target.style.removeProperty('visibility');
+      } else {
+        const previous = new Set(target.getAnimations({ subtree: true }));
+        void animateRouteElements(to, 'enter', direction, runId, fromCurrent);
+        const remaining = Math.max(1, endMs - lobbyCameraNow(win.performance));
+        // Fit the route animations to the camera deadline, including any stagger.
+        for (const animation of target.getAnimations({ subtree: true })) {
+          if (previous.has(animation) || !animation.effect) continue;
+          const endTime = animation.effect.getComputedTiming().endTime as number;
+          animation.playbackRate = Math.max(1, endTime / remaining);
+        }
+      }
+
+      function settle() {
+        if (!current()) return;
+        cancelTrackRoll();
+        cancelRouteElements();
+        slot(from).hidden = true;
+        clearRouteInlineStyles(from);
+        clearRouteInlineStyles(to);
+        target.style.removeProperty('visibility');
+        lobbyStation = to;
+        spatialBusy = false;
+        spatialTarget = null;
+        contracts.inert = false;
+        lobbyTimer = undefined;
+      }
+      const remaining = endMs - lobbyCameraNow(win.performance);
+      if (remaining <= 0) settle();
+      else lobbyTimer = win.setTimeout(settle, remaining);
+    }
+    const wait = endMs - enterMs - lobbyCameraNow(win.performance);
+    if (wait > 0) lobbyTimer = win.setTimeout(enter, wait);
+    else enter();
   }
 
   function switchSpatialRoute(from: SpatialRoute, to: SpatialRoute, direction: RouteDirection): Promise<void> | void {
@@ -528,6 +639,7 @@ export function createSpatialRouter(
 
   return {
     allowsAction, handleAction, backFromContractPage, receive, renderContracts,
+    receiveLobbyStation, openLobbyContracts, backFromLobbyContracts,
     renderTreasure: treasure.render, cancelTreasure: treasure.cancel, rejectTreasure: treasure.reject,
     renderPotential: potential.render, rejectPotential: potential.reject,
     get spatialBusy() { return spatialBusy; },

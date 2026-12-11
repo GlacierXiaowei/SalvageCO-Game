@@ -49,6 +49,11 @@ export async function createGuideUi(
     layer: 50,
     onAction(action, event) {
       if (transitionQueue.isBusy()) return;
+      if (wantLobbyPreview) {
+        if (action === 'open-contracts') router.openLobbyContracts();
+        else if (action === 'contract-back') router.backFromLobbyContracts();
+        return;
+      }
       if (!router.allowsAction(action)) return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const top = topModal();
@@ -196,6 +201,7 @@ export async function createGuideUi(
   const rawSearch = searchParams.toString();
   const wantGallery = searchParams.has('gallery');
   const wantRoomLab = searchParams.has('room-lab');
+  const wantLobbyPreview = searchParams.get('room-lab') === 'lobby';
   const wantInspectLab = searchParams.has('inspect-lab');
   const wantDropLab = searchParams.has('drop-lab');
   const wantTutorialLab = searchParams.has('tutorial-lab');
@@ -280,6 +286,7 @@ export async function createGuideUi(
   });
 
   const blockTransitionKey = (event: KeyboardEvent) => {
+    if (wantLobbyPreview) return;
     if (diving && topModal() && (event.code === 'Tab' || event.code === 'KeyI')) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -293,6 +300,14 @@ export async function createGuideUi(
   win.addEventListener('keydown', blockTransitionKey, true);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (wantLobbyPreview) {
+      if (event.code !== 'Escape' && event.code !== 'Space') return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.code === 'Escape') router.backFromLobbyContracts();
+      else if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) router.openLobbyContracts();
+      return;
+    }
     if (latestState?.roomLab && searchParams.get('room-lab') === 'arena' && /^F[1-6]$/.test(event.code)) event.preventDefault();
     if (transitionQueue.isBusy()) return;
     if (router.spatialBusy) {
@@ -551,6 +566,10 @@ export async function createGuideUi(
     checkLoadingReady();
     router.receive(s);
 
+    if (s.lobbyPreview) {
+      previewRequestPending = false;
+      router.receiveLobbyStation(s);
+    }
     if (previewRequestPending) {
       previewRequestPending = false;
       if (wantInspectLab && s.screen !== 'dive') post({ action: 'inspect-lab', search: rawSearch });
@@ -615,7 +634,7 @@ export async function createGuideUi(
     const bgLayer = slot('bg-layer');
     const bgImg = slot('bg-image') as HTMLImageElement;
 
-    if (previewRequestPending || s?.gallery || s?.roomLab) {
+    if (previewRequestPending || s?.lobbyPreview || s?.gallery || s?.roomLab) {
       diving = false;
       diveHud.cancelExit();
       diveHud.cancelBagMotion();
@@ -627,9 +646,13 @@ export async function createGuideUi(
       syncCanvasVisibility(doc, true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
       for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'potential', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus'] as const) {
-        show(name, false);
+        if (!s?.lobbyPreview || (name !== 'hub' && name !== 'contracts')) show(name, false);
       }
-      renderPrompt(!!(s?.roomLab || s?.gallery) && !s.pointerLocked, ZH.resume);
+      if (s?.lobbyPreview) {
+        if (basePage === 'hub') rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
+        router.renderContracts(true, s);
+      }
+      renderPrompt(!s?.lobbyPreview && !!(s?.roomLab || s?.gallery) && !s.pointerLocked, ZH.resume);
       return;
     }
 

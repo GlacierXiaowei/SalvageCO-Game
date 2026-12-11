@@ -9,6 +9,7 @@ import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { LOBBY_CAMERAS, LOBBY_MOUNTS, LOBBY_SUB } from '../src/data/lobby-layout.ts';
+import { evalLobbyCameraPose, lobbyCameraNow, sampleLobbyCameraTween } from '../src/logic/lobby-camera.ts';
 import { HUB_CHUNKS, HUB_ASSETS } from '../src/data/hub-model.ts';
 import { hullPieces, sub } from '../src/data/freighter-model.ts';
 import { LAB_MESH_KEYS, MONSTER_MESHES } from '../src/data/game-models.ts';
@@ -384,12 +385,17 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       let dnaHelixEntity:EntityHandle|undefined;
       let dnaHelixAngle=0;
       let mode:'lab'|'dive'|undefined;
+      let settledLobbyRequest:typeof player.lobbyCameraRequest;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
         read:()=>({seed,view,active:!!stream,ready:stream?.ready??false,mounted:stream?.mounted??0,
           opened:arrangement?.pieces.filter(p=>p.opened).length??0})});
       if(unregister)yield unregister;
       function jump(index:number,{eye,look}:View=arrangement!.views[index]){
         view=index;
+        if(lobby){
+          settledLobbyRequest=undefined;
+          player.setLobbyStation?.(index);
+        }
         if(query.get('room-lab')==='items' && index>=0 && index<COLLECTIBLES.length){
           itemRow=Math.floor(index/ROW_SIZE);
           console.info(`[items] 第${itemRow+1}批 · ${index%ROW_SIZE+1} · ${COLLECTIBLES[index].name}`);
@@ -620,8 +626,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         }
       }
       world.addSystem(Update,{name:'salvage-freighter',
-        after:preset&&!lobby?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
-        before:preset&&!lobby?['salvage-camera']:[],queries:[],fn(){
+        after:preset?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
+        before:preset?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
         if(!player.sceneReady)return;
         if (player.tutorialMode) {
@@ -648,6 +654,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           return;
         }
         if(!stream)return;
+        if(lobby&&player.lobbyCameraRequest)view=player.lobbyCameraRequest.to;
         const lab=query.get('room-lab');
         const combat=!!shipAI||lab==='combat'||lab==='arena';
         if(mode==='lab'){
@@ -681,6 +688,15 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             world.set(sky,Skylight,{intensity:air.sky*(itemsDark?.08:1),color:air.skyColor,groundColor:air.groundColor}).unwrap();
           }
           if((!combat||shipAI) && input.justPressedCode('KeyF'))stream.toggleDoor();
+        }
+        const lobbyRequest=lobby?player.lobbyCameraRequest:undefined;
+        if(lobbyRequest&&lobbyRequest!==settledLobbyRequest){
+          const sampled=sampleLobbyCameraTween(lobbyRequest,lobbyCameraNow());
+          const pose=evalLobbyCameraPose(sampled.progress);
+          world.getResource<{place:(p:V3,yaw:number,pitch:number)=>void}>('salvage/debug').place(
+            add(pose.eye,[originX,0,0]),pose.yaw,pose.pitch,
+          );
+          if(sampled.done)settledLobbyRequest=lobbyRequest;
         }
         const dt=world.getResource(Time).delta;
         if(lobby&&dnaHelixEntity!==undefined){

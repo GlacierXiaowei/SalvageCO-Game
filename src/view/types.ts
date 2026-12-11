@@ -2,6 +2,7 @@ import type { EntityHandle } from '@forgeax/engine/ecs';
 import type { ContractId, ItemId } from '../data/config.ts';
 import type { GalleryStop } from '../data/gallery.ts';
 import type { StationId } from '../data/hub.ts';
+import type { LobbyCameraTween } from '../logic/lobby-camera.ts';
 import type { V3 } from '../logic/movement.ts';
 import type { Dive } from '../logic/dive.ts';
 import type { Session } from '../logic/session.ts';
@@ -54,6 +55,9 @@ export interface SalvagePlayer extends Dive {
   roomLabSeed: number;
   toggleFreighterDoor?: () => void;
   roomLabSearch?: string;
+  /** `?room-lab=lobby` 下 2D UI 发往 3D 预览相机的高优先转场请求与机位回传。 */
+  lobbyCameraRequest?: LobbyCameraTween;
+  setLobbyStation?: (index: number) => void;
   /** 预览/实机夜视仪开关（按 N 切换，或 URL 传 &nv=1 默认开启）。 */
   nightVision: boolean;
   /** 头灯压暗过渡（camera.pack 每帧写入）：0 = 头灯开启、完全压暗到 HEADLAMP.surfaceDim，1 = 不压暗；未写入时按 1。 */
