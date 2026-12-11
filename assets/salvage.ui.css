@@ -4419,12 +4419,9 @@ button.pop-slot {
   background: var(--fx-color-prep-slot);
 }
 
-.prep-slot > .pop-slot-icon {
+.prep-slot > .pop-slot-icon--photo {
   width: 100%;
   height: 100%;
-}
-
-.prep-slot > .pop-slot-icon--photo {
   object-fit: cover;
 }
 
