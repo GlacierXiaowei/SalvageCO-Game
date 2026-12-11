@@ -1,5 +1,6 @@
 import { ammoLabel } from '../../src/logic/combat-sandbox.ts';
 import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
+import { mineCount, repairUses } from '../../src/logic/consumable-slots.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
@@ -11,7 +12,7 @@ import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap, projectWaypoint } from './dive-minimap.ts';
 import type { PopMotionController } from './pop-motion.ts';
 import { iconImg } from './pop-plate.ts';
-import { TOOL_ICONS, ITEM_ICONS, UI_ICONS } from './registry.ts';
+import { lootIcon, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
 import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, RESULT_MOTION, STAGE } from './tokens.ts';
 import type { State, GuideView } from './guide-view.ts';
 import { tweenFrames, type TweenHandle } from './tween.ts';
@@ -141,11 +142,11 @@ export function createDiveHud(deps: DiveHudDeps) {
       for (let i = 0; i < hud.toolSlots; i++) {
         const item = loadout[i];
         const count = item?.id === 'harpoon' ? ammoLabel(s.harpoonMag, s.harpoonReserve)
-          : item?.id === 'shockMine' ? `×${s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
+          : item?.id === 'shockMine' ? `×${s.loadout ? mineCount(s.loadout[i]?.key ?? null) : s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
           : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key))
-          : item?.id === 'repair' ? `×${s.kits}` : undefined;
+          : item?.id === 'repair' ? `×${s.loadout ? repairUses(s.loadout[i]?.key ?? null) : s.kits}` : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
-          iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
+          iconSrc: item ? toolIcon(item) : undefined,
           label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
           iconTint: i === selected ? COLORS.hazardYellow : COLORS.white,
           durabilityRatio: item?.id === 'saw' ? s.sawRatio : undefined }));
@@ -162,7 +163,8 @@ export function createDiveHud(deps: DiveHudDeps) {
       durabilityRatio: equipped ? charges / SURGE_SPEC.maxCharges : undefined,
     });
     const activeNv = Boolean(s.nightVisionActive ?? s.nightVision);
-    rebuild('dive-light', `${activeNv}`, parent => {
+    const hasNv = s.hasNightVision;
+    rebuild('dive-light', `${activeNv}|${hasNv}`, parent => {
       const slotNode = popSquareSlot(uiCtx, {
         hudFace: 'wing',
         iconSrc: activeNv ? UI_ICONS.diveNightVision : TOOL_ICONS.helmetLight,
@@ -174,7 +176,8 @@ export function createDiveHud(deps: DiveHudDeps) {
         slotNode.querySelector('.pop-vector')?.remove();
         popDivePlate(uiCtx, slotNode, hud.slotCut, COLORS.ink, COLORS.hazardYellow);
       }
-      parent.append(slotNode, popKeycap(uiCtx, 'N'));
+      parent.append(slotNode);
+      if (hasNv || activeNv) parent.append(popKeycap(uiCtx, 'N'));
     });
     const lightFill = slot('dive-light').querySelector<HTMLElement>('.pop-slot-bar-fill')!;
     const lightRatio = Math.max(0, Math.min(1, activeNv ? (s.nightVisionRatio ?? s.lightRatio) : s.lightRatio));
@@ -190,7 +193,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     const row = popDivePlate(uiCtx, el('div', 'dive-pickup-row'), hud.rowCut,
       selected ? COLORS.darkControl : DIVE_COLORS.pickupRow, selected ? COLORS.hazardYellow : DIVE_COLORS.pickupStroke, hud.rowStroke);
     row.dataset.selected = String(selected);
-    const icon = iconImg(uiCtx, ITEM_ICONS[item.id], 'dive-pickup-icon');
+    const icon = iconImg(uiCtx, lootIcon(item), 'dive-pickup-icon');
     icon.style.borderColor = quality;
     const name = el('span', 'dive-pickup-name', itemName(item));
     name.style.color = quality;

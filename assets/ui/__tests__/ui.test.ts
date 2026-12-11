@@ -111,7 +111,7 @@ it('registers every SVG icon, PNG plate, item icon, tool icon and matches meta r
   const iconsDir = await readdir(new URL('../icons/', import.meta.url));
   const bgDir = await readdir(new URL('../bg/', import.meta.url));
   const diskAssets = [
-    ...iconsDir.filter(f => f.endsWith('.svg')).map(f => `ui/icons/${f}`),
+    ...iconsDir.filter(f => /\.(svg|png)$/.test(f)).map(f => `ui/icons/${f}`),
     ...bgDir.filter(f => f.endsWith('.png')).map(f => `ui/bg/${f}`),
   ].sort();
   expect(iconsDir.filter(f => f.endsWith('.svg')).length).toBeGreaterThan(0);

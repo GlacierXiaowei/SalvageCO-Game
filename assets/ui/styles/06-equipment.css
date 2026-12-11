@@ -236,7 +236,12 @@
 .equipment-product .pop-slot { width: var(--fx-eq-gear-icon); height: var(--fx-eq-gear-icon); }
 .equipment-products--item .pop-slot { width: var(--fx-size-slot-hud); height: var(--fx-size-slot-hud); }
 .equipment-product .pop-slot-icon { width: var(--fx-eq-shop-icon); height: var(--fx-eq-shop-icon); }
-.equipment-product-name { margin-top: var(--fx-eq-shop-name-gap); font-size: var(--fx-font-size-tab-xs); font-weight: 800; }
+.equipment-product-name {
+  margin-top: var(--fx-eq-shop-name-gap);
+  font-size: var(--fx-eq-shop-name-font);
+  font-weight: 800;
+  white-space: nowrap;
+}
 .equipment-product-price { font-size: var(--fx-font-size-sub-en); }
 .equipment-products--item .equipment-product-name { font-size: var(--fx-eq-shop-item-font); }
 .equipment-products--item .equipment-product-price { font-size: var(--fx-eq-shop-price-font); }
@@ -267,6 +272,7 @@
   height: var(--fx-eq-slot-size);
 }
 .equipment-slot .pop-slot-icon { width: var(--fx-eq-bag-icon); height: var(--fx-eq-bag-icon); }
+.equipment-page .pop-slot > .pop-slot-icon--photo { width: 100%; height: 100%; object-fit: cover; }
 .equipment-carried-slots button { cursor: grab; }
 .equipment-carried-slots [data-dragging="true"] {
   cursor: grabbing;
@@ -318,14 +324,6 @@
   pointer-events: auto;
 }
 .equipment-bag-grid button { cursor: pointer; }
-.equipment-loot-glyph {
-  width: var(--fx-eq-bag-icon);
-  height: var(--fx-eq-bag-icon);
-  background: currentColor;
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
-}
 .equipment-slot[data-quality="blue"] { color: var(--fx-color-loading-blue); border-color: currentColor; }
 .equipment-slot[data-quality="purple"] { color: var(--fx-color-contract-purple); border-color: currentColor; }
 .equipment-slot[data-quality="gold"] { color: var(--fx-color-contract-gold); border-color: currentColor; }

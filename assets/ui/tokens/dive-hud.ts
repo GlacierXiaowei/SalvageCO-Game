@@ -62,7 +62,7 @@ export const DIVE_HUD = {
   staminaPath: 'M22 6c-16 32-16 92 0 124',
   staminaFillPath: 'M22 130c-16-32-16-92 0-124',
   exitPath: 'M26 3l23 42-23-9-23 9z', exitStroke: STROKES.detail,
-  oxygenPulse: '1s', openingPush: '100ms',
+  oxygenPulse: '1s', openingPush: '60ms',
   invHeaderWedgeTop: 128, invHeaderWedgeBottom: 108, invSectionStroke: 2.5,
 } as const;
 

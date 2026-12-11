@@ -1,13 +1,14 @@
 import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
+import { mineCount, repairUses } from '../../src/logic/consumable-slots.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { popButton, popCloseButton, popPanel, popSquareSlot, type UiFactoryContext } from './components.ts';
 import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter, type PanelMotionTarget } from './panel-motion.ts';
-import { chamferPolygonPath, plateFace } from './pop-plate.ts';
+import { chamferPolygonPath, iconImg, plateFace } from './pop-plate.ts';
 import type { PopMotionController } from './pop-motion.ts';
-import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './registry.ts';
+import { lootIcon, toolIcon, UI_ICONS } from './registry.ts';
 import { COLORS, DIVE_HUD as hud, DIVE_PICKUP_QUALITY, EQUIPMENT_DRAG_THRESHOLD, STAGE, STROKES } from './tokens.ts';
 import type { GuideView, State } from './guide-view.ts';
 
@@ -48,8 +49,8 @@ function formatLoadoutCount(s: State, item: { readonly id: string; readonly key?
   if (item.id === 'harpoon') return String(s.spears);
   if (item.id === SHELL_PACK && item.key) return String(packRounds(item.key));
   if (item.id === 'shotgun') return String(s.shotgunAmmo);
-  if (item.id === 'shockMine') return `×${s.mines}`;
-  if (item.id === 'repair') return `×${s.kits}`;
+  if (item.id === 'shockMine') return `×${item.key ? mineCount(item.key) : s.mines}`;
+  if (item.id === 'repair') return `×${item.key ? repairUses(item.key) : s.kits}`;
   return undefined;
 }
 
@@ -104,7 +105,7 @@ function renderDetailShell(
   ctx: UiFactoryContext,
   opts: {
     readonly className?: string;
-    readonly iconSrc: string;
+    readonly iconSrc: string | undefined;
     readonly iconColor: string;
     readonly boxColor: string;
     readonly titleColor: string;
@@ -133,12 +134,16 @@ function renderDetailShell(
   const iconBox = ctx.doc.createElement('div');
   iconBox.className = 'dive-detail-icon-box';
   iconBox.style.borderColor = opts.boxColor;
-  const icon = ctx.doc.createElement('span');
-  icon.className = 'pop-slot-icon pop-slot-icon--tinted dive-detail-icon';
-  icon.style.maskImage = `url("${ctx.resolveUrl(opts.iconSrc)}")`;
-  icon.style.backgroundColor = opts.iconColor;
-  icon.setAttribute('aria-hidden', 'true');
-  iconBox.append(icon);
+  if (opts.iconSrc?.endsWith('.png')) {
+    iconBox.append(iconImg(ctx, opts.iconSrc, 'pop-slot-icon dive-detail-icon'));
+  } else if (opts.iconSrc) {
+    const icon = ctx.doc.createElement('span');
+    icon.className = 'pop-slot-icon pop-slot-icon--tinted dive-detail-icon';
+    icon.style.maskImage = `url("${ctx.resolveUrl(opts.iconSrc)}")`;
+    icon.style.backgroundColor = opts.iconColor;
+    icon.setAttribute('aria-hidden', 'true');
+    iconBox.append(icon);
+  }
 
   const title = ctx.doc.createElement('h2');
   title.className = 'dive-detail-title';
@@ -190,7 +195,7 @@ export function renderItemDetailModal(
   }));
 
   return renderDetailShell(ctx, {
-    iconSrc: ITEM_ICONS[item.id],
+    iconSrc: lootIcon(item),
     iconColor: qualityColor,
     boxColor: qualityColor,
     titleColor: qualityColor,
@@ -202,7 +207,7 @@ export function renderItemDetailModal(
 }
 
 export function renderToolDetailModal(ctx: UiFactoryContext, detail: ToolDetailSpec): HTMLElement {
-  const iconSrc = TOOL_ICONS[detail.icon as keyof typeof TOOL_ICONS];
+  const iconSrc = toolIcon(detail);
   let actions: HTMLElement | undefined;
   if (detail.inspectable) {
     actions = ctx.doc.createElement('footer');
@@ -315,7 +320,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     const node = popSquareSlot(uiCtx, {
       size: 'bag',
       theme: 'dark',
-      iconSrc: item ? TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS] : undefined,
+      iconSrc: item ? toolIcon(item) : undefined,
       iconTint: item ? COLORS.white : undefined,
       label: item?.name,
       keycap,
@@ -435,7 +440,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
         const btn = popSquareSlot(uiCtx, {
           size: 'bag',
           theme: 'dark',
-          iconSrc: ITEM_ICONS[item.id],
+          iconSrc: lootIcon(item),
           iconTint: qualityColor,
           label: itemName(item),
           action: 'open-item-detail',
@@ -511,7 +516,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
         safeSlot = popSquareSlot(uiCtx, {
           size: 'bag',
           theme: 'dark',
-          iconSrc: ITEM_ICONS[safeItem.id],
+          iconSrc: lootIcon(safeItem),
           iconTint: qualityColor,
           label: '取出' + itemName(safeItem),
           action: 'safety-remove',
@@ -530,7 +535,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
           safeSlot = popSquareSlot(uiCtx, {
             size: 'bag',
             theme: 'dark',
-            iconSrc: ITEM_ICONS[stagedItem.id],
+            iconSrc: lootIcon(stagedItem),
             iconTint: qualityColor,
             label: itemName(stagedItem),
           });

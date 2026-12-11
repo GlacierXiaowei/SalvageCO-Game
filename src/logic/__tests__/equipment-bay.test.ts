@@ -4,13 +4,13 @@ import { createCompany } from '../economy.ts';
 import {
   buyEquipmentProduct, buyEquipmentProducts, buyEquipmentIntoCarried, carriedRepairCost, CARRY_MAX, equipmentLimits,
   equipmentView, equipFromBagToCarried, moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, repairAllEquipment,
-  repairCarriedItems, sellEquipmentItems, unequipCarriedSlot, upgradeEquipment,
+  repairPortableEquipment, sellEquipmentItems, unequipCarriedSlot, upgradeEquipment,
 } from '../equipment-bay.ts';
 import { createDive, damage, repair, stepDive, storeInSafetyBox } from '../dive.ts';
 import { plain } from '../loot.ts';
 import { publicDive, publicSession } from '../projection.ts';
 import { applySave, parseSave, toSave } from '../save.ts';
-import { applyEquipmentCommand, createSession, finishDive, launch, cancelFailedLaunch, returnToBase } from '../session.ts';
+import { abortDive, applyEquipmentCommand, createSession, finishDive, launch, cancelFailedLaunch, returnToBase } from '../session.ts';
 import { validateCarriedShellPacks } from '../shell-packs.ts';
 
 describe('equipment bay', () => {
@@ -26,7 +26,7 @@ describe('equipment bay', () => {
     const offer=s.board[0]; s.selectedOfferId=offer.id;
     expect(launch(s,offer.id)).toBe(true);
     const tick=(dt:number, input={})=>stepDive(s.dive,dt,[0,-9,38],null,false,false,input);
-    tick(1.2,{toolSlot:2,attack:true});tick(1.2,{attack:true});
+    tick(1.2,{toolSlot:0,attack:true});tick(1.2,{attack:true});
     tick(.01,{reload:true});tick(1.5);
     const saved = parseSave(toSave(s,true));
     expect(saved?.equipment?.carried[4]).toBe('product:shellPack:10');
@@ -35,7 +35,7 @@ describe('equipment bay', () => {
     const packs=equipmentView(c).stock.filter(item=>item.id==='shellPack');
     expect(packs.map(item=>item.key)).toEqual(['product:shellPack:10']);
     expect(equipFromBagToCarried(c,packs[0].key)).toBe(true);
-    expect(parseSave(toSave(s,true))?.equipment?.carried[3]).toBe(packs[0].key);
+    expect(parseSave(toSave(s,true))?.equipment?.carried[1]).toBe(packs[0].key);
   });
   it.each([
     ['suit', [100, 105, 110, 115, 125], [5000, 10000, 50000, 100000]],
@@ -132,26 +132,23 @@ describe('equipment bay', () => {
     const c = createCompany();
     const cash = c.money;
     expect(buyEquipmentProduct(c, 'repair')).toBe(true);
-    expect(c.money).toBe(cash - 800);
+    expect(c.money).toBe(cash - 4000);
     expect(c.kits).toBe(1);
     expect(buyEquipmentProduct(c, 'repair')).toBe(true);
     const [firstRepair, secondRepair] = equipmentView(c).stock.filter(item => item.id === 'repair').map(item => item.key);
     expect(firstRepair).not.toBe(secondRepair);
     expect(equipFromBagToCarried(c, firstRepair)).toBe(true);
     expect(equipmentView(c).stock.filter(item => item.id === 'repair')).toHaveLength(1);
-    expect(moveCarriedSlot(c, 2, 7)).toBe(true);
+    expect(moveCarriedSlot(c, 0, 7)).toBe(true);
     expect(equipFromBagToCarried(c, secondRepair)).toBe(true);
     expect(equipFromBagToCarried(c, firstRepair)).toBe(false);
     expect(equipmentView(c).stock.filter(item => item.id === 'repair')).toHaveLength(0);
-    expect(moveCarriedSlot(c, 0, 7)).toBe(true);
     expect(equipmentView(c).carried.map(item => item?.id ?? null)).toEqual([
-      'repair', 'harpoon', 'repair', null, null, null, null, 'crowbar',
+      'repair', null, null, null, null, null, null, 'repair',
     ]);
     expect(unequipCarriedSlot(c, 7)).toBe(true);
-    expect(equipmentView(c).stock.map(item => item.key)).toContain('fixed:crowbar');
-    expect(equipFromBagToCarried(c, 'fixed:crowbar')).toBe(true);
-    expect(c.equipment.carried[3]).toBe('fixed:crowbar');
-    expect(sellEquipmentItems(c, ['fixed:crowbar'])).toBe(0);
+    expect(equipmentView(c).stock.map(item => item.key)).toEqual([firstRepair]);
+    expect(equipFromBagToCarried(c, 'fixed:crowbar')).toBe(false);
   });
 
   it('checks out all pending items in place or rejects the purchase without changing cash or slots', () => {
@@ -159,45 +156,53 @@ describe('equipment bay', () => {
     const pending = Array<string | null>(CARRY_MAX).fill(null);
     pending[7] = 'repair';
     pending[4] = 'flare';
+    buyEquipmentProduct(c, 'crowbar');
+    const crowbarKey = equipmentView(c).stock.find(item => item.id === 'crowbar')!.key;
+    equipFromBagToCarried(c, crowbarKey);
     const cash = c.money;
-    pending[1] = 'flare';
+    pending[0] = 'flare';
     expect(buyEquipmentIntoCarried(c, pending)).toBe(false);
     expect(c.money).toBe(cash);
     expect(c.equipment.owned.flare).toBeUndefined();
-    pending[1] = null;
+    pending[0] = null;
     expect(buyEquipmentIntoCarried(c, pending)).toBe(true);
-    expect(c.money).toBe(cash - 1100);
-    expect(c.equipment.carried).toEqual(['fixed:crowbar', 'fixed:harpoon', null, null, 'product:flare', null, null, 'inst:repair:1']);
+    expect(c.money).toBe(cash - 4300);
+    expect(c.equipment.carried).toEqual([crowbarKey, null, null, null, 'product:flare', null, null, 'inst:repair:2']);
     expect(equipmentView(c).stock).toEqual([]);
   });
 
-  it('launches with arranged instanced repair kits, keeps remaining uses on extraction, and preserves legacy product:repair', () => {
+  it('preserves remaining uses for individual repair kits through save and extraction and refills each use for ¥600', () => {
     const s = createSession(2);
     const offer = s.board[0];
     s.selectedOfferId = offer.id;
     buyEquipmentProducts(s.company, ['repair', 'repair', 'repair', 'flare']);
     const repairs = equipmentView(s.company).stock.filter(item => item.id === 'repair').map(item => item.key);
     equipFromBagToCarried(s.company, repairs[0]);
-    moveCarriedSlot(s.company, 2, 7);
+    moveCarriedSlot(s.company, 0, 7);
     equipFromBagToCarried(s.company, repairs[1]);
     equipFromBagToCarried(s.company, 'product:flare');
     expect(launch(s, offer.id)).toBe(true);
     expect(s.company.kits).toBe(1);
-    expect(s.dive.loadout).toEqual(['fixed:crowbar', 'fixed:harpoon', repairs[1], 'product:flare', null, null, null, repairs[0]]);
+    expect(s.dive.loadout).toEqual([repairs[1], 'product:flare', null, null, null, null, null, repairs[0]]);
     expect(s.dive.combat.kits).toBe(12);
     damage(s.dive, 20);
     stepDive(s.dive, 0, [0, -5, 4], null, false, false, { toolSlot: 7, attack: true });
     stepDive(s.dive, 5, [0, -5, 4], null, false, false);
     expect(s.dive.combat.kits).toBe(11);
     expect(s.dive.loadout?.[7]).toBe(repairs[0]);
-    expect(toSave(s, true).equipment.carried).toEqual(s.dive.loadout);
+    expect(parseSave(toSave(s, true))?.equipment.carried).toEqual(s.dive.loadout);
     s.dive.phase = 'success';
     finishDive(s);
     expect(s.company.kits).toBe(3);
-    expect(s.company.equipment.carried[2]).toBe(repairs[1]);
+    expect(s.company.equipment.carried[0]).toBe(repairs[1]);
     expect(s.company.equipment.carried[7]).toBe(repairs[0]);
     expect(s.company.equipment.instances?.[repairs[0]]?.uses).toBe(5);
-    expect(carriedRepairCost(s.company)).toBe(120);
+    expect(carriedRepairCost(s.company)).toBe(600);
+    const cash = s.company.money;
+    expect(repairPortableEquipment(s.company)).toBe(600);
+    expect(s.company.money).toBe(cash - 600);
+    expect(s.company.equipment.instances?.[repairs[0]]?.uses).toBe(6);
+
   });
 
   it('leaves other selected goods and cash untouched when a batch exceeds the kit stock limit', () => {
@@ -217,7 +222,7 @@ describe('equipment bay', () => {
     buyEquipmentProduct(s.company, 'repair');
     const repairKey = equipmentView(s.company).stock.find(item => item.id === 'repair')!.key;
     equipFromBagToCarried(s.company, repairKey);
-    moveCarriedSlot(s.company, 2, 7);
+    moveCarriedSlot(s.company, 0, 7);
     upgradeEquipment(s.company, 'suit');
     const data = JSON.parse(JSON.stringify(toSave(s, true)));
     const fresh = createSession(2);
@@ -225,7 +230,7 @@ describe('equipment bay', () => {
     expect(equipmentView(fresh.company)).toEqual(equipmentView(s.company));
     expect(parseSave({ ...data, equipment: { ...data.equipment, carried: [repairKey] } })?.equipment.carried)
       .toEqual([repairKey, null, null, null, null, null, null, null]);
-    const { autoRepair: _autoRepair, instances: _inst, nextInstanceId: _next, nightVision: _nv, ...withoutNewFields } = data.equipment;
+    const { autoRepair: _autoRepair, instances: _inst, nextInstanceId: _next, nightVision: _nv, legacyFixed: _fixed, ...withoutNewFields } = data.equipment;
     const legacyCompatible = {
       ...data,
       equipment: { ...withoutNewFields, carried: ['fixed:crowbar', 'fixed:harpoon', 'product:repair', null, null, null, null, null] },
@@ -279,6 +284,7 @@ describe('equipment bay', () => {
     c.equipment.owned = { shotgun: 1, shellPack: 1 };
     c.equipment.carried = ['fixed:crowbar', 'product:shellPack', 'product:shotgun', null, null, null, null, null];
     const saved = JSON.parse(JSON.stringify(toSave(s, true)));
+    delete saved.equipment.legacyFixed;
 
     const restored = createSession(3);
     expect(applySave(restored, saved)).not.toBeNull();
@@ -327,8 +333,9 @@ describe('equipment bay', () => {
   it('buys goggles into dedicated nightVision slot without occupying 8 carried slots, repairs carried only, and clears on rescue', () => {
     const s = createSession(5), c = s.company;
     c.money = 500_000;
-    // Fill all 8 carried slots first; goggles still buys cleanly into dedicated nightVision slot.
-    expect(buyEquipmentIntoCarried(c, [null, null, 'shotgun', 'saw', 'repair', 'flare', 'flare', 'flare'])).toBe(true);
+    expect(buyEquipmentIntoCarried(c, ['crowbar', 'harpoon', 'shotgun', 'saw', 'repair', 'flare', 'flare', 'flare'])).toBe(true);
+    const crowbarKey = c.equipment.carried[0]!;
+    const harpoonKey = c.equipment.carried[1]!;
     const shotgunKey = c.equipment.carried[2]!;
     const sawKey = c.equipment.carried[3]!;
     const repairKey = c.equipment.carried[4]!;
@@ -342,19 +349,19 @@ describe('equipment bay', () => {
     c.equipment.instances![warehouseSawKey].seconds = 10;
 
     // Buy goggles via shop pending array.
-    expect(buyEquipmentIntoCarried(c, [null, null, null, null, null, null, null, null, 'goggles'])).toBe(true);
+    expect(buyEquipmentIntoCarried(c, [null, null, null, null, null, null, null, null], true)).toBe(true);
     expect(c.equipment.nightVision).toMatchObject({ seconds: NIGHT_VISION_MAX_SECONDS });
     expect(buyEquipmentProduct(c, 'goggles')).toBe(false);
 
     // Simulate wear on carried items + nightVision, launch, extract safely, verify writeback & carried-only repair.
-    c.equipment.instances!['fixed:crowbar'] = { id: 'crowbar', uses: 1 }; // missing 2 * 120 = 240
-    c.equipment.instances!['fixed:harpoon'] = { id: 'harpoon', ammo: 10 }; // missing 6 * 60 = 360
+    c.equipment.instances![crowbarKey] = { id: 'crowbar', uses: 1 }; // missing 2 * 120 = 240
+    c.equipment.instances![harpoonKey] = { id: 'harpoon', ammo: 10 }; // missing 6 * 60 = 360
     c.equipment.instances![shotgunKey].ammo = 5; // missing 3 * 2400 = 7200
     c.equipment.instances![sawKey].seconds = 60; // missing 4 * 1000 = 4000
-    c.equipment.instances![repairKey].uses = 4; // missing 2 * 120 = 240
+    c.equipment.instances![repairKey].uses = 4; // missing 2 * 600 = 1200
     c.equipment.nightVision!.seconds = 400; // missing 20 * 25 = 500
-    expect(carriedRepairCost(c)).toBe(240 + 360 + 7200 + 4000 + 240 + 500);
-    expect(equipmentView(c).carriedRepairCost).toBe(12540);
+    expect(carriedRepairCost(c)).toBe(240 + 360 + 7200 + 4000 + 1200 + 500);
+    expect(equipmentView(c).carriedRepairCost).toBe(13500);
 
     // Launch injects carried instances & nightVision into Dive and CombatSandbox.
     const offer = s.board[0];
@@ -371,15 +378,15 @@ describe('equipment bay', () => {
     stepDive(s.dive, 10, [0, -5, 4], null, false, false, { toolSlot: 1, attack: true });
     s.dive.phase = 'success';
     finishDive(s);
-    expect(c.equipment.instances!['fixed:harpoon']?.ammo).toBe(9);
+    expect(c.equipment.instances![harpoonKey]?.ammo).toBe(9);
     expect(c.equipment.nightVision?.seconds).toBe(390);
-    expect(carriedRepairCost(c)).toBe(12540 + 60 + 250);
+    expect(carriedRepairCost(c)).toBe(13500 + 60 + 250);
 
     // Execute repair via session command back at base; warehouseSawKey must stay untouched at 10s.
     expect(returnToBase(s)).toBe(true);
     const cashBeforeRepair = c.money;
     applyEquipmentCommand(s, { action: 'equipment-repair-carried' });
-    expect(c.money).toBe(cashBeforeRepair - (12540 + 60 + 250));
+    expect(c.money).toBe(cashBeforeRepair - (13500 + 60 + 250));
     expect(carriedRepairCost(c)).toBe(0);
     expect(c.equipment.nightVision?.seconds).toBe(420);
     expect(c.equipment.instances![shotgunKey].ammo).toBe(8);
@@ -387,21 +394,42 @@ describe('equipment bay', () => {
     expect(c.equipment.instances![repairKey].uses).toBe(6);
     expect(c.equipment.instances![warehouseSawKey].seconds).toBe(10);
 
-    // Emergency rescue clears carried inst:* items and nightVision, keeping fixed gear & warehouseSawKey intact.
+    // Emergency rescue clears carried gear and night vision while preserving warehouse stock.
     s.selectedOfferId = s.board[0].id;
     expect(launch(s, s.board[0].id)).toBe(true);
     s.dive.phase = 'failure';
     s.dive.failure = 'oxygen';
     finishDive(s);
     expect(c.equipment.nightVision).toBeNull();
-    expect(c.equipment.carried[0]).toBe('fixed:crowbar');
-    expect(c.equipment.carried[1]).toBe('fixed:harpoon');
-    expect(c.equipment.carried[2]).toBeNull();
-    expect(c.equipment.carried[3]).toBeNull();
-    expect(c.equipment.carried[4]).toBeNull();
+    expect(c.equipment.carried.every(key => key === null)).toBe(true);
     expect(c.equipment.instances![shotgunKey]).toBeUndefined();
     expect(c.equipment.instances![sawKey]).toBeUndefined();
     expect(c.equipment.instances![repairKey]).toBeUndefined();
     expect(c.equipment.instances![warehouseSawKey].seconds).toBe(10);
+  });
+
+  it.each(['abort', 'oxygen', 'breach'] as const)('loses the carried copy and goggles on %s, preserving a warehouse backup', outcome => {
+    const s = createSession(2), c = s.company;
+    expect(equipmentView(c).stock).toEqual([]);
+    expect(c.equipment.carried.every(key => key === null)).toBe(true);
+    expect(buyEquipmentProducts(c, ['crowbar', 'crowbar', 'repair', 'goggles'])).toBe(true);
+    const crowbars = equipmentView(c).stock.filter(item => item.id === 'crowbar').map(item => item.key);
+    expect(equipFromBagToCarried(c, crowbars[0])).toBe(true);
+    expect(equipFromBagToCarried(c, equipmentView(c).stock.find(item => item.id === 'repair')!.key)).toBe(true);
+    const offer = s.board[0];
+    s.selectedOfferId = offer.id;
+    expect(launch(s, offer.id)).toBe(true);
+    if (outcome === 'abort') abortDive(s);
+    else {
+      if (outcome === 'oxygen') s.dive.oxygen = 0;
+      else damage(s.dive, s.dive.durability);
+      stepDive(s.dive, 0, [0, -5, 4], null, false, false);
+      finishDive(s);
+    }
+    expect(s.settlement?.outcome).toBe('failure');
+    expect(c.equipment.carried.every(key => key === null)).toBe(true);
+    expect(equipmentView(c).stock.map(item => item.key)).toEqual([crowbars[1]]);
+    expect(c.equipment.nightVision).toBeNull();
+    expect(c.kits).toBe(0);
   });
 });

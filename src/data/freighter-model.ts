@@ -3,7 +3,7 @@ import { upperHullPieces } from './l1-l2-assets.ts';
 import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES } from './room-modules.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
-import { type V3 } from './voxel-shapes.ts';
+import { cbox, custom, cyl, rod, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type HullGroup = 'bow'|'mid'|'stern'|'topsides';
 export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 };
@@ -296,20 +296,154 @@ function weatherDecks():HullPiece[] {
   return [...groups.values()];
 }
 
-function sub() {
-  const p=new RoomParts('submarine');
-  for(let i=0;i<24;i++) {
-    const x=-4.5+i*.375,r=Math.sqrt(1-((x+.1875)/4.5)**2);
-    p.drum(0,[x+.1875,0,0],1.15*r,.1875,i<4?'marine-glass':'safety-yellow');
-    p.solids.push({min:[x,-.8*r,-.86*r],max:[x+.375,.8*r,.86*r]});
+const cockpitCenter:V3=[-2.72,.48,0];
+const cockpitRadius=1.01;
+
+export function sub() {
+  const p=new RoomParts('submarine'), yellow='survey-yellow', graphite='survey-basalt', alloy='survey-silver';
+  const clamp=(t:number)=>Math.min(1,Math.max(0,t));
+  // A broad monocoque surrounds the crew sphere and tapers to a detachable tail cassette.
+  const envelope=(x:number)=>{
+    const bow=clamp((x+2.82)/.76), tail=clamp((4.15-x)/1.55);
+    return [.86+.19*bow, .82+.27*bow].map(r=>r*(.55+.45*Math.sin(Math.PI*.5*tail)));
+  };
+  const lo=-2.82, hi=4.15;
+  for(let i=0;i<32;i++){
+    const a=lo+(hi-lo)*i/32,b=lo+(hi-lo)*(i+1)/32,[ry,rz]=envelope((a+b)/2);
+    for(const [low,high,w] of [[-1,-.67,.66],[-.67,-.29,.91],[-.29,.29,1],[.29,.67,.91],[.67,1,.66]]){
+      p.solids.push({min:[a,.18+ry*low,-rz*w],max:[b,.18+ry*high,rz*w]});
+    }
   }
-  p.block([-.88,.82,-.62],[.91,1.66,.62],steel);
-  p.drum(1,[0,1.67,0],.57,.10,'door-frame');
-  for(const z of [-1.02,1.02]) {
-    p.bar([-2.8,-1.32,z],[2.83,-1.32,z],.095,steel,true);
-    for(const x of [-1.8,1.8]) p.bar([x,-.51,z*.72],[x,-1.32,z],.08,steel,true);
+  p.model.shapes.push(custom([lo,-.89,-1.11],[hi,1.25,1.11],([x,y,z])=>{
+    const [ry,rz]=envelope(x);
+    return ((y-.18)/ry)**2+(z/rz)**2<=1;
+  },yellow));
+  // Segment the removable pressure jackets with dark moats and narrow polished clamp lands.
+  for(const x of [-1.66,.92,2.44,3.46]){
+    const [ry,rz]=envelope(x);
+    for(const [dx,w,mat] of [[0,.054,graphite],[.07,.023,alloy]] as const){
+      p.model.shapes.push(custom([x+dx-w,-.92,-1.14],[x+dx+w,1.29,1.14],([,y,z])=>{
+        const s=((y-.18)/(ry+.031))**2+(z/(rz+.031))**2;return s<=1&&s>.89;
+      },mat));
+    }
   }
+  const dome=cockpitCenter,r=cockpitRadius;
+  // Clear the pressure hull back to the cockpit bulkhead before fitting the glazed nose.
+  p.model.shapes.push(custom([-3.76,-.55,-1.03],[-2.69,1.51,1.03],([x,y,z])=>
+    (x-dome[0])**2+(y-dome[1])**2+z*z<=r*r,null));
+  p.model.shapes.push({kind:'pattern',min:[-3.76,-.55,-1.03],max:[dome[0],1.51,1.03],
+    materialAt:([x,y,z])=>{
+      const dx=x-dome[0],dy=y-dome[1],radius=Math.hypot(dx,dy,z);
+      if(radius>r || radius<r-.085)return;
+      const depth=-dx/r, height=dy/r, side=Math.abs(z)/r;
+      if(depth<.20 || height<-.66)return 'survey-glass';
+      if(depth<.38 || height<-.53)return 'fore-navy';
+      if(height>.67 || side>.82 || height<-.44)return 'locker-blue';
+    }});
+  p.ring(0,dome,1.018,.077,yellow);
+  p.ring(0,[-2.80,.48,0],1.0,.049,alloy);
+  p.drum(0,[-2.69,.48,0],.89,.042,'rubber-carbon');
+  p.rbox([-3.30,-.10,-.35],[-2.72,.04,.35],.06,alloy);
+  p.rbox([-3.22,.02,-.30],[-2.73,.17,.30],.08,'item-drone-slate');
+  p.rbox([-2.88,.08,-.31],[-2.73,.75,.31],.09,'item-drone-slate');
+  p.rbox([-2.87,.72,-.20],[-2.73,.97,.20],.065,'fore-slate');
+  for(const side of [-1,1]){
+    const z=side*.36;
+    p.rbox([-3.16,.24,z-.055],[-2.83,.32,z+.055],.045,alloy);
+    p.bar([-2.86,.65,side*.18],[-2.91,.27,side*.12],.033,'survey-yellow');
+  }
+  for(let i=0;i<10;i++){
+    const a=-2.72-r+i*r/10,b=a+r/10,rad=Math.sqrt(Math.max(0,r*r-(b+2.72)**2));
+    for(const [y0,y1,w] of [[-1,-.58,.70],[-.58,.58,1],[.58,1,.70]])
+      p.solids.push({min:[a,.48+y0*rad,-w*rad],max:[b,.48+y1*rad,w*rad]});
+  }
+  for(const side of [-1,1]){
+    const z=side*.75, cy=-.51, ductX=-3.15, radius=.373;
+    p.bar([-2.54,-.37,z],[-3.16,cy,z],.12,graphite,true);
+    // Cast annular nozzle, a clear channel through the impeller and separate collision sectors.
+    p.model.shapes.push(custom([ductX-.26,cy-radius-.015,z-radius-.015],[ductX+.28,cy+radius+.015,z+radius+.015],([x,y,zz])=>{
+      const d=Math.hypot(y-cy,zz-z),outer=radius+.015*Math.cos((x-ductX)*10);
+      return d<outer && d>outer-.083;
+    },yellow));
+    for(const x of [ductX-.25,ductX+.23])p.ring(0,[x,cy,z],radius-.034,.037,alloy);
+    for(let j=0;j<12;j++){
+      const a=j*Math.PI/6,y=cy+(radius-.037)*Math.cos(a),v=z+(radius-.037)*Math.sin(a);
+      p.solids.push({min:[ductX-.27,y-.09,v-.09],max:[ductX+.28,y+.09,v+.09]});
+    }
+    p.drum(0,[ductX-.03,cy,z],.106,.172,alloy,true);
+    for(let j=0;j<5;j++){
+      const a=j*2*Math.PI/5+.32*side;
+      p.spike([ductX-.08,cy+.04*Math.cos(a),z+.04*Math.sin(a)],
+        [ductX+.045,cy+.276*Math.cos(a+.57),z+.276*Math.sin(a+.57)],.069,.038,graphite,true);
+    }
+    // Arm links keep the ram, wrist pin and finger gaps well below the view port.
+    const shoulder:V3=[-1.80,-.65,side*.63],elbow:V3=[-2.90,-1.19,side*.65],wrist:V3=[-3.86,-1.04,side*.53];
+    p.bar(shoulder,elbow,.137,yellow,true);p.bar(elbow,wrist,.085,alloy,true);
+    p.bar([-2.07,-.64,side*.60],[-2.82,-.99,side*.63],.065,graphite);
+    for(const joint of [shoulder,elbow,wrist])p.drum(2,joint,.133,.12,graphite,true);
+    for(const finger of [-1,1]){
+      const knuckle:V3=[-4.23,-1.04+finger*.21,side*.53];
+      p.spike(wrist,knuckle,.095,.073,yellow,true);
+      p.spike(knuckle,[-4.46,-1.04+finger*.10,side*.53],.078,.027,alloy,true);
+    }
+    // Forked landing frame and longitudinal runners.
+    p.bar([-2.23,-1.32,side*.82],[3.33,-1.32,side*.82],.104,graphite,true);
+    p.bar([-2.54,-1.12,side*.82],[-2.23,-1.32,side*.82],.087,alloy,true);
+    for(const x of [-1.67,.79,2.68])p.bar([x,-.51,side*.55],[x+.27,-1.30,side*.82],.084,alloy,true);
+    // Side battery fairings are individually removable; engraved cooling slots reveal their dark core.
+    const near=side>0?.89:-1.125,far=side>0?1.125:-.89;
+    p.cbox([-.98,-.34,near],[2.17,.19,far],.12,graphite,true);
+    for(let j=0;j<10;j++)p.bar([-.78+j*.276,-.21,side*1.123],[-.63+j*.276,.08,side*1.123],.035,alloy);
+    p.bar([-.98,.50,side*.95],[2.13,.50,side*.95],.047,alloy);
+    const light:V3=[-2.92,1.11,side*.73];
+    p.bar([-2.34,.88,side*.68],light,.10,graphite,true);p.drum(0,light,.172,.19,yellow,true);
+    p.drum(0,[-3.12,1.11,side*.73],.145,.041,'survey-white',true);
+    p.ring(0,[-3.15,1.11,side*.73],.148,.032,graphite);
+    p.bar([2.85,.69,side*.56],[3.86,.74,side*.70],.052,graphite,true);
+  }
+  // Tail skid shields an aft umbilical drum, leaving the detachable cassette visible.
+  p.drum(0,[4.16,.18,0],.39,.12,graphite,true);p.drum(0,[4.29,.18,0],.26,.12,alloy,true);
+  p.drum(0,[4.42,.18,0],.14,.062,graphite,true);
+  p.lathe([0,1.08,0],.38,.48,h=>h<.09?.48:.40,yellow,true);
+  p.drum(1,[0,1.47,0],.465,.055,graphite,true);
+  p.drum(1,[0,1.54,0],.417,.046,alloy,true);
+  for(const x of [-.19,.19])p.bar([x,1.57,0],[x,1.729,0],.037,graphite,true);
+  p.bar([-.19,1.729,0],[.19,1.729,0],.037,graphite,true);
   return p;
+}
+// The optical reflections follow the hemisphere surface. Fine cab instruments and fitting bolts
+// share the existing sub mesh while keeping the pressure body on the coarser grid.
+export function subDetail(){
+  const shapes:Shape[]=[];
+  // A cool ceiling strip bends across the crown, narrowing towards both ends.
+  shapes.push({kind:'pattern',min:[-3.75,.91,-.94],max:[-2.79,1.48,.94],
+    materialAt:([x,y,z])=>{
+      const dx=cockpitCenter[0]-x,dy=y-cockpitCenter[1],radius=Math.hypot(dx,dy,z);
+      if(radius<cockpitRadius-.006 || radius>cockpitRadius+.016)return;
+      const angle=Math.atan2(z,dx);
+      if(angle< -1.30 || angle>.89)return;
+      const along=(angle+1.30)/2.19;
+      const halfWidth=.060*Math.sin(Math.PI*along);
+      const height=dy/radius-(.59+.19*Math.cos(angle+.42));
+      if(Math.abs(height)>halfWidth)return;
+      return height>halfWidth*.25 ? 'survey-silver' : 'med-glass';
+    }});
+  for(const side of [-1,1]){
+    const z=side*.52;
+    shapes.push(cbox([-3.06,.18,z-.098],[-2.83,.42,z+.098],.04,'survey-basalt'));
+    shapes.push(cyl(0,[-3.066,.32,z],.072,.019,'survey-silver'),
+      cyl(0,[-3.09,.32,z],.051,.012,'survey-cyan'));
+    for(let i=0;i<6;i++){
+      const a=side*(.33+.36*i);
+      shapes.push(cyl(0,[-2.864,.48+.985*Math.cos(a),.985*Math.sin(a)],.039,.025,'survey-basalt'));
+    }
+    for(let j=0;j<3;j++)shapes.push(cyl(0,[-2.746,.20+j*.141,side*.55],.047,.018,j%2?'survey-white':'survey-cyan'));
+    for(const d of [-.065,.065])shapes.push(rod([-3.178,1.11+d,side*.73-.098],[-3.178,1.11+d,side*.73+.098],.014,'survey-silver'));
+  }
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;shapes.push(cyl(1,[.335*Math.cos(a),1.597,.335*Math.sin(a)],.033,.022,'survey-basalt'));
+  }
+  return {id:'submarine-trim',unit:1/64,pedestal:false,role:'scenery',shapes} satisfies VoxelModel;
 }
 
 export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {

@@ -3,7 +3,8 @@ import { ROOM_IDS } from './minimap.ts';
 import { createCorePotentialState, parseCorePotentialState, type CorePotentialState } from './core-potential.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
 import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
-import { equipmentLevel, ownedAfterDive, keepOwnedRepairSlots, parseEquipmentBay, productIdOfKey, type EquipmentBay } from './equipment-bay.ts';
+import { syncDiveInstances } from './dive.ts';
+import { equipmentLevel, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 import { createTreasureState, TREASURE_PITY_CAPS, TREASURE_SKINS, type TreasureState } from './treasure-gacha.ts';
 
@@ -30,25 +31,23 @@ export interface SaveData {
 
 export function toSave(session: Session, tutorialDone = false) {
   const { company } = session;
-  // 带下水的修复器还没用完的也算库存：中途退出不该丢道具（GDD §7.3）。
-  const carried = session.screen === 'dive'
-    ? (session.dive.loadout
-      ? session.dive.loadout.filter(key => key !== null && productIdOfKey(key) === 'repair').length
-      : session.dive.combat.kits)
-    : 0;
-  const kits = company.kits + carried;
   const bay = company.equipment;
-  const loadout = session.screen === 'dive' ? session.dive.loadout : null;
-  const instances = bay.instances
-    ? Object.fromEntries(Object.entries(bay.instances).map(([k, v]) => [k, { ...v }]))
-    : {};
+  const liveDive = session.screen === 'dive' && !session.dive.tutorialMode ? session.dive : null;
+  const loadout = liveDive?.loadout;
+  const carriedKits = loadout ? loadout.filter(isStockRepairSlot).length : liveDive?.combat.kits ?? 0;
+  const kits = company.kits + carriedKits;
+  const inventory = loadout ? inventoryAfterDive(bay, loadout) : { owned: { ...bay.owned }, legacyFixed: [...bay.legacyFixed] };
+  const instances = Object.fromEntries(Object.entries(bay.instances ?? {}).map(([k, v]) => [k, { ...v }]));
+  if (liveDive) Object.assign(instances, syncDiveInstances(liveDive));
+  const nightVision = bay.nightVision
+    ? { ...bay.nightVision, seconds: liveDive?.nightVisionSeconds ?? bay.nightVision.seconds }
+    : null;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
     equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
-      durability: { ...bay.durability }, owned: loadout ? ownedAfterDive(bay, loadout) : { ...bay.owned },
+      durability: { ...bay.durability }, ...inventory,
       carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })),
-      instances, nextInstanceId: bay.nextInstanceId ?? 1,
-      nightVision: bay.nightVision ? { ...bay.nightVision } : null },
+      instances, nextInstanceId: bay.nextInstanceId ?? 1, nightVision },
     profile: copyDiverProfile(company.profile),
     potential: { ...company.potential },
     treasure: { ...company.treasure, ownedSkins: [...company.treasure.ownedSkins] },

@@ -444,8 +444,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   // Shop prefill slot pops cleanly without transform on the slot container.
   calls.length = 0;
   shadow.querySelector<HTMLElement>('[data-product-id="repair"]')!.click();
-  await vi.waitFor(() => expect(calls.some(c => c.el.dataset.carryIndex === '2')).toBe(true), { interval: 5 });
-  const prefillSlotAnim = calls.find(c => c.el.dataset.carryIndex === '2')!;
+  await vi.waitFor(() => expect(calls.some(c => c.el.dataset.carryIndex === '0')).toBe(true), { interval: 5 });
+  const prefillSlotAnim = calls.find(c => c.el.dataset.carryIndex === '0')!;
   expect(prefillSlotAnim.frames[0]).toMatchObject({ marginTop: `-${MOTION.equipmentSlotPop.offset}px` });
   expect(prefillSlotAnim.frames.every(f => f.transform === undefined)).toBe(true);
   expect(calls.some(c => c.el.classList.contains('pop-slot-icon'))).toBe(true);
@@ -593,6 +593,8 @@ it('repairs and upgrades gear with the checkbox, fitted meters and revised copy'
 it('previews, rearranges and buys stock at its slot, then moves equipment and sells toggled loot', async () => {
   const v = await mount();
   const company = v.session.company;
+  applyEquipmentCommand(v.session, { action: 'equipment-buy', pending: ['crowbar', 'harpoon', null, null, null, null, null, null] });
+  const crowbarKey = company.equipment.carried[0]!;
   warehouseEquipmentLoot(company, 12, [
     { id: 'telescope', antique: false, face: 5000, value: 5000 },
     { id: 'knife', antique: false, face: 2500, value: 2500 },
@@ -634,17 +636,17 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   product('shockMine').click();
   expect(carry(2).dataset.pendingProduct).toBe('repair');
   expect(carry(3).dataset.pendingProduct).toBe('repair');
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 2,400');
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 24,000');
   carry(4).click();
   expect(product('shockMine').getAttribute('aria-pressed')).toBe('false');
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 8,000');
   carry(0).click();
-  expect(company.equipment.carried[0]).toBe('fixed:crowbar');
+  expect(company.equipment.carried[0]).toBe(crowbarKey);
   drag(2, 0);
   product('flare').click();
-  await vi.waitFor(() => expect(carry(2).dataset.carryKey).toBe('fixed:crowbar'));
+  await vi.waitFor(() => expect(carry(2).dataset.carryKey).toBe(crowbarKey));
   expect(v.queryAll('[data-pending-product="flare"]')).toHaveLength(0);
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 8,000');
   expect(carry(0).dataset.pendingProduct).toBe('repair');
   drag(3, 7);
   expect(carry(7).dataset.pendingProduct).toBe('repair');
@@ -659,7 +661,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
 
   product('flare').click();
   drag(2, 6);
-  await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe('fixed:crowbar'));
+  await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe(crowbarKey));
   tab('bag');
   expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy', 'book-flip-2']);
   const bagTab = (cat: string) => v.query(`[data-bag-category="${cat}"]`).click();
@@ -684,7 +686,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   await vi.waitFor(() => expect(carry(0).dataset.carryKey).toBe(repairKey0));
   expect(stock(repairKey0)).toBeNull();
   drag(6, 7);
-  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe('fixed:crowbar'));
+  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe(crowbarKey));
   expect(carry(6).dataset.carryKey).toMatch(/^inst:repair:\d+$/);
 
   stock('loot:12:0').click();
@@ -716,7 +718,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   await v.visible('prep');
   const prep = v.queryAll('.prep-panel--tools .prep-slot').map(slot => slot.title);
   expect(prep).toHaveLength(8);
-  expect(prep[6]).toBe('便携修复器');
+  expect(prep[6]).toBe('便携修复器 6/6');
   expect(prep[7]).toBe('精密撬棍');
 
   // Entering equipment from prep syncs updates back to prep, and entering from hub still returns to hub.
@@ -909,6 +911,8 @@ it('renders shop carried repair button above buy and buys goggles into dedicated
   const v = await mount();
   const company = v.session.company;
   company.money = 100_000;
+  company.equipment.legacyFixed = ['fixed:crowbar'];
+  company.equipment.carried[0] = 'fixed:crowbar';
   company.equipment.instances = { 'fixed:crowbar': { id: 'crowbar', uses: 1 } }; // ¥240 (¥120 min unit)
   v.update();
   v.click('open-equipment');

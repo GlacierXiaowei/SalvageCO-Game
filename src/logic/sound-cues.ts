@@ -2,6 +2,7 @@ import { RULES } from '../data/config.ts';
 import type { Point } from '../data/ship.ts';
 import type { SoundId } from '../data/sounds.ts';
 import type { Session } from './session.ts';
+import { repairUses } from './consumable-slots.ts';
 
 /**
  * 音效只看这些量前后两次的变化。它们都是规则层和玩家插件已有的状态：
@@ -22,7 +23,8 @@ export function soundSnapshot(session: Session, view: { alert: string | null; ba
     alert: view.alert, bagOpen: view.bagOpen,
     seed: d.seed, phase: d.phase, oxygen: d.oxygen, durability: d.durability, full: d.full,
     bag: d.bag.items.length, drops: d.dropCount, opened: d.containers.reduce((n, k) => n + Number(k.opening.done), 0),
-    tool: c.tool, swing: c.swing, shots: c.shotCount, hits: c.hits, reloading: c.reloadLeft > 0, kits: c.kits,
+    tool: c.tool, swing: c.swing, shots: c.shotCount, hits: c.hits, reloading: c.reloadLeft > 0,
+    kits: d.loadout ? d.loadout.reduce((sum, key) => sum + repairUses(key), 0) : c.kits,
   };
 }
 

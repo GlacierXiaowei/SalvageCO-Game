@@ -1,4 +1,5 @@
 import { ARSENAL, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
+import { chargeKey, MINE_KEY, mineCount, REPAIR_KIT_KEY, repairUses } from './consumable-slots.ts';
 import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
@@ -142,14 +143,6 @@ export function syncDiveInstances(dive: Dive): Record<string, EquipmentInstance>
   return out;
 }
 
-function sumRepairUses(loadout: readonly CarriedSlot[], slotInstances: Record<string, EquipmentInstance>): number {
-  let total = 0;
-  for (const key of loadout) {
-    if (key !== null && productIdOfKey(key) === 'repair') total += slotInstances[key]?.uses ?? 0;
-  }
-  return total;
-}
-
 /**
  * 船体与容器位固定，每局按合同等级决定刷几个、刷在哪、装什么（GDD §10.5）：
  * 斑驳可刷在任何宝箱位；金质只刷在货舱和船头仓库；华丽、保险箱、红宝石宝箱只刷在专属位；没刷到的位空着。
@@ -181,7 +174,6 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const loadedToolKeys: Dive['loadedToolKeys'] = {};
   if (loadout) {
     slotInstances = {};
-    let hasInstancedRepair = false;
     for (const key of loadout) {
       if (key === null) continue;
       const id = productIdOfKey(key);
@@ -189,18 +181,17 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
       const existing = opts.instances?.[key];
       if (existing) {
         slotInstances[key] = { ...existing };
-        if (id === 'repair') hasInstancedRepair = true;
       } else if (key.startsWith('inst:')) {
         slotInstances[key] = createFullInstance(id);
-        if (id === 'repair') hasInstancedRepair = true;
       } else if (id === 'repair') {
-        slotInstances[key] = { id: 'repair', uses: 1 };
+        slotInstances[key] = { id: 'repair', uses: repairUses(key) };
       } else {
         slotInstances[key] = createFullInstance(id);
       }
     }
     combat.ammoSlots = loadout;
-    if (hasInstancedRepair) combat.kits = sumRepairUses(loadout, slotInstances);
+    combat.kits = initialSlot === null ? 0 : slotInstances[initialSlot]?.uses ?? 0;
+    combat.mines = mineCount(initialSlot);
     for (const tool of ['harpoon', 'shotgun', 'saw'] as const) {
       const preferred = toolAt(initialSlot) === tool ? initialSlot : loadout.find(k => toolAt(k) === tool) ?? null;
       loadWeaponInstanceToCombat(combat, tool, preferred, slotInstances, loadedToolKeys);
@@ -509,6 +500,9 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
   [dive.loadout[from], dive.loadout[to]] = [dive.loadout[to], dive.loadout[from]];
   const activeKey = dive.loadout[dive.activeSlot];
   const tool = activeDiveTool(dive);
+  if (from !== dive.activeSlot && to !== dive.activeSlot) return true;
+  dive.combat.kits = activeKey === null ? 0 : dive.slotInstances?.[activeKey]?.uses ?? 0;
+  dive.combat.mines = mineCount(activeKey);
   if (tool === 'harpoon' || tool === 'shotgun' || tool === 'saw') {
     loadWeaponInstanceToCombat(dive.combat, tool, activeKey, dive.slotInstances, dive.loadedToolKeys);
   }
@@ -554,7 +548,7 @@ export function repair(dive: Dive, amount: number): number {
 }
 
 /** 一次固定步只消费一次按键边沿；开箱物品进入场景，必须再按 F（单拿）或 G（全拿）才拾取。 */
-export function stepDive(dive: Dive, dt: number, position: Point, target: Target | null, held: boolean, pressed: boolean,
+export function stepDive(dive: Dive, dt: number, position: Point, target: Target | null, _held: boolean, pressed: boolean,
   input: DiveInput = {}): void {
   if (dive.phase !== 'playing') return;
   if (position[1] < TUNING.surfaceY) dive.enteredWater = true;
@@ -580,6 +574,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
           saveCombatToSlotInstance(dive, dive.activeSlot);
           dive.activeSlot = input.toolSlot;
           const nextTool = activeDiveTool(dive);
+          combat.kits = slotKey === null ? 0 : dive.slotInstances?.[slotKey]?.uses ?? 0;
+          combat.mines = mineCount(slotKey);
           if (nextTool === 'harpoon' || nextTool === 'shotgun' || nextTool === 'saw') {
             loadWeaponInstanceToCombat(combat, nextTool, slotKey, dive.slotInstances, dive.loadedToolKeys);
           }
@@ -597,12 +593,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   const equipped = activeDiveTool(dive);
   const activeKey = dive.loadout ? dive.loadout[dive.activeSlot] : null;
-  const activeRepairInst = activeKey && activeKey.startsWith('inst:repair:') && dive.slotInstances
-    ? dive.slotInstances[activeKey]
-    : undefined;
-  const maskEmptyRepair = Boolean(activeRepairInst && (activeRepairInst.uses ?? 0) <= 0);
-  const serial = combat.serial, kits = combat.kits;
-  if (maskEmptyRepair) combat.kits = 0;
+  const serial = combat.serial, kits = combat.kits, mines = combat.mines;
   combat.position = position;
   combat.hp = dive.durability; combat.maxHp = dive.maxDurability;
   combat.stamina = dive.stamina; combat.staminaIdle = dive.staminaIdle; combat.exhausted = dive.exhausted;
@@ -617,16 +608,18 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   } else {
     stepCombatSandbox(combat, combatInput, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
   }
-  if (maskEmptyRepair) combat.kits = kits;
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;
-  if (!maskEmptyRepair && combat.kits < kits && dive.loadout) {
-    const usedKits = kits - combat.kits;
-    if (activeRepairInst) {
-      activeRepairInst.uses = Math.max(0, (activeRepairInst.uses ?? 0) - usedKits);
-    } else {
-      dive.loadout[dive.activeSlot] = null;
+  if (activeKey && dive.loadout && combat.kits < kits) {
+    if (activeKey.startsWith('inst:')) dive.slotInstances![activeKey].uses = combat.kits;
+    else {
+      const nextKey = chargeKey(REPAIR_KIT_KEY, combat.kits, ARSENAL.repair.capacity);
+      dive.loadout[dive.activeSlot] = nextKey;
+      if (nextKey !== null) dive.slotInstances![nextKey] = { id: 'repair', uses: combat.kits };
     }
+  }
+  if (dive.loadout && combat.mines < mines) {
+    dive.loadout[dive.activeSlot] = chargeKey(MINE_KEY, combat.mines, ARSENAL.mine.capacity);
   }
   saveCombatToSlotInstance(dive, dive.activeSlot);
   if (dive.loadout && dive.loadout[dive.activeSlot] === null) equipWeapon(combat, undefined);
@@ -664,14 +657,11 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   for (const flight of dive.flyingLoot) flight.elapsed += dt;
   for (const c of dive.containers) {
     const lastLid = c.lid;
-    const selected = target?.type === 'container' && target.id === c.id;
-    const action = c.kind === 'locker' ? (selected && pressed) || c.opening.started : selected && (held || pressed);
-    stepOpening(c.opening, dt, action, CONTAINERS[c.kind].seconds);
-    if (c.kind === 'locker') c.lid = c.opening.progress;
-    else if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
+    const tapped = pressed && openingContainer === c;
+    stepOpening(c.opening, dt, tapped, CONTAINERS[c.kind].seconds);
+    if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
     if (lastLid < TUNING.lootLaunchLid && c.lid >= TUNING.lootLaunchLid) {
-      const lidSeconds = c.kind === 'locker' ? CONTAINERS.locker.seconds : TUNING.lidSeconds;
-      launchLoot(dive, c, dt - (TUNING.lootLaunchLid - lastLid) * lidSeconds);
+      launchLoot(dive, c, dt - (TUNING.lootLaunchLid - lastLid) * TUNING.lidSeconds);
     }
   }
   const landed = dive.flyingLoot.filter(flight => flight.elapsed >= TUNING.lootFlightSeconds);
