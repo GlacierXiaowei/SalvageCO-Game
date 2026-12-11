@@ -378,6 +378,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
+      let lobbyPiecesMounted=0;
       const tutorialEntities: EntityHandle[] = [];
       const tutorialHandles: number[] = [];
       const gateBodies = new Map<TutorialGateId, EntityHandle>();
@@ -392,7 +393,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       let mode:'lab'|'dive'|undefined;
       let settledLobbyRequest:typeof player.lobbyCameraRequest;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
-        read:()=>({seed,view,active:!!stream,ready:stream?.ready??false,mounted:stream?.mounted??0,
+        read:()=>({seed,view,active:lobby||!!stream,ready:lobby?player.sceneReady:stream?.ready??false,mounted:lobby?lobbyPiecesMounted:stream?.mounted??0,
           opened:arrangement?.pieces.filter(p=>p.opened).length??0})});
       if(unregister)yield unregister;
       function jump(index:number,{eye,look}:View=arrangement!.views[index]){
@@ -435,15 +436,40 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
         if(lobby){
           arrangement=lobbyGallery();
-          const mesh=(await assets.load(assets.parseGuid(config.meshes.plate),'mesh')).unwrap();
-          yield ()=>{assets.release(mesh).unwrap();};
+          const {pieces}=arrangement;
+          type Kind='mesh'|'material'|'texture';
+          type Handle<K extends Kind>=ReturnType<Awaited<ReturnType<typeof assets.load<K>>>['unwrap']>;
+          const loaded=new Map<string,Handle<Kind>>();
+          const meshAt=(guid:string)=>loaded.get(guid)! as Handle<'mesh'>;
+          const materialAt=(guid:string)=>loaded.get(guid)! as Handle<'material'>;
+          yield ()=>{for(const handle of loaded.values())assets.release(handle).unwrap();};
+          const refs:Record<Kind,string[]>={
+            mesh:[config.meshes.plate, config.dnaHelixMesh, config.meshes['hub-treasure-lever'], config.slotCrt.mesh,
+              config.dnaTank.mesh, ...pieces.map(p=>config.meshes[p.key])],
+            material:[...config.lobbyWater, ...config.materials, config.slotCrt.mat, config.dnaTank.mat],
+            texture:[config.lobbyFogDensity],
+          };
+          const jobs=(Object.keys(refs) as Kind[]).flatMap(kind=>[...new Set(refs[kind])].map(guid=>({guid,kind})));
+          const report=(percent:number, status:string)=>{
+            if(player.sceneMode==='lobby')player.reportLoadProgress(percent,status);
+          };
+          let loadedCount=0;
+          for(let i=0;i<jobs.length;i+=8){
+            const results=await Promise.allSettled(jobs.slice(i,i+8).map(async ({guid,kind})=>{
+              loaded.set(guid,(await assets.load(assets.parseGuid(guid),kind)).unwrap());
+            }));
+            for(const result of results)if(result.status==='rejected')throw result.reason;
+            loadedCount+=results.length;
+            report(20+Math.round(35*loadedCount/jobs.length),'LOADING // 正在加载母船资源');
+            if(player.sceneMode!==player.desiredStage())return;
+          }
+          const mesh=meshAt(config.meshes.plate);
           const surfaces=[
             {name:'Moon pool water',pos:[originX,-.70,8.5],scale:[12,.02,7]},
             {name:'Open sea',pos:[originX,-1.57,0],scale:[204,.02,204]},
           ];
           for(const [i,{name,pos,scale}] of surfaces.entries()){
-            const material=(await assets.load(assets.parseGuid(config.lobbyWater[i]),'material')).unwrap();
-            yield ()=>{assets.release(material).unwrap();};
+            const material=materialAt(config.lobbyWater[i]);
             const entity=world.spawn({component:Name,data:{value:name}},{component:Transform,data:{pos,scale}},
               {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[material]}}).unwrap();
             yield ()=>{world.despawn(entity).unwrap();};
@@ -460,8 +486,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             ).unwrap();
             yield ()=>{world.despawn(area).unwrap();};
           }
-          const fogDensity=(await assets.load(assets.parseGuid(config.lobbyFogDensity),'texture')).unwrap();
-          yield ()=>{assets.release(fogDensity).unwrap();};
+          const fogDensity=loaded.get(config.lobbyFogDensity)! as Handle<'texture'>;
           const volFogEntity=world.spawn(
             {component:Name,data:{value:'Lobby portal volumetric light'}},
             {component:VolumetricFog,data:{
@@ -478,10 +503,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             }},
           ).unwrap();
           yield ()=>{world.despawn(volFogEntity).unwrap();};
-          const helixMesh=(await assets.load(assets.parseGuid(config.dnaHelixMesh),'mesh')).unwrap();
-          yield ()=>{assets.release(helixMesh).unwrap();};
-          const helixMats=await Promise.all(config.materials.map(guid=>assets.load(assets.parseGuid(guid),'material').then(r=>r.unwrap())));
-          yield ()=>{for(const m of helixMats)assets.release(m).unwrap();};
+          const helixMesh=meshAt(config.dnaHelixMesh);
+          const helixMats=config.materials.map(materialAt);
           const helixEntity=world.spawn(
             {component:Name,data:{value:'Lobby DNA helix'}},
             {component:Transform,data:{pos:[originX-11.8,0,2.55]}},
@@ -489,17 +512,15 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             {component:MeshRenderer,data:{materials:helixMats}},
           ).unwrap();
           dnaHelixEntity=helixEntity;
-          const leverMesh=(await assets.load(assets.parseGuid(config.meshes['hub-treasure-lever']),'mesh')).unwrap();
-          yield ()=>{assets.release(leverMesh).unwrap();};
+          yield ()=>{dnaHelixEntity=undefined;world.despawn(helixEntity).unwrap();};
+          const leverMesh=meshAt(config.meshes['hub-treasure-lever']);
           const [sx,sy,sz]=SLOT_ANCHOR,[px,py,pz]=SLOT_PIVOT;
           const lever=world.spawn({component:Name,data:{value:'LEE-88 lever'}},
             {component:Transform,data:{pos:[originX+sx+px,sy+py,sz+pz]}},
             {component:MeshFilter,data:{assetHandle:leverMesh}},{component:MeshRenderer,data:{materials:helixMats}}).unwrap();
           yield ()=>{world.despawn(lever).unwrap();};
-          const crtMesh=(await assets.load(assets.parseGuid(config.slotCrt.mesh),'mesh')).unwrap();
-          yield ()=>{assets.release(crtMesh).unwrap();};
-          const phosphor=(await assets.load(assets.parseGuid(config.slotCrt.mat),'material')).unwrap();
-          yield ()=>{assets.release(phosphor).unwrap();};
+          const crtMesh=meshAt(config.slotCrt.mesh);
+          const phosphor=materialAt(config.slotCrt.mat);
           const display=world.spawn({component:Name,data:{value:'LEE-88 display'}},
             {component:Transform,data:{pos:[originX+sx,sy,sz]}},
             {component:MeshFilter,data:{assetHandle:crtMesh}},{component:MeshRenderer,data:{materials:[phosphor]}}).unwrap();
@@ -528,11 +549,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
               }
             }
           };
-          yield ()=>{dnaHelixEntity=undefined;world.despawn(helixEntity).unwrap();};
-          const tankMesh=(await assets.load(assets.parseGuid(config.dnaTank.mesh),'mesh')).unwrap();
-          yield ()=>{assets.release(tankMesh).unwrap();};
-          const tankMat=(await assets.load(assets.parseGuid(config.dnaTank.mat),'material')).unwrap();
-          yield ()=>{assets.release(tankMat).unwrap();};
+          const tankMesh=meshAt(config.dnaTank.mesh);
+          const tankMat=materialAt(config.dnaTank.mat);
           const tankEntity=world.spawn(
             {component:Name,data:{value:'Lobby DNA tank'}},
             {component:Transform,data:{pos:[originX-11.8,0,2.55]}},
@@ -546,6 +564,62 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             {component:PointLight,data:{color:[0.22,0.82,1.0],intensity:3.2,range:7.5,decay:2}},
           ).unwrap();
           yield ()=>{world.despawn(dnaLight).unwrap();};
+          const mounted:EntityHandle[]=[];
+          yield ()=>{for(const entity of mounted.reverse())world.despawn(entity).unwrap();};
+          function* mountPieces(){
+            for(const p of pieces){
+              const parts=p.parts();
+              const yaw=p.yaw??0, quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+              const position=([x,y,z]:V3)=>[originX+p.pos[0]+x*Math.cos(yaw)+z*Math.sin(yaw),
+                p.pos[1]+y,p.pos[2]+z*Math.cos(yaw)-x*Math.sin(yaw)];
+              mounted.push(world.spawn(
+                {component:Name,data:{value:`Freighter ${p.key}`}},
+                {component:Transform,data:{pos:position([0,0,0]),quat}},
+                {component:MeshFilter,data:{assetHandle:meshAt(config.meshes[p.key])}},
+                {component:MeshRenderer,data:{materials:helixMats}},
+              ).unwrap());
+              yield;
+              for(const {min,max} of parts.solids){
+                const center:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
+                mounted.push(world.spawn({component:Transform,data:{pos:position(center),quat}},
+                  {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
+                  {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap());
+                yield;
+              }
+              for(const light of parts.model.lights??[]){
+                const transform={component:Transform,data:{pos:position(light.at)}};
+                const color=lightColor(light.color);
+                if(light.kind==='spot'){
+                  const [x,y,z]=light.direction??[0,-1,0];
+                  mounted.push(world.spawn(transform,{component:SpotLight,data:{
+                    direction:[x*Math.cos(yaw)+z*Math.sin(yaw),y,z*Math.cos(yaw)-x*Math.sin(yaw)],
+                    intensity:light.intensity,color,range:light.range,innerConeDeg:18,outerConeDeg:74,castShadow:false,
+                  }}).unwrap());
+                }else mounted.push(world.spawn(transform,{component:PointLight,data:{
+                  intensity:light.intensity,color,range:light.range,
+                }}).unwrap());
+                yield;
+              }
+              lobbyPiecesMounted++;
+            }
+          }
+          const mount=mountPieces();
+          const frameSystem='salvage-lobby-mount';
+          let resume:()=>void;
+          world.addSystem(Update,{name:frameSystem,queries:[],fn(){resume();}}).unwrap();
+          try{
+            do{
+              await new Promise<void>(resolve=>{resume=resolve;});
+              if(player.sceneMode!==player.desiredStage())return;
+              let done=false;
+              for(let i=0;i<24&&!done;i++)done=!!mount.next().done;
+              // Keep the last point for the frame that completes the whole layout.
+              report(done?85:55+Math.floor(30*lobbyPiecesMounted/pieces.length),'LOADING // 正在挂接母船设施');
+              if(done)break;
+            }while(true);
+          }finally{
+            world.removeSystem(Update,frameSystem).unwrap();
+          }
         }
         else if(shipAI){
           arrangement=shipAI.gallery;
@@ -690,12 +764,10 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         seed=player.seed;
         arrangement=player.inspectLab?itemGallery(config.itemRadii):shipLayout(seed);
       }
-      if (!player.tutorialMode) {
+      if (!player.tutorialMode && !lobby) {
         stream=createFreighterStream(ctx,config,arrangement!.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
           mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery);
-        if(lobby){
-          await stream.loadEntry(arrangement!.pieces);
-        }else if(mode==='dive'){
+        if(mode==='dive'){
           await stream.loadEntry();
           if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
         }
@@ -728,7 +800,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           }
           return;
         }
-        if(!stream)return;
+        if(!stream&&!lobby)return;
          const lobbyRequest=lobby?player.lobbyCameraRequest:undefined;
          const launchingLobby=lobbyRequest?.toStation==='launch';
          if(lobbyRequest)view=LOBBY_STATIONS.indexOf(lobbyRequest.toStation);
@@ -771,7 +843,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           }
           if(lobby && view===Object.keys(LOBBY_CAMERAS).indexOf('treasure')){
             if(input.justPressedCode('KeyF') && slotTime===Infinity && player.lobbyTreasureSpin===undefined)slotTime=0;
-          }else if((!combat||shipAI) && input.justPressedCode('KeyF'))stream.toggleDoor();
+          }else if((!combat||shipAI) && input.justPressedCode('KeyF'))stream?.toggleDoor();
         }
         if(lobbyRequest&&lobbyRequest!==settledLobbyRequest){
           const sampled=sampleLobbyCameraTween(lobbyRequest,lobbyCameraNow());
@@ -796,9 +868,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           dnaHelixAngle=(dnaHelixAngle+dt*0.55)%(Math.PI*2);
           world.set(dnaHelixEntity,Transform,{quat:[0,Math.sin(dnaHelixAngle/2),0,Math.cos(dnaHelixAngle/2)]}).unwrap();
         }
-        stream.update(dt,p=>{
+        stream?.update(dt,p=>{
           if(mode==='lab'){
-            if(lobby)return 220;
             if(shipAI)return 55;
             if(combat||lab==='l0'||lab==='containers'||lab==='monsters')return 35;
             if(heavy||breach||mediumLab||smallLab||finale)return 48;

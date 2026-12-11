@@ -188,6 +188,9 @@ it('releases the formal lobby for the dive, unloads at settlement and returns vi
     const carried = session.company.equipment.carried[0]!;
     f.post('start');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
+    expect([...new Set(f.states.filter(s => s.sceneMode === 'lobby').map(s => s.sceneLoadProgress))])
+      .toEqual([0, 10, 20, 85]);
     expect(f.mounted).toEqual(['preview']);
     expect(f.gate).toHaveBeenLastCalledWith(false);
     f.post('launch', { contract: 'C' });

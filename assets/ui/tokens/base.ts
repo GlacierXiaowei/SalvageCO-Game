@@ -6,6 +6,8 @@ export const STAGE = {
 export const settleEasing = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export const BASE_MOTION = {
+  renderFrameCount: 10,
+  renderFrameTimeoutMs: 4000,
   hoverTravel: 4,
   hoverIn: { duration: 120, easing: settleEasing },
   hoverOut: { duration: 135, easing: settleEasing },

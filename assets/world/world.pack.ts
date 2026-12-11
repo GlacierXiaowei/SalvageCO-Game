@@ -75,7 +75,9 @@ export const scene: Plugin.Object<SceneConfig> = {
           if (mode === 'none') break;
 
           player.bindSceneEntity(mode, null);
-          player.reportLoadProgress(15, 'LOADING // 正在定位作业海域');
+          const lobby = mode === 'lobby';
+          player.reportLoadProgress(lobby ? 10 : 15, lobby
+            ? 'LOADING // 正在加载作业平台' : 'LOADING // 正在定位作业海域');
           const sourceKey = `scene/${mode}`;
           // This scope is disposed only by the stage manager, after the player unbinds.
           const scope = new Context();
@@ -91,7 +93,7 @@ export const scene: Plugin.Object<SceneConfig> = {
               const handle = (await assets.load(assets.parseGuid(config.scenes[mode]), 'scene')).unwrap();
               yield () => assets.release(handle).unwrap();
               if (wanted() !== mode) return;
-              player.reportLoadProgress(35, 'LOADING // 正在构建海底沉船');
+              if (!lobby) player.reportLoadProgress(35, 'LOADING // 正在构建海底沉船');
               const root = assets.instantiate(handle, world).unwrap();
               yield () => worldDespawnScene(world, root).unwrap();
               const gameScene = { root, sourceKey };
@@ -103,7 +105,8 @@ export const scene: Plugin.Object<SceneConfig> = {
               yield joinPluginFiber(cameraView);
               await cameraView.await();
               if (wanted() !== mode) return;
-              player.reportLoadProgress(45, 'LOADING // 正在校准水下视角');
+              player.reportLoadProgress(lobby ? 20 : 45, lobby
+                ? 'LOADING // 正在加载母船资源' : 'LOADING // 正在校准水下视角');
               for (const guid of views[mode]) {
                 if (wanted() !== mode) return;
                 const child = (await mountPluginAsset(scope, guid)).unwrap();

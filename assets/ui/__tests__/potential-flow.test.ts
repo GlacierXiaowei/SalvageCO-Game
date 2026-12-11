@@ -71,7 +71,7 @@ async function mount() {
         }
         send();
         if (message.action === 'start') queueMicrotask(() => {
-          for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+          for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
             frameId, presentation: 'ready', barrelDistortion: { camera: {} },
           } }));
         });
@@ -114,7 +114,7 @@ async function mount() {
       sceneFailed = !success;
       send();
       if (success) setTimeout(() => {
-        for (let i = 0; i < MOTION.diveFrameCount; i++) emitFrame();
+        for (let i = 0; i < MOTION.renderFrameCount; i++) emitFrame();
       }, 10);
     },
   };

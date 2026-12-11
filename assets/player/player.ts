@@ -422,7 +422,8 @@ const player: Plugin = {
         }
         syncGate();
         if (entity !== null && state.sceneLoadProgress < 85) {
-          state.reportLoadProgress(85, 'LOADING // 正在预热海底光影');
+          state.reportLoadProgress(85, mode === 'lobby'
+            ? 'LOADING // 正在渲染作业平台' : 'LOADING // 正在预热海底光影');
         } else send();
       },
     });

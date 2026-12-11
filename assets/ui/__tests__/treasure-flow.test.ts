@@ -5,7 +5,7 @@ import { publicSession } from '../../../src/logic/projection.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { applyTreasureCommand, createSession, setSessionGameMode } from '../../../src/logic/session.ts';
 import { createGuideUi } from '../guide-controller.ts';
-import { STAGE, TREASURE_MOTION } from '../tokens.ts';
+import { MOTION, STAGE, TREASURE_MOTION } from '../tokens.ts';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -57,7 +57,7 @@ async function mount(reduced = true, lobbyPreview = false) {
         if (message.action === 'treasure-draw' && !lobbyPreview && reduced) lobbyTreasureSettled = session.lastTreasureBatch?.batchId;
         send();
         if (message.action === 'start') queueMicrotask(() => {
-          for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+          for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
             frameId, presentation: 'ready', barrelDistortion: { camera: {} },
           } }));
         });

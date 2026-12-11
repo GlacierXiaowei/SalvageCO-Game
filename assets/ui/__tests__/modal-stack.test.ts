@@ -139,7 +139,7 @@ async function mount(reducedMotion = true) {
     await finishMotion();
     state('base');
     await settle();
-    for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+    for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
       frameId, presentation: 'ready', barrelDistortion: { camera: {} },
     } }));
     await finishTransition();

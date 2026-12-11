@@ -150,7 +150,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
   const lobby = async (newGameSequence = 0, startSequence = 1) => {
     state(true, 'base', newGameSequence, startSequence, 'lobby', { sceneReady: true });
     await settle();
-    for (let i = 1; i <= MOTION.diveFrameCount; i++) emitFrame(i);
+    for (let i = 1; i <= MOTION.renderFrameCount; i++) emitFrame(i);
     await settle();
   };
   const status = () => query('.loading-page-label-text')?.textContent;
@@ -281,13 +281,22 @@ it.each(['click', 'Space'])('runs one arrow sweep and gates the route swap and r
   view.state(true, 'base', 0, 1, 'lobby');
   await settle();
   expect(background.getAttribute('src')).toBe(source);
+  expect(view.progress()).toBe('0');
+  for (const sceneLoadProgress of [10, 20, 55, 72]) {
+    view.state(true, 'base', 0, 1, 'lobby', { sceneLoadProgress });
+    expect(view.progress()).toBe(String(sceneLoadProgress));
+  }
   view.state(true, 'base', 0, 1, 'lobby', { sceneReady: true });
   await settle();
-  for (let i = 1; i < MOTION.diveFrameCount; i++) view.emitFrame(i);
+  expect(view.progress()).toBe('85');
+  for (let i = 1; i < MOTION.renderFrameCount; i++) {
+    view.emitFrame(i);
+    expect(view.progress()).toBe(String(85 + Math.round(i * 15 / MOTION.renderFrameCount)));
+  }
   await view.frame(1000);
   expect(view.curtain().hidden).toBe(false);
   expect(view.curtain().style.opacity).toBe('1');
-  view.emitFrame(MOTION.diveFrameCount);
+  view.emitFrame(MOTION.renderFrameCount);
   await settle();
   await view.reachFadeOut();
   expect(view.slot('bg-layer').hidden).toBe(true);
@@ -368,17 +377,17 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.slot('hub').childElementCount).toBe(0);
   view.state(true, 'base', 0, 1, 'dive');
   await view.frame(1000);
-  expect(view.progress()).toBe('25');
+  expect(view.progress()).toBe('0');
   view.state(true, 'base', 0, 1, 'none');
   await view.frame(1000);
-  expect(view.progress()).toBe('25');
+  expect(view.progress()).toBe('0');
   await view.lobby();
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
 });
 
-it('shows dive milestones and holds the curtain for 17 consecutive presentable camera frames', async () => {
+it('shows dive milestones and holds the curtain for 10 consecutive presentable camera frames', async () => {
   vi.useFakeTimers();
   const view = await mount('', true, false, true);
   await view.boot();
@@ -450,11 +459,11 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
 
   view.emitFrame(4);
   view.emitFrame(5, 'pending');
-  for (let id = 6; id <= 21; id++) view.emitFrame(id);
+  for (let id = 6; id < 5 + MOTION.renderFrameCount; id++) view.emitFrame(id);
   expect(view.progress()).toBe('95');
   expect(view.curtain().hidden).toBe(false);
   expect(view.slot('dive').hidden).toBe(true);
-  view.emitFrame(22);
+  view.emitFrame(5 + MOTION.renderFrameCount);
   await settle();
   expect(view.progress()).toBe('100');
   expect(view.status()).toBe('LOADING // 作业海域就绪');
@@ -464,7 +473,7 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
   expect(view.canvas!.style.visibility).toBe('visible');
 });
 
-it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive', async () => {
+it('finishes after the render timeout without reporting confirmed GPU readiness', async () => {
   vi.useFakeTimers();
   const view = await mount('', true, false, true);
   await view.boot();
@@ -490,7 +499,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   expect(view.progress()).toBe('85');
   expect(view.curtain().hidden).toBe(false);
 
-  await vi.advanceTimersByTimeAsync(MOTION.diveFrameTimeoutMs - 10);
+  await vi.advanceTimersByTimeAsync(MOTION.renderFrameTimeoutMs - 10);
   await settle();
   expect(view.progress()).toBe('85');
 
@@ -498,7 +507,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await settle();
   await view.frame();
   await view.frame();
-  expect(view.progress()).toBe('85');
+  expect(view.progress()).toBe('100');
   expect(view.status()).not.toBe('LOADING // 作业海域就绪');
   await view.frame(MOTION.loadingMinMs);
   await view.frame();

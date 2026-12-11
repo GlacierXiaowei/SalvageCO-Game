@@ -482,7 +482,7 @@ async function mountProfileUi(reducedMotion = true) {
         else applyProfileCommand(session, message);
         send();
         if (message.action === 'start') queueMicrotask(() => {
-          for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+          for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
             frameId, presentation: 'ready', barrelDistortion: { camera: {} },
           } }));
         });

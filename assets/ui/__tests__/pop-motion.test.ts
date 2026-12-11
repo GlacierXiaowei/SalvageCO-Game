@@ -43,7 +43,9 @@ function createMotionDom(reducedMotion = false) {
   Object.defineProperty(doc, 'defaultView', {
     value: Object.assign(new EventTarget(), {
       Event: view.Event,
-      performance: { now: () => clock },
+      performance: { now: () => clock, timeOrigin: 0 },
+      setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+      clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
       location: { search: '' },
       close() {},
       CSS: { registerProperty() {}, supports: () => true },
@@ -95,16 +97,21 @@ function createMotionDom(reducedMotion = false) {
       };
     },
   });
+  Object.defineProperty(root.constructor.prototype, 'getAnimations', {
+    configurable: true,
+    value: () => [],
+  });
 
   const finishAll = async () => {
     for (const anim of [...animations.values()]) anim.finish();
     for (let i = 0; i < 4; i++) await Promise.resolve();
   };
 
-  const stepFrame = async (dt = MOTION.loadingMinMs) => {
+  const stepFrame = async (dt: number = MOTION.loadingMinMs) => {
     const cb = nextFrame;
     nextFrame = undefined;
-    cb?.(clock += dt);
+    clock += dt;
+    cb?.(clock);
     for (let i = 0; i < 4; i++) await Promise.resolve();
   };
 
@@ -429,8 +436,15 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   await finishAll();
   await finishAll();
   port.dispatchEvent(new MessageEvent('message', {
-    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence: 1, save: {} },
+    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence: 1, save: {},
+      sceneMode: 'lobby', sceneReady: true, lobbyStationIndex: 0, lobbyStationSeq: 1 },
   }));
+  await settle();
+  for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) {
+    doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+      frameId, presentation: 'ready', barrelDistortion: { camera: {} },
+    } }));
+  }
   await settle();
   for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {
     await finishAll();
@@ -448,6 +462,8 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
 
   doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'Space' }));
   for (let i = 0; i < 4; i++) await finishAll();
+  await stepFrame(1000);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(contract.classList.contains('is-key-pressed')).toBe(false);
   expect(shadow.querySelector<HTMLElement>('[data-slot="contracts"]')!.hidden).toBe(false);
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
@@ -455,6 +471,8 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   // Escape returns to the hub; KeyE depresses and activates Equipment button.
   doc.dispatchEvent(Object.assign(new view.Event('keydown'), { code: 'Escape' }));
   for (let i = 0; i < 4; i++) await finishAll();
+  await stepFrame(1000);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 
   const equipment = shadow.querySelector<HTMLButtonElement>('.hub-entrance--equipment')!;
@@ -464,6 +482,8 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   expect(animations.get(equipFace)?.frames.at(-1)).toEqual({ left: `${OFFSETS.m}px`, top: `${OFFSETS.m}px` });
   doc.dispatchEvent(Object.assign(new view.Event('keyup', { cancelable: true }), { code: 'KeyE' }));
   for (let i = 0; i < 3; i++) await finishAll();
+  await stepFrame(1000);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(shadow.querySelector<HTMLElement>('[data-slot="equipment"]')!.hidden).toBe(false);
   expect(shadow.querySelectorAll('.modal-stack-entry')).toHaveLength(0);
 });
