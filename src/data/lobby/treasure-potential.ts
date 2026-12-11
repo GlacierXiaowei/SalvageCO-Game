@@ -17,77 +17,61 @@ function chunk(id:string,pos:V3,draw:(p:RoomParts)=>void,fine=false){
     return p;
   }});
 }
-function faceBolt(p:RoomParts,x:number,y:number,z:number,front:1|-1,r=.047){
-  p.model.shapes.push(cyl(0,[x,y,z],r,.035,steel),
-    box([x+front*.038-.012,y-.012,z-.021],[x+front*.038+.012,y+.012,z+.021],dark));
-}
+const coral='slot-coral', ivory='slot-ivory', navy='slot-navy';
+export const SLOT_ANCHOR=slot;
+export const SLOT_PIVOT:V3=[-.43,1.57,1.24];
 
 chunk('treasure-cabinet',slot,p=>{
-  p.cbox([-.79,.03,-1.12],[.79,.27,1.12],.10,dark,true);
-  p.cbox([-.74,.26,-1.06],[.68,.39,1.06],.05,yellow,true);
-  p.relief([-.765,.26,-1.0],[-.724,.39,1.0],[2,1],(z,y)=>Math.cos((z-y)*23)>0,dark);
-  p.cbox([-.61,.38,-.99],[.63,1.22,.99],.105,teal,true);
-  p.cbox([-.56,1.14,-1.0],[.71,3.27,1.0],.14,dark,true);
-  for(const z of [-.91,.91]){
-    p.cbox([-.70,.43,z-.075],[.59,1.22,z+.075],.05,steel);
-    p.cbox([-.71,1.24,z-.115],[.70,3.20,z+.115],.075,yellow,true);
-    p.block([-.735,1.31,z-.054],[-.68,3.05,z+.054],dark,false);
+  p.cbox([-.79,.03,-1.09],[.74,.28,1.09],.10,navy,true);
+  p.cbox([-.69,.28,-.96],[.64,.39,.96],.07,coral,true);
+  p.rbox([-.53,.39,-.82],[.57,1.31,.82],.10,navy,true);
+  p.cbox([-.565,.49,-.65],[-.51,1.13,.65],.07,'fore-plate');
+  for(let i=0;i<5;i++)p.block([-.586,.58+i*.092,-.46],[-.55,.62+i*.092,.46],navy,false);
+  // The cheeks grow forward at the brow and at the control shelf.
+  p.cbox([-.43,1.22,-.96],[.67,3.04,.96],.12,coral,true);
+  for(const side of [-1,1]){
+    const z=side*.95;
+    p.cbox([-.73,1.35,z-.10],[.60,3.03,z+.10],.11,coral,true);
+    for(let i=0;i<3;i++)p.bar([.10+i*.13,2.27,z+side*.10],[.30+i*.13,2.50,z+side*.10],.026,ivory);
   }
-  p.cbox([-.77,3.12,-1.07],[.71,3.34,1.07],.08,yellow,true);
-  p.rbox([-.64,3.27,-.78],[.47,3.49,.78],.095,dark,true);
-  for(let i=-3;i<=3;i++){
-    p.block([-.66,3.32,i*.17-.052],[-.62,3.40,i*.17+.052],i===0?signal:steel,false);
+  p.cbox([-.90,2.99,-1.07],[.64,3.33,1.07],.10,coral,true);
+  p.cbox([-.926,3.035,-.71],[-.875,3.285,.71],.035,navy);
+  // Three-column enamel stencil, read left to right across the bow face.
+  const rows=['100111111000111111','100100100000101101','100110110110111111','100100100000101101','111111111000111111'];
+  for(let r=0;r<5;r++)for(let c=0;c<18;c++)if(rows[r][c]==='1'){
+    const z=(c-9)*.058,y=3.07+(4-r)*.038;
+    p.block([-.952,y,z],[-.92,y+.036,z+.05],ivory,false);
   }
-  p.cbox([-.76,.50,-.63],[-.56,1.08,.33],.062,steel,true);
-  p.carve([-.79,.59,-.55],[-.68,.91,.25]);
-  p.block([-.683,.60,-.54],[-.64,.90,.24],dark,false);
-  for(let i=0;i<4;i++)
-    p.bar([-.73,.635+i*.059,-.50],[-.73,.635+i*.059,.20],.024,steel);
-  p.cbox([-.78,.94,.47],[-.58,1.12,.78],.045,yellow);
-  p.block([-.80,1.01,.505],[-.76,1.056,.735],dark,false);
-  p.block([-.54,.42,1.01],[.42,1.12,1.055],steel,false);
-  for(let i=0;i<7;i++)p.block([-.45,.51+i*.075,1.053],[.29,.546+i*.075,1.088],dark,false);
-});
+},true);
 chunk('treasure-screen',slot,p=>{
-  // The front of the CRT is a single uninterrupted plane for the UI roller.
-  p.cbox([-.75,1.44,-.94],[-.42,3.12,.94],.115,yellow,true);
-  p.carve([-.80,1.58,-.81],[-.54,2.995,.81]);
-  p.model.shapes.push(cbox([-.602,1.60,-.795],[-.535,2.965,.795],.036,teal),
-    cbox([-.633,1.648,-.746],[-.58,2.917,.746],.028,crt));
-  for(const z of [-.86,.86])for(const y of [1.565,2.27,3.00])faceBolt(p,-.755,y,z,-1);
-  for(const z of [-.82,.82]){
-    p.rbox([-.797,1.83,z-.027],[-.74,2.63,z+.027],.019,steel);
-    p.block([-.78,2.75,z-.03],[-.74,2.88,z+.03],signal,false);
-  }
+  p.cbox([-.78,1.53,-.96],[-.39,3.01,.96],.12,ivory,true);
+  p.carve([-.82,1.68,-.835],[-.48,2.88,.835]);
+  p.rbox([-.705,1.685,-.83],[-.475,2.875,.83],.045,navy);
+  for(const z of [-.89,.89])for(const y of [1.65,2.90])p.drum(0,[-.783,y,z],.031,.022,steel);
 },true);
 chunk('treasure-console',slot,p=>{
-  p.cbox([-1.03,1.155,-1.07],[-.48,1.46,1.07],.09,dark,true);
-  p.cbox([-.98,1.45,-.92],[-.56,1.50,.92],.042,steel,true);
-  for(const side of [-1,1]){
-    const z=side*.70;
-    p.drum(1,[-.82,1.51,z],.112,.044,dark,true);
-    p.drum(1,[-.82,1.565,z],.083,.038,side<0?yellow:signal);
-    for(const y of [1.22,1.36]) faceBolt(p,-1.025,y,side*.88,-1,.032);
+  p.cbox([-1.03,1.20,-1.08],[-.37,1.55,1.08],.095,coral,true);
+  p.cbox([-.99,1.52,-.95],[-.56,1.59,.95],.055,ivory,true);
+  p.cbox([-1.046,1.27,-.84],[-1.01,1.36,.84],.03,navy);
+  for(const z of [-.73,-.45]){
+    p.drum(1,[-.82,1.59,z],.104,.035,navy);
+    p.drum(1,[-.82,1.642,z],.079,.023,z<-.5?yellow:coral);
   }
-  p.cbox([-.955,1.49,-.36],[-.68,1.62,.37],.047,dark,true);
-  for(let i=0;i<4;i++)p.block([-.91,1.62,-.26+i*.15],[-.77,1.65,-.173+i*.15],i===0?signal:teal,false);
+  p.rbox([-.92,1.59,.29],[-.69,1.67,.75],.028,navy);
+  p.block([-.815,1.67,.37],[-.775,1.69,.67],steel,false);
+  const [x,y]=SLOT_PIVOT;
+  p.drum(2,[x,y,1.07],.233,.13,navy,true);
+  p.drum(2,[x,y,1.19],.18,.055,steel,true);
+  p.ring(2,[x,y,1.23],.145,.027,coral);
+  p.rbox([x-.36,y-.08,1.13],[x-.25,y+.035,1.30],.035,navy,true);
 },true);
 chunk('treasure-lever',slot,p=>{
-  const x=.045,y=1.54;
-  p.drum(2,[x,y,1.14],.235,.19,steel,true);
-  p.drum(2,[x,y,1.33],.215,.095,dark,true);
-  for(let i=0;i<14;i++){
-    const a=i*Math.PI/7,b=a+.19;
-    p.model.shapes.push(rod([x+.228*Math.cos(a),y+.228*Math.sin(a),1.36],
-      [x+.228*Math.cos(b),y+.228*Math.sin(b),1.36],.043,steel));
-  }
-  p.ring(2,[x,y,1.39],.176,.035,yellow);
-  p.spike([x,y,1.40],[-.18,2.13,1.49],.129,.089,yellow,true);
-  p.bar([-.18,2.13,1.49],[-.43,2.69,1.51],.068,steel,true);
-  p.model.shapes.push(ell([-.45,2.73,1.51],[.158,.173,.156],yellow));
-  p.solids.push({min:[-.61,2.56,1.35],max:[-.29,2.91,1.67]});
-  for(let i=0;i<5;i++)
-    p.drum(1,[-.12-.027*i,2.00+.065*i,1.48],.094,.018,dark);
+  // Mesh origin is the axle; the bracket belongs to the stationary console.
+  p.drum(2,[0,0,.018],.122,.063,navy);
+  p.spike([0,0,.052],[-.085,.33,.11],.113,.073,coral);
+  p.bar([-.085,.30,.11],[-.25,.958,.16],.054,steel);
+  p.spike([-.235,.89,.157],[-.27,1.03,.16],.079,.076,navy);
+  p.model.shapes.push(ell([-.28,1.085,.16],[.156,.17,.156],yellow));
 },true);
 chunk('treasure-service',slot,p=>{
   for(let i=0;i<3;i++){

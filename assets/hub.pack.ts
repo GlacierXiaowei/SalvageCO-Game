@@ -107,6 +107,20 @@ export default definePack({
     const tankMesh = dnaTankMesh();
     if (!tankMesh.ok) return tankMesh;
     out['mesh/dna-tank'] = tankMesh.value;
+    const screen = createMeshBuilder();
+    const vertices = screen.appendVertices({
+      position:new Float32Array([-.722,1.73,-.79, -.722,1.73,.79, -.722,2.83,.79, -.722,2.83,-.79]),
+      normal:new Float32Array([-1,0,0,-1,0,0,-1,0,0,-1,0,0]),
+      uv:new Float32Array([0,0,1,0,1,1,0,1]), color:new Float32Array(16).fill(1),
+    });
+    if(!vertices.ok)return vertices;
+    const indices=screen.appendIndices([0,1,2,0,2,3]);
+    if(!indices.ok)return indices;
+    const screenMesh=screen.build();
+    if(!screenMesh.ok)return screenMesh;
+    out['mesh/slot-crt']=screenMesh.value;
+    out['material/slot-crt']=Materials.standard({surfaceModule:'salvage_lobby::slot_crt',
+      parameters:[{name:'travel',type:'vec3'}],values:{travel:[0,0,0]}});
     out['texture/lobby-fog-density'] = lobbyFogDensityTexture();
     const water = (pool: number) => Materials.standard({
       surfaceModule: 'salvage_lobby::water',
