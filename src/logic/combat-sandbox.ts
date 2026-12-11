@@ -192,9 +192,13 @@ function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: Hit
   t.lastHitAt=s.time; t.lastSource=source; t.lastHitDir=dir; t.lastHeavy=push>0; t.lastGuarded=guarded;
   if (source==='saw') t.lastSawAt=s.time;
   s.lastHit={target:t,damage};
-  const kill=t.monster!==undefined&&t.hp<=0;
-  if (kill || s.markAt!==s.time || s.mark!=='kill') s.mark=kill?'kill':guarded?'shell':'flesh';
-  s.markAt=s.time;
+  const lethal=t.hp===0;
+  const kill=lethal&&t.monster!==undefined;
+  // HUD snapshots are periodic; keep the killing blow through the next snapshot.
+  if (lethal || s.mark!=='kill' || s.time-s.markAt>=2*TUNING.hudInterval) {
+    s.mark=lethal?'kill':guarded?'shell':'flesh';
+    s.markAt=s.time;
+  }
   if (kill) stop=Math.max(stop,HIT_STOP.kill);
   // 远程只顿被击目标；电锯在同一跳结算完所有目标后统一顿挫。
   if (source!=='harpoon' && source!=='mine' && source!=='saw') s.hitStop=Math.max(s.hitStop,stop);

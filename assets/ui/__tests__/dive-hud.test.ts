@@ -602,7 +602,7 @@ it('shares the center HUD with combat labs and hides it in a safe zone', async (
 });
 
 it('triggers the centered hitmark on formal dive hits and resets across dives', async () => {
-  const { state, query, render } = await mount();
+  const { state, query, render, document } = await mount();
   const mark = query('[data-slot="dive-hitmark"]')!;
   expect(mark.classList.contains('combat-hitmark')).toBe(true);
   expect(mark.classList.contains('active')).toBe(false);
@@ -619,6 +619,10 @@ it('triggers the centered hitmark on formal dive hits and resets across dives', 
   render();
   expect(mark.classList.contains('active')).toBe(true);
   expect(mark.classList.contains('kill')).toBe(true);
+  mark.dispatchEvent(new document.defaultView!.Event('animationend'));
+  render();
+  expect(mark.classList.contains('active')).toBe(false);
+  expect(mark.classList.contains('kill')).toBe(false);
 
   // Leaving dive clears classes and resets lastMarkAt so a new dive at t=0.5 still triggers.
   state.screen = 'base';

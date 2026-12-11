@@ -77,6 +77,8 @@ export function createDiveHud(deps: DiveHudDeps) {
   let staminaFlow: 'draining' | 'recovering' = 'draining';
   let lastMarkAt = -10;
   let lastHurtAt = -10;
+  const hitmark = slot('dive-hitmark');
+  hitmark.addEventListener('animationend', () => resetHitmark(hitmark));
 
   const stamina = slot('dive-stamina');
   const svg = uiCtx.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -338,7 +340,6 @@ export function createDiveHud(deps: DiveHudDeps) {
 
   function renderAim(s: Pick<State, 'safe' | 'spearCharge' | 'markAt' | 'mark' | 'combatTime'> | null, aiming: boolean) {
     const visible = aiming && !s?.safe;
-    const hitmark = slot('dive-hitmark');
     show('reticle', visible);
     show('dive-charge', visible && s?.spearCharge !== undefined);
     width('dive-charge-fill', s?.spearCharge ?? 0);
@@ -483,7 +484,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       lastPickupCheck = '';
       lastMarkAt = -10;
       lastHurtAt = -10;
-      resetHitmark(slot('dive-hitmark'));
+      resetHitmark(hitmark);
       slot('hurt').classList.remove('active');
     },
     renderPrompt,

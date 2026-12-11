@@ -97,6 +97,14 @@ describe('formal dive weapon wiring', () => {
     expect(target.hp).toBe(COMBAT.angler.hp - ARSENAL.crowbar.damage);
     expect(d.combat.hits).toBe(1);
   });
+  it('projects a fresh kill mark when the formal dive angler reaches zero HP', () => {
+    const d = dive(), target = d.combat.monsters[0];
+    target.hp = 1;
+    tick(d, .01, { attack: true });
+    tick(d, .16);
+    expect({ hp: target.hp, mark: publicDive(d).mark, at: publicDive(d).markAt })
+      .toEqual({ hp: 0, mark: 'kill', at: d.combat.time });
+  });
   it('misses a target behind the diver', () => {
     const d = dive();
     tick(d, .01, { attack: true, yaw: Math.PI });
@@ -376,6 +384,19 @@ describe('combat sandbox arsenal tuning', () => {
 
 describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
   const dummy = (id: string, z: number, shield = false) => ({ id, pos: [0, 0, z] as [number, number, number], size: [0.72, 1.8, 0.72] as [number, number, number], shield, movable: false });
+
+  it('keeps a lethal lab hit visible to the HUD despite a later hit before the next snapshot', () => {
+    const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [
+      { ...dummy('first target', -2), hp: 20 }, dummy('second target', -3.6),
+    ] });
+    stepCombatSandbox(s, idleLabInput({ dash: true }), .025);
+    while (s.rush && s.targets[0].hp > 0) stepCombatSandbox(s, idleLabInput(), .016);
+    const markAt = s.time;
+    const hp = s.targets[1].hp;
+    while (s.rush && s.targets[1].hp === hp) stepCombatSandbox(s, idleLabInput(), .016);
+    expect([s.targets[0].hp, s.targets[1].hp < hp, s.time > markAt]).toEqual([0, true, true]);
+    expect(combatHud(s)).toMatchObject({ mark: 'kill', markAt });
+  });
 
   it.each([2, 3])('refunds exactly one charge as soon as a dash kills, starting with %i charges', (charges) => {
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [
