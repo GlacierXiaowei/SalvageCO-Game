@@ -29,7 +29,7 @@ export const ZH = {
     walk: { title: '走两步', body: '公告板在正前方的墙上。', keys: [['W'], ['A'], ['S'], ['D']] },
     board: { title: '去公告板', body: '走到跟前，准星对准它。', keys: [['F', '查看']] },
     accept: { title: '接一份合同', body: 'C 级不收入场费，适合第一趟。', keys: [] },
-    launch: { title: '下水', body: '月池在右手边，黄色地标的尽头是下水控制台。', keys: [['F', '下水']] },
+    launch: { title: '下水', body: '可先到「整顿装备」购买第一把武器，也可以空手出发。', keys: [] },
     swim: { title: '游向沉船', body: '它就在正下方。右上角的箭头始终指着小船。', keys: [['W', '前进'], ['Space', '上浮'], ['C', '下潜']] },
     sprint: { title: '加速', body: '加速消耗体力，停下来才会恢复。', keys: [['Shift', '按住']] },
     open: { title: '开箱', body: '对准货匣或宝箱。越好的箱子，开得越久。', keys: [['F', '按住']] },

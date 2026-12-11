@@ -70,9 +70,13 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
         back: backFromContractPage,
         redraw: render,
         upgrade: id => { lastPendingAction = 'upgrade'; post({ action: 'equipment-upgrade', id }); },
-        repair: id => { lastPendingAction = 'repair'; post({ action: 'equipment-repair', id }); },
+        repair: id => {
+          lastPendingAction = 'repair';
+          const action = id === 'portable' ? 'equipment-repair-portable' : id === 'goggles' ? 'equipment-repair-goggles' : 'equipment-repair';
+          post({ action, id });
+        },
         autoRepair: enabled => { lastPendingAction = null; post({ action: 'equipment-auto-repair', enabled }); },
-        buy: pending => { lastPendingAction = 'buy'; post({ action: 'equipment-buy', pending }); },
+        buy: (pending, goggles) => { lastPendingAction = 'buy'; post({ action: 'equipment-buy', pending, goggles }); },
         equip: key => { lastPendingAction = null; post({ action: 'equipment-equip', key }); },
         unequip: slotIndex => { lastPendingAction = null; post({ action: 'equipment-unequip', slotIndex }); },
         move: (fromIndex, toIndex) => { lastPendingAction = null; post({ action: 'equipment-move', fromIndex, toIndex }); },

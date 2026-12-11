@@ -1,4 +1,5 @@
 import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
+import { mineCount, repairUses } from '../../src/logic/consumable-slots.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
@@ -48,8 +49,8 @@ function formatLoadoutCount(s: State, item: { readonly id: string; readonly key?
   if (item.id === 'harpoon') return String(s.spears);
   if (item.id === SHELL_PACK && item.key) return String(packRounds(item.key));
   if (item.id === 'shotgun') return String(s.shotgunAmmo);
-  if (item.id === 'shockMine') return `×${s.mines}`;
-  if (item.id === 'repair') return `×${s.kits}`;
+  if (item.id === 'shockMine') return `×${item.key ? mineCount(item.key) : s.mines}`;
+  if (item.id === 'repair') return `×${item.key ? repairUses(item.key) : s.kits}`;
   return undefined;
 }
 

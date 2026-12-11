@@ -3,7 +3,7 @@ import { ROOM_IDS } from './minimap.ts';
 import { createCorePotentialState, parseCorePotentialState, type CorePotentialState } from './core-potential.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
 import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
-import { equipmentLevel, ownedAfterDive, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
+import { equipmentLevel, inventoryAfterDive, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 import { createTreasureState, TREASURE_PITY_CAPS, TREASURE_SKINS, type TreasureState } from './treasure-gacha.ts';
 
@@ -27,16 +27,15 @@ export interface SaveData {
 
 export function toSave(session: Session, tutorialDone: boolean) {
   const { company } = session;
-  // 带下水的修复器还没用完的也算库存：中途退出不该丢道具（GDD §7.3）。
-  const carried = session.screen === 'dive' ? session.dive.combat.kits : 0;
-  const kits = company.kits + carried;
   const bay = company.equipment;
   const loadout = session.screen === 'dive' ? session.dive.loadout : null;
+  const inventory = loadout ? inventoryAfterDive(bay, company.kits, loadout) : { kits: company.kits, owned: { ...bay.owned }, legacyFixed: bay.legacyFixed };
+  const gogglesSeconds = session.screen === 'dive' ? session.dive.gogglesSeconds : bay.gogglesSeconds;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
-    upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
+    upgrades: { ...company.upgrades }, kits: inventory.kits, seed: session.seed, boardSeed: session.boardSeed,
     equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
-      durability: { ...bay.durability }, owned: loadout ? ownedAfterDive(bay, loadout) : { ...bay.owned },
-      carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })) },
+      durability: { ...bay.durability }, owned: inventory.owned, legacyFixed: [...inventory.legacyFixed], gogglesSeconds,
+      carried: [...(loadout ?? bay.carried)], loot: bay.loot.map(item => ({ ...item })) },
     profile: copyDiverProfile(company.profile),
     potential: { ...company.potential },
     treasure: { ...company.treasure, ownedSkins: [...company.treasure.ownedSkins] },

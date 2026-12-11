@@ -3,6 +3,8 @@ import { ARSENAL, LAB_NAMES } from '../data/combat-arsenal.ts';
 import { ITEMS, COMBAT, UPGRADES, type ItemId, type Quality, type UpgradeId } from '../data/config.ts';
 import { itemName } from '../data/zh.ts';
 import type { Company, SoldItem } from './economy.ts';
+import { chargeKey, GOGGLES_PRICE, GOGGLES_REPAIR_PER_MINUTE, GOGGLES_SECONDS, MINE_KEY, MINE_PRICE, mineCount, REPAIR_KIT_KEY, REPAIR_KIT_PRICE, REPAIR_USE_PRICE, repairUses } from './consumable-slots.ts';
+export { REPAIR_KIT_KEY } from './consumable-slots.ts';
 
 export const EQUIPMENT_IDS = ['suit', 'helmet', 'backpack', 'oxygen'] as const;
 export type EquipmentId = typeof EQUIPMENT_IDS[number];
@@ -31,12 +33,13 @@ export type EquipmentProduct = { id: string; name: string; category: ProductCate
 const weapon = (id: string, name: string, price: number, icon = id): EquipmentProduct => ({ id, name, category: 'weapon', price, icon });
 const item = (id: string, name: string, price: number, icon = id): EquipmentProduct => ({ id, name, category: 'item', price, icon });
 export const SHOP_PRODUCTS: readonly EquipmentProduct[] = [
-  weapon('crowbar', LAB_NAMES.crowbar, 400), weapon('harpoon', LAB_NAMES.harpoon, 1200), weapon('lance', LAB_NAMES.lance, 12000, 'shockSpear'),
+  weapon('crowbar', LAB_NAMES.crowbar, 3000), weapon('harpoon', LAB_NAMES.harpoon, 15000), weapon('lance', LAB_NAMES.lance, 12000, 'shockSpear'),
   weapon('shotgun', LAB_NAMES.shotgun, 48000, 'harpoon'), weapon('saw', LAB_NAMES.saw, 90000, 'divingKnife'),
   weapon('divingKnife', '潜水刀', 600),
   weapon('shockSpear', '电击矛', 2400), weapon('anchorHook', '磁力锚钩', 3200, 'harpoon'),
   item(SHELL_PACK, '气动霰弹组', ARSENAL.shotgun.shellRepairPrice * ARSENAL.shotgun.reservePack, 'spareTool'),
-  item('shockMine', '震荡水雷×4', 800), item('repair', '便携修复器', 800), item('strongOxygen', '强效氧气瓶', 500, 'oxygenTank'),
+  item('shockMine', '震荡水雷×4', MINE_PRICE * ARSENAL.mine.capacity), item('repair', LAB_NAMES.repair, REPAIR_KIT_PRICE),
+  item('goggles', LAB_NAMES.goggles, GOGGLES_PRICE), item('strongOxygen', '强效氧气瓶', 500, 'oxygenTank'),
   item('sonarBeacon', '声呐信标', 650), item('flare', '照明信号弹', 300), item('sealant', '防水密封胶', 450, 'repair'),
   item('grapple', '磁力抓钩', 950, 'harpoon'), item('buoy', '应急浮标', 350, 'shockMine'),
   item('searchlight', '强光探照灯', 400, 'helmetLight'), item('spareTank', '备用气罐', 700, 'oxygenTank'),
@@ -45,10 +48,8 @@ export const SHOP_PRODUCTS: readonly EquipmentProduct[] = [
   item('stunGun', '高压电击枪', 1100, 'shockSpear'),
 ];
 const products = new Map(SHOP_PRODUCTS.map(p => [p.id, p]));
-const fixedProducts = SHOP_PRODUCTS.slice(0, 2);
-export const REPAIR_KIT_KEY = 'product:repair';
+const legacyFixed = ['fixed:crowbar', 'fixed:harpoon'];
 const productKey = (id: string) => 'product:' + id;
-const fixedKey = (id: string) => 'fixed:' + id;
 export type CarriedSlot = string | null;
 export const emptyCarriedSlots = (): CarriedSlot[] => Array<CarriedSlot>(CARRY_MAX).fill(null);
 export type EquipmentLoot = { key: string; id: ItemId; antique: boolean; value: number };
@@ -60,15 +61,16 @@ export type EquipmentBay = {
   owned: Record<string, number>;
   carried: CarriedSlot[];
   loot: EquipmentLoot[];
+  legacyFixed: string[];
+  gogglesSeconds: number | null;
 };
 
 export function createEquipmentBay(kits = 0, upgrades: Record<UpgradeId, number> = { suit: 0, capacity: 0 }): EquipmentBay {
   const carried = emptyCarriedSlots();
-  fixedProducts.forEach(({ id }, index) => { carried[index] = fixedKey(id); });
-  carried.fill(REPAIR_KIT_KEY, fixedProducts.length, fixedProducts.length + kits);
+  carried.fill(REPAIR_KIT_KEY, 0, kits);
   return {
     levels: { suit: upgrades.suit + 1, helmet: 1, backpack: upgrades.capacity + 1, oxygen: 1 },
-    durability: { ...EQUIPMENT_DURABILITY }, autoRepair: true, owned: {}, carried, loot: [],
+    durability: { ...EQUIPMENT_DURABILITY }, autoRepair: true, owned: {}, carried, loot: [], legacyFixed: [], gogglesSeconds: null,
   };
 }
 
@@ -135,23 +137,31 @@ export function buyEquipmentProducts(c: Company, ids: readonly string[]): boolea
   const entries: EquipmentProduct[] = [];
   let total = 0;
   let kits = c.kits;
+  let goggles = c.equipment.gogglesSeconds;
   for (const id of ids) {
     const product = products.get(id);
     if (!product) return false;
     if (id === 'repair') kits++;
+    if (id === 'goggles') {
+      if (goggles !== null) return false;
+      goggles = GOGGLES_SECONDS;
+    }
     total += product.price;
     entries.push(product);
   }
-  if (!entries.length || total > c.money || kits > REPAIR_KIT_MAX) return false;
+  if (!entries.length || total > c.money || kits + partialRepairCount(c.equipment.owned) > REPAIR_KIT_MAX) return false;
   c.money -= total;
   c.kits = kits;
-  for (const { id } of entries) if (id !== 'repair') c.equipment.owned[id] = (c.equipment.owned[id] ?? 0) + 1;
+  c.equipment.gogglesSeconds = goggles;
+  for (const { id } of entries) if (id !== 'repair' && id !== 'goggles') c.equipment.owned[id] = (c.equipment.owned[id] ?? 0) + 1;
   return true;
 }
 
-export function buyEquipmentIntoCarried(c: Company, pending: readonly CarriedSlot[]): boolean {
-  if (pending.length !== CARRY_MAX || pending.some((id, i) => id !== null && c.equipment.carried[i] !== null)) return false;
-  if (!buyEquipmentProducts(c, pending.filter(id => id !== null))) return false;
+export function buyEquipmentIntoCarried(c: Company, pending: readonly CarriedSlot[], goggles = false): boolean {
+  if (pending.length !== CARRY_MAX || pending.some((id, i) => id !== null && (id === 'goggles' || c.equipment.carried[i] !== null))) return false;
+  const products = pending.filter(id => id !== null);
+  if (goggles) products.push('goggles');
+  if (!buyEquipmentProducts(c, products)) return false;
   pending.forEach((id, i) => { if (id !== null) c.equipment.carried[i] = productKey(id); });
   return true;
 }
@@ -179,11 +189,15 @@ export function unequipCarriedSlot(c: Company, slotIndex: number): boolean {
   return true;
 }
 
-/** Replace the launched packs with the ones that actually came back, including partial packs. */
-export function ownedAfterDive(bay: EquipmentBay, loadout: readonly CarriedSlot[]) {
+const partialRepairCount = (owned: EquipmentBay['owned']) =>
+  Object.entries(owned).reduce((sum, [id, count]) => sum + (repairUses(productKey(id)) ? count : 0), 0);
+
+/** Replace carried inventory with what actually returned; warehouse copies stay put. */
+export function inventoryAfterDive(bay: EquipmentBay, kits: number, loadout: readonly CarriedSlot[]) {
   const owned = { ...bay.owned };
   function adjust(key: CarriedSlot, delta: number) {
-    if (key === null || !packRounds(key)) return;
+    if (!key?.startsWith('product:')) return;
+    if (key === REPAIR_KIT_KEY) { kits += delta; return; }
     const id = key.slice('product:'.length);
     const count = (owned[id] ?? 0) + delta;
     if (count === 0) delete owned[id];
@@ -191,11 +205,48 @@ export function ownedAfterDive(bay: EquipmentBay, loadout: readonly CarriedSlot[
   }
   for (const key of bay.carried) adjust(key, -1);
   for (const key of loadout) adjust(key, 1);
-  return owned;
+  const legacy = bay.legacyFixed.filter(key => !bay.carried.includes(key) || loadout.includes(key));
+  return { owned, kits, legacyFixed: legacy };
 }
 
-export function keepOwnedRepairSlots(carried: readonly CarriedSlot[], kits: number): CarriedSlot[] {
-  return carried.map(key => key === REPAIR_KIT_KEY && kits-- <= 0 ? null : key);
+export function repairPortableEquipment(c: Company): number {
+  const { owned, carried } = c.equipment;
+  let spent = 0;
+  for (let n = 1; n < ARSENAL.repair.capacity; n++) {
+    const key = chargeKey(REPAIR_KIT_KEY, n, ARSENAL.repair.capacity)!;
+    const id = key.slice('product:'.length);
+    const count = owned[id] ?? 0;
+    const slots = carried.flatMap((slot, i) => slot === key ? [i] : []);
+    for (let i = 0; i < count; i++) {
+      const uses = Math.min(ARSENAL.repair.capacity - n, Math.floor(c.money / REPAIR_USE_PRICE));
+      if (uses === 0) return spent;
+      const next = chargeKey(REPAIR_KIT_KEY, n + uses, ARSENAL.repair.capacity)!;
+      if (--owned[id] === 0) delete owned[id];
+      if (next === REPAIR_KIT_KEY) c.kits++;
+      else {
+        const nextId = next.slice('product:'.length);
+        owned[nextId] = (owned[nextId] ?? 0) + 1;
+      }
+      if (i < slots.length) carried[slots[i]] = next;
+      const price = uses * REPAIR_USE_PRICE;
+      c.money -= price;
+      spent += price;
+      if (c.profile) c.profile.stats.equipmentSpent += price;
+    }
+  }
+  return spent;
+}
+
+export function repairGoggles(c: Company): number {
+  const seconds = c.equipment.gogglesSeconds;
+  if (seconds === null) return 0;
+  const perSecond = GOGGLES_REPAIR_PER_MINUTE / 60;
+  const restored = Math.min(GOGGLES_SECONDS - seconds, Math.floor(c.money / perSecond));
+  const spent = Math.round(restored * perSecond);
+  c.equipment.gogglesSeconds = seconds + restored;
+  c.money -= spent;
+  if (c.profile) c.profile.stats.equipmentSpent += spent;
+  return spent;
 }
 
 export function warehouseEquipmentLoot(c: Company, seed: number, items: readonly SoldItem[]): void {
@@ -230,19 +281,25 @@ export type EquipmentGearView = {
 export type EquipmentBayView = {
   money: number; autoRepair: boolean; repairCost: number; gear: EquipmentGearView[];
   stock: EquipmentStockView[]; carried: (EquipmentToolView | null)[]; carryMax: number; kitStock: number;
+  portableRepairCost?: number; gogglesRepairCost?: number; gogglesOwned?: boolean;
 };
 
 const toolView = ({ id, name, category, icon }: EquipmentProduct, key: string): EquipmentToolView => ({ id, name, category, icon, key });
 
 export function carriedToolView(key: string): EquipmentToolView {
   const rounds = packRounds(key);
-  const product = products.get(rounds ? SHELL_PACK : key.slice(key.indexOf(':') + 1))!;
-  return rounds ? { ...toolView(product, key), name: product.name + ' ×' + rounds } : toolView(product, key);
+  const uses = repairUses(key), mines = mineCount(key);
+  const product = products.get(rounds ? SHELL_PACK : key.split(':')[1])!;
+  const view = toolView(product, key);
+  if (uses) view.name += ` ${uses}/${ARSENAL.repair.capacity}`;
+  else if (mines) view.name = LAB_NAMES.mine + ' ×' + mines;
+  else if (rounds) view.name += ' ×' + rounds;
+  return view;
 }
 
 function equipmentStock(c: Company): EquipmentStockView[] {
   const { owned, carried } = c.equipment;
-  const fixed = fixedProducts.filter(p => !carried.includes(fixedKey(p.id))).map(p => toolView(p, fixedKey(p.id)));
+  const fixed = c.equipment.legacyFixed.filter(key => !carried.includes(key)).map(carriedToolView);
   const uncarried = Object.entries({ ...owned, repair: c.kits }).flatMap(([id,count]) => {
     const key = productKey(id);
     return Array.from({ length: count - countCarried(carried, key) }, () => carriedToolView(key));
@@ -264,7 +321,14 @@ export function equipmentView(c: Company): EquipmentBayView {
   });
   return { money: c.money, autoRepair: c.equipment.autoRepair, gear, stock: equipmentStock(c),
     carried: c.equipment.carried.map(key => key === null ? null : carriedToolView(key)),
-    carryMax: CARRY_MAX, kitStock: c.kits, repairCost: gear.reduce((total, entry) => total + entry.repairCost, 0) };
+    carryMax: CARRY_MAX, kitStock: c.kits + partialRepairCount(c.equipment.owned),
+    portableRepairCost: Object.entries(c.equipment.owned).reduce((sum, [id, count]) => {
+      const uses = repairUses(productKey(id));
+      return sum + (uses ? (ARSENAL.repair.capacity - uses) * count * REPAIR_USE_PRICE : 0);
+    }, 0),
+    gogglesOwned: c.equipment.gogglesSeconds !== null,
+    gogglesRepairCost: c.equipment.gogglesSeconds === null ? 0 : Math.round((GOGGLES_SECONDS - c.equipment.gogglesSeconds) * GOGGLES_REPAIR_PER_MINUTE / 60),
+    repairCost: gear.reduce((total, entry) => total + entry.repairCost, 0) };
 }
 
 export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<UpgradeId, number>): EquipmentBay | null {
@@ -289,13 +353,18 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
   }
   const owned: EquipmentBay['owned'] = {};
   for (const [id, count] of Object.entries(raw.owned)) {
-    if (id === 'repair' || (!products.has(id) && !packRounds(productKey(id))) || !whole(count, 1)) return null;
+    const key = productKey(id);
+    if (id === 'repair' || id === 'goggles' || (!products.has(id) && !packRounds(key) && !repairUses(key) && !mineCount(key)) || !whole(count, 1)) return null;
     owned[id] = count;
   }
   if (raw.carried.length > CARRY_MAX) return null;
   const available = new Map(Object.entries(owned).map(([id, count]) => [productKey(id), count]));
   available.set(REPAIR_KIT_KEY, kits);
-  for (const { id } of fixedProducts) available.set(fixedKey(id), 1);
+  const fixed = raw.legacyFixed === undefined ? legacyFixed : raw.legacyFixed;
+  if (!Array.isArray(fixed) || fixed.some(key => !legacyFixed.includes(key)) || new Set(fixed).size !== fixed.length) return null;
+  for (const key of fixed) available.set(key, 1);
+  const gogglesSeconds = raw.gogglesSeconds === undefined ? null : raw.gogglesSeconds;
+  if (gogglesSeconds !== null && (typeof gogglesSeconds !== 'number' || !Number.isFinite(gogglesSeconds) || gogglesSeconds < 0 || gogglesSeconds > GOGGLES_SECONDS)) return null;
   const carried = emptyCarriedSlots();
   for (const [index, key] of raw.carried.entries()) {
     if (key === null) continue;
@@ -314,5 +383,5 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     keys.add(value.key);
     loot.push({ key: value.key, id: value.id as ItemId, antique: value.antique, value: value.value });
   }
-  return { levels, durability, autoRepair, owned, carried, loot };
+  return { levels, durability, autoRepair, owned, carried, loot, legacyFixed: [...fixed], gogglesSeconds };
 }

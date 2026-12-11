@@ -109,11 +109,12 @@ const player: Plugin = {
     };
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); inspectLatch.consume(); dashLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0; releaseLatch.consume(); };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
-    const freePreview = () => session.screen === 'base' && (state.gallery !== null || state.roomLab);
+    let lobbyPreview = false;
+    const freePreview = () => session.screen === 'base' && (lobbyPreview || state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
       if (session.screen === 'dive') return 'dive';
       if (session.screen === 'result') return resultBackdropActive ? 'dive' : 'none';
-      return state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : 'none';
+      return lobbyPreview || state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : 'none';
     };
     const stageAvailable = () => state.sceneReady && (fixedEntity !== null
       ? desiredStage() !== 'none'
@@ -149,7 +150,7 @@ const player: Plugin = {
     function enterDive(): void {
       releaseResultBackdrop();
       pauseOpen = false;
-      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: false });
+      Object.assign(state, session.dive, { yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: false, nightVision: false });
       alert = null;
       session.dive = state;
       teleport(SUB_DIVE.spawn);
@@ -232,6 +233,13 @@ const player: Plugin = {
     function enterRoomLab(stop = 0) {
       if (session.screen !== 'base' || session.panel) return;
       const labMode = new URLSearchParams(state.roomLabSearch).get('room-lab');
+      if (labMode === 'lobby') {
+        lobbyPreview = true;
+        Object.assign(state, { roomLab:false, gallery:null, nightVision:false, bagOpen:false, station:null });
+        drain();
+        syncStage();
+        return;
+      }
       if (labMode === 'combat' || labMode === 'arena' || labMode === 'ai') {
         if (!lab) {
           if(labMode==='ai'){
@@ -261,6 +269,7 @@ const player: Plugin = {
       syncStage();
     }
     function toHub(): void {
+      lobbyPreview = false;
       releaseResultBackdrop();
       if (lab) {
         world.removeResource('salvage/combat-lab');
@@ -320,7 +329,7 @@ const player: Plugin = {
     const projection = () => ({
       ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
       bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
-      station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
+      station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
       roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
       extractionMeters: diving() ? extractionDistance(state.position) : null,
       combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
@@ -470,7 +479,7 @@ const player: Plugin = {
         else if (data.action === 'drop-lab' && !state.inspectLab) {
           enterDropLab(typeof data.search === 'string' ? data.search : '');
         }
-        else if (data.action === 'room-lab' && !state.roomLab) {
+        else if (data.action === 'room-lab' && !state.roomLab && !lobbyPreview) {
           const search = typeof data.search === 'string' ? data.search : '';
           state.roomLabSearch = search;
           if (new URLSearchParams(search).get('nv') === '1') state.nightVision = true;
@@ -496,7 +505,7 @@ const player: Plugin = {
             if (state.bagOpen) cancelInspect(state.combat);
             hudAge = TUNING.hudInterval;
           }
-          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) {
+          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || (diving() && (state.inspectLab || (state.gogglesSeconds ?? 0) > 0)))) {
             state.nightVision = !state.nightVision;
             playUiSound(world, 'nv-toggle');
           }
@@ -514,7 +523,7 @@ const player: Plugin = {
               arenaDebugToggle.push(input.keyboard.justPressedCode('F8'));
             }
           } else if (state.roomLab) {
-            for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
+            if(params.get('room-lab')!=='lobby') for (let i = 0; i < LAB_VIEWS.length; i++) if (input.keyboard.justPressedCode(`Digit${i + 1}`)) enterRoomLab(i);
           } else if (state.gallery) {
             if (input.keyboard.justPressedCode('Digit1')) enterGallery('shallow');
             else if (input.keyboard.justPressedCode('Digit2')) enterGallery('deep');
@@ -632,6 +641,10 @@ const player: Plugin = {
                   reload: reloadLatch.consume(), inspect: inspectLatch.consume(), dash: dashLatch.consume(), wheel, bagOpen: state.bagOpen,
                   toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
+                if (state.nightVision && state.gogglesSeconds !== null) {
+                  state.gogglesSeconds = Math.max(0, state.gogglesSeconds - dt);
+                  if (state.gogglesSeconds === 0) state.nightVision = false;
+                }
                 if (combat.position !== state.position) {
                   const from = state.position, to = combat.position;
                   pw.moveAndSlide(entity, vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]));

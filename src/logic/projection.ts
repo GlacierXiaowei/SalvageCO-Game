@@ -1,4 +1,5 @@
 import { packReserve } from './shell-packs.ts';
+import { GOGGLES_SECONDS } from './consumable-slots.ts';
 import { ARSENAL } from '../data/combat-arsenal.ts';
 import { weaponProgress } from './combat-sandbox.ts';
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
@@ -83,6 +84,7 @@ export function publicSession(session: Session) {
     selectedOfferId: session.selectedOfferId, refreshTickets: session.company.refreshTickets,
     potential: { ...session.company.potential },
     lightRatio: lightMax === Infinity ? 1 : Math.min(1, session.dive.lightSeconds / lightMax),
+    gogglesRatio: session.dive.gogglesSeconds === null ? null : session.dive.gogglesSeconds / GOGGLES_SECONDS,
     treasure: { totalDraws: treasure.totalDraws, ownedSkinCount: treasure.ownedSkins.length, totalSkinCount: TREASURE_SKINS.length,
       lastBatch: batch ? { ...batch, rewards: batch.rewards.map(reward => ({ ...reward })) } : null },
     // 结算时才揭晓古董的真实价值。
