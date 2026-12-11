@@ -868,6 +868,9 @@
   --fx-potential-node-focus-right: 124px;
   --fx-potential-node-focus-first-y: 200px;
   --fx-potential-node-focus-step: 160px;
+  --fx-potential-lobby-node-first-y: 330px;
+  --fx-potential-lobby-node-step: 125px;
+  --fx-potential-lobby-node-focus-first-y: 250px;
   --fx-potential-wire-width: 170px;
   --fx-potential-wire-focus-left: 228px;
   --fx-potential-wire-focus-right: 176px;
@@ -7320,6 +7323,16 @@ button.pop-slot {
 .potential-page[data-focused="true"] .potential-node-position:nth-child(even) {
   --node-x: var(--fx-potential-node-focus-right);
   --wire-width: var(--fx-potential-wire-focus-right);
+}
+
+.potential-page--lobby .potential-node-position {
+  --node-y: var(--fx-potential-lobby-node-first-y);
+  --node-step: var(--fx-potential-lobby-node-step);
+}
+
+.potential-page--lobby[data-focused="true"] .potential-node-position {
+  --node-y: var(--fx-potential-lobby-node-focus-first-y);
+  --node-step: var(--fx-potential-node-focus-step);
 }
 
 .potential-wire,

@@ -33,6 +33,10 @@ export type State = ReturnType<typeof publicSession> & {
   combatLab?: ReturnType<typeof combatHud> | null;
   roomLab: boolean;
   roomLabSeed: number;
+  lobbyPreview?: boolean;
+  lobbyStationIndex?: number;
+  lobbyStationSeq?: number;
+  lobbyTreasureSettled?: number;
   sceneMode: SceneMode;
   sceneReady: boolean;
   sceneFailed: boolean;

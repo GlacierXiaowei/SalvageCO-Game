@@ -10,6 +10,8 @@ import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId } from '../../src/dat
 import { type GalleryStop } from '../../src/data/gallery.ts';
 import { LAB_ORIGIN, LAB_VIEWS } from '../../src/data/room-models.ts';
 import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
+import { LOBBY_CAMERAS } from '../../src/data/lobby-layout.ts';
+import { createLobbyCameraTween, isLobbyRoute, LOBBY_STATIONS, lobbyCameraNow } from '../../src/logic/lobby-camera.ts';
 import { SUB_DIVE, FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
 import { ROW_SIZE } from '../../src/data/item-gallery.ts';
@@ -118,6 +120,8 @@ const player: Plugin = {
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); inspectLatch.consume(); dashLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0; releaseLatch.consume(); };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
     let lobbyPreview = false;
+    let lobbyStationIndex = 0;
+    let lobbyStationSeq = 0;
     const freePreview = () => session.screen === 'base' && (lobbyPreview || state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
       if (session.screen === 'dive') return 'dive';
@@ -127,11 +131,11 @@ const player: Plugin = {
     const stageAvailable = () => state.sceneReady && (fixedEntity !== null
       ? desiredStage() !== 'none'
       : state.sceneMode === desiredStage());
-    // 新版 2D 大厅不再开启第一人称视角与步行；仅潜水局内及 ?room-lab / ?gallery 试验场允许锁鼠与转视角。
-    const active = () => state.pointerLocked && stageAvailable() && (freePreview() || (diving() && !state.bagOpen && !mapOpen && !pauseOpen));
+    // 新版 2D 大厅不再开启第一人称视角与步行；仅潜水局内及非大厅的 ?room-lab / ?gallery 试验场允许锁鼠与转视角。
+    const active = () => !lobbyPreview && state.pointerLocked && stageAvailable() && (freePreview() || (diving() && !state.bagOpen && !mapOpen && !pauseOpen));
     let gate: boolean | undefined;
     const syncGate = () => {
-      const allowed = stageAvailable() && ((diving() && !state.bagOpen && !mapOpen && !pauseOpen) || freePreview());
+      const allowed = stageAvailable() && ((diving() && !state.bagOpen && !mapOpen && !pauseOpen) || (!lobbyPreview && freePreview()));
       if (!allowed) state.pointerLocked = false;
       if (allowed !== gate) { gate = allowed; host.setPointerLockAllowed?.(allowed); }
     };
@@ -311,6 +315,9 @@ const player: Plugin = {
       const labMode = new URLSearchParams(state.roomLabSearch).get('room-lab');
       if (labMode === 'lobby') {
         lobbyPreview = true;
+        lobbyStationIndex = Math.max(0, Object.keys(LOBBY_CAMERAS).indexOf(
+          new URLSearchParams(state.roomLabSearch).get('station') ?? 'hub',
+        ));
         Object.assign(state, { roomLab:false, gallery:null, nightVision:false, bagOpen:false, station:null });
         drain();
         syncStage();
@@ -382,6 +389,12 @@ const player: Plugin = {
       station: null as StationId | null, alert: null as string | null, gallery: null as GalleryStop | null,
       roomLab: false, roomLabSeed: 0, roomLabSearch: search, nightVision: params.get('nv') === '1', session, begin,
       desiredStage, sceneMode: 'none' as SceneMode, sceneReady: fixedEntity !== null, sceneFailed: false,
+      setLobbyStation(index: number) {
+        lobbyStationIndex = index;
+        lobbyStationSeq++;
+        delete state.lobbyCameraRequest;
+        send();
+      },
       sceneLoadProgress: 0, sceneLoadStage: '',
       reportLoadProgress(progress: number, stage = state.sceneLoadStage) {
         if (state.sceneMode === 'none' || state.sceneMode !== desiredStage()) return;
@@ -416,6 +429,7 @@ const player: Plugin = {
         ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
         station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
+        ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex, lobbyStationSeq, lobbyTreasureSettled: state.lobbyTreasureSettled } : {}),
         roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
         extractionPoint: state.extractionPoint ? [...state.extractionPoint] : null,
         waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, ...(w.label !== undefined ? { label: w.label } : {}), pos: [...w.pos] })) : [],
@@ -492,6 +506,24 @@ const player: Plugin = {
           setLoopSound(world, data.key, id, { volume: typeof data.volume === 'number' ? data.volume : 1 });
           return;
         }
+        if (data.action === 'lobby-camera') {
+          if (!lobbyPreview || !lobbyStationSeq || data.stationSeq !== lobbyStationSeq
+            || !isLobbyRoute(data.target) || !Number.isFinite(data.startMs) || data.startMs > lobbyCameraNow()) return;
+          const prev = state.lobbyCameraRequest;
+          if (prev && data.startMs < prev.startMs) return;
+          const tween = createLobbyCameraTween(LOBBY_STATIONS[lobbyStationIndex], data.target, data.startMs, prev);
+          if (tween) state.lobbyCameraRequest = tween;
+          return;
+        }
+        if (data.action === 'lobby-preview-reset') {
+          if (lobbyPreview && data.stationSeq === lobbyStationSeq && state.lobbyCameraRequest?.toStation === 'launch') {
+            state.lobbyResetRequested = true;
+          }
+          return;
+        }
+        if (lobbyPreview && !['load', 'refresh-board', 'treasure-draw', 'potential-upgrade', 'potential-equip',
+          'profile-update', 'profile-claim'].includes(data.action)
+          && !(typeof data.action === 'string' && data.action.startsWith('equipment-'))) return;
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
         else if (data.action === 'refresh-board') refreshBoard(session);
         else if (data.action === 'potential-upgrade' || data.action === 'potential-equip') {
@@ -501,6 +533,7 @@ const player: Plugin = {
         else if (data.action === 'treasure-draw') {
           const result = applyTreasureCommand(session, data);
           if (result?.ok === false) host.port?.postMessage({ channel: 'salvage/treasure-rejected', code: result.code });
+          else if (lobbyPreview && result?.ok) state.lobbyTreasureSpin = result.batch.batchId;
         }
         else if (data.action === 'select-offer' && typeof data.offerId === 'string') {
           alert = selectOffer(session, data.offerId) ? null : { code: 'cannotAfford', left: TUNING.noticeSeconds };

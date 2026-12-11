@@ -3,6 +3,7 @@ const layout = {
   'node-width': 320, 'node-height': 104, 'node-left': 404, 'node-right': 1196,
   'node-first-y': 210, 'node-step': 145, 'node-focus-left': 72, 'node-focus-right': 124,
   'node-focus-first-y': 200, 'node-focus-step': 160,
+  'lobby-node-first-y': 330, 'lobby-node-step': 125, 'lobby-node-focus-first-y': 250,
   'wire-width': 170, 'wire-focus-left': 228, 'wire-focus-right': 176, 'wire-y': 50, 'wire-height': 4,
   'anchor-y': 43, 'anchor-size': 18, 'anchor-overlap': 10, 'icon-x': 16, 'icon-y': 18,
   'icon-size': 68, 'bolt-w': 30, 'bolt-h': 36, 'lock-w': 28, 'lock-h': 32,

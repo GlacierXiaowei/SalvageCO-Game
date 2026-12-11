@@ -73,7 +73,7 @@ export function createTreasureFlow(
       return;
     }
     if (!treasurePage) {
-      treasurePage = renderTreasurePage(uiCtx, s.company.money, s.refreshTickets);
+      treasurePage = renderTreasurePage(uiCtx, s.company.money, s.refreshTickets, s.lobbyPreview === true);
       container.append(treasurePage);
     }
     const prevHeader = lastHeaderState;
@@ -131,6 +131,8 @@ export function createTreasureFlow(
     if (!reducedMotion()) {
       spinLoopActive = true;
       setSfxLoop('treasure-spin', count === 1 ? 'gacha-spin-1' : 'gacha-spin-10');
+    }
+    if (!s.lobbyPreview && !reducedMotion()) {
       treasureTimer = win.setTimeout(() => {
         treasureTimer = undefined;
         showRewards();
@@ -180,6 +182,7 @@ export function createTreasureFlow(
   }
 
   function receive(s: State) {
+    if (s.lobbyPreview && treasureBatch && s.lobbyTreasureSettled === treasureBatch.batchId) showRewards();
     if (!treasureRequest) return;
     const batch = s.treasure.lastBatch;
     if (s.newGameSequence !== treasureRequest.sequence || s.screen !== 'base') {
@@ -189,7 +192,7 @@ export function createTreasureFlow(
       treasureRequest = null;
       if (treasureRolling) {
         treasureBatch = batch;
-        if (treasureTimer === undefined) showRewards();
+        if (s.lobbyPreview ? s.lobbyTreasureSettled === batch.batchId : treasureTimer === undefined) showRewards();
       }
     }
   }

@@ -9,6 +9,7 @@ import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { LOBBY_CAMERAS, LOBBY_MOUNTS, LOBBY_SUB } from '../src/data/lobby-layout.ts';
+import { evalLobbyCameraPose, LOBBY_STATIONS, lobbyCameraNow, sampleLobbyCameraTween } from '../src/logic/lobby-camera.ts';
 import { HUB_CHUNKS, HUB_ASSETS } from '../src/data/hub-model.ts';
 import { SLOT_ANCHOR, SLOT_PIVOT } from '../src/data/lobby/treasure-potential.ts';
 import { hullPieces, sub } from '../src/data/freighter-model.ts';
@@ -386,13 +387,19 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       let dnaHelixEntity:EntityHandle|undefined;
       let dnaHelixAngle=0;
       let slotTime=Infinity, updateSlot:((dt:number)=>void)|undefined;
+      let slotBatch:number|undefined;
       let mode:'lab'|'dive'|undefined;
+      let settledLobbyRequest:typeof player.lobbyCameraRequest;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
         read:()=>({seed,view,active:!!stream,ready:stream?.ready??false,mounted:stream?.mounted??0,
           opened:arrangement?.pieces.filter(p=>p.opened).length??0})});
       if(unregister)yield unregister;
       function jump(index:number,{eye,look}:View=arrangement!.views[index]){
         view=index;
+        if(lobby){
+          settledLobbyRequest=undefined;
+          player.setLobbyStation?.(index);
+        }
         if(query.get('room-lab')==='items' && index>=0 && index<COLLECTIBLES.length){
           itemRow=Math.floor(index/ROW_SIZE);
           console.info(`[items] 第${itemRow+1}批 · ${index%ROW_SIZE+1} · ${COLLECTIBLES[index].name}`);
@@ -512,7 +519,13 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
               return base+(4+3*i)*(1-(1-t)*(1-t));
             });
             assets.update(phosphor,{values:{travel}}).unwrap();
-            if(slotTime>=2){slotTime=Infinity;base=(base+1)%3;idle=0;}
+            if(slotTime>=2){
+              slotTime=Infinity;base=(base+1)%3;idle=0;
+              if(slotBatch!==undefined){
+                player.lobbyTreasureSettled=slotBatch;
+                slotBatch=undefined;
+              }
+            }
           };
           yield ()=>{dnaHelixEntity=undefined;world.despawn(helixEntity).unwrap();};
           const tankMesh=(await assets.load(assets.parseGuid(config.dnaTank.mesh),'mesh')).unwrap();
@@ -687,8 +700,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         }
       }
       world.addSystem(Update,{name:'salvage-freighter',
-        after:preset&&!lobby?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
-        before:preset&&!lobby?['salvage-camera']:[],queries:[],fn(){
+        after:preset?[FixedUpdate,'salvage-input']:[FixedUpdate,'salvage-input','salvage-camera'],
+        before:preset?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
         if(!player.sceneReady)return;
         if (player.tutorialMode) {
@@ -715,9 +728,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           return;
         }
         if(!stream)return;
+         const lobbyRequest=lobby?player.lobbyCameraRequest:undefined;
+         const launchingLobby=lobbyRequest?.toStation==='launch';
+         if(lobbyRequest)view=LOBBY_STATIONS.indexOf(lobbyRequest.toStation);
         const lab=query.get('room-lab');
         const combat=!!shipAI||lab==='combat'||lab==='arena';
-        if(mode==='lab'){
+         if(mode==='lab'&&!launchingLobby){
           const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
           const n=arrangement!.views.length;
           // 木桩靶场与实怪场：数字键、F、PageUp/Down 都归战斗沙盒，不做机位跳转。
@@ -737,7 +753,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             if(input.justPressedCode('KeyB'))jump(ITEM_VIEW.spectrum);
             if(input.justPressedCode('KeyN'))itemsDark=!itemsDark;
           }else for(let i=0;i<(lab==='lobby'?8:lab==='containers'?7:preset?6:5);i++)
-            if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
+            if(!combat && input.justPressedCode(`Digit${i+1}`)){
+              const route=lobby?player.lobbyCameraRequest:undefined;
+              if(LOBBY_STATIONS[i]==='prep' && lobby && (LOBBY_STATIONS[view]==='launch'
+                || (route?.fromStation==='launch' && route!==settledLobbyRequest)))continue;
+              jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
+            }
           if(!lobby){
             const y=player.position[1], shipX=player.position[0]-originX;
             const outside=preset||isInsideShip([shipX,y,player.position[2]])?0:1;
@@ -748,9 +769,26 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             world.set(sky,Skylight,{intensity:air.sky*(itemsDark?.08:1),color:air.skyColor,groundColor:air.groundColor}).unwrap();
           }
           if(lobby && view===Object.keys(LOBBY_CAMERAS).indexOf('treasure')){
-            if(input.justPressedCode('KeyF') && slotTime===Infinity)slotTime=0;
+            if(input.justPressedCode('KeyF') && slotTime===Infinity && player.lobbyTreasureSpin===undefined)slotTime=0;
           }else if((!combat||shipAI) && input.justPressedCode('KeyF'))stream.toggleDoor();
         }
+        if(lobbyRequest&&lobbyRequest!==settledLobbyRequest){
+          const sampled=sampleLobbyCameraTween(lobbyRequest,lobbyCameraNow());
+          const pose=evalLobbyCameraPose(lobbyRequest.fromStation,lobbyRequest.toStation,sampled.progress);
+          world.getResource<{place:(p:V3,yaw:number,pitch:number)=>void}>('salvage/debug').place(
+            add(pose.eye,[originX,0,0]),pose.yaw,pose.pitch,
+          );
+          if(sampled.done)settledLobbyRequest=lobbyRequest;
+        }
+         if(launchingLobby&&lobbyRequest===settledLobbyRequest&&player.lobbyResetRequested){
+           delete player.lobbyResetRequested;
+           jump(LOBBY_STATIONS.indexOf('hub'));
+         }
+         if(lobby&&player.lobbyTreasureSpin!==undefined){
+           slotBatch=player.lobbyTreasureSpin;
+           delete player.lobbyTreasureSpin;
+           slotTime=0;
+         }
         const dt=world.getResource(Time).delta;
         updateSlot?.(dt);
         if(lobby&&dnaHelixEntity!==undefined){
