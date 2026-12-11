@@ -5,10 +5,10 @@ import { ell, type V3 } from '../voxel-shapes.ts';
 
 const dark='survey-basalt', teal='survey-teal-steel', silver='survey-silver', white='survey-white',
   yellow='survey-yellow', black='rubber-carbon', glass='survey-glass', lamp='survey-lamp', red='survey-red';
-type ZoneChunk={id:string;build:()=>RoomParts;pos:V3};
+type ZoneChunk={id:string;build:()=>RoomParts;pos:V3;yaw?:number};
 export const equipChunks:ZoneChunk[]=[];
-function chunk(id:string,pos:V3,draw:(p:RoomParts)=>void,fine=false){
-  equipChunks.push({id,pos,build:()=>{
+function chunk(id:string,pos:V3,draw:(p:RoomParts)=>void,fine=false,yaw?:number){
+  equipChunks.push({id,pos,yaw,build:()=>{
     const p=new RoomParts(id);
     if(fine)p.model.unit=1/64;
     draw(p);return p;
@@ -153,47 +153,29 @@ chunk('gear-travelling-hoist',[-14.32,0,-5.16],p=>{
   p.ring(2,[0,2.79,1.175],.105,.030,trim);
 });
 
-// The shell's actual daylight port at z=-6.625 stays clear to the left of the board.
-chunk('dispatch-board',[15.18,0,-4.42],p=>{
-  p.cbox([-.03,.92,-1.58],[.17,3.15,1.62],.085,silver,true);
-  p.cbox([-.10,1.02,-1.49],[.03,3.05,1.53],.065,dark,true);
-  for(const y of [1.02,3.05])for(let i=0;i<8;i++)p.drum(0,[-.062,y,-1.39+i*.405],.043,.057,silver);
-  for(const z of [-1.50,1.54])for(const y of [1.46,2.02,2.60])p.drum(0,[-.064,y,z],.043,.058,silver);
-  const sheets=[[-.95,2.36,.49,.68],[-.28,2.34,.53,.69],[.62,2.25,.73,.78],[-.74,1.63,.69,.45],[.18,1.55,.47,.43]];
-  for(const [z,y,w,h] of sheets){
-    p.block([-.144,y-h/2,z-w/2],[-.095,y+h/2,z+w/2],white,false);
-    p.drum(0,[-.161,y+h/2-.051,z],.047,.023,red);
-    p.block([-.168,y+.14*h,z-w*.32],[-.141,y+.21*h,z+w*.26],teal,false);
-    for(const d of [-.20,-.06])p.block([-.170,y+d*h,z-w*.32],[-.142,y+d*h+.03,z+w*.19],silver,false);
+// First-edition contract board from 279c3ab (~1.25x linear / +56% area) on a simple whiteboard floor stand.
+chunk('dispatch-board',[11.20,0,-5.00],p=>{
+  // Simple whiteboard uprights, lower tie bar, and T-feet on the deck.
+  for(const s of [-1,1]){
+    const z=s*2.80;
+    p.block([-.05,.07,z-.045],[.05,3.45,z+.045],dark,true);
+    p.block([-.04,2.06,s*2.74],[.04,2.20,z],silver,false);
+    p.cbox([-.44,.02,z-.05],[.44,.09,z+.05],.025,dark,true);
+    for(const x of [-.38,.38])p.drum(2,[x,.035,z],.035,.055,silver);
   }
-  for(const z of [-1.16,1.16])p.spike([.52,3.36,z],[-.45,3.45,z],.085,.060,silver,true);
-  p.cbox([-.64,3.34,-1.38],[-.35,3.54,1.38],.075,teal,true);
-  p.block([-.57,3.31,-1.25],[-.39,3.37,1.25],lamp,false);
-  p.block([.18,.36,-1.58],[.57,.80,1.61],teal,true);
-});
-chunk('dispatch-console',[14.85,0,-2.06],p=>{
-  p.cbox([-.41,.02,-.60],[.48,.17,.60],.08,dark,true);
-  p.cbox([-.31,.16,-.46],[.37,1.08,.47],.065,teal,true);
-  p.cbox([-.56,1.04,-.63],[.43,1.22,.66],.077,silver,true);
-  p.cbox([-.44,1.20,-.59],[.35,1.32,.58],.065,dark,true);
-  p.rbox([-.20,1.30,-.45],[.16,1.35,.12],.05,glass,false);
-  for(const z of [.27,.44])p.drum(1,[-.11,1.36,z],.065,.035,z>.4?yellow:red);
-  for(let j=0;j<4;j++)p.block([-.335,.35+j*.11,-.26],[-.302,.40+j*.11,.26],black,false);
-  for(const z of [.64,.89]){
-    p.bar([.44,.03,z],[.44,3.88,z],.094,white,true);
-    p.bar([.44,3.88,z],[.74,4.17,z],.094,white,true);
-    for(const y of [.26,.95,2.13,3.65])p.drum(1,[.44,y,z],.122,.05,teal);
+  p.block([-.03,.36,-2.76],[.03,.43,2.76],dark,true);
+  // Board frame, silver inner backing, bathymetric chart, 3 contract sheets, and top-mounted lamp (1.25x).
+  p.cbox([-.11,.80,-2.745],[.10,3.45,2.745],.13,dark,true);
+  p.block([-.17,.975,-2.505],[-.10,3.275,2.525],silver,false);
+  p.block([-.22,1.29,-2.18],[-.16,3.075,.855],'survey-sea',false);
+  // White bathymetric contours and two pinned survey waypoints.
+  p.relief([-.28,1.34,-2.13],[-.22,3.025,.82],[2,1],(u,v)=>Math.cos(14.4*(v+.19*Math.sin(u*2.48)))>.90,'survey-cyan');
+  for(const [y,z] of [[1.94,-1.18],[2.60,-.07]])p.drum(0,[-.32,y,z],.090,.051,yellow);
+  for(let i=0;i<3;i++){
+    p.block([-.245,1.275+i*.575,1.155],[-.17,1.75+i*.575,2.22],white,false);
+    p.block([-.295,1.60+i*.575,1.28],[-.22,1.66+i*.575,1.845],red,false);
   }
-  p.ring(0,[.28,1.97,.64],.14,.032,red);
-  for(const a of [0,Math.PI/3,Math.PI*2/3])p.bar([.28,1.97+.14*Math.sin(a),.64+.14*Math.cos(a)],
-    [.28,1.97-.14*Math.sin(a),.64-.14*Math.cos(a)],.023,red);
-},true);
-chunk('dispatch-port-reveal',[15.70,0,-6.625],p=>{
-  p.ring(0,[0,3.28,0],1.18,.065,teal);
-  for(let i=0;i<12;i++){
-    const a=i*Math.PI/6,y=3.28+1.24*Math.cos(a),z=1.24*Math.sin(a);
-    p.drum(0,[-.035,y,z],.061,.055,silver);
-  }
-  for(const z of [-.84,.84])p.bar([-.081,1.66,z],[.12,1.80,z],.063,teal,true);
-  p.cbox([-.25,1.61,-1.12],[.14,1.72,1.12],.047,silver,true);
-});
+  p.bar([-.06,3.45,-.055],[-.66,3.75,-.055],.090,dark,true);
+  p.cbox([-.82,3.55,-.77],[-.47,3.76,.655],.072,dark,true);
+  p.block([-.75,3.50,-.63],[-.53,3.56,.52],lamp,false);
+},false,20*Math.PI/180);

@@ -336,8 +336,8 @@ export function finaleInspectionLayout(seed:number){
 }
 
 function lobbyGallery(){
-  const piece=(key:string,pos:V3,parts=()=>new RoomParts(key)):Piece=>({key,pos,turns:0,outside:false,parts});
-  const pieces=HUB_CHUNKS.filter(({id})=>id!=='research-helix').map(({id,pos,build})=>piece('hub-'+id,pos,build));
+  const piece=(key:string,pos:V3,parts=()=>new RoomParts(key),yaw?:number):Piece=>({key,pos,yaw,turns:0,outside:false,parts});
+  const pieces=HUB_CHUNKS.filter(({id})=>id!=='research-helix').map(c=>piece('hub-'+c.id,c.pos,c.build,(c as {yaw?:number}).yaw));
   pieces.push(piece(LOBBY_SUB.key,LOBBY_SUB.start,sub));
   for(const mount of LOBBY_MOUNTS)for(const {key,pos} of mount.parts)pieces.push(piece(key,pos));
   return {pieces,views:Object.values(LOBBY_CAMERAS).map(({pos:eye,target:look})=>({eye,look}))};
