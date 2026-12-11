@@ -20,6 +20,14 @@ const sideTears:readonly [number,number][] = [
   [.875,1.41],[.625,1.94],[.39,2.19],[.32,2.26],[.28,2.31],
   [.28,2.31],[.32,2.34],[.36,2.28],[.43,2.17],[.78,1.91],[1.03,1.59],
 ];
+const tornFlanges = [[-1.81,.87,.30],[-1.52,1.94,-.32],[1.32,1.03,.25],[1.21,1.91,-.21]];
+// Occupied voxel bounds of the four visible flanges, in the same order.
+const flangeBounds:readonly [V3,V3][] = [
+  [[-1.875,.8125,1.09375],[-1.625,1.1875,1.375]],
+  [[-1.59375,1.625,1.09375],[-1.3125,2,1.40625]],
+  [[1.25,.96875,1.09375],[1.5,1.28125,1.40625]],
+  [[1.15625,1.6875,1.09375],[1.40625,1.96875,1.375]],
+];
 export type CargoSolid = { min:V3; max:V3; quat?:Quat };
 function orientedBox([x,y,z]:V3,[a,b,c]:V3,quat:Quat):CargoSolid{
   return {min:[x-a,y-b,z-c],max:[x+a,y+b,z+c],quat};
@@ -32,25 +40,36 @@ const doorAngle=(sign:number,state:State)=>
   (state==='inward-open'?-86:state==='open'?(sign>0?111:102):0)*Math.PI/180;
 
 function contour(state:State):CargoSolid[]{
+  if(state==='closed')return [{min:[-3,0,-1.25],max:[3,height,1.25]}];
   const solids:CargoSolid[]=[];
   const box=(min:V3,max:V3)=>solids.push({min,max});
-  const high=height-.1875;
+  const ruptured=state==='ruptured';
+  const high=ruptured?snap(Math.max(...sideTears.map(t=>t[1]))):height-.1875;
+  const sideEnd=ruptured?hingeX:3;
+  const sideInner=ruptured?1.0625:1.09375;
   box([-3,0,-1.25],[3,.21875,1.25]);
   box([-3,high,-1.25],[3,height,1.25]);
-  box([-3,.21875,-1.09375],[-2.84375,high,1.09375]);
-  box([-3,.21875,-1.21875],[3,high,-1.09375]);
-  const side=(x0:number,x1:number,y0:number,y1:number)=>box([x0,y0,1.09375],[x1,y1,1.21875]);
-  if(state==='ruptured'){
+  box([-3,.21875,-1.09375],[-2.84375,high,sideInner]);
+  box([-3,.21875,-1.21875],[sideEnd,high,-1.09375]);
+  const side=(x0:number,x1:number,y0:number,y1:number,atFlange=false)=>
+    box([x0,y0,sideInner],[x1,y1,atFlange?1.09375:1.21875]);
+  if(ruptured){
     const x=(bay:number)=>-hingeX+bay*.3125;
     side(-3,x(3),.21875,high);
-    side(x(14),3,.21875,high);
-    for(const [start,end] of [[3,5],[5,12],[12,14]]){
+    side(x(14),sideEnd,.21875,high);
+    // Keep each shoulder step; the wide middle keeps a clear swim path.
+    for(const [start,end] of [[3,4],[4,5],[5,12],[12,13],[13,14]]){
       const tears=sideTears.slice(start-3,end-3);
-      // Leave the union of the openings in a run clear, including the shoulders.
-      side(x(start),x(end),.21875,snap(Math.min(...tears.map(t=>t[0]))));
-      side(x(start),x(end),snap(Math.max(...tears.map(t=>t[1]))),high);
+      const atFlange=start!==5;
+      const top=snap(Math.max(...tears.map(t=>t[1])));
+      side(x(start),x(end),.21875,snap(Math.min(...tears.map(t=>t[0]))),atFlange);
+      if(top<high)side(x(start),x(end),top,high,atFlange);
     }
-  }else side(-3,3,.21875,high);
+    for(const [min,max] of flangeBounds)box(min,max);
+    box([hingeX,.21875,-1.25],[3,high,1.25]);
+    return solids;
+  }
+  side(-3,3,.21875,high);
   for(const sign of [-1,1]){
     const base=doorBase(state), angle=doorAngle(sign,state);
     const c=Math.cos(angle), s=Math.sin(angle);
@@ -62,7 +81,7 @@ function contour(state:State):CargoSolid[]{
         [(d1-d0)/2,(y1-y0)/2,(b-a)/2],turnY(-sign*angle)));
     }
     // One leaf includes the blue bars, white rods and their small brackets.
-    leafBox(0,angle===0?base:leaf,.1875,high,0,.171875);
+    leafBox(0,leaf,.1875,high,0,.171875);
     for(const t of locks) leafBox(t-.04,t+.22,.85,.99,.10,.188);
   }
   return solids;
@@ -87,7 +106,7 @@ function sideWall(p:RoomParts, sign:number, paint:string, ruptured:boolean, lega
   }
   if(ruptured){
     // Torn flanges attach to the surviving ribs on each shoulder; neither spans the passage.
-    for(const [x,y,dy] of [[-1.81,.87,.30],[-1.52,1.94,-.32],[1.32,1.03,.25],[1.21,1.91,-.21]]){
+    for(const [x,y,dy] of tornFlanges){
       p.spike([x,y,sign*1.16],[x+.18,y+dy,sign*1.38],.082,.023,iron,legacy);
     }
   }
