@@ -253,15 +253,9 @@ export function shipModel(detail: ShipDetail = SHIP_DETAIL): VoxelModel {
   for (const [a, b] of bulwarkRuns('star')) rail([a, y1, HW - wall], [b, top, HW], 0);
   rail([-HL, y1, -HW], [-HL + wall, top, HW], 2);
   rail([HL - wall, y1, -HW], [HL, top, HW], 2);
-  // 驾驶楼：白漆墙、海军蓝墙裙，朝船头一扇门两扇窗，两侧各三个舱窗，屋顶出挑。
+  // 教学安全屋沿用驾驶楼的墙体、舱窗和出挑屋顶。
   const { x0, x1, halfZ, height, doorHalf: bd } = SHIP.bridge, roof = y1 + height;
-  const painted = (min: V3, max: V3): Shape => {
-    const base = idx(min[1]);
-    return { kind: 'pattern', min, max, materialAt: p => {
-      const yi = idx(p[1]) - base;
-      return yi < 20 ? 'paint-navy' : yi < 23 ? 'brass' : 'paint-white';
-    } };
-  };
+  const painted = (min: V3, max: V3): Shape => box(min, max, 'med-green');
   shapes.push(painted([x1 - partition, y1, -halfZ], [x1, roof, halfZ]), painted([x0, y1, -halfZ], [x0 + partition, roof, halfZ]));
   for (const s of [-1, 1]) {
     const zA = s > 0 ? halfZ - partition : -halfZ, zB = s > 0 ? halfZ : -halfZ + partition, zc = (zA + zB) / 2;

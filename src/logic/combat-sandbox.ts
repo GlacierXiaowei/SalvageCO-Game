@@ -11,7 +11,13 @@ export interface CombatTargetSpec {
   /** HUD 显示名（实怪场里 id 带流水号，显示名不带）与初始血量（缺省沿用木桩靶 85 / 160）。 */
   label?: string; hp?: number;
 }
-export interface CombatLayout { traceWall?: (from: Point, delta: Point) => number; spawn: Point; solids: readonly Box[]; targets: readonly CombatTargetSpec[] }
+export interface CombatLayout {
+  traceWall?: (from: Point, delta: Point) => number;
+  spawn: Point;
+  solids: readonly Box[];
+  targets: readonly CombatTargetSpec[];
+  safeRoom?: Box;
+}
 export interface CombatLabInput extends SwimInput {
   yaw: number; pitch: number; held: boolean; pressed: boolean; released: boolean; dash: boolean;
   reload: boolean; reset: boolean; hurt: boolean; slot?: number; inspect?: boolean;
@@ -152,6 +158,7 @@ export function wallTime(s: CombatSandbox,p: Point,d: Point,extent: Point=ZERO,a
 }
 function bodyTime(s: CombatSandbox,p: Point,d: Point,extent: Point,skip?: Target): number {
   let t=wallTime(s,p,d,extent,true);
+  if (skip?.monster && s.layout.safeRoom) t=Math.min(t,entry(p,d,s.layout.safeRoom,extent,true));
   for (const target of s.targets) if (target!==skip && target.hp>0) t=Math.min(t,entry(p,d,boxOf(target),extent,true));
   return t;
 }
@@ -380,7 +387,7 @@ function shootShotgun(s: CombatSandbox,dir: Point): void {
   s.recoilVel=add(s.recoilVel,dir,-A.shotgun.recoilSpeed);
 }
 function press(s: CombatSandbox,dir: Point): void {
-  if(s.rush) return;
+  if(s.rush || (s.safe && (s.hand!=='weapon' || s.tool!=='repair'))) return;
   if(s.hand==='empty') {
     if(s.cooldown>0) return;
     s.cooldown=A.fist.cooldown;
@@ -525,7 +532,7 @@ function stepSaw(s: CombatSandbox,dir: Point,held: boolean,dt: number): void {
 }
 /** 玩家挨打：E 突飞猛进全程无敌；挨打打断便携修复器读条与检视。返回是否真的扣了血。 */
 export function hurtPlayer(s: CombatSandbox,amount: number,from?: Point,monster?: string,heavy=false): boolean {
-  if(s.rush?.kind==='dash') return false;
+  if(s.rush?.kind==='dash' || (s.safe && monster)) return false;
   cancelInspect(s);
   s.hp=Math.max(0,s.hp-amount); s.repairTime=0; s.repairing=false;
   if(from) {
@@ -671,10 +678,9 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
   s.events=s.events.filter(e=>s.time-e.at<2.2);
   // 眩晕：吞掉移动、冲刺、开火、换弹、技能、检视与切换道具输入（视角由调用方减速）。
   if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined,inspect:false};
-  // 安全区：吞掉开火 / 按住 / 松开，并撤销正在蓄力、待出手的动作（E 冲刺照常位移，伤害在 stepRush 里跳过）。
+  // 安全区内取消蓄力与待出手攻击，便携修复器仍可开始和完成读条。
   if(s.safe) {
-    i={...i,held:false,pressed:false,released:false};
-    s.pendingStrike=null; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairing=false; s.repairTime=0;
+    s.pendingStrike=null; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0;
   }
   refillTimers(s,dt); stepTargets(s,dt);
   if(i.slot!==undefined) {
@@ -717,7 +723,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
     if(!s.charging || s.charge<=1e-4) stabLance(s,dir);
     else startRush(s,'thrust',dir);
   }
-  const sawingNow=!s.inspect && s.hand==='weapon' && s.tool==='saw' && i.held && !s.rush && s.sawSeconds>0 && !s.overheated;
+  const sawingNow=!s.safe && !s.inspect && s.hand==='weapon' && s.tool==='saw' && i.held && !s.rush && s.sawSeconds>0 && !s.overheated;
   if(s.rush) stepRush(s,s.rush,dt);
   else {
     const recoiling=s.recoilVel!==ZERO;
@@ -738,7 +744,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
     }
   }
   stepPendingStrike(s,dir,dt);
-  stepSaw(s,dir,!s.inspect && i.held,dt);
+  stepSaw(s,dir,!s.safe && !s.inspect && i.held,dt);
   if(s.repairing) {
     if(moving || s.rush) {s.repairing=false; s.repairTime=0;}
     else {

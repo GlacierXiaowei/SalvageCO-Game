@@ -466,8 +466,8 @@ describe('stair-shaft safe zone (3B2-P7)', () => {
   const runSafe = (s: ArenaSandbox, seconds: number, o: Partial<ArenaInput> = {}) => {
     for (let i = 0; i < Math.round(seconds / DT); i++) { s.safe = true; stepMonsterArena(s, idle(o), DT); }
   };
-  it('no weapon or item goes off and the crosshair is hidden; the E dash still moves but deals no damage', () => {
-    for (const slot of [1, 2, 3, 4, 5, 6, 7]) {
+  it('blocks weapons and mines, hides the crosshair, and allows the dash only as movement', () => {
+    for (const slot of [1, 2, 3, 4, 5, 6, 8]) {
       const { s, t } = arenaWith(4, 1.6);
       s.hp = 60;
       runSafe(s, DT, { slot });
@@ -486,6 +486,18 @@ describe('stair-shaft safe zone (3B2-P7)', () => {
     runSafe(s, 0.4);
     expect(s.position).not.toEqual(start);
     expect([t.hp, t.poise]).toEqual([hp, poise]);
+  });
+
+  it('allows a portable repair to finish while the player stays inside', () => {
+    const { s } = arenaWith(4, 3);
+    s.hp = s.maxHp - ARSENAL.repair.heal;
+    const kits = s.kits;
+    runSafe(s, DT, { slot: 7, pressed: true });
+    expect(s.repairing).toBe(true);
+    runSafe(s, ARSENAL.repair.time);
+    expect(s.hp).toBe(s.maxHp);
+    expect(s.kits).toBe(kits - 1);
+    expect(combatHud(s).safe).toBe(true);
   });
 });
 

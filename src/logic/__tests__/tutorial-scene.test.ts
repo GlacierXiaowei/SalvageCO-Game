@@ -6,14 +6,17 @@ import { diveExitCue, projectWaypoint, type MinimapState } from '../../../assets
 import { createGuideView } from '../../../assets/ui/guide-view.ts';
 import { STAGE } from '../../../assets/ui/tokens.ts';
 import { TUNING } from '../../data/config.ts';
+import { ARSENAL } from '../../data/combat-arsenal.ts';
 import { SUB_DIVE } from '../../data/room-modules.ts';
-import { SHIP, type Solid } from '../../data/ship.ts';
+import { SHIP, type Point, type Solid } from '../../data/ship.ts';
 import {
   TUTORIAL_ARENA_BOUNDS, TUTORIAL_ARENA_FLOOR, TUTORIAL_BOUNDS, TUTORIAL_CHEST,
   TUTORIAL_DUMMIES, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SHIP_CHUNKS,
-  TUTORIAL_SUB, TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, tutorialShipSolids,
+  TUTORIAL_SAFE_ROOM, TUTORIAL_SAFE_ROOM_WAYPOINT, TUTORIAL_SUB, TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, tutorialShipSolids,
 } from '../../data/tutorial-ship.ts';
 import { createDive, stepDive, stepDiveAfterFailure } from '../dive.ts';
+import { moveTarget } from '../combat-sandbox.ts';
+import { REPAIR_KIT_KEY } from '../consumable-slots.ts';
 import { stepMonsterArena } from '../monster-arena.ts';
 import { swimDelta } from '../movement.ts';
 import { extractionDistance, segmentBlocked } from '../navigation.ts';
@@ -225,7 +228,41 @@ describe('tutorial scene logic: waypoints, 3-wave encounter, and gates', () => {
     expect(rFinal.justCleared).toBe(true);
     expect(rFinal.openedGates).toEqual(['W3']);
     expect(state.gates.W3).toBe(true);
-    expect(segmentBlocked([24, -23.6, 0], [28, -23.6, 0], tutorialActiveSolids(state.gates), TUNING.playerRadius)).toBe(false);
+    const solids = tutorialActiveSolids(state.gates);
+    expect(segmentBlocked([24, -23.6, 0], [28, -23.6, 0], solids, TUNING.playerRadius)).toBe(false);
+    const [cx, , cz] = TUTORIAL_CHEST.pos;
+    const y = TUTORIAL_SAFE_ROOM_WAYPOINT.pos[1];
+    const doorApproach: Point = [cx, y, 0];
+    expect(segmentBlocked([cx, y, cz], doorApproach, solids, TUNING.playerRadius)).toBe(false);
+    expect(segmentBlocked(doorApproach, TUTORIAL_SAFE_ROOM_WAYPOINT.pos, solids, TUNING.playerRadius)).toBe(false);
+  });
+
+  it('protects the occupied bridge and consumes a carried repair charge normally', () => {
+    const arena = createTutorialArena();
+    const room = TUTORIAL_SAFE_ROOM_WAYPOINT.pos;
+    const doorstep: Point = [TUTORIAL_SAFE_ROOM.min[0] - 1, room[1], 0];
+    const enc = createTutorialEncounter();
+    stepTutorialEncounter(enc, arena, 1 / 60);
+    const monster = arena.targets.find(t => t.monster)!;
+    monster.pos = doorstep;
+    moveTarget(arena, monster, [room[0] - doorstep[0], 0, 0]);
+    expect(monster.pos[0] + monster.size[0] / 2).toBeLessThanOrEqual(TUTORIAL_SAFE_ROOM.min[0]);
+
+    const dive = createDive(1, { combat: Object.assign(arena, { monsters: [], hits: 0, shotCount: 0, swing: 0 }),
+      loadout: ['product:crowbar', REPAIR_KIT_KEY] });
+    dive.durability = 40;
+    stepDive(dive, 1 / 60, room, null, false, false, { attack: true });
+    expect(arena.safe).toBe(true);
+    expect(arena.events.some(e => e.kind === 'swing')).toBe(false);
+    stepDive(dive, 1 / 60, room, null, false, false, { toolSlot: 1, attack: true });
+    expect(arena.repairing).toBe(true);
+    for (let i = 0; i < Math.ceil(ARSENAL.repair.time * 60); i++) stepDive(dive, 1 / 60, room, null, false, false);
+    expect(dive.durability).toBe(40 + ARSENAL.repair.heal);
+    expect(arena.kits).toBe(ARSENAL.repair.capacity - 1);
+    stepDive(dive, 1 / 60, doorstep, null, false, false, { toolSlot: 0, attack: true });
+    expect(arena.safe).toBe(false);
+    expect(arena.events.some(e => e.kind === 'swing')).toBe(true);
+    expect(TUTORIAL_WAYPOINTS.some(wp => wp.id === TUTORIAL_SAFE_ROOM_WAYPOINT.id)).toBe(false);
   });
 
   it('constrains monsters to ArenaState.bounds and floorY overrides', () => {

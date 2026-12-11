@@ -3,7 +3,7 @@ import {
   MONSTER_SCALE, MONSTER_STATS, surfaceNormal, type ClimbSurface,
 } from '../data/arena-gallery.ts';
 import { DOOR_TAUNT_RANGE, ShipAI, hearsFight } from './monster-ai.ts';
-import { bodies, doorClosed } from './ship-nav3d.ts';
+import { bodies, doorClosed, isInsideSafeRoom } from './ship-nav3d.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { ARSENAL } from '../data/combat-arsenal.ts';
 import type { MonsterModelId } from '../data/monster-models.ts';
@@ -1250,11 +1250,13 @@ export function stepMonsterArena(
   const placements = s.arena.placements,ai=s.arena.ship;
   if(ai){
     if(i.spawn===6)i={...i,reset:true};
-    // Stair shafts are a safe zone: no weapon or item fires in there and the crosshair is hidden (3B2-P7).
+    // Stair shafts suppress attacking and hide the crosshair (3B2-P7).
     // Safe zone = shaft interior (0.28 m in / 0.16 m out hysteresis) or the open sea outside the hull; committed once per frame.
     ai.updateSafeZone(s.targets.filter(t=>t.hp>0),s.position);
     s.safe=ai.playerSafe;
     ai.updateDoors(dt,[{pos:s.position,half:[.28,.3,.28]},...s.targets.filter(t=>t.hp>0).map(t=>({pos:t.pos,half:ai.nav.extent(t.monster!.kind,t.monster!.surface)}))]);
+  } else if(s.layout.safeRoom) {
+    s.safe=isInsideSafeRoom(s.position,s.layout.safeRoom,s.safe);
   }
   stepCombatSandbox(s, i, dt, externalSwim);
   if (i.reset) {

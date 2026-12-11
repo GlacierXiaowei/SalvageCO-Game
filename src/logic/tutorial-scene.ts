@@ -1,6 +1,6 @@
 import type { Point, Solid } from '../data/ship.ts';
 import {
-  TUTORIAL_ARENA_BOUNDS, TUTORIAL_ARENA_FLOOR, TUTORIAL_DUMMIES, TUTORIAL_GATES, TUTORIAL_SUB,
+  TUTORIAL_ARENA_BOUNDS, TUTORIAL_ARENA_FLOOR, TUTORIAL_DUMMIES, TUTORIAL_GATES, TUTORIAL_SAFE_ROOM, TUTORIAL_SUB,
   TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, tutorialShipSolids,
   type TutorialGateId, type TutorialWaypoint,
 } from '../data/tutorial-ship.ts';
@@ -156,7 +156,7 @@ export function tutorialSolidBoxes(gates: Readonly<Record<TutorialGateId, boolea
 export function createTutorialArena(state?: TutorialSceneState): ArenaSandbox {
   const gates = state?.gates ?? { W1: false, W2: false, W3: false };
   const arena = createArena(
-    { spawn: TUTORIAL_SUB.spawn, solids: tutorialSolidBoxes(gates), targets: TUTORIAL_DUMMIES },
+    { spawn: TUTORIAL_SUB.spawn, solids: tutorialSolidBoxes(gates), targets: TUTORIAL_DUMMIES, safeRoom: TUTORIAL_SAFE_ROOM },
     [],
     { bounds: { min: [...TUTORIAL_ARENA_BOUNDS.min] as Point, max: [...TUTORIAL_ARENA_BOUNDS.max] as Point }, floorY: TUTORIAL_ARENA_FLOOR },
   );

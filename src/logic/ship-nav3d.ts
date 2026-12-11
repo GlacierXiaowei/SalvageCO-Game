@@ -39,6 +39,11 @@ function sweep(a:Point,b:Point,box:Box,e:Point){
 }
 export const SWIM_HEADROOM = 0.22;
 export const SAFE_ENTER = 0.28, SAFE_EXIT = 0.16, SEA_MARGIN = 0.6;
+const roomInset = (p: Point, room: Box) => Math.min(p[0] - room.min[0], room.max[0] - p[0], p[2] - room.min[2], room.max[2] - p[2]);
+
+export function isInsideSafeRoom(p: Point, room: Box, wasInside: boolean): boolean {
+  return inside(p, room) && roomInset(p, room) >= (wasInside ? SAFE_EXIT : SAFE_ENTER);
+}
 export const doorClosed = (d: Passage) => d.hinged && !d.opened && d.progress <= 0.05;
 const swimTopExtent = (k: Kind) => Math.max(bodies[k].height / 2, MONSTER_STATS[k].size[1] / 2);
 export function doorBox(d:Passage):Box{
@@ -108,8 +113,6 @@ export class ShipNav {
         for(let z=Math.floor(a[2]/CELL);z<=Math.floor(b[2]/CELL);z++)fn(bin(x,y,z));
   }
   region(p:Point){return this.gallery.regions.find(r=>inside(p,r));}
-  /** Stair-shaft safe zone (3B2-S7): enter once this deep inside the shaft's horizontal bounds, leave once shallower than SAFE_EXIT. */
-  shaftInset(p:Point,r:Region){return Math.min(p[0]-r.min[0],r.max[0]-p[0],p[2]-r.min[2],r.max[2]-p[2]);}
   /** Open sea: further than SEA_MARGIN from every cabin box (breach and boarding openings lead here). */
   outsideShip(p:Point){
     return this.gallery.regions.every(r=>Math.hypot(
@@ -119,7 +122,7 @@ export class ShipNav {
   isInSafeZone(p:Point,was:boolean){
     if(this.outsideShip(p))return true;
     const shaft=this.gallery.regions.find(r=>r.shaft&&inside(p,r));
-    return !!shaft&&this.shaftInset(p,shaft)>=(was?SAFE_EXIT:SAFE_ENTER);
+    return !!shaft&&isInsideSafeRoom(p,shaft,was);
   }
   /** Floors of both cabins match: used for sound / alarm checks that must not leak through deck plates. */
   sameDeck(a:Point,b:Point){

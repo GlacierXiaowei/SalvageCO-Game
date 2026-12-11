@@ -3,7 +3,7 @@ import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ec
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, RectAreaLight, Skylight, VolumetricFog, VolumetricFogSamplingValue } from '@forgeax/engine/render';
+import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, RectAreaLight, Skylight, SpotLight, VolumetricFog, VolumetricFogSamplingValue } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
@@ -26,7 +26,8 @@ import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/m
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
-import { RoomParts, labReducer } from '../src/data/room-models.ts';
+import { CEILING_UV_LAMP, RoomParts, labReducer } from '../src/data/room-models.ts';
+import { lightColor } from '../src/data/palette.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { DECALS } from '../src/data/decals.ts';
 import { airAt, isInsideShip } from '../src/logic/atmosphere.ts';
@@ -40,7 +41,7 @@ import { add, rotate, modelIds, mountPassageLamp, sharedFramePiece, shipLayout, 
 export { shipLayout, doorCenterOffset } from '../src/logic/freighter-layout.ts';
 import { createFreighterStream, type Config } from '../src/view/freighter-streamer.ts';
 import {
-  TUTORIAL_CHUNK_REFS, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SUB, tutorialShipSolids,
+  TUTORIAL_CHUNK_REFS, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SAFE_ROOM_LAMP, TUTORIAL_SUB, tutorialShipSolids,
   type TutorialGateId,
 } from '../src/data/tutorial-ship.ts';
 
@@ -552,7 +553,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         };
         const materials = await Promise.all(config.materials.map(loadMat));
         const deckMat = await loadMat(config.deckMaterial);
-        const total = TUTORIAL_CHUNK_REFS.length + 2;
+        const total = TUTORIAL_CHUNK_REFS.length + 3;
         let done = 0;
         const bump = () => player.reportLoadProgress(45 + Math.round((15 * ++done) / total), 'LOADING // 正在加载新手沉船');
         if (!materials.some(m => m === null) && deckMat !== null) {
@@ -590,6 +591,33 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
                 { component: Transform, data: { pos: [...TUTORIAL_HATCH_PLUG.pos], scale: [...TUTORIAL_HATCH_PLUG.size] } },
                 { component: MeshFilter, data: { assetHandle: plateMesh } },
                 { component: MeshRenderer, data: { materials: [deckMat] } },
+              ).unwrap());
+            }
+            bump();
+          }
+          if (!disposedTutorial) {
+            const { pos, parts } = TUTORIAL_SAFE_ROOM_LAMP;
+            const [light] = parts.model.lights!;
+            const [scatter] = parts.scatters;
+            const refs = config.uvScatter![scatter.key];
+            const [lampMesh, scatterMesh, scatterMat] = await Promise.all([
+              loadMesh(config.meshes[CEILING_UV_LAMP]), loadMesh(refs.mesh), loadMat(refs.mat),
+            ]);
+            if (lampMesh !== null && scatterMesh !== null && scatterMat !== null) {
+              tutorialEntities.push(world.spawn(
+                { component: Name, data: { value: 'Tutorial Safe Room UV Lamp' } },
+                { component: Transform, data: { pos: [...pos] } },
+                { component: MeshFilter, data: { assetHandle: lampMesh } },
+                { component: MeshRenderer, data: { materials: [...voxelMats] } },
+              ).unwrap(), world.spawn(
+                { component: Transform, data: { pos: add(pos, light.at) } },
+                { component: SpotLight, data: { direction: light.direction!, color: lightColor(light.color),
+                  intensity: light.intensity, range: light.range, innerConeDeg: light.innerConeDeg!,
+                  outerConeDeg: light.outerConeDeg!, castShadow: false } },
+              ).unwrap(), world.spawn(
+                { component: Transform, data: { pos: add(pos, scatter.pos) } },
+                { component: MeshFilter, data: { assetHandle: scatterMesh } },
+                { component: MeshRenderer, data: { materials: [scatterMat] } },
               ).unwrap());
             }
             bump();
