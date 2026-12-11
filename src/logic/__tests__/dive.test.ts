@@ -115,11 +115,14 @@ it('launches all chest loot once at half lid, excludes it from F, G and aim for 
   stepDive(d, .1, atChest, null, false, true);
   expect(d.bag.items.map(i => i.id)).toEqual([item.id]);
 });
-it('a single locker press runs its 1 second door animation', () => {
+it('a single locker press completes opening immediately and starts the door animation', () => {
   const d = createDive(1, true), c = d.containers.find(c => c.id === 'test-locker')!;
   stepDive(d, 0.01, [0, -30, 0], { type: 'container', id: c.id }, false, true);
-  for (let i = 0; i < 100; i++) stepDive(d, 0.01, [0, -30, 0], null, false, false);
   expect(c.opening.done).toBe(true);
+  expect(c.opening.progress).toBe(1);
+  expect(c.lid).toBeGreaterThan(0);
+  expect(c.lid).toBeLessThan(1);
+  stepDive(d, TUNING.lidSeconds, [0, -30, 0], null, false, false);
   expect(c.lid).toBe(1);
 });
 it('a full bag leaves an item that is not worth more than the cheapest one in the world', () => {
@@ -414,7 +417,7 @@ it('swaps permanent and reserve loadout slots and updates the active tool', () =
 
 it('rejects swapping a shell pack into 1-4 underwater, ignores holding a shell pack slot, and clears hand if swapped onto active reserve slot', () => {
   const d = createDive(1, {
-    loadout: ['fixed:crowbar', 'product:shotgun', null, null, 'product:flare', 'product:shellPack', null, null],
+    loadout: ['fixed:crowbar', 'product:shotgun', null, null, 'product:repair', 'product:shellPack', null, null],
   });
   expect(d.activeSlot).toBe(0);
   expect(d.combat.hand).toBe('weapon');
@@ -431,10 +434,10 @@ it('rejects swapping a shell pack into 1-4 underwater, ignores holding a shell p
   expect(d.combat.hand).toBe('weapon');
   expect(d.combat.tool).toBe('crowbar');
 
-  // Switch to reserve flare (slot 4), then swap shell pack (slot 5) onto active slot 4 -> hand becomes empty.
+  // Switch to reserve repair kit (slot 4), then swap shell pack (slot 5) onto active slot 4 -> hand becomes empty.
   stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 4 });
   expect(d.activeSlot).toBe(4);
-  expect(d.combat.hand).toBe('item');
+  expect(d.combat.hand).toBe('weapon');
   expect(swapLoadoutSlots(d, 5, 4)).toBe(true);
   expect(d.loadout?.[4]).toBe('product:shellPack');
   expect(d.combat.hand).toBe('empty');
@@ -510,15 +513,15 @@ it('keeps nearbyGroundItems ordered by distance ascending even when the farthest
 
 it('handles weapon and collectible inspect lifecycle, interrupts, and non-interrupts in dive', () => {
   const d = createDive(1, {
-    loadout: ['fixed:crowbar', 'fixed:harpoon', 'product:flare', null, null, 'product:shellPack', null, null],
+    loadout: ['fixed:crowbar', 'fixed:harpoon', 'product:repair', null, null, 'product:shellPack', null, null],
   });
   d.bag.items.push({ id: 'amber', antique: true, appraisal: 1 });
   d.combat.loaded = 2;
 
-  // Empty, utility item, and shell pack ignore Y.
+  // A supported tool can be inspected; empty slots and shell packs cannot.
   stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 2, inspect: true });
-  expect(d.combat.hand).toBe('item');
-  expect(d.combat.inspect).toBeNull();
+  expect(d.combat.hand).toBe('weapon');
+  expect(d.combat.inspect?.target).toEqual({ kind: 'weapon', tool: 'repair' });
   stepDive(d, 0.05, [0, -5, 4], null, false, false, { toolSlot: 3, inspect: true });
   expect(d.combat.hand).toBe('empty');
   expect(d.combat.inspect).toBeNull();
@@ -547,7 +550,7 @@ it('handles weapon and collectible inspect lifecycle, interrupts, and non-interr
   expect(d.combat.inspect).toBeNull();
   expect(d.activeSlot).toBe(1);
   expect(d.combat.tool).toBe('harpoon');
-  expect(inspectLoadoutTool(d, 2)).toBe(false);
+  expect(inspectLoadoutTool(d, 3)).toBe(false);
   expect(inspectLoadoutTool(d, 5)).toBe(false);
 
   // First left click during inspect cancels WITHOUT firing, and restores prior weapon.
@@ -570,17 +573,38 @@ it('handles weapon and collectible inspect lifecycle, interrupts, and non-interr
   expect(d.activeSlot).toBe(0);
   expect(d.combat.tool).toBe('crowbar');
 
-  for (const interrupt of [{ wheel: true }, { bagOpen: true }, { dash: true }] as const) {
+  for (const interrupt of [{ wheel: true }, { bagOpen: true }] as const) {
     stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
     expect(d.combat.inspect).not.toBeNull();
     stepDive(d, 0.05, [0, -5, 4], null, false, false, interrupt);
     expect(d.combat.inspect).toBeNull();
   }
+  stepDive(d, 0.35, [0, -5, 4], null, false, false);
 
   stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
   expect(d.combat.inspect).not.toBeNull();
   damage(d, 10);
   expect(d.combat.inspect).toBeNull();
+});
+
+it('only releases a carried surge and applies passive stamina bonuses without carrying it', () => {
+  const p: Point = [0, 0, 0];
+  const step = (d: ReturnType<typeof createDive>, dash = false) =>
+    stepDive(d, 0.05, p, null, false, false, { dash, sprinting: true, moving: true });
+  const base = createDive(1, { contract: 'C' });
+  const passive = createDive(1, { contract: 'C', potential: { swimmerLevel: 2, equippedActive: null } });
+  step(base, true);
+  step(passive, true);
+  expect(passive.combat.rush).toBeNull();
+  expect(base.stamina).toBeCloseTo(99.5);
+  expect(100 - passive.stamina).toBeCloseTo(0.5 / 1.4);
+  const equipped = createDive(1, { contract: 'C', potential: { swimmerLevel: 2, equippedActive: 'surge' } });
+  expect(equipped.combat.surgeCooldown).toBe(25);
+  step(equipped, true);
+  expect(equipped.combat.rush?.kind).toBe('dash');
+  expect(equipped.combat.rush).toMatchObject({ distance: 4.5, duration: 0.28, damage: 25 });
+  expect(equipped.combat.charges).toBe(1);
+  expect(equipped.combat.recharging).toBeCloseTo(0.05);
 });
 
 it('keeps manual drops above B1 floor, on player side of walls, and unchanged in open water', () => {

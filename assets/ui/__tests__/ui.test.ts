@@ -8,7 +8,6 @@ import { COMBAT, CONTRACT_ORDER, ITEMS, UPGRADES } from '../../../src/data/confi
 import { STATIONS } from '../../../src/data/hub.ts';
 import { money, short, ZH } from '../../../src/data/zh.ts';
 import { abortDive, acceptContract, applyProfileCommand, createSession, launch } from '../../../src/logic/session.ts';
-import { TUTORIAL_STEPS, acknowledgeWelcome, createTutorial, stepTutorial, tutorialStep } from '../../../src/logic/tutorial.ts';
 import { addItem } from '../../../src/logic/inventory.ts';
 import { plain } from '../../../src/logic/loot.ts';
 import { popConfirmModal, popUnfinishedModal, type UiFactoryContext } from '../components.ts';
@@ -67,7 +66,7 @@ it('formats salvage values as readable Chinese currency amounts', () => {
   expect(short(36000)).toBe('3.6 万');
 });
 
-it('has copy for every item, contract, station, upgrade, tool and tutorial step', () => {
+it('has copy for every item, contract, station, upgrade and tool', () => {
   // GDD §6.3 第一版物品表共 14 种，每种都要有中文名与简短描述。
   expect(Object.keys(ZH.names).sort()).toEqual(Object.keys(ITEMS).sort());
   expect(Object.keys(ZH.itemDescs).sort()).toEqual(Object.keys(ITEMS).sort());
@@ -78,12 +77,6 @@ it('has copy for every item, contract, station, upgrade, tool and tutorial step'
   expect(Object.keys(ZH.stations).sort()).toEqual(STATIONS.map(s => s.id).sort());
   expect(Object.keys(ZH.upgrades).sort()).toEqual(Object.keys(UPGRADES).sort());
   expect(Object.keys(ZH.tools).sort()).toEqual([...COMBAT.tools].sort());
-  expect(Object.keys(ZH.coach).sort()).toEqual([...TUTORIAL_STEPS].sort());
-  for (const step of TUTORIAL_STEPS) {
-    if (step === 'welcome') continue;
-    expect(ZH.coach[step].title, step).not.toBe('');
-    expect(ZH.coach[step].body, step).not.toBe('');
-  }
 });
 
 it('keeps the slot list and the authored HTML in step, with no duplicates on either side', async () => {
@@ -119,7 +112,7 @@ it('registers every SVG icon, PNG plate, item icon, tool icon and matches meta r
   const bgDir = await readdir(new URL('../bg/', import.meta.url));
   const mapsDir = await readdir(new URL('../maps/', import.meta.url));
   const diskAssets = [
-    ...iconsDir.filter(f => f.endsWith('.svg')).map(f => `ui/icons/${f}`),
+    ...iconsDir.filter(f => /\.(svg|png)$/.test(f)).map(f => `ui/icons/${f}`),
     ...bgDir.filter(f => f.endsWith('.png')).map(f => `ui/bg/${f}`),
     ...mapsDir.filter(f => f.endsWith('.svg')).map(f => `ui/maps/${f}`),
   ].sort();
@@ -180,7 +173,7 @@ it('keeps page shadows in the shared token factory and renders M-tier confirmati
   }
 });
 
-it('supports direct dive abort rescue and skips hub walking tutorial steps when hub walking is disabled', () => {
+it('supports direct dive abort rescue', () => {
   const session = createSession(1);
   acceptContract(session, 'C');
   expect(launch(session)).toBe(true);
@@ -191,15 +184,6 @@ it('supports direct dive abort rescue and skips hub walking tutorial steps when 
   expect(settled?.failure).toBe('oxygen');
   expect(settled?.items).toEqual([]);
   expect(session.screen).toBe('result');
-
-  const t = createTutorial();
-  acknowledgeWelcome(t);
-  stepTutorial(t, {
-    screen: 'base', panel: null, contract: false, turned: 0, moved: 0,
-    depth: 0, sprinting: false, opened: false, carrying: false, bagOpen: false, toolUsed: false,
-    hubWalkDisabled: true,
-  });
-  expect(tutorialStep(t)).toBe('accept');
 });
 
 let disposeProfileUi: (() => void) | undefined;
@@ -310,6 +294,8 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   const card1 = view.query('.profile-reward-card[data-level="1"]')!;
   const card2 = view.query('.profile-reward-card[data-level="2"]')!;
   const card3 = view.query('.profile-reward-card[data-level="3"]')!;
+  expect(card1.querySelector('.profile-reward-description')?.textContent).toBe('解锁免费合同');
+  expect(card2.querySelector('.profile-reward-threshold-text')?.textContent).toBe('已达成');
   expect(card3.querySelector('.profile-reward-threshold-text')?.textContent).toBe('本级需 ¥ 80,000');
   expect(card1.querySelector('.profile-reward-status')?.textContent).toBe('实习打捞员');
   expect(card2.querySelector('.profile-reward-status')?.textContent).toBe('见习潜水员');
@@ -477,10 +463,10 @@ async function mountProfileUi(reducedMotion = true) {
 
   const session = createSession(11);
   session.company.profile.merit = 25_000;
-  let coach = 'welcome';
+  let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach, sceneMode: 'none',
+    newGameSequence: 0, startSequence, sceneMode: 'none',
   } }));
   const audioPlays: string[] = [];
   class ProfilePort extends EventTarget {
@@ -491,7 +477,7 @@ async function mountProfileUi(reducedMotion = true) {
         return;
       }
       queueMicrotask(() => {
-        if (message.action === 'start') coach = 'look';
+        if (message.action === 'start') startSequence++;
         else applyProfileCommand(session, message);
         send();
       });

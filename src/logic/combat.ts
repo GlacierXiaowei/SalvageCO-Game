@@ -56,13 +56,22 @@ function moveToward(m: Monster, target: Point, amount: number): void {
 }
 
 /** 推进怪物与叉子；返回这一步对潜水装备造成的耐久伤害（只扣耐久，不扣氧气，GDD §12.3）。 */
-export function stepCombat(c: Combat, dt: number, player: Point): number {
+export function stepCombat(c: Combat, dt: number, player: Point, playerAvailable = true): number {
   const a = COMBAT.angler;
   let hurt = 0;
   for (const m of c.monsters) {
     m.age += dt; m.bite = Math.max(0, m.bite - dt);
     if (m.hp === 0) m.state = 'dead';
-    if (m.state === 'dead' || m.freeze > 0) continue;
+    if (m.state === 'dead') continue;
+    if (!playerAvailable) {
+      if (m.state === 'chase') m.state = 'return';
+      if (m.state === 'return') {
+        moveToward(m, m.home, a.speed * dt);
+        if (distance(m.pos, m.home) < 0.3) m.state = 'idle';
+      }
+      continue;
+    }
+    if (m.freeze > 0) continue;
     if (m.lastHitAt === c.time) { m.state = 'chase'; m.seen = player; }
     const d = distance(m.pos, player);
     const sees = d < a.giveUp && !segmentBlocked(m.pos, player, solids);
@@ -81,7 +90,7 @@ export function stepCombat(c: Combat, dt: number, player: Point): number {
       m.state = 'return'; continue;
     }
     if (d > a.reach * 0.8) moveToward(m, m.seen, a.speed * dt * (m.slow > 0 ? ARSENAL.mine.slowFactor : 1));
-    if (d < a.reach && sees && m.bite === 0) { hurt += a.damage; m.bite = a.biteInterval; }
+    if (c.rush?.kind !== 'dash' && d < a.reach && sees && m.bite === 0) { hurt += a.damage; m.bite = a.biteInterval; }
   }
   return hurt;
 }

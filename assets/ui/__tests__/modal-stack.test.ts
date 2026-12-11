@@ -75,11 +75,13 @@ async function mount(reducedMotion = true) {
 
   const actions: string[] = [];
   const rawActions: Array<Record<string, unknown>> = [];
+  let startSequence = 0;
   class UiPort extends EventTarget {
     start() {}
     postMessage(message: Record<string, unknown>) {
       actions.push(String(message.action));
       rawActions.push(message);
+      if (message.action === 'start') startSequence++;
     }
   }
   const port = new UiPort();
@@ -110,8 +112,8 @@ async function mount(reducedMotion = true) {
   const state = (screen: typeof session.screen, patch: Record<string, unknown> = {}) => {
     session.screen = screen;
     port.dispatchEvent(new MessageEvent('message', { data: {
-      ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
-      position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 'L0', room: null, zone: null, explored: [] },
+      ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence, save: {},
+      position: [0, 0, 0], yaw: 0, pitch: 0, chart: null,
       ...patch,
     } }));
   };
@@ -148,11 +150,11 @@ async function mount(reducedMotion = true) {
 it('routes M, the minimap and map close controls without opening the pause menu', async () => {
   const view = await mount();
   const actions = () => view.rawActions.filter(a => a.action !== 'audio-play').map(a => a.action);
-  view.state('dive', { mapOpen: false, pointerLocked: true });
+  view.state('dive', { mapOpen: false, pointerLocked: true, tutorialMode: true });
   view.key('KeyM');
   view.action('open-map');
   expect(actions().slice(-2)).toEqual(['toggle-map', 'open-map']);
-  view.state('dive', { mapOpen: true, pointerLocked: false });
+  view.state('dive', { mapOpen: true, pointerLocked: false, tutorialMode: true });
   expect(view.slot('dive-map').hidden).toBe(false);
   view.key('KeyM');
   view.action('close-map', view.slot('dive-map'));
@@ -165,51 +167,31 @@ it('routes M, the minimap and map close controls without opening the pause menu'
   expect(actions().at(-1)).toBe('pause');
 });
 
-it('preserves settings tab and switch state beneath a prompt and restores its interaction', async () => {
+it('only restores audio defaults when the confirmation is accepted', async () => {
   const view = await mount();
   view.action('menu-settings');
   await view.settle();
-  expect(view.entries()).toHaveLength(1);
   const [settings] = view.entries();
-  const firstTab = view.query('.start-settings-tab:nth-child(1)', settings);
-  const tab = view.query('.start-settings-tab:nth-child(2)', settings);
-  const sync = view.query('[role="switch"]', settings);
-  const played = () => view.rawActions.filter(a => a.action === 'audio-play').map(a => a.id);
-  expect(played()).toEqual(['modal-pin-land']);
-  firstTab.click();
-  expect(played()).toEqual(['modal-pin-land']);
-  tab.click();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
-  tab.click();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
-  const oldSync = sync.getAttribute('aria-checked');
-  sync.click();
-  expect(sync.getAttribute('aria-checked')).not.toBe(oldSync);
-
-  view.action('unfinished', settings);
-  view.action('unfinished', settings); // A click from an already covered layer.
+  const slider = view.query('.start-setting-volume', settings) as HTMLInputElement;
+  slider.value = '35';
+  const input = slider.ownerDocument.createEvent('Event');
+  input.initEvent('input', true, false);
+  slider.dispatchEvent(input);
+  view.action('menu-settings-reset', settings);
   await view.settle();
-  const [under, prompt] = view.entries();
-  expect(view.entries()).toHaveLength(2);
-  expect(under).toBe(settings);
-  expect(tab.getAttribute('aria-pressed')).toBe('true');
-  expect(sync.getAttribute('aria-checked')).not.toBe(oldSync);
-  expect(settings.inert).toBe(true);
-  expect(view.slot('start-screen').inert).toBe(true);
-  expect(view.scrims()).toHaveLength(2);
-
-  view.action('close-modal', prompt);
+  view.action('close-modal', view.entries()[1]);
   await view.settle();
-  expect(view.entries()).toEqual([settings]);
-  expect(settings.inert).toBe(false);
-  sync.click();
-  expect(sync.getAttribute('aria-checked')).toBe(oldSync);
+  expect(slider.value).toBe('35');
+  view.action('menu-settings-reset', settings);
+  await view.settle();
+  view.action('menu-settings-reset-confirm', view.entries()[1]);
+  await view.settle();
+  expect(slider.value).toBe('100');
+  expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'audio-volume', audio: { music: 1, sfx: 1 } }));
 });
 
 it.each([
   ['设置', '.start-dialog--settings'],
-  ['图鉴', '.pop-unfinished-modal'],
-  ['使用说明', '.pop-unfinished-modal'],
   ['潜水员档案', '.profile-panel[aria-label="潜水员档案"]'],
 ])('replaces the hub menu when opening %s and returns directly to the hub when closed', async (label, selector) => {
   const view = await mount();
@@ -271,7 +253,7 @@ it('reverses from the live enter frame and handles rapid Escape presses one laye
   await view.finishMotion();
   expect(view.entries()).toHaveLength(1);
   const [settings] = view.entries();
-  view.action('menu-settings-save', settings);
+  view.action('menu-settings-reset', settings);
   const [, prompt] = view.entries();
   expect(view.entries().map(entry => entry.dataset.modalPhase)).toEqual(['open', 'enter']);
   view.action('close-modal', prompt);
@@ -567,7 +549,7 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   expect(abortModal.querySelector('.pop-panel-subtitle')).toBeNull();
   expect(abortModal.querySelector('.pop-confirm-heading')?.textContent).toBe('确定放弃并呼叫紧急救援？');
   expect(abortModal.querySelector('.pop-confirm-message')?.textContent)
-    .toBe('直接放弃将不予结算，损失全部普通背包物品\n（已指定存入安全箱的物品除外）。');
+    .toBe('将失去普通背包物品及随身武器、道具，入场费不退。\n安全箱物品和四件核心装备保留。');
   expect(abortModal.querySelector('.pop-modal-confirm-btn .pop-btn-label')?.textContent).toBe('确认');
 });
 
@@ -855,7 +837,7 @@ it('allows Space keydown on the start screen to bubble so WebAudio gesture unloc
   expect(bubbled).toBe(true);
 });
 
-it('plays modal-pin-land only when a pin-close modal lands Beat 1, ui-deny on alert modals, and ui-modal-close on user close (not silent clear)', async () => {
+it('plays pin and close sounds once, without playing them for a confirmation or silent clear', async () => {
   const view = await mount(false);
   const played = () => view.rawActions.filter(a => a.action === 'audio-play').map(a => a.id);
 
@@ -869,33 +851,34 @@ it('plays modal-pin-land only when a pin-close modal lands Beat 1, ui-deny on al
   const [settings] = view.entries();
   view.query('.start-settings-tab:nth-child(2)', settings).click();
   expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
-  view.action('unfinished', settings);
+  view.query('.start-settings-tab:nth-child(1)', settings).click();
+  view.action('menu-settings-reset', settings);
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2']);
 
   // Closing via Escape and closing settings via × emit ui-modal-close without replaying modal-pin-land.
   view.escape();
   await view.finishMotion();
   view.action('close-modal', settings);
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close']);
 
   // Interrupting Beat 1 mid-enter with Escape plays ui-modal-close without modal-pin-land; opening menu-new stays silent.
   view.action('menu-settings');
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close']);
   view.escape();
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
 
   view.action('menu-new');
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
 
   // Silent clearModalStack (screen change teardown) must NOT play ui-modal-close.
   view.state('dive');
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
 
   // User confirm-abort plays ui-modal-close once.
   view.escape();
@@ -906,5 +889,5 @@ it('plays modal-pin-land only when a pin-close modal lands Beat 1, ui-deny on al
   const [, abortConfirm] = view.entries();
   view.action('confirm-abort', abortConfirm);
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'ui-deny', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land', 'ui-modal-close']);
 });

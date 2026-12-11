@@ -78,24 +78,54 @@ export const BG_PLATES: Record<BgPlateId, BgPlate> = {
  * 17 种打捞藏品图标映射（1:1 覆盖 config.ts 中 ITEMS 全部键名）。
  */
 export const ITEM_ICONS: Record<ItemId, string> = {
-  chip: 'ui/icons/loot-coil.svg',
-  watch: 'ui/icons/loot-pocket-watch.svg',
-  knife: 'ui/icons/loot-coil.svg',
-  telescope: 'ui/icons/loot-compass.svg',
-  coral: 'ui/icons/loot-gem-ruby.svg',
-  drone: 'ui/icons/loot-drone.svg',
-  amber: 'ui/icons/loot-gem-ruby.svg',
-  candelabrum: 'ui/icons/loot-antique-vase.svg',
-  porcelain: 'ui/icons/loot-antique-vase.svg',
-  casket: 'ui/icons/loot-antique-vase.svg',
-  dumbbell: 'ui/icons/loot-coil.svg',
-  pearl: 'ui/icons/loot-gem-ruby.svg',
-  seal: 'ui/icons/loot-crown.svg',
-  clipper: 'ui/icons/loot-coin-bag.svg',
-  ruby: 'ui/icons/loot-gem-ruby.svg',
-  crown: 'ui/icons/loot-crown.svg',
-  heart: 'ui/icons/loot-compass.svg',
+  chip: 'ui/icons/chip.png',
+  watch: 'ui/icons/watch.png',
+  knife: 'ui/icons/knife.png',
+  telescope: 'ui/icons/telescope.png',
+  coral: 'ui/icons/coral.png',
+  drone: 'ui/icons/drone.png',
+  amber: 'ui/icons/amber.png',
+  candelabrum: 'ui/icons/candelabrum.png',
+  porcelain: 'ui/icons/porcelain.png',
+  casket: 'ui/icons/casket.png',
+  dumbbell: 'ui/icons/dumbbell.png',
+  pearl: 'ui/icons/pearl.png',
+  seal: 'ui/icons/seal.png',
+  clipper: 'ui/icons/clipper.png',
+  ruby: 'ui/icons/ruby.png',
+  crown: 'ui/icons/crown.png',
+  heart: 'ui/icons/heart.png',
 };
+
+export const ANTIQUE_ICONS: Partial<Record<ItemId, string>> = {
+  amber: 'ui/icons/amber-antique.png',
+  candelabrum: 'ui/icons/candelabrum-antique.png',
+  porcelain: 'ui/icons/porcelain-antique.png',
+  pearl: 'ui/icons/pearl-antique.png',
+  seal: 'ui/icons/seal-antique.png',
+  crown: 'ui/icons/crown-antique.png',
+  heart: 'ui/icons/heart-antique.png',
+};
+
+export const PRODUCT_PHOTOS: Readonly<Record<string, string>> = {
+  crowbar: 'ui/icons/crowbar.png',
+  lance: 'ui/icons/lance.png',
+  harpoon: 'ui/icons/harpoon.png',
+  shotgun: 'ui/icons/shotgun.png',
+  saw: 'ui/icons/saw.png',
+  shockMine: 'ui/icons/shock-mine.png',
+  repair: 'ui/icons/repair.png',
+  shellPack: 'ui/icons/shell-pack.png',
+  goggles: 'ui/icons/goggles.png',
+};
+
+export function lootIcon({ id, antique }: { id: ItemId; antique?: boolean }): string {
+  return antique ? ANTIQUE_ICONS[id] ?? ITEM_ICONS[id] : ITEM_ICONS[id];
+}
+
+export function toolIcon({ id, icon }: { id: string; icon: string }): string | undefined {
+  return PRODUCT_PHOTOS[id] ?? TOOL_ICONS[icon as keyof typeof TOOL_ICONS];
+}
 
 /** 武器、消耗品与潜水装备图标映射。 */
 export const TOOL_ICONS = {
@@ -105,7 +135,6 @@ export const TOOL_ICONS = {
   repair: 'ui/icons/item-repair-kit.svg',
   // 扩展道具与装备槽位图标
   divingKnife: 'ui/icons/item-diving-knife.svg',
-  flare: 'ui/icons/item-flare.svg',
   shockMine: 'ui/icons/item-shock-mine.svg',
   shockSpear: 'ui/icons/item-shock-spear.svg',
   sonarBeacon: 'ui/icons/item-sonar-beacon.svg',
@@ -137,9 +166,7 @@ export const UI_ICONS = {
   helmContract: 'ui/icons/helm-contract.svg',
   // TODO(placeholder): 暂复用占位图标，后续替换此行即可全局生效
   medalPlaceholder: 'ui/icons/medal-placeholder.svg',
-  menuCodex: 'ui/icons/menu-codex.svg',
   menuHamburger: 'ui/icons/menu-hamburger.svg',
-  menuManual: 'ui/icons/menu-manual.svg',
   minimapBoatGuide: 'ui/icons/minimap-boat-guide.svg',
   minimapChestClosed: 'ui/icons/minimap-chest-closed.svg',
   minimapChestOpened: 'ui/icons/minimap-chest-opened.svg',
@@ -190,18 +217,6 @@ export const EXPLORE_MAP_DECKS = {
 
 /** 未实装系统与静态占位数据结构：统一在此维护，严禁散落写死在页面模板中。 */
 export const PLACEHOLDERS = {
-  // TODO(placeholder): 画板预设值，实际设置接入时由设置系统提供。
-  settings: {
-    tabs: ['画面', '音频', '操控', '按键'],
-    audioTab: 1,
-    displayModes: ['窗口', '无边框', '全屏'],
-    displayMode: '无边框',
-    resolution: '1920 × 1080',
-    fieldOfView: '90°',
-    frameRates: ['60', '120', '不限'],
-    frameRate: '120',
-    verticalSync: '开',
-  },
   // TODO(placeholder): 档案等级与头像系统尚未接入后端持久化，后续由档案模块替换
   diverProfile: {
     callsign: '潜水员 XXXX',
@@ -239,11 +254,13 @@ export const PLACEHOLDERS = {
   },
 } as const;
 
-/** 全部已注册且必须随 UI 包一同打包的资源路径（64 枚 SVG + 8 张 PNG）。 */
+/** 全部已注册且必须随 UI 包一同打包的资源路径。 */
 export const ALL_REGISTERED_RESOURCES: readonly string[] = Array.from(
   new Set([
     ...Object.values(BG_PLATES).map((plate) => plate.src),
     ...Object.values(ITEM_ICONS),
+    ...Object.values(ANTIQUE_ICONS),
+    ...Object.values(PRODUCT_PHOTOS),
     ...Object.values(TOOL_ICONS),
     ...Object.values(UI_ICONS),
     ...Object.values(LOADING_PATTERNS),

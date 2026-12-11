@@ -31,7 +31,7 @@ describe('loot data', () => {
   });
   it('open times match the confirmed table', () => {
     const t = kinds.map((k) => CONTAINERS[k].seconds);
-    expect(t).toEqual([0, 1, 2, 2, 2, 4, 4]);
+    expect(t).toEqual([0, 0, 2, 2, 2, 4, 4]);
   });
   it('A-tier gold/platinum totals respect the caps', () => {
     expect(CONTRACT_A.gold[1]).toBeLessThanOrEqual(CONTAINER_LIMITS.gold);
@@ -175,14 +175,13 @@ describe('opening curve', () => {
       expect(o.done).toBe(false);
     }
   });
-  const run = (o: ReturnType<typeof createOpening>, secs: number, input: boolean, seconds: number, dt = 0.01) => {
-    for (let t = 0; t < secs - 1e-9; t += dt) stepOpening(o, dt, input, seconds);
-  };
-  it('holding F completes in the container time (real time)', () => {
+  it.each([2, 4])('cannot finish the %ss chest before its minimum even with repeated presses', (seconds) => {
     const o = createOpening();
-    run(o, 1.9, true, 2);
+    stepOpening(o, 0, true, seconds);
+    expect(o.progress).toBeCloseTo(0.2 / seconds);
+    for (let i = 1; i < seconds * 100; ++i) stepOpening(o, 0.01, true, seconds);
     expect(o.done).toBe(false);
-    run(o, 0.2, true, 2);
+    for (let i = 0; i < 100 && !o.done; ++i) stepOpening(o, 0.01, true, seconds);
     expect(o.done).toBe(true);
   });
   it('zero-second container opens at once', () => {
@@ -190,31 +189,18 @@ describe('opening curve', () => {
     stepOpening(o, 0.01, true, 0);
     expect(o.done).toBe(true);
   });
-  it('does not roll back immediately or reset at a fixed 5 s', () => {
+  it('loses three percentage points per idle second and resumes from the remaining progress', () => {
     const o = createOpening();
-    run(o, 1, true, 2);
-    const p = o.progress;
-    run(o, 0.5, false, 2);            // 还在点按宽限内，继续增长
-    expect(o.progress).toBeGreaterThan(p);
-    run(o, 0.3 + 0.2, false, 2);        // 减速 + 停留，不倒退
-    const peak = o.progress;
-    run(o, 0.1, false, 2);
-    expect(o.progress).toBeGreaterThan(0);
-    run(o, 1, false, 2);
-    expect(o.progress).toBeLessThan(peak);   // 逐渐回退
-    expect(o.progress).toBeGreaterThan(0);   // 经过 1秒 后仍未清零
-  });
-  it('taps with gaps <= 0.5s keep growing', () => {
-    const o = createOpening();
-    for (let i = 0; i < 6; i++) { run(o, 0.05, true, 5); run(o, 0.4, false, 5); }
-    expect(o.progress).toBeGreaterThan(0.5);
-  });
-  it('growth stops after decelerating past the grace window', () => {
-    const o = createOpening();
-    run(o, 0.5, true, 5);
-    run(o, 0.5 + 0.3, false, 5);
-    const a = o.progress;
-    run(o, 0.1, false, 5);
-    expect(o.progress).toBeLessThanOrEqual(a + 1e-9);
+    for (let i = 0; i < 5; ++i) stepOpening(o, 0.2, true, 2);
+    expect(o.progress).toBeCloseTo(0.5);
+    stepOpening(o, 1, false, 2);
+    expect(o.progress).toBeCloseTo(0.47);
+    stepOpening(o, 1, false, 2);
+    expect(o.progress).toBeCloseTo(0.44);
+    stepOpening(o, 0, true, 2);
+    expect(o.progress).toBeCloseTo(0.54);
+    stepOpening(o, 100, false, 2);
+    expect(o.progress).toBe(0);
+    expect(o.started).toBe(false);
   });
 });

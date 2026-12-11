@@ -111,9 +111,9 @@ describe('dive audio tracker', () => {
     const target = { type: 'container', id: chest.id } as const;
     const rates: number[] = [];
 
-    // Advance bronze chest (2s) step by step while holding F.
-    for (let i = 0; i < 10; i++) {
-      stepDive(dive, 0.1, HERE, target, true, i === 0);
+    // Advance the bronze chest with discrete taps.
+    for (let i = 0; i < 5; i++) {
+      stepDive(dive, 0.2, HERE, target, false, true);
       const cmds = tracker.step(dive, true);
       for (const cmd of cmds) {
         expect(cmd.kind).toBe('spatial');
@@ -124,19 +124,15 @@ describe('dive audio tracker', () => {
         }
       }
     }
-    expect(rates.length).toBe(3); // 0.20 (bucket 1), 0.35 (bucket 2), 0.50 (bucket 3)
+    expect(rates.length).toBe(3);
     for (let i = 1; i < rates.length; i++) {
       expect(rates[i]).toBeGreaterThan(rates[i - 1]);
     }
 
-    // Release F: tapGrace + deceleration still advance progress smoothly, then dwell & rollback must stay silent.
-    for (let i = 0; i < 8; i++) {
-      stepDive(dive, 0.1, HERE, target, false, false);
-      tracker.step(dive, true);
-    }
+    // Holding without another press does not advance and rollback stays silent.
     const peakProgress = chest.opening.progress;
     for (let i = 0; i < 12; i++) {
-      stepDive(dive, 0.1, HERE, target, false, false);
+      stepDive(dive, 0.1, HERE, target, true, false);
       expect(tracker.step(dive, true)).toEqual([]);
     }
     expect(chest.opening.progress).toBeLessThan(peakProgress);
@@ -144,7 +140,7 @@ describe('dive audio tracker', () => {
     // Resume opening to completion -> ratchets up, then emits container-open (no ratchet on done tick).
     const completionCmds = [];
     for (let i = 0; i < 30 && !chest.opening.done; i++) {
-      stepDive(dive, 0.1, HERE, target, true, i === 0);
+      stepDive(dive, 0.2, HERE, target, false, true);
       completionCmds.push(...tracker.step(dive, true));
     }
     expect(chest.opening.done).toBe(true);

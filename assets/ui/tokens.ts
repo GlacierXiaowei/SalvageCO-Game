@@ -11,6 +11,7 @@ import { PROFILE_CSS_VARIABLES, PROFILE_MOTION } from './tokens/profile.ts';
 import { PROFILE_DETAILS_CSS_VARIABLES, PROFILE_DETAILS_MOTION } from './tokens/profile-details.ts';
 import { POTENTIAL_CSS_VARIABLES } from './tokens/potential.ts';
 import { TREASURE_CSS_VARIABLES } from './tokens/treasure.ts';
+import { TUTORIAL_CSS_VARS } from './tokens/tutorial.ts';
 
 export {
   STAGE, COLORS, LOADING_THEMES, STROKES, OFFSETS,
@@ -25,6 +26,7 @@ export { PROFILE_LAYOUT, PROFILE_COLORS } from './tokens/profile.ts';
 export { PROFILE_DETAILS_LAYOUT, PROFILE_DETAILS_QUALITY } from './tokens/profile-details.ts';
 export { POTENTIAL_ART, POTENTIAL_LAYOUT } from './tokens/potential.ts';
 export { TREASURE_LAYOUT, TREASURE_MOTION, TREASURE_PIXELS } from './tokens/treasure.ts';
+export { TUTORIAL_POSITIONS, TUTORIAL_TOKENS, type TutorialPositionPreset } from './tokens/tutorial.ts';
 
 export { DIVE_HUD, DIVE_COLORS, DIVE_PICKUP_QUALITY } from './tokens/dive-hud.ts';
 export { DIVE_MAP, DIVE_MAP_VIEW } from './tokens/dive-map.ts';
@@ -51,7 +53,8 @@ function mergeCssVariables(...groups: Readonly<Record<string, string>>[]): Reado
 
 export const UI_CSS_VARIABLES = mergeCssVariables(
   BASE_CSS_VARIABLES, HUB_CSS_VARIABLES, CONTRACT_CSS_VARIABLES, EQUIPMENT_CSS_VARIABLES, PROFILE_CSS_VARIABLES,
-    PROFILE_DETAILS_CSS_VARIABLES, TREASURE_CSS_VARIABLES, POTENTIAL_CSS_VARIABLES, DIVE_HUD_CSS_VARIABLES, DIVE_MAP_CSS_VARIABLES, RESULT_CSS_VARIABLES,
+  PROFILE_DETAILS_CSS_VARIABLES, TREASURE_CSS_VARIABLES, POTENTIAL_CSS_VARIABLES, DIVE_HUD_CSS_VARIABLES, DIVE_MAP_CSS_VARIABLES, RESULT_CSS_VARIABLES,
+  TUTORIAL_CSS_VARS,
 );
 
 /** 注入单点 CSS 变量到 UI host（确保 TS Token 与 CSS 运行时严格同源）。 */

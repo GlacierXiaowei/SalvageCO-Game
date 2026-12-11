@@ -3,7 +3,6 @@ export const RULES = {
   slots: 8, capacityKg: 15, penaltyPerKg: 0.025, minimumSpeedFactor: 0.4,
   oxygenSeconds: 600, warningSeconds: 180,
   walkSpeed: 2, sprintSpeed: 3.5,
-  tapGrace: 0.5,
 } as const;
 
 // 实现暂定，待试玩。
@@ -14,7 +13,7 @@ export const TUNING = {
   interactRadius: 0.7, playerRadius: 0.36,
   lootLaunchLid: 0.5, lootFlightSeconds: 0.9,
   surfaceY: 0, spawn: [0, 0.7, 4] as const, ladder: [0, -0.4, 2] as const,
-  opening: { deceleration: 0.3, dwell: 0.2, rollbackRamp: 0.7, rollbackRate: 0.22 },
+  opening: { tapInterval: 0.2, rollbackRate: 0.03 },
   lidSeconds: 0.45, hudInterval: 0.08,
   fogNear: 8, fogFar: 28, seed: 20261110,
   initialPitch: -0.15, cameraFar: 250, cameraFov: 76, // 【暂定】垂直视野，与 0.36 m 玩家碰撞球配合。
@@ -22,9 +21,8 @@ export const TUNING = {
   noticeSeconds: 4, dropBelow: 0.4, dropSpread: 0.35,
 } as const;
 
-// GDD §5.1 体力：规则【已确认】，数值在 GDD 中为【待定】。以下为实现暂定（2026-11-10 授权自行补全），待试玩。
-// 满体力可连续加速 8 秒；停手 1 秒后开始回复，10 秒回满；耗尽后回到 resumeAt 才能再次加速。
-export const STAMINA = { max: 100, drainPerSecond: 12.5, recoverPerSecond: 10, recoverDelay: 1, resumeAt: 20 } as const;
+// GDD §5.1：Shift 基础消耗已确认，其余体力基线暂定。
+export const STAMINA = { max: 100, drainPerSecond: 10, recoverPerSecond: 10, recoverDelay: 1, resumeAt: 20 } as const;
 
 // GDD §12.3 装备耐久：规则【已确认】，上限在 GDD 中为【待定】。实现暂定。
 export const DURABILITY = { max: 100 } as const;
@@ -147,8 +145,6 @@ export const CAMERA_OUTPUT = {
   bloom: false,
   bloomIntensity: 0,
 } as const;
-// 新手引导（2026-11-10 新增方向）：每一步由玩家真的做了那件事来推进，阈值实现暂定。
-export const TUTORIAL = { turnRadians: 1.2, walkMeters: 3, swimDepth: 6 } as const;
 // 装备升级：负重上限可升级【已确认】（GDD §7.1）；潜水服耐久升级与全部档位、价格为实现暂定。
 export const UPGRADES = {
   capacity: { levels: [15, 20, 25, 30], prices: [60000, 180000, 500000] },
@@ -233,7 +229,7 @@ export const CONTAINERS: Record<ContainerKind, ContainerRule> = {
     { value: 'white', probability: 0.6 }, { value: 'blue', probability: 0.32 },
     { value: 'purple', probability: 0.06 }, { value: 'gold', probability: 0.02 },
   ], count: fixedCount(1) },
-  locker: { seconds: 1, quality: [
+  locker: { seconds: 0, quality: [
     { value: 'white', probability: 0.5 }, { value: 'blue', probability: 0.45 },
     { value: 'purple', probability: 0.04 }, { value: 'gold', probability: 0.01 },
   ], count: [{ value: 1, probability: 0.5 }, { value: 2, probability: 0.5 }] },

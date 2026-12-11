@@ -86,6 +86,7 @@ export const EQUIPMENT_LAYOUT = {
   'effect-pad-y': 18,
   'effect-content-y': 56,
   'actions-y': 827,
+  'shop-actions-y': 735,
   'action-height': 86,
   'repair-width': 222,
   'upgrade-width': 226,
@@ -99,11 +100,14 @@ export const EQUIPMENT_LAYOUT = {
   'shop-grid-gap': 24,
   'shop-item-step': 142,
   'shop-name-gap': 6,
+  'shop-name-font': 13,
   'shop-item-font': 15,
   'shop-price-font': 19,
   'shop-icon': 40,
   'carry-y': 96,
   'slot-size': 88,
+  'slot-meter-inset': 2,
+  'slot-meter-height': 8,
   'carry-gap': 16,
   'carry-count-y': 20,
   'carry-note-y': 309,
@@ -126,6 +130,7 @@ export const EQUIPMENT_COLORS = {
   selected: '#FFFBEB',
   empty: '#F1F5F9',
   'drop-target': '#E0F7FA',
+  'slot-meter-track': '#E2E8F0',
 } as const;
 
 export const EQUIPMENT_CSS_VARIABLES = {

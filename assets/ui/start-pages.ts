@@ -1,13 +1,14 @@
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
 import type { AudioSettings, SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
-import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
+import { UI_ICONS } from './registry.ts';
 import { CHAMFERS, COLORS, SETTINGS_SLIDER, SIZES, STROKES, chamferPolygonPath } from './tokens.ts';
 
 export interface SettingsAudioControls {
   ready: Promise<void>;
   read(): AudioSettings;
   set(bus: keyof AudioSettings, volume: number): void;
+  reset(): void;
 }
 type SettingsContext = UiFactoryContext & {
   audioControls: SettingsAudioControls;
@@ -53,11 +54,6 @@ function button(ctx: UiFactoryContext, className: string, action: string, label?
   return node;
 }
 
-function placeholder(ctx: UiFactoryContext, className: string, feature: string, label?: string): HTMLButtonElement {
-  const node = button(ctx, className, 'unfinished', label);
-  node.dataset.feature = feature;
-  return node;
-}
 
 function icon(ctx: UiFactoryContext, source: string, className: string): HTMLImageElement {
   const node = element(ctx, 'img', className);
@@ -144,6 +140,8 @@ export function renderStartPage(ctx: UiFactoryContext, hasSave: boolean): HTMLEl
   );
 
   const exit = button(ctx, 'start-small start-exit', 'menu-exit', '退出');
+  exit.hidden = true;
+  exit.style.display = 'none';
   const settings = button(ctx, 'start-small start-settings', 'menu-settings', '设置');
   const smallPlate = { shadow: cyan, decorate: () => shape('M0 0h20L0 20Z', yellow) };
   ctx.drawPlate(exit, 's', smallPlate).append(
@@ -221,9 +219,7 @@ function confirmation(ctx: UiFactoryContext, kind: 'new' | 'exit'): HTMLElement 
 }
 
 const settingsTabIcons = [
-  'M2 3h20v14H2Z M8 19h8v2H8Z',
   'M2 9h5l6-5v16l-6-5H2Z M16.5 7.5l2-2c2 2 3 4.2 3 6.5s-1 4.5-3 6.5l-2-2c1.5-1.5 2.2-3 2.2-4.5s-.7-3-2.2-4.5Z',
-  'M12 2c-4.5 0-7 2.8-7 7v6c0 4.2 3.1 7 7 7s7-2.8 7-7V9c0-4.2-2.5-7-7-7Z M11 4.2v5.3H7.2c.1-3 1.6-4.9 3.8-5.3Z M13 4.2c2.2.4 3.7 2.3 3.8 5.3H13Z',
   'M1 5h22v14H1Z',
 ] as const;
 
@@ -263,19 +259,6 @@ function settingRow(ctx: UiFactoryContext, name: string, control: HTMLElement): 
   const row = element(ctx, 'div', 'start-setting-row');
   ctx.drawPlate(row, 'm').append(element(ctx, 'span', 'start-setting-name', name), control);
   return row;
-}
-
-function segments(ctx: UiFactoryContext, options: readonly string[], active: string, group: string): HTMLElement {
-  const control = element(ctx, 'div', 'start-setting-control start-setting-segments');
-  control.setAttribute('role', 'group');
-  control.setAttribute('aria-label', group);
-  for (const option of options) {
-    const segment = placeholder(ctx, 'start-setting-segment', group + ' ' + option);
-    segment.setAttribute('aria-pressed', String(option === active));
-    segment.textContent = option;
-    control.append(segment);
-  }
-  return control;
 }
 
 const rectPath = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}Z`;
@@ -323,6 +306,7 @@ function volumeRow(ctx: SettingsContext, bus: keyof AudioSettings, label: string
     refresh();
   });
   control.append(input, value);
+  control.addEventListener('audio-reset', sync);
   sync();
   void ctx.audioControls.ready.then(sync);
   return settingRow(ctx, label, control);
@@ -330,76 +314,37 @@ function volumeRow(ctx: SettingsContext, bus: keyof AudioSettings, label: string
 
 function settingsPanel(ctx: SettingsContext): HTMLElement {
   const { panel, face } = modal(ctx, 'settings');
-  const config = PLACEHOLDERS.settings;
   const close = popCloseButton(ctx, { action: 'close-modal', pin: true });
   close.classList.add('start-settings-close');
   face.append(close);
 
-  const rows = element(ctx, 'div', 'start-settings-rows');
   const audioRows = element(ctx, 'div', 'start-settings-rows');
-  audioRows.hidden = true;
   audioRows.append(volumeRow(ctx, 'music', ZH.musicVolume), volumeRow(ctx, 'sfx', ZH.sfxVolume));
-  const tabs = settingsTabs(ctx, config.tabs, index => {
-    rows.hidden = index === config.audioTab;
-    audioRows.hidden = !rows.hidden;
+  const keyRows = element(ctx, 'div', 'start-settings-rows start-settings-keys');
+  keyRows.hidden = true;
+  const bindings = [
+    ['移动', 'W', 'A', 'S', 'D'], ['上浮 / 下潜', 'Space', 'C'], ['加速游泳', 'Shift'],
+    ['主动潜能（突飞猛进）', 'E'], ['交互 / 开箱 / 单拿', 'F'], ['撤离上艇', 'F'],
+    ['一键全拿', 'G'], ['背包', 'I', 'Tab'], ['检视', 'Y'], ['照明 / 夜视仪切换', 'N'],
+    ['换弹', 'R'], ['暂停菜单', 'Esc'],
+  ];
+  for (const [label, ...keys] of bindings) {
+    const caps = element(ctx, 'span', 'start-settings-keycaps');
+    caps.append(...keys.map(key => popKeycap(ctx, key)));
+    keyRows.append(settingRow(ctx, label, caps));
+  }
+  const tabs = settingsTabs(ctx, ['音频', '按键'], index => {
+    audioRows.hidden = index !== 0;
+    keyRows.hidden = index === 0;
+    reset.hidden = index !== 0;
+    reset.style.display = reset.hidden ? 'none' : '';
   });
-  const resolution = element(ctx, 'div', 'start-setting-control start-setting-step');
-  const lower = placeholder(ctx, 'start-setting-stepper', '分辨率', '降低分辨率');
-  const higher = placeholder(ctx, 'start-setting-stepper', '分辨率', '提高分辨率');
-  const resolutionLabel = element(ctx, 'span', 'start-setting-resolution start-condensed', config.resolution);
-  ctx.draw(lower, () => ({ markup: shape('M34 15v6l-6 5 6 5v6L22 26Z', white) }));
-  ctx.draw(higher, () => ({ markup: shape('M22 15l12 11-12 11v-6l6-5-6-5Z', white) }));
-  resolution.append(lower, resolutionLabel, higher);
-
-  const field = placeholder(ctx, 'start-setting-control start-setting-field', '视野角度', '视野角度 ' + config.fieldOfView);
-  drawSettingsSlider(ctx, field, () => ({
-    fill: SETTINGS_SLIDER.fieldOfViewFill, thumb: SETTINGS_SLIDER.fieldOfViewThumbX,
-  }));
-  field.append(element(ctx, 'span', 'start-setting-field-value start-condensed', config.fieldOfView));
-
-  const sync = element(ctx, 'button', 'start-control start-setting-control start-setting-sync');
-  sync.type = 'button';
-  sync.setAttribute('role', 'switch');
-  sync.setAttribute('aria-label', '垂直同步');
-  const syncValue = element(ctx, 'span', 'start-setting-sync-value');
-  const syncThumb = element(ctx, 'span', 'start-setting-sync-thumb');
-  syncThumb.setAttribute('aria-hidden', 'true');
-  const setSync = (checked: boolean) => {
-    sync.dataset.checked = String(checked);
-    sync.setAttribute('aria-checked', String(checked));
-    syncValue.textContent = checked ? config.verticalSync : '关';
-  };
-  setSync(config.verticalSync === '开');
-  const syncFace = element(ctx, 'span', 'start-setting-sync-face');
-  syncFace.append(syncThumb, syncValue);
-  ctx.drawPlate(sync, 's', {
-    fill: () => sync.dataset.checked === 'true' ? yellow : white,
-  }).append(syncFace);
-  sync.addEventListener('click', () => {
-    setSync(sync.dataset.checked !== 'true');
-    ctx.refresh(sync);
-  });
-
-  rows.append(
-    settingRow(ctx, '显示模式', segments(ctx, config.displayModes, config.displayMode, '显示模式')),
-    settingRow(ctx, '分辨率', resolution),
-    settingRow(ctx, '视野角度', field),
-    settingRow(ctx, '帧率上限', segments(ctx, config.frameRates, config.frameRate, '帧率上限')),
-    settingRow(ctx, '垂直同步', sync),
-  );
-
   const reset = button(ctx, 'start-settings-reset', 'menu-settings-reset');
   ctx.drawPlate(reset, 'm', { shadow: cyan }).append(
     icon(ctx, UI_ICONS.reset, 'start-settings-reset-icon'),
     element(ctx, 'span', 'start-settings-reset-label', '恢复默认'),
   );
-  const apply = button(ctx, 'start-settings-apply', 'menu-settings-save');
-  ctx.drawPlate(apply, 'm', {
-    fill: ink, shadow: yellow,
-    decorate: () => shape('M206 2h48l14 14v46h-78Z', yellow)
-      + translate(218, 19, '<g transform="scale(1.166667 1)">' + confirmCheck() + '</g>'),
-  }).append(element(ctx, 'span', 'start-settings-apply-label', '应用设置'));
-  face.append(tabs, rows, audioRows, reset, apply);
+  face.append(tabs, audioRows, keyRows, reset);
   return panel;
 }
 

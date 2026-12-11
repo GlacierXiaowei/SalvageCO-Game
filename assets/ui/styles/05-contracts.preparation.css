@@ -147,18 +147,13 @@
   background: var(--fx-color-prep-slot);
 }
 
-.prep-slot--carried {
-  background: var(--fx-color-ink);
+.prep-slot > .pop-slot-icon--photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.prep-slot--carried .pop-slot-icon {
-  filter: invert(1);
-}
-
-.prep-slot--carried .pop-slot-count {
-  color: var(--fx-color-hazard-yellow);
-}
-
+.prep-slot--carried,
 .prep-slot--reserve {
   border-color: var(--fx-color-prep-slot-empty);
 }

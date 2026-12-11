@@ -38,14 +38,15 @@ async function mount() {
 
   const session = createSession(11);
   session.company.profile.merit = 25000;
+  session.company.refreshTickets = 3;
   const actions: Array<{ action: string; offerId?: string }> = [];
   let sceneReady = false;
   let sceneFailed = false;
   let alert: string | null = null;
-  let coach = 'welcome';
+  let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
+    newGameSequence: 0, startSequence, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
     sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
     chart: { deck: 'L0', room: null, zone: null, explored: [] },
   } }));
@@ -55,7 +56,7 @@ async function mount() {
       actions.push(message);
       queueMicrotask(() => {
         switch (message.action) {
-          case 'start': coach = 'look'; break;
+          case 'start': startSequence++; break;
           case 'refresh-board': refreshBoard(session); break;
           case 'select-offer': alert = selectOffer(session, message.offerId!) ? null : 'cannotAfford'; break;
           case 'launch': alert = launch(session, message.offerId) ? null : 'cannotAfford'; break;
@@ -112,6 +113,8 @@ async function mount() {
 
 it('refreshes and reuses the same board on back, launches the selected offer and replaces the board after rescue', async () => {
   const v = await mount();
+  v.session.company.refreshTickets = 3;
+  v.update();
   v.key('Space');
   await v.visible('contracts');
   const old = v.session.board;
@@ -189,6 +192,8 @@ it('refreshes and reuses the same board on back, launches the selected offer and
 
 it.each(['funds', 'scene'] as const)('recovers the board with feedback on a %s failure', async reason => {
   const v = await mount();
+  v.session.company.refreshTickets = 1;
+  v.update();
   v.click('open-contracts');
   v.click('contract-refresh');
   await vi.waitFor(() => expect(v.session.board[0].tier).toBe('B'), { interval: 5 });
@@ -231,16 +236,18 @@ it('plays integer margin spatial transitions without transform on text and prese
 
   const session = createSession(11);
   session.company.profile.merit = 25000;
+  session.company.refreshTickets = 3;
+  let startSeq = 0;
   const port = new (class extends EventTarget {
     start() {}
     postMessage(message: { action: string; offerId?: string }) {
       queueMicrotask(() => {
-        if (message.action === 'start') { /* noop */ }
+        if (message.action === 'start') startSeq++;
         else if (message.action === 'select-offer') selectOffer(session, message.offerId!);
         else if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
         port.dispatchEvent(new MessageEvent('message', { data: {
           ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-          newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+          newGameSequence: 0, startSequence: startSeq, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
         } }));
       });
     }
@@ -324,7 +331,7 @@ it('plays integer margin spatial transitions without transform on text and prese
   session.company.money += 100;
   port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+    newGameSequence: 0, startSequence: startSeq, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
   } }));
   shadow.querySelector<HTMLElement>('[data-ui-action="open-contracts"]')!.click();
   await vi.waitFor(() => expect(slot('contracts').hidden).toBe(false), { interval: 5 });
@@ -409,7 +416,7 @@ it('plays integer margin spatial transitions without transform on text and prese
   session.company.equipment.durability.suit = 15;
   port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+    newGameSequence: 0, startSequence: startSeq, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
   } }));
   await vi.waitFor(() => expect(shadow.querySelector<HTMLElement>('.equipment-details .equipment-durability-fill')?.style.width).toBe('60%'), { interval: 5 });
 
@@ -437,8 +444,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   // Shop prefill slot pops cleanly without transform on the slot container.
   calls.length = 0;
   shadow.querySelector<HTMLElement>('[data-product-id="repair"]')!.click();
-  await vi.waitFor(() => expect(calls.some(c => c.el.dataset.carryIndex === '2')).toBe(true), { interval: 5 });
-  const prefillSlotAnim = calls.find(c => c.el.dataset.carryIndex === '2')!;
+  await vi.waitFor(() => expect(calls.some(c => c.el.dataset.carryIndex === '0')).toBe(true), { interval: 5 });
+  const prefillSlotAnim = calls.find(c => c.el.dataset.carryIndex === '0')!;
   expect(prefillSlotAnim.frames[0]).toMatchObject({ marginTop: `-${MOTION.equipmentSlotPop.offset}px` });
   expect(prefillSlotAnim.frames.every(f => f.transform === undefined)).toBe(true);
   expect(calls.some(c => c.el.classList.contains('pop-slot-icon'))).toBe(true);
@@ -447,7 +454,7 @@ it('plays integer margin spatial transitions without transform on text and prese
   warehouseEquipmentLoot(session.company, 99, [{ id: 'ruby', antique: false, face: 9000, value: 9000 }]);
   port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+    newGameSequence: 0, startSequence: startSeq, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
   } }));
   shadow.querySelector<HTMLElement>('[data-equipment-tab="bag"]')!.click();
   await vi.waitFor(() => expect(shadow.querySelector('[data-stock-key="loot:99:0"]')).toBeTruthy(), { interval: 5 });
@@ -586,6 +593,8 @@ it('repairs and upgrades gear with the checkbox, fitted meters and revised copy'
 it('previews, rearranges and buys stock at its slot, then moves equipment and sells toggled loot', async () => {
   const v = await mount();
   const company = v.session.company;
+  applyEquipmentCommand(v.session, { action: 'equipment-buy', pending: ['crowbar', 'harpoon', null, null, null, null, null, null] });
+  const crowbarKey = company.equipment.carried[0]!;
   warehouseEquipmentLoot(company, 12, [
     { id: 'telescope', antique: false, face: 5000, value: 5000 },
     { id: 'knife', antique: false, face: 2500, value: 2500 },
@@ -620,38 +629,43 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(played()).toEqual(['ui-confirm']);
   tab('shop');
   expect(played()).toEqual(['ui-confirm', 'book-flip-2']);
-  expect(v.queryAll('.equipment-product')).toHaveLength(24);
+  expect(v.queryAll('.equipment-product')).toHaveLength(9);
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
   product('repair').click();
   product('shockMine').click();
   expect(carry(2).dataset.pendingProduct).toBe('repair');
   expect(carry(3).dataset.pendingProduct).toBe('repair');
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 2,400');
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 24,000');
   carry(4).click();
   expect(product('shockMine').getAttribute('aria-pressed')).toBe('false');
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 8,000');
   carry(0).click();
-  expect(company.equipment.carried[0]).toBe('fixed:crowbar');
+  expect(company.equipment.carried[0]).toBe(crowbarKey);
   drag(2, 0);
-  product('flare').click();
-  await vi.waitFor(() => expect(carry(2).dataset.carryKey).toBe('fixed:crowbar'));
-  expect(v.queryAll('[data-pending-product="flare"]')).toHaveLength(0);
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 1,600');
+  product('lance').click();
+  await vi.waitFor(() => expect(carry(2).dataset.carryKey).toBe(crowbarKey));
+  expect(v.queryAll('[data-pending-product="lance"]')).toHaveLength(0);
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 8,000');
   expect(carry(0).dataset.pendingProduct).toBe('repair');
   drag(3, 7);
   expect(carry(7).dataset.pendingProduct).toBe('repair');
   v.query('.equipment-buy').click();
-  product('flare').click();
-  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe('product:repair'));
+  product('lance').click();
+  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toMatch(/^inst:repair:\d+$/));
   expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy']);
   expect(company.kits).toBe(2);
-  expect(company.equipment.carried[0]).toBe('product:repair');
+  const repairKey0 = company.equipment.carried[0]!;
+  company.equipment.instances![repairKey0].uses = 3;
+  v.update();
+  await vi.waitFor(() => expect(carry(0).querySelector<HTMLElement>('.pop-slot-bar-fill')?.style.width).toMatch(/^50(?:\.0)?%$/));
+  expect(carry(1).querySelector('.pop-slot-bar')).toBeNull();
+  expect(repairKey0).toMatch(/^inst:repair:\d+$/);
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
 
-  product('flare').click();
+  product('lance').click();
   drag(2, 6);
-  await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe('fixed:crowbar'));
+  await vi.waitFor(() => expect(carry(6).dataset.carryKey).toBe(crowbarKey));
   tab('bag');
   expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy', 'book-flip-2']);
   const bagTab = (cat: string) => v.query(`[data-bag-category="${cat}"]`).click();
@@ -668,16 +682,16 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(v.query('.equipment-page').textContent).not.toMatch(/一键出售|出售筛选|固有装备不可出售/);
   expect(v.query('.equipment-filter, .equipment-sale, .equipment-carry')).toBeNull();
   expect(v.query<HTMLButtonElement>('.equipment-sell').disabled).toBe(true);
-  expect(stock('product:repair')).toBeNull();
+  expect(stock(repairKey0)).toBeNull();
   carry(0).click();
-  await vi.waitFor(() => expect(stock('product:repair')).toBeTruthy());
+  await vi.waitFor(() => expect(stock(repairKey0)).toBeTruthy());
   expect(carry(0).dataset.carryKey).toBeUndefined();
-  stock('product:repair').click();
-  await vi.waitFor(() => expect(carry(0).dataset.carryKey).toBe('product:repair'));
-  expect(stock('product:repair')).toBeNull();
+  stock(repairKey0).click();
+  await vi.waitFor(() => expect(carry(0).dataset.carryKey).toBe(repairKey0));
+  expect(stock(repairKey0)).toBeNull();
   drag(6, 7);
-  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe('fixed:crowbar'));
-  expect(carry(6).dataset.carryKey).toBe('product:repair');
+  await vi.waitFor(() => expect(carry(7).dataset.carryKey).toBe(crowbarKey));
+  expect(carry(6).dataset.carryKey).toMatch(/^inst:repair:\d+$/);
 
   stock('loot:12:0').click();
   stock('loot:12:1').click();
@@ -693,7 +707,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
 
   tab('shop');
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
-  product('flare').click();
+  product('lance').click();
   v.key('Escape');
   await v.visible('hub');
   v.click('open-equipment');
@@ -708,7 +722,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   await v.visible('prep');
   const prep = v.queryAll('.prep-panel--tools .prep-slot').map(slot => slot.title);
   expect(prep).toHaveLength(8);
-  expect(prep[6]).toBe('便携修复器');
+  expect(prep[6]).toBe('便携修复器 6/6');
   expect(prep[7]).toBe('精密撬棍');
 
   // Entering equipment from prep syncs updates back to prep, and entering from hub still returns to hub.
@@ -725,13 +739,13 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   v.click('prep-open-tools');
   await v.visible('equipment');
   expect(v.query('[data-equipment-tab="shop"]').getAttribute('aria-pressed')).toBe('true');
-  product('flare').click();
+  product('shockMine').click();
   v.query('.equipment-buy').click();
-  await vi.waitFor(() => expect(company.equipment.carried.includes('product:flare')).toBe(true));
+  await vi.waitFor(() => expect(company.equipment.carried.includes('product:shockMine')).toBe(true));
   tab('gear');
   v.key('Escape');
   await v.visible('prep');
-  expect(v.queryAll('.prep-panel--tools .prep-slot').some(slot => slot.title === '照明信号弹')).toBe(true);
+  expect(v.queryAll('.prep-panel--tools .prep-slot').some(slot => slot.title.startsWith('震荡水雷'))).toBe(true);
 
   v.key('Escape');
   await v.visible('contracts');
@@ -774,17 +788,20 @@ it('rolls only .contracts-track on refresh with tickets, locks reentrancy, block
 
   const session = createSession(11);
   session.company.profile.merit = 25000;
+  session.company.refreshTickets = 3;
   const sentActions: string[] = [];
+  let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, coach: 'look', alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+    newGameSequence: 0, startSequence, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
   } }));
   const port = new (class extends EventTarget {
     start() {}
     postMessage(message: { action: string }) {
       sentActions.push(message.action);
       queueMicrotask(() => {
-        if (message.action === 'refresh-board') refreshBoard(session);
+        if (message.action === 'start') startSequence++;
+        else if (message.action === 'refresh-board') refreshBoard(session);
         send();
       });
     }
@@ -892,4 +909,42 @@ it('shows loadout-feedback modal after buying invalid shell pack config and bloc
   expect(v.query('.pop-confirm-message').textContent).toBe('一局游戏最多携带两个气动喷子弹药袋');
   expect(v.session.screen).toBe(beforeScreen);
   expect(v.actions.filter(a => a.action === 'audio-play').slice(audioCountBeforeDepart).map((a: Record<string, unknown>) => a.id)).toEqual(['ui-deny']);
+});
+
+it('renders shop carried repair button above buy and buys goggles into dedicated nightVision slot', async () => {
+  const v = await mount();
+  const company = v.session.company;
+  company.money = 100_000;
+  company.equipment.legacyFixed = ['fixed:crowbar'];
+  company.equipment.carried[0] = 'fixed:crowbar';
+  company.equipment.instances = { 'fixed:crowbar': { id: 'crowbar', uses: 1 } }; // ¥240 (¥120 min unit)
+  v.update();
+  v.click('open-equipment');
+  await v.visible('equipment');
+  v.query('[data-equipment-tab="shop"]').click();
+
+  const actionsEl = v.query('.equipment-actions');
+  const buttons = [...actionsEl.children] as HTMLButtonElement[];
+  expect(buttons.map(b => b.classList.contains('equipment-shop-repair-all') ? 'repair' : b.classList.contains('equipment-buy') ? 'buy' : 'other')).toEqual(['repair', 'buy']);
+  const repairBtn = buttons[0];
+  expect(repairBtn.disabled).toBe(false);
+  expect(repairBtn.textContent).toContain('一键修复');
+  expect(repairBtn.textContent).toContain('¥ 240');
+
+  // Cash below min unit (¥120) disables the repair button.
+  company.money = 119;
+  v.update();
+  expect(v.query<HTMLButtonElement>('.equipment-shop-repair-all').disabled).toBe(true);
+
+  // Buying goggles uses dedicated slot without occupying the 8 carried slots.
+  company.money = 50_000;
+  v.update();
+  v.query('[data-product-id="goggles"]').click();
+  expect(v.query('[data-product-id="goggles"]').getAttribute('aria-pressed')).toBe('true');
+  expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
+  expect(v.query('.equipment-buy').textContent).toContain('¥ 25,000');
+  v.query('.equipment-buy').click();
+  await vi.waitFor(() => expect(company.equipment.nightVision).not.toBeNull());
+  expect(company.money).toBe(25_000);
+  expect(company.equipment.carried.slice(2)).toEqual([null, null, null, null, null, null]);
 });

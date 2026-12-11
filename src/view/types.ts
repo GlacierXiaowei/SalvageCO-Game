@@ -5,6 +5,7 @@ import type { StationId } from '../data/hub.ts';
 import type { V3 } from '../logic/movement.ts';
 import type { Dive } from '../logic/dive.ts';
 import type { Session } from '../logic/session.ts';
+import type { TutorialSceneState } from '../logic/tutorial-scene.ts';
 import type { ItemRefs } from './collectible-fx.ts';
 /** 相机动态视角提示状态（供 camera.pack 读取并平滑插值 FOV）。 */
 export interface FovCue {
@@ -46,6 +47,10 @@ export interface SalvagePlayer extends Dive {
   gallery: GalleryStop | null;
   roomLab: boolean;
   inspectLab?: boolean;
+  tutorialMode?: boolean;
+  tutorialScene?: TutorialSceneState;
+  extractionPoint?: readonly [number, number, number];
+  waypoints?: readonly { id: string; label?: string; pos: readonly [number, number, number] }[];
   roomLabSeed: number;
   toggleFreighterDoor?: () => void;
   roomLabSearch?: string;

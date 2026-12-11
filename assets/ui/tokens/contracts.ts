@@ -73,7 +73,6 @@ export const CONTRACT_LAYOUT = {
   'card-icon-row-top-current': 30,
   'card-output-slot': 46,
   'card-output-slot-current': 48,
-  'card-output-icon': 27,
   'card-output-gap': 16,
   'card-output-stroke': 2.2,
   'card-earnings-top': 402,

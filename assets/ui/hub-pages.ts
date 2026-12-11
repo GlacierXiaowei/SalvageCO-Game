@@ -293,8 +293,6 @@ export function renderHubPage(ctx: UiFactoryContext, money: number): HTMLElement
 }
 
 const MENU_ENTRIES = [
-  { label: '图鉴', icon: UI_ICONS.menuCodex, action: 'unfinished' },
-  { label: '使用说明', icon: UI_ICONS.menuManual, action: 'unfinished' },
   { label: '设置', icon: UI_ICONS.settingsGear, action: 'menu-settings' },
 ] as const;
 

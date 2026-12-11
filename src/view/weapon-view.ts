@@ -18,7 +18,11 @@ import { shielded, type CombatSandbox, type LabEvent } from '../logic/combat-san
 import type { ArenaSandbox } from '../logic/monster-arena.ts';
 import { createArenaRenderer } from './arena-lab-view.ts';
 import { loadCollectibleAssets, mountCollectible } from './collectible-fx.ts';
-import type {} from './types.ts';
+import type { SalvagePlayer } from './types.ts';
+
+type TutorialCapablePlayer = SalvagePlayer & { tutorialMode?: boolean };
+const isTutorialCombat = (p: TutorialCapablePlayer, s: CombatSandbox): boolean =>
+  Boolean(p.tutorialMode || 'arena' in s);
 
 type Vec = [number, number, number];
 type Quat = [number, number, number, number];
@@ -422,7 +426,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
       const current = (): CombatSandbox | undefined => dive
         ? (player.session.screen === 'dive' ? player.combat : undefined)
         : (world.hasResource(RESOURCE) ? world.getResource<CombatSandbox>(RESOURCE) : undefined);
-      let active: { draw(s:CombatSandbox,dt:number):void; dispose():void }|undefined;
+      let active: { sandbox: CombatSandbox; draw(s:CombatSandbox,dt:number):void; dispose():void }|undefined;
       let loading: Promise<void> | undefined, disposed=false, failure:unknown;
       async function enter(sandbox: CombatSandbox) {
         const handles:number[]=[], cleanups: (() => void)[] = [], roots=new Set<EntityHandle>();
@@ -439,8 +443,9 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
         try {
           const meshes=new Map<string,Mesh>();
           for(const k of LAB_MESH_KEYS) meshes.set(k,keep((await registry.load(assetGuid(PACKAGE_IDS.models,k),'mesh')).unwrap()));
-          const dummy=dive ? undefined : keep((await registry.load(assetGuid(PACKAGE_IDS.preview,'mesh/combat-dummy'),'mesh')).unwrap());
-          const armour=dive ? undefined : keep((await registry.load(assetGuid(PACKAGE_IDS.preview,'mesh/combat-armour'),'mesh')).unwrap());
+          const showDummies = !dive || isTutorialCombat(player, sandbox);
+          const dummy=showDummies ? keep((await registry.load(assetGuid(PACKAGE_IDS.preview,'mesh/combat-dummy'),'mesh')).unwrap()) : undefined;
+          const armour=showDummies ? keep((await registry.load(assetGuid(PACKAGE_IDS.preview,'mesh/combat-armour'),'mesh')).unwrap()) : undefined;
           const box=keep((await registry.load(assetGuid(PACKAGE_IDS.geometry,'mesh/box'),'mesh')).unwrap());
           const mat=async (id:string) => keep((await registry.load(assetGuid(PACKAGE_IDS.materials,'material/'+id),'material')).unwrap());
           const vox:Mat[]=[];
@@ -521,7 +526,8 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           const projTrack=new Map<number,{pos:Vec;flying:boolean;mineTimer:number}>();
 
           const origin = sandbox.layout.spawn;
-          const floorY = dive ? DIVE_BOUNDS.min[1] : origin[1] - 1.25;
+          const arenaFloorY = 'arena' in sandbox ? (sandbox as ArenaSandbox).arena.floorY : undefined;
+          const floorY = dive ? (arenaFloorY ?? ((player as TutorialCapablePlayer).tutorialMode ? -25 : DIVE_BOUNDS.min[1])) : origin[1] - 1.25;
           function createParticleCloud(name: string, material: Mat, capacity: number) {
             const pool: Particle[] = Array.from({ length: capacity }, () => ({
               px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0,
@@ -1720,11 +1726,14 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
           const levels=[0,0,0];
           let lanceGlow=0, lancePeak=0, lanceFadeFrom=0, wasThrusting=false;
           function displayTargets(s:CombatSandbox) {
+            if(!dummy) return;
+            const activeIds = new Set<string>();
             for(const t of s.targets){
               if(t.monster) continue;
+              activeIds.add(t.id);
               let v=targetViews.get(t.id);
               if(!v){
-                v={body:entity('lab-target-'+t.id,dummy!,vox,t.pos),bar:entity('lab-hp-'+t.id,box,[hurt],t.pos),flashing:false};
+                v={body:entity('lab-target-'+t.id,dummy,vox,t.pos),bar:entity('lab-hp-'+t.id,box,[hurt],t.pos),flashing:false};
                 targetViews.set(t.id,v);
               }
               const hit=t.hurt>0, pulse=hit?Math.sin(clamp(t.hurt/0.16)*Math.PI)*0.065:0;
@@ -1737,6 +1746,13 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                 if(v.shell===undefined)v.shell=entity('lab-pressure-armour',armour!,vox,t.pos);
                 transform(v.shell,t.pos,IDENTITY,bodyScale);
               }else if(v.shell!==undefined){remove(v.shell);v.shell=undefined;}
+            }
+            for(const [id,v] of targetViews){
+              if(activeIds.has(id)) continue;
+              remove(v.body);
+              remove(v.bar);
+              if(v.shell!==undefined) remove(v.shell);
+              targetViews.delete(id);
             }
           }
           function displayProjectiles(s:CombatSandbox, dt:number){
@@ -1877,7 +1893,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             shakeCamera:(a,d)=>shakeCamera(a,d), playerYaw:()=>player.yaw, camPos:()=>frameCamPos,
           });
           if(disposed||current()!==sandbox){arena?.dispose();close();return;}
-          active={dispose(){arena?.dispose();close();},draw(s,dt){
+          active={sandbox,dispose(){arena?.dispose();close();},draw(s,dt){
             frameCamPos = s.position;
             frameCamQuat = facingQuat(player.yaw, player.pitch);
             frameForward = rotateVec(frameCamQuat, [0, 0, -1]);
@@ -1886,7 +1902,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             displayEvents(s);
             releaseDeferred(s);
             stepContinuousVfx(s,dt);
-            if (!dive) displayTargets(s);
+            if (!dive || isTutorialCombat(player, s)) displayTargets(s);
             arena?.draw(s as ArenaSandbox,dt);
             displayProjectiles(s,dt);
             stepParticles(dt);
@@ -1899,7 +1915,8 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
       world.addSystem(Update,{name,after:[FixedUpdate,'salvage-input'],before:[PROPAGATE_TRANSFORMS_SYSTEM],queries:[],fn(){
         if(failure)throw failure;
         const sandbox = current();
-        if(!sandbox){active?.dispose();active=undefined;return;}
+        if (active && active.sandbox !== sandbox) { active.dispose(); active = undefined; }
+        if (!sandbox) return;
         if(active)active.draw(sandbox,world.getResource(Time).delta);
         else if(!loading)loading=enter(sandbox);
       }}).unwrap();

@@ -3,7 +3,8 @@ import { SUB_DIVE } from '../data/room-modules.ts';
 import { TUNING } from '../data/config.ts';
 
 export const distance = (a: Point, b: Point): number => Math.hypot(...a.map((v, i) => v - b[i]));
-export const extractionDistance = (position: Point): number => distance(position, SUB_DIVE.extraction);
+export const extractionDistance = (position: Point, extractionPoint: Point = SUB_DIVE.extraction): number =>
+  distance(position, extractionPoint);
 export const pathLength = (points: readonly Point[]): number => points.slice(1).reduce((n, p, i) => n + distance(points[i], p), 0);
 
 /** x 所在舱室的门口位置（舱室中点）。 */

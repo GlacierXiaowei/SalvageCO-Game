@@ -114,7 +114,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
   const session = createSession(1);
   session.company.sold = 25000;
   const state = (saveLoaded = true, screen: 'base' | 'result' | 'dive' = 'base', newGameSequence = 0,
-    coach: 'welcome' | 'look' = actions.includes('start') ? 'look' : 'welcome',
+    startSequence = actions.includes('start') ? 1 : 0,
     sceneMode: 'none' | 'dive' = 'none',
     overrides: Partial<{
       selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null;
@@ -131,8 +131,8 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     }
     if (overrides.selectedOfferId !== undefined) s.selectedOfferId = overrides.selectedOfferId;
     port.dispatchEvent(new MessageEvent('message', { data: {
-      ...publicSession(s), channel: 'salvage/state', saveLoaded, newGameSequence, coach, save: {},
-      position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 'L0', room: null, zone: null, explored: [] },
+      ...publicSession(s), channel: 'salvage/state', saveLoaded, newGameSequence, startSequence, save: {},
+      position: [0, 0, 0], yaw: 0, pitch: 0, chart: null,
       sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
       gallery: overrides.gallery ?? null,
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
@@ -266,7 +266,7 @@ it.each(['click', 'Space'])('runs one arrow sweep and gates the route swap and r
   expect(start.childElementCount).toBe(0);
   expect(view.unobserved).toContain(arrowLayer);
   expect(view.actions.filter(action => action === 'start')).toHaveLength(1);
-  view.state(true, 'base', 0, 'welcome');
+  view.state(true, 'base', 0, 0);
   await settle();
   expect(decode).not.toHaveBeenCalled();
   view.state();
@@ -348,7 +348,7 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.slot('result-card').childElementCount).toBe(0);
   await view.frame(1000);
   expect(view.slot('hub').childElementCount).toBe(0);
-  view.state(true, 'base', 0, 'look', 'dive');
+  view.state(true, 'base', 0, 1, 'dive');
   await view.frame(1000);
   expect(view.progress()).toBe('25');
   view.state();
@@ -365,7 +365,7 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
 
   view.click('menu-enter');
   await settle();
-  view.state(true, 'base', 0, 'look');
+  view.state(true, 'base', 0, 1);
   await settle();
   await view.reachFadeOut();
   expect(view.canvas!.style.visibility).toBe('hidden');
@@ -376,7 +376,7 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
   view.click('contract-select');
   await settle();
   const offerId = view.session.board[0].id;
-  view.state(true, 'base', 0, 'look', 'none', { selectedOfferId: offerId });
+  view.state(true, 'base', 0, 1, 'none', { selectedOfferId: offerId });
   await settle();
   expect(view.slot('prep').hidden).toBe(false);
   expect(view.canvas!.style.visibility).toBe('hidden');
@@ -392,7 +392,7 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
 
   expect(view.progress()).toBe('0');
   const report = (sceneLoadProgress: number, sceneLoadStage: string, sceneReady = false) =>
-    view.state(true, 'dive', 0, 'look', 'dive', { selectedOfferId: offerId, sceneReady, sceneLoadProgress, sceneLoadStage });
+    view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady, sceneLoadProgress, sceneLoadStage });
   for (const [progress, copy] of [
     [15, '正在定位作业海域'], [35, '正在构建海底沉船'], [45, '正在校准水下视角'],
     [45, '正在部署打捞物资'], [51, '正在部署打捞物资'], [65, '正在部署打捞物资'],
@@ -446,7 +446,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await view.boot();
   view.click('menu-enter');
   await settle();
-  view.state(true, 'base', 0, 'look');
+  view.state(true, 'base', 0, 1);
   await settle();
   await view.reachFadeOut();
   view.click('open-contracts');
@@ -454,14 +454,14 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   view.click('contract-select');
   await settle();
   const offerId = view.session.board[0].id;
-  view.state(true, 'base', 0, 'look', 'none', { selectedOfferId: offerId });
+  view.state(true, 'base', 0, 1, 'none', { selectedOfferId: offerId });
   await settle();
   view.click('contract-depart');
   await settle();
   await view.frame();
   await settle();
 
-  view.state(true, 'dive', 0, 'look', 'dive', { selectedOfferId: offerId, sceneReady: true });
+  view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady: true });
   await settle();
   expect(view.progress()).toBe('85');
   expect(view.curtain().hidden).toBe(false);

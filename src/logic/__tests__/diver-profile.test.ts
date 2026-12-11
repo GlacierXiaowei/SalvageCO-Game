@@ -219,6 +219,7 @@ describe('diver profile', () => {
     const saved = createSession(32);
     saved.company.profile.merit = merit;
     saved.company.money = 100_000;
+    saved.company.refreshTickets = 3;
     const session = createSession(1);
     applySave(session, toSave(saved, true));
     const { money, refreshTickets } = session.company;
@@ -318,7 +319,7 @@ describe('diver profile', () => {
     applyProfileCommand(session, { action: 'profile-claim', level: 2 });
     expect(profile(session)).toMatchObject({ merit: 105_000, claimedLevels: [1, 2, 3], hasUnclaimedLevelRewards: false });
     expect(session.company.money).toBe(cash + 25_000);
-    expect(session.company.refreshTickets).toBe(8);
+    expect(session.company.refreshTickets).toBe(5);
   });
 
   it('edits one field at a time, rejects invalid updates, and preserves valid profile data on reload', () => {

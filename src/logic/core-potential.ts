@@ -1,3 +1,4 @@
+import { ARSENAL } from '../data/combat-arsenal.ts';
 import type { Company } from './economy.ts';
 
 export type CorePotentialId = 'swimmer';
@@ -16,9 +17,11 @@ export interface CorePotentialLevelSpec {
 export interface CorePotentialState {
   swimmerLevel: number;
   equippedActive: CoreActiveSkillId | null;
+  firstUpgradeDiscountUsed?: boolean;
 }
 
 export const RESERVE_FLOOR = 300_000;
+export const FIRST_POTENTIAL_UPGRADE_COST = 10_000;
 export const CORE_POTENTIAL_LEVELS: Record<CorePotentialId, readonly CorePotentialLevelSpec[]> = {
   swimmer: [
     { level: 0, cost: 0, reserveFloor: 0, speedBonus: 0, staminaBonus: 0, recoveryReduction: 0, cooldownSeconds: null },
@@ -26,10 +29,10 @@ export const CORE_POTENTIAL_LEVELS: Record<CorePotentialId, readonly CorePotenti
     { level: 2, cost: 250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .15, staminaBonus: .40, recoveryReduction: .10, cooldownSeconds: 25 },
     { level: 3, cost: 1_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .20, staminaBonus: .60, recoveryReduction: .20, cooldownSeconds: 20 },
     { level: 4, cost: 6_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .25, staminaBonus: .80, recoveryReduction: .30, cooldownSeconds: 15 },
-    { level: 5, cost: 31_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .25, staminaBonus: 1, recoveryReduction: .40, cooldownSeconds: 10 },
+    { level: 5, cost: 31_250_000, reserveFloor: RESERVE_FLOOR, speedBonus: .25, staminaBonus: 1, recoveryReduction: .40, cooldownSeconds: ARSENAL.dash.recharge },
   ],
 };
-export const SURGE_SPEC = { key: 'E', distanceMeters: 3.5, durationSeconds: .25, maxCharges: 3, startingCharges: 2, damage: 25 } as const;
+export const SURGE_SPEC = { key: 'E', maxCharges: ARSENAL.dash.max } as const;
 
 export type PotentialUpgradeResult =
   | { ok: true; nextLevel: number; cost: number; minRequired: number }
@@ -37,13 +40,30 @@ export type PotentialUpgradeResult =
 export type PotentialUpgradeRejection = Extract<PotentialUpgradeResult, { ok: false }>;
 
 export function createCorePotentialState(): CorePotentialState {
-  return { swimmerLevel: 0, equippedActive: null };
+  return { swimmerLevel: 0, equippedActive: null, firstUpgradeDiscountUsed: false };
+}
+
+export function potentialUpgradeTerms(state: CorePotentialState, id: CorePotentialId): {
+  next: CorePotentialLevelSpec;
+  cost: number;
+  reserveFloor: number;
+  discounted: boolean;
+} | null {
+  const next = CORE_POTENTIAL_LEVELS[id][state.swimmerLevel + 1];
+  if (!next) return null;
+  const discounted = !state.firstUpgradeDiscountUsed;
+  return {
+    next,
+    cost: discounted ? FIRST_POTENTIAL_UPGRADE_COST : next.cost,
+    reserveFloor: discounted ? 0 : next.reserveFloor,
+    discounted,
+  };
 }
 
 export function canUpgradePotential(money: number, state: CorePotentialState, id: CorePotentialId): PotentialUpgradeResult {
-  const next = CORE_POTENTIAL_LEVELS[id][state.swimmerLevel + 1];
-  if (!next) return { ok: false, reason: 'max-level', cost: 0, minRequired: 0 };
-  const { cost, reserveFloor } = next;
+  const terms = potentialUpgradeTerms(state, id);
+  if (!terms) return { ok: false, reason: 'max-level', cost: 0, minRequired: 0 };
+  const { next, cost, reserveFloor } = terms;
   const minRequired = cost + reserveFloor;
   if (money < cost) return { ok: false, reason: 'insufficient-funds', cost, minRequired };
   if (money < minRequired) return { ok: false, reason: 'reserve-floor', cost, minRequired };
@@ -55,6 +75,7 @@ export function upgradeCorePotential(company: Pick<Company, 'money' | 'potential
   if (result.ok) {
     company.money -= result.cost;
     company.potential.swimmerLevel = result.nextLevel;
+    company.potential.firstUpgradeDiscountUsed = true;
   }
   return result;
 }
@@ -80,9 +101,14 @@ export function potentialModifiers(state: CorePotentialState) {
 
 export function parseCorePotentialState(raw: unknown): CorePotentialState | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { swimmerLevel, equippedActive } = raw as Partial<CorePotentialState>;
+  const { swimmerLevel, equippedActive, firstUpgradeDiscountUsed } = raw as Partial<CorePotentialState>;
   if (typeof swimmerLevel !== 'number' || !Number.isInteger(swimmerLevel)
     || swimmerLevel < 0 || swimmerLevel >= CORE_POTENTIAL_LEVELS.swimmer.length) return null;
   if (equippedActive !== null && (equippedActive !== 'surge' || swimmerLevel === 0)) return null;
-  return { swimmerLevel, equippedActive };
+  if (firstUpgradeDiscountUsed !== undefined && typeof firstUpgradeDiscountUsed !== 'boolean') return null;
+  return {
+    swimmerLevel,
+    equippedActive,
+    firstUpgradeDiscountUsed: firstUpgradeDiscountUsed ?? (swimmerLevel > 0),
+  };
 }

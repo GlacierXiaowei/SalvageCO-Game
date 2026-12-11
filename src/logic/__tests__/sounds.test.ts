@@ -7,7 +7,7 @@ import { COMBAT, RULES } from '../../data/config.ts';
 import { SOUNDS, type SoundId } from '../../data/sounds.ts';
 import { damage, dropItem, stepDive } from '../dive.ts';
 import { plain } from '../loot.ts';
-import { acceptContract, closePanel, createSession, finishDive, openPanel, purchaseKit, returnToBase, startDive,
+import { acceptContract, applyEquipmentCommand, closePanel, createSession, finishDive, openPanel, purchaseKit, returnToBase, startDive,
   type Session } from '../session.ts';
 import {
   createEelSlimeTracker,
@@ -297,10 +297,13 @@ describe('sound cues', () => {
   });
 
   it('marks each tool: swing, fire, reload, switch, repair', () => {
-    const session = diving('B'), dive = session.dive;
+    const session = createSession(1);
+    applyEquipmentCommand(session, { action: 'equipment-buy', pending: ['crowbar', 'harpoon', null, null, null, null, null, null] });
+    startDive(session, 'C');
+    const dive = session.dive;
     const step = (input: Parameters<typeof stepDive>[6]) => () => stepDive(dive, 1 / 60, HERE, null, false, false, input);
     expect(cuesOf(session, step({ attack: true }))).toEqual(['melee-swung']);
-    expect(cuesOf(session, step({ tool: 'harpoon' }))).toEqual(['tool-changed']);
+    expect(cuesOf(session, step({ toolSlot: 1 }))).toEqual(['tool-changed']);
     for (let i = 0; i < 60; i++) step({})();
     expect(cuesOf(session, step({ attack: true }))).toEqual(['shot-fired']);
     // 冷却内不可重复射击，随后可以主动装填弹匣。

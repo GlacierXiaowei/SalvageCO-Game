@@ -116,11 +116,19 @@ describe('formal dive weapon wiring', () => {
     expect(c.loaded).toBe(ARSENAL.harpoon.clip);
     expect(publicDive(d).spears).toBe(ARSENAL.harpoon.capacity-1);
   });
-  it('lets the equipped lance charge, spend stamina and thrust on release', () => {
-    const d = dive();
-    tick(d,.2,{toolSlot:2,attack:true,attackHeld:true});
-    expect(publicDive(d).spearCharge).toBeGreaterThan(0);
-    expect(d.stamina).toBeLessThan(STAMINA.max);
+  it.each([[0, 25, 10], [1, 20.8333333333, 8.3333333333], [5, 12.5, 5]] as const)(
+    'applies Lv.%i stamina savings without changing lance charge time', (swimmerLevel, lanceCost, sprintCost) => {
+    const d = createDive(1, { contract: 'C', loadout: slots, potential: { swimmerLevel, equippedActive: null } });
+    tick(d, .10, { toolSlot: 2, attack: true, attackHeld: true });
+    expect(d.stamina).toBe(STAMINA.max);
+    tick(d, .05, { attackHeld: true });
+    for (let i = 0; i < 14; i++) tick(d, .05, { attackHeld: true });
+    expect(publicDive(d).spearCharge).toBeLessThan(1);
+    tick(d, .05, { attackHeld: true });
+    expect(publicDive(d).spearCharge).toBeCloseTo(1, 8);
+    expect(STAMINA.max - d.stamina).toBeCloseTo(lanceCost, 8);
+    tick(d, .05, { attackHeld: true, moving: true, sprinting: true });
+    expect(STAMINA.max - d.stamina - lanceCost).toBeCloseTo(sprintCost * .05, 8);
     tick(d,.02,{attackReleased:true});
     expect(d.combat.rush?.kind).toBe('thrust');
   });
@@ -151,7 +159,7 @@ describe('formal dive weapon wiring', () => {
     tick(d,.15,{},pos);
     expect(d.combat.projectiles[0].kind).toBe('mine');
     tick(d,.01,{toolSlot:1},pos);
-    expect(d.combat.mines).toBe(ARSENAL.mine.capacity-1);
+    expect(d.loadout?.[0]).toBe('product:shockMine:3');
     const blasts = new Set<number>();
     for(let i=0;i<120;i++) {
       tick(d,.02,{},pos);
@@ -203,8 +211,8 @@ describe('combat sandbox arsenal tuning', () => {
     expect(lab.events).toHaveLength(0);
     stepCombatSandbox(lab,idleLabInput({slot:1}),.01);
     expect(lab.hand).toBe('weapon');
-    const d = createDive(1,{contract:'C', loadout:[null,'fixed:harpoon','product:flare']});
-    for (const [slot, hand] of [[0,'empty'],[1,'weapon'],[2,'item']] as const) {
+    const d = createDive(1,{contract:'C', loadout:[null,'fixed:harpoon','product:repair']});
+    for (const [slot, hand] of [[0,'empty'],[1,'weapon'],[2,'weapon']] as const) {
       stepDive(d,.01,[0,-9,38],null,false,false,{toolSlot:slot,attack:true});
       expect(d.combat.hand).toBe(hand);
     }
@@ -223,7 +231,7 @@ describe('combat sandbox arsenal tuning', () => {
     expect(target.hp).toBeCloseTo(hp-damage);
     expect(target).toMatchObject({shield, poise:0, lastSource:'fist', lastHeavy:false});
     expect(s.hitStop).toBeCloseTo(.02);
-    step(.21,true);
+    step(.09,true);
     expect(s.emptySwingAt).toBe(started);
     step(.01,true);
     expect(s.emptySwingAt).toBe(s.time);
@@ -324,21 +332,21 @@ describe('combat sandbox arsenal tuning', () => {
     expect(shootAt(0, 8.05).damage).toBe(0);
   });
 
-  it('keeps lance charging state and scaled range when stamina depletes mid-charge', () => {
+  it.each([[1, .4], [2, .8]])('keeps partial lance charge when stamina depletes at %ix endurance', (durationMultiplier, charge) => {
     expect(ARSENAL.lance.range).toBe(2.45);
     expect(ARSENAL.lance.minRush).toBe(0.90);
     const layout: CombatLayout = { spawn: [0, 0, 0], solids: [], targets: [] };
     const s = createCombatSandbox(layout);
     s.stamina = 10;
-    stepCombatSandbox(s, idleLabInput({ slot: 2, pressed: true, held: true }), 0.016);
+    const swim = { moving: false, sprinting: false, durationMultiplier };
+    stepCombatSandbox(s, idleLabInput({ slot: 2, pressed: true, held: true }), 0.016, swim);
     for (let i = 0; i < 60; i++) {
-      stepCombatSandbox(s, idleLabInput({ held: true }), 0.016);
+      stepCombatSandbox(s, idleLabInput({ held: true }), 0.016, swim);
     }
     expect(s.stamina).toBe(0);
     expect(s.exhausted).toBe(true);
     expect(s.charging).toBe(true);
-    expect(s.charge).toBeCloseTo(10 / ARSENAL.lance.stamina, 4);
-    expect(s.charge).toBeLessThan(1);
+    expect(s.charge).toBeCloseTo(charge, 4);
   });
 
   it('flies the harpoon straight for dropAfter and curves down until hitting the floor instead of hovering mid-air', () => {
@@ -375,6 +383,8 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
       { ...dummy('first kill', -2), hp: 20 }, { ...dummy('second kill', -3.6), hp: 20 },
     ] });
     s.charges = charges;
+    s.surgeCooldown = 30;
+    s.recharging = charges === 2 ? 15 : 0;
     stepCombatSandbox(s, idleLabInput({ dash: true }), 0.025);
     expect(s.charges).toBe(charges - 1);
     while (s.targets[2].hp > 0 && s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
@@ -382,6 +392,8 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
     expect(s.targets[2].hp).toBe(0);
     expect(s.targets[3].hp).toBeGreaterThan(0);
     expect(s.charges).toBe(charges);
+    if (charges === 2) expect(s.recharging).toBeCloseTo(15 + s.time);
+    else expect(s.recharging).toBe(0);
     while (s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
     expect(s.targets[1].hp).toBeGreaterThan(0);
     expect(s.targets[3].hp).toBe(0);

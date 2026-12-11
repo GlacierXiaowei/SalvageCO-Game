@@ -100,8 +100,11 @@ describe('exploration', () => {
     const data = JSON.parse(JSON.stringify(toSave(session, true)));
     expect(data).not.toHaveProperty('explored');
     const fresh = createSession(1);
-    const legacy = { ...data, explored: previous.explored };
-    expect(parseSave(legacy)?.money).toBe(data.money);
+    const { tutorialDone, ...companySave } = data;
+    const legacy = { ...companySave, explored: previous.explored, gameMode: 'fast', tutorial: { completed: tutorialDone } };
+    const migrated = parseSave(legacy);
+    expect(migrated).toMatchObject({ money: data.money, gameMode: 'fast', tutorialDone: true });
+    expect(migrated).not.toHaveProperty('explored');
     expect(applySave(fresh, legacy)).not.toBeNull();
     expect(fresh.explored.size).toBe(0);
 

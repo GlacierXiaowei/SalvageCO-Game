@@ -5,7 +5,7 @@ import { DIVER_LEVELS, diverLevelProgress, levelAtMerit } from '../../src/logic/
 import { popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
-import { ITEM_ICONS } from './registry.ts';
+import { lootIcon } from './registry.ts';
 import { CHAMFERS, COLORS, RESULT_LAYOUT, RESULT_MOTION, RESULT_QUALITY, STROKES } from './tokens.ts';
 import { tweenFrames, type TweenHandle } from './tween.ts';
 
@@ -74,9 +74,12 @@ function itemList(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
       const entry = el('div', 'result-item');
       const name = itemName(item);
       const icon = popSquareSlot(uiCtx, {
-        size: rescued ? 'result-rescue' : 'result-success', theme: 'light', iconSrc: ITEM_ICONS[item.id],
+        size: rescued ? 'result-rescue' : 'result-success', theme: 'light', iconSrc: lootIcon(item),
       });
-      popDivePlate(uiCtx, icon, CHAMFERS.s, COLORS.white, color, STROKES.control);
+      const photo = el('span', 'result-item-photo');
+      photo.append(...icon.children);
+      icon.append(photo);
+      popDivePlate(uiCtx, icon, CHAMFERS.s, 'transparent', COLORS.ink, STROKES.control);
       if (featured) icon.classList.add('result-slot--featured');
       const price = el('span', 'result-item-price', '¥ ' + money(item.value));
       price.style.color = color;

@@ -20,14 +20,14 @@ import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts'
 type ProfileField = 'nickname' | 'signature' | 'avatarId';
 export type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
-  | { readonly kind: 'settings' | 'new' | 'exit' | 'hub-menu' | 'exit-browser' }
+  | { readonly kind: 'settings' | 'settings-reset' | 'new' | 'exit' | 'hub-menu' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'loadout-feedback'; readonly issue: CarriedValidationIssue }
   | { readonly kind: 'potential-info' | 'potential-details' }
   | { readonly kind: 'potential-feedback'; readonly result: PotentialUpgradeRejection }
   | { readonly kind: 'treasure-info' }
-  | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount }
+  | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount; readonly threshold: number }
   | { readonly kind: 'abort-confirm' }
   | { readonly kind: 'item-detail'; readonly index: number; readonly item: PublicItem }
   | { readonly kind: 'tool-detail'; readonly detail: ToolDetailSpec }
@@ -265,13 +265,15 @@ export function createModalContent(
         return renderProfileEditor(uiCtx, latestState!.company.profile, modal.field, profileAvatarDraft);
       case 'profile-details':
         return renderProfileDetails(uiCtx, latestState!.company.profile);
-      case 'exit-browser':
+      case 'settings-reset':
         return popConfirmModal(uiCtx, {
-          title: '退出游戏',
-          heading: '请关闭浏览器标签页退出游戏',
+          title: '恢复默认值',
+          heading: '是否要恢复默认值',
           message: '',
-          showCancel: false,
-          confirmAction: 'close-modal',
+          confirmLabel: '确认',
+          cancelLabel: '取消',
+          showClose: false,
+          confirmAction: 'menu-settings-reset-confirm',
           cancelAction: 'close-modal',
         });
       case 'unfinished':
@@ -295,7 +297,7 @@ export function createModalContent(
       case 'treasure-info':
         return renderTreasureInfo(uiCtx);
       case 'treasure-threshold':
-        return renderTreasureThreshold(uiCtx, modal.count);
+        return renderTreasureThreshold(uiCtx, modal.count, modal.threshold);
       case 'contract-feedback': {
         const { reason } = modal;
         const title = reason === 'tickets' ? '刷新合同' : reason === 'scene' ? '下潜失败' : '签署合同';
@@ -349,7 +351,7 @@ export function createModalContent(
           theme: 'dark',
           title: '直接放弃',
           heading: '确定放弃并呼叫紧急救援？',
-          message: '直接放弃将不予结算，损失全部普通背包物品\n（已指定存入安全箱的物品除外）。',
+          message: '将失去普通背包物品及随身武器、道具，入场费不退。\n安全箱物品和四件核心装备保留。',
           confirmLabel: '确认',
           confirmAction: 'confirm-abort',
           cancelAction: 'close-modal',

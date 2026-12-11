@@ -4,7 +4,7 @@ import {
 import { popButton, popMeritProgress, popPanel, vectorPath, type UiFactoryContext } from './components.ts';
 import {
   PROFILE_REWARD_PAGE_SIZE, cardStatus, dialog, el, halftone, levelBadge, levelText,
-  numberText, progressDetails, rewardCardCopy, rewardStatus, vectorImg, yen,
+  numberText, progressDetails, rewardCardCopy, vectorImg, yen,
 } from './profile-rewards-page.ts';
 import { UI_ICONS } from './registry.ts';
 import { COLORS, MOTION, OFFSETS, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL, STROKES, chamferPolygonPath } from './tokens.ts';
@@ -179,12 +179,12 @@ function profileSummary(ctx: UiFactoryContext, profile: DiverProfileView) {
     rewardsBtn);
   const rail = el(ctx, 'div', 'profile-mini-rail');
   const start = Math.min(profile.level - 1, DIVER_LEVELS.length - PROFILE_REWARD_PAGE_SIZE);
-  for (const level of DIVER_LEVELS.slice(start, start + PROFILE_REWARD_PAGE_SIZE)) {
+  for (const level of profile.rewards.slice(start, start + PROFILE_REWARD_PAGE_SIZE)) {
     const card = el(ctx, 'article', 'profile-mini-card');
-    card.dataset.rewardStatus = rewardStatus(profile, level);
-    const content = ctx.drawPlate(card, 'xs', { fill: level.level === profile.level + 1 ? PC.warm : PC.paper });
+    card.dataset.rewardStatus = level.status;
+    const content = ctx.drawPlate(card, 'xs', { fill: level.status === 'next' ? PC.warm : PC.paper });
     const [title, description] = rewardCardCopy(level);
-    cardStatus(ctx, profile, level, content);
+    cardStatus(ctx, level, content);
     content.append(el(ctx, 'strong', 'profile-mini-name', title), el(ctx, 'span', 'profile-mini-copy', description));
     rail.append(card);
   }
