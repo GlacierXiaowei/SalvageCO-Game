@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RULES, TUNING } from '../../../src/data/config.ts';
 import { SHIP } from '../../../src/data/ship.ts';
-import { publicChart, ROOMS } from '../../../src/logic/minimap.ts';
+import { publicChart, reveal, ROOMS } from '../../../src/logic/minimap.ts';
 import { publicSession } from '../../../src/logic/projection.ts';
 import { createSession } from '../../../src/logic/session.ts';
 import { equipmentLimits, upgradeEquipment } from '../../../src/logic/equipment-bay.ts';
@@ -38,7 +38,7 @@ async function mount() {
   const session = createSession(1);
   const state: State = {
     ...publicSession(session), screen: 'dive', pointerLocked: true, coach: null, channel: 'salvage/state',
-    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 'L0', room: null, zone: null, explored: [] },
+    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 'L0', onDeck: false, room: null, zone: null, explored: [] },
     bagOpen: false, alert: null, coachIndex: 0, coachTotal: 0, saveLoaded: true, newGameSequence: 0,
     save: toSave(session, true), gallery: null, roomLab: false, roomLabSeed: 0,
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
@@ -130,11 +130,12 @@ it('shows directional stamina changes and only shows the extraction arrow off sc
   state.stamina += 1;
   const room = ROOMS.find(r => r.deck === 'L0')!;
   state.position = [(SHIP.bridge.x0 + SHIP.bridge.x1) / 2, SHIP.deck + 1, 0];
-  state.chart = { ...publicChart([], [0, 0, 0]), deck: room.deck, room: room.id, explored: [room.id] };
+  state.chart = { ...publicChart(['L0:24:0'], [24, -27, 0]), room: room.id };
   render();
   expect(query('.dive-stamina')?.dataset.flow).toBe('recovering');
   expect(query('.dive-exit-arrow')?.hidden).toBe(true);
-  expect(query('.dive-map-regions clipPath rect')).toBeTruthy();
+  expect(query('.dive-map-regions mask circle')).toBeTruthy();
+  expect(query('.dive-map-player')?.style.left).toBe(`${DIVE_HUD.mapSize / 2}px`);
   expect(query('.dive-map-player')).toBeTruthy();
   expect(query('.dive-map-legend')?.textContent).toBe('L0M');
   state.position[1] = SHIP.deck + SHIP.bridge.height + 1;
@@ -161,6 +162,8 @@ it('switches five map decks and reveals container markers only in charted rooms 
   const room = ROOMS.find(r => r.deck === 'B1')!;
   const pos = [(room.x0 + room.x1) / 2, -32, (room.z0 + room.z1) / 2];
   state.containers = [{ id: 'b1-chest', pos, level: 1, opening: { done: false } }] as State['containers'];
+  state.position = [24, -27, 0];
+  state.chart = publicChart([], [24, -27, 0]);
   Object.assign(state, { mapOpen: true, pointerLocked: false });
   render();
   const map = '[data-slot="dive-map"]';
@@ -169,9 +172,10 @@ it('switches five map decks and reveals container markers only in charted rooms 
   expect([...shadow.querySelectorAll<HTMLElement>(`${map} [data-deck]`)].map(el => el.dataset.deck))
     .toEqual(['L+2', 'L+1', 'L0', 'B1', 'B2']);
   query(`${map} [data-deck="B1"]`)!.click();
-  expect(query(`${map} .dive-deck-fog`)?.getAttribute('href')).toBe('ui/maps/deck-b1.svg');
+  expect(query(`${map} .dive-deck-image`)?.getAttribute('href')).toBe('ui/maps/deck-b1.svg');
+  expect(query(`${map} svg image:not([mask])`)).toBeNull();
   expect(query(`${map} .dive-map-chest`)).toBeNull();
-  state.chart.explored.push(room.id);
+  reveal(state.chart.explored, [pos[0], pos[1], pos[2]]);
   render();
   expect(query(`${map} .dive-map-chest`)?.getAttribute('alt')).toBe('未开宝箱');
   state.containers[0].opening.done = true;

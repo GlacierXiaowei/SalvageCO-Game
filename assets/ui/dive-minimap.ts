@@ -2,10 +2,10 @@ import { SUB_DIVE } from '../../src/data/room-modules.ts';
 import { TUNING } from '../../src/data/config.ts';
 import { SHIP } from '../../src/data/ship.ts';
 import { popDivePlate, popKeycap, vectorPath } from './components.ts';
-import { createDiveMapLayer, fitDeck } from './dive-map-layer.ts';
+import { createDiveMapLayer, deckPoint } from './dive-map-layer.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { EXPLORE_MAP_DECKS } from './registry.ts';
-import { COLORS, DIVE_COLORS, DIVE_HUD as hud, STAGE } from './tokens.ts';
+import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_MAP_VIEW, STAGE } from './tokens.ts';
 
 /** Project the extraction point through the same vertical FOV and aspect ratio as the dive camera. */
 export function diveExitCue({ position, yaw, pitch }: Pick<State, 'position' | 'yaw' | 'pitch'>) {
@@ -70,11 +70,12 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
   return (state: State) => {
     const { chart, position, yaw, pitch } = state;
     const art = EXPLORE_MAP_DECKS[chart.deck];
-    const size = hud.mapSize - 2 * hud.mapPadding;
-    const factor = fitDeck(chart.deck, size, size);
+    const factor = hud.mapSize / (DIVE_MAP_VIEW.miniSpanMeters * art.scale);
+    const point = deckPoint(chart.deck, position[0], position[2]);
     layer.sync(state, chart.deck);
-    layer.paint(state, chart.deck, factor, (hud.mapSize - art.width * factor) / 2, (hud.mapSize - art.height * factor) / 2);
-    if (deck.textContent !== art.label) deck.textContent = art.label;
+    layer.paint(state, chart.deck, factor, hud.mapSize / 2 - point.x * factor, hud.mapSize / 2 - point.y * factor);
+    const label = chart.onDeck ? art.label : '';
+    if (deck.textContent !== label) deck.textContent = label;
     const poseKey = `${position[0]}|${position[1]}|${position[2]}|${yaw}|${pitch}`;
     if (poseKey === lastPoseKey) return;
     lastPoseKey = poseKey;

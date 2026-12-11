@@ -1261,8 +1261,6 @@
   --fx-dive-map-screen-chest-size: 22px;
   --fx-dive-map-screen-monster-size: 20px;
   --fx-dive-map-screen-layer: 45;
-  --fx-dive-map-screen-room-pad: 6px;
-  --fx-dive-map-screen-fog-opacity: 0.1;
   --fx-dive-map-screen-view-fill: #0F1826;
   --fx-result-stripe-w: 320px;
   --fx-result-stripe-h: 18px;
@@ -7110,7 +7108,6 @@ button.pop-slot {
 .dive-deck-art, .dive-deck-marks, .dive-map-monster { position: absolute; }
 .dive-deck-art, .dive-deck-marks, .dive-map-player { pointer-events: none; }
 .dive-deck-marks { inset: 0; }
-.dive-deck-fog { opacity: var(--fx-dive-map-screen-fog-opacity); }
 .dive-map-monster { transform: translate(-50%, -50%); }
 .dive-map-regions .dive-map-monster {
   width: var(--fx-dive-map-chest-size);
@@ -7148,6 +7145,8 @@ button.pop-slot {
   top: var(--fx-dive-map-screen-view-y);
   width: var(--fx-dive-map-screen-view-width);
   height: var(--fx-dive-map-screen-view-height);
+  background: var(--fx-dive-map-screen-view-fill);
+  box-shadow: inset 0 0 0 var(--fx-stroke-control) var(--fx-color-dark-stroke);
   cursor: grab;
 }
 .dive-map-viewport[data-dragging="true"] { cursor: grabbing; }
@@ -7170,6 +7169,14 @@ button.pop-slot {
   flex-direction: column;
   align-items: center;
 }
+.dive-map-screen .pop-btn {
+  --fx-btn-height: 100%;
+}
+.dive-map-screen .pop-btn-content {
+  min-width: 0;
+  padding: 0;
+  line-height: 1;
+}
 .dive-map-tabs {
   left: calc(var(--fx-dive-map-screen-side-center) - var(--fx-dive-map-screen-tab-width) / 2);
   top: var(--fx-dive-map-screen-tab-y);
@@ -7179,6 +7186,7 @@ button.pop-slot {
   width: var(--fx-dive-map-screen-tab-width);
   height: var(--fx-dive-map-screen-tab-height);
   font-size: var(--fx-dive-map-screen-tab-font);
+  font-family: var(--fx-font-ui-condensed);
 }
 .dive-map-tabs .pop-btn[aria-pressed="true"] {
   --fx-btn-bg: var(--fx-color-hazard-yellow);
@@ -7193,6 +7201,7 @@ button.pop-slot {
   height: var(--fx-dive-map-screen-zoom-button);
   min-width: 0;
   font-size: var(--fx-dive-map-screen-zoom-font);
+  font-family: var(--fx-font-ui-condensed);
 }
 .dive-map-zoom-rail {
   position: relative;

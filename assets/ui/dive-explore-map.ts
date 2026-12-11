@@ -27,7 +27,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
 
   const zoomControls = el('div', 'dive-map-zoom');
   const plus = popButton(uiCtx, { label: '+', ariaLabel: '放大', tier: 'flat', variant: 'dark-default' });
-  const minus = popButton(uiCtx, { label: '-', ariaLabel: '缩小', tier: 'flat', variant: 'dark-default' });
+  const minus = popButton(uiCtx, { label: '−', ariaLabel: '缩小', tier: 'flat', variant: 'dark-default' });
   const rail = el('div', 'dive-map-zoom-rail');
   const track = el('span', 'dive-map-zoom-track');
   const thumb = el('span', 'dive-map-zoom-thumb');
@@ -81,7 +81,12 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   function selectDeck(next: Deck) {
     if (!state) return;
     deck = next;
-    tabButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(DECK_ORDER[index] === deck)));
+    tabButtons.forEach((button, index) => {
+      const selected = String(DECK_ORDER[index] === deck);
+      if (button.getAttribute('aria-pressed') === selected) return;
+      button.setAttribute('aria-pressed', selected);
+      uiCtx.refresh(button);
+    });
     layer.sync(state, deck);
     resetView();
   }

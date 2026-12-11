@@ -11,12 +11,12 @@ export const DIVE_MAP = {
   actionY: 760, actionWidth: 140, actionHeight: 48, actionGap: 16, actionFont: 18,
   legendX: 168, legendBottom: 100, legendGap: 14, legendLabelGap: 10, legendFont: 16, legendIcon: 18,
   playerSize: 28, chestSize: 22, monsterSize: 20, layer: 45,
-  roomPad: 6,
 } as const;
 
 /** 缩放与迷雾参数（倍率相对「整层适配视口」的基准）。 */
 export const DIVE_MAP_VIEW = {
-  zoomMax: 5, zoomStep: 1.25, wheelStep: 1.12, fogOpacity: 0.1,
+  zoomMax: 5, zoomStep: 1.25, wheelStep: 1.12,
+  miniSpanMeters: 22,
   /** 玩家聚焦时的默认放大倍率。 */
   focusZoom: 2,
 } as const;
@@ -29,7 +29,6 @@ export const DIVE_MAP_COLORS = {
 export const DIVE_MAP_CSS_VARIABLES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.entries(DIVE_MAP)
     .map(([key, value]) => ['--fx-dive-map-screen-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), value + 'px'])),
-  '--fx-dive-map-screen-fog-opacity': String(DIVE_MAP_VIEW.fogOpacity),
   '--fx-dive-map-screen-view-fill': DIVE_MAP_COLORS.viewFill,
   '--fx-dive-map-screen-layer': String(DIVE_MAP.layer),
 };

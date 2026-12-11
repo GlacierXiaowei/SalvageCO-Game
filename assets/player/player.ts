@@ -22,7 +22,7 @@ import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
 import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
-import { chartAt, publicChart, reveal } from '../../src/logic/minimap.ts';
+import { chartAt, isCharted, publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
@@ -333,8 +333,8 @@ const player: Plugin = {
       // 鮟鱇保持拟态时不会在地图上提前暴露。
       mapMonsters: diving() ? state.combat.monsters.filter(m => {
         if (m.state === 'idle' || m.state === 'dead' || m.hp <= 0) return false;
-        const { room } = chartAt(m.pos);
-        return room !== null && session.explored.includes(room.id);
+        const { deck, onDeck } = chartAt(m.pos);
+        return onDeck && isCharted(new Set(session.explored), deck, m.pos[0], m.pos[2]);
       }).map(m => ({ id: m.id, pos: [...m.pos] })) : [],
       coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
       saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },

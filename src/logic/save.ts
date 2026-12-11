@@ -1,5 +1,5 @@
 import { COMBAT, UPGRADES, type ItemId, type UpgradeId } from '../data/config.ts';
-import { ROOM_IDS } from './minimap.ts';
+import { readChartMark } from './minimap.ts';
 import { createCorePotentialState, parseCorePotentialState, type CorePotentialState } from './core-potential.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
 import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
@@ -7,7 +7,7 @@ import { equipmentLevel, ownedAfterDive, keepOwnedRepairSlots, parseEquipmentBay
 import { replaceBoard, type Session } from './session.ts';
 import { createTreasureState, TREASURE_PITY_CAPS, TREASURE_SKINS, type TreasureState } from './treasure-gacha.ts';
 
-// 存档：只存跨局保留的东西——公司账本、地图上去过的舱室、引导是否做完。
+// 存档：只存跨局保留的东西——公司账本、地图探索记录、引导是否做完。
 // 一局潜水不存，中途退出等于放弃这一趟（入场费已付，不退）；已接但没出发的合同也不存。
 // 读写由界面侧通过造化 SDK storage 完成（引擎侧可能在 Worker 里，碰不到 DOM）；这里只负责取出和校验。
 export const SAVE_KEY = 'deep-salvage/save';
@@ -21,7 +21,7 @@ export interface SaveData {
   treasure?: TreasureState;
   potential?: CorePotentialState;
   seed: number; boardSeed: number; refreshTickets: number; tutorialDone: boolean;
-  /** 去过的舱室 id。早期存档没有这一项，读回来按空处理。 */
+  /** 各层去过的坐标。早期存档只记录舱室，无法还原玩家走过的位置。 */
   explored: string[];
 }
 
@@ -114,8 +114,7 @@ export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; 
   return { version: SAVE_VERSION, money: data.money!, loan: data.loan!, sold: data.sold!, dives: data.dives!,
     upgrades: legacy,
     kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets, tutorialDone: data.tutorialDone, equipment, profile, treasure, potential,
-    // 船的布局改过以后，旧存档里已经不存在的舱室直接丢掉，不影响其余数据。
-    explored: [...new Set(explored as string[])].filter(id => ROOM_IDS.has(id)) };
+    explored: [...new Set(explored as string[])].filter(id => readChartMark(id) !== null) };
 }
 
 /** 只在大厅里套用存档；返回套用的数据，数据不合格或不在大厅时返回 null 且不改任何状态。 */
