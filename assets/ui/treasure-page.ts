@@ -1,6 +1,6 @@
 
 import {
-  FIRST_TEN_DRAW_THRESHOLD, TREASURE_CASH, TREASURE_DRAW_OPTIONS, TREASURE_PITY_CAPS, TREASURE_TICKET_AMOUNT,
+  TREASURE_CASH, TREASURE_DRAW_OPTIONS, TREASURE_PITY_CAPS, TREASURE_TICKET_AMOUNT,
   type TreasureBatch, type TreasureDrawCount, type TreasureRewardResult,
 } from '../../src/logic/treasure-gacha.ts';
 import { popBackButton, popButton, popConfirmModal, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
@@ -172,9 +172,8 @@ export function renderTreasureOverlay(ctx: UiFactoryContext, batch: TreasureBatc
 }
 
 const treasureRules = [
-  ['开启条件', '单抽 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[1].threshold)
-    + '；十连 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[10].threshold)
-    + '（首次十连免保留，≥ ' + formatMoney(FIRST_TEN_DRAW_THRESHOLD) + '）'],
+  ['开启条件', '当前现金需满足：单抽 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[1].threshold)
+    + '；十连 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[10].threshold)],
   ['单次消耗', '抽一次 ' + formatMoney(TREASURE_DRAW_OPTIONS[1].cost) + '    抽十次 ' + formatMoney(TREASURE_DRAW_OPTIONS[10].cost)],
   ['保底机制', [
     `每 ${TREASURE_PITY_CAPS.pityBlueSkin} 抽必出蓝色及以上品质物品，每 ${TREASURE_PITY_CAPS.pityPurpleSkin} 抽必出紫色及以上品质物品`,
