@@ -349,6 +349,30 @@ export function sub() {
       p.solids.push({min:[a-pad,dome[1]+low*rad-pad,-width-pad],max:[b+pad,dome[1]+high*rad+pad,width+pad]});
     }
   }
+  // Seat the aft edge of the glass into a gasket and taper the pressure shell into the hull.
+  const gasket=-2.34375, collarEnd=-2.00;
+  const collarSection=(x:number)=>{
+    const t=clamp((x-cockpitBulkhead)/(collarEnd-cockpitBulkhead));
+    const [ry,rz]=envelope(x);
+    return [.48-.30*t,r+(ry-r)*t,r+(rz-r)*t];
+  };
+  p.model.shapes.push({kind:'pattern',min:[gasket,-.75,-1.10],max:[collarEnd,1.50,1.10],
+    materialAt:([x,y,z])=>{
+      const [cy,ry,rz]=collarSection(x);
+      const q=((y-cy)/ry)**2+(z/rz)**2;
+      if(q>1 || (x<cockpitBulkhead && q<.79))return;
+      return x<gasket+2*unit?'rubber-carbon':yellow;
+    }});
+  // The existing canopy collider covers the gasket; follow the taper behind it.
+  for(let i=0;i<4;i++){
+    const a=cockpitBulkhead+(collarEnd-cockpitBulkhead)*i/4,b=cockpitBulkhead+(collarEnd-cockpitBulkhead)*(i+1)/4;
+    const [ca,ya,za]=collarSection(a),[cb,yb,zb]=collarSection(b);
+    for(const [low,high] of [[-1,-.73],[-.73,-.42],[-.42,.42],[.42,.73],[.73,1]]){
+      const width=Math.max(za,zb)*Math.sqrt(1-Math.max(low,-high,0)**2);
+      p.solids.push({min:[a-pad,Math.min(ca+low*ya,cb+low*yb)-pad,-width-pad],
+        max:[b+pad,Math.max(ca+high*ya,cb+high*yb)+pad,width+pad]});
+    }
+  }
   p.ring(0,dome,1.018,.077,yellow);
   p.ring(0,[-2.80,.48,0],1.0,.049,alloy);
   p.rbox([-3.36,-.34,-.63],[cockpitBulkhead,-.13,.63],.07,alloy,true);
