@@ -34,7 +34,9 @@ export function toSave(session: Session, tutorialDone = false) {
   const bay = company.equipment;
   const liveDive = session.screen === 'dive' && !session.dive.tutorialMode ? session.dive : null;
   const loadout = liveDive?.loadout;
-  const carriedKits = loadout ? loadout.filter(isStockRepairSlot).length : liveDive?.combat.kits ?? 0;
+  const carriedKits = liveDive && session.warehouseLoot
+    ? (loadout ? loadout.filter(isStockRepairSlot).length : liveDive.combat.kits)
+    : 0;
   const kits = company.kits + carriedKits;
   const inventory = loadout ? inventoryAfterDive(bay, loadout) : { owned: { ...bay.owned }, legacyFixed: [...bay.legacyFixed] };
   const instances = Object.fromEntries(Object.entries(bay.instances ?? {}).map(([k, v]) => [k, { ...v }]));

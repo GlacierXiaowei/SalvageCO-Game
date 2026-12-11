@@ -20,7 +20,7 @@ import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
+import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, stepDiveAfterFailure, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
@@ -71,6 +71,9 @@ const player: Plugin = {
     let pickupStepLatch = 0, wheelLatch = 0;
     const releaseLatch = createEdgeLatch();
     let pauseOpen = false;
+    let tutorialAttempt = 0;
+    let tutorialRestartLeft = 0;
+    let tutorialSearch = '';
     let resultBackdropActive = false;
     let resultBackdropTimer: ReturnType<typeof setTimeout> | undefined;
     let resultVfxSeq = 0;
@@ -165,12 +168,15 @@ const player: Plugin = {
     }
     /** 单层旧木船新手场景验收场（?tutorial-lab=1）：10 块顶层木船、3 段空气墙、3+2 木桩、3 波刷怪、1 铜宝箱与潜艇撤离。 */
     function enterTutorialDive(search = ''): void {
+      tutorialSearch = search;
+      tutorialRestartLeft = 0;
+      tutorialAttempt++;
       releaseResultBackdrop();
       pauseOpen = false;
       const tutorialScene = createTutorialSceneState();
       const arena = createTutorialArena(tutorialScene);
       const nvOn = new URLSearchParams(search).get('nv') === '1';
-      const dive = createDive(TUNING.seed, {
+      const dive = createDive(TUNING.seed + tutorialAttempt - 1, {
         contract: 'C',
         oxygenSeconds: 9999,
         kits: 3,
@@ -210,7 +216,7 @@ const player: Plugin = {
         tutorialScene,
         hideMinimap: true,
         extractionPoint: TUTORIAL_SUB.extraction,
-        waypoints: activeWp ? [{ id: activeWp.id, label: activeWp.label, pos: activeWp.pos }] : [],
+        waypoints: activeWp ? [{ id: activeWp.id, pos: activeWp.pos }] : [],
         nightVision: dive.nightVisionActive,
       });
       alert = null;
@@ -401,8 +407,8 @@ const player: Plugin = {
       roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
       hideMinimap: Boolean(state.hideMinimap),
       extractionPoint: state.extractionPoint ? [...state.extractionPoint] : null,
-      waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, label: w.label, pos: [...w.pos] })) : [],
-      tutorialMode: Boolean(state.tutorialMode),
+      waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, ...(w.label !== undefined ? { label: w.label } : {}), pos: [...w.pos] })) : [],
+      tutorialMode: Boolean(state.tutorialMode), tutorialAttempt,
       extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
       combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
       sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
@@ -713,11 +719,18 @@ const player: Plugin = {
                 if ((hudAge += dt) >= TUNING.hudInterval) { send(); hudAge = 0; }
                 return;
               }
+              if (state.phase === 'failure' && (session.screen === 'dive' || resultBackdropActive)) {
+                stepDiveAfterFailure(state, state.position, dt);
+                if (state.tutorialMode && session.screen === 'dive' && (tutorialRestartLeft -= dt) <= 0) {
+                  enterTutorialDive(tutorialSearch);
+                  hudAge = TUNING.hudInterval;
+                }
+              }
               if (diving() && !pauseOpen) {
                 const sprint = frame.sprint && canSprint(state);
                 const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
                 const combat = state.combat;
-                combat.layout.traceWall = (pos, d) => {
+                if (!state.tutorialMode) combat.layout.traceWall = (pos, d) => {
                   const length = Math.hypot(...d);
                   if (!length) return Infinity;
                   const hit = pw.raycast(vec3.create(...pos), vec3.create(d[0]/length,d[1]/length,d[2]/length), length, 0xffff_0001);
@@ -743,30 +756,20 @@ const player: Plugin = {
                 const prevSelected = state.selectedPickupUid;
                 stepDive(state, dt, state.position, target, frame.interact, pressed, {
                   takeAll, sprinting, moving, attack, attackHeld: frame.attackHeld, attackReleased: releaseLatch.consume(),
-                  reload: reloadLatch.consume(), inspect: inspectLatch.consume(), dash: dashLatch.consume(), wheel, bagOpen: state.bagOpen,
+                  reload: reloadLatch.consume(), inspect: inspectLatch.consume(),
+                  dash: dashLatch.consume() && (state.tutorialMode || session.company.potential.equippedActive === 'surge'),
+                  wheel, bagOpen: state.bagOpen,
                   toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
                 state.nightVision = state.nightVisionActive;
-                if (state.tutorialMode && state.tutorialScene) {
+                if (state.phase === 'playing' && state.tutorialScene) {
                   const res = stepTutorialScene(state.tutorialScene, state.position, combat as unknown as ArenaSandbox, dt);
                   let gateChanged = res.openedGates.length > 0;
                   if (res.arrivedWaypointId === 'gate-w1' && openTutorialGate(state.tutorialScene, 'W1')) gateChanged = true;
                   if (res.arrivedWaypointId === 'dummies' && openTutorialGate(state.tutorialScene, 'W2')) gateChanged = true;
                   if (gateChanged) combat.layout = { ...combat.layout, solids: tutorialSolidBoxes(state.tutorialScene.gates) };
                   const activeWp = activeTutorialWaypoint(state.tutorialScene);
-                  state.waypoints = activeWp ? [{ id: activeWp.id, label: activeWp.label, pos: activeWp.pos }] : [];
-                  const live = new Set(combat.targets.map(t => t.id));
-                  for (const [id, body] of targetBodies) if (!live.has(id)) { world.despawn(body).unwrap(); targetBodies.delete(id); }
-                  for (const t of combat.targets) {
-                    const body = targetBodies.get(t.id);
-                    if (t.hp <= 0) {
-                      if (body !== undefined) { world.despawn(body).unwrap(); targetBodies.delete(t.id); }
-                    } else if (body === undefined) {
-                      targetBodies.set(t.id, world.spawn({ component: Transform, data: { pos: [...t.pos] } },
-                        { component: RigidBody, data: { type: RigidBodyTypeValue.kinematic } },
-                        { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: t.size.map(v => v / 2) } }).unwrap());
-                    } else world.set(body, Transform, { pos: [...t.pos] }).unwrap();
-                  }
+                  state.waypoints = activeWp ? [{ id: activeWp.id, pos: activeWp.pos }] : [];
                   if (res.arrivedWaypointId || res.spawnedWave || res.justCleared) hudAge = TUNING.hudInterval;
                 }
                 if (combat.position !== state.position) {
@@ -775,13 +778,23 @@ const player: Plugin = {
                   state.position = readPosition();
                   combat.position = state.position;
                 }
-                state.fovCue = combat.charging ? { mode: 'charge', charge: combat.charge }
+                state.fovCue = combat.rush?.kind === 'dash' ? { mode: 'dash', charge: 0 }
+                  : combat.charging ? { mode: 'charge', charge: combat.charge }
                   : { mode: combat.sawing ? 'saw' : sprinting ? 'sprint' : 'normal', charge: 0 };
                 if ((!state.tutorialMode && reveal(session.explored, state.position)) || tool !== undefined || pickupStep !== 0
                     || state.selectedPickupUid !== prevSelected || (pressed && target?.type === 'container')) {
                   hudAge = TUNING.hudInterval;
                 }
-                if (finishDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; syncStage(); hudAge = TUNING.hudInterval; }
+                const restartingTutorial = state.tutorialMode && state.phase === 'failure';
+                if (restartingTutorial || finishDive(session)) {
+                  state.bagOpen = false;
+                  pauseOpen = false;
+                  drain();
+                  if (restartingTutorial) tutorialRestartLeft = 1;
+                  else activateResultBackdrop();
+                  syncStage();
+                  hudAge = TUNING.hudInterval;
+                }
               }
             }
           }

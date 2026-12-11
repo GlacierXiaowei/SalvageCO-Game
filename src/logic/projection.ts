@@ -9,7 +9,7 @@ import { carriedToolView, equipmentLimits, equipmentView } from './equipment-bay
 import { bagKg, bagValue } from './inventory.ts';
 import { faceValue, type Loot } from './loot.ts';
 import type { Session } from './session.ts';
-import { TREASURE_SKINS } from './treasure-gacha.ts';
+import { TREASURE_SKINS, treasureDrawAvailability } from './treasure-gacha.ts';
 
 /** 界面可见的一件物品：只有表面估价，没有隐藏的鉴定倍率。 */
 export type PublicItem = { id: Loot['id']; antique: boolean; price: number; kg: number };
@@ -45,7 +45,7 @@ export function publicDive(dive: Dive) {
     ...(c.charging ? { spearCharge: c.charge } : {}),
     ...(bar ? { diveToolProgress: { label: bar.label, ratio: bar.progress, recovering: bar.tone === 'white' } } : {}),
     kits: dive.combat.kits, hits: dive.combat.hits, activeSlot: dive.activeSlot,
-    markAt: c.markAt, mark: c.mark, combatTime: c.time,
+    hurtAt: c.hurtAt, markAt: c.markAt, mark: c.mark, combatTime: c.time, surgeCharges: c.charges,
     loadout: dive.loadout?.map(key => key === null ? null : carriedToolView(key)) ?? null,
     bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),
     safetyBox: dive.safetyBox ? { item: dive.safetyBox.item ? publicItem(dive.safetyBox.item) : null } : null,
@@ -87,6 +87,10 @@ export function publicSession(session: Session) {
     potential: { ...session.company.potential },
     lightRatio: lightMax === Infinity ? 1 : Math.min(1, session.dive.lightSeconds / lightMax),
     treasure: { totalDraws: treasure.totalDraws, ownedSkinCount: treasure.ownedSkins.length, totalSkinCount: TREASURE_SKINS.length,
+      draws: {
+        1: treasureDrawAvailability(session.company.money, treasure.totalDraws, 1),
+        10: treasureDrawAvailability(session.company.money, treasure.totalDraws, 10),
+      },
       lastBatch: batch ? { ...batch, rewards: batch.rewards.map(reward => ({ ...reward })) } : null },
     // 结算时才揭晓古董的真实价值。
     settlement: s ? { outcome: s.outcome, failure: s.failure, contract: s.contract, sales: s.sales, fee: s.fee,

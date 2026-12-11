@@ -579,6 +579,7 @@ it('handles weapon and collectible inspect lifecycle, interrupts, and non-interr
     stepDive(d, 0.05, [0, -5, 4], null, false, false, interrupt);
     expect(d.combat.inspect).toBeNull();
   }
+  stepDive(d, 0.35, [0, -5, 4], null, false, false);
 
   stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
   expect(d.combat.inspect).not.toBeNull();

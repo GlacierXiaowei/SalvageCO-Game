@@ -603,16 +603,6 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
                 { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: s.size.map(v => v / 2) } },
               ).unwrap());
             }
-            for (const gate of TUTORIAL_GATES) {
-              if (player.tutorialScene?.gates[gate.id]) continue;
-              const body = world.spawn(
-                { component: Name, data: { value: `Tutorial Gate ${gate.id}` } },
-                { component: Transform, data: { pos: [...gate.pos] } },
-                { component: RigidBody, data: { type: RigidBodyTypeValue.static } },
-                { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: gate.size.map(v => v / 2) } },
-              ).unwrap();
-              gateBodies.set(gate.id, body);
-            }
           }
         }
       }else{
@@ -636,11 +626,23 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         if(!player.sceneReady)return;
         if (player.tutorialMode) {
           if (player.tutorialScene) {
-            for (const [gateId, body] of gateBodies) {
-              if (player.tutorialScene.gates[gateId]) {
-                world.despawn(body).unwrap();
-                gateBodies.delete(gateId);
+            for (const gate of TUTORIAL_GATES) {
+              const existing = gateBodies.get(gate.id);
+              if (player.tutorialScene.gates[gate.id]) {
+                if (existing !== undefined) {
+                  world.despawn(existing).unwrap();
+                  gateBodies.delete(gate.id);
+                }
+                continue;
               }
+              if (existing !== undefined) continue;
+              const body = world.spawn(
+                { component: Name, data: { value: `Tutorial Gate ${gate.id}` } },
+                { component: Transform, data: { pos: [...gate.pos] } },
+                { component: RigidBody, data: { type: RigidBodyTypeValue.static } },
+                { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: gate.size.map(v => v / 2) } },
+              ).unwrap();
+              gateBodies.set(gate.id, body);
             }
           }
           return;

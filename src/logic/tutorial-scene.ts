@@ -6,7 +6,7 @@ import {
 } from '../data/tutorial-ship.ts';
 import { createArena, spawnArenaPlacements, type ArenaPlacement, type ArenaSandbox } from './monster-arena.ts';
 
-export const TUTORIAL_WAVE_DELAY = 1.5;
+export const TUTORIAL_WAVE_DELAY = 1.0;
 
 export type TutorialEncounterPhase = 'idle' | 'fighting' | 'waiting' | 'cleared';
 
@@ -60,7 +60,7 @@ function spawnWave(enc: TutorialEncounter, arena: ArenaSandbox, waveNumber: numb
   }));
   arena.arena.mode = 'active';
   arena.arena.bolts = [];
-  spawnArenaPlacements(arena, placements, false);
+  for (const target of spawnArenaPlacements(arena, placements)) target.monster!.alert = true;
   enc.wave = waveNumber;
   enc.phase = 'fighting';
   enc.delayLeft = 0;
@@ -69,8 +69,8 @@ function spawnWave(enc: TutorialEncounter, arena: ArenaSandbox, waveNumber: numb
 /**
  * 推进新手实战区 3 波刷怪状态机：
  * - 初次进入：刷出第 1 波（1 只溺尸）
- * - 击杀第 1 波全部怪后 1.5s 自动刷第 2 波（2 只溺尸）
- * - 击杀第 2 波全部怪后 1.5s 自动刷第 3 波（1 只寄居蟹）
+ * - 击杀第 1 波全部怪后 1s 自动刷第 2 波（2 只溺尸）
+ * - 击杀第 2 波全部怪后 1s 自动刷第 3 波（1 只寄居蟹）
  * - 第 3 波击杀后标记 cleared = true
  */
 export function stepTutorialEncounter(enc: TutorialEncounter, arena: ArenaSandbox, dt: number): TutorialEncounterStepResult {
@@ -92,12 +92,7 @@ export function stepTutorialEncounter(enc: TutorialEncounter, arena: ArenaSandbo
       return { spawnedWave: null, justCleared: true };
     }
     enc.phase = 'waiting';
-    enc.delayLeft = Math.max(0, TUTORIAL_WAVE_DELAY - stepDt);
-    if (enc.delayLeft <= 1e-8) {
-      const nextWave = enc.wave + 1;
-      spawnWave(enc, arena, nextWave);
-      return { spawnedWave: nextWave, justCleared: false };
-    }
+    enc.delayLeft = TUTORIAL_WAVE_DELAY;
     return { spawnedWave: null, justCleared: false };
   }
 

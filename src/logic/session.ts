@@ -6,7 +6,7 @@ import { loseAll } from './inventory.ts';
 import { buyEquipmentIntoCarried, DEGRADABLE_SPECS, emptyCarriedSlots, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS,
   equipFromBagToCarried, equipmentLimits, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots,
   moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, productIdOfKey, repairAllEquipment, repairCarriedItems,
-  repairEquipment, repairGoggles, repairPortableEquipment, sellEquipmentItems, sortEquipmentStock,
+  repairEquipment, repairGoggles, repairPortableEquipment, REPAIR_KIT_KEY, sellEquipmentItems, sortEquipmentStock,
   unequipCarriedSlot, upgradeEquipment, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { validateCarriedShellPacks } from './shell-packs.ts';
 import { generateContractBoard, type ContractOffer } from './contract-board.ts';
@@ -127,8 +127,8 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     instances: warehouseLoot ? company.equipment.instances : undefined,
     hasNightVision, nightVisionSeconds, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
   });
-  // 带上的修复器先出库，回来时把没用完的还回去。
-  company.kits = Math.max(0, company.kits - repairItemCount);
+  // 带上的修复器先出库，回来时把没用完的还回去（仅仓库携带流）。
+  if (warehouseLoot) company.kits = Math.max(0, company.kits - repairItemCount);
   session.settlement = null;
   session.panel = null;
   session.screen = 'dive';
@@ -178,15 +178,18 @@ export function finishDive(session: Session): Settlement | null {
         else instances[key] = { ...synced[key] };
       }
       if (bay.nightVision) bay.nightVision.seconds = dive.nightVisionSeconds;
+      if (session.warehouseLoot) company.kits += returned.filter(isStockRepairSlot).length;
     } else {
+      if (!session.warehouseLoot) {
+        company.kits = Math.max(0, company.kits - bay.carried.filter(isStockRepairSlot).length);
+      }
       for (const key of bay.carried) if (key !== null) delete instances[key];
       if (bay.nightVision) delete instances[bay.nightVision.key];
       bay.nightVision = null;
     }
-    company.kits += returned.filter(isStockRepairSlot).length;
     Object.assign(bay, inventoryAfterDive(bay, returned), { carried: [...returned] });
   } else {
-    if (dive.phase === 'success') company.kits += dive.combat.kits;
+    company.kits = dive.combat.kits;
     bay.carried = keepOwnedRepairSlots(bay.carried, company.kits);
   }
   dive.combat.kits = 0;
@@ -215,9 +218,9 @@ export function cancelFailedLaunch(session: Session): boolean {
     session.launchRepair = null;
   }
   session.company.dives -= 1;
-  session.company.kits += session.dive.loadout
-    ? session.dive.loadout.filter(isStockRepairSlot).length
-    : session.dive.combat.kits;
+  if (session.warehouseLoot && session.dive.loadout) {
+    session.company.kits += session.dive.loadout.filter(isStockRepairSlot).length;
+  }
   session.dive.combat.kits = 0;
   session.screen = 'base';
   return true;

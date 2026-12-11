@@ -57,6 +57,11 @@ export function treasureDrawThreshold(totalDraws: number, count: TreasureDrawCou
   return count === 10 && totalDraws === 0 ? FIRST_TEN_DRAW_THRESHOLD : TREASURE_DRAW_OPTIONS[count].threshold;
 }
 
+export function treasureDrawAvailability(money: number, totalDraws: number, count: TreasureDrawCount) {
+  const threshold = treasureDrawThreshold(totalDraws, count);
+  return { threshold, canDraw: money >= threshold };
+}
+
 export type TreasureDrawResult = { ok: true; batch: TreasureBatch }
   | { ok: false; code: typeof TREASURE_DRAW_OPTIONS[TreasureDrawCount]['failure'] };
 
@@ -187,7 +192,7 @@ export function drawTreasure(
 ): TreasureDrawResult {
   const { cost, failure } = TREASURE_DRAW_OPTIONS[count];
   const state = company.treasure;
-  if (company.money < treasureDrawThreshold(state.totalDraws, count)) return { ok: false, code: failure };
+  if (!treasureDrawAvailability(company.money, state.totalDraws, count).canDraw) return { ok: false, code: failure };
 
   company.money -= cost;
   company.profile.stats.treasureSpent += cost;

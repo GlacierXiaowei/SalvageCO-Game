@@ -426,7 +426,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
       const current = (): CombatSandbox | undefined => dive
         ? (player.session.screen === 'dive' ? player.combat : undefined)
         : (world.hasResource(RESOURCE) ? world.getResource<CombatSandbox>(RESOURCE) : undefined);
-      let active: { draw(s:CombatSandbox,dt:number):void; dispose():void }|undefined;
+      let active: { sandbox: CombatSandbox; draw(s:CombatSandbox,dt:number):void; dispose():void }|undefined;
       let loading: Promise<void> | undefined, disposed=false, failure:unknown;
       async function enter(sandbox: CombatSandbox) {
         const handles:number[]=[], cleanups: (() => void)[] = [], roots=new Set<EntityHandle>();
@@ -1893,7 +1893,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             shakeCamera:(a,d)=>shakeCamera(a,d), playerYaw:()=>player.yaw, camPos:()=>frameCamPos,
           });
           if(disposed||current()!==sandbox){arena?.dispose();close();return;}
-          active={dispose(){arena?.dispose();close();},draw(s,dt){
+          active={sandbox,dispose(){arena?.dispose();close();},draw(s,dt){
             frameCamPos = s.position;
             frameCamQuat = facingQuat(player.yaw, player.pitch);
             frameForward = rotateVec(frameCamQuat, [0, 0, -1]);
@@ -1915,7 +1915,8 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
       world.addSystem(Update,{name,after:[FixedUpdate,'salvage-input'],before:[PROPAGATE_TRANSFORMS_SYSTEM],queries:[],fn(){
         if(failure)throw failure;
         const sandbox = current();
-        if(!sandbox){active?.dispose();active=undefined;return;}
+        if (active && active.sandbox !== sandbox) { active.dispose(); active = undefined; }
+        if (!sandbox) return;
         if(active)active.draw(sandbox,world.getResource(Time).delta);
         else if(!loading)loading=enter(sandbox);
       }}).unwrap();

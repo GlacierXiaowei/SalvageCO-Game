@@ -121,8 +121,9 @@ export function createTreasureFlow(
   function startDraw(count: TreasureDrawCount) {
     const s = deps.latestState!;
     if (treasureRequest || treasureRolling || treasureOverlay || s.screen !== 'base') return;
-    if (s.company.money < TREASURE_DRAW_OPTIONS[count].threshold) {
-      pushModal({ kind: 'treasure-threshold', count });
+    const { canDraw, threshold } = s.treasure.draws[count];
+    if (!canDraw) {
+      pushModal({ kind: 'treasure-threshold', count, threshold });
       return;
     }
     treasureRequest = { previousBatchId: s.treasure.lastBatch?.batchId, count, sequence: s.newGameSequence };
@@ -199,7 +200,7 @@ export function createTreasureFlow(
     const showFeedback = treasureRolling;
     treasureRequest = null;
     cancel();
-    if (showFeedback) pushModal({ kind: 'treasure-threshold', count });
+    if (showFeedback) pushModal({ kind: 'treasure-threshold', count, threshold: deps.latestState!.treasure.draws[count].threshold });
     render();
   }
 

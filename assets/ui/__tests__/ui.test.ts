@@ -292,6 +292,8 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   const card1 = view.query('.profile-reward-card[data-level="1"]')!;
   const card2 = view.query('.profile-reward-card[data-level="2"]')!;
   const card3 = view.query('.profile-reward-card[data-level="3"]')!;
+  expect(card1.querySelector('.profile-reward-description')?.textContent).toBe('解锁免费合同');
+  expect(card2.querySelector('.profile-reward-threshold-text')?.textContent).toBe('已达成');
   expect(card3.querySelector('.profile-reward-threshold-text')?.textContent).toBe('本级需 ¥ 80,000');
   expect(card1.querySelector('.profile-reward-status')?.textContent).toBe('实习打捞员');
   expect(card2.querySelector('.profile-reward-status')?.textContent).toBe('见习潜水员');

@@ -13,6 +13,7 @@ import {
   TUTORIAL_DUMMIES, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SHIP_CHUNKS,
   TUTORIAL_SUB, TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, tutorialShipSolids,
 } from '../../data/tutorial-ship.ts';
+import { createDive, stepDive, stepDiveAfterFailure } from '../dive.ts';
 import { stepMonsterArena } from '../monster-arena.ts';
 import { swimDelta } from '../movement.ts';
 import { extractionDistance, segmentBlocked } from '../navigation.ts';
@@ -98,8 +99,8 @@ describe('tutorial ship data (single top-deck layout)', () => {
     expect(TUTORIAL_WAVES).toHaveLength(3);
     expect(TUTORIAL_WAVES[0]).toEqual([{ kind: 'drowned', pos: [16.0, -24.115, 0.0] }]);
     expect(TUTORIAL_WAVES[1]).toEqual([
-      { kind: 'drowned', pos: [17.0, -24.115, -2.5] },
-      { kind: 'drowned', pos: [17.0, -24.115, 2.5] },
+      { kind: 'drowned', pos: [17.0, -24.115, -1.0] },
+      { kind: 'drowned', pos: [17.0, -24.115, 1.0] },
     ]);
     expect(TUTORIAL_WAVES[2]).toEqual([{ kind: 'crab', pos: [18.0, -24.376, 0.0] }]);
 
@@ -118,7 +119,7 @@ describe('tutorial scene logic: waypoints, 3-wave encounter, and gates', () => {
     expect(checkWaypointArrival([wp.pos[0], wp.pos[1] - wp.halfSize[1] - 0.01, wp.pos[2]], wp)).toBe(false);
   });
 
-  it('spawns 3 waves with 1.5s inter-wave delay and preserves dummies', () => {
+  it('spawns 3 waves with 1.0s inter-wave delay and preserves dummies', () => {
     const arena = createTutorialArena();
     const enc = createTutorialEncounter();
     const dummiesBefore = arena.targets.filter(t => !t.monster);
@@ -128,19 +129,20 @@ describe('tutorial scene logic: waypoints, 3-wave encounter, and gates', () => {
     expect(step1.spawnedWave).toBe(1);
     expect(enc.wave).toBe(1);
     expect(arena.targets.filter(t => t.monster && t.hp > 0)).toHaveLength(1);
-    expect(arena.targets.find(t => t.monster)!.monster!.kind).toBe('drowned');
+    expect(arena.targets.find(t => t.monster)!.monster).toMatchObject({ kind: 'drowned', alert: true, phase: 'chase' });
 
-    // 击杀第 1 波：1.4s 内不刷第 2 波，满 1.5s 自动刷第 2 波
+    // 击杀第 1 波：进入 1.0s 等待，0.9s 内不刷第 2 波，满 1.0s 自动刷第 2 波
     for (const t of arena.targets) if (t.monster) t.hp = 0;
-    expect(stepTutorialEncounter(enc, arena, 1.4).spawnedWave).toBeNull();
+    expect(stepTutorialEncounter(enc, arena, 1 / 60).spawnedWave).toBeNull();
     expect(enc.phase).toBe('waiting');
+    expect(stepTutorialEncounter(enc, arena, 0.9).spawnedWave).toBeNull();
     expect(stepTutorialEncounter(enc, arena, 0.1).spawnedWave).toBe(2);
     expect(enc.wave).toBe(2);
     expect(arena.targets.filter(t => t.monster && t.hp > 0).map(t => t.monster!.kind)).toEqual(['drowned', 'drowned']);
 
-    // 击杀第 2 波：1.5s 后刷第 3 波（寄居蟹带护盾）
+    // 击杀第 2 波：1.0s 后刷第 3 波（寄居蟹带护盾）
     for (const t of arena.targets) if (t.monster) t.hp = 0;
-    stepTutorialEncounter(enc, arena, 0.5);
+    stepTutorialEncounter(enc, arena, 1 / 60);
     expect(enc.phase).toBe('waiting');
     expect(stepTutorialEncounter(enc, arena, 1.0).spawnedWave).toBe(3);
     expect(enc.wave).toBe(3);
@@ -156,6 +158,35 @@ describe('tutorial scene logic: waypoints, 3-wave encounter, and gates', () => {
     expect(enc.cleared).toBe(true);
     expect(enc.phase).toBe('cleared');
     expect(arena.targets.filter(t => !t.monster)).toHaveLength(5);
+  });
+
+  it('uses the arena dash against live targets and disengages survivors at zero durability', () => {
+    const scene = createTutorialSceneState();
+    const arena = createTutorialArena(scene);
+    const dive = createDive(1, {
+      tutorialMode: true,
+      combat: Object.assign(arena, { monsters: [], hits: 0, shotCount: 0, swing: 0 }),
+    });
+    arena.position = [12, -24.115, 0];
+    stepTutorialScene(scene, arena.position, arena, 0, { startEncounter: true });
+    const monster = arena.targets.find(t => t.monster)!;
+    const start = [...monster.pos];
+    const yaw = Math.PI / 2;
+    for (let i = 0; i < 24; i++) {
+      stepDive(dive, 1 / 60, arena.position, null, false, false, { yaw, dash: i === 0 });
+    }
+    expect(arena.position[0]).toBeGreaterThan(start[0]);
+    expect(monster.hp).toBeLessThan(monster.maxHp);
+
+    monster.hp = monster.maxHp;
+    dive.durability = 0;
+    stepDive(dive, 1 / 60, arena.position, null, false, false, { yaw });
+    expect(dive.phase).toBe('failure');
+    expect(monster.monster).toMatchObject({ alert: false, phase: 'flee' });
+    const beforeRetreat = monster.pos[0];
+    stepDiveAfterFailure(dive, arena.position, 0.25);
+    expect(arena.targets).toContain(monster);
+    expect(monster.pos[0]).toBeLessThan(beforeRetreat);
   });
 
   it('manages gate blocking, waypoint progression, and auto-opens W3 on wave 3 clear', () => {
@@ -184,9 +215,11 @@ describe('tutorial scene logic: waypoints, 3-wave encounter, and gates', () => {
 
     // 快速推进 3 波全部击杀 -> 自动开启 W3
     for (const t of arena.targets) if (t.monster) t.hp = 0;
-    stepTutorialScene(state, [12, -23.6, 0], arena, 1.5);
+    stepTutorialScene(state, [12, -23.6, 0], arena, 1 / 60);
+    stepTutorialScene(state, [12, -23.6, 0], arena, 1.0);
     for (const t of arena.targets) if (t.monster) t.hp = 0;
-    stepTutorialScene(state, [12, -23.6, 0], arena, 1.5);
+    stepTutorialScene(state, [12, -23.6, 0], arena, 1 / 60);
+    stepTutorialScene(state, [12, -23.6, 0], arena, 1.0);
     for (const t of arena.targets) if (t.monster) t.hp = 0;
     const rFinal = stepTutorialScene(state, [12, -23.6, 0], arena, 1 / 60);
     expect(rFinal.justCleared).toBe(true);

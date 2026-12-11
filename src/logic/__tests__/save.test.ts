@@ -21,7 +21,7 @@ describe('save', () => {
     purchaseKit(s); purchaseKit(s);
     acceptContract(s, 'C');
     expect(launch(s)).toBe(true);
-    expect(s.company.kits).toBe(0);
+    expect(s.company.kits).toBe(2);
     expect(toSave(s, false).kits).toBe(2);
   });
   it('accepts legacy saves missing tutorialDone and rejects malformed data', () => {

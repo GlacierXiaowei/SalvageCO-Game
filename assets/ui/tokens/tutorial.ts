@@ -2,10 +2,10 @@ import { COLORS, STROKES, settleEasing } from './base.ts';
 
 export type TutorialPositionPreset = 'center' | 'top' | 'bottom' | 'left' | 'right';
 
-export const TUTORIAL_POSITIONS: Record<TutorialPositionPreset, { readonly x: number; readonly y: number }> = {
+export const TUTORIAL_POSITIONS = {
   center: { x: 680, y: 470 },
-  top: { x: 680, y: 168 },
-  bottom: { x: 680, y: 730 },
+  top: { x: 680, y: 44 },
+  bottom: { x: 680, marginBottom: 36 },
   left: { x: 72, y: 470 },
   right: { x: 1288, y: 470 },
 } as const;

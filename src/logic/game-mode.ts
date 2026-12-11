@@ -26,7 +26,7 @@ const MODE_PRESETS: Record<GameMode, GameModePreset> = {
   fast: {
     equipmentLevels: { suit: 1, helmet: 3, backpack: 5, oxygen: 1 },
     upgrades: { capacity: 3, suit: 0 },
-    potential: { swimmerLevel: 3, equippedActive: 'surge', firstUpgradeDiscountUsed: false },
+    potential: { swimmerLevel: 3, equippedActive: null, firstUpgradeDiscountUsed: false },
     merit: FAST_MODE_INITIAL_MERIT,
   },
 };

@@ -111,7 +111,7 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
         fn() {
           const dt = world.getResource(Time).delta;
           resultVfx.step(state, dt);
-          if (state.session.screen !== 'dive') { if (monsters.size) clearDive(); return; }
+          if (state.session.screen !== 'dive' && !state.resultBackdropActive) { if (monsters.size) clearDive(); return; }
           if (seed !== state.seed) { clearDive(); seed = state.seed; }
           for (const m of state.combat.monsters) updateMonster(m, dt);
         },

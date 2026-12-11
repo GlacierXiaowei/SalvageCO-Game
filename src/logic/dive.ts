@@ -4,7 +4,7 @@ import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, 
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
 import { createCombat, stepCombat, type Combat } from './combat.ts';
-import { stepMonsterArena, type ArenaSandbox } from './monster-arena.ts';
+import { stepArenaDisengaged, stepMonsterArena, type ArenaSandbox } from './monster-arena.ts';
 import { carriedToolView, createFullInstance, DEGRADABLE_SPECS, NIGHT_VISION_MAX_SECONDS, productIdOfKey,
   type CarriedSlot, type EquipmentInstance } from './equipment-bay.ts';
 import { organizeDiveLoadout, packRounds, PERMANENT_SLOT_COUNT } from './shell-packs.ts';
@@ -139,7 +139,9 @@ export function syncDiveInstances(dive: Dive): Record<string, EquipmentInstance>
   saveCombatToSlotInstance(dive, dive.activeSlot);
   if (!dive.slotInstances) return null;
   const out: Record<string, EquipmentInstance> = {};
-  for (const [k, v] of Object.entries(dive.slotInstances)) out[k] = { ...v };
+  for (const [key, instance] of Object.entries(dive.slotInstances)) {
+    if (instance.id !== 'repair' || key.startsWith('inst:')) out[key] = { ...instance };
+  }
   return out;
 }
 
@@ -547,6 +549,11 @@ export function repair(dive: Dive, amount: number): number {
   return dive.durability - before;
 }
 
+export function stepDiveAfterFailure(dive: Dive, position: Point, dt: number): void {
+  if ('arena' in dive.combat) stepArenaDisengaged(dive.combat as ArenaSandbox, dt);
+  else stepCombat(dive.combat, dt, position, false);
+}
+
 /** 一次固定步只消费一次按键边沿；开箱物品进入场景，必须再按 F（单拿）或 G（全拿）才拾取。 */
 export function stepDive(dive: Dive, dt: number, position: Point, target: Target | null, _held: boolean, pressed: boolean,
   input: DiveInput = {}): void {
@@ -593,7 +600,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   const equipped = activeDiveTool(dive);
   const activeKey = dive.loadout ? dive.loadout[dive.activeSlot] : null;
-  const serial = combat.serial, kits = combat.kits, mines = combat.mines;
+  const serial = combat.serial, kits = combat.kits, mines = combat.mines, health = dive.durability;
   combat.position = position;
   combat.hp = dive.durability; combat.maxHp = dive.maxDurability;
   combat.stamina = dive.stamina; combat.staminaIdle = dive.staminaIdle; combat.exhausted = dive.exhausted;
@@ -601,15 +608,14 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
     held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
     released: !!equipped && !!input.attackReleased, reload: !!input.reload,
-    reset: false, hurt: false, dash: false, inspect: !!input.inspect,
+    reset: false, hurt: false, dash: !!input.dash, inspect: !!input.inspect,
   };
-  if ('arena' in combat) {
-    stepMonsterArena(combat as ArenaSandbox, combatInput, dt);
-  } else {
-    stepCombatSandbox(combat, combatInput, dt, { moving: !!input.moving, sprinting: !!input.sprinting });
-  }
+  const swim = { moving: !!input.moving, sprinting: !!input.sprinting };
+  if ('arena' in combat) stepMonsterArena(combat as ArenaSandbox, combatInput, dt, swim);
+  else stepCombatSandbox(combat, combatInput, dt, swim);
   dive.stamina = combat.stamina; dive.staminaIdle = combat.staminaIdle; dive.exhausted = combat.exhausted;
   dive.durability = combat.hp;
+  dive.damageTaken += Math.max(0, health - combat.hp);
   if (activeKey && dive.loadout && combat.kits < kits) {
     if (activeKey.startsWith('inst:')) dive.slotInstances![activeKey].uses = combat.kits;
     else {
@@ -629,9 +635,17 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     if (event.kind === 'swing' || event.kind === 'stab' || event.kind === 'thrust') combat.swing++;
   }
   const bite = stepCombat(combat, dt, position);
-  if (bite > 0) { damage(dive, bite); combat.repairing = false; combat.repairTime = 0; }
-  if (dive.durability <= 0) { rescue(dive, 'breach'); return; }
-  if (dive.oxygen === 0) { rescue(dive, 'oxygen'); return; }
+  if (bite > 0) {
+    damage(dive, bite);
+    combat.hurtAt = combat.time;
+    combat.repairing = false;
+    combat.repairTime = 0;
+  }
+  if (dive.durability <= 0 || dive.oxygen === 0) {
+    rescue(dive, dive.durability <= 0 ? 'breach' : 'oxygen');
+    stepDiveAfterFailure(dive, position, 0);
+    return;
+  }
   dive.target = target;
   if (pressed || input.takeAll) dive.full = false;
   let nearby = syncSelectedPickup(dive, position, input.pickupStep);

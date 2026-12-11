@@ -1218,7 +1218,34 @@ function stepBolts(s: ArenaSandbox, dt: number): void {
   a.bolts = keep;
 }
 
-export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): void {
+export function stepArenaDisengaged(s: ArenaSandbox, dt: number): void {
+  s.arena.bolts = [];
+  for (const target of s.targets) {
+    const monster = target.monster;
+    if (!monster) continue;
+    if (target.hp <= 0) {
+      stepMonster(s, target, monster, dt);
+      continue;
+    }
+    const away = add(target.pos, s.position, -1);
+    const flat = Math.hypot(away[0], away[2]);
+    monster.alert = false;
+    monster.combo = 0;
+    monster.aim = 0;
+    target.exposed = false;
+    if (monster.phase !== 'flee') setPhase(monster, 'flee');
+    if (flat > 1e-4) monster.yaw = Math.atan2(away[0], away[2]);
+    monster.fwd = forwardOf(monster.yaw);
+    monster.clock += dt;
+    const before = target.pos;
+    moveTarget(s, target, add(ZERO, monster.fwd, liveStats(monster).speed * dt));
+    monster.speed = dt > 0 ? len(add(target.pos, before, -1)) / dt : 0;
+  }
+}
+
+export function stepMonsterArena(
+  s: ArenaSandbox, i: ArenaInput, dt: number, externalSwim?: Parameters<typeof stepCombatSandbox>[3],
+): void {
   s.lookYaw = i.yaw;
   const placements = s.arena.placements,ai=s.arena.ship;
   if(ai){
@@ -1229,7 +1256,7 @@ export function stepMonsterArena(s: ArenaSandbox, i: ArenaInput, dt: number): vo
     s.safe=ai.playerSafe;
     ai.updateDoors(dt,[{pos:s.position,half:[.28,.3,.28]},...s.targets.filter(t=>t.hp>0).map(t=>({pos:t.pos,half:ai.nav.extent(t.monster!.kind,t.monster!.surface)}))]);
   }
-  stepCombatSandbox(s, i, dt);
+  stepCombatSandbox(s, i, dt, externalSwim);
   if (i.reset) {
     if(ai){resetShipSquad(s,ai);return;}
     // T：满血满弹，并把当前这组怪按原站位重新刷出（满盾）。

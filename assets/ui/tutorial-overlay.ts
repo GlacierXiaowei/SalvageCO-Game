@@ -149,8 +149,9 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
   let disposed = false;
   let visible = false;
   let currentMode: TutorialMode = 'info';
-  let currentX = TUTORIAL_POSITIONS.center.x;
-  let currentY = TUTORIAL_POSITIONS.center.y;
+  let currentX: number = TUTORIAL_POSITIONS.center.x;
+  let currentY: number = TUTORIAL_POSITIONS.center.y;
+  let placement: [position: TutorialPositionPreset, dx: number, dy: number] = ['center', 0, 0];
   let currentRuns: ParsedRun[] = [];
   let totalChars = 0;
   let revealedChars = 0;
@@ -257,9 +258,13 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
   }
 
   function applyBoxPosition(position: TutorialPositionPreset = 'center', dx = 0, dy = 0, animate = visible): void {
+    placement = [position, dx, dy];
     const preset = TUTORIAL_POSITIONS[position];
     const nextX = Math.round(preset.x + dx);
-    const nextY = Math.round(preset.y + dy);
+    const y = 'marginBottom' in preset
+      ? STAGE.height - preset.marginBottom - Math.max(box.offsetHeight, TUTORIAL_TOKENS.minHeight)
+      : preset.y;
+    const nextY = Math.round(y + dy);
     if (!animate) {
       cancelTweens(box, TUTORIAL_TOKENS.moveChannel);
       box.style.left = `${nextX}px`;
@@ -319,6 +324,10 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
   };
 
   const onResize = () => refreshTarget();
+  const boxObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (visible && placement[0] === 'bottom') applyBoxPosition(...placement);
+  });
+  boxObserver?.observe(box);
 
   captureLayer.addEventListener('click', onInfoClick);
   box.addEventListener('click', onInfoClick);
@@ -412,6 +421,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     win?.removeEventListener('keydown', onKeyDown, true);
     doc.removeEventListener('keydown', onKeyDown, true);
     win?.removeEventListener('resize', onResize);
+    boxObserver?.disconnect();
     (uiCtx as UiFactoryContext & { release?: (parent: HTMLElement) => void }).release?.(layer!);
     if (ownedContainer) {
       layer!.remove();

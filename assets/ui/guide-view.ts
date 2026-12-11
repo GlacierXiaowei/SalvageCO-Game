@@ -45,8 +45,9 @@ export type State = ReturnType<typeof publicSession> & {
   combatTime?: number;
   hideMinimap?: boolean;
   extractionPoint?: readonly [number, number, number] | null;
-  waypoints?: readonly { id: string; label: string; pos: readonly [number, number, number] }[];
+  waypoints?: readonly { id: string; label?: string; pos: readonly [number, number, number] }[];
   tutorialMode?: boolean;
+  tutorialAttempt?: number;
 };
 
 export function createGuideView(mounted: UiInstance, uiRoot: HTMLElement, isLocked: () => boolean) {

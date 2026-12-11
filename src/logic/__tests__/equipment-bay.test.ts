@@ -184,13 +184,15 @@ describe('equipment bay', () => {
     expect(launch(s, offer.id)).toBe(true);
     expect(s.company.kits).toBe(1);
     expect(s.dive.loadout).toEqual([repairs[1], 'product:flare', null, null, null, null, null, repairs[0]]);
-    expect(s.dive.combat.kits).toBe(12);
+    expect(s.dive.combat.kits).toBe(6);
     damage(s.dive, 20);
     stepDive(s.dive, 0, [0, -5, 4], null, false, false, { toolSlot: 7, attack: true });
     stepDive(s.dive, 5, [0, -5, 4], null, false, false);
-    expect(s.dive.combat.kits).toBe(11);
+    expect(s.dive.combat.kits).toBe(5);
     expect(s.dive.loadout?.[7]).toBe(repairs[0]);
-    expect(parseSave(toSave(s, true))?.equipment.carried).toEqual(s.dive.loadout);
+    const saved = parseSave(toSave(s, true));
+    expect(saved?.equipment.carried).toEqual(s.dive.loadout);
+    expect(saved?.equipment.instances?.[repairs[0]]?.uses).toBe(5);
     s.dive.phase = 'success';
     finishDive(s);
     expect(s.company.kits).toBe(3);
@@ -202,7 +204,27 @@ describe('equipment bay', () => {
     expect(repairPortableEquipment(s.company)).toBe(600);
     expect(s.company.money).toBe(cash - 600);
     expect(s.company.equipment.instances?.[repairs[0]]?.uses).toBe(6);
+  });
 
+  it('saves and restores charges for a pre-instance repair kit through a dive', () => {
+    const s = createSession(2);
+    const c = s.company;
+    c.kits = 1;
+    c.equipment.carried[0] = 'product:repair';
+    s.selectedOfferId = s.board[0].id;
+    expect(launch(s, s.board[0].id)).toBe(true);
+    damage(s.dive, 20);
+    stepDive(s.dive, 0, [0, -5, 4], null, false, false, { attack: true });
+    stepDive(s.dive, 5, [0, -5, 4], null, false, false);
+    const saved = parseSave(toSave(s, true));
+    expect(saved?.equipment.carried[0]).toBe('product:repair:5');
+    expect(saved?.equipment.owned).toEqual({ 'repair:5': 1 });
+
+    s.dive.phase = 'success';
+    finishDive(s);
+    expect(repairPortableEquipment(c)).toBe(600);
+    expect(c.kits).toBe(1);
+    expect(c.equipment.carried[0]).toBe('product:repair');
   });
 
   it('leaves other selected goods and cash untouched when a batch exceeds the kit stock limit', () => {

@@ -84,8 +84,8 @@ describe('tutorial tokens & CSS profile', () => {
     expect(TUTORIAL_CSS_VARS['--fx-tutorial-scrim-color']).toBe('rgba(11, 22, 34, 0.55)');
     expect(TUTORIAL_POSITIONS).toEqual({
       center: { x: 680, y: 470 },
-      top: { x: 680, y: 168 },
-      bottom: { x: 680, y: 730 },
+      top: { x: 680, y: 44 },
+      bottom: { x: 680, marginBottom: 36 },
       left: { x: 72, y: 470 },
       right: { x: 1288, y: 470 },
     });
@@ -146,7 +146,7 @@ describe('createTutorialOverlay', () => {
 
     overlay.show({ mode: 'info', position: 'top', dx: 12, dy: -8, text: '顶部引导', instant: true });
     expect(overlay.box.style.left).toBe('692px');
-    expect(overlay.box.style.top).toBe('160px');
+    expect(overlay.box.style.top).toBe('36px');
     expect(env.animateCalls).toHaveLength(0);
 
     overlay.setPosition('right', -10, 5);
@@ -155,6 +155,14 @@ describe('createTutorialOverlay', () => {
     expect(move.el).toBe(overlay.box);
     expect(move.timing.duration).toBe(280);
     expect(move.frames.at(-1)).toEqual({ left: '1278px', top: '475px' });
+
+    let boxHeight = 136;
+    Object.defineProperty(overlay.box, 'offsetHeight', { configurable: true, get: () => boxHeight });
+    overlay.setPosition('bottom');
+    expect(env.animateCalls.at(-1)?.frames.at(-1)).toEqual({ left: '680px', top: '908px' });
+    boxHeight = 192;
+    env.triggerResize(overlay.box);
+    expect(env.animateCalls.at(-1)?.frames.at(-1)).toEqual({ left: '680px', top: '852px' });
 
     overlay.hide();
     expect(overlay.root.hidden).toBe(true);
@@ -351,7 +359,7 @@ describe('createTutorialOverlay', () => {
     expect(tutorialLayer.querySelector<HTMLElement>('.tutorial-box')!.dataset.mode).toBe('info');
 
     updateShowcase(posButtons[0]); // top
-    expect(tutorialLayer.querySelector<HTMLElement>('.tutorial-box')!.style.top).toBe('168px');
+    expect(tutorialLayer.querySelector<HTMLElement>('.tutorial-box')!.style.top).toBe('44px');
 
     updateShowcase(guideBtn);
     expect(tutorialLayer.querySelector<HTMLElement>('.tutorial-box')!.dataset.mode).toBe('guide');

@@ -38,7 +38,7 @@ describe('game mode presets', () => {
     expect(session.company.upgrades).toEqual({ capacity: 3, suit: 0 });
     expect(session.company.potential).toEqual({
       swimmerLevel: 3,
-      equippedActive: 'surge',
+      equippedActive: null,
       firstUpgradeDiscountUsed: false,
     });
     expect(session.company.profile.merit).toBe(FAST_MODE_INITIAL_MERIT);

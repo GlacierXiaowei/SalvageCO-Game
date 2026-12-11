@@ -18,7 +18,7 @@ import { BG_PLATES, LOADING_STATUSES, applyBgPlate } from './registry.ts';
 import { createGuideView, type BasePage, type GuideView, type State } from './guide-view.ts';
 import { createShowcase } from './showcase.ts';
 import { createDiveResult } from './dive-result.ts';
-import { createDiveHud, resetHitmark, syncHitmark } from './dive-hud.ts';
+import { createDiveHud, resetHitmark, syncHitmark, syncHurtFlash } from './dive-hud.ts';
 import { createLoadingFlow } from './loading-flow.ts';
 import { createEquipmentView } from './equipment-view.ts';
 import { createModalStack, type ModalEntry } from './modal-stack.ts';
@@ -195,6 +195,7 @@ export async function createGuideUi(
   const wantInspectLab = searchParams.has('inspect-lab');
   const wantDropLab = searchParams.has('drop-lab');
   const wantTutorialLab = searchParams.has('tutorial-lab');
+  const showLabHitDetails = searchParams.get('hit-details') === '1';
   const previewModeParam = searchParams.get('mode');
   const previewMode = previewModeParam === 'fast' || previewModeParam === 'normal' ? previewModeParam : null;
   const previewDamaged = searchParams.get('damaged') === '1';
@@ -514,6 +515,10 @@ export async function createGuideUi(
       resultCurtainCovered = false;
       diveResult.leave();
     }
+    if (s.tutorialMode && latestState?.tutorialAttempt !== s.tutorialAttempt) {
+      clearModalStack();
+      diveHud.resetAttempt();
+    }
     latestState = s;
     if (s.screen === 'base' && syncEquipmentTransactions(equipmentPage, s.company.equipment)) {
       const issue = validateCarriedShellPacks(s.company.equipment.carried.map(item => item?.key ?? null));
@@ -563,15 +568,9 @@ export async function createGuideUi(
       } else {
         lastCombatBarKey='';
       }
-      combatHit.textContent = '';
-      combatHit.hidden = true;
-      // 被怪物打中：屏幕边缘红闪（重放 CSS 动画）。
-      if(combat.hurtAt!==lastHurtAt){
-        if(combat.hurtAt>lastHurtAt && combat.time-combat.hurtAt<0.3){
-          combatHurt.classList.remove('active'); void combatHurt.offsetWidth; combatHurt.classList.add('active');
-        }
-        lastHurtAt=combat.hurtAt;
-      }
+      combatHit.textContent = showLabHitDetails ? combat.hit : '';
+      combatHit.hidden = !combatHit.textContent;
+      lastHurtAt = syncHurtFlash(combatHurt, combat.hurtAt, combat.time, lastHurtAt);
       // 打中目标：准星中央 ✕ 闪一下（白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。
       lastMarkAt = syncHitmark(combatMark, combat.markAt, combat.time, combat.mark, lastMarkAt);
       // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。

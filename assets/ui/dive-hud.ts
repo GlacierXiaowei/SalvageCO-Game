@@ -27,6 +27,16 @@ type DiveHudDeps = Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'rebuild' | 'text
 const toolsFallback = COMBAT.tools.map(id => ({ id, icon: id, name: ZH.tools[id] }));
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
+export function syncHurtFlash(el: HTMLElement, hurtAt: number, time: number, lastHurtAt: number): number {
+  if (hurtAt === lastHurtAt) return lastHurtAt;
+  el.classList.remove('active');
+  if (hurtAt > lastHurtAt && time - hurtAt < 0.3) {
+    void el.offsetWidth;
+    el.classList.add('active');
+  }
+  return hurtAt;
+}
+
 export function resetHitmark(el: HTMLElement): void {
   el.classList.remove('active', 'shell', 'kill');
 }
@@ -62,6 +72,7 @@ export function createDiveHud(deps: DiveHudDeps) {
   let lastStamina: number | undefined;
   let staminaFlow: 'draining' | 'recovering' = 'draining';
   let lastMarkAt = -10;
+  let lastHurtAt = -10;
 
   const stamina = slot('dive-stamina');
   const svg = uiCtx.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -300,7 +311,8 @@ export function createDiveHud(deps: DiveHudDeps) {
       node.dataset.offscreen = String(proj.offScreen);
       const pip = el('span', 'dive-waypoint-pip');
       const tag = el('span', 'dive-waypoint-tag');
-      tag.append(el('span', '', `${wp.label} `), el('span', 'dive-waypoint-dist', `${Math.round(proj.distance)}m`));
+      if (wp.label) tag.append(el('span', '', `${wp.label} `));
+      tag.append(el('span', 'dive-waypoint-dist', `${Math.round(proj.distance)}m`));
       node.append(pip, tag);
       children.push(node);
     }
@@ -411,16 +423,18 @@ export function createDiveHud(deps: DiveHudDeps) {
 
   function renderHud(s: State | null, overlay: boolean) {
     const dive = s?.screen === 'dive';
+    if (s && (dive || exiting)) lastHurtAt = syncHurtFlash(slot('hurt'), s.hurtAt, s.combatTime, lastHurtAt);
+    else lastHurtAt = syncHurtFlash(slot('hurt'), -10, 0, lastHurtAt);
     if (dive && exiting) clearExitState();
     if (!dive && exiting) {
       renderPrompt(false, '');
       return;
     }
-    const firstPerson = !!(dive && s?.pointerLocked && !overlay && !s.pauseOpen);
+    const firstPerson = !!(dive && s.phase === 'playing' && s.pointerLocked && !overlay && !s.pauseOpen);
     show('reticle', firstPerson);
     show('focus', firstPerson);
     renderPrompt(
-      !!(dive && s && !s.pointerLocked && !overlay && !s.pauseOpen),
+      !!(dive && s.phase === 'playing' && !s.pointerLocked && !overlay && !s.pauseOpen),
       s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单' : ZH.resume,
     );
 
@@ -440,6 +454,16 @@ export function createDiveHud(deps: DiveHudDeps) {
 
   return {
     renderHud,
+    resetAttempt: () => {
+      inventory.sync(null, false);
+      lastStamina = undefined;
+      staminaFlow = 'draining';
+      lastPickupCheck = '';
+      lastMarkAt = -10;
+      lastHurtAt = -10;
+      resetHitmark(slot('dive-hitmark'));
+      slot('hurt').classList.remove('active');
+    },
     renderPrompt,
     startExit,
     cancelExit: clearExitState,

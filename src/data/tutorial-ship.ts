@@ -110,8 +110,8 @@ export interface TutorialWaveSpawn {
 export const TUTORIAL_WAVES: readonly (readonly TutorialWaveSpawn[])[] = [
   [{ kind: 'drowned', pos: [16.0, -24.115, 0.0] }],
   [
-    { kind: 'drowned', pos: [17.0, -24.115, -2.5] },
-    { kind: 'drowned', pos: [17.0, -24.115, 2.5] },
+    { kind: 'drowned', pos: [17.0, -24.115, -1.0] },
+    { kind: 'drowned', pos: [17.0, -24.115, 1.0] },
   ],
   [{ kind: 'crab', pos: [18.0, -24.376, 0.0] }],
 ];
@@ -127,18 +127,18 @@ export const TUTORIAL_CHEST: Berth & { kind: 'bronze' } = {
 
 export interface TutorialWaypoint {
   id: string;
-  label: string;
+  label?: string;
   pos: Point;
   halfSize: Point;
 }
 
 /** 简单穿墙信标点，覆盖各教学段与碰撞盒到达判定。 */
 export const TUTORIAL_WAYPOINTS: readonly TutorialWaypoint[] = [
-  { id: 'gate-w1', label: '游向甲板前门', pos: [-20.0, -23.6, 0.0], halfSize: [2.5, 2.5, 4.5] },
-  { id: 'dummies', label: '木桩练习区', pos: [-9.0, -23.6, 0.0], halfSize: [3.5, 2.5, 5.0] },
-  { id: 'combat', label: '甲板战斗区', pos: [14.0, -23.6, 0.0], halfSize: [4.0, 2.5, 5.5] },
-  { id: 'chest', label: '补给铜宝箱', pos: [28.5, -24.4, 4.0], halfSize: [2.2, 2.2, 2.2] },
-  { id: 'extraction', label: '潜艇撤离点', pos: [-48.0, -22.25, 0.0], halfSize: [3.0, 2.5, 3.0] },
+  { id: 'gate-w1', pos: [-20.0, -23.6, 0.0], halfSize: [2.5, 2.5, 4.5] },
+  { id: 'dummies', pos: [-9.0, -23.6, 0.0], halfSize: [3.5, 2.5, 5.0] },
+  { id: 'combat', pos: [14.0, -23.6, 0.0], halfSize: [4.0, 2.5, 5.5] },
+  { id: 'chest', pos: [28.5, -24.4, 4.0], halfSize: [2.2, 2.2, 2.2] },
+  { id: 'extraction', pos: [-48.0, -22.25, 0.0], halfSize: [3.0, 2.5, 3.0] },
 ];
 
 /**
