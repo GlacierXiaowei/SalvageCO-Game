@@ -1,19 +1,31 @@
-import { FixedUpdate, Time, Update, type EntityHandle, type World } from '@forgeax/engine/ecs';
+import { FixedTime, FixedUpdate, Time, Update, type EntityHandle, type World } from '@forgeax/engine/ecs';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { MeshFilter, MeshRenderer, PointLight } from '@forgeax/engine/render';
 import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
-import { HEADLAMP, ITEMS, type ContainerKind, type ItemId } from '../data/config.ts';
+import { HEADLAMP, TUNING, type ContainerKind, type ItemId } from '../data/config.ts';
 import { CONTAINER_MODELS, containerSolids, type ContainerPart, containerMeshKey } from '../data/game-models.ts';
 import { lightColor } from '../data/palette.ts';
 import { flyingLootPosition, type Container, type GroundItem } from '../logic/dive.ts';
 import { containerPose, itemLift } from '../logic/placement.ts';
 import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
-import { loadCollectibleAssets, mountCollectible, type ItemRefs } from './collectible-fx.ts';
+import { mountCollectible, type ItemRefs } from './collectible-fx.ts';
+import { createLootResidency, lootAssetNeeds, lootParticleSeed } from './loot-residency.ts';
 import { reportViewAssetProgress } from './types.ts';
 
 interface ContainerView { lid: EntityHandle; last: number }
 type ItemView = ReturnType<typeof mountCollectible>;
+const BOX_PRELOAD_RADIUS = 6;
+const DISPLAY_RADIUS = 20;
+const PARTICLES_PER_UPDATE = 8;
+
+type Needs = ReturnType<typeof lootAssetNeeds>;
+type ResidentItem = {
+  view: ItemView;
+  needs: Needs;
+  outsideAt?: number;
+  retiring: boolean;
+};
 
 /** Child transforms keep mechanical parts and gem lights aligned in both the dive and the gallery. */
 export function attachContainerPart(world:World, parent:EntityHandle, kind:ContainerKind, part:ContainerPart) {
@@ -39,8 +51,30 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
     if (!assets) throw new Error('Salvage objects require assets');
     await ctx.effect(async function* () {
       const entries = Object.entries(config.meshes);
-      const fxAssetCount = Object.keys(config.collectibles.meshes).length + config.collectibles.materials.length;
-      const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length + fxAssetCount,
+      const fx = createLootResidency(assets, config.collectibles);
+      yield () => fx.dispose();
+      const nearby = (pos: readonly number[], radius: number) => {
+        const [x,y,z] = state.position;
+        return (pos[0]-x)**2 + (pos[1]-y)**2 + (pos[2]-z)**2 <= radius**2;
+      };
+      const needsCache = new WeakMap<Container['contents'][number], Needs>();
+      const needsFor = (uid: string, item: Container['contents'][number]) => {
+        let needs = needsCache.get(item);
+        if (!needs) {
+          needs = lootAssetNeeds(COLLECTIBLE_BY_ID[item.id], item.antique, lootParticleSeed(uid));
+          needsCache.set(item, needs);
+        }
+        return needs;
+      };
+      const boxNeeds = () => state.containers
+        .filter(c => c.lid < TUNING.lootLaunchLid && (c.opening.started || nearby(c.pos, BOX_PRELOAD_RADIUS)))
+        .flatMap(c => c.contents.map((item, i) => needsFor(`${c.id}-${i}`, item)));
+      const keys = (needs: readonly Needs[]) => [
+        ...needs.flatMap(n => n.model), ...needs.flatMap(n => n.particles),
+      ];
+      const first = keys([...state.ground.filter(item => !item.taken && nearby(item.pos, DISPLAY_RADIUS))
+        .map(item => needsFor(item.uid, item)), ...boxNeeds()]);
+      const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length + new Set(first).size,
         60, 65, 'LOADING // 正在部署打捞物资');
       const meshes = new Map<string, ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>>();
       for (const [key, guid] of entries) {
@@ -56,10 +90,11 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
         yield () => assets.release(material).unwrap();
         completeAsset();
       }
-      const fx = yield* loadCollectibleAssets(assets, config.collectibles, completeAsset);
+      await fx.prime(first, completeAsset);
       const entities = new Set<EntityHandle>();
       const containers = new Map<string, ContainerView>();
-      const items = new Map<string, ItemView>();
+      const items = new Map<string, ResidentItem>();
+      let ground = state.ground;
       let seed: number | undefined, clock = 0;
       const keep = (entity: EntityHandle) => { entities.add(entity); return entity; };
       const model = (name: string, key: string, pos: readonly number[], quat: readonly number[]) => {
@@ -80,13 +115,13 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
         attachContainerPart(world,body,c.kind,'body');
         attachContainerPart(world,lid,c.kind,'lid');
       };
-      const makeItem = (item: GroundItem, index: number): ItemView => mountCollectible(world, {
+      const makeItem = (item: GroundItem): ItemView => mountCollectible(world, {
         pos: [item.pos[0], item.pos[1] - itemLift(item.id), item.pos[2]],
-        item: COLLECTIBLE_BY_ID[item.id], grade: ITEMS[item.id].quality,
+        item: COLLECTIBLE_BY_ID[item.id], grade: COLLECTIBLE_BY_ID[item.id].grade,
         antique: item.antique, baseR: config.itemRadii[item.id],
-      }, fx.meshes, fx.materials, index);
+      }, fx.meshes, fx.materials, lootParticleSeed(item.uid), true);
       const clearItems = () => {
-        for (const view of items.values()) view.dispose();
+        for (const item of items.values()) item.view.dispose();
         items.clear();
       };
       yield () => {
@@ -97,9 +132,6 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
         name: 'salvage-objects', after: [FixedUpdate], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
           clock += world.getResource(Time).delta;
-          fx.updateClock(clock);
-          const dim = HEADLAMP.surfaceDim.item;
-          fx.setLampDim(dim + (1 - dim) * (state.lampSurface ?? 1));
           if (seed !== state.seed) {
             for (const entity of [...entities]) remove(entity);
             containers.clear(); clearItems(); seed = state.seed;
@@ -112,23 +144,54 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
             const pose = containerPose(c.pos, CONTAINER_MODELS[c.kind], c.lid);
             world.set(view.lid, Transform, { pos: pose.lid.pos, quat: pose.lid.quat }).unwrap();
           }
-          state.ground.forEach((item, index) => {
-            const view = items.get(item.uid);
-            if (item.taken) {
-              if (view) { view.dispose(); items.delete(item.uid); }
-              return;
-            }
-            const shown = view ?? makeItem(item, index);
-            if (!view) items.set(item.uid, shown);
-            shown.update(clock);
-          });
-          state.flyingLoot.forEach((flight, index) => {
+          if (ground !== state.ground) {
+            clearItems();
+            ground = state.ground;
+          }
+          const tick = world.getResource(FixedTime).tick;
+          const visible = new Map<string, { item: GroundItem; needs: Needs; flight?: GroundItem['pos'] }>();
+          for (const flight of state.flyingLoot) {
             const { item } = flight;
-            const view = items.get(item.uid) ?? makeItem(item, state.ground.length + index);
-            items.set(item.uid, view);
-            const [x, y, z] = flyingLootPosition(flight);
-            view.update(clock, [x, y - itemLift(item.id), z]);
-          });
+            const pos = flyingLootPosition(flight);
+            if (nearby(pos, DISPLAY_RADIUS)) visible.set(item.uid, { item, needs: needsFor(item.uid, item), flight: pos });
+          }
+          for (const item of ground) {
+            if (item.taken) {
+              items.get(item.uid)?.view.dispose();
+              items.delete(item.uid);
+            } else if (nearby(item.pos, DISPLAY_RADIUS)) {
+              visible.set(item.uid, { item, needs: needsFor(item.uid, item) });
+            }
+          }
+          // A retiring instance owns its handles until its last entity is gone.
+          fx.sync(keys([
+            ...[...visible.values()].filter(({item}) => !items.has(item.uid)).map(({needs}) => needs),
+            ...boxNeeds(), ...[...items.values()].map(({needs}) => needs),
+          ]));
+          const dim = HEADLAMP.surfaceDim.item;
+          fx.tick(clock, dim + (1 - dim) * (state.lampSurface ?? 1));
+          let budget = PARTICLES_PER_UPDATE;
+          for (const [uid, { item, needs, flight }] of visible) {
+            let resident = items.get(uid);
+            if (!resident) {
+              if (!fx.ready(needs.model)) continue;
+              const view = makeItem(item);
+              resident = { view, needs, retiring: false };
+              items.set(uid, resident);
+            }
+            if (resident.retiring) continue;
+            resident.outsideAt = undefined;
+            if (budget && fx.ready(needs.particles)) budget -= resident.view.prepareParticles(budget);
+            resident.view.update(clock, flight && [flight[0], flight[1] - itemLift(item.id), flight[2]]);
+          }
+          for (const [uid, resident] of items) {
+            if (!resident.retiring && visible.has(uid)) continue;
+            resident.outsideAt ??= tick;
+            if (!budget || tick <= resident.outsideAt) continue;
+            resident.retiring = true;
+            budget -= resident.view.retire(budget);
+            if (resident.view.retired) items.delete(uid);
+          }
         },
       }).unwrap();
       yield () => world.removeSystem(Update, 'salvage-objects').unwrap();
