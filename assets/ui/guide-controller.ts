@@ -7,11 +7,11 @@ import { ZH } from '../../src/data/zh.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
-import { loadAudioSettings, parseAudioSettings, platformStore, saveAudioSettings, type SaveStore } from './save-store.ts';
+import { loadUserSettings, parseUserSettings, platformStore, saveUserSettings, type SaveStore } from './save-store.ts';
 import { clearEquipmentDraft, createEquipmentPageState, syncEquipmentTransactions } from './equipment-pages.ts';
 import { renderCockpitPage, renderDivePrep } from './contract-pages.ts';
 import { renderHubPage } from './hub-pages.ts';
-import { renderStartPage, type SettingsAudioControls } from './start-pages.ts';
+import { renderStartPage, type SettingsAudioControls, type SettingsGraphicsControls } from './start-pages.ts';
 import { vectorPath } from './components.ts';
 import { applyDesignTokens, COLORS, STROKES, chamferPolygonPath } from './tokens.ts';
 import { BG_PLATES, LOADING_STATUSES, applyBgPlate } from './registry.ts';
@@ -393,13 +393,24 @@ export async function createGuideUi(
   // 存档同步
   let disposed = false, fetched = false, hasSave = false, stored: SaveData | null = null, written = '', lastDiveSaveSig = '';
   let needsChartSaveMigration = false;
-  const defaults = parseAudioSettings(null);
-  let audio = defaults;
-  let savingAudio = Promise.resolve();
-  const audioReady = loadAudioSettings().then(saved => {
-    if (disposed || audio !== defaults) return;
-    audio = saved;
-    post({ action: 'audio-volume', audio });
+  let userSettings = parseUserSettings(null);
+  let audioTouched = false;
+  let graphicsTouched = false;
+  let savingSettings = Promise.resolve();
+  const settingsReady = loadUserSettings().then(saved => {
+    if (disposed) return;
+    if (!audioTouched) {
+      userSettings = { ...userSettings, audio: saved.audio };
+      post({ action: 'audio-volume', audio: userSettings.audio });
+    }
+    if (!graphicsTouched) {
+      userSettings = { ...userSettings, graphics: saved.graphics };
+      post({ action: 'render-scale', maxRenderShortSide: userSettings.graphics.renderShortSide });
+    }
+    if (audioTouched || graphicsTouched) {
+      const snapshot = userSettings;
+      savingSettings = savingSettings.then(() => saveUserSettings(snapshot));
+    }
   });
   const playSfx = (id: SoundId, rate?: number) => { post({ action: 'audio-play', id, rate }); };
   const setSfxLoop = (key: string, id: SoundId | null, volume?: number) => { post({ action: 'audio-loop', key, id, volume }); };
@@ -407,21 +418,41 @@ export async function createGuideUi(
     playSfx,
     setSfxLoop,
     audioControls: {
-      ready: audioReady,
-      read: () => audio,
+      ready: settingsReady,
+      read: () => userSettings.audio,
       set(bus, volume) {
-        audio = { ...audio, [bus]: volume };
-        post({ action: 'audio-volume', audio });
-        const snapshot = audio;
-        savingAudio = savingAudio.then(() => saveAudioSettings(snapshot));
+        audioTouched = true;
+        userSettings = { ...userSettings, audio: { ...userSettings.audio, [bus]: volume } };
+        post({ action: 'audio-volume', audio: userSettings.audio });
+        const snapshot = userSettings;
+        savingSettings = savingSettings.then(() => saveUserSettings(snapshot));
       },
       reset() {
-        const snapshot = parseAudioSettings(null);
-        audio = snapshot;
-        post({ action: 'audio-volume', audio });
-        savingAudio = savingAudio.then(() => saveAudioSettings(snapshot));
+        audioTouched = true;
+        userSettings = { ...userSettings, audio: parseUserSettings(null).audio };
+        post({ action: 'audio-volume', audio: userSettings.audio });
+        const snapshot = userSettings;
+        savingSettings = savingSettings.then(() => saveUserSettings(snapshot));
       },
     } satisfies SettingsAudioControls,
+    graphicsControls: {
+      ready: settingsReady,
+      read: () => userSettings.graphics,
+      setRenderShortSide(value) {
+        graphicsTouched = true;
+        userSettings = { ...userSettings, graphics: { renderShortSide: value } };
+        post({ action: 'render-scale', maxRenderShortSide: value });
+        const snapshot = userSettings;
+        savingSettings = savingSettings.then(() => saveUserSettings(snapshot));
+      },
+      reset() {
+        graphicsTouched = true;
+        userSettings = { ...userSettings, graphics: parseUserSettings(null).graphics };
+        post({ action: 'render-scale', maxRenderShortSide: userSettings.graphics.renderShortSide });
+        const snapshot = userSettings;
+        savingSettings = savingSettings.then(() => saveUserSettings(snapshot));
+      },
+    } satisfies SettingsGraphicsControls,
   });
   void store.get().then(value => {
     stored = previewMode ? null : parseSave(value);

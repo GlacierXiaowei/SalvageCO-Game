@@ -21,23 +21,56 @@ export const platformStore: SaveStore = {
 
 const SETTINGS_KEY = 'deep-salvage/settings';
 const DEFAULT_VOLUME = 1;
+const DEFAULT_RENDER_SHORT_SIDE: RenderShortSide = 1080;
+
+export type RenderShortSide = 720 | 1080 | 0;
+
+export interface GraphicsSettings {
+  readonly renderShortSide: RenderShortSide;
+}
+
+export interface UserSettings {
+  readonly audio: AudioSettings;
+  readonly graphics: GraphicsSettings;
+}
+
 const volumeOrDefault = (value: unknown) =>
   typeof value === 'number' && value >= 0 && value <= 1 ? value : DEFAULT_VOLUME;
+
+const renderShortSideOrDefault = (value: unknown): RenderShortSide =>
+  value === 720 || value === 1080 || value === 0 ? value : DEFAULT_RENDER_SHORT_SIDE;
 
 export function parseAudioSettings(value: unknown): AudioSettings {
   const audio = (value as { audio?: Partial<Record<keyof AudioSettings, unknown>> } | null)?.audio;
   return { music: volumeOrDefault(audio?.music), sfx: volumeOrDefault(audio?.sfx) };
 }
 
-export async function loadAudioSettings(): Promise<AudioSettings> {
-  try { return parseAudioSettings(await storage.get(SETTINGS_KEY)); }
+export function parseUserSettings(value: unknown): UserSettings {
+  const graphics = (value as { graphics?: Partial<Record<keyof GraphicsSettings, unknown>> } | null)?.graphics;
+  return {
+    audio: parseAudioSettings(value),
+    graphics: { renderShortSide: renderShortSideOrDefault(graphics?.renderShortSide) },
+  };
+}
+
+export async function loadUserSettings(): Promise<UserSettings> {
+  try { return parseUserSettings(await storage.get(SETTINGS_KEY)); }
   catch (cause) {
-    console.warn('[salvage] 读取音频设置失败，使用默认音量', cause);
-    return parseAudioSettings(null);
+    console.warn('[salvage] 读取设置失败，使用默认设置', cause);
+    return parseUserSettings(null);
   }
 }
 
+export async function saveUserSettings(settings: UserSettings): Promise<void> {
+  try { await storage.set(SETTINGS_KEY, settings); }
+  catch (cause) { console.warn('[salvage] 写入设置失败', cause); }
+}
+
+export async function loadAudioSettings(): Promise<AudioSettings> {
+  return (await loadUserSettings()).audio;
+}
+
 export async function saveAudioSettings(audio: AudioSettings): Promise<void> {
-  try { await storage.set(SETTINGS_KEY, { audio }); }
-  catch (cause) { console.warn('[salvage] 写入音频设置失败', cause); }
+  const current = await loadUserSettings();
+  await saveUserSettings({ ...current, audio });
 }

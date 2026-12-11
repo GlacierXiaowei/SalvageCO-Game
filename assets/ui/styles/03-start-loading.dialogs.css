@@ -224,6 +224,46 @@
   outline: var(--fx-stroke-control) solid var(--fx-color-accent-cyan);
 }
 
+.start-setting-segmented {
+  display: flex;
+  box-sizing: border-box;
+  border: var(--fx-stroke-control) solid var(--fx-color-ink);
+  background: var(--fx-color-white);
+  pointer-events: auto;
+}
+
+.start-setting-option {
+  flex: 1 1 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--fx-color-white);
+  color: var(--fx-color-ink);
+  font-family: inherit;
+  font-size: var(--fx-font-size-sub-en);
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.start-setting-option + .start-setting-option {
+  border-left: var(--fx-stroke-detail) solid var(--fx-color-ink);
+}
+
+.start-setting-option[aria-pressed="true"] {
+  background: var(--fx-color-hazard-yellow);
+  font-weight: 900;
+}
+
+.start-setting-option:focus-visible {
+  outline: var(--fx-stroke-control) solid var(--fx-color-accent-cyan);
+}
+
 .start-settings-reset {
   top: 680px;
   left: 40px;

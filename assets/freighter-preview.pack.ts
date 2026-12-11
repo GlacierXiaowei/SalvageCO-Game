@@ -3,7 +3,7 @@ import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ec
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { Camera, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, RectAreaLight, Skylight, VolumetricFog, VolumetricFogSamplingValue } from '@forgeax/engine/render';
+import { Camera, CameraView, DirectionalLight, Fog, MeshFilter, MeshRenderer, PointLight, RectAreaLight, Skylight, VolumetricFog, VolumetricFogSamplingValue } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
@@ -370,7 +370,23 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
     const camera=resolveGameEntity(world,ctx.gameScene,'camera'), fog=resolveGameEntity(world,ctx.gameScene,'fog');
     const lobby=query.get('room-lab')==='lobby' && player.session.screen==='base';
     const sun=resolveGameEntity(world,ctx.gameScene,'sun'),sky=resolveGameEntity(world,ctx.gameScene,'ambient');
+    let appliedShortSide: number | undefined;
+    const syncCameraView = () => {
+      if (!world.hasComponent(camera, Camera) && !world.hasComponent(camera, CameraView)) return;
+      const target = world.hasResource('salvage/render-scale')
+        ? world.getResource<{ maxRenderShortSide: number }>('salvage/render-scale').maxRenderShortSide
+        : 1080;
+      if (target === appliedShortSide) return;
+      if (world.hasComponent(camera, CameraView)) {
+        world.set(camera, CameraView, { maxRenderShortSide: target }).unwrap();
+        appliedShortSide = target;
+      } else if (world.components.resolve(CameraView.name) === CameraView) {
+        world.addComponent(camera, { component: CameraView, data: { maxRenderShortSide: target } }).unwrap();
+        appliedShortSide = target;
+      }
+    };
     await ctx.effect(async function*(){
+      syncCameraView();
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
@@ -624,6 +640,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         before:preset&&!lobby?['salvage-camera']:[],queries:[],fn(){
         if(failure) throw failure;
         if(!player.sceneReady)return;
+        syncCameraView();
         if (player.tutorialMode) {
           if (player.tutorialScene) {
             for (const gate of TUTORIAL_GATES) {
