@@ -402,6 +402,11 @@ export function createSpatialRouter(
     const current = () => !deps.disposed && isCurrentLobbyRoute(runId, to, spatialRouteRunId, lobbyTween?.toStation ?? null);
     spatialBusy = true;
     spatialTarget = page;
+    const fromPage = lobbyPage(tween.fromStation);
+    if (fromPage !== page) {
+      if (page === 'potential') playSfx('force-field-004');
+      else if (fromPage === 'potential') playSfx('force-field-003');
+    }
     post({ action: 'lobby-camera', target: to, startMs, stationSeq: lobbyStationSeq });
 
     function settle() {
