@@ -177,11 +177,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
 
   async function playLoadingTransition(
     next: () => void,
-<<<<<<< HEAD
-    { status, immediateCover = false, holdAfterCover = false, ready, dive = false, afterReady }: LoadingTransitionOptions,
-=======
-    { status, immediateCover = false, ready, dive = false, afterReady, warmup }: LoadingTransitionOptions,
->>>>>>> perf/r2-loading-stream
+    { status, immediateCover = false, holdAfterCover = false, ready, dive = false, afterReady, warmup }: LoadingTransitionOptions,
   ): Promise<void> {
     if (deps.disposed) return;
     const curtain = slot('loading-screen');
