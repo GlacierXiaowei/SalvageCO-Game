@@ -4,7 +4,7 @@ import { createCorePotentialState, parseCorePotentialState, type CorePotentialSt
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
 import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
 import { syncDiveInstances } from './dive.ts';
-import { equipmentLevel, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
+import { equipmentLevel, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots, parseEquipmentBay, removeConsumedRepairInstances, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 import { createTreasureState, TREASURE_PITY_CAPS, TREASURE_SKINS, type TreasureState } from './treasure-gacha.ts';
 
@@ -37,9 +37,10 @@ export function toSave(session: Session, tutorialDone = false) {
   const carriedKits = liveDive && session.warehouseLoot
     ? (loadout ? loadout.filter(isStockRepairSlot).length : liveDive.combat.kits)
     : 0;
-  const kits = company.kits + carriedKits;
   const inventory = loadout ? inventoryAfterDive(bay, loadout) : { owned: { ...bay.owned }, legacyFixed: [...bay.legacyFixed] };
   const instances = Object.fromEntries(Object.entries(bay.instances ?? {}).map(([k, v]) => [k, { ...v }]));
+  const consumed = loadout ? removeConsumedRepairInstances(bay.carried, loadout, instances) : 0;
+  const kits = company.kits + carriedKits - (session.warehouseLoot ? 0 : consumed);
   if (liveDive) Object.assign(instances, syncDiveInstances(liveDive));
   const nightVision = bay.nightVision
     ? { ...bay.nightVision, seconds: liveDive?.nightVisionSeconds ?? bay.nightVision.seconds }
