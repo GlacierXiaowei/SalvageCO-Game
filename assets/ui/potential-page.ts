@@ -1,4 +1,4 @@
-import { CORE_POTENTIAL_LEVELS, type CorePotentialLevelSpec, type CorePotentialState } from '../../src/logic/core-potential.ts';
+import { CORE_POTENTIAL_LEVELS, potentialUpgradeTerms, type CorePotentialLevelSpec, type CorePotentialState } from '../../src/logic/core-potential.ts';
 import { popBackButton, popButton, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
 import { chamferPolygonPath, el, plateFace, vectorPath } from './pop-plate.ts';
 import { CHAMFERS, COLORS, POTENTIAL_ART, POTENTIAL_LAYOUT, STROKES } from './tokens.ts';
@@ -107,6 +107,7 @@ function detail(ctx: UiFactoryContext, state: CorePotentialState) {
   const fill = el(ctx, 'span', 'potential-progress-fill');
   fill.style.width = level / maxLevel * 100 + '%';
   progress.append(fill);
+  const terms = potentialUpgradeTerms(state, 'swimmer');
   body.append(
     skillIcon(ctx, false, true),
     el(ctx, 'h2', 'potential-detail-title', swimmer),
@@ -115,11 +116,13 @@ function detail(ctx: UiFactoryContext, state: CorePotentialState) {
     el(ctx, 'p', 'potential-progress-label', '潜能等级  Lv.' + level + ' / ' + maxLevel),
     progress,
     effectBox(ctx, '当前等级效果', effectLines(current)),
-    effectBox(ctx, next ? '下级效果' : '已满级', next ? effectLines(next, level === 0) : ['游泳健将已升至最高等级'], true),
+    effectBox(ctx, terms ? (terms.discounted ? '下级效果（首次特惠）' : '下级效果') : '已满级',
+      next ? effectLines(next, level === 0) : ['游泳健将已升至最高等级'], true),
   );
-  const upgrade = popButton(ctx, { label: !next ? '已满级' : level === 0 ? '解锁' : '升级', tier: 'm',
-    action: 'potential-upgrade', disabled: !next, className: 'potential-upgrade' });
-  if (next) upgrade.querySelector('.pop-btn-content')!.append(el(ctx, 'span', 'potential-upgrade-cost', potentialMoney(next.cost)));
+  const upgradeLabel = !terms ? '已满级' : terms.discounted ? (level === 0 ? '首次特惠解锁' : '首次特惠升级') : (level === 0 ? '解锁' : '升级');
+  const upgrade = popButton(ctx, { label: upgradeLabel, tier: 'm',
+    action: 'potential-upgrade', disabled: !terms, className: 'potential-upgrade' });
+  if (terms) upgrade.querySelector('.pop-btn-content')!.append(el(ctx, 'span', 'potential-upgrade-cost', potentialMoney(terms.cost)));
   const carry = popButton(ctx, {
     label: level === 0 ? '未解锁主动技能' : equipped ? '已携带' : '携带', tier: 'm', variant: equipped ? 'selected' : 'default',
     action: 'potential-equip', disabled: level === 0, className: 'potential-equip',

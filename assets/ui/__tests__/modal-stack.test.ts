@@ -75,11 +75,13 @@ async function mount(reducedMotion = true) {
 
   const actions: string[] = [];
   const rawActions: Array<Record<string, unknown>> = [];
+  let startSequence = 0;
   class UiPort extends EventTarget {
     start() {}
     postMessage(message: Record<string, unknown>) {
       actions.push(String(message.action));
       rawActions.push(message);
+      if (message.action === 'start') startSequence++;
     }
   }
   const port = new UiPort();
@@ -110,7 +112,7 @@ async function mount(reducedMotion = true) {
   const state = (screen: typeof session.screen, patch: Record<string, unknown> = {}) => {
     session.screen = screen;
     port.dispatchEvent(new MessageEvent('message', { data: {
-      ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {},
+      ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence, save: {},
       position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
       ...patch,
     } }));
@@ -527,7 +529,7 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   expect(abortModal.querySelector('.pop-panel-subtitle')).toBeNull();
   expect(abortModal.querySelector('.pop-confirm-heading')?.textContent).toBe('确定放弃并呼叫紧急救援？');
   expect(abortModal.querySelector('.pop-confirm-message')?.textContent)
-    .toBe('直接放弃将不予结算，损失全部普通背包物品\n（已指定存入安全箱的物品除外）。');
+    .toBe('将失去普通背包物品及随身武器、道具，入场费不退。\n安全箱物品和四件核心装备保留。');
   expect(abortModal.querySelector('.pop-modal-confirm-btn .pop-btn-label')?.textContent).toBe('确认');
 });
 

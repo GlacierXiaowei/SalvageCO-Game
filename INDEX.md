@@ -37,6 +37,7 @@ pnpm exec forgeax project preview --port 4178
 | 场景 / 测试目标 | URL 参数 | 操作与直达机位（`&station=` / `&room=`） |
 |---|---|---|
 | **正式下潜（主地图）** | 无参数（主入口） | 五层精雕大货轮按距异步流式加载 + 潜艇出生（`[-21.2, -25.6, -17]`，距 L0 左舷登船门约 `6.6m`）与潜艇舱口按 `F` 撤离 + 六面海域边界屏障；靠近水密门按 `F` 开关（拾取/开箱/撤离优先） |
+| **3D 科考母船大厅样板** | `?room-lab=lobby` | `1–8` / `PageUp/Down` 切换 8 个机位（`hub` / `contracts` / `equipment` / `treasure` / `potential` / `potentialFocus` / `prep` / `launch`），支持 `&station=<机位名>` 直达 |
 | **五层整船试验场** | `?room-lab=ship&seed=4&nv=1`（或 `?room-lab&seed=42`） | `0` 全船远景，`2` 主机舱，`F2–F9` 巡检点，`PageUp/Down` 切机位，`F` 开水密门，`N` 夜视仪。支持 `&room=<模块ID>`（如 `RM-M01`）及 `&station=<机位名>`：<br>• **L+2 舰桥**：`l2Bridge` / `l2Radio` / `l2Window` / `l2Stair` / `l2Foredeck` / `l2Overhead`<br>• **L+1 军官**：`l1Briefing` / `l1Stair` / `l1PortExit` / `l1BoatExit` / `l1MedicExit`<br>• **L0 主甲板**：`l0Top` / `l0Bow` / `l0Cargo` / `l0Under` / `l0Exit` / `l0Lounge` / `l0Mess` / `l0Cold` / `l0Kitchen` / `l0Pump` / `l0Stair` / `l0V5` / `l0V6`<br>• **B1 中甲板**：`b1Anchor` / `b1Paint` / `b1Damage` / `b1Tally` / `b1TallyDesk` / `b1WashStalls` / `b1CrewLounge` / `b1EcrConsole` / `b1Dorm` / `b1Hall` / `b1Stair` / `b1Ladder`<br>• **B2 底舱**：`b2Archive`（N1）/ `b2Stores`（N2）/ `b2Wash`（N3）/ `cargo` / `breach` / `workshop` / `battery` / `engine` / `portEngine` / `southTurn` / `northShortcut` / `b2Ladder` |
 | **L0 独立甲板资产展台** | `?room-lab=l0&nv=1` | `1–6` 看集装箱/克令吊/货舱盖/绑扎桥/艏楼/破损舱盖；`&station=door\|side\|exit\|winches\|stores` |
 | **标准舱分批验收场** | `?room-lab=2.5` ~ `2.5f&seed=4` | `1–6` 切机位、`F` 开关水密门、`N` 去雾校色：<br>• `2.5` 食堂 + 东西走廊 · `2.5b` 货舱 + 主机舱 · `2.5c` 破口货舱 + 折返梯<br>• `2.5d` 冷库 + 工坊 + 船长室 · `2.5e` 医务室 + 电工室 + 私藏密室 · `2.5f` 十字廊 + 直梯井 + 宿舍 + 索具房 |
@@ -164,7 +165,7 @@ pnpm exec forgeax project preview --port 4178
 | assets/salvage.ui.html、.meta.json | 2D 波普工业风界面源资产与伴随资源清单（`importSettings.resources` 声明 63 枚 SVG + 8 张底图）。受引擎 UI 配置约束：无内联 `<svg>` / `style=` / `on*`，CSS 属性遵循 `UI_AUTHORING_PROFILE` |
 | [assets/ui/styles/](assets/ui/styles/) | CSS 源码分片按文件名字典序组装，减少动效的规则排在最后。**assets/salvage.ui.css 是引擎的自动生成入口，禁止手改或整文件读取。** |
 | [tokens.ts](assets/ui/tokens.ts)、[tokens/](assets/ui/tokens/) | 稳定导出入口。基础、大厅、合同、装备、档案分别维护常量与 CSS 变量分片，汇总时检查重名。 |
-| assets/ui/registry.ts | 单点资产与占位注册表：`BG_PLATES`（8 张底图 + `'image' \| '3d'` 切换）、`ITEM_ICONS`（17 种藏品全覆盖）、`TOOL_ICONS`、`UI_ICONS`、`LOADING_PATTERNS` 与 `PLACEHOLDERS` |
+| assets/ui/registry.ts | UI 资源注册表：`BG_PLATES`、`ITEM_ICONS`、`ANTIQUE_ICONS`、`PRODUCT_PHOTOS`、通用图标与占位数据；`lootIcon` 和 `toolIcon` 选择物品图标 |
 | [components.ts](assets/ui/components.ts)、[pop-plate.ts](assets/ui/pop-plate.ts) | 对应 Pencil `pZJ7i` / `e9Ow3` 的公共组件工厂，以及切角轮廓、错位阴影和弹窗顶栏的 SVG 绘制底层。 |
 | [profile-pages.ts](assets/ui/profile-pages.ts)、[profile-rewards-page.ts](assets/ui/profile-rewards-page.ts) | 档案主窗、工牌菜单与编辑器，以及等级奖励、轨道翻页与领奖交互。 |
 | [profile-details-page.ts](assets/ui/profile-details-page.ts)、[tokens/profile-details.ts](assets/ui/tokens/profile-details.ts)、[styles/07-profile.details.css](assets/ui/styles/07-profile.details.css) | 档案的详细数据、历史战绩与展开交互，以及对应的独立 Token 和样式。 |
@@ -195,7 +196,7 @@ pnpm exec forgeax project preview --port 4178
 | assets/player/__tests__/look-input.test.ts | 视角积分只消费一次；**2D 大厅不转视角、潜水转视角、背包/未锁定时不转** |
 | assets/player/__tests__/player.test.ts | 输入映射 |
 | assets/player/__tests__/temporal-alignment.test.ts | 输入、固定步移动和物理读写的时序 |
-| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、63 SVG + 8 PNG + 17 藏品注册表与 `meta.json` 同步、Token 与 CSS 变量同步、单 CSS 入口与组装结果逐字节一致、`abortDive` 与无步行引导流转 |
+| assets/ui/__tests__/ui.test.ts | 文案键齐全、槽位表与 HTML 一致、SVG 和 PNG 资源与注册表及 `meta.json` 同步、Token 与 CSS 变量同步、单 CSS 入口与组装结果逐字节一致、`abortDive` 与无步行引导流转 |
 | [loading-flow.test.ts](assets/ui/__tests__/loading-flow.test.ts)、[modal-stack.test.ts](assets/ui/__tests__/modal-stack.test.ts)、[pop-motion.test.ts](assets/ui/__tests__/pop-motion.test.ts)、[contract-flow.test.ts](assets/ui/__tests__/contract-flow.test.ts) | 加载门控、弹窗栈、公共动效、切页反向中断与合同刷新滚动。 |
 | [dive-hud.test.ts](assets/ui/__tests__/dive-hud.test.ts) | 水下 HUD 三态、状态阈值、小地图与边缘指引、开箱及拾取提示。 |
 | assets/ui/__tests__/raw-mouse-lock.test.ts | 原始输入锁定与回退 |
@@ -211,6 +212,7 @@ pnpm exec forgeax project preview --port 4178
 | [scripts/normalize-sfx.mjs](scripts/normalize-sfx.mjs) | `pnpm run audio:normalize` 用本机 FFmpeg 将 `.assetlib` 原始 `.ogg` 按档位离线统一响度与 `-1.0 dBTP` 限峰，输出单声道 PCM16 WAV 至 `assets/audio/`。 |
 | `scripts/synth-modal-pin.mjs`、`scripts/synth-g{1,2,3a,3b,4,5}.mjs` | 离线 DSP 合成与 FFmpeg 规范化脚本，确定性生成全套 61 个新单声道 PCM16 WAV 音效。 |
 | scripts/gallery.mjs | 样张预览场景：带 `?gallery` 重载后进深水那份，按 1 到浅水那份，各截一张图。**不占鼠标，可无头跑**（`--headless true`，约 1 分钟） |
+| scripts/icon-studio.mjs | 离线生成物品图标：Node 24+，运行 `node scripts/icon-studio.mjs <输出目录> <物品 ID> ...`；古董版 ID 加 `-antique`。脚本不进入游戏包。 |
 | scripts/voxel-stats.ts | `node scripts/voxel-stats.ts`：样张每档的格子数、三角数、draw call，不开浏览器 |
 | scripts/ship-stats.ts | `node scripts/ship-stats.ts [--flat]`：沉船分块生成的实测（每块格子数、三角数、时间，整船合计与内存峰值） |
 | scripts/scene-stats.ts | `node scripts/scene-stats.ts`：全场景对照三角数、draw call、点光数与退化碰撞盒检查。**每加一批 3D 内容跑一次** |

@@ -7,7 +7,7 @@ export const LAB_NAMES = {
 } as const;
 
 export const ARSENAL = {
-  fist: { damage: 2, range: 1.45, cooldown: 0.32, hitDelay: 0.10 },
+  fist: { damage: 2, range: 1.45, cooldown: 0.2, hitDelay: 0.10 },
   crowbar: { damage: 8, range: 1.7, cooldown: 0.4, hitDelay: 0.15 },
   // 蓄力突刺：冲刺 0.90→3.60m、0.26→0.50s，速度前快后慢（末速为初速 falloff 倍）；矛尖前探 thrustReach 在出矛 reachRamp 内伸满，对齐视觉矛尖约 2.4m。
   lance: { damage: 20, multiplier: 1.5, range: 2.45, minRush: 0.90, rushRange: 3.6, thrustReach: 2.35, reachRamp: 0.08, falloff: 0.35, cooldown: 0.7, chargeDelay: 0.15, stabDelay: 0.14, windup: 0.8, stamina: 25, travelTime: 0.50, moveScale: 0.8 },

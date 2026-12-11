@@ -15,7 +15,7 @@ import { createDiveHud } from '../dive-hud.ts';
 import { renderItemDetailModal, renderToolDetailModal } from '../dive-inventory.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
-import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
+import { DIVE_HUD, STAGE } from '../tokens.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -37,22 +37,15 @@ async function mount() {
   });
   const session = createSession(1);
   const state: State = {
-    ...publicSession(session), screen: 'dive', pointerLocked: true, coach: null, channel: 'salvage/state',
+    ...publicSession(session), screen: 'dive', pointerLocked: true, channel: 'salvage/state',
     position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
-    bagOpen: false, alert: null, coachIndex: 0, coachTotal: 0, saveLoaded: true, newGameSequence: 0,
+    bagOpen: false, alert: null, saveLoaded: true, startSequence: 1, newGameSequence: 0,
     save: toSave(session, true), gallery: null, roomLab: false, roomLabSeed: 0,
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
   };
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);
   return { state, query, render: () => hud.renderHud(state, false), shadow, hud, view, swaps, safetyConfirmCalls, document };
 }
-
-it('omits the retired coach card during the return tutorial step', async () => {
-  const { state, render, query } = await mount();
-  Object.assign(state, { coach: 'return', coachIndex: 12, coachTotal: 13 });
-  render();
-  expect(query('[data-slot="coach"], [data-slot="coach-card"]')).toBeNull();
-});
 
 it('updates the stable clock and switches its pulse and amount at the low-oxygen boundary', async () => {
   const { state, query, render } = await mount();
@@ -75,7 +68,7 @@ it('updates the stable clock and switches its pulse and amount at the low-oxygen
 it('binds durability, inventory pressure, the three hotkeys and four visible tool slots', async () => {
   const { state, query, render, shadow } = await mount();
   Object.assign(state, { durability: 51, maxDurability: 100, kg: 9, capacityKg: 8, tool: 'harpoon', spears: 0,
-    nightVision: true, potential: { equippedActive: 'surge', swimmerLevel: 1 },
+    nightVision: true, nightVisionActive: true, nightVisionRatio: 1, potential: { equippedActive: 'surge', swimmerLevel: 1 },
     surge: { charges: 2, progress: 0.5 } });
   render();
   expect(query('.pop-progress--health')?.dataset.fillTone).toBe('white');
@@ -228,6 +221,7 @@ it('always highlights one pickup row with F even without crosshair aim and slide
 it('keeps the N keycap yellow-on-dark when night vision is active and aligns HUD margins to 24px', async () => {
   const { state, query, render } = await mount();
   state.nightVision = true;
+  state.nightVisionActive = true;
   render();
   const nKeycap = query('.dive-wing--light .pop-keycap');
   expect(nKeycap?.classList.contains('pop-keycap--dark')).toBe(true);
@@ -304,8 +298,8 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
 
   const lootSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--loot .dive-inv-slot')];
   expect(lootSlots).toHaveLength(8);
-  expect(lootSlots[0].style.borderColor).toBe(DIVE_PICKUP_QUALITY.red);
-  expect(lootSlots[1].style.borderColor).toBe(DIVE_PICKUP_QUALITY.purple);
+  expect(lootSlots[0].style.borderColor).toBe('');
+  expect(lootSlots[1].style.borderColor).toBe('');
   expect(lootSlots[0].textContent).toBe('');
   expect(lootSlots[0].dataset.uiAction).toBe('open-item-detail');
 
@@ -597,4 +591,24 @@ it('renders item detail with drop + centered Y inspect (no safety-store) and too
   expect(shellPackModal.querySelector('.dive-detail-actions')).toBeNull();
   const oxygenModal = renderToolDetailModal(view.uiCtx, { index: 5, id: 'strongOxygen', icon: 'oxygenTank', name: '强效氧气瓶', meta: '道具', inspectable: false });
   expect(oxygenModal.querySelector('.dive-detail-actions')).toBeNull();
+});
+
+it('switches dive-light between helmetLight and nightVision icons, labels, and independent durability bars', async () => {
+  const { state, query, render } = await mount();
+  state.hasNightVision = true;
+  state.nightVisionActive = false;
+  state.nightVision = false;
+  state.lightRatio = 0.4;
+  state.nightVisionRatio = 0.75;
+  render();
+  expect(query('.dive-wing--light .pop-slot')?.dataset.nightVision).toBe('false');
+  expect((query('.dive-wing--light img.pop-slot-icon') as HTMLImageElement | null)?.getAttribute('src')).toBe('ui/icons/equip-helmet-light.svg');
+  expect(query('.dive-wing--light .pop-slot-bar-fill')?.style.width).toBe('40%');
+
+  state.nightVisionActive = true;
+  state.nightVision = true;
+  render();
+  expect(query('.dive-wing--light .pop-slot')?.dataset.nightVision).toBe('true');
+  expect((query('.dive-wing--light img.pop-slot-icon') as HTMLImageElement | null)?.getAttribute('src')).toBe('ui/icons/dive-night-vision.svg');
+  expect(query('.dive-wing--light .pop-slot-bar-fill')?.style.width).toBe('75%');
 });

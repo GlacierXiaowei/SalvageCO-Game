@@ -1,11 +1,11 @@
-import type { ItemId } from '../../src/data/config.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { money } from '../../src/data/zh.ts';
-import { emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, type CarriedSlot,
+import { carriedToolView, emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, type CarriedSlot,
   type EquipmentBayView, type EquipmentGearView, type EquipmentId, type EquipmentStockView,
   type EquipmentToolView, type RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
+import { GOGGLES_REPAIR_PER_MINUTE, REPAIR_USE_PRICE } from '../../src/logic/consumable-slots.ts';
 import { popBackButton, popButton, popCashCapsule, popSidebarTab, popSquareSlot, type UiFactoryContext } from './components.ts';
-import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './registry.ts';
+import { lootIcon, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
 import { COLORS, CONTRACT_ART, EQUIPMENT_BAG_MIN_SLOTS, EQUIPMENT_COLORS, EQUIPMENT_DRAG_THRESHOLD, OFFSETS } from './tokens.ts';
 
 type Tab = 'gear' | 'shop' | 'bag';
@@ -14,6 +14,7 @@ export interface EquipmentPageState {
   tab: Tab;
   gearId: EquipmentId;
   pending: CarriedSlot[];
+  gogglesPending: boolean;
   moving: { from: number; to: number; key: string } | null;
   purchase: CarriedSlot[] | null;
   selectedLoot: string[];
@@ -22,16 +23,18 @@ export interface EquipmentPageState {
   bagScroll: number;
 }
 export function createEquipmentPageState(): EquipmentPageState {
-  return { tab: 'gear', gearId: 'suit', pending: emptyCarriedSlots(), moving: null, purchase: null, selectedLoot: [], status: '',
+  return { tab: 'gear', gearId: 'suit', pending: emptyCarriedSlots(), gogglesPending: false, moving: null, purchase: null, selectedLoot: [], status: '',
     bagCategory: 'all', bagScroll: 0 };
 }
 export function clearEquipmentDraft(state: EquipmentPageState): void {
   state.pending.fill(null);
+  state.gogglesPending = false;
   state.status = '';
 }
 export function syncEquipmentTransactions(state: EquipmentPageState, view: EquipmentBayView): boolean {
   let purchased = false;
-  if (state.purchase?.every((id, index) => id === null || view.carried[index]?.key === 'product:' + id)) {
+  if (state.purchase?.every((id, index) => id === null || view.carried[index]?.id === id)
+    && (!state.gogglesPending || view.nightVision !== null)) {
     state.purchase = null;
     clearEquipmentDraft(state);
     purchased = true;
@@ -48,9 +51,10 @@ export interface EquipmentPageActions {
   back(): void;
   redraw(): void;
   upgrade(id: EquipmentId): void;
-  repair(id?: RepairableEquipmentId): void;
+  repair(id?: RepairableEquipmentId | 'portable' | 'goggles'): void;
+  repairCarried?(): void;
   autoRepair(enabled: boolean): void;
-  buy(pending: CarriedSlot[]): void;
+  buy(pending: CarriedSlot[], goggles?: boolean): void;
   equip(key: string): void;
   unequip(slotIndex: number): void;
   move(fromIndex: number, toIndex: number): void;
@@ -81,7 +85,7 @@ function image(ctx: Ctx, source: string, classes: string) {
   return img;
 }
 function itemIcon(item: Product | EquipmentStockView) {
-  return item.category === 'loot' ? ITEM_ICONS[item.id as ItemId] : TOOL_ICONS[item.icon as keyof typeof TOOL_ICONS];
+  return item.category === 'loot' ? lootIcon(item) : toolIcon(item);
 }
 function button(ctx: Ctx, classes: string, label: string, onClick: () => void) {
   const btn = node(ctx, 'button', 'contract-control ' + classes);
@@ -245,8 +249,9 @@ function gearPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
 }
 
 function stockSlot(ctx: Ctx, item: EquipmentStockView | null, selected: boolean, onSelect?: () => void) {
-  const slot = popSquareSlot(ctx, { theme: 'light', selected, iconSrc: item && item.category !== 'loot' ? itemIcon(item) : undefined,
-    label: item?.name, action: onSelect ? 'equipment-stock' : undefined });
+  const slot = popSquareSlot(ctx, { theme: 'light', selected, iconSrc: item ? itemIcon(item) : undefined,
+    label: item?.name, durabilityRatio: item?.category === 'loot' ? undefined : item?.durabilityRatio,
+    action: onSelect ? 'equipment-stock' : undefined });
   slot.classList.add('equipment-slot');
   if (!item) {
     slot.classList.add('equipment-slot-empty');
@@ -256,9 +261,7 @@ function stockSlot(ctx: Ctx, item: EquipmentStockView | null, selected: boolean,
   slot.title = item.name;
   if (item.category === 'loot') {
     slot.dataset.quality = item.quality;
-    const glyph = node(ctx, 'span', 'equipment-loot-glyph');
-    glyph.style.maskImage = `url("${ctx.resolveUrl(itemIcon(item))}")`;
-    slot.append(glyph);
+    slot.querySelector('.pop-slot-icon')?.classList.add('equipment-loot-glyph');
     if (selected) slot.append(image(ctx, UI_ICONS.checkStroke, 'equipment-sale-check'));
     slot.setAttribute('aria-pressed', String(selected));
   }
@@ -287,7 +290,7 @@ function carryPanel(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
   };
   const slots = view.carried.map((carried, index) => {
     const pending = state.pending[index];
-    const item: EquipmentToolView | null = pending === null ? carried : { ...shopProducts.get(pending)!, key: pending };
+    const item: EquipmentToolView | null = pending === null ? carried : { ...carriedToolView('product:' + pending), key: pending };
     let suppressClick = false;
     const select = item ? () => {
       if (suppressClick) { suppressClick = false; return; }
@@ -374,9 +377,15 @@ function carryPanel(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
 }
 
 function productButton(ctx: Ctx, product: Product, view: EquipmentBayView, state: EquipmentPageState, actions: EquipmentPageActions) {
-  const selected = state.pending.includes(product.id);
+  const isGoggles = product.id === 'goggles';
+  const selected = isGoggles ? state.gogglesPending : state.pending.includes(product.id);
   const btn = button(ctx, 'equipment-product', product.name, () => {
     if (carryBusy(state)) return;
+    if (product.id === 'goggles') {
+      state.gogglesPending = !state.gogglesPending;
+      actions.redraw();
+      return;
+    }
     const slot = view.carried.findIndex((item, i) => item === null && state.pending[i] === null);
     if (slot === -1) state.status = '出击携带已满';
     else if (product.id === 'repair' && view.kitStock + state.pending.filter(id => id === 'repair').length >= REPAIR_KIT_MAX) {
@@ -388,8 +397,10 @@ function productButton(ctx: Ctx, product: Product, view: EquipmentBayView, state
     actions.redraw();
   });
   btn.dataset.productId = product.id;
-  btn.setAttribute('aria-pressed', String(selected));
-  const tile = popSquareSlot(ctx, { theme: 'light', selected, iconSrc: itemIcon(product) });
+  if (product.id === 'goggles') btn.disabled = view.nightVision !== null || view.money < product.price;
+  const highlighted = product.id === 'goggles' ? !!state.gogglesPending : selected;
+  btn.setAttribute('aria-pressed', String(highlighted));
+  const tile = popSquareSlot(ctx, { theme: 'light', selected: highlighted, iconSrc: itemIcon(product) });
   btn.append(tile, node(ctx, 'span', 'equipment-product-name', product.name),
     node(ctx, 'span', 'equipment-product-price', '¥ ' + money(product.price)));
   return btn;
@@ -403,16 +414,22 @@ function shopPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
     grid.append(...SHOP_PRODUCTS.filter(item => item.category === category).map(item => productButton(ctx, item, view, state, actions)));
     left.body.append(node(ctx, 'h2', 'equipment-section-title equipment-shop-title--' + category, label), grid);
   }
-  const total = state.pending.reduce((sum, id) => id === null ? sum : sum + shopProducts.get(id)!.price, 0);
+  const total = state.pending.reduce((sum, id) => id === null ? sum : sum + shopProducts.get(id)!.price,
+    state.gogglesPending ? shopProducts.get('goggles')!.price : 0);
   const operations = node(ctx, 'footer', 'equipment-actions');
+  const repairAll = amountButton(ctx, '一键修复', view.carriedRepairCost, 'equipment-shop-repair-all', () => {
+    actions.repairCarried?.();
+  });
+  repairAll.disabled = view.carriedRepairCost === 0 || (view.carriedRepairMinUnit > 0 && view.money < view.carriedRepairMinUnit);
+  if (view.carriedRepairCost > 0 && repairAll.disabled) repairAll.title = '现金不足';
   const buy = amountButton(ctx, '购买', total, 'equipment-buy', () => {
     if (carryBusy(state)) return;
     state.purchase = [...state.pending];
-    actions.buy(state.purchase);
+    actions.buy(state.purchase, state.gogglesPending);
   });
   buy.disabled = total === 0 || total > view.money;
   if (total > view.money) buy.title = '现金不足';
-  operations.append(buy);
+  operations.append(repairAll, buy);
   return [left.root, carryPanel(ctx, view, state, actions), operations];
 }
 
@@ -470,6 +487,16 @@ function bagPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState, 
     actions.sell(loot.map(item => item.key));
   });
   sell.disabled = loot.length === 0;
+  if (view.portableRepairCost) {
+    const repair = amountButton(ctx, '补充便携修复器', view.portableRepairCost, 'equipment-repair-one', () => actions.repair('portable'));
+    repair.disabled = view.money < REPAIR_USE_PRICE;
+    operations.append(repair);
+  }
+  if (view.gogglesRepairCost) {
+    const repair = amountButton(ctx, '修复夜视仪', view.gogglesRepairCost, 'equipment-repair-one', () => actions.repair('goggles'));
+    repair.disabled = view.money < GOGGLES_REPAIR_PER_MINUTE / 60;
+    operations.append(repair);
+  }
   operations.append(sell);
   return [left.root, carryPanel(ctx, view, state, actions), operations];
 }

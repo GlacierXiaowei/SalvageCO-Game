@@ -1,0 +1,145 @@
+/* 新手引导遮罩与引导框（复刻水下「总价值面板」暗色极简风格，无白底、无错位阴影、无步数显示）。 */
+.tutorial-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--fx-tutorial-z-index, 48);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tutorial-capture {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.tutorial-scrim-group {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.tutorial-scrim {
+  position: absolute;
+  background: var(--fx-tutorial-scrim-color, rgba(11, 22, 34, 0.55));
+  pointer-events: auto;
+}
+
+.tutorial-highlight {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: var(--fx-tutorial-highlight-stroke, 3px) solid var(--fx-tutorial-highlight-color, #FFD348);
+  box-shadow: 0 0 18px rgba(255, 211, 72, 0.7);
+  animation: tutorial-highlight-pulse var(--fx-tutorial-highlight-pulse-time, 1100ms) ease-in-out infinite;
+}
+
+.tutorial-cursor {
+  position: absolute;
+  z-index: 3;
+  width: var(--fx-tutorial-cursor-size, 44px);
+  height: var(--fx-tutorial-cursor-size, 44px);
+  pointer-events: none;
+  animation: tutorial-cursor-blink var(--fx-tutorial-cursor-blink-time, 800ms) ease-in-out infinite;
+}
+
+.tutorial-box {
+  position: absolute;
+  z-index: 4;
+  width: var(--fx-tutorial-width, 560px);
+  min-height: var(--fx-tutorial-min-height, 112px);
+  padding: var(--fx-tutorial-pad-top, 20px) var(--fx-tutorial-pad-x, 26px) var(--fx-tutorial-pad-bottom, 18px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--fx-tutorial-hint-gap, 12px);
+  isolation: isolate;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.tutorial-box[data-mode="info"] {
+  cursor: pointer;
+}
+
+.tutorial-box > .pop-vector {
+  z-index: -1;
+}
+
+.tutorial-body {
+  position: relative;
+  z-index: 1;
+  font-family: var(--fx-font-ui-chinese);
+  font-size: var(--fx-tutorial-font-size, 20px);
+  font-weight: var(--fx-tutorial-font-weight, 800);
+  line-height: var(--fx-tutorial-line-height, 1.45);
+  color: var(--fx-tutorial-text-color, #FFFFFF);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tutorial-sizer {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tutorial-live {
+  position: absolute;
+  inset: 0;
+}
+
+.tutorial-em {
+  color: var(--fx-tutorial-em-color, #FFD348);
+}
+
+.tutorial-hint {
+  position: relative;
+  z-index: 1;
+  align-self: flex-end;
+  text-align: right;
+  font-family: var(--fx-font-ui-chinese);
+  font-size: var(--fx-tutorial-hint-font-size, 14px);
+  font-weight: var(--fx-tutorial-hint-font-weight, 700);
+  line-height: 1.2;
+  color: var(--fx-tutorial-hint-color, #CBD5E1);
+}
+
+@keyframes tutorial-highlight-pulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 18px rgba(255, 211, 72, 0.72);
+  }
+  50% {
+    opacity: 0.62;
+    box-shadow: 0 0 8px rgba(255, 211, 72, 0.3);
+  }
+}
+
+@keyframes tutorial-cursor-blink {
+  0%, 100% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 0.45;
+    transform: translate(4px, 4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-highlight,
+  .tutorial-cursor {
+    animation: none;
+  }
+}
+
+.showcase-tutorial-btn {
+  --fx-btn-height: 40px;
+  --fx-btn-font: var(--fx-font-size-tab-xs);
+  --fx-btn-chamfer: var(--fx-chamfer-xs);
+  --fx-btn-stroke: var(--fx-stroke-control-sm);
+}

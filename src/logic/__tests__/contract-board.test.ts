@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACT_ORDER } from '../../data/config.ts';
+import { CONTRACT_ORDER, ITEMS } from '../../data/config.ts';
 import { generateContractBoard } from '../contract-board.ts';
 import { publicSession } from '../projection.ts';
 import { applySave, SAVE_VERSION, toSave } from '../save.ts';
 import { abortDive, cancelFailedLaunch, createSession, finishDive, launch, refreshBoard, returnToBase, selectOffer } from '../session.ts';
 
 describe('contract board', () => {
+  it('keeps each rank’s quality mix while varying its representative items', () => {
+    const expected = {
+      C: 'blue blue blue white white white',
+      B: 'purple purple blue blue white white',
+      A: 'gold gold purple purple blue blue',
+      S: 'red red gold gold purple purple',
+      SS: 'red red gold gold purple purple',
+      SSS: 'red red gold gold purple purple',
+    };
+    const seen = new Set<string>();
+    for (const tier of CONTRACT_ORDER) {
+      for (let seed = 0; seed < 12; seed++) {
+        const board = generateContractBoard(seed, tier);
+        for (const offer of board) {
+          expect(offer.outputs.map(id => ITEMS[id].quality).join(' ')).toBe(expected[offer.tier]);
+          expect(new Set(offer.outputs).size).toBe(6);
+        }
+        if (tier === 'C') seen.add(board[0].outputs.join(' '));
+      }
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
   it.each(CONTRACT_ORDER.map((tier, index) => [tier, index, [3, 5, 6, 7, 8, 9][index]] as const))(
     '%s offers %i tier index with %i slots, the top paid tiers, and free C contracts',
     (tier, index, slots) => {
@@ -49,7 +72,8 @@ describe('contract board', () => {
   it('consumes one ticket per refresh, clears selection, and rejects stale offers and empty tickets', () => {
     const s = createSession(17);
     expect(s.board).toHaveLength(3);
-    expect(s.company.refreshTickets).toBe(3);
+    expect(s.company.refreshTickets).toBe(0);
+    s.company.refreshTickets = 3;
     const stale = s.board[0];
     expect(selectOffer(s, stale.id)).toBe(true);
     expect(refreshBoard(s)).toBe(true);
@@ -69,6 +93,7 @@ describe('contract board', () => {
     outcome => {
       const s = createSession(17);
       s.company.profile.merit = 25000;
+      s.company.refreshTickets = 3;
       expect(refreshBoard(s)).toBe(true);
       expect(s.board).toHaveLength(5);
       const [offer] = s.board;
@@ -95,6 +120,7 @@ describe('contract board', () => {
     const s = createSession(17);
     s.company.profile.merit = 25000;
     s.company.kits = 1;
+    s.company.refreshTickets = 1;
     refreshBoard(s);
     const { money, dives } = s.company;
     const [offer] = s.board;
@@ -110,6 +136,7 @@ describe('contract board', () => {
   it('preserves ticket count and the active board across reloads and migrates a v1 save', () => {
     const s = createSession(17);
     s.company.profile.merit = 285000;
+    s.company.refreshTickets = 3;
     refreshBoard(s);
     const save = toSave(s, true);
     expect(save.version).toBe(SAVE_VERSION);
@@ -118,7 +145,7 @@ describe('contract board', () => {
     expect(loaded.board).toEqual(s.board);
     const { refreshTickets: _tickets, boardSeed: _seed, profile: _profile, ...legacy } = save;
     legacy.sold = 285000;
-    expect(applySave(loaded, legacy)).toMatchObject({ refreshTickets: 3 });
+    expect(applySave(loaded, legacy)).toMatchObject({ refreshTickets: 0 });
     expect(loaded.board).toHaveLength(6);
   });
 });

@@ -182,6 +182,11 @@ it('boots and handles 2D messages without scenes, meshes, cameras or body checks
 it('loads a dive on request, then releases it and its views at settlement', async () => {
   const f = await fixture();
   try {
+    const session = f.ctx.salvagePlayer.session;
+    expect(session.company.equipment.carried.every(key => key === null)).toBe(true);
+    f.post('equipment-buy', { pending: ['crowbar', null, null, null, null, null, null, null] });
+    await vi.waitFor(() => expect(session.company.equipment.carried[0]).toMatch(/^inst:crowbar:/));
+    const carried = session.company.equipment.carried[0]!;
     f.post('launch', { contract: 'C' });
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'dive', sceneReady: true }));
     expect(f.requests).toEqual(['scene/dive']);
@@ -189,6 +194,9 @@ it('loads a dive on request, then releases it and its views at settlement', asyn
     expect(f.mounted).toEqual(['preview', 'objects', 'combat', 'underwater-vfx', 'underwater-caustics']);
     f.post('abort');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('result'));
+    expect(session.settlement?.outcome).toBe('failure');
+    expect(session.company.equipment.carried.every(key => key === null)).toBe(true);
+    expect(session.company.equipment.instances?.[carried]).toBeUndefined();
     expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'dive', sceneReady: true });
     f.post('result-release-scene');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'none', sceneReady: false, entity: null }));

@@ -1,11 +1,13 @@
 import { CONTRACTS, TUNING, type ContractId, type UpgradeId } from '../data/config.ts';
-import { createDive, type Dive } from './dive.ts';
+import { createDive, syncDiveInstances, type Dive } from './dive.ts';
+import { applyGameModePreset, type GameMode } from './game-mode.ts';
 import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgradeValue, type Company, type ContractProgress, type Settlement } from './economy.ts';
 import { loseAll } from './inventory.ts';
-import { buyEquipmentIntoCarried, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS, equipFromBagToCarried, equipmentLimits,
-  keepOwnedRepairSlots, moveCarriedSlot, repairAllEquipment, repairEquipment, REPAIR_KIT_KEY, sellEquipmentItems,
-  sortEquipmentStock, unequipCarriedSlot, upgradeEquipment,
-  ownedAfterDive, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
+import { buyEquipmentIntoCarried, DEGRADABLE_SPECS, emptyCarriedSlots, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS,
+  equipFromBagToCarried, equipmentLimits, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots,
+  moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, productIdOfKey, repairAllEquipment, repairCarriedItems,
+  repairEquipment, repairGoggles, repairPortableEquipment, REPAIR_KIT_KEY, sellEquipmentItems, sortEquipmentStock,
+  unequipCarriedSlot, upgradeEquipment, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { validateCarriedShellPacks } from './shell-packs.ts';
 import { generateContractBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
@@ -18,6 +20,7 @@ export type Screen = 'base' | 'dive' | 'result';
 export type Panel = 'board' | 'gear';
 export interface Session {
   company: Company & { profile: DiverProfile }; screen: Screen; dive: Dive; settlement: Settlement | null;
+  gameMode: GameMode;
   /** 每次下潜递增，容器内容每局随机、同一种子可复现。 */
   seed: number;
   panel: Panel | null;
@@ -36,11 +39,21 @@ export interface Session {
   explored: string[];
 }
 
-export function createSession(seed: number): Session {
+export function createSession(seed: number, gameMode: GameMode = 'normal'): Session {
   // 大厅阶段也保留一局占位潜水，显示层始终有可读的场景状态；它不会被结算。
-  return { company: { ...createCompany(), profile: createDiverProfile() }, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, seed,
-    panel: null, contract: null, board: generateContractBoard(seed, 'C'), boardSeed: seed, selectedOfferId: null, lastTreasureBatch: null,
+  const company = { ...createCompany(), profile: createDiverProfile() };
+  if (gameMode === 'fast') applyGameModePreset(company, 'fast');
+  return { company, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, gameMode, seed,
+    panel: null, contract: null, board: generateContractBoard(seed, highestLicense(company.profile.merit)), boardSeed: seed, selectedOfferId: null, lastTreasureBatch: null,
     diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: [] };
+}
+
+export function setSessionGameMode(session: Session, mode: GameMode): void {
+  session.gameMode = mode;
+  applyGameModePreset(session.company, mode);
+  session.contract = null;
+  session.selectedOfferId = null;
+  replaceBoard(session, session.boardSeed);
 }
 
 export function replaceBoard(session: Session, seed = session.boardSeed + 1): void {
@@ -84,7 +97,7 @@ export function acceptContract(session: Session, contract: ContractId, progress:
 export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false,
   progress: ContractProgress = warehouseLoot ? 'profile' : 'legacy', location?: string): boolean {
   if (session.screen !== 'base') return false;
-  if (warehouseLoot && validateCarriedShellPacks(session.company.equipment.carried) !== null) return false;
+  if (validateCarriedShellPacks(session.company.equipment.carried) !== null) return false;
   if (!payFee(session.company, contract, feeOverride, progress)) return false;
   session.diveFee = feeOverride ?? CONTRACTS[contract].fee;
   session.diveLocation = location;
@@ -98,17 +111,23 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     if (spent) session.launchRepair = { spent, durability };
   }
   session.seed += 1;
-  const loadout = warehouseLoot ? company.equipment.carried : undefined;
-  const kits = loadout ? loadout.filter(key => key === REPAIR_KIT_KEY).length : company.kits;
+  const loadout = company.equipment.carried;
+  const repairItemCount = loadout.filter(isStockRepairSlot).length;
   const limits = equipmentLimits(company);
   // The legacy contract entry keeps the original upgrade stats for existing callers.
   if (!warehouseLoot) {
     limits.capacityKg = upgradeValue(company, 'capacity');
     limits.maxDurability = upgradeValue(company, 'suit');
   }
-  session.dive = createDive(session.seed, { contract, kits, loadout, ...limits, potential: company.potential });
-  // 带上的修复器先出库，回来时把没用完的还回去。
-  company.kits -= session.dive.combat.kits;
+  const hasNightVision = Boolean(company.equipment.nightVision);
+  const nightVisionSeconds = company.equipment.nightVision?.seconds ?? 0;
+  session.dive = createDive(session.seed, {
+    contract, loadout, ...limits, potential: company.potential,
+    instances: company.equipment.instances,
+    hasNightVision, nightVisionSeconds, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
+  });
+  // 带上的修复器先出库，回来时把没用完的还回去（仅仓库携带流）。
+  if (warehouseLoot) company.kits = Math.max(0, company.kits - repairItemCount);
   session.settlement = null;
   session.panel = null;
   session.screen = 'dive';
@@ -144,11 +163,35 @@ export function finishDive(session: Session): Settlement | null {
     stats.deepestMeters = Math.max(stats.deepestMeters ?? 0, session.diveDeepestMeters);
   }
   session.launchRepair = null;
-  // 道具栏不属于战利品背包，紧急救援也不丢（GDD §7.3）。
-  session.company.kits += session.dive.combat.kits;
-  if (session.dive.loadout) session.company.equipment.owned = ownedAfterDive(session.company.equipment, session.dive.loadout);
-  session.company.equipment.carried = session.dive.loadout ?? keepOwnedRepairSlots(session.company.equipment.carried, session.company.kits);
-  session.dive.combat.kits = 0;
+  const { company, dive } = session;
+  const bay = company.equipment;
+  const instances = (bay.instances ??= {});
+  if (dive.loadout) {
+    const returned = dive.phase === 'success' ? dive.loadout : emptyCarriedSlots();
+    if (dive.phase === 'success') {
+      const synced = syncDiveInstances(dive);
+      for (const key of returned) {
+        if (key === null || !synced?.[key]) continue;
+        const spec = DEGRADABLE_SPECS[productIdOfKey(key)];
+        if (key.startsWith('fixed:') && spec && synced[key][spec.field] === spec.max) delete instances[key];
+        else instances[key] = { ...synced[key] };
+      }
+      if (bay.nightVision) bay.nightVision.seconds = dive.nightVisionSeconds;
+      if (session.warehouseLoot) company.kits += returned.filter(isStockRepairSlot).length;
+    } else {
+      if (!session.warehouseLoot) {
+        company.kits = Math.max(0, company.kits - bay.carried.filter(isStockRepairSlot).length);
+      }
+      for (const key of bay.carried) if (key !== null) delete instances[key];
+      if (bay.nightVision) delete instances[bay.nightVision.key];
+      bay.nightVision = null;
+    }
+    Object.assign(bay, inventoryAfterDive(bay, returned), { carried: [...returned] });
+  } else {
+    company.kits = dive.combat.kits;
+    bay.carried = keepOwnedRepairSlots(bay.carried, company.kits);
+  }
+  dive.combat.kits = 0;
   session.screen = 'result';
   return session.settlement;
 }
@@ -174,7 +217,9 @@ export function cancelFailedLaunch(session: Session): boolean {
     session.launchRepair = null;
   }
   session.company.dives -= 1;
-  session.company.kits += session.dive.combat.kits;
+  if (session.warehouseLoot && session.dive.loadout) {
+    session.company.kits += session.dive.loadout.filter(isStockRepairSlot).length;
+  }
   session.dive.combat.kits = 0;
   session.screen = 'base';
   return true;
@@ -211,7 +256,7 @@ export function applyProfileCommand(session: Session, message: Record<string, un
 export function applyTreasureCommand(session: Session, message: Record<string, unknown>): TreasureDrawResult | null {
   const { action, count } = message;
   if (session.screen !== 'base' || action !== 'treasure-draw' || (count !== 1 && count !== 10)) return null;
-  const result = drawTreasure(session.company, count);
+  const result = drawTreasure(session.company, count, session.gameMode);
   if (result.ok) session.lastTreasureBatch = result.batch;
   return result;
 }
@@ -240,11 +285,20 @@ export function applyEquipmentCommand(session: Session, message: Record<string, 
       if (id === undefined) repairAllEquipment(c);
       else if (typeof id === 'string' && Object.hasOwn(EQUIPMENT_DURABILITY, id)) repairEquipment(c, id as RepairableEquipmentId);
       break;
+    case 'equipment-repair-carried':
+      repairCarriedItems(c);
+      break;
+    case 'equipment-repair-portable':
+      repairPortableEquipment(c);
+      break;
+    case 'equipment-repair-goggles':
+      repairGoggles(c);
+      break;
     case 'equipment-auto-repair':
       if (typeof enabled === 'boolean') c.equipment.autoRepair = enabled;
       break;
     case 'equipment-buy':
-      if (Array.isArray(pending) && pending.every(id => id === null || typeof id === 'string')) buyEquipmentIntoCarried(c, pending);
+      if (Array.isArray(pending) && pending.every(id => id === null || typeof id === 'string')) buyEquipmentIntoCarried(c, pending, message.goggles === true);
       break;
     case 'equipment-equip':
       if (typeof key === 'string') equipFromBagToCarried(c, key);

@@ -27,7 +27,7 @@ export type ModalSpec =
   | { readonly kind: 'potential-info' | 'potential-details' }
   | { readonly kind: 'potential-feedback'; readonly result: PotentialUpgradeRejection }
   | { readonly kind: 'treasure-info' }
-  | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount }
+  | { readonly kind: 'treasure-threshold'; readonly count: TreasureDrawCount; readonly threshold: number }
   | { readonly kind: 'abort-confirm' }
   | { readonly kind: 'item-detail'; readonly index: number; readonly item: PublicItem }
   | { readonly kind: 'tool-detail'; readonly detail: ToolDetailSpec }
@@ -297,7 +297,7 @@ export function createModalContent(
       case 'treasure-info':
         return renderTreasureInfo(uiCtx);
       case 'treasure-threshold':
-        return renderTreasureThreshold(uiCtx, modal.count);
+        return renderTreasureThreshold(uiCtx, modal.count, modal.threshold);
       case 'contract-feedback': {
         const { reason } = modal;
         const title = reason === 'tickets' ? '刷新合同' : reason === 'scene' ? '下潜失败' : '签署合同';
@@ -351,7 +351,7 @@ export function createModalContent(
           theme: 'dark',
           title: '直接放弃',
           heading: '确定放弃并呼叫紧急救援？',
-          message: '直接放弃将不予结算，损失全部普通背包物品\n（已指定存入安全箱的物品除外）。',
+          message: '将失去普通背包物品及随身武器、道具，入场费不退。\n安全箱物品和四件核心装备保留。',
           confirmLabel: '确认',
           confirmAction: 'confirm-abort',
           cancelAction: 'close-modal',

@@ -36,6 +36,22 @@ function fitGameViewport(uiRoot: HTMLElement | undefined): () => void {
   };
 }
 
+function installGameCursor(host: HTMLElement): () => void {
+  const doc = host.ownerDocument;
+  const url = new URL('./pointer.svg', import.meta.url);
+  const cursor = `cursor: url("${url.href}") 4 3, auto !important;`;
+  const shellStyle = doc.createElement('style');
+  shellStyle.textContent = `#app-shell, #app-shell * { ${cursor} }`;
+  const uiStyle = doc.createElement('style');
+  uiStyle.textContent = `:host, * { ${cursor} }`;
+  doc.head.append(shellStyle);
+  host.shadowRoot!.append(uiStyle);
+  return () => {
+    shellStyle.remove();
+    uiStyle.remove();
+  };
+}
+
 async function loadBarlowCondensed(fonts: FontFaceSet): Promise<() => void> {
   const extraBold = new URL('./fonts/BarlowCondensed-ExtraBold.woff2', import.meta.url);
   const black = new URL('./fonts/BarlowCondensed-Black.woff2', import.meta.url);
@@ -91,6 +107,7 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
       yield await loadBarlowCondensed(document.fonts);
       const ui = await createGuideUi(hydrated, host);
       yield () => ui.dispose();
+      yield installGameCursor(ui.host);
       yield preferRawMouseLock(ui.host.ownerDocument);
     });
   },

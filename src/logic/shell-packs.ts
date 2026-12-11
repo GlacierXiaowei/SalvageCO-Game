@@ -38,7 +38,7 @@ export function validateCarriedShellPacks(carried: readonly (string | null)[]): 
   for (const key of carried) {
     if (key === null) continue;
     if (packRounds(key) > 0) packs++;
-    else if (key.slice(key.indexOf(':') + 1) === 'shotgun') hasShotgun = true;
+    else if (key.slice(key.indexOf(':') + 1) === 'shotgun' || key.startsWith('inst:shotgun:')) hasShotgun = true;
   }
   if (packs === 0) return null;
   if (!hasShotgun) return 'missing-shotgun';

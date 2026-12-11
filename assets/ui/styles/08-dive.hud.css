@@ -104,6 +104,25 @@
   width: var(--fx-dive-slot-icon);
   height: var(--fx-dive-slot-icon);
 }
+.dive-tools .pop-slot-icon--photo {
+  position: absolute;
+  inset: calc(var(--fx-stroke-detail) / 2);
+  width: calc(100% - var(--fx-stroke-detail));
+  height: calc(100% - var(--fx-stroke-detail));
+  object-fit: cover;
+}
+.dive-tools .pop-slot-icon--photo,
+.dive-pickup-icon,
+.dive-pickup-photo {
+  clip-path: polygon(0 0, calc(100% - var(--fx-dive-slot-cut)) 0, 100% var(--fx-dive-slot-cut),
+    100% 100%, var(--fx-dive-slot-cut) 100%, 0 calc(100% - var(--fx-dive-slot-cut)));
+}
+.dive-tools .pop-slot-icon--photo ~ .pop-slot-key,
+.dive-inv-slot .pop-slot-icon--photo ~ .pop-slot-key {
+  background: var(--fx-dive-color-count);
+  border-radius: var(--fx-dive-count-radius);
+  padding-inline: var(--fx-dive-inv-slot-key-top);
+}
 .pop-slot--dive .pop-slot-key {
   top: var(--fx-dive-slot-key-top);
   right: var(--fx-dive-slot-key-right);
@@ -348,9 +367,14 @@
   top: var(--fx-dive-row-icon-y);
   width: var(--fx-dive-row-icon-size);
   height: var(--fx-dive-row-icon-size);
-  border: var(--fx-dive-row-stroke) solid;
-  background: var(--fx-dive-color-pickup-icon);
-  object-fit: contain;
+  background: var(--fx-color-dark-stroke);
+}
+.dive-pickup-photo {
+  position: absolute;
+  inset: var(--fx-dive-row-stroke);
+  width: calc(100% - 2 * var(--fx-dive-row-stroke));
+  height: calc(100% - 2 * var(--fx-dive-row-stroke));
+  object-fit: cover;
 }
 .dive-pickup-name, .dive-pickup-meta {
   position: absolute;
@@ -430,6 +454,49 @@
   width: var(--fx-dive-esc-btn-width);
   --fx-btn-height: var(--fx-size-btn-modal-h);
   --fx-btn-font: var(--fx-dive-esc-btn-font);
+}
+
+/* 简单穿墙引导信标（仅显示在引导场景，独立于潜艇黄色光标） */
+.dive-waypoints {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+.dive-waypoint {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 140px;
+  margin-left: -70px;
+  margin-top: -28px;
+  pointer-events: none;
+}
+.dive-waypoint-pip {
+  width: 18px;
+  height: 18px;
+  background: var(--fx-color-hazard-yellow);
+  border: 3px solid var(--fx-color-ink);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.dive-waypoint-tag {
+  padding: 2px 8px;
+  background: var(--fx-color-dark-control);
+  border: 2px solid var(--fx-color-hazard-yellow);
+  color: var(--fx-color-white);
+  font-family: var(--fx-font-ui-chinese);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.dive-waypoint-dist {
+  color: var(--fx-color-hazard-yellow);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: 16px;
+  font-weight: 900;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -53,7 +53,7 @@ export function renderPotentialInfo(ctx: UiFactoryContext) {
   rules.append(
     ruleRow(ctx, '潜能机制', '所有已解锁潜能的被动效果永久常驻激活\n主动技能需要手动携带后才可在下潜中触发'),
     ruleRow(ctx, '携带上限', '主动技能每次仅可携带 1 个'),
-    ruleRow(ctx, '升级限制', '除「游泳健将」Lv.0 升至 Lv.1 外\n其余升级扣费后持有现金须 ≥ ' + potentialMoney(RESERVE_FLOOR), true),
+    ruleRow(ctx, '升级限制', '首次升级核心潜能仅需 ¥10,000 且不限保留现金\n第 2 次起恢复阶梯价，升级扣费后持有现金须 ≥ ' + potentialMoney(RESERVE_FLOOR), true),
   );
   body.append(rules);
   return root;

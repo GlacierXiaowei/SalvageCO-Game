@@ -4,41 +4,12 @@ import type { StationId } from './hub.ts';
 // 界面文案集中在这里；以后加英文只补一列（docs/architecture.md）。
 // 写法约定（2026-11-10 项目负责人要求）：正文只出现在该有正文的地方（开场、合同情报、结算说明、引导）。
 // 面板上不堆按键说明；按键只在两处出现：准星下方的当前可做动作，和新手引导的当前一步。
-export type KeyHint = readonly [key: string, label?: string];
 export const ZH = {
   company: '深海回收公司',
   money: '资金', loan: '船贷余额', sold: '累计出售', dives: '下潜次数', close: '关闭',
   resume: '点击画面继续',
   musicVolume: '音乐音量',
   sfxVolume: '音效音量',
-
-  // 首次进入：开场只说处境，玩法交给引导一步步教。
-  welcome: {
-    eyebrow: '深海回收公司  七号作业平台',
-    title: '第一天上工',
-    body: [
-      '父亲留给你一艘二手打捞船，和一笔没还完的船贷。你挂靠在深海回收公司名下，向他们买海域合同，下潜打捞，捞上来的都归你。',
-      '一瓶气只够十分钟，背包只有八格，而沉船里的东西远比你带得走的多。',
-    ],
-    start: '点击画面开始', skip: '跳过引导',
-  },
-  // 新手引导：每一步一句话，玩家做到了才进下一步。
-  coach: {
-    welcome: { title: '', body: '', keys: [] },
-    look: { title: '环顾四周', body: '这里是作业平台，每一趟都从这儿出发。', keys: [['鼠标', '转动视角']] },
-    walk: { title: '走两步', body: '公告板在正前方的墙上。', keys: [['W'], ['A'], ['S'], ['D']] },
-    board: { title: '去公告板', body: '走到跟前，准星对准它。', keys: [['F', '查看']] },
-    accept: { title: '接一份合同', body: 'C 级不收入场费，适合第一趟。', keys: [] },
-    launch: { title: '下水', body: '月池在右手边，黄色地标的尽头是下水控制台。', keys: [['F', '下水']] },
-    swim: { title: '游向沉船', body: '它就在正下方。右上角的箭头始终指着小船。', keys: [['W', '前进'], ['Space', '上浮'], ['C', '下潜']] },
-    sprint: { title: '加速', body: '加速消耗体力，停下来才会恢复。', keys: [['Shift', '按住']] },
-    open: { title: '开箱', body: '对准货匣或宝箱。越好的箱子，开得越久。', keys: [['F', '按住']] },
-    take: { title: '拿走它', body: '背包满了以后，只会换进更值钱的那件。', keys: [['F', '拿一件'], ['G', '全拿']] },
-    bag: { title: '看看背包', body: '超重只会让你游得慢。不想要的可以在这里丢掉。', keys: [['Tab']] },
-    tools: { title: '带着家伙', body: '有些东西会咬人。它们咬坏的是装备，不是氧气。', keys: [['1'], ['2'], ['3'], ['左键', '使用']] },
-    return: { title: '回船', body: '氧气用完之前游回小船。带回去的才算数。', keys: [['F', '上船']] },
-  } satisfies Record<string, { title: string; body: string; keys: readonly KeyHint[] }>,
-  coachStep: (index: number, total: number): string => `引导 ${index} / ${total}`,
 
   // 大厅
   contractNone: '尚未接合同', contractTaken: '已接合同',

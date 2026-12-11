@@ -115,11 +115,14 @@ it('launches all chest loot once at half lid, excludes it from F, G and aim for 
   stepDive(d, .1, atChest, null, false, true);
   expect(d.bag.items.map(i => i.id)).toEqual([item.id]);
 });
-it('a single locker press runs its 1 second door animation', () => {
+it('a single locker press completes opening immediately and starts the door animation', () => {
   const d = createDive(1, true), c = d.containers.find(c => c.id === 'test-locker')!;
   stepDive(d, 0.01, [0, -30, 0], { type: 'container', id: c.id }, false, true);
-  for (let i = 0; i < 100; i++) stepDive(d, 0.01, [0, -30, 0], null, false, false);
   expect(c.opening.done).toBe(true);
+  expect(c.opening.progress).toBe(1);
+  expect(c.lid).toBeGreaterThan(0);
+  expect(c.lid).toBeLessThan(1);
+  stepDive(d, TUNING.lidSeconds, [0, -30, 0], null, false, false);
   expect(c.lid).toBe(1);
 });
 it('a full bag leaves an item that is not worth more than the cheapest one in the world', () => {
@@ -576,6 +579,7 @@ it('handles weapon and collectible inspect lifecycle, interrupts, and non-interr
     stepDive(d, 0.05, [0, -5, 4], null, false, false, interrupt);
     expect(d.combat.inspect).toBeNull();
   }
+  stepDive(d, 0.35, [0, -5, 4], null, false, false);
 
   stepDive(d, 0.05, [0, -5, 4], null, false, false, { inspect: true });
   expect(d.combat.inspect).not.toBeNull();

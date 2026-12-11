@@ -70,9 +70,14 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
         back: backFromContractPage,
         redraw: render,
         upgrade: id => { lastPendingAction = 'upgrade'; post({ action: 'equipment-upgrade', id }); },
-        repair: id => { lastPendingAction = 'repair'; post({ action: 'equipment-repair', id }); },
+        repair: id => {
+          lastPendingAction = 'repair';
+          const action = id === 'portable' ? 'equipment-repair-portable' : id === 'goggles' ? 'equipment-repair-goggles' : 'equipment-repair';
+          post({ action, id });
+        },
+        repairCarried: () => { lastPendingAction = 'repair'; post({ action: 'equipment-repair-carried' }); },
         autoRepair: enabled => { lastPendingAction = null; post({ action: 'equipment-auto-repair', enabled }); },
-        buy: pending => { lastPendingAction = 'buy'; post({ action: 'equipment-buy', pending }); },
+        buy: (pending, goggles) => { lastPendingAction = 'buy'; post({ action: 'equipment-buy', pending, goggles }); },
         equip: key => { lastPendingAction = null; post({ action: 'equipment-equip', key }); },
         unequip: slotIndex => { lastPendingAction = null; post({ action: 'equipment-unequip', slotIndex }); },
         move: (fromIndex, toIndex) => { lastPendingAction = null; post({ action: 'equipment-move', fromIndex, toIndex }); },
@@ -133,13 +138,16 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
 
         if (wasVisible && prevTab === equipmentPage.tab) {
           const upgraded = prevGear ? bay.gear.some(gear => gear.level > prevGear.levels[gear.id]) : false;
-          const repaired = !upgraded && prevGear ? bay.gear.some(gear => {
-            if (gear.durabilityMax === null) return false;
-            const id = gear.id as RepairableEquipmentId;
-            const oldRatio = prevGear.ratios[id];
-            const newRatio = nextRatios[id];
-            return oldRatio !== undefined && newRatio !== undefined && newRatio > oldRatio;
-          }) : false;
+          const repaired = !upgraded && (
+            (pendingAction === 'repair' && prevMoney !== null && s.company.money < prevMoney)
+            || (prevGear ? bay.gear.some(gear => {
+              if (gear.durabilityMax === null) return false;
+              const id = gear.id as RepairableEquipmentId;
+              const oldRatio = prevGear.ratios[id];
+              const newRatio = nextRatios[id];
+              return oldRatio !== undefined && newRatio !== undefined && newRatio > oldRatio;
+            }) : false)
+          );
           const bought = pendingAction === 'buy'
             && prevMoney !== null
             && prevCounts !== null

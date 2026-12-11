@@ -2,7 +2,7 @@ import { CONTRACT_ORDER, ITEMS, type ContainerKind, type ContractId, type ItemId
 import type { Dive } from './dive.ts';
 import type { Company, SoldItem } from './economy.ts';
 
-export interface DiverLevel {
+export type DiverLevel = {
   level: number;
   /** 本级升级所需功勋（从 0 起算；Lv.1 初始为 0）。 */
   stepMerit: number;
@@ -12,7 +12,7 @@ export interface DiverLevel {
   license: ContractId | null;
   money: number;
   tickets: number;
-}
+};
 
 // GDD economy §4.11（非累积·逐级清零：stepMerit 为本级所需，merit 为派生的累计总值门槛）。
 const LEVEL_SPECS = [
@@ -96,7 +96,14 @@ export type DiverProfile = {
   stats: DiverStats;
 };
 
+export type DiverRewardView = DiverLevel & {
+  status: 'claimed' | 'claimable' | 'next' | 'locked';
+  reached: boolean;
+  remaining: number;
+};
+
 export type DiverProfileView = Omit<DiverProfile, 'stats'> & {
+  rewards: DiverRewardView[];
   level: number;
   title: string;
   highestLicense: ContractId;
@@ -161,12 +168,21 @@ export function highestLicense(merit: number): ContractId {
   return CONTRACT_ORDER.reduce<ContractId>((highest, contract) => merit >= contractMerit(contract) ? contract : highest, 'C');
 }
 
+function rewardView(profile: DiverProfile, row: DiverLevel, level: number): DiverRewardView {
+  const remaining = Math.max(0, row.merit - profile.merit);
+  const reached = remaining === 0;
+  const status = row.level === 1 || profile.claimedLevels.includes(row.level) ? 'claimed'
+    : reached ? 'claimable' : row.level === level + 1 ? 'next' : 'locked';
+  return { ...row, status, reached, remaining };
+}
+
 export function diverProfileView(profile: DiverProfile, dives: number): DiverProfileView {
   const { stats: { explorationSeconds, ...stats }, ...snapshot } = copyDiverProfile(profile);
   const { level, title } = levelAtMerit(snapshot.merit);
   const completedDives = stats.successfulDives + stats.rescues;
-  return { ...snapshot, level, title, highestLicense: highestLicense(profile.merit),
-    hasUnclaimedLevelRewards: DIVER_LEVELS.some(row => row.level > 1 && row.level <= level && !profile.claimedLevels.includes(row.level)),
+  const rewards = DIVER_LEVELS.map(row => rewardView(profile, row, level));
+  return { ...snapshot, level, title, rewards, highestLicense: highestLicense(profile.merit),
+    hasUnclaimedLevelRewards: rewards.some(row => row.status === 'claimable'),
     stats: { ...stats, dives, completedDives, averageExplorationSeconds: completedDives ? explorationSeconds / completedDives : 0,
       extractionRate: completedDives ? stats.successfulDives / completedDives * 100 : 0 } };
 }
@@ -230,7 +246,7 @@ export function updateDiverProfile(profile: DiverProfile, message: Record<string
 export function claimDiverReward(company: Company & { profile: DiverProfile }, level: unknown): void {
   const { profile } = company;
   const row = DIVER_LEVELS.find(candidate => candidate.level === level);
-  if (!row || profile.merit < row.merit || profile.claimedLevels.includes(row.level)) return;
+  if (!row || rewardView(profile, row, levelAtMerit(profile.merit).level).status !== 'claimable') return;
   company.money += row.money;
   company.refreshTickets += row.tickets;
   profile.claimedLevels.push(row.level);

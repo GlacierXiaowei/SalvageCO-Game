@@ -159,7 +159,7 @@ describe('formal dive weapon wiring', () => {
     tick(d,.15,{},pos);
     expect(d.combat.projectiles[0].kind).toBe('mine');
     tick(d,.01,{toolSlot:1},pos);
-    expect(d.combat.mines).toBe(ARSENAL.mine.capacity-1);
+    expect(d.loadout?.[0]).toBe('product:shockMine:3');
     const blasts = new Set<number>();
     for(let i=0;i<120;i++) {
       tick(d,.02,{},pos);
@@ -231,7 +231,7 @@ describe('combat sandbox arsenal tuning', () => {
     expect(target.hp).toBeCloseTo(hp-damage);
     expect(target).toMatchObject({shield, poise:0, lastSource:'fist', lastHeavy:false});
     expect(s.hitStop).toBeCloseTo(.02);
-    step(.21,true);
+    step(.09,true);
     expect(s.emptySwingAt).toBe(started);
     step(.01,true);
     expect(s.emptySwingAt).toBe(s.time);

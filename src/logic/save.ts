@@ -3,7 +3,8 @@ import { ROOM_IDS } from './minimap.ts';
 import { createCorePotentialState, parseCorePotentialState, type CorePotentialState } from './core-potential.ts';
 import { INITIAL_REFRESH_TICKETS } from './economy.ts';
 import { copyDiverProfile, parseDiverProfile, type DiverProfile } from './diver-profile.ts';
-import { equipmentLevel, ownedAfterDive, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
+import { syncDiveInstances } from './dive.ts';
+import { equipmentLevel, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots, parseEquipmentBay, type EquipmentBay } from './equipment-bay.ts';
 import { replaceBoard, type Session } from './session.ts';
 import { createTreasureState, TREASURE_PITY_CAPS, TREASURE_SKINS, type TreasureState } from './treasure-gacha.ts';
 
@@ -20,27 +21,40 @@ export interface SaveData {
   profile: DiverProfile;
   treasure?: TreasureState;
   potential?: CorePotentialState;
-  seed: number; boardSeed: number; refreshTickets: number; tutorialDone: boolean;
+  seed: number; boardSeed: number; refreshTickets: number;
+  tutorialDone?: boolean;
+  gameMode?: 'normal' | 'fast';
+  tutorial?: { completed: boolean };
   /** 去过的舱室 id。早期存档没有这一项，读回来按空处理。 */
   explored: string[];
 }
 
-export function toSave(session: Session, tutorialDone: boolean) {
+export function toSave(session: Session, tutorialDone = false) {
   const { company } = session;
-  // 带下水的修复器还没用完的也算库存：中途退出不该丢道具（GDD §7.3）。
-  const carried = session.screen === 'dive' ? session.dive.combat.kits : 0;
-  const kits = company.kits + carried;
   const bay = company.equipment;
-  const loadout = session.screen === 'dive' ? session.dive.loadout : null;
+  const liveDive = session.screen === 'dive' && !session.dive.tutorialMode ? session.dive : null;
+  const loadout = liveDive?.loadout;
+  const carriedKits = liveDive && session.warehouseLoot
+    ? (loadout ? loadout.filter(isStockRepairSlot).length : liveDive.combat.kits)
+    : 0;
+  const kits = company.kits + carriedKits;
+  const inventory = loadout ? inventoryAfterDive(bay, loadout) : { owned: { ...bay.owned }, legacyFixed: [...bay.legacyFixed] };
+  const instances = Object.fromEntries(Object.entries(bay.instances ?? {}).map(([k, v]) => [k, { ...v }]));
+  if (liveDive) Object.assign(instances, syncDiveInstances(liveDive));
+  const nightVision = bay.nightVision
+    ? { ...bay.nightVision, seconds: liveDive?.nightVisionSeconds ?? bay.nightVision.seconds }
+    : null;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
     equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
-      durability: { ...bay.durability }, owned: loadout ? ownedAfterDive(bay, loadout) : { ...bay.owned },
-      carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })) },
+      durability: { ...bay.durability }, ...inventory,
+      carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })),
+      instances, nextInstanceId: bay.nextInstanceId ?? 1, nightVision },
     profile: copyDiverProfile(company.profile),
     potential: { ...company.potential },
     treasure: { ...company.treasure, ownedSkins: [...company.treasure.ownedSkins] },
     refreshTickets: company.refreshTickets, tutorialDone,
+    ...(session.gameMode !== 'normal' ? { gameMode: session.gameMode } : {}),
     explored: [...session.explored] } satisfies SaveData;
 }
 
@@ -59,6 +73,25 @@ function migrateLootItem(raw: unknown): unknown {
   if (!isRecord(raw) || typeof raw.id !== 'string') return raw;
   const id = LEGACY_LOOT_IDS.get(raw.id);
   return id === undefined ? raw : { ...raw, id };
+}
+
+const RETIRED_EQUIPMENT_IDS = new Set([
+  'divingKnife', 'shockSpear', 'anchorHook', 'strongOxygen', 'sonarBeacon', 'flare', 'sealant', 'grapple',
+  'buoy', 'searchlight', 'spareTank', 'pulseBeacon', 'glowsticks', 'welder', 'netBag', 'stunGun',
+]);
+
+function migrateEquipmentSave(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  return {
+    ...raw,
+    owned: isRecord(raw.owned)
+      ? Object.fromEntries(Object.entries(raw.owned).filter(([id]) => !RETIRED_EQUIPMENT_IDS.has(id)))
+      : raw.owned,
+    carried: Array.isArray(raw.carried) ? raw.carried.map(key =>
+      typeof key === 'string' && key.startsWith('product:') && RETIRED_EQUIPMENT_IDS.has(key.slice('product:'.length))
+        ? null : key) : raw.carried,
+    loot: Array.isArray(raw.loot) ? raw.loot.map(migrateLootItem) : raw.loot,
+  };
 }
 
 function migrateLootProfile(raw: unknown): unknown {
@@ -81,10 +114,13 @@ function parseTreasure(raw: unknown): TreasureState | null {
 }
 
 /** 校验外部读回来的数据；任何一项不对就整份不要，按新档开始。 */
-export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; potential: CorePotentialState }) | null {
+export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; potential: CorePotentialState; tutorialDone: boolean }) | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const data = raw as Partial<SaveData>;
-  if (data.version !== SAVE_VERSION || typeof data.tutorialDone !== 'boolean') return null;
+  if (data.version !== SAVE_VERSION) return null;
+  if (data.tutorialDone !== undefined && typeof data.tutorialDone !== 'boolean') return null;
+  if (data.gameMode !== undefined && data.gameMode !== 'normal' && data.gameMode !== 'fast') return null;
+  if (data.tutorial !== undefined && (!isRecord(data.tutorial) || typeof data.tutorial.completed !== 'boolean')) return null;
   if (![data.money, data.loan, data.sold, data.dives, data.seed].every(v => whole(v))) return null;
   if (!whole(data.kits, COMBAT.repairKit.carryMax)) return null;
   const refreshTickets = data.refreshTickets === undefined ? INITIAL_REFRESH_TICKETS : data.refreshTickets;
@@ -95,11 +131,7 @@ export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; 
   const ids = Object.keys(UPGRADES) as UpgradeId[];
   if (!ids.every(id => whole(upgrades[id], UPGRADES[id].levels.length - 1))) return null;
   const legacy = Object.fromEntries(ids.map(id => [id, upgrades[id]])) as Record<UpgradeId, number>;
-  const rawBay: unknown = data.equipment;
-  const equipment = parseEquipmentBay(
-    isRecord(rawBay) && Array.isArray(rawBay.loot) ? { ...rawBay, loot: rawBay.loot.map(migrateLootItem) } : rawBay,
-    data.kits, legacy,
-  );
+  const equipment = parseEquipmentBay(migrateEquipmentSave(data.equipment), data.kits, legacy);
   if (!equipment) return null;
   // Before profiles, the only records of recovered value were sales and unsold warehouse loot.
   const legacyMerit = data.profile === undefined ? equipment.loot.reduce((sum, item) => sum + item.value, data.sold!) : 0;
@@ -113,7 +145,11 @@ export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; 
   if (!Array.isArray(explored) || !explored.every(id => typeof id === 'string')) return null;
   return { version: SAVE_VERSION, money: data.money!, loan: data.loan!, sold: data.sold!, dives: data.dives!,
     upgrades: legacy,
-    kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets, tutorialDone: data.tutorialDone, equipment, profile, treasure, potential,
+    kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets,
+    tutorialDone: data.tutorialDone ?? data.tutorial?.completed ?? false,
+    ...(data.gameMode ? { gameMode: data.gameMode } : {}),
+    ...(data.tutorial ? { tutorial: { completed: data.tutorial.completed } } : {}),
+    equipment, profile, treasure, potential,
     // 船的布局改过以后，旧存档里已经不存在的舱室直接丢掉，不影响其余数据。
     explored: [...new Set(explored as string[])].filter(id => ROOM_IDS.has(id)) };
 }
@@ -126,6 +162,7 @@ export function applySave(session: Session, raw: unknown): SaveData | null {
     upgrades: { ...data.upgrades }, kits: data.kits, refreshTickets: data.refreshTickets, equipment: data.equipment,
     profile: data.profile, treasure: data.treasure, potential: data.potential });
   session.lastTreasureBatch = null;
+  session.gameMode = data.gameMode ?? 'normal';
   session.seed = Math.max(session.seed, data.seed);
   replaceBoard(session, data.boardSeed);
   session.explored = [...data.explored];
