@@ -437,6 +437,7 @@ const player: Plugin = {
         extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
         combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
         sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
+        diveWarmupRequested: state.diveWarmupRequested === true,
         sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
         chart,
         mapMonsters: chart ? state.combat.monsters
@@ -493,6 +494,10 @@ const player: Plugin = {
       const receive = (e: MessageEvent) => {
         const data = e.data;
         if (data?.channel !== 'salvage/ui') return;
+        if (data.action === 'dive-warmup-finished') {
+          state.diveWarmupRequested = false;
+          return;
+        }
         if (data.action === 'audio-volume') {
           setAudioVolume(world, data.audio);
           return;
@@ -538,13 +543,17 @@ const player: Plugin = {
         else if (data.action === 'select-offer' && typeof data.offerId === 'string') {
           alert = selectOffer(session, data.offerId) ? null : { code: 'cannotAfford', left: TUNING.noticeSeconds };
         } else if (data.action === 'launch') {
+          const start = () => {
+            state.diveWarmupRequested = data.warmup === true;
+            enterDive();
+          };
           if (typeof data.offerId === 'string') {
-            if (launch(session, data.offerId)) enterDive();
+            if (launch(session, data.offerId)) start();
             else alert = { code: 'cannotAfford', left: TUNING.noticeSeconds };
           } else {
             const requested = CONTRACT_ORDER.includes(data.contract);
             const ready = requested ? acceptContract(session, data.contract, 'profile') : session.contract !== null;
-            if (ready && launch(session, undefined, 'profile')) enterDive();
+            if (ready && launch(session, undefined, 'profile')) start();
             else alert = { code: requested || ready ? 'cannotAfford' : 'noContract', left: TUNING.noticeSeconds };
           }
         } else if (data.action === 'cancel-launch' && state.sceneFailed && cancelFailedLaunch(session)) {

@@ -8,6 +8,7 @@ import { createGuideUi } from '../guide-controller.ts';
 import { renderLoadingPage } from '../loading-page.ts';
 import { LOADING_STATUSES } from '../registry.ts';
 import { MOTION, STAGE } from '../tokens.ts';
+import type { UiAsset } from '@forgeax/engine/ui';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -73,7 +74,7 @@ function createView(search = '', reduced = false) {
   return { view, doc, animations, frame, unobserved };
 }
 
-async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false) {
+async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false, warmup?: () => Promise<void>, resources?: UiAsset['resources']) {
   const dom = createView(search, reduced);
   let canvas: HTMLElement | undefined;
   if (withAppShell) {
@@ -97,11 +98,12 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     postMessage(message: { action: string }) { actions.push(message.action); }
   }
   const port = new UiPort();
-  ui = await createGuideUi({ guid: 'loading-flow-fixture', html, css: '' }, {
+  ui = await createGuideUi({ guid: 'loading-flow-fixture', html, css: '', resources }, {
     uiRoot: dom.doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: () => storageReady.promise, set: async () => {} });
+  }, { get: () => storageReady.promise, set: async () => {} }, warmup);
+  const audioPreloaded = () => port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/audio-preloaded' } }));
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector)!;
@@ -118,7 +120,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     sceneMode: 'none' | 'dive' = 'none',
     overrides: Partial<{
       selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null;
-      sceneLoadProgress: number; sceneLoadStage: string;
+      sceneLoadProgress: number; sceneLoadStage: string; diveWarmupRequested: boolean;
     }> = {}) => {
     const s = createSession(1);
     s.company.sold = session.company.sold;
@@ -136,11 +138,12 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
       gallery: overrides.gallery ?? null,
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
+      diveWarmupRequested: overrides.diveWarmupRequested,
     } }));
   };
-  const emitFrame = (frameId: number, presentation = 'ready', withCamera = true) => dom.doc.defaultView!.dispatchEvent(
+  const emitFrame = (frameId: number, presentation = 'ready', withCamera = true, far = 16) => dom.doc.defaultView!.dispatchEvent(
     new CustomEvent('forgeax:frame-completed', { detail: {
-      frameId, presentation, barrelDistortion: withCamera ? { camera: { projection: 'perspective' } } : undefined,
+      frameId, presentation, barrelDistortion: withCamera ? { camera: { projection: 'perspective', far } } : undefined,
     } }),
   );
   const curtain = () => slot('loading-screen');
@@ -161,7 +164,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     if (!reduced) await finish(curtain());
     expect(curtain().hidden).toBe(true);
   };
-  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot };
+  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, audioPreloaded };
 }
 
 it('repaints the layered status plate and updates the accessible label when copy changes', () => {
@@ -210,21 +213,42 @@ it('covers boot immediately and waits for both the store and engine save state',
   expect(view.query('[data-ui-action="menu-enter"]').hasAttribute('disabled')).toBe(false);
 });
 
-it('holds the custom boot curtain until the engine shell finishes presenting its first frame', async () => {
-  const view = await mount('', false, true);
+it('starts SVG and audio warmup after the engine handoff and waits for both', async () => {
+  const svg = deferred();
+  const svgPath = 'ui/icons/close.svg';
+  const streamedUrl = '/assets/close.svg.bin';
+  const resources: Record<string, NonNullable<UiAsset['resources']>[string]> = {
+    [svgPath]: { url: streamedUrl, mediaType: 'image/svg+xml' },
+  };
+  const hydrate = vi.fn(async () => {
+    await svg.promise;
+    resources[svgPath] = { bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), mediaType: 'image/svg+xml' };
+  });
+  const view = await mount('', false, true, false, hydrate, resources);
+  const close = view.query('[data-ui-action="close-map"] .pop-close-icon');
+  expect(close.getAttribute('src')).toBe(streamedUrl);
   view.storageReady.resolve();
   view.state();
   await settle();
   await view.frame();
   await view.frame();
   await view.frame(1000);
-  expect(view.progress()).toBe('100');
+  expect(hydrate).not.toHaveBeenCalled();
+  expect(view.actions).not.toContain('audio-preload');
   expect(view.curtain().style.opacity).toBe('1');
   expect(view.animations.has(view.curtain())).toBe(false);
   view.doc.getElementById('forgeax-loading')!.style.display = 'none';
   await view.frame();
-  await view.frame(MOTION.loadingMinMs);
-  await view.frame();
+  expect(hydrate).toHaveBeenCalledOnce();
+  expect(view.actions).toContain('audio-preload');
+  svg.resolve();
+  await settle();
+  expect(close.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
+  expect(ui!.resourceUrl(svgPath)).toEqual({ ok: true, value: close.getAttribute('src') });
+  expect(view.slot('start-screen').hidden).toBe(true);
+  view.audioPreloaded();
+  await settle();
+  await view.reachFadeOut();
   await view.finish(view.curtain());
   expect(view.curtain().hidden).toBe(true);
 });
@@ -358,7 +382,7 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.curtain().hidden).toBe(true);
 });
 
-it('shows dive milestones and holds the curtain for 17 consecutive presentable camera frames', async () => {
+it('shows dive milestones and holds the curtain for 10 consecutive presentable camera frames', async () => {
   const view = await mount('', true, false, true);
   await view.boot();
   expect(view.canvas!.style.visibility).toBe('hidden');
@@ -392,7 +416,7 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
 
   expect(view.progress()).toBe('0');
   const report = (sceneLoadProgress: number, sceneLoadStage: string, sceneReady = false) =>
-    view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady, sceneLoadProgress, sceneLoadStage });
+    view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady, sceneLoadProgress, sceneLoadStage, diveWarmupRequested: true });
   for (const [progress, copy] of [
     [15, '正在定位作业海域'], [35, '正在构建海底沉船'], [45, '正在校准水下视角'],
     [45, '正在部署打捞物资'], [51, '正在部署打捞物资'], [65, '正在部署打捞物资'],
@@ -415,22 +439,24 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
   expect(view.curtain().hidden).toBe(false);
 
   view.emitFrame(2, 'ready', false);
-  view.emitFrame(3, 'pending');
+  view.emitFrame(3);
   expect(view.progress()).toBe('85');
-  view.emitFrame(4);
+  view.emitFrame(4, 'ready', true, 16.125);
+  expect(view.progress()).toBe('85');
+  view.emitFrame(5);
   await settle();
   await view.frame();
   expect(view.progress()).toBe('95');
   expect(view.status()).toBe('LOADING // 正在渲染海底画面');
   expect(view.curtain().hidden).toBe(false);
 
-  view.emitFrame(4);
-  view.emitFrame(5, 'pending');
-  for (let id = 6; id <= 21; id++) view.emitFrame(id);
+  view.emitFrame(5);
+  view.emitFrame(6, 'pending');
+  for (let id = 7; id <= 15; id++) view.emitFrame(id);
   expect(view.progress()).toBe('95');
   expect(view.curtain().hidden).toBe(false);
   expect(view.slot('dive').hidden).toBe(true);
-  view.emitFrame(22);
+  view.emitFrame(16);
   await settle();
   expect(view.progress()).toBe('100');
   expect(view.status()).toBe('LOADING // 作业海域就绪');
@@ -461,7 +487,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await view.frame();
   await settle();
 
-  view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady: true });
+  view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady: true, diveWarmupRequested: true });
   await settle();
   expect(view.progress()).toBe('85');
   expect(view.curtain().hidden).toBe(false);
@@ -470,6 +496,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await settle();
   expect(view.progress()).toBe('85');
 
+  view.emitFrame(1, 'pending');
   await vi.advanceTimersByTimeAsync(20);
   await settle();
   await view.frame();

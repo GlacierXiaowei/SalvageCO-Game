@@ -22,6 +22,7 @@ export interface SalvagePlayer extends Dive {
   sceneMode: SceneMode;
   sceneReady: boolean;
   sceneFailed: boolean;
+  diveWarmupRequested?: boolean;
   sceneLoadProgress: number;
   sceneLoadStage: string;
   reportLoadProgress(progress: number, stage?: string): void;

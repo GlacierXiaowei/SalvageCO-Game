@@ -7,6 +7,7 @@ import { RESULT_VFX_PACKAGE_ID } from '../../assets/result-vfx.pack.ts';
 import { assetGuid, PACKAGE_IDS } from '../../assets/shared/asset-refs.ts';
 import type { Point } from '../data/ship.ts';
 import type { SalvagePlayer } from './types.ts';
+import type { DiveRenderWarmup } from './dive-render-warmup.ts';
 
 type Assets = NonNullable<EngineContextServices['assets']>;
 type Quat = [number, number, number, number];
@@ -171,7 +172,7 @@ function seeded(seed: number): () => number {
  * - 撤离成功（方案 A）：半透明海蓝/青白环状体素水幕 + 硬边方形微泡平面径向散开（无镜头震动，严格收紧在视野内）；
  * - 紧急救援（方案 C）：红色潜航傀同源 2 圈面向屏幕的 3D 体素冲击波环 + 红白硬边微粒平面散开（严格收紧在视野内）。
  */
-export async function createResultVfx3D(world: World, assets: Assets, camera: EntityHandle) {
+export async function createResultVfx3D(world: World, assets: Assets, camera: EntityHandle, warmup?: DiveRenderWarmup) {
   if (typeof assets.create !== 'function' || typeof assets.writeRange !== 'function') {
     return { step() {}, clear() {}, dispose() {} };
   }
@@ -232,6 +233,17 @@ export async function createResultVfx3D(world: World, assets: Assets, camera: En
   veilBuilder.appendIndices([0, 1, 2, 0, 2, 3]).unwrap();
   veilBuilder.addSubmesh({ indexOffset: 0, indexCount: 6, topology: 'triangle-list', materialSlot: 0 }).unwrap();
   const veilMesh = keep(assets.create(veilBuilder.build().unwrap()).unwrap());
+  if (warmup) {
+    for (const [i, material] of [...waterMats, ...redMats].entries()) warmup.mesh(`result-cube-${i}`, boxMesh, [material]);
+    warmup.points('result-droplets', dropletMat);
+    // Use the live veil's layout with nonzero alpha, leaving its dormant buffer alone.
+    const builder = createMeshBuilder();
+    const colors = veilColors.map((value, index) => index % 4 === 3 ? 0.5 : value);
+    builder.appendVertices({ position: veilPositions, normal: veilNormals, color: colors }).unwrap();
+    builder.appendIndices([0, 1, 2, 0, 2, 3]).unwrap();
+    builder.addSubmesh({ indexOffset: 0, indexCount: 6, topology: 'triangle-list', materialSlot: 0 }).unwrap();
+    warmup.mesh('result-veil', keep(assets.create(builder.build().unwrap()).unwrap()), [veilMat]);
+  }
   const veilEntity = world.spawn(
     { component: Name, data: { value: 'result-ocean-veil-3d' } },
     { component: ChildOf, data: { parent: camera } },

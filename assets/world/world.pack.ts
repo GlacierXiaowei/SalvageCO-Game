@@ -2,11 +2,14 @@ import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import { ok } from '@forgeax/engine/types';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
 import { AUDIO_ENGINE_RESOURCE_KEY, AudioListener } from '@forgeax/engine/audio';
+import { Update, type EntityHandle, type World } from '@forgeax/engine/ecs';
+import { RigidBody, type PhysicsWorld } from '@forgeax/engine/physics';
 import { Context, joinPluginFiber, mountPluginAsset, type Plugin } from '@forgeax/engine/plugin';
-import { Camera } from '@forgeax/engine/render';
-import { worldDespawnScene } from '@forgeax/engine/scene';
+import { Camera, MeshRenderer } from '@forgeax/engine/render';
+import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, worldDespawnScene } from '@forgeax/engine/scene';
 import { resolveGameEntity } from '../shared/scene-refs.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
+import { DiveRenderWarmup } from '../../src/view/dive-render-warmup.ts';
 export { objects } from '../../src/view/objects.ts';
 export { combatView } from '../../src/view/combat-view.ts';
 export { underwaterVfx } from '../../src/view/underwater-vfx.ts';
@@ -29,6 +32,17 @@ const meshRefs = (...prefixes: string[]) => Object.fromEntries(Object.keys(GAME_
   .filter(key => prefixes.some(prefix => key.startsWith(prefix)))
   .map(key => [key, { $asset: guidText(assetGuid(PACKAGE_IDS.models, key)) }]));
 type Stage = Exclude<SceneMode, 'none'>;
+
+function hasHeldModel(world: World, camera: EntityHandle): boolean {
+  const anchors = world.query({ read: [ChildOf, Name] }).unwrap();
+  for (const anchor of anchors) {
+    if (anchor.get(ChildOf).parent !== camera || anchor.get(Name).value !== 'lab-weapon-anchor') continue;
+    for (const part of world.query({ read: [ChildOf], with: [MeshRenderer] }).unwrap()) {
+      if (part.get(ChildOf).parent === anchor.entity) return true;
+    }
+  }
+  return false;
+}
 interface SceneConfig {
   player: string;
   soundView: string;
@@ -86,6 +100,7 @@ export const scene: Plugin.Object<SceneConfig> = {
           scope.provide('collectibleRefs', { refs: config.collectibles, itemRadii: config.itemRadii });
           if (ctx.gameHost) scope.provide('gameHost', ctx.gameHost);
           try {
+            let mounted = false;
             const dispose = await scope.effect(async function* () {
               const handle = (await assets.load(assets.parseGuid(config.scenes[mode]), 'scene')).unwrap();
               yield () => assets.release(handle).unwrap();
@@ -95,6 +110,10 @@ export const scene: Plugin.Object<SceneConfig> = {
               yield () => worldDespawnScene(world, root).unwrap();
               const gameScene = { root, sourceKey };
               const camera = resolveGameEntity(world, gameScene, 'camera');
+              const warmup = mode === 'dive' && player.diveWarmupRequested
+                ? new DiveRenderWarmup(world, assets, camera) : undefined;
+              if (warmup) yield () => warmup.dispose();
+              if (warmup) yield scope.provide('diveRenderWarmup', warmup);
               const lens = world.get(camera, Camera).unwrap();
               world.removeComponent(camera, Camera).unwrap();
               yield scope.provide('gameScene', gameScene);
@@ -110,17 +129,55 @@ export const scene: Plugin.Object<SceneConfig> = {
                 await child.await();
               }
               if (wanted() !== mode) return;
-              world.addComponent(camera, { component: Camera, data: lens }).unwrap();
-              yield () => world.removeComponent(camera, Camera).unwrap();
-              if (world.hasResource(AUDIO_ENGINE_RESOURCE_KEY)) {
-                world.addComponent(camera, { component: AudioListener, data: {} }).unwrap();
-                yield () => {
-                  if (world.hasComponent(camera, AudioListener)) world.removeComponent(camera, AudioListener).unwrap();
-                };
-              }
-              player.bindSceneEntity(mode, resolveGameEntity(world, gameScene, 'player'));
+              const diver = resolveGameEntity(world, gameScene, 'player');
+              const activate = () => {
+                world.addComponent(camera, { component: Camera, data: lens }).unwrap();
+                if (world.hasResource(AUDIO_ENGINE_RESOURCE_KEY)) {
+                  world.addComponent(camera, { component: AudioListener, data: {} }).unwrap();
+                }
+                player.bindSceneEntity(mode, diver);
+              };
+              yield () => {
+                if (world.hasComponent(camera, AudioListener)) world.removeComponent(camera, AudioListener).unwrap();
+                if (world.hasComponent(camera, Camera)) world.removeComponent(camera, Camera).unwrap();
+              };
+              if (mode === 'dive') {
+                const physics = world.getResource<PhysicsWorld>('PhysicsWorld');
+                const bodies = Array.from(world.query({ with: [RigidBody] }).unwrap(), row => row.entity);
+                let preparing = true;
+                let drawNext = false;
+                let restore: (() => void) | undefined;
+                let warmupUntil = 0;
+                yield () => restore?.();
+                const name = 'salvage-dive-entry';
+                world.addSystem(Update, {
+                  name, queries: [], after: ['salvage-weapon-render', 'salvage-camera'],
+                  before: [PROPAGATE_TRANSFORMS_SYSTEM],
+                  fn() {
+                    if (restore && (!player.diveWarmupRequested || performance.now() >= warmupUntil)) {
+                      restore();
+                      restore = undefined;
+                      warmup?.dispose();
+                    }
+                    if (restore) warmup?.tagCamera();
+                    if (drawNext) {
+                      drawNext = false;
+                      if (wanted() === mode && player.diveWarmupRequested) restore = warmup?.draw();
+                    }
+                    if (!preparing || wanted() !== mode || !physics.hasBody(diver)
+                      || !bodies.every(body => !world.hasComponent(body, RigidBody) || physics.hasBody(body))
+                      || !hasHeldModel(world, camera)) return;
+                    preparing = false;
+                    warmupUntil = performance.now() + 4000;
+                    activate();
+                    drawNext = warmup !== undefined;
+                  },
+                }).unwrap();
+                yield () => world.removeSystem(Update, name).unwrap();
+              } else activate();
+              mounted = true;
             }, `salvage/stage/${mode}`);
-            if (player.sceneReady) {
+            if (mounted) {
               disposeStage = async () => { await dispose(); await closeScope(); };
               continue;
             }

@@ -94,7 +94,7 @@ export function setLoopSound(world: World, key: string, id: SoundId | null, opts
  */
 export const soundView: Plugin.Object<{ clips: Record<SoundId, string> }> = {
   name: 'salvage/sound-view',
-  inject: ['world', 'assets'],
+  inject: ['world', 'assets', 'gameHost'],
   apply(ctx, config) {
     const { world, assets } = ctx;
     if (!assets) throw new Error('Salvage sound view requires assets');
@@ -120,11 +120,15 @@ export const soundView: Plugin.Object<{ clips: Record<SoundId, string> }> = {
       };
 
       const ready = () => world.hasResource(AUDIO_ENGINE_RESOURCE_KEY);
-      if (ready()) {
-        for (const id of Object.keys(SOUNDS) as SoundId[]) {
-          void requestClip(id);
-        }
-      }
+      const port = ctx.gameHost?.port;
+      const receive = async (event: MessageEvent) => {
+        if (event.data?.channel !== 'salvage/ui' || event.data.action !== 'audio-preload') return;
+        if (ready()) await Promise.all((Object.keys(SOUNDS) as SoundId[]).map(requestClip));
+        // BGM preload belongs here once a music asset is registered.
+        if (!disposed) port?.postMessage({ channel: 'salvage/audio-preloaded' });
+      };
+      port?.addEventListener('message', receive);
+      yield () => port?.removeEventListener('message', receive);
 
       yield async () => {
         disposed = true;

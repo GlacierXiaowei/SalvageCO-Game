@@ -7,6 +7,7 @@ import { ok } from '@forgeax/engine/types';
 import type {} from '@forgeax/engine/app';
 import { createGuideUi } from './guide-controller.ts';
 import { preferRawMouseLock } from './raw-mouse-lock.ts';
+import { LOADING_PATTERNS } from './registry.ts';
 import { STAGE } from './tokens.ts';
 
 function fitGameViewport(uiRoot: HTMLElement | undefined): () => void {
@@ -70,15 +71,13 @@ async function loadBarlowCondensed(fonts: FontFaceSet): Promise<() => void> {
  * 导致浏览器拒绝解码 <img> 中的 SVG。此处仅将 image/svg+xml 的流式地址水合为原始字节，
  * 以便 mountUi / createUiResourceResolver 按官方 data:image/svg+xml;base64 通道解析。
  */
-async function hydrateSvgResources(asset: UiAsset): Promise<UiAsset> {
-  if (!asset.resources) return asset;
-  const svgEntries = Object.entries(asset.resources).filter(
-    ([, res]) => res.mediaType === 'image/svg+xml' && 'url' in res,
+async function hydrateSvgResources(resources: Record<string, NonNullable<UiAsset['resources']>[string]>, keys: readonly string[]): Promise<void> {
+  const svgEntries = keys.filter(
+    key => resources[key]?.mediaType === 'image/svg+xml' && 'url' in resources[key],
   );
-  if (!svgEntries.length) return asset;
-  const resources = { ...asset.resources };
   await Promise.all(
-    svgEntries.map(async ([key, res]) => {
+    svgEntries.map(async key => {
+      const res = resources[key];
       if (!('url' in res)) return;
       const response = await fetch(res.url);
       if (!response.ok) {
@@ -87,7 +86,6 @@ async function hydrateSvgResources(asset: UiAsset): Promise<UiAsset> {
       resources[key] = { mediaType: res.mediaType, bytes: new Uint8Array(await response.arrayBuffer()) };
     }),
   );
-  return { ...asset, resources };
 }
 
 export const ui: Plugin.Object<{ readonly guide: string }> = {
@@ -103,9 +101,17 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
       const loaded = await assets.load(config.guide, uiAssetContribution.kind);
       if (!loaded.ok) throw loaded.error;
       yield () => assets.release(loaded.value).unwrap();
-      const hydrated = await hydrateSvgResources(assets.read(loaded.value).unwrap());
-      yield await loadBarlowCondensed(document.fonts);
-      const ui = await createGuideUi(hydrated, host);
+      const asset = assets.read(loaded.value).unwrap();
+      const resources = { ...asset.resources };
+      const loadingKeys = Object.values(LOADING_PATTERNS);
+      const deferredKeys = Object.keys(resources).filter(key => !loadingKeys.some(pattern => pattern === key));
+      const [releaseFonts] = await Promise.all([
+        loadBarlowCondensed(document.fonts),
+        hydrateSvgResources(resources, loadingKeys),
+      ]);
+      yield releaseFonts;
+      const ui = await createGuideUi({ ...asset, resources }, host, undefined,
+        () => hydrateSvgResources(resources, deferredKeys));
       yield () => ui.dispose();
       yield installGameCursor(ui.host);
       yield preferRawMouseLock(ui.host.ownerDocument);
