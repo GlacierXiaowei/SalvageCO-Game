@@ -1,6 +1,7 @@
 import { previewParams } from '../shared/preview-route.ts';
 import type { GameHost } from '@forgeax/engine/app';
 import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
+import { encodeBase64 } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
@@ -136,7 +137,36 @@ export async function createGuideUi(
     },
   });
   if (!result.ok) throw result.error;
-  const mounted = result.value;
+  const svgUrls = new Map<string, string>();
+  const streamedSvg = Object.entries(asset.resources ?? {}).flatMap(([path, resource]) =>
+    resource.mediaType === 'image/svg+xml' && 'url' in resource ? [{ path, previous: resource.url }] : []);
+  const mounted: UiInstance = {
+    ...result.value,
+    resourceUrl(reference) {
+      const [path, fragment] = reference.split('#', 2);
+      const url = svgUrls.get(path);
+      return url === undefined ? result.value.resourceUrl(reference)
+        : { ok: true, value: fragment === undefined ? url : url + '#' + fragment };
+    },
+  };
+  const hydrateAndRefreshSvg = hydrateDeferredSvg && (async () => {
+    await hydrateDeferredSvg();
+    if (mounted.signal.aborted) return;
+    const replacements = new Map<string, string>();
+    for (const { path, previous } of streamedSvg) {
+      const resource = asset.resources![path];
+      if (!('bytes' in resource)) continue;
+      const url = `data:${resource.mediaType};base64,${encodeBase64(resource.bytes)}`;
+      svgUrls.set(path, url);
+      replacements.set(previous, url);
+    }
+    for (const img of mounted.host.shadowRoot!.querySelectorAll('img[src]')) {
+      const src = img.getAttribute('src')!;
+      const [url, fragment] = src.split('#', 2);
+      const replacement = replacements.get(url);
+      if (replacement !== undefined) img.setAttribute('src', fragment === undefined ? replacement : replacement + '#' + fragment);
+    }
+  });
   applyDesignTokens(mounted.host);
 
   const view: GuideView = createGuideView(mounted, uiRoot, () => loadingFlow.loading);
@@ -521,12 +551,12 @@ export async function createGuideUi(
   }
 
   let finishAudioWarmup: (() => void) | undefined;
-  const warmup = hydrateDeferredSvg && (async () => {
+  const warmup = hydrateAndRefreshSvg && (async () => {
     const audio = port && new Promise<void>(resolve => {
       finishAudioWarmup = resolve;
       post({ action: 'audio-preload' });
     });
-    await Promise.all([hydrateDeferredSvg(), audio]);
+    await Promise.all([hydrateAndRefreshSvg(), audio]);
   });
 
   const receive = (event: MessageEvent) => {
@@ -705,7 +735,7 @@ export async function createGuideUi(
 
   port?.addEventListener('message', receive);
   if (isPreview || wantShowcase) {
-    if (hydrateDeferredSvg) await hydrateDeferredSvg();
+    if (hydrateAndRefreshSvg) await hydrateAndRefreshSvg();
     render();
   }
   else transitionQueue.enqueue(() => playLoadingTransition(() => {}, {

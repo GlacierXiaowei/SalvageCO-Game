@@ -8,6 +8,7 @@ import { createGuideUi } from '../guide-controller.ts';
 import { renderLoadingPage } from '../loading-page.ts';
 import { LOADING_STATUSES } from '../registry.ts';
 import { MOTION, STAGE } from '../tokens.ts';
+import type { UiAsset } from '@forgeax/engine/ui';
 
 const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom') as {
   parseHTML(html: string): Window & typeof globalThis;
@@ -73,7 +74,7 @@ function createView(search = '', reduced = false) {
   return { view, doc, animations, frame, unobserved };
 }
 
-async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false, warmup?: () => Promise<void>) {
+async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false, warmup?: () => Promise<void>, resources?: UiAsset['resources']) {
   const dom = createView(search, reduced);
   let canvas: HTMLElement | undefined;
   if (withAppShell) {
@@ -97,7 +98,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     postMessage(message: { action: string }) { actions.push(message.action); }
   }
   const port = new UiPort();
-  ui = await createGuideUi({ guid: 'loading-flow-fixture', html, css: '' }, {
+  ui = await createGuideUi({ guid: 'loading-flow-fixture', html, css: '', resources }, {
     uiRoot: dom.doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
@@ -213,8 +214,18 @@ it('covers boot immediately and waits for both the store and engine save state',
 
 it('starts SVG and audio warmup after the engine handoff and waits for both', async () => {
   const svg = deferred();
-  const hydrate = vi.fn(() => svg.promise);
-  const view = await mount('', false, true, false, hydrate);
+  const svgPath = 'ui/icons/close.svg';
+  const streamedUrl = '/assets/close.svg.bin';
+  const resources: Record<string, NonNullable<UiAsset['resources']>[string]> = {
+    [svgPath]: { url: streamedUrl, mediaType: 'image/svg+xml' },
+  };
+  const hydrate = vi.fn(async () => {
+    await svg.promise;
+    resources[svgPath] = { bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), mediaType: 'image/svg+xml' };
+  });
+  const view = await mount('', false, true, false, hydrate, resources);
+  const close = view.query('[data-ui-action="close-map"] .pop-close-icon');
+  expect(close.getAttribute('src')).toBe(streamedUrl);
   view.storageReady.resolve();
   view.state();
   await settle();
@@ -231,6 +242,8 @@ it('starts SVG and audio warmup after the engine handoff and waits for both', as
   expect(view.actions).toContain('audio-preload');
   svg.resolve();
   await settle();
+  expect(close.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
+  expect(ui!.resourceUrl(svgPath)).toEqual({ ok: true, value: close.getAttribute('src') });
   expect(view.slot('start-screen').hidden).toBe(true);
   view.audioPreloaded();
   await settle();
