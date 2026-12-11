@@ -53,6 +53,8 @@
   cursor: grab;
 }
 .dive-map-viewport[data-dragging="true"] { cursor: grabbing; }
+.dive-map-viewport[data-locked] { cursor: default; }
+.dive-map-viewport[data-locked] > * { visibility: hidden; }
 .dive-map-viewport .dive-map-player {
   width: var(--fx-dive-map-screen-player-size);
   height: var(--fx-dive-map-screen-player-size);

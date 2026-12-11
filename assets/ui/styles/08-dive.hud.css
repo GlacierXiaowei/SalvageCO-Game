@@ -218,8 +218,8 @@
 }
 .dive-map-legend {
   position: absolute;
-  left: var(--fx-dive-map-legend-x);
-  top: var(--fx-dive-map-legend-y);
+  right: var(--fx-dive-map-legend-inset);
+  bottom: var(--fx-dive-map-legend-inset);
   width: var(--fx-dive-map-legend-width);
   height: var(--fx-dive-map-legend-height);
   background: var(--fx-color-ink);
@@ -228,7 +228,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--fx-dive-map-legend-gap);
-  font: 800 var(--fx-dive-row-meta-font) var(--fx-font-ui-condensed);
+  font: 800 var(--fx-dive-map-legend-font) var(--fx-font-ui-condensed);
 }
 .dive-map-legend .pop-keycap { width: var(--fx-dive-map-legend-key); height: var(--fx-dive-map-legend-key); }
 .dive-exit-arrow { width: var(--fx-dive-exit-size); height: var(--fx-dive-exit-size); }

@@ -85,12 +85,9 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
       exploredCount = explored.size;
       revealKey = key;
     }
-    const onExploredDeck = (pos: readonly number[]) => {
-      const current = chartAt(pos);
-      return current.deck === deck && current.onDeck && isCharted(explored, deck, pos[0], pos[2]);
-    };
-    const chests = state.containers.filter(c => onExploredDeck(c.pos));
-    const monsters = (state.mapMonsters ?? []).filter(m => onExploredDeck(m.pos));
+    const chests = state.containers.filter(c =>
+      chartAt(c.pos).deck === deck && isCharted(explored, deck, c.pos[0], c.pos[2]));
+    const monsters = (state.mapMonsters ?? []).filter(m => chartAt(m.pos).deck === deck);
     const nextMarkKey = JSON.stringify([deck, chests.map(c => [c.id, c.pos, c.opening.done]), monsters]);
     if (nextMarkKey !== markKey) {
       markKey = nextMarkKey;

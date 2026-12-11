@@ -1003,16 +1003,15 @@
   --fx-dive-badge-cut: 4px;
   --fx-dive-map-x: 24px;
   --fx-dive-map-y: 24px;
-  --fx-dive-map-size: 248px;
-  --fx-dive-map-padding: 14px;
-  --fx-dive-map-player-size: 16px;
-  --fx-dive-map-chest-size: 12px;
-  --fx-dive-map-legend-x: 170px;
-  --fx-dive-map-legend-y: 210px;
-  --fx-dive-map-legend-width: 70px;
-  --fx-dive-map-legend-height: 32px;
-  --fx-dive-map-legend-key: 24px;
-  --fx-dive-map-legend-gap: 6px;
+  --fx-dive-map-size: 320px;
+  --fx-dive-map-player-size: 24px;
+  --fx-dive-map-chest-size: 18px;
+  --fx-dive-map-legend-inset: 8px;
+  --fx-dive-map-legend-width: 90px;
+  --fx-dive-map-legend-height: 38px;
+  --fx-dive-map-legend-key: 28px;
+  --fx-dive-map-legend-gap: 8px;
+  --fx-dive-map-legend-font: 22px;
   --fx-dive-stamina-x: 412px;
   --fx-dive-stamina-y: 472px;
   --fx-dive-stamina-width: 28px;
@@ -6878,8 +6877,8 @@ button.pop-slot {
 }
 .dive-map-legend {
   position: absolute;
-  left: var(--fx-dive-map-legend-x);
-  top: var(--fx-dive-map-legend-y);
+  right: var(--fx-dive-map-legend-inset);
+  bottom: var(--fx-dive-map-legend-inset);
   width: var(--fx-dive-map-legend-width);
   height: var(--fx-dive-map-legend-height);
   background: var(--fx-color-ink);
@@ -6888,7 +6887,7 @@ button.pop-slot {
   align-items: center;
   justify-content: center;
   gap: var(--fx-dive-map-legend-gap);
-  font: 800 var(--fx-dive-row-meta-font) var(--fx-font-ui-condensed);
+  font: 800 var(--fx-dive-map-legend-font) var(--fx-font-ui-condensed);
 }
 .dive-map-legend .pop-keycap { width: var(--fx-dive-map-legend-key); height: var(--fx-dive-map-legend-key); }
 .dive-exit-arrow { width: var(--fx-dive-exit-size); height: var(--fx-dive-exit-size); }
@@ -7150,6 +7149,8 @@ button.pop-slot {
   cursor: grab;
 }
 .dive-map-viewport[data-dragging="true"] { cursor: grabbing; }
+.dive-map-viewport[data-locked] { cursor: default; }
+.dive-map-viewport[data-locked] > * { visibility: hidden; }
 .dive-map-viewport .dive-map-player {
   width: var(--fx-dive-map-screen-player-size);
   height: var(--fx-dive-map-screen-player-size);

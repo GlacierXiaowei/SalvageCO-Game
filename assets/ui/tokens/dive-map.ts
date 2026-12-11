@@ -16,7 +16,7 @@ export const DIVE_MAP = {
 /** 缩放与迷雾参数（倍率相对「整层适配视口」的基准）。 */
 export const DIVE_MAP_VIEW = {
   zoomMax: 5, zoomStep: 1.25, wheelStep: 1.12,
-  miniSpanMeters: 22,
+  miniSpanMeters: 16,
   /** 玩家聚焦时的默认放大倍率。 */
   focusZoom: 2,
 } as const;

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RULES, TUNING } from '../../../src/data/config.ts';
-import { SHIP } from '../../../src/data/ship.ts';
+import { ORDINARY_BERTHS, SHIP } from '../../../src/data/ship.ts';
 import { publicChart, reveal, ROOMS } from '../../../src/logic/minimap.ts';
 import { publicSession } from '../../../src/logic/projection.ts';
 import { createSession } from '../../../src/logic/session.ts';
@@ -157,25 +157,30 @@ it('keeps the upward extraction arrow from covering the oxygen clock', async () 
   expect(Number(rotation)).toBeCloseTo(0);
 });
 
-it('switches five map decks and reveals container markers only in charted rooms at their actual altitude', async () => {
+it('unlocks deck tabs on the first visit and shows real containers at the fog edge without targeting them', async () => {
   const { state, query, render, shadow } = await mount();
-  const room = ROOMS.find(r => r.deck === 'B1')!;
-  const pos = [(room.x0 + room.x1) / 2, -32, (room.z0 + room.z1) / 2];
-  state.containers = [{ id: 'b1-chest', pos, level: 1, opening: { done: false } }] as State['containers'];
+  const berth = ORDINARY_BERTHS.find(b => b.id === 'middle-2')!;
+  state.containers = [{ ...berth, pos: [...berth.pos], opening: { done: false } }] as State['containers'];
   state.position = [24, -27, 0];
   state.chart = publicChart([], [24, -27, 0]);
   Object.assign(state, { mapOpen: true, pointerLocked: false });
-  render();
   const map = '[data-slot="dive-map"]';
+  const tabs = () => [...shadow.querySelectorAll<HTMLElement>(`${map} [data-deck]:not([hidden])`)].map(el => el.dataset.deck);
+  render();
   expect(query(map)?.hidden).toBe(false);
   expect(query('[data-slot="prompt"]')?.hidden).toBe(true);
-  expect([...shadow.querySelectorAll<HTMLElement>(`${map} [data-deck]`)].map(el => el.dataset.deck))
-    .toEqual(['L+2', 'L+1', 'L0', 'B1', 'B2']);
+  expect(tabs()).toEqual([]);
+  reveal(state.chart.explored, [24, -27, 0]);
+  render();
+  expect(tabs()).toEqual(['L0']);
+  reveal(state.chart.explored, [24, -31, 0]);
+  render();
+  expect(tabs()).toEqual(['L0', 'B1']);
   query(`${map} [data-deck="B1"]`)!.click();
   expect(query(`${map} .dive-deck-image`)?.getAttribute('href')).toBe('ui/maps/deck-b1.svg');
   expect(query(`${map} svg image:not([mask])`)).toBeNull();
   expect(query(`${map} .dive-map-chest`)).toBeNull();
-  reveal(state.chart.explored, [pos[0], pos[1], pos[2]]);
+  reveal(state.chart.explored, [14, -30, 1.5]);
   render();
   expect(query(`${map} .dive-map-chest`)?.getAttribute('alt')).toBe('未开宝箱');
   state.containers[0].opening.done = true;

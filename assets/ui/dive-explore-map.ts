@@ -63,12 +63,13 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   const midX = layout.viewWidth / 2, midY = layout.viewHeight / 2;
   let state: State | null = null;
   let deck: Deck = 'L0';
+  let unlocked: readonly Deck[] = [];
   let zoom = 1, centerX = 0, centerY = 0;
   let drag: { id: number; x: number; y: number } | null = null;
   const scale = () => fitDeck(deck, layout.viewWidth, layout.viewHeight) * zoom;
 
   function paint() {
-    if (!state) return;
+    if (!state || !unlocked.includes(deck)) return;
     const factor = scale();
     layer.paint(state, deck, factor, midX - centerX * factor, midY - centerY * factor);
     const progress = Math.log(zoom) / Math.log(config.zoomMax);
@@ -79,7 +80,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   }
 
   function selectDeck(next: Deck) {
-    if (!state) return;
+    if (!state || !unlocked.includes(next)) return;
     deck = next;
     tabButtons.forEach((button, index) => {
       const selected = String(DECK_ORDER[index] === deck);
@@ -100,7 +101,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   }
 
   function setZoom(next: number, x = midX, y = midY) {
-    if (!state) return;
+    if (!state || !unlocked.includes(deck)) return;
     const previous = scale();
     zoom = Math.min(config.zoomMax, Math.max(1, next));
     const change = 1 / previous - 1 / scale();
@@ -111,7 +112,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
 
   overview.addEventListener('click', resetView);
   locate.addEventListener('click', () => {
-    if (!state) return;
+    if (!state || locate.disabled) return;
     selectDeck(state.chart.deck);
     const point = deckPoint(deck, state.position[0], state.position[2]);
     zoom = config.focusZoom;
@@ -133,7 +134,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   }, { passive: false });
 
   viewport.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || drag) return;
+    if (event.button !== 0 || drag || !unlocked.length) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     viewport.setPointerCapture(event.pointerId);
     viewport.dataset.dragging = 'true';
@@ -162,9 +163,21 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
       endDrag();
       return;
     }
-    if (opening) {
-      selectDeck(next.chart.deck);
-      close.focus();
+    unlocked = DECK_ORDER.filter(deck => next.chart.explored.some(id => id.startsWith(`${deck}:`)));
+    tabButtons.forEach((button, index) => { button.hidden = !unlocked.includes(DECK_ORDER[index]); });
+    const empty = unlocked.length === 0;
+    viewport.toggleAttribute('data-locked', empty);
+    overview.disabled = empty;
+    locate.disabled = !next.chart.onDeck || !unlocked.includes(next.chart.deck);
+    slider.disabled = empty;
+    if (opening) close.focus();
+    if (empty) {
+      plus.disabled = minus.disabled = true;
+      slider.value = '0';
+      thumb.style.top = `${layout.zoomTrack - layout.zoomThumb}px`;
+    } else if (opening || !unlocked.includes(deck)) {
+      const preferred = unlocked.includes(next.chart.deck) ? next.chart.deck : unlocked.includes(deck) ? deck : unlocked[0];
+      selectDeck(preferred);
     } else {
       layer.sync(next, deck);
       paint();
