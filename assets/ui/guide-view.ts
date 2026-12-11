@@ -19,10 +19,12 @@ export type State = ReturnType<typeof publicSession> & {
   yaw: number;
   pitch: number;
   bagOpen: boolean;
+  mapOpen?: boolean;
+  mapMonsters?: readonly { id: string; pos: readonly number[] }[];
   pauseOpen?: boolean;
   pointerLocked: boolean;
   alert: keyof typeof ZH.alerts | null;
-  chart: ReturnType<typeof publicChart>;
+  chart: ReturnType<typeof publicChart> | null;
   saveLoaded: boolean;
   startSequence?: number;
   newGameSequence: number;
@@ -37,12 +39,12 @@ export type State = ReturnType<typeof publicSession> & {
   sceneLoadProgress?: number;
   sceneLoadStage?: string;
   nightVision?: boolean;
+  safe?: boolean;
   spearCharge?: number;
   diveToolProgress?: { label: string; ratio: number; recovering?: boolean };
   markAt?: number;
   mark?: string;
   combatTime?: number;
-  hideMinimap?: boolean;
   extractionPoint?: readonly [number, number, number] | null;
   waypoints?: readonly { id: string; label?: string; pos: readonly [number, number, number] }[];
   tutorialMode?: boolean;

@@ -22,6 +22,7 @@ export interface TreasureSkinEntry {
 export interface TreasureState {
   pityBlueSkin: number;
   pityPurpleSkin: number;
+  pityGold: number;
   pityTicket: number;
   ownedSkins: string[];
   totalDraws: number;
@@ -37,7 +38,7 @@ export interface TreasureRewardResult {
   readonly skinCategory?: TreasureSkinCategory;
   readonly iconKey?: SkinIconKey;
   readonly convertedFromDuplicate: boolean;
-  readonly triggeredPity: 'purple60' | 'blue10' | 'ticket15' | null;
+  readonly triggeredPity: 'gold60' | 'purple30' | 'blue10' | 'ticket15' | null;
 }
 
 export interface TreasureBatch {
@@ -65,7 +66,7 @@ export function treasureDrawAvailability(money: number, totalDraws: number, coun
 export type TreasureDrawResult = { ok: true; batch: TreasureBatch }
   | { ok: false; code: typeof TREASURE_DRAW_OPTIONS[TreasureDrawCount]['failure'] };
 
-export const TREASURE_PITY_CAPS = { pityBlueSkin: 10, pityPurpleSkin: 60, pityTicket: 15 } as const;
+export const TREASURE_PITY_CAPS = { pityBlueSkin: 10, pityPurpleSkin: 30, pityGold: 60, pityTicket: 15 } as const;
 
 export const TREASURE_SKINS: readonly TreasureSkinEntry[] = [
   { id: 'blue-weapon', name: '荧海撬棍皮肤', rarity: 'blue', category: 'weapon', iconKey: 'crowbar' },
@@ -82,12 +83,19 @@ export const TREASURE_SKINS: readonly TreasureSkinEntry[] = [
   { id: 'red-monster', name: '深渊红怪兽皮肤', rarity: 'red', category: 'monster', iconKey: 'monsterAngler' },
 ];
 
-const CASH_BY_RARITY: Readonly<Record<SkinRarity, number>> = {
-  blue: 30_000, purple: 150_000, gold: 500_000, red: 2_000_000,
-};
+export const TREASURE_CASH = {
+  white: [500, 2_000, 3_000, 5_000],
+  blue: 30_000,
+  purple: 200_000,
+  gold: 1_200_000,
+  red: 50_000_000,
+} as const;
+
+export const TREASURE_TICKET_AMOUNT = 1;
+const FIRST_TEN_CASH = { normal: 150_000, fast: 500_000 } as const;
 
 export function createTreasureState(): TreasureState {
-  return { pityBlueSkin: 0, pityPurpleSkin: 0, pityTicket: 0, ownedSkins: [], totalDraws: 0, drawSeed: 0 };
+  return { pityBlueSkin: 0, pityPurpleSkin: 0, pityGold: 0, pityTicket: 0, ownedSkins: [], totalDraws: 0, drawSeed: 0 };
 }
 
 type Selection =
@@ -95,13 +103,13 @@ type Selection =
   | { kind: 'ticket'; rarity: 'blue' };
 
 const TICKET = { kind: 'ticket', rarity: 'blue' } as const;
-const cashSelection = (rarity: SkinRarity): Selection => ({ kind: 'cash', rarity, amount: CASH_BY_RARITY[rarity] });
+const cashSelection = (rarity: SkinRarity): Selection => ({ kind: 'cash', rarity, amount: TREASURE_CASH[rarity] });
 
 const NATURAL_POOL: readonly { below: number; selection: Selection }[] = [
-  { below: 280, selection: { kind: 'cash', rarity: 'white', amount: 500 } },
-  { below: 480, selection: { kind: 'cash', rarity: 'white', amount: 2_000 } },
-  { below: 600, selection: { kind: 'cash', rarity: 'white', amount: 3_000 } },
-  { below: 680, selection: { kind: 'cash', rarity: 'white', amount: 5_000 } },
+  { below: 280, selection: { kind: 'cash', rarity: 'white', amount: TREASURE_CASH.white[0] } },
+  { below: 480, selection: { kind: 'cash', rarity: 'white', amount: TREASURE_CASH.white[1] } },
+  { below: 600, selection: { kind: 'cash', rarity: 'white', amount: TREASURE_CASH.white[2] } },
+  { below: 680, selection: { kind: 'cash', rarity: 'white', amount: TREASURE_CASH.white[3] } },
   { below: 780, selection: TICKET },
   { below: 920, selection: cashSelection('blue') },
   { below: 980, selection: cashSelection('purple') },
@@ -115,10 +123,13 @@ function selectReward(state: TreasureState, rng: Rng): {
   selection: Selection;
   triggeredPity: TreasureRewardResult['triggeredPity'];
 } {
+  if (state.pityGold === TREASURE_PITY_CAPS.pityGold) {
+    return { selection: cashSelection('gold'), triggeredPity: 'gold60' };
+  }
   if (state.pityPurpleSkin === TREASURE_PITY_CAPS.pityPurpleSkin) {
     const value = roll(rng);
     const rarity: SkinRarity = value < 750 ? 'purple' : value < 950 ? 'gold' : 'red';
-    return { selection: cashSelection(rarity), triggeredPity: 'purple60' };
+    return { selection: cashSelection(rarity), triggeredPity: 'purple30' };
   }
   if (state.pityBlueSkin === TREASURE_PITY_CAPS.pityBlueSkin) {
     const value = roll(rng);
@@ -131,7 +142,7 @@ function selectReward(state: TreasureState, rng: Rng): {
 }
 
 const ticketReward = (triggeredPity: TreasureRewardResult['triggeredPity'] = null): TreasureRewardResult => ({
-  kind: 'ticket', rarity: 'blue', name: '合同刷新券', amount: 1, convertedFromDuplicate: false, triggeredPity,
+  kind: 'ticket', rarity: 'blue', name: '合同刷新券', amount: TREASURE_TICKET_AMOUNT, convertedFromDuplicate: false, triggeredPity,
 });
 
 const cashReward = (
@@ -146,17 +157,17 @@ function settleReward(company: Company, rng: Rng): TreasureRewardResult {
   const state = company.treasure;
   state.pityPurpleSkin = Math.min(TREASURE_PITY_CAPS.pityPurpleSkin, state.pityPurpleSkin + 1);
   state.pityBlueSkin = Math.min(TREASURE_PITY_CAPS.pityBlueSkin, state.pityBlueSkin + 1);
+  state.pityGold = Math.min(TREASURE_PITY_CAPS.pityGold, state.pityGold + 1);
   state.pityTicket = Math.min(TREASURE_PITY_CAPS.pityTicket, state.pityTicket + 1);
   const { selection, triggeredPity } = selectReward(state, rng);
 
+  if (selection.rarity !== 'white') state.pityBlueSkin = 0;
+  if (isPurpleOrBetter(selection.rarity)) state.pityPurpleSkin = 0;
+  if (selection.rarity === 'gold' || selection.rarity === 'red') state.pityGold = 0;
   if (selection.kind === 'ticket') {
     state.pityTicket = 0;
-    company.refreshTickets += 1;
+    company.refreshTickets += TREASURE_TICKET_AMOUNT;
     return ticketReward(triggeredPity);
-  }
-  if (selection.rarity !== 'white') {
-    state.pityBlueSkin = 0;
-    if (selection.rarity !== 'blue') state.pityPurpleSkin = 0;
   }
   company.money += selection.amount;
   return cashReward(selection.rarity, selection.amount, triggeredPity);
@@ -178,8 +189,8 @@ function ensureNormalFirstTenPurple(company: Company, rewards: TreasureRewardRes
   const replaced = rewards[slot];
   if (replaced.kind === 'cash') company.money -= replaced.amount;
   else if (replaced.kind === 'ticket') company.refreshTickets -= replaced.amount;
-  company.money += CASH_BY_RARITY.purple;
-  rewards[slot] = cashReward('purple', CASH_BY_RARITY.purple, replaced.triggeredPity);
+  company.money += FIRST_TEN_CASH.normal;
+  rewards[slot] = cashReward('purple', FIRST_TEN_CASH.normal, replaced.triggeredPity);
   const trailing = rewards.length - 1 - slot;
   company.treasure.pityBlueSkin = Math.min(company.treasure.pityBlueSkin, trailing);
   company.treasure.pityPurpleSkin = Math.min(company.treasure.pityPurpleSkin, trailing);
@@ -211,8 +222,8 @@ export function drawTreasure(
       company.refreshTickets += 1;
       rewards.push(ticketReward());
     }
-    company.money += CASH_BY_RARITY.gold;
-    rewards.push(cashReward('gold', CASH_BY_RARITY.gold));
+    company.money += FIRST_TEN_CASH.fast;
+    rewards.push(cashReward('gold', FIRST_TEN_CASH.fast));
     state.totalDraws += 4;
   } else if (isFirstTen) {
     ensureNormalFirstTenPurple(company, rewards);

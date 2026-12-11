@@ -99,7 +99,12 @@
       "ui/icons/warning-badge.svg",
       "ui/icons/warning.svg",
       "ui/icons/watch.png",
-      "ui/icons/wrench-equipment.svg"
+      "ui/icons/wrench-equipment.svg",
+      "ui/maps/deck-b1.svg",
+      "ui/maps/deck-b2.svg",
+      "ui/maps/deck-l0.svg",
+      "ui/maps/deck-l1.svg",
+      "ui/maps/deck-l2.svg"
     ]
   },
   "subAssets": [

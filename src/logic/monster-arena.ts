@@ -1250,7 +1250,7 @@ export function stepMonsterArena(
   const placements = s.arena.placements,ai=s.arena.ship;
   if(ai){
     if(i.spawn===6)i={...i,reset:true};
-    // Stair shafts suppress attacking and hide the crosshair (3B2-P7).
+    // In safe zones, weapon attacks are blocked and only the repair kit can be used.
     // Safe zone = shaft interior (0.28 m in / 0.16 m out hysteresis) or the open sea outside the hull; committed once per frame.
     ai.updateSafeZone(s.targets.filter(t=>t.hp>0),s.position);
     s.safe=ai.playerSafe;
@@ -1258,7 +1258,10 @@ export function stepMonsterArena(
   } else if(s.layout.safeRoom) {
     s.safe=isInsideSafeRoom(s.position,s.layout.safeRoom,s.safe);
   }
-  stepCombatSandbox(s, i, dt, externalSwim);
+  const room=s.layout.safeRoom;
+  const safeAt=ai ? (p: Point) => ai.nav.isInSafeZone(p,s.safe)
+    : room ? (p: Point) => isInsideSafeRoom(p,room,s.safe) : undefined;
+  stepCombatSandbox(s, i, dt, externalSwim, safeAt);
   if (i.reset) {
     if(ai){resetShipSquad(s,ai);return;}
     // T：满血满弹，并把当前这组怪按原站位重新刷出（满盾）。

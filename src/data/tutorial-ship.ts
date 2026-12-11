@@ -134,10 +134,11 @@ export const TUTORIAL_SAFE_ROOM = {
   min: [x0, SHIP.deck, -halfZ + SHIP.partition] as Point,
   max: [x1 - SHIP.partition, bridgeCeiling, halfZ - SHIP.partition] as Point,
 };
-export const TUTORIAL_SAFE_ROOM_LAMP = {
-  pos: [bridgeCenterX, bridgeCeiling, 0] as Point,
-  parts: buildCeilingUvLamp(),
-};
+export const TUTORIAL_SAFE_ROOM_LAMP_PARTS = buildCeilingUvLamp();
+export const TUTORIAL_SAFE_ROOM_LAMPS: readonly { id: string; pos: Point; turns: number }[] = [
+  { id: 'interior', pos: [bridgeCenterX, bridgeCeiling, 0], turns: 0 },
+  { id: 'entrance', pos: [x0 - 0.14, bridgeCeiling, 0], turns: 1 },
+];
 
 export interface TutorialWaypoint {
   id: string;
@@ -203,10 +204,12 @@ export function tutorialShipSolids(): Solid[] {
     span(`bridge-front-${s}`, x0, x0 + partition, SHIP.deck, roof, s > 0 ? bd : -halfZ, s > 0 ? halfZ : -bd);
   }
   span('bridge-lintel', x0, x0 + partition, SHIP.deck + doorHeight, roof, -bd, bd);
-  const [lx, ly, lz] = TUTORIAL_SAFE_ROOM_LAMP.pos;
-  TUTORIAL_SAFE_ROOM_LAMP.parts.solids.forEach(({ min, max }, index) => {
-    span(`bridge-uv-lamp-${index}`, lx + min[0], lx + max[0], ly + min[1], ly + max[1], lz + min[2], lz + max[2]);
-  });
+  for (const { id, pos: [lx, ly, lz], turns } of TUTORIAL_SAFE_ROOM_LAMPS) {
+    TUTORIAL_SAFE_ROOM_LAMP_PARTS.solids.forEach(({ min, max }, index) => {
+      const [ax, az, bx, bz] = turns ? [-max[2], min[0], -min[2], max[0]] : [min[0], min[2], max[0], max[2]];
+      span(`bridge-uv-lamp-${id}-${index}`, lx + ax, lx + bx, ly + min[1], ly + max[1], lz + az, lz + bz);
+    });
+  }
 
   // 船底防钻板（y <= -25.25 实心封底）与船体四周海床空气墙（封至 y = -25.0）
   const [bx0, by0, bz0] = TUTORIAL_BOUNDS.min;

@@ -60,7 +60,7 @@ pnpm exec forgeax project preview --port 4178
 
 ### 容易找错的入口
 
-- **主游戏场景**：`forge.json` 的 engine root → `assets/game.pack.ts` → `assets/world/world.pack.ts` / `assets/scene.pack.ts`。**正式下潜已由 `S4-T4-1` 切换为五层大货轮异步流式加载（`src/logic/freighter-layout.ts` + `src/view/freighter-streamer.ts`）与潜艇出生/撤离**，旧木板船与水面小船已从主下潜场景移除；`T4-2` 刷箱/刷怪/撬棍门锁与 `T4-3` 五层小地图将分步跟进。
+- **主游戏场景**：`forge.json` 的 engine root → `assets/game.pack.ts` → `assets/world/world.pack.ts` / `assets/scene.pack.ts`。**正式下潜已由 `S4-T4-1` 切换为五层大货轮异步流式加载（`src/logic/freighter-layout.ts` + `src/view/freighter-streamer.ts`）与潜艇出生/撤离**，旧木板船与水面小船已从主下潜场景移除；`T4-2` 刷箱/刷怪/撬棍门锁仍按 S4 计划推进。五层小地图和全屏探索地图由 `T4-3 / UI-T11` 接入。
 - **房间与战斗试验场**：全部由 `assets/player/player.ts` + `assets/freighter-preview.pack.ts` 路由承载，详见上方[试验场与测试房间速查表](#试验场与测试房间速查表)。`assets/scene.pack.ts` 中仍保留早期五舱样板。
 - **UI 设计稿与游戏 UI**：[Pencil 交接](../docs/art/design/pencil/设计交接.md)记录 `UI_design_cover.pen` 全流程 52 画板总览（含开始/大厅/HUD/结算/秘宝/潜能）。游戏内界面由 frontend root `assets/ui/ui.pack.ts` 挂载（UI 专属工作分支在 `.worktrees/ui-s15`，`feat/ui-s15`）。界面意图走 `salvage/ui`，状态走 `salvage/state`。跨层问题从 `player.ts` 的收发和 `src/logic/projection.ts` 查起。
 
@@ -111,7 +111,7 @@ pnpm exec forgeax project preview --port 4178
 | economy.ts | 公司账本：入场费、解锁、出售、旧版维护账单/还款（待按 `economy.md` §4.9–4.12 同步重构）、升级、修复器库存 | economy |
 | hub.ts | 旧 3D 大厅步行遗留规则（`walkDelta`、`stationAt`） | 已切为 2D 大厅 |
 | atmosphere.ts | 黑暗与头灯：`darkness(y)`、`airAt(screen, y)`（雾、主光、天空光、背景色、头灯强度、相机远裁剪面 `far`）；`facingQuat`、`forwardOf` 是相机和模型共用的朝向约定 | danger §12.1、performance |
-| minimap.ts | 探索地图：舱室表 `ROOMS`、标记 `MARKS`（小船 / 舱口 / 破洞）、`deckAt`、`chartAt`、`reveal`（进过才揭示）、`publicChart` | map §10.4 |
+| minimap.ts | 五层空间判定、逐局揭雾、同层怪物感知与地图状态投影 | [地图与关卡](../docs/gdd/map.md#103-导航与-2d-分层探索地图) |
 | voxel-mesh.ts | 体素网格生成：`meshVoxels`（三维数组进，贪心共面合并后的网格出，每面纯色顶点色，四类表面各一组；`grid.pad` 为分块时多算的一圈，不出面） | art §8.2 |
 | voxelize.ts | `voxelize(model, unit, range?)`：把用米描述的几何体栅格化成 `VoxelGrid`；给了 `range` 就只生成这一块（分块生成）；`modelBounds`、`modelCells` | art §8.2 |
 | placement.ts | 容器和散落物品的摆放：`containerFacing`（正面朝走廊）、`containerPose`（箱盖 / 柜门绕铰链转）、`containerPoint`、`itemLift`、`ITEM_SPIN`、`ITEM_AURA`（紫 / 金 / 红物品的品质色点光） | loot、art |
@@ -181,6 +181,7 @@ pnpm exec forgeax project preview --port 4178
 | [panel-motion.ts](assets/ui/panel-motion.ts) | 可复用的三拍入场与图钉退场；弹窗栈与水下背包共用。 |
 | [spatial-router.ts](assets/ui/spatial-router.ts)、[spatial-motion.ts](assets/ui/spatial-motion.ts)、[equipment-view.ts](assets/ui/equipment-view.ts) | 大厅、公告板、整备台与装备页切换和返回；合同轨道共享滚动与中断；装备视图负责三页签投影与动效。 |
 | [dive-hud.ts](assets/ui/dive-hud.ts)、[dive-minimap.ts](assets/ui/dive-minimap.ts) | 水下 HUD 状态与交互提示、探索小地图及潜艇边缘指引。既有背包、引导、结算由 HUD 控制器挂载。 |
+| [dive-explore-map.ts](assets/ui/dive-explore-map.ts)、[dive-map-fog.ts](assets/ui/dive-map-fog.ts) | 全屏地图、楼层和视口操作，以及小地图与全屏地图共享的 Canvas 迷雾缓存。 |
 | [tokens/dive-hud.ts](assets/ui/tokens/dive-hud.ts)、[styles/08-dive.hud.css](assets/ui/styles/08-dive.hud.css) | Pencil 水下 HUD 共用组件、三态布局的 Token 与样式。 |
 | [start-pages.ts](assets/ui/start-pages.ts)、[loading-page.ts](assets/ui/loading-page.ts)、[hub-pages.ts](assets/ui/hub-pages.ts) | 分别渲染开始页与三个弹窗、四色通用加载页、打捞大厅与侧边菜单。 |
 | assets/ui/save-store.ts | 存档读写口，走造化 SDK `storage`（本地开发落到 localStorage） |

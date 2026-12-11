@@ -89,7 +89,7 @@ export interface CombatSandbox {
   hurtAt: number;
   /** 最近一次打中目标的时间与结果（准星中央 ✕ 命中标记：白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。 */
   markAt: number; mark: 'flesh' | 'shell' | 'kill';
-  /** 玩家在楼梯井安全区内（由实船竞技场每帧写入）：所有武器与道具不出手，E 冲刺只位移不伤害，HUD 隐藏准心。 */
+  /** 玩家在安全区内：仅便携修复器可用，E 冲刺只位移不伤害，HUD 隐藏准心。 */
   safe: boolean;
   /** 玩家眩晕剩余秒数：期间锁定移动、冲刺、开火与技能，只保留慢速转视角。 */
   stun: number;
@@ -199,9 +199,13 @@ function strike(s: CombatSandbox,t: Target,amount: number,dir: Point,source: Hit
   t.lastHitAt=s.time; t.lastSource=source; t.lastHitDir=dir; t.lastHeavy=push>0; t.lastGuarded=guarded;
   if (source==='saw') t.lastSawAt=s.time;
   s.lastHit={target:t,damage};
-  const kill=t.monster!==undefined&&t.hp<=0;
-  if (kill || s.markAt!==s.time || s.mark!=='kill') s.mark=kill?'kill':guarded?'shell':'flesh';
-  s.markAt=s.time;
+  const lethal=t.hp===0;
+  const kill=lethal&&t.monster!==undefined;
+  // HUD snapshots are periodic; keep the killing blow through the next snapshot.
+  if (lethal || s.mark!=='kill' || s.time-s.markAt>=2*TUNING.hudInterval) {
+    s.mark=lethal?'kill':guarded?'shell':'flesh';
+    s.markAt=s.time;
+  }
   if (kill) stop=Math.max(stop,HIT_STOP.kill);
   // 远程只顿被击目标；电锯在同一跳结算完所有目标后统一顿挫。
   if (source!=='harpoon' && source!=='mine' && source!=='saw') s.hitStop=Math.max(s.hitStop,stop);
@@ -254,7 +258,7 @@ function startRush(s: CombatSandbox,kind: Rush['kind'],dir: Point): void {
 function rushProgress(rush: Rush,t: number): number {
   return (1-Math.exp(-rush.decay*t))/(1-Math.exp(-rush.decay*rush.duration));
 }
-function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
+function stepRush(s: CombatSandbox,rush: Rush,dt: number,safeAt?: (p: Point) => boolean): void {
   const t0=rush.duration-rush.left, t1=t0+Math.min(dt,rush.left);
   const delta=add(ZERO,rush.dir,rush.distance*(rushProgress(rush,t1)-rushProgress(rush,t0)));
   const wall=wallTime(s,s.position,delta,body), end=advance(s.position,delta,wall);
@@ -269,7 +273,9 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
   for (const t of s.targets) {
     if (t.hp<=0 || rush.hit.has(t) || s.safe) continue;
     const box=boxOf(t);
-    if (entry(s.position,actual,box,body)<=1 || (tip && entry(s.position,tip,box,[0.22,0.22,0.22])<=1)) {
+    const contact=entry(s.position,actual,box,body);
+    if ((contact<=1 || (tip && entry(s.position,tip,box,[0.22,0.22,0.22])<=1)) &&
+        !safeAt?.(add(s.position,actual,Math.min(1,contact)))) {
       rush.hit.add(t);
       if (rush.kind==='dash') {
         strike(s,t,rush.damage,rush.dir,'dash',HIT_STOP.dash,KNOCK.dash);
@@ -282,6 +288,7 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number): void {
     }
   }
   s.position=end; rush.left=remaining(rush.left,dt);
+  if(safeAt) s.safe=safeAt(end);
   if (rush.left===0) s.rush=null;
 }
 function reload(s: CombatSandbox): void {
@@ -668,7 +675,7 @@ export function equipWeapon(s: CombatSandbox, tool: LabTool | undefined, occupie
 }
 export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number, externalSwim?: {
   moving: boolean; sprinting: boolean; durationMultiplier?: number; recoveryMultiplier?: number;
-}): void {
+}, safeAt?: (p: Point) => boolean): void {
   if(i.reset) {
     const time=s.time,serial=s.serial,tool=s.tool,hand=s.hand;
     Object.assign(s,createCombatSandbox(s.layout),{time,serial,tool,hand,switchedAt:time});
@@ -678,14 +685,14 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
   s.events=s.events.filter(e=>s.time-e.at<2.2);
   // 眩晕：吞掉移动、冲刺、开火、换弹、技能、检视与切换道具输入（视角由调用方减速）。
   if(s.stun>0) i={...i,forward:0,right:0,up:0,sprint:false,held:false,pressed:false,released:false,dash:false,reload:false,slot:undefined,inspect:false};
-  // 安全区内取消蓄力与待出手攻击，便携修复器仍可开始和完成读条。
-  if(s.safe) {
-    s.pendingStrike=null; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0;
-  }
   refillTimers(s,dt); stepTargets(s,dt);
   if(i.slot!==undefined) {
     cancelInspect(s);
     equipWeapon(s,LAB_TOOLS[i.slot-1]);
+  }
+  if(s.safe) {
+    i={...i,held:false,pressed:i.pressed && s.hand==='weapon' && s.tool==='repair',released:false,dash:false};
+    s.pendingStrike=null; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0;
   }
   const dir:Point=[Math.sin(i.yaw)*Math.cos(i.pitch),Math.sin(i.pitch),-Math.cos(i.yaw)*Math.cos(i.pitch)];
   if(i.reload) {
@@ -724,7 +731,7 @@ export function stepCombatSandbox(s: CombatSandbox,i: CombatLabInput,dt: number,
     else startRush(s,'thrust',dir);
   }
   const sawingNow=!s.safe && !s.inspect && s.hand==='weapon' && s.tool==='saw' && i.held && !s.rush && s.sawSeconds>0 && !s.overheated;
-  if(s.rush) stepRush(s,s.rush,dt);
+  if(s.rush) stepRush(s,s.rush,dt,safeAt);
   else {
     const recoiling=s.recoilVel!==ZERO;
     if((moving && !externalSwim) || recoiling) {
@@ -789,5 +796,5 @@ export function combatHud(s: CombatSandbox) {
   const status=(s.stun>0?'眩晕 '+s.stun.toFixed(1)+'s  ·  ':'')+(s.hand==='empty'?'[8] 空手':'['+(LAB_TOOLS.indexOf(s.tool)+1)+'] '+LAB_NAMES[s.tool]+'  ·  '+extras[s.tool])+'  |  体力 '+Math.round(s.stamina)+'  ·  生命 '+Math.round(s.hp)+'  ·  E '+s.charges+'/3';
   return {status,hit,spear:{active:spearActive,progress:spearActive?s.charge:0},bar,
     keys:'1–7 换装　8 空手　E 突进　R 装填　H 受伤　T 复位　·　靠近自动拾箭',
-    hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark as string, time:s.time, stun:s.stun, safe:s.safe};
+    hurtAt:s.hurtAt, markAt:s.markAt, mark:s.mark, time:s.time, stun:s.stun, safe:s.safe};
 }

@@ -100,29 +100,32 @@ describe('treasure pity and pure-cash pool', () => {
   it('clears both rarity pity counts when blue pity awards purple+ cash and then awards a deferred ticket', () => {
     const session = funded(800_000, { pityBlueSkin: 9, pityPurpleSkin: 24, pityTicket: 14, drawSeed: 2 });
     expect(drawBatch(session, 1).rewards[0]).toMatchObject({
-      kind: 'cash', rarity: 'purple', amount: 150_000, triggeredPity: 'blue10',
+      kind: 'cash', rarity: 'purple', amount: 200_000, triggeredPity: 'blue10',
     });
     expect(session.company.treasure).toMatchObject({ pityBlueSkin: 0, pityPurpleSkin: 0, pityTicket: 15 });
     expect(drawBatch(session, 1).rewards[0]).toMatchObject({ kind: 'ticket', triggeredPity: 'ticket15' });
   });
 
-  it('gives purple-or-better cash at draw 60, then gives the deferred ticket immediately', () => {
-    const session = funded(800_000, { pityBlueSkin: 9, pityPurpleSkin: 59, pityTicket: 14, totalDraws: 59 });
+  it.each([
+    ['purple', 30, 200_000, { pityPurpleSkin: 29 }, 'purple30'],
+    ['gold', 60, 1_200_000, { pityPurpleSkin: 29, pityGold: 59 }, 'gold60'],
+  ] as const)('gives %s cash at draw %i, then gives the deferred ticket', (rarity, draw, amount, counters, pity) => {
+    const session = funded(800_000, { pityBlueSkin: 9, pityTicket: 14, totalDraws: draw - 1, ...counters });
     expect(drawBatch(session, 1)).toMatchObject({
-      batchId: 60, rewards: [{ kind: 'cash', rarity: 'purple', amount: 150_000, triggeredPity: 'purple60' }],
+      batchId: draw, rewards: [{ kind: 'cash', rarity, amount, triggeredPity: pity }],
     });
     expect(session.company.treasure).toMatchObject({ pityBlueSkin: 0, pityPurpleSkin: 0, pityTicket: 15 });
     expect(drawBatch(session, 1)).toMatchObject({
-      batchId: 61, rewards: [{ kind: 'ticket', rarity: 'blue', amount: 1, triggeredPity: 'ticket15' }],
+      batchId: draw + 1, rewards: [{ kind: 'ticket', rarity: 'blue', amount: 1, triggeredPity: 'ticket15' }],
     });
-    expect(session.company.treasure).toMatchObject({ pityBlueSkin: 1, pityPurpleSkin: 1, pityTicket: 0 });
+    expect(session.company.treasure).toMatchObject({ pityBlueSkin: 0, pityPurpleSkin: 1, pityTicket: 0 });
     expect(session.company.refreshTickets).toBe(1);
   });
 
   it('triggers ticket pity independently when both rarity counts are below their limit', () => {
-    const session = funded(800_000, { pityBlueSkin: 2, pityPurpleSkin: 35, pityTicket: 14 });
+    const session = funded(800_000, { pityBlueSkin: 2, pityPurpleSkin: 25, pityTicket: 14 });
     expect(drawBatch(session, 1).rewards[0]).toMatchObject({ kind: 'ticket', rarity: 'blue', triggeredPity: 'ticket15' });
-    expect(session.company.treasure).toMatchObject({ pityBlueSkin: 3, pityPurpleSkin: 36, pityTicket: 0 });
+    expect(session.company.treasure).toMatchObject({ pityBlueSkin: 0, pityPurpleSkin: 26, pityTicket: 0 });
   });
 
   it.each([
@@ -130,20 +133,20 @@ describe('treasure pity and pure-cash pool', () => {
     [12, 'cash', 'white', 2_000, [4, 22, 7]],
     [6, 'cash', 'white', 3_000, [4, 22, 7]],
     [1, 'cash', 'white', 5_000, [4, 22, 7]],
-    [2, 'ticket', 'blue', 1, [4, 22, 0]],
+    [2, 'ticket', 'blue', 1, [0, 22, 0, 59]],
     [41, 'cash', 'blue', 30_000, [0, 22, 7]],
     [30, 'cash', 'blue', 30_000, [0, 22, 7]],
-    [4, 'cash', 'purple', 150_000, [0, 0, 7]],
-    [36, 'cash', 'purple', 150_000, [0, 0, 7]],
-    [67, 'cash', 'gold', 500_000, [0, 0, 7]],
-    [104, 'cash', 'gold', 500_000, [0, 0, 7]],
-    [373, 'cash', 'red', 2_000_000, [0, 0, 7]],
-    [43, 'cash', 'red', 2_000_000, [0, 0, 7]],
+    [4, 'cash', 'purple', 200_000, [0, 0, 7, 59]],
+    [36, 'cash', 'purple', 200_000, [0, 0, 7, 59]],
+    [67, 'cash', 'gold', 1_200_000, [0, 0, 7, 0]],
+    [104, 'cash', 'gold', 1_200_000, [0, 0, 7, 0]],
+    [373, 'cash', 'red', 50_000_000, [0, 0, 7, 0]],
+    [43, 'cash', 'red', 50_000_000, [0, 0, 7, 0]],
   ] as const)('settles seed %i at its natural interval with only the applicable counters reset',
-    (drawSeed, kind, rarity, amount, [pityBlueSkin, pityPurpleSkin, pityTicket]) => {
-      const session = funded(800_000, { drawSeed, pityBlueSkin: 3, pityPurpleSkin: 21, pityTicket: 6 });
+    (drawSeed, kind, rarity, amount, [pityBlueSkin, pityPurpleSkin, pityTicket, pityGold = 59]) => {
+      const session = funded(800_000, { drawSeed, pityBlueSkin: 3, pityPurpleSkin: 21, pityTicket: 6, pityGold: 58 });
       expect(drawBatch(session, 1).rewards[0]).toMatchObject({ kind, rarity, amount, triggeredPity: null });
-      expect(session.company.treasure).toMatchObject({ pityBlueSkin, pityPurpleSkin, pityTicket });
+      expect(session.company.treasure).toMatchObject({ pityBlueSkin, pityPurpleSkin, pityTicket, pityGold });
     });
 
   it('never drops skins in natural draws', () => {
@@ -156,7 +159,7 @@ describe('treasure pity and pure-cash pool', () => {
   });
 
   it('guarantees at least purple cash in normal mode first ten-draw and keeps higher natural rolls', () => {
-    const upgraded = funded(550_000, { drawSeed: 0, totalDraws: 0 });
+    const upgraded = funded(550_000, { drawSeed: 5, totalDraws: 0 });
     const normalBatch = drawBatch(upgraded, 10, 'normal');
     expect(normalBatch.rewards).toHaveLength(10);
     expect(normalBatch.rewards.some(r => r.kind === 'cash' && r.rarity === 'purple' && r.amount === 150_000)).toBe(true);
@@ -166,7 +169,7 @@ describe('treasure pity and pure-cash pool', () => {
     // Seed 67 hits gold on draw 0; normal first ten-draw must preserve that gold reward.
     const higher = funded(550_000, { drawSeed: 67, totalDraws: 0 });
     const higherBatch = drawBatch(higher, 10, 'normal');
-    expect(higherBatch.rewards[0]).toMatchObject({ kind: 'cash', rarity: 'gold', amount: 500_000 });
+    expect(higherBatch.rewards[0]).toMatchObject({ kind: 'cash', rarity: 'gold', amount: 1_200_000 });
   });
 
   it('guarantees gold cash and 3 extra tickets in fast mode first ten-draw without altering later rolls', () => {
@@ -194,7 +197,7 @@ describe('treasure V1 saves', () => {
     const { treasure: _treasure, ...legacy } = toSave(createSession(42), true);
     expect(parseSave({ ...legacy, money: 800_000 })).toMatchObject({
       money: 800_000,
-      treasure: { pityBlueSkin: 0, pityPurpleSkin: 0, pityTicket: 0, ownedSkins: [], totalDraws: 0, drawSeed: 0 },
+      treasure: { pityBlueSkin: 0, pityPurpleSkin: 0, pityGold: 0, pityTicket: 0, ownedSkins: [], totalDraws: 0, drawSeed: 0 },
     });
     const target = createSession(7);
     expect(applySave(target, legacy)).not.toBeNull();
@@ -203,8 +206,21 @@ describe('treasure V1 saves', () => {
     });
   });
 
+  it('loads a V1 save with the old purple limit without discarding progress', () => {
+    const session = funded(800_000, { pityBlueSkin: 8, pityPurpleSkin: 59, pityTicket: 11, totalDraws: 250 });
+    const { pityGold: _pityGold, ...oldTreasure } = session.company.treasure;
+    const save = { ...toSave(session, true), treasure: oldTreasure };
+    const target = createSession(7);
+    expect(applySave(target, save)).not.toBeNull();
+    expect(target.company.money).toBe(800_000);
+    expect(target.company.treasure).toMatchObject({
+      pityBlueSkin: 8, pityPurpleSkin: 30, pityGold: 0, pityTicket: 11, totalDraws: 250,
+    });
+    expect(drawBatch(target, 1).rewards[0].triggeredPity).toBe('purple30');
+  });
+
   it('round-trips the next roll and copies the owned skin list for storage', () => {
-    const session = funded(800_000, { pityBlueSkin: 9, totalDraws: 10, drawSeed: 0 });
+    const session = funded(800_000, { pityBlueSkin: 9, pityGold: 58, totalDraws: 80, drawSeed: 0 });
     applyTreasureCommand(session, { action: 'treasure-draw', count: 1 });
     const save = toSave(session, true);
     expect(save.treasure?.ownedSkins).not.toBe(session.company.treasure.ownedSkins);
@@ -216,7 +232,7 @@ describe('treasure V1 saves', () => {
   });
 
   it.each([
-    { pityBlueSkin: 11 }, { pityPurpleSkin: 60.5 }, { pityTicket: -1 },
+    { pityBlueSkin: 11 }, { pityPurpleSkin: 31 }, { pityGold: 61 }, { pityTicket: -1 },
     { totalDraws: Infinity }, { drawSeed: 0x1_0000_0000 },
     { ownedSkins: ['missing-skin'] }, { ownedSkins: [TREASURE_SKINS[0].id, TREASURE_SKINS[0].id] },
   ])('rejects present treasure data with invalid fields (%o)', (invalid) => {

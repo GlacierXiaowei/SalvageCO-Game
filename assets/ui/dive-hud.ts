@@ -1,6 +1,7 @@
 import { ammoLabel } from '../../src/logic/combat-sandbox.ts';
 import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
-import { mineCount, repairUses } from '../../src/logic/consumable-slots.ts';
+import { mineCount } from '../../src/logic/consumable-slots.ts';
+import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
@@ -10,6 +11,8 @@ import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar,
   popKeycap, vectorPath } from './components.ts';
 import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap, projectWaypoint } from './dive-minimap.ts';
+import { createDiveExploreMap } from './dive-explore-map.ts';
+import { createDiveMapFog } from './dive-map-fog.ts';
 import type { PopMotionController } from './pop-motion.ts';
 import { iconImg } from './pop-plate.ts';
 import { lootIcon, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
@@ -37,31 +40,34 @@ export function syncHurtFlash(el: HTMLElement, hurtAt: number, time: number, las
   return hurtAt;
 }
 
-export function resetHitmark(el: HTMLElement): void {
-  el.classList.remove('active', 'shell', 'kill');
-}
-
-/** 根据命中时间戳与类型重放准星中心 `×` 动画，返回更新后的 `lastMarkAt`。 */
-export function syncHitmark(
-  el: HTMLElement,
-  markAt: number | undefined,
-  time: number | undefined,
-  mark: string | undefined,
-  lastMarkAt: number,
-): number {
-  if (markAt === undefined || time === undefined || markAt === lastMarkAt) return lastMarkAt;
-  if (markAt > lastMarkAt && time - markAt < 0.3) {
-    resetHitmark(el);
-    void el.offsetWidth;
-    if (mark && mark !== 'flesh') el.classList.add(mark);
-    el.classList.add('active');
-  }
-  return markAt;
+export function createHitmark(el: HTMLElement) {
+  let lastMarkAt = -10;
+  const clear = () => el.classList.remove('active', 'shell', 'kill');
+  el.addEventListener('animationend', clear);
+  return {
+    sync(visible: boolean, markAt?: number, time?: number, mark?: string) {
+      if (!visible) clear();
+      if (markAt === undefined || time === undefined || markAt === lastMarkAt) return;
+      if (visible && markAt > lastMarkAt && time - markAt < 0.3) {
+        clear();
+        void el.offsetWidth;
+        if (mark && mark !== 'flesh') el.classList.add(mark);
+        el.classList.add('active');
+      }
+      lastMarkAt = markAt;
+    },
+    reset() {
+      lastMarkAt = -10;
+      clear();
+    },
+  };
 }
 
 export function createDiveHud(deps: DiveHudDeps) {
   const { uiCtx, slot, show, rebuild, text, width, el } = deps;
-  const renderMinimap = createDiveMinimap(deps);
+  const fog = createDiveMapFog(uiCtx.doc, uiCtx.resolveUrl, () => deps.isDisposed?.() ?? false);
+  const renderMinimap = createDiveMinimap(deps, fog);
+  const renderExploreMap = createDiveExploreMap(deps, fog);
   const inventory = createDiveInventory(deps);
   for (const name of ['open-bar', 'dive-tool-progress'] as const) {
     const meter = slot(name).querySelector<HTMLElement>('.dive-meter')!;
@@ -71,7 +77,7 @@ export function createDiveHud(deps: DiveHudDeps) {
   slot('dive-timer').append(timer);
   let lastStamina: number | undefined;
   let staminaFlow: 'draining' | 'recovering' = 'draining';
-  let lastMarkAt = -10;
+  const hitmark = createHitmark(slot('dive-hitmark'));
   let lastHurtAt = -10;
 
   const stamina = slot('dive-stamina');
@@ -147,20 +153,22 @@ export function createDiveHud(deps: DiveHudDeps) {
     let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonMag}|${s.harpoonReserve}|${s.shotgunMag}|${s.shotgunReserve}|${s.mines}|${s.sawRatio}`;
     for (let i = 0; i < hud.toolSlots; i++) {
       const item = loadout[i];
-      toolsKey += `|${item ? `${item.id}:${item.icon}:${item.name}` : ''}`;
+      toolsKey += `|${item ? `${item.id}:${item.icon}:${item.name}:${s.loadout?.[i]?.durabilityRatio}` : ''}`;
     }
     rebuild('dive-tools', toolsKey, parent => {
       for (let i = 0; i < hud.toolSlots; i++) {
         const item = loadout[i];
         const count = item?.id === 'harpoon' ? ammoLabel(s.harpoonMag, s.harpoonReserve)
           : item?.id === 'shockMine' ? `×${s.loadout ? mineCount(s.loadout[i]?.key ?? null) : s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
-          : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key))
-          : item?.id === 'repair' ? `×${s.loadout ? repairUses(s.loadout[i]?.key ?? null) : s.kits}` : undefined;
+          : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key)) : undefined;
+        const durabilityRatio = item?.id === 'saw' ? s.sawRatio
+          : item?.id === 'repair' ? (s.loadout ? s.loadout[i]?.durabilityRatio : s.kits / ARSENAL.repair.capacity)
+          : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
           iconSrc: item ? toolIcon(item) : undefined,
           label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
           iconTint: i === selected ? COLORS.hazardYellow : COLORS.white,
-          durabilityRatio: item?.id === 'saw' ? s.sawRatio : undefined }));
+          durabilityRatio }));
       }
     });
 
@@ -236,8 +244,6 @@ export function createDiveHud(deps: DiveHudDeps) {
     show('open-bar', opening);
     slot('open-bar').classList.toggle('is-opening', opening);
     width('open-fill', opening ? opened.progress : 0);
-    show('dive-charge', s.spearCharge !== undefined);
-    width('dive-charge-fill', s.spearCharge ?? 0);
     const tool = s.diveToolProgress;
     show('dive-tool-progress', tool !== undefined);
     slot('dive-tool-progress').classList.toggle('is-recovering', tool?.recovering === true);
@@ -331,8 +337,16 @@ export function createDiveHud(deps: DiveHudDeps) {
     renderStamina(s);
     renderMinimap(s);
     renderWaypoints(s);
-    lastMarkAt = syncHitmark(slot('dive-hitmark'), s.markAt, s.combatTime, s.mark, lastMarkAt);
     if (firstPerson) renderInteraction(s);
+  }
+
+  function renderAim(s: Pick<State, 'safe' | 'spearCharge' | 'markAt' | 'mark' | 'combatTime'> | null, aiming: boolean) {
+    const visible = aiming && !s?.safe;
+    show('reticle', visible);
+    show('dive-charge', visible && s?.spearCharge !== undefined);
+    width('dive-charge-fill', s?.spearCharge ?? 0);
+    if (s) hitmark.sync(visible, s.markAt, s.combatTime, s.mark);
+    else hitmark.reset();
   }
 
   function renderPrompt(visible: boolean, label: string) {
@@ -358,7 +372,7 @@ export function createDiveHud(deps: DiveHudDeps) {
   }[] = [
     { selector: '.dive-minimap, .dive-timer, .dive-cash, .dive-exit-arrow', prop: 'margin-top', offset: RESULT_MOTION.hudTopExitOffset, duration: RESULT_MOTION.hudExitMs },
     { selector: '.dive-health, .dive-tools, .dive-status, .dive-low-durability, .dive-wing', prop: 'margin-top', offset: RESULT_MOTION.hudBottomExitOffset, duration: RESULT_MOTION.hudExitMs },
-    { selector: '.dive-action, .reticle, .dive-stamina, .dive-pickup, .dive-charge, .dive-open .dive-meter, .dive-open .dive-meter-label, .dive-tool-progress .dive-meter, .dive-tool-progress .dive-meter-label', prop: 'margin-left', offset: RESULT_MOTION.hudCenterExitOffset, duration: RESULT_MOTION.hudCenterExitMs },
+    { selector: '.dive-action, .dive-stamina, .dive-pickup, .dive-open .dive-meter, .dive-open .dive-meter-label, .dive-tool-progress .dive-meter, .dive-tool-progress .dive-meter-label', prop: 'margin-left', offset: RESULT_MOTION.hudCenterExitOffset, duration: RESULT_MOTION.hudCenterExitMs },
   ];
 
   function clearExitState() {
@@ -397,7 +411,9 @@ export function createDiveHud(deps: DiveHudDeps) {
     show('inventory', false);
     for (const group of HUD_EXIT_GROUPS) {
       const camel = group.prop === 'margin-top' ? 'marginTop' : 'marginLeft';
-      for (const node of diveRoot.querySelectorAll<HTMLElement>(group.selector)) {
+      const nodes = [...diveRoot.querySelectorAll<HTMLElement>(group.selector)];
+      if (group.prop === 'margin-left') nodes.push(slot('reticle'), slot('dive-charge'));
+      for (const node of nodes) {
         if (node.hidden) continue;
         exitNodes.add(node);
         const handle = tweenFrames(node, [group.prop, 'opacity'], [
@@ -429,16 +445,19 @@ export function createDiveHud(deps: DiveHudDeps) {
     const dive = s?.screen === 'dive';
     if (s && (dive || exiting)) lastHurtAt = syncHurtFlash(slot('hurt'), s.hurtAt, s.combatTime, lastHurtAt);
     else lastHurtAt = syncHurtFlash(slot('hurt'), -10, 0, lastHurtAt);
+    if (!dive) renderMinimap(null);
+    const mapState = dive && s.mapOpen ? s : null;
+    renderExploreMap(mapState);
     if (dive && exiting) clearExitState();
     if (!dive && exiting) {
       renderPrompt(false, '');
       return;
     }
-    const firstPerson = !!(dive && s.phase === 'playing' && s.pointerLocked && !overlay && !s.pauseOpen);
-    show('reticle', firstPerson);
+    const firstPerson = !!(dive && s.phase === 'playing' && s.pointerLocked && !overlay && !mapState && !s.pauseOpen);
+    renderAim(dive ? s : null, firstPerson);
     show('focus', firstPerson);
     renderPrompt(
-      !!(dive && s.phase === 'playing' && !s.pointerLocked && !overlay && !s.pauseOpen),
+      !!(dive && s.phase === 'playing' && !s.pointerLocked && !overlay && !mapState && !s.pauseOpen),
       s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单' : ZH.resume,
     );
 
@@ -450,22 +469,21 @@ export function createDiveHud(deps: DiveHudDeps) {
       inventory.sync(null, false);
       lastStamina = undefined;
       staminaFlow = 'draining';
-      lastMarkAt = -10;
-      resetHitmark(slot('dive-hitmark'));
+      hitmark.reset();
       lastPickupCheck = '';
     }
   }
 
   return {
     renderHud,
+    renderAim,
     resetAttempt: () => {
       inventory.sync(null, false);
       lastStamina = undefined;
       staminaFlow = 'draining';
       lastPickupCheck = '';
-      lastMarkAt = -10;
       lastHurtAt = -10;
-      resetHitmark(slot('dive-hitmark'));
+      hitmark.reset();
       slot('hurt').classList.remove('active');
     },
     renderPrompt,

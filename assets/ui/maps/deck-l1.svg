@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1420 798" width="1420" height="798">
+<rect x="130" y="211" width="850" height="400" fill="#203746"/>
+<rect x="180" y="261" width="750" height="300" fill="#263744"/>
+<rect x="180" y="261" width="75" height="300" fill="#42586A"/>
+<rect x="255" y="261" width="175" height="75" fill="#42586A"/>
+<rect x="430" y="261" width="250" height="100" fill="#42586A"/>
+<rect x="255" y="486" width="175" height="75" fill="#42586A"/>
+<rect x="680" y="261" width="50" height="150" fill="#42586A"/>
+<rect x="680" y="411" width="150" height="150" fill="#42586A"/>
+<rect x="430" y="461" width="250" height="100" fill="#3A5A6C"/>
+<rect x="430" y="361" width="150" height="100" fill="#725D4A"/>
+<rect x="730" y="261" width="200" height="150" fill="#725D4A"/>
+<rect x="830" y="411" width="100" height="150" fill="#725D4A"/>
+<rect x="417.5" y="336" width="12.5" height="25" fill="#42586A"/>
+<rect x="730" y="161" width="150" height="50" fill="#203746"/>
+<rect x="730" y="611" width="150" height="50" fill="#203746"/>
+<rect x="255" y="336" width="175" height="150" fill="#315F67"/>
+<rect x="580" y="361" width="100" height="100" fill="#101B25"/>
+<path d="M0 0l112.5 0 0 50-112.5 0" transform="translate(280 386)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l175 0" transform="translate(255 336)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l0 150" transform="translate(430 336)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l175 0" transform="translate(255 486)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l300 0m50 0l400 0" transform="translate(180 261)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l550 0m50 0l150 0" transform="translate(180 561)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l0 300" transform="translate(180 261)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l0 55m0 40l0 205" transform="translate(930 261)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M50 4l-50 0m50 4l0-8m-50 8l0-8" transform="translate(480 257)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 4l50 0m-50-4l0 8m50-8l0 8" transform="translate(730 557)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l55 0m40 0l55 0" transform="translate(430 361)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l150 0" transform="translate(430 461)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M40 4l-40 0m40 4l0-8m-40 8l0-8" transform="translate(485 357)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l0 42.5m0 40l0 17.5" transform="translate(430 461)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l0 30m0 40l0 30" transform="translate(680 461)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M4 0l0 40m4-40l-8 0m8 40l-8 0" transform="translate(426 503.5)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M4 40l0-40m-4 40l8 0m-8-40l8 0" transform="translate(676 491)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l0 55m0 40l0 55" transform="translate(730 261)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l200 0" transform="translate(730 411)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M4 0l0 40m4-40l-8 0m8 40l-8 0" transform="translate(726 316)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M4 40l0-40m-4 40l8 0m-8-40l8 0" transform="translate(926 316)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 37.5l0-25m125 25l0-25m-125 0l25-12.5 87.5 0 12.5 12.5-12.5 12.5-87.5 0-25-12.5" transform="translate(742.5 173.5)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M0 0l0 25m125-25l0 25m-125 0l25 12.5 87.5 0 12.5-12.5-12.5-12.5-87.5 0-25 12.5" transform="translate(742.5 611)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<rect x="255" y="548.5" width="112.5" height="12.5" fill="#314A5A" stroke="#7593A3" stroke-width="1.5"/>
+<path d="M0 0l0 55m0 40l0 55" transform="translate(830 411)" fill="none" stroke="#E6EFF1" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M4 0l0 40m4-40l-8 0m8 40l-8 0" transform="translate(826 466)" fill="none" stroke="#FFD077" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>
+<rect x="680" y="411" width="12.5" height="37.5" fill="#314A5A" stroke="#7593A3" stroke-width="1.5"/>
+<text x="505" y="397" fill="#E6EFF1" font-size="15" font-weight="bold" font-family="Microsoft YaHei, PingFang SC, sans-serif" text-anchor="middle"><tspan x="505" dy="0.35em">大副宿舍</tspan></text>
+<text x="830" y="322" fill="#E6EFF1" font-size="15" font-weight="bold" font-family="Microsoft YaHei, PingFang SC, sans-serif" text-anchor="middle"><tspan x="830" dy="0.35em">医务室</tspan></text>
+<text x="880" y="464.5" fill="#E6EFF1" font-size="15" font-weight="bold" font-family="Microsoft YaHei, PingFang SC, sans-serif" text-anchor="middle"><tspan x="880" dy="0.35em">轮机长宿舍</tspan></text>
+<text x="342" y="360.84999999999997" fill="#E6EFF1" font-size="14" font-weight="bold" font-family="Microsoft YaHei, PingFang SC, sans-serif" text-anchor="middle"><tspan x="342" dy="0.35em">折返梯</tspan></text>
+<text x="555" y="493.25" fill="#E6EFF1" font-size="15" font-weight="bold" font-family="Microsoft YaHei, PingFang SC, sans-serif" text-anchor="middle"><tspan x="555" dy="0.35em">会议 / 简报室</tspan></text>
+</svg>

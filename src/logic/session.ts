@@ -35,8 +35,8 @@ export interface Session {
   diveDeepestMeters: number | null;
   warehouseLoot: boolean;
   launchRepair: { spent: number; durability: EquipmentBay['durability'] } | null;
-  /** 进过的舱室（src/logic/minimap.ts 的房间 id）。跨潜水保留：熟悉这艘船是玩家攒下来的东西。 */
-  explored: string[];
+  /** 本次潜水揭开的迷雾采样点。 */
+  explored: Set<string>;
 }
 
 export function createSession(seed: number, gameMode: GameMode = 'normal'): Session {
@@ -45,7 +45,7 @@ export function createSession(seed: number, gameMode: GameMode = 'normal'): Sess
   if (gameMode === 'fast') applyGameModePreset(company, 'fast');
   return { company, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, gameMode, seed,
     panel: null, contract: null, board: generateContractBoard(seed, highestLicense(company.profile.merit)), boardSeed: seed, selectedOfferId: null, lastTreasureBatch: null,
-    diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: [] };
+    diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: new Set() };
 }
 
 export function setSessionGameMode(session: Session, mode: GameMode): void {
@@ -126,6 +126,7 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     instances: company.equipment.instances,
     hasNightVision, nightVisionSeconds, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
   });
+  session.explored = new Set();
   // 带上的修复器先出库，回来时把没用完的还回去（仅仓库携带流）。
   if (warehouseLoot) company.kits = Math.max(0, company.kits - repairItemCount);
   session.settlement = null;

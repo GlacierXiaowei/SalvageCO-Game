@@ -95,7 +95,7 @@ it('routes through the treasure machine, explains the rules and blocks underfund
   expect(v.canvas.style.visibility).toBe('hidden');
   v.click('treasure-info');
   const info = v.modal()!.textContent!;
-  for (const label of ['开启条件', '单次消耗', '保底机制', '白色品质', '蓝及以上', '¥ 30,000', '¥ 150,000', '¥ 500,000', '¥ 2,000,000', '500,000']) {
+  for (const label of ['开启条件', '单次消耗', '保底机制', '白色品质', '蓝色品质', '紫色品质', '金色品质', '红色品质', '¥ 30,000', '¥ 200,000', '¥ 1,200,000', '¥ 50,000,000', '500,000', '每 30 抽必出紫色及以上品质物品', '每 60 抽必出金色及以上品质物品']) {
     expect(info).toContain(label);
   }
   expect(info).not.toContain('皮肤');

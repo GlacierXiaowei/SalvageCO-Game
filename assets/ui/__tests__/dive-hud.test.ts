@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RULES, TUNING } from '../../../src/data/config.ts';
-import { SHIP } from '../../../src/data/ship.ts';
-import { publicChart, ROOMS } from '../../../src/logic/minimap.ts';
+import { ORDINARY_BERTHS, SHIP } from '../../../src/data/ship.ts';
+import { publicChart, reveal, ROOMS } from '../../../src/logic/minimap.ts';
 import { publicSession } from '../../../src/logic/projection.ts';
 import { createSession } from '../../../src/logic/session.ts';
 import { equipmentLimits, upgradeEquipment } from '../../../src/logic/equipment-bay.ts';
@@ -15,7 +15,7 @@ import { createDiveHud } from '../dive-hud.ts';
 import { renderItemDetailModal, renderToolDetailModal } from '../dive-inventory.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
-import { DIVE_HUD, STAGE } from '../tokens.ts';
+import { DIVE_HUD, DIVE_MAP, DIVE_MAP_VIEW, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -38,7 +38,7 @@ async function mount() {
   const session = createSession(1);
   const state: State = {
     ...publicSession(session), screen: 'dive', pointerLocked: true, channel: 'salvage/state',
-    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
+    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: publicChart(new Set(), SUB_DIVE.extraction),
     bagOpen: false, alert: null, saveLoaded: true, startSequence: 1, newGameSequence: 0,
     save: toSave(session, true), gallery: null, roomLab: false, roomLabSeed: 0,
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
@@ -122,13 +122,14 @@ it('shows directional stamina changes and only shows the extraction arrow off sc
   expect(query('.dive-stamina')?.dataset.flow).toBe('draining');
   expect(query('.dive-exit-arrow')?.hidden).toBe(false);
   state.stamina += 1;
-  const room = ROOMS.find(r => r.id === 'd1-bridge')!;
-  state.position = [(room.x0 + room.x1) / 2, SHIP.deck + 1, (room.z0 + room.z1) / 2];
-  state.chart = { ...publicChart([], [0, 0, 0]), deck: room.deck, room: room.id, explored: [room.id] };
+  const room = ROOMS.find(r => r.deck === 'L0')!;
+  state.position = [(SHIP.bridge.x0 + SHIP.bridge.x1) / 2, SHIP.deck + 1, 0];
+  state.chart = { ...publicChart(new Set(['L0:24:0']), [24, -27, 0]), room: room.id };
   render();
   expect(query('.dive-stamina')?.dataset.flow).toBe('recovering');
   expect(query('.dive-exit-arrow')?.hidden).toBe(true);
-  expect(query('.dive-map-room')).toBeTruthy();
+  expect(query('.dive-map-regions canvas')?.dataset.mapDeck).toBe('L0');
+  expect(query('.dive-map-player')?.style.left).toBe(`${DIVE_HUD.mapSize / 2}px`);
   expect(query('.dive-map-player')).toBeTruthy();
   expect(query('.dive-map-legend')?.textContent).toBe('L0M');
   state.position[1] = SHIP.deck + SHIP.bridge.height + 1;
@@ -150,6 +151,140 @@ it('keeps the upward extraction arrow from covering the oxygen clock', async () 
   expect(Number(rotation)).toBeCloseTo(0);
 });
 
+it('unlocks deck tabs on the first visit and shows real containers at the fog edge without targeting them', async () => {
+  const { state, query, render, shadow } = await mount();
+  const berth = ORDINARY_BERTHS.find(b => b.id === 'middle-2')!;
+  state.containers = [{ ...berth, pos: [...berth.pos], opening: { done: false } }] as State['containers'];
+  state.position = [24, -27, 0];
+  const explored = new Set<string>();
+  const revealAt = (pos: Parameters<typeof reveal>[1]) => {
+    reveal(explored, pos);
+    state.chart = publicChart(explored, [24, -27, 0]);
+  };
+  state.chart = publicChart(explored, [24, -27, 0]);
+  Object.assign(state, { mapOpen: true, pointerLocked: false });
+  const map = '[data-slot="dive-map"]';
+  const tabs = () => [...shadow.querySelectorAll<HTMLElement>(`${map} button[data-deck]:not([hidden])`)].map(el => el.dataset.deck);
+  render();
+  expect(query(map)?.hidden).toBe(false);
+  expect(query('[data-slot="prompt"]')?.hidden).toBe(true);
+  expect(tabs()).toEqual([]);
+  revealAt([24, -27, 0]);
+  render();
+  expect(tabs()).toEqual(['L0']);
+  revealAt([24, -31, 0]);
+  render();
+  expect(tabs()).toEqual(['L0', 'B1']);
+  query(`${map} [data-deck="B1"]`)!.click();
+  expect(query(`${map} .dive-deck-art`)?.dataset.mapDeck).toBe('B1');
+  expect(query(`${map} .dive-map-chest`)).toBeNull();
+  revealAt([14, -30, 1.5]);
+  render();
+  expect(query(`${map} .dive-map-chest`)?.getAttribute('alt')).toBe('未开宝箱');
+  state.containers[0].opening.done = true;
+  render();
+  expect(query(`${map} .dive-map-chest`)?.getAttribute('alt')).toBe('已开宝箱');
+  expect(query(`${map} .dive-map-player`)?.hidden).toBe(true);
+  query(`${map} .dive-map-actions button:last-child`)!.click();
+  expect(query(`${map} [data-deck="L0"]`)?.getAttribute('aria-pressed')).toBe('true');
+  expect(query(`${map} .dive-map-player`)?.hidden).toBe(false);
+
+  state.mapMonsters = [{ id: 'near', pos: [24, -27, 2] }];
+  render();
+  const monster = query(`${map} .dive-map-monster`);
+  expect(monster).not.toBeNull();
+  const previousTop = monster?.style.top;
+  state.mapMonsters = [{ id: 'near', pos: [24, -27, 3] }];
+  render();
+  expect(query(`${map} .dive-map-monster`)).toBe(monster);
+  expect(monster?.style.top).not.toBe(previousTop);
+
+  state.mapMonsters = [];
+  state.chart = publicChart(new Set(), [24, -27, 0]);
+  render();
+  expect(tabs()).toEqual([]);
+  expect(query(`${map} .dive-map-viewport`)?.hasAttribute('data-locked')).toBe(true);
+  expect(query(`${map} .dive-map-monster`)).toBeNull();
+});
+
+it('limits drag to the map plus edge padding and clamps again when zooming out', async () => {
+  const { state, query, render, document } = await mount();
+  state.position = [24, -27, 0];
+  state.chart = publicChart(new Set(['L0:24:0']), [24, -27, 0]);
+  state.mapOpen = true;
+  render();
+  const viewport = query('.dive-map-viewport')!;
+  const svg = query('.dive-map-viewport .dive-deck-art')!;
+  const { viewWidth: width, viewHeight: height } = DIVE_MAP;
+  const { panMargin } = DIVE_MAP_VIEW;
+  Object.defineProperties(viewport, {
+    getBoundingClientRect: { value: () => ({ left: 0, top: 0, width, height }) },
+    setPointerCapture: { value: () => {} },
+  });
+  const fire = (target: HTMLElement, type: string, props: object = {}) => {
+    target.dispatchEvent(Object.assign(new document.defaultView!.Event(type, { cancelable: true }), props));
+  };
+  const move = (n: number) => fire(viewport, 'pointermove', { pointerId: 1, clientX: n, clientY: n });
+  const position = () => svg.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
+
+  fire(viewport, 'pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  move(10000);
+  expect(position()[0]).toBeCloseTo(panMargin);
+  expect(position()[1]).toBeCloseTo((height - parseFloat(svg.style.height)) / 2 + panMargin);
+
+  const slider = query('.dive-map-slider') as HTMLInputElement;
+  slider.value = '1';
+  fire(slider, 'input');
+  move(-10000);
+  expect(position()[0] + parseFloat(svg.style.width)).toBeCloseTo(width - panMargin);
+  expect(position()[1] + parseFloat(svg.style.height)).toBeCloseTo(height - panMargin);
+
+  slider.value = '0';
+  fire(slider, 'input');
+  expect(position()[0]).toBeCloseTo(-panMargin);
+  expect(position()[1]).toBeCloseTo((height - parseFloat(svg.style.height)) / 2 - panMargin);
+});
+
+it('shows only a centered player marker in each map when the level has no chart', async () => {
+  const { state, query, render, document } = await mount();
+  state.position = [24, -27, 0];
+  const chart = publicChart(new Set(['L0:24:0']), [24, -27, 0]);
+  state.chart = chart;
+  state.mapOpen = true;
+  render();
+  state.chart = null;
+  render();
+
+  const viewport = query('.dive-map-viewport')!;
+  const arrow = query('.dive-map-viewport .dive-map-player')!;
+  const mini = query('.dive-map-regions .dive-map-player')!;
+  expect(arrow.hidden).toBe(false);
+  expect(arrow.style.left).toBe(`${DIVE_MAP.viewWidth / 2}px`);
+  expect(arrow.style.top).toBe(`${DIVE_MAP.viewHeight / 2}px`);
+  expect(mini.hidden).toBe(false);
+  expect(mini.style.left).toBe(`${DIVE_HUD.mapSize / 2}px`);
+  expect(mini.style.top).toBe(`${DIVE_HUD.mapSize / 2}px`);
+  expect(query('.dive-map-regions canvas')?.dataset.mapDeck).toBeUndefined();
+  expect(query('.dive-map-viewport canvas')?.dataset.mapDeck).toBeUndefined();
+  expect(query('.dive-map-legend')?.hidden).toBe(true);
+  expect(query('.dive-map-screen-legend')?.hidden).toBe(true);
+  expect((query('.dive-map-slider') as HTMLInputElement).disabled).toBe(true);
+  const fire = (type: string, props: object) =>
+    viewport.dispatchEvent(Object.assign(new document.defaultView!.Event(type, { cancelable: true }), props));
+  fire('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  expect(viewport.hasAttribute('data-dragging')).toBe(false);
+  expect(fire('wheel', { deltaY: -1 })).toBe(true);
+
+  state.mapOpen = false;
+  render();
+  expect(query('[data-slot="dive-map"]')?.hidden).toBe(true);
+  state.chart = chart;
+  state.mapOpen = true;
+  render();
+  expect(viewport.hasAttribute('data-locked')).toBe(false);
+  expect(query('.dive-map-viewport canvas')?.dataset.mapDeck).toBe('L0');
+});
+
 it('projects a depleting light and keeps the unlimited helmet meter full', () => {
   const session = createSession(42);
   session.dive.lightSeconds = equipmentLimits(session.company).lightSeconds / 2;
@@ -164,7 +299,7 @@ it('projects a depleting light and keeps the unlimited helmet meter full', () =>
 
 it('shows the opening bar and compact F hint, then selects just one pickup row and marks full bags', async () => {
   const { state, query, render, shadow } = await mount();
-  const chest = { id: 'c', opening: { started: true, done: false, progress: .64 } } as State['containers'][number];
+  const chest = { id: 'c', pos: [0, -28, 0], opening: { started: true, done: false, progress: .64 } } as State['containers'][number];
   Object.assign(state, { target: { type: 'container', id: chest.id }, containers: [chest] });
   render();
   expect(query('.reticle')?.hidden).toBe(false);
@@ -451,8 +586,23 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   expect(prompt.querySelector('.pop-vector')).toBeTruthy();
 });
 
+it('shares the center HUD with combat labs and hides it in a safe zone', async () => {
+  const { state, hud, render, query, shadow } = await mount();
+  Object.assign(state, { spearCharge: 0.6, markAt: 1, combatTime: 1, mark: 'kill' });
+  render();
+  const reticle = query('.reticle')!;
+  const mark = query('.combat-hitmark')!;
+  const charge = query('.dive-charge')!;
+  expect(shadow.querySelectorAll('.reticle, .combat-hitmark, .dive-charge')).toHaveLength(3);
+  expect([reticle.hidden, charge.hidden, mark.classList.contains('kill')]).toEqual([false, false, true]);
+  hud.renderAim({ safe: true, spearCharge: 0.6, markAt: 1, combatTime: 1, mark: 'kill' }, true);
+  expect([reticle.hidden, charge.hidden, mark.classList.contains('active')]).toEqual([true, true, false]);
+  hud.renderAim({ safe: false, markAt: 2, combatTime: 2, mark: 'shell' }, true);
+  expect([reticle.hidden, charge.hidden, mark.classList.contains('shell')]).toEqual([false, true, true]);
+});
+
 it('triggers the centered hitmark on formal dive hits and resets across dives', async () => {
-  const { state, query, render } = await mount();
+  const { state, query, render, document } = await mount();
   const mark = query('[data-slot="dive-hitmark"]')!;
   expect(mark.classList.contains('combat-hitmark')).toBe(true);
   expect(mark.classList.contains('active')).toBe(false);
@@ -469,6 +619,10 @@ it('triggers the centered hitmark on formal dive hits and resets across dives', 
   render();
   expect(mark.classList.contains('active')).toBe(true);
   expect(mark.classList.contains('kill')).toBe(true);
+  mark.dispatchEvent(new document.defaultView!.Event('animationend'));
+  render();
+  expect(mark.classList.contains('active')).toBe(false);
+  expect(mark.classList.contains('kill')).toBe(false);
 
   // Leaving dive clears classes and resets lastMarkAt so a new dive at t=0.5 still triggers.
   state.screen = 'base';

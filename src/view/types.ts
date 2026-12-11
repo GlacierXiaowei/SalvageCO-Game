@@ -49,7 +49,6 @@ export interface SalvagePlayer extends Dive {
   inspectLab?: boolean;
   tutorialMode?: boolean;
   tutorialScene?: TutorialSceneState;
-  hideMinimap?: boolean;
   extractionPoint?: readonly [number, number, number];
   waypoints?: readonly { id: string; label?: string; pos: readonly [number, number, number] }[];
   roomLabSeed: number;

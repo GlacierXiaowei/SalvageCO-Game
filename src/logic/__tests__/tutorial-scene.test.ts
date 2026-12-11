@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDiveHud } from '../../../assets/ui/dive-hud.ts';
-import { diveExitCue, projectWaypoint, type MinimapState } from '../../../assets/ui/dive-minimap.ts';
-import { createGuideView } from '../../../assets/ui/guide-view.ts';
+import { diveExitCue, projectWaypoint } from '../../../assets/ui/dive-minimap.ts';
+import { createGuideView, type State } from '../../../assets/ui/guide-view.ts';
 import { STAGE } from '../../../assets/ui/tokens.ts';
 import { TUNING } from '../../data/config.ts';
 import { ARSENAL } from '../../data/combat-arsenal.ts';
@@ -16,11 +16,11 @@ import {
 } from '../../data/tutorial-ship.ts';
 import { createDive, stepDive, stepDiveAfterFailure } from '../dive.ts';
 import { moveTarget } from '../combat-sandbox.ts';
-import { REPAIR_KIT_KEY } from '../consumable-slots.ts';
+import { MINE_KEY, REPAIR_KIT_KEY } from '../consumable-slots.ts';
 import { stepMonsterArena } from '../monster-arena.ts';
 import { swimDelta } from '../movement.ts';
 import { extractionDistance, segmentBlocked } from '../navigation.ts';
-import { publicSession } from '../projection.ts';
+import { publicDive, publicSession } from '../projection.ts';
 import { toSave } from '../save.ts';
 import { createSession } from '../session.ts';
 import {
@@ -249,18 +249,20 @@ describe('tutorial scene logic: waypoints, 3-wave encounter, and gates', () => {
     expect(monster.pos[0] + monster.size[0] / 2).toBeLessThanOrEqual(TUTORIAL_SAFE_ROOM.min[0]);
 
     const dive = createDive(1, { combat: Object.assign(arena, { monsters: [], hits: 0, shotCount: 0, swing: 0 }),
-      loadout: ['product:crowbar', REPAIR_KIT_KEY] });
+      loadout: ['product:crowbar', REPAIR_KIT_KEY, MINE_KEY] });
     dive.durability = 40;
     stepDive(dive, 1 / 60, room, null, false, false, { attack: true });
-    expect(arena.safe).toBe(true);
+    expect(publicDive(dive).safe).toBe(true);
     expect(arena.events.some(e => e.kind === 'swing')).toBe(false);
+    stepDive(dive, 1 / 60, room, null, false, false, { toolSlot: 2, attack: true });
+    expect([arena.mines, arena.pendingStrike, arena.projectiles.length]).toEqual([ARSENAL.mine.capacity, null, 0]);
     stepDive(dive, 1 / 60, room, null, false, false, { toolSlot: 1, attack: true });
     expect(arena.repairing).toBe(true);
     for (let i = 0; i < Math.ceil(ARSENAL.repair.time * 60); i++) stepDive(dive, 1 / 60, room, null, false, false);
     expect(dive.durability).toBe(40 + ARSENAL.repair.heal);
     expect(arena.kits).toBe(ARSENAL.repair.capacity - 1);
     stepDive(dive, 1 / 60, doorstep, null, false, false, { toolSlot: 0, attack: true });
-    expect(arena.safe).toBe(false);
+    expect(publicDive(dive).safe).toBe(false);
     expect(arena.events.some(e => e.kind === 'swing')).toBe(true);
     expect(TUTORIAL_WAYPOINTS.some(wp => wp.id === TUTORIAL_SAFE_ROOM_WAYPOINT.id)).toBe(false);
   });
@@ -321,7 +323,7 @@ describe('cross-module adaptations: navigation, minimap, and waypoint projection
     expect(behind.behind).toBe(true);
   });
 
-  it('hides dive-minimap and skips map DOM updates when state.hideMinimap is true', async () => {
+  it('shows the tutorial player marker and keeps the extraction cue without a chart', async () => {
     const { parseHTML } = createRequire(import.meta.resolve('@forgeax/engine/ui'))('linkedom');
     const { document } = parseHTML('<html><body></body></html>');
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -332,7 +334,7 @@ describe('cross-module adaptations: navigation, minimap, and waypoint projection
     const view = createGuideView({ host, resourceUrl: (src: string) => ({ ok: true, value: src }) } as never, host, () => false);
     const hud = createDiveHud(view);
     const session = createSession(1);
-    const state: MinimapState = {
+    const state: State = {
       ...publicSession(session),
       screen: 'dive',
       pointerLocked: true,
@@ -340,7 +342,7 @@ describe('cross-module adaptations: navigation, minimap, and waypoint projection
       position: [-42, -22.25, 0],
       yaw: Math.PI / 2,
       pitch: 0,
-      chart: { deck: 1, room: 'd1-fore', zone: '前甲板', explored: ['d1-fore'] },
+      chart: null,
       bagOpen: false,
       alert: null,
       saveLoaded: true,
@@ -353,12 +355,13 @@ describe('cross-module adaptations: navigation, minimap, and waypoint projection
       sceneMode: 'dive',
       sceneReady: true,
       sceneFailed: false,
-      hideMinimap: true,
+      tutorialMode: true,
       extractionPoint: TUTORIAL_SUB.extraction,
     };
     hud.renderHud(state, false);
-    expect(shadow.querySelector<HTMLElement>('.dive-minimap')?.hidden).toBe(true);
-    expect(shadow.querySelectorAll('.dive-map-room')).toHaveLength(0);
+    expect(shadow.querySelector<HTMLElement>('.dive-minimap')?.hidden).toBe(false);
+    expect(shadow.querySelector<HTMLElement>('.dive-map-regions .dive-map-player')?.hidden).toBe(false);
+    expect(shadow.querySelector<HTMLElement>('.dive-map-regions canvas')?.dataset.mapDeck).toBeUndefined();
     expect(shadow.querySelector<HTMLElement>('.dive-exit-arrow')?.hidden).toBe(false);
   });
 });

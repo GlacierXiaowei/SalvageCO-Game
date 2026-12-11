@@ -8,10 +8,6 @@
 
   <div class="pop-stage" data-slot="stage">
     <div class="combat-lab-overlay" hidden>
-      <div class="reticle"><i class="combat-hitmark" data-combat-hitmark></i></div>
-      <div class="combat-spear-bar" data-combat-spear-bar hidden>
-        <div class="combat-spear-fill" data-combat-spear-fill></div>
-      </div>
       <div class="combat-hit" data-combat-hit></div>
       <div class="combat-hurt-flash" data-combat-hurt></div>
       <div class="combat-stun-veil" data-combat-stun-veil hidden></div>
@@ -47,9 +43,7 @@
       <div class="dive-wing dive-wing--potential" data-slot="dive-potential"></div>
       <div class="dive-wing dive-wing--light" data-slot="dive-light"></div>
       <div class="dive-wing dive-wing--bag" data-slot="dive-bag"></div>
-      <div class="reticle" data-slot="reticle" aria-hidden="true" hidden><i class="combat-hitmark" data-slot="dive-hitmark" aria-hidden="true"></i></div>
       <div class="focus" data-slot="focus" hidden>
-        <div class="dive-charge" data-slot="dive-charge" hidden><div class="dive-meter-fill" data-slot="dive-charge-fill"></div></div>
         <div class="dive-action" data-slot="actions" hidden></div>
         <div class="dive-open" data-slot="open-bar" hidden>
           <div class="dive-meter-label">打开宝箱</div>
@@ -62,7 +56,10 @@
         <div class="dive-pickup" data-slot="dive-pickup" hidden></div>
       </div>
       <section class="dive-inventory" data-slot="inventory" hidden></section>
+      <section class="dive-map-screen" data-slot="dive-map" hidden></section>
     </section>
+    <div class="reticle" data-slot="reticle" aria-hidden="true" hidden><i class="combat-hitmark" data-slot="dive-hitmark"></i></div>
+    <div class="dive-charge" data-slot="dive-charge" aria-hidden="true" hidden><div class="dive-meter-fill" data-slot="dive-charge-fill"></div></div>
 
     <section class="result-screen" data-slot="result" hidden>
       <div class="result-card" data-slot="result-card"></div>

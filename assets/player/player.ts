@@ -22,7 +22,7 @@ import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
 import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, stepDiveAfterFailure, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
-import { publicChart, reveal } from '../../src/logic/minimap.ts';
+import { canSenseChartMonster, publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
@@ -63,8 +63,9 @@ const player: Plugin = {
     const arenaToggle = createEdgeLatch();
     const arenaDebugToggle = createEdgeLatch();
     const targetBodies = new Map<string,EntityHandle>();
-    const labEdges = { release:createEdgeLatch(), dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
-    let labSlot: number | undefined, labHeld = false;
+    const labEdges = { dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
+    let labSlot: number | undefined;
+    let suppressHeldAttack = false;
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch(), inspectLatch = createEdgeLatch(), dashLatch = createEdgeLatch();
     // 渲染帧里选中的道具，固定步消费一次。
     let pendingTool: number | undefined;
@@ -74,6 +75,8 @@ const player: Plugin = {
     let tutorialAttempt = 0;
     let tutorialRestartLeft = 0;
     let tutorialSearch = '';
+    // M 键全屏探索地图（UI-T11）：与背包互斥，打开时释放鼠标锁定，氧气与时间照常流逝。
+    let mapOpen = false;
     let resultBackdropActive = false;
     let resultBackdropTimer: ReturnType<typeof setTimeout> | undefined;
     let resultVfxSeq = 0;
@@ -125,10 +128,10 @@ const player: Plugin = {
       ? desiredStage() !== 'none'
       : state.sceneMode === desiredStage());
     // 新版 2D 大厅不再开启第一人称视角与步行；仅潜水局内及 ?room-lab / ?gallery 试验场允许锁鼠与转视角。
-    const active = () => state.pointerLocked && stageAvailable() && (freePreview() || (diving() && !state.bagOpen && !pauseOpen));
+    const active = () => state.pointerLocked && stageAvailable() && (freePreview() || (diving() && !state.bagOpen && !mapOpen && !pauseOpen));
     let gate: boolean | undefined;
     const syncGate = () => {
-      const allowed = stageAvailable() && ((diving() && !state.bagOpen && !pauseOpen) || freePreview());
+      const allowed = stageAvailable() && ((diving() && !state.bagOpen && !mapOpen && !pauseOpen) || freePreview());
       if (!allowed) state.pointerLocked = false;
       if (allowed !== gate) { gate = allowed; host.setPointerLockAllowed?.(allowed); }
     };
@@ -155,9 +158,10 @@ const player: Plugin = {
     function enterDive(): void {
       releaseResultBackdrop();
       pauseOpen = false;
+      mapOpen = false;
       Object.assign(state, session.dive, {
         yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null,
-        roomLab: false, inspectLab: false, tutorialMode: false, tutorialScene: undefined, hideMinimap: false,
+        roomLab: false, inspectLab: false, tutorialMode: false, tutorialScene: undefined,
         extractionPoint: undefined, waypoints: undefined, nightVision: session.dive.nightVisionActive,
       });
       alert = null;
@@ -173,6 +177,7 @@ const player: Plugin = {
       tutorialAttempt++;
       releaseResultBackdrop();
       pauseOpen = false;
+      mapOpen = false;
       const tutorialScene = createTutorialSceneState();
       const arena = createTutorialArena(tutorialScene);
       const nvOn = new URLSearchParams(search).get('nv') === '1';
@@ -214,7 +219,6 @@ const player: Plugin = {
         inspectLab: false,
         tutorialMode: true,
         tutorialScene,
-        hideMinimap: true,
         extractionPoint: TUTORIAL_SUB.extraction,
         waypoints: activeWp ? [{ id: activeWp.id, pos: activeWp.pos }] : [],
         nightVision: dive.nightVisionActive,
@@ -244,6 +248,8 @@ const player: Plugin = {
       ];
       session.contract = 'C';
       session.screen = 'dive';
+      session.explored = new Set();
+      mapOpen = false;
       Object.assign(state, dive, {
         yaw: 0, pitch: -0.18, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: true,
         nightVision: new URLSearchParams(search).get('nv') === '1',
@@ -273,6 +279,8 @@ const player: Plugin = {
       ];
       session.contract = 'C';
       session.screen = 'dive';
+      session.explored = new Set();
+      mapOpen = false;
       Object.assign(state, dive, {
         yaw: Math.PI, pitch: -0.15, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: true,
         nightVision: new URLSearchParams(search).get('nv') !== '0',
@@ -337,6 +345,7 @@ const player: Plugin = {
       syncStage();
     }
     function toHub(): void {
+      mapOpen = false;
       lobbyPreview = false;
       releaseResultBackdrop();
       if (lab) {
@@ -351,7 +360,7 @@ const player: Plugin = {
       targetBodies.clear();
       Object.assign(state, {
         yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false, inspectLab: false,
-        tutorialMode: false, tutorialScene: undefined, hideMinimap: false, extractionPoint: undefined, waypoints: undefined,
+        tutorialMode: false, tutorialScene: undefined, extractionPoint: undefined, waypoints: undefined,
         nightVision: false,
       });
       teleport(HUB_SPAWN);
@@ -361,6 +370,7 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
+    let tutorialDone = false;
     let startSequence = 0;
     let newGameSequence = 0;
     const params = previewParams(globalThis.location?.search);
@@ -400,22 +410,27 @@ const player: Plugin = {
       },
     });
 
-    const projection = () => ({
-      ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
-      bagOpen: state.bagOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
-      station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
-      roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
-      hideMinimap: Boolean(state.hideMinimap),
-      extractionPoint: state.extractionPoint ? [...state.extractionPoint] : null,
-      waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, ...(w.label !== undefined ? { label: w.label } : {}), pos: [...w.pos] })) : [],
-      tutorialMode: Boolean(state.tutorialMode), tutorialAttempt,
-      extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
-      combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
-      sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
-      sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
-      chart: publicChart(session.explored, state.position),
-      saveLoaded: loaded, startSequence, newGameSequence, save: { ...toSave(session) },
-    });
+    const projection = () => {
+      const chart = diving() && !state.tutorialMode ? publicChart(session.explored, state.position) : null;
+      return {
+        ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
+        bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
+        station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
+        roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
+        extractionPoint: state.extractionPoint ? [...state.extractionPoint] : null,
+        waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, ...(w.label !== undefined ? { label: w.label } : {}), pos: [...w.pos] })) : [],
+        tutorialMode: Boolean(state.tutorialMode), tutorialAttempt,
+        extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
+        combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
+        sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
+        sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
+        chart,
+        mapMonsters: chart ? state.combat.monsters
+          .filter(m => m.state !== 'dead' && m.hp > 0 && canSenseChartMonster(state.position, m.pos, chart.deck))
+          .map(m => ({ id: m.id, pos: [...m.pos] })) : [],
+        saveLoaded: loaded, startSequence, newGameSequence, save: toSave(session, tutorialDone),
+      };
+    };
     const seedDamagedDemo = (s: typeof session) => {
       const bay = s.company.equipment;
       bay.instances = {
@@ -503,7 +518,7 @@ const player: Plugin = {
           state.sceneFailed = false;
           toHub();
         } else if (data.action === 'abort' && diving()) {
-          if (abortDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; drain(); }
+          if (abortDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; mapOpen = false; drain(); }
         } else if (data.action === 'result-vfx' && session.screen === 'result' && resultBackdropActive) {
           if (data.outcome === 'success' || data.outcome === 'rescue' || data.outcome === 'clear') {
             state.resultVfxCue = { id: ++resultVfxSeq, outcome: data.outcome };
@@ -511,9 +526,15 @@ const player: Plugin = {
           }
           return;
         } else if (data.action === 'result-release-scene') releaseResultBackdrop();
-        else if (data.action === 'pause' && diving()) pauseOpen = true;
+        else if (data.action === 'pause' && diving()) { pauseOpen = true; mapOpen = false; }
+        else if (data.action === 'close-map') mapOpen = false;
+        else if ((data.action === 'toggle-map' || data.action === 'open-map')
+            && diving() && stageAvailable() && !pauseOpen && !state.bagOpen) {
+          mapOpen = data.action === 'open-map' || !mapOpen;
+          if (mapOpen) cancelInspect(state.combat);
+        }
         else if (data.action === 'resume' && diving()) pauseOpen = false;
-        else if (data.action === 'toggle-bag' && diving() && !pauseOpen) {
+        else if (data.action === 'toggle-bag' && diving() && !pauseOpen && !mapOpen) {
           state.bagOpen = !state.bagOpen;
           if (state.bagOpen) cancelInspect(state.combat);
         }
@@ -546,8 +567,9 @@ const player: Plugin = {
           const fresh = createSession(TUNING.seed, mode);
           if (data.mode === 'fast' || data.mode === 'normal') setSessionGameMode(fresh, mode);
           Object.assign(session, fresh, { dive: state });
-          Object.assign(state, fresh.dive, { message: '', alert: null, tutorialMode: false, tutorialScene: undefined, hideMinimap: false, extractionPoint: undefined, waypoints: undefined, nightVision: false });
+          Object.assign(state, fresh.dive, { message: '', alert: null, tutorialMode: false, tutorialScene: undefined, extractionPoint: undefined, waypoints: undefined, nightVision: false });
           alert = null;
+          tutorialDone = false;
           newGameSequence++;
           toHub();
         }
@@ -586,7 +608,8 @@ const player: Plugin = {
             setSessionGameMode(session, data.mode);
             if (data.damaged) seedDamagedDemo(session);
           } else {
-            applySave(session, data.save);
+            const save = applySave(session, data.save);
+            tutorialDone = save?.tutorial?.completed ?? save?.tutorialDone ?? false;
           }
         }
         syncStage();
@@ -600,8 +623,12 @@ const player: Plugin = {
         name: 'salvage-input', after: [FRAME_START_SCAN_SYSTEM_NAME], before: [FixedUpdate], queries: [],
         fn() {
           const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
+          const acquiredLock = !state.pointerLocked && input.mouse.pointerLocked;
           state.pointerLocked = input.mouse.pointerLocked;
-          if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen) {
+          // 锁定帧可能还带着点回画面的左键；若仍按住，连同它的松开也跳过。
+          const suppressAttack = acquiredLock || suppressHeldAttack;
+          suppressHeldAttack = state.pointerLocked && suppressAttack && input.mouse.button(0);
+          if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen && !mapOpen) {
             state.bagOpen = !state.bagOpen;
             if (state.bagOpen) cancelInspect(state.combat);
             hudAge = TUNING.hudInterval;
@@ -624,8 +651,6 @@ const player: Plugin = {
           if (lab) {
             for (let i=1;i<=8;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
             const enabled=active();
-            labHeld=enabled && input.mouse.button(0);
-            labEdges.release.push(enabled && input.mouse.justReleased(0));
             labEdges.dash.push(enabled && input.keyboard.justPressedCode('KeyE'));
             labEdges.hurt.push(enabled && input.keyboard.justPressedCode('KeyH'));
             labEdges.reset.push(input.keyboard.justPressedCode('KeyT'));
@@ -643,7 +668,11 @@ const player: Plugin = {
           }
           if (session.panel && input.keyboard.justPressedCode('Escape')) closePanel(session);
           const enabled = active();
-          frame = sampleInput(input, enabled);
+          frame = sampleInput(input, enabled, suppressAttack);
+          if (!enabled || acquiredLock) {
+            attackLatch.consume();
+            releaseLatch.consume();
+          }
           if (!lab) fLatch.push(frame.pressed);
           gLatch.push(frame.takeAll);
           attackLatch.push(frame.attack);
@@ -681,8 +710,8 @@ const player: Plugin = {
               }
               const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
               if (lab) {
-                const labInput={...frame, yaw:state.yaw, pitch:state.pitch, held:labHeld, pressed:attackLatch.consume(),
-                  released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
+                const labInput={...frame, yaw:state.yaw, pitch:state.pitch, held:frame.attackHeld, pressed:attackLatch.consume(),
+                  released:releaseLatch.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
                   reset:labEdges.reset.consume(), reload:reloadLatch.consume(), inspect:inspectLatch.consume(), slot:labSlot};
                 if (arena) stepMonsterArena(arena,{...labInput, spawn:arenaSpawn, toggleMode:arenaToggle.consume(), toggleDebug:arenaDebugToggle.consume()},dt);
                 else stepCombatSandbox(lab,labInput,dt);
@@ -790,6 +819,7 @@ const player: Plugin = {
                 if (restartingTutorial || finishDive(session)) {
                   state.bagOpen = false;
                   pauseOpen = false;
+                  mapOpen = false;
                   drain();
                   if (restartingTutorial) tutorialRestartLeft = 1;
                   else activateResultBackdrop();

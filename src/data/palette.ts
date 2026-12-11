@@ -38,7 +38,7 @@ export const UNLIT: Record<string, Rgba> = {
 export const WATER: Rgba = [0.16, 0.33, 0.37, 1];
 
 /**
- * 体素模型的表面类别：同一类共用一个材质（白色底色 × 顶点色），一个模型最多四个子网格。
+ * 体素模型的表面类别：同一类共用一个材质（白色底色 × 顶点色）。
  * 发光面就是它本来的颜色，不加亮、不加泛光：加亮会被色调映射压成白色，在黑暗里变成一块不照亮任何东西的白片。
  * 发光的东西要真的照亮周围：模型在发光位置放同色点光（voxel-samples.ts 的 lights，负责人 11-11）。数值均为实现暂定。
  */
@@ -47,9 +47,10 @@ export const VOXEL_SURFACES = {
   metal: { roughness: 1, metallic: 0, specular: 0, clearcoat: 0 },
   gloss: { roughness: 1, metallic: 0, specular: 0, clearcoat: 0 },
   glow: { strength: 1 },
+  'cockpit-glass': { opacity: 0.055 },
 } as const;
 export type VoxelSurface = keyof typeof VOXEL_SURFACES;
-export const VOXEL_SURFACE_ORDER: readonly VoxelSurface[] = ['matte', 'metal', 'gloss', 'glow'];
+export const VOXEL_SURFACE_ORDER: readonly VoxelSurface[] = ['matte', 'metal', 'gloss', 'glow', 'cockpit-glass'];
 
 function maritimePaint(rgb: number, surface: VoxelSurface) {
   const channel = (shift: number) => {
@@ -104,12 +105,22 @@ export const VOXEL_PAINT: Record<string, { color: Rgba; surface: VoxelSurface }>
   'survey-water-dark': maritimePaint(0x256586,'matte'),
   'survey-water-light': maritimePaint(0x4ebbd0,'matte'),
   'survey-haze': maritimePaint(0xa7d5e6,'matte'),
+  'slot-red': maritimePaint(0xd9382e,'matte'),
+  'slot-red-trim': maritimePaint(0xa8261e,'matte'),
+  'slot-porcelain': maritimePaint(0xeef2f5,'matte'),
+  'slot-silver': maritimePaint(0xb4c0ca,'matte'),
+  'slot-steel': maritimePaint(0x7d8a96,'matte'),
+  'slot-pipe-clamp': maritimePaint(0x5a6772,'matte'),
+  'slot-charcoal': maritimePaint(0x2a3138,'matte'),
+  'slot-gold': maritimePaint(0xf2b82e,'matte'),
   'survey-red': maritimePaint(0xe83b35,'matte'),
   'survey-basalt': maritimePaint(0x34424b,'matte'),
   'survey-white': maritimePaint(0xffffff,'matte'),
   'survey-silver': maritimePaint(0xbdced5,'metal'),
   'survey-yellow': maritimePaint(0xffca12,'matte'),
   'survey-glass': maritimePaint(0x124763,'gloss'),
+  'sub-canopy': maritimePaint(0xffffff,'cockpit-glass'),
+  'sub-instrument': maritimePaint(0x4096aa,'glow'),
   'survey-teal': maritimePaint(0x154e43,'matte'),
   'survey-cyan': maritimePaint(0x59ecdb,'gloss'),
   'survey-sea': maritimePaint(0x1684b7,'matte'),

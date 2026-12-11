@@ -206,6 +206,15 @@ export const LOADING_STATUSES = {
 } as const;
 export const LOADING_STATUS = 'LOADING // 前往七号平台';
 
+/** 五层大货轮探索地图底图（来自 map_design.pen 简化游戏版，统一 25 px/m 比例尺）。 */
+export const EXPLORE_MAP_DECKS = {
+  'L+2': { src: 'ui/maps/deck-l2.svg', width: 1420, height: 798, scale: 25, originX: -270, originY: 411, label: 'L+2' },
+  'L+1': { src: 'ui/maps/deck-l1.svg', width: 1420, height: 798, scale: 25, originX: -270, originY: 411, label: 'L+1' },
+  'L0': { src: 'ui/maps/deck-l0.svg', width: 3100, height: 900, scale: 25, originX: 1550, originY: 432, label: 'L0' },
+  'B1': { src: 'ui/maps/deck-b1.svg', width: 3100, height: 880, scale: 25, originX: 1550, originY: 432, label: 'B1' },
+  'B2': { src: 'ui/maps/deck-b2.svg', width: 2400, height: 580, scale: 25, originX: 1200, originY: 387, label: 'B2' },
+} as const;
+
 /** 未实装系统与静态占位数据结构：统一在此维护，严禁散落写死在页面模板中。 */
 export const PLACEHOLDERS = {
   // TODO(placeholder): 档案等级与头像系统尚未接入后端持久化，后续由档案模块替换
@@ -255,6 +264,7 @@ export const ALL_REGISTERED_RESOURCES: readonly string[] = Array.from(
     ...Object.values(TOOL_ICONS),
     ...Object.values(UI_ICONS),
     ...Object.values(LOADING_PATTERNS),
+    ...Object.values(EXPLORE_MAP_DECKS).map((d) => d.src),
   ]),
 ).sort();
 

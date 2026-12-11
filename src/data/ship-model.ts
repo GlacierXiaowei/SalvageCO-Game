@@ -255,11 +255,23 @@ export function shipModel(detail: ShipDetail = SHIP_DETAIL): VoxelModel {
   rail([HL - wall, y1, -HW], [HL, top, HW], 2);
   // 教学安全屋沿用驾驶楼的墙体、舱窗和出挑屋顶。
   const { x0, x1, halfZ, height, doorHalf: bd } = SHIP.bridge, roof = y1 + height;
-  const painted = (min: V3, max: V3): Shape => box(min, max, 'med-green');
-  shapes.push(painted([x1 - partition, y1, -halfZ], [x1, roof, halfZ]), painted([x0, y1, -halfZ], [x0 + partition, roof, halfZ]));
+  const painted = (min: V3, max: V3, insideFace: (p: V3) => boolean): Shape => {
+    const base = idx(min[1]);
+    return { kind: 'pattern', min, max, materialAt: p => {
+      if (insideFace(p)) return 'med-green';
+      const yi = idx(p[1]) - base;
+      return yi < 20 ? 'paint-navy' : yi < 23 ? 'brass' : 'paint-white';
+    } };
+  };
+  const innerZ = halfZ - partition;
+  shapes.push(
+    painted([x1 - partition, y1, -halfZ], [x1, roof, halfZ], p => p[0] === x1 - partition && Math.abs(p[2]) <= innerZ),
+    painted([x0, y1, -halfZ], [x0 + partition, roof, halfZ], p => p[0] === x0 + partition && Math.abs(p[2]) <= innerZ),
+  );
   for (const s of [-1, 1]) {
     const zA = s > 0 ? halfZ - partition : -halfZ, zB = s > 0 ? halfZ : -halfZ + partition, zc = (zA + zB) / 2;
-    shapes.push(painted([x0, y1, zA], [x1, roof, zB]));
+    shapes.push(painted([x0, y1, zA], [x1, roof, zB],
+      p => p[2] === s * innerZ && p[0] >= x0 + partition && p[0] <= x1 - partition));
     for (const x of [32, 34, 36]) shapes.push(
       cyl(2, [x, y1 + 1.6, zc], 0.28, partition / 2 + U, 'brass'), cyl(2, [x, y1 + 1.6, zc], 0.19, partition, null));
     // 正面的窗：灰框，挖穿。

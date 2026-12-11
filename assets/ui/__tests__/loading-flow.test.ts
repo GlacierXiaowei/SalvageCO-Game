@@ -132,7 +132,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     if (overrides.selectedOfferId !== undefined) s.selectedOfferId = overrides.selectedOfferId;
     port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(s), channel: 'salvage/state', saveLoaded, newGameSequence, startSequence, save: {},
-      position: [0, 0, 0], yaw: 0, pitch: 0, chart: { deck: 1, room: null, zone: null, explored: [] },
+      position: [0, 0, 0], yaw: 0, pitch: 0, chart: null,
       sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
       gallery: overrides.gallery ?? null,
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
