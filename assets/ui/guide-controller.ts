@@ -618,7 +618,7 @@ export async function createGuideUi(
       diveHud.renderAim(combat ? {
         safe: combat.safe, spearCharge: combat.spear.active ? combat.spear.progress : undefined,
         markAt: combat.markAt, mark: combat.mark, combatTime: combat.time,
-      } : null, !!combat);
+      } : null, !!(combat && s?.pointerLocked));
       renderPrompt(!!(s?.roomLab || s?.gallery) && !s.pointerLocked, ZH.resume);
       return;
     }

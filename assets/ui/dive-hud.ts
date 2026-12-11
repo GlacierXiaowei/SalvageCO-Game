@@ -1,6 +1,7 @@
 import { ammoLabel } from '../../src/logic/combat-sandbox.ts';
 import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
-import { mineCount, repairUses } from '../../src/logic/consumable-slots.ts';
+import { mineCount } from '../../src/logic/consumable-slots.ts';
+import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
@@ -39,26 +40,27 @@ export function syncHurtFlash(el: HTMLElement, hurtAt: number, time: number, las
   return hurtAt;
 }
 
-function resetHitmark(el: HTMLElement): void {
-  el.classList.remove('active', 'shell', 'kill');
-}
-
-/** 根据命中时间戳与类型重放准星中心 `×` 动画，返回更新后的 `lastMarkAt`。 */
-function syncHitmark(
-  el: HTMLElement,
-  markAt: number | undefined,
-  time: number | undefined,
-  mark: string | undefined,
-  lastMarkAt: number,
-): number {
-  if (markAt === undefined || time === undefined || markAt === lastMarkAt) return lastMarkAt;
-  if (markAt > lastMarkAt && time - markAt < 0.3) {
-    resetHitmark(el);
-    void el.offsetWidth;
-    if (mark && mark !== 'flesh') el.classList.add(mark);
-    el.classList.add('active');
-  }
-  return markAt;
+export function createHitmark(el: HTMLElement) {
+  let lastMarkAt = -10;
+  const clear = () => el.classList.remove('active', 'shell', 'kill');
+  el.addEventListener('animationend', clear);
+  return {
+    sync(visible: boolean, markAt?: number, time?: number, mark?: string) {
+      if (!visible) clear();
+      if (markAt === undefined || time === undefined || markAt === lastMarkAt) return;
+      if (visible && markAt > lastMarkAt && time - markAt < 0.3) {
+        clear();
+        void el.offsetWidth;
+        if (mark && mark !== 'flesh') el.classList.add(mark);
+        el.classList.add('active');
+      }
+      lastMarkAt = markAt;
+    },
+    reset() {
+      lastMarkAt = -10;
+      clear();
+    },
+  };
 }
 
 export function createDiveHud(deps: DiveHudDeps) {
@@ -75,10 +77,8 @@ export function createDiveHud(deps: DiveHudDeps) {
   slot('dive-timer').append(timer);
   let lastStamina: number | undefined;
   let staminaFlow: 'draining' | 'recovering' = 'draining';
-  let lastMarkAt = -10;
+  const hitmark = createHitmark(slot('dive-hitmark'));
   let lastHurtAt = -10;
-  const hitmark = slot('dive-hitmark');
-  hitmark.addEventListener('animationend', () => resetHitmark(hitmark));
 
   const stamina = slot('dive-stamina');
   const svg = uiCtx.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -153,20 +153,22 @@ export function createDiveHud(deps: DiveHudDeps) {
     let toolsKey = `${selected}|${s.spears}|${s.kits}|${s.harpoonMag}|${s.harpoonReserve}|${s.shotgunMag}|${s.shotgunReserve}|${s.mines}|${s.sawRatio}`;
     for (let i = 0; i < hud.toolSlots; i++) {
       const item = loadout[i];
-      toolsKey += `|${item ? `${item.id}:${item.icon}:${item.name}` : ''}`;
+      toolsKey += `|${item ? `${item.id}:${item.icon}:${item.name}:${s.loadout?.[i]?.durabilityRatio}` : ''}`;
     }
     rebuild('dive-tools', toolsKey, parent => {
       for (let i = 0; i < hud.toolSlots; i++) {
         const item = loadout[i];
         const count = item?.id === 'harpoon' ? ammoLabel(s.harpoonMag, s.harpoonReserve)
           : item?.id === 'shockMine' ? `×${s.loadout ? mineCount(s.loadout[i]?.key ?? null) : s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
-          : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key))
-          : item?.id === 'repair' ? `×${s.loadout ? repairUses(s.loadout[i]?.key ?? null) : s.kits}` : undefined;
+          : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key)) : undefined;
+        const durabilityRatio = item?.id === 'saw' ? s.sawRatio
+          : item?.id === 'repair' ? (s.loadout ? s.loadout[i]?.durabilityRatio : s.kits / ARSENAL.repair.capacity)
+          : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
           iconSrc: item ? toolIcon(item) : undefined,
           label: item?.name, keycap: String(i + 1), selected: i === selected, countText: count,
           iconTint: i === selected ? COLORS.hazardYellow : COLORS.white,
-          durabilityRatio: item?.id === 'saw' ? s.sawRatio : undefined }));
+          durabilityRatio }));
       }
     });
 
@@ -343,11 +345,8 @@ export function createDiveHud(deps: DiveHudDeps) {
     show('reticle', visible);
     show('dive-charge', visible && s?.spearCharge !== undefined);
     width('dive-charge-fill', s?.spearCharge ?? 0);
-    if (visible && s) lastMarkAt = syncHitmark(hitmark, s.markAt, s.combatTime, s.mark, lastMarkAt);
-    else {
-      resetHitmark(hitmark);
-      lastMarkAt = s?.markAt ?? -10;
-    }
+    if (s) hitmark.sync(visible, s.markAt, s.combatTime, s.mark);
+    else hitmark.reset();
   }
 
   function renderPrompt(visible: boolean, label: string) {
@@ -470,6 +469,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       inventory.sync(null, false);
       lastStamina = undefined;
       staminaFlow = 'draining';
+      hitmark.reset();
       lastPickupCheck = '';
     }
   }
@@ -482,9 +482,8 @@ export function createDiveHud(deps: DiveHudDeps) {
       lastStamina = undefined;
       staminaFlow = 'draining';
       lastPickupCheck = '';
-      lastMarkAt = -10;
       lastHurtAt = -10;
-      resetHitmark(hitmark);
+      hitmark.reset();
       slot('hurt').classList.remove('active');
     },
     renderPrompt,
