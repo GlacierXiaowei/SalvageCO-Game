@@ -1,6 +1,7 @@
 import { RoomParts, holdRandom } from './room-models.ts';
 import { VOXEL_UNIT, type V3 } from './voxel-shapes.ts';
 import type { VoxelMesh } from '../logic/voxel-mesh.ts';
+import { quatMul, turnY, type Quat } from '../logic/placement.ts';
 
 const U = VOXEL_UNIT.standard;
 const snap = (v:number) => Math.round(v / U) * U;
@@ -19,7 +20,55 @@ const sideTears:readonly [number,number][] = [
   [.875,1.41],[.625,1.94],[.39,2.19],[.32,2.26],[.28,2.31],
   [.28,2.31],[.32,2.34],[.36,2.28],[.43,2.17],[.78,1.91],[1.03,1.59],
 ];
-function sideWall(p:RoomParts, sign:number, paint:string, ruptured:boolean) {
+export type CargoSolid = { min:V3; max:V3; quat?:Quat };
+function orientedBox([x,y,z]:V3,[a,b,c]:V3,quat:Quat):CargoSolid{
+  return {min:[x-a,y-b,z-c],max:[x+a,y+b,z+c],quat};
+}
+const hingeX=2.8125, leaf=1.09375;
+const hingeHeights=[.35,.98,1.62,2.16];
+const locks=[.27,.79];
+const doorBase=(state:State)=>state==='inward-open'?.96875:1.109375;
+const doorAngle=(sign:number,state:State)=>
+  (state==='inward-open'?-86:state==='open'?(sign>0?111:102):0)*Math.PI/180;
+
+function contour(state:State):CargoSolid[]{
+  const solids:CargoSolid[]=[];
+  const box=(min:V3,max:V3)=>solids.push({min,max});
+  const high=height-.1875;
+  box([-3,0,-1.25],[3,.21875,1.25]);
+  box([-3,high,-1.25],[3,height,1.25]);
+  box([-3,.21875,-1.09375],[-2.84375,high,1.09375]);
+  box([-3,.21875,-1.21875],[3,high,-1.09375]);
+  const side=(x0:number,x1:number,y0:number,y1:number)=>box([x0,y0,1.09375],[x1,y1,1.21875]);
+  if(state==='ruptured'){
+    const x=(bay:number)=>-hingeX+bay*.3125;
+    side(-3,x(3),.21875,high);
+    side(x(14),3,.21875,high);
+    for(const [start,end] of [[3,5],[5,12],[12,14]]){
+      const tears=sideTears.slice(start-3,end-3);
+      // Leave the union of the openings in a run clear, including the shoulders.
+      side(x(start),x(end),.21875,snap(Math.min(...tears.map(t=>t[0]))));
+      side(x(start),x(end),snap(Math.max(...tears.map(t=>t[1]))),high);
+    }
+  }else side(-3,3,.21875,high);
+  for(const sign of [-1,1]){
+    const base=doorBase(state), angle=doorAngle(sign,state);
+    const c=Math.cos(angle), s=Math.sin(angle);
+    box([hingeX-.0625,hingeHeights[0]-.095,Math.min(sign*(base-.0625),sign*1.21875)],
+      [3,hingeHeights[3]+.095,Math.max(sign*(base-.0625),sign*1.21875)]);
+    function leafBox(a:number,b:number,y0:number,y1:number,d0:number,d1:number){
+      const along=(a+b)/2, out=(d0+d1)/2;
+      solids.push(orientedBox([hingeX+s*along+c*out,(y0+y1)/2,sign*(base-c*along+s*out)],
+        [(d1-d0)/2,(y1-y0)/2,(b-a)/2],turnY(-sign*angle)));
+    }
+    // One leaf includes the blue bars, white rods and their small brackets.
+    leafBox(0,angle===0?base:leaf,.1875,high,0,.171875);
+    for(const t of locks) leafBox(t-.04,t+.22,.85,.99,.10,.188);
+  }
+  return solids;
+}
+
+function sideWall(p:RoomParts, sign:number, paint:string, ruptured:boolean, legacy:boolean) {
   const depth = (outer:number,inner:number):[number,number] => sign>0 ? [inner,outer] : [-outer,-inner];
   for(let i=0;i<18;i++){
     const x=-2.8125+i*.3125;
@@ -27,9 +76,9 @@ function sideWall(p:RoomParts, sign:number, paint:string, ruptured:boolean) {
     const spans=opening?[[.1875,opening[0]],[opening[1],height-.1875]]:[[.1875,height-.1875]];
     for(const [bottom,top] of spans){
       const [z0,z1]=depth(1.15625,1.09375);
-      p.block([x,bottom,z0],[x+.3125,top,z1],paint);
+      p.block([x,bottom,z0],[x+.3125,top,z1],paint,legacy);
       const [r0,r1]=depth(1.21875,1.15625);
-      p.cbox([x+.0625,bottom,r0],[x+.21875,top,r1],U,paint,true);
+      p.cbox([x+.0625,bottom,r0],[x+.21875,top,r1],U,paint,legacy);
       if(opening){
         const y=bottom===.1875?top-U:bottom;
         p.block([x,y,z0],[x+.3125,y+U,z1],'oxidized-steel',false);
@@ -39,79 +88,78 @@ function sideWall(p:RoomParts, sign:number, paint:string, ruptured:boolean) {
   if(ruptured){
     // Torn flanges attach to the surviving ribs on each shoulder; neither spans the passage.
     for(const [x,y,dy] of [[-1.81,.87,.30],[-1.52,1.94,-.32],[1.32,1.03,.25],[1.21,1.91,-.21]]){
-      p.spike([x,y,sign*1.16],[x+.18,y+dy,sign*1.38],.082,.023,iron,true);
+      p.spike([x,y,sign*1.16],[x+.18,y+dy,sign*1.38],.082,.023,iron,legacy);
     }
   }
   for(const y of [.09375,height-.1875]){
     const [z0,z1]=depth(1.25,1.0625);
-    p.cbox([-2.875,y,z0],[2.875,y+.15625,z1],U,paint,true);
+    p.cbox([-2.875,y,z0],[2.875,y+.15625,z1],U,paint,legacy);
   }
   const [a,b]=depth(1.25,1.1875);
-  p.block([-2.68,1.89,a],[-2.03,2.24,b],dark,true);
+  p.block([-2.68,1.89,a],[-2.03,2.24,b],dark,legacy);
   p.relief([-2.63,1.94,a],[-2.08,2.19,b],[0,1],
     (x,y)=>x<-.14 || Math.abs(y)<U || (x>-.07 && (Math.abs(x) < U || x>.13)), 'enamel-cream');
 }
 
-function door(p:RoomParts, sign:number, state:State, paint:string){
+function door(p:RoomParts, sign:number, state:State, paint:string, legacy:boolean){
   const inward=state==='inward-open', open=inward || state==='open';
-  const degrees=inward ? -86 : open ? (sign>0?111:102) : 0;
-  const angle=degrees*Math.PI/180, sin=Math.sin(angle), cos=Math.cos(angle);
-  const hingeX=2.8125;
+  const angle=doorAngle(sign,state), sin=Math.sin(angle), cos=Math.cos(angle);
   // The locking rods remain on the outside face when the leaves swing past 90°.
-  const point=(along:number,y:number,out=0):V3=>[hingeX+sin*along+out*cos,y,sign*((inward?.96875:1.109375)-cos*along+out*sin)];
-  if(inward)for(const y of [.35,.98,1.62,2.16]){
+  const point=(along:number,y:number,out=0):V3=>[hingeX+sin*along+out*cos,y,sign*(doorBase(state)-cos*along+out*sin)];
+  if(inward)for(const y of hingeHeights){
     const z=sign*.96875;
     p.block([hingeX-.0625,y-.0625,Math.min(z,sign*1.125)],
-      [hingeX+.0625,y+.0625,Math.max(z,sign*1.125)],iron);
+      [hingeX+.0625,y+.0625,Math.max(z,sign*1.125)],iron,legacy);
   }
-  const leaf=1.09375, count=open?14:1;
+  const count=open?14:1;
   for(let i=0;i<count;i++){
     const corners=[point(i*leaf/count,0),point((i+1)*leaf/count,0),
       point(i*leaf/count,0,.09375),point((i+1)*leaf/count,0,.09375)];
     const xs=corners.map(q=>q[0]), zs=corners.map(q=>q[2]);
-    p.block([Math.min(...xs),.1875,Math.min(...zs)],[Math.max(...xs),height-.1875,Math.max(...zs)],paint);
+    p.block([Math.min(...xs),.1875,Math.min(...zs)],[Math.max(...xs),height-.1875,Math.max(...zs)],paint,legacy);
   }
-  for(const y of [.35,.98,1.62,2.16]){
-    p.bar(point(.05,y,.09375),point(leaf-.06,y,.09375),.035,paint,true);
-    p.bar(point(0,y-.095),point(0,y+.095),.056,iron,true);
+  for(const y of hingeHeights){
+    p.bar(point(.05,y,.09375),point(leaf-.06,y,.09375),.035,paint,legacy);
+    p.bar(point(0,y-.095),point(0,y+.095),.056,iron,legacy);
   }
-  for(const t of [.27,.79]){
-    p.bar(point(t,.26,.13),point(t,height-.25,.13),.038,bright,true);
-    for(const y of [.38,1.45,2.19]) p.bar(point(t-.065,y,.12),point(t+.065,y,.12),.051,dark,true);
-    p.bar(point(t,.95,.14),point(t+.18,.89,.145),.039,'marine-brass',true);
+  for(const t of locks){
+    p.bar(point(t,.26,.13),point(t,height-.25,.13),.038,bright,legacy);
+    for(const y of [.38,1.45,2.19]) p.bar(point(t-.065,y,.12),point(t+.065,y,.12),.051,dark,legacy);
+    p.bar(point(t,.95,.14),point(t+.18,.89,.145),.039,'marine-brass',legacy);
   }
 }
 
-function freight(color:Color,state:State){
+function freight(color:Color,state:State,legacy=false){
   const p=new RoomParts(l0FreightKey(color,state)), paint=paints[color];
   const edge=2.8125;
-  for(const x of [-2.75,0,2.75]) p.cbox([x-.12,0,-1.125],[x+.12,.09375,1.125],U,dark,true);
-  p.block([-edge,.0625,-1.125],[edge,.1875,1.125],dark);
+  for(const x of [-2.75,0,2.75]) p.cbox([x-.12,0,-1.125],[x+.12,.09375,1.125],U,dark,legacy);
+  p.block([-edge,.0625,-1.125],[edge,.1875,1.125],dark,legacy);
   for(let i=0;i<9;i++) {
     const z=-1.09375+i*.25;
-    p.block([-edge,.1875,z],[edge,.21875,z+.21875],i%4?'table-oak':'wood-walnut');
+    p.block([-edge,.1875,z],[edge,.21875,z+.21875],i%4?'table-oak':'wood-walnut',legacy);
   }
-  p.block([-edge,height-.15625,-1.125],[edge,height-.09375,1.125],paint);
+  p.block([-edge,height-.15625,-1.125],[edge,height-.09375,1.125],paint,legacy);
   for(let i=0;i<16;i++) {
     const x=-2.68+i*.34375;
-    p.cbox([x,height-.09375,-1.06],[x+.1875,height-.03125,1.06],U,paint,true);
+    p.cbox([x,height-.09375,-1.06],[x+.1875,height-.03125,1.06],U,paint,legacy);
   }
-  for(const sign of [-1,1]) sideWall(p,sign,paint,state==='ruptured' && sign===1);
+  for(const sign of [-1,1]) sideWall(p,sign,paint,state==='ruptured' && sign===1,legacy);
   for(const sign of [-1,1]){
     const x=sign*2.90625;
-    for(const y of [.0625,height-.1875]) p.block([x-.09375,y,-1.1875],[x+.09375,y+.15625,1.1875],paint);
+    for(const y of [.0625,height-.1875]) p.block([x-.09375,y,-1.1875],[x+.09375,y+.15625,1.1875],paint,legacy);
     for(const z of [-1.14,1.14]){
-      p.cbox([x-.09375,.16,z-.09375],[x+.09375,height-.16,z+.09375],U,paint,true);
+      p.cbox([x-.09375,.16,z-.09375],[x+.09375,height-.16,z+.09375],U,paint,legacy);
       for(const y of [0,height-.1875]){
-        p.rbox([x-.09375,y,z-.11],[x+.09375,y+.1875,z+.11],U,iron,true);
+        p.rbox([x-.09375,y,z-.11],[x+.09375,y+.1875,z+.11],U,iron,legacy);
         p.carve([x-.033,y+.075,z-.13],[x+.033,y+.13,z+.13]);
       }
     }
   }
-  p.block([-2.9375,.1875,-1.10],[-2.84375,height-.1875,1.10],paint);
-  for(const z of [-.86,-.52,-.18,.16,.50,.84]) p.cbox([-2.984,.25,z],[-2.9375,2.335,z+.16],U,paint,true);
-  for(const side of [-1,1]) door(p,side,state,paint);
-  if(state==='closed'){
+  p.block([-2.9375,.1875,-1.10],[-2.84375,height-.1875,1.10],paint,legacy);
+  for(const z of [-.86,-.52,-.18,.16,.50,.84]) p.cbox([-2.984,.25,z],[-2.9375,2.335,z+.16],U,paint,legacy);
+  for(const side of [-1,1]) door(p,side,state,paint,legacy);
+  if(!legacy) p.solids=contour(state);
+  else if(state==='closed'){
     // Closed cargo is solid to a diver. Three independent bays reserve its concealed interior.
     for(let i=0;i<3;i++) p.solids.push({min:[-2.84375+i*1.875,.21875,-1.09375],max:[-.96875+i*1.875,height-.15625,1.09375]});
   }
@@ -360,9 +408,19 @@ export function transformL0CargoMesh(key:string,mesh:VoxelMesh):VoxelMesh{
   }
   return mesh;
 }
-function tiltedBox(){
-  const p=freight('coral','closed');
+function tiltedBox(legacy=false){
+  const p=freight('coral','closed',legacy);
   p.model.id='l0-hanging-freight';
+  if(!legacy){
+    const pitch=Math.atan(slope)/2;
+    const tiltQuat=quatMul([Math.sin(pitch),0,0,Math.cos(pitch)],turnY(-yaw));
+    p.solids=(p.solids as CargoSolid[]).map(({min,max,quat})=>{
+      const center=tilt((min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2);
+      return orientedBox(center,[(max[0]-min[0])/2,(max[1]-min[1])/2,(max[2]-min[2])/2],
+        quat?quatMul(tiltQuat,quat):tiltQuat);
+    });
+    return p;
+  }
   p.solids=[];
   const points:V3[]=[];
   for(const x of [-3,3])for(const y of [0,height])for(const z of [-1.25,1.25])points.push(tilt(x,y,z));
@@ -387,6 +445,7 @@ function tiltedBox(){
 
 const sides=['north','south','west','east'] as const;
 export const cargoModels:Record<string,()=>RoomParts>={};
+export const l0FreightModels:Record<string,(legacy?:boolean)=>RoomParts>={};
 // Longitudinal sole rails distribute the four corner reactions across transverse hatch flanges.
 // At the torn eastern lip the pair cantilevers from the last intact flanges on the west leaf.
 export const L0_HATCH_BEARING = ribTop + 4*U;
@@ -400,12 +459,13 @@ cargoModels['l0-hatch-bearers']=()=>{
   }
   return p;
 };
-for(const color of colors)for(const state of states) cargoModels[l0FreightKey(color,state)]=()=>freight(color,state);
+for(const color of colors)for(const state of states) l0FreightModels[l0FreightKey(color,state)]=legacy=>freight(color,state,legacy);
+l0FreightModels['l0-hanging-freight']=tiltedBox;
+Object.assign(cargoModels,l0FreightModels);
 for(const side of sides) cargoModels[`l0-coaming-${side}`]=()=>coaming(side);
 cargoModels['l0-hatch-panel']=()=>hatchPlate(0,false);
 for(let bay=2;bay<6;bay++) cargoModels[`l0-hatch-torn-${bay}`]=()=>hatchPlate(bay,true);
 for(const n of [1,2] as const) cargoModels[`l0-hatch-mark-${n}`]=()=>hatchMark(n);
-cargoModels['l0-hanging-freight']=tiltedBox;
 
 export function l0HatchPlacement(n:1|2):Placement[] {
   const parts:Placement[]=sides.map(side=>({key:`l0-coaming-${side}`,at:[0,0,0]}));
