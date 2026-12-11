@@ -288,7 +288,13 @@ export async function createGuideUi(
   });
 
   const blockTransitionKey = (event: KeyboardEvent) => {
-    if (wantLobbyPreview) return;
+    if (wantLobbyPreview) {
+      if (router.lobbyDepartureLocked()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      return;
+    }
     if (diving && topModal() && (event.code === 'Tab' || event.code === 'KeyI')) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -528,7 +534,7 @@ export async function createGuideUi(
   function applyRouteBackground(): HTMLImageElement {
     const image = slot('bg-image') as HTMLImageElement;
     const s = latestState;
-    const plate = s && s.screen !== 'base' ? null
+    const plate = s && (s.lobbyPreview || s.screen !== 'base') ? null
       : {
         start: BG_PLATES.mothershipMenu,
         hub: BG_PLATES.salvageHub,
@@ -579,13 +585,13 @@ export async function createGuideUi(
       const issue = validateCarriedShellPacks(s.company.equipment.carried.map(item => item?.key ?? null));
       if (issue) pushModal({ kind: 'loadout-feedback', issue });
     }
-    checkLoadingReady();
     router.receive(s);
 
     if (s.lobbyPreview) {
       previewRequestPending = false;
       if (router.receiveLobbyStation(s)) clearModalStack();
     }
+    checkLoadingReady();
     if (previewRequestPending) {
       previewRequestPending = false;
       if (wantInspectLab && s.screen !== 'dive') post({ action: 'inspect-lab', search: rawSearch });
@@ -647,8 +653,10 @@ export async function createGuideUi(
       if (basePage === 'hub') rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
       if (basePage === 'contracts') router.renderContracts(true, s);
       if (basePage === 'equipment') equipment.renderEquipment(true, s);
-      if (basePage === 'treasure') router.renderTreasure(true, s);
-      if (basePage === 'potential') router.renderPotential(true, s);
+      if (router.canRenderLobbyPage()) {
+        if (basePage === 'treasure') router.renderTreasure(true, s);
+        if (basePage === 'potential') router.renderPotential(true, s);
+      }
       if (basePage === 'prep') {
         const offer = router.getLobbyOffer(s);
         const surgeEquipped = s.potential.equippedActive === 'surge';

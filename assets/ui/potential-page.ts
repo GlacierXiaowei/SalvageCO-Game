@@ -132,8 +132,8 @@ function detail(ctx: UiFactoryContext, state: CorePotentialState) {
   return wrap;
 }
 
-export function renderPotentialPage(ctx: UiFactoryContext, money: number, state: CorePotentialState) {
-  const page = el(ctx, 'main', 'potential-page');
+export function renderPotentialPage(ctx: UiFactoryContext, money: number, state: CorePotentialState, lobbyPreview = false) {
+  const page = el(ctx, 'main', lobbyPreview ? 'potential-page potential-page--lobby' : 'potential-page');
   page.setAttribute('aria-label', '核心潜能');
   const nodes = el(ctx, 'div', 'potential-nodes');
   [swimmer, '潜能序列 II', '潜能序列 III', '潜能序列 IV'].forEach((label, index) => {

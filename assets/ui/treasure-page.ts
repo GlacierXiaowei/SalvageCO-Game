@@ -89,11 +89,11 @@ function drawButton(ctx: UiFactoryContext, count: TreasureDrawCount): HTMLButton
   return button;
 }
 
-export function renderTreasurePage(ctx: UiFactoryContext, money: number, tickets: number): HTMLElement {
+export function renderTreasurePage(ctx: UiFactoryContext, money: number, tickets: number, lobbyPreview: boolean): HTMLElement {
   const page = el(ctx, 'div', 'treasure-page');
+  page.append(treasureHeader(ctx, money, tickets));
+  if (!lobbyPreview) page.append(treasureReels(ctx));
   page.append(
-    treasureHeader(ctx, money, tickets),
-    treasureReels(ctx),
     popButton(ctx, { label: '抽奖说明', tier: 'flat', action: 'treasure-info', className: 'treasure-info' }),
     drawButton(ctx, 1),
     drawButton(ctx, 10),
@@ -108,7 +108,8 @@ export function updateTreasurePage(page: HTMLElement, money: number, tickets: nu
   const countText = '× ' + tickets;
   if (cash.textContent !== cashText) cash.textContent = cashText;
   if (count.textContent !== countText) count.textContent = countText;
-  page.querySelector<HTMLElement>('.treasure-reels')!.dataset.rolling = String(rolling);
+  const reels = page.querySelector<HTMLElement>('.treasure-reels');
+  if (reels) reels.dataset.rolling = String(rolling);
   for (const button of page.querySelectorAll<HTMLButtonElement>('.treasure-draw, .treasure-info')) {
     button.disabled = busy;
   }

@@ -20,11 +20,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(reduced = true) {
+async function mount(reduced = true, lobbyPreview = false) {
   const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = view.document;
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
-    location: { search: '' }, performance, matchMedia: () => ({ matches: reduced }),
+    location: { search: lobbyPreview ? '?room-lab=lobby' : '' }, performance, matchMedia: () => ({ matches: reduced }),
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
     cancelAnimationFrame: clearTimeout,
@@ -39,10 +39,12 @@ async function mount(reduced = true) {
   const session = createSession(11);
   const actions: Record<string, unknown>[] = [];
   let startSequence = 0;
+  let lobbyTreasureSettled: number | undefined;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, startSequence, alert: null, sceneMode: 'none',
     sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+    ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex: 3, lobbyStationSeq: 1, lobbyTreasureSettled } : {}),
   } }));
   class UiPort extends EventTarget {
     start() {}
@@ -78,14 +80,39 @@ async function mount(reduced = true) {
   const rewards = () => [...slot('treasure').querySelectorAll('[data-treasure-reward]')];
   const modal = () => shadow.querySelector<HTMLElement>('[role="dialog"]:not([hidden])');
   await wait(() => expect(slot('loading-screen').hidden).toBe(true));
-  click('menu-enter');
+  if (lobbyPreview) send();
+  else click('menu-enter');
   await wait(() => {
-    expect(slot('hub').hidden).toBe(false);
+    expect(slot(lobbyPreview ? 'treasure' : 'hub').hidden).toBe(false);
     expect(slot('loading-screen').hidden).toBe(true);
   });
 
-  return { session, slot, click, esc, wait, rewards, modal, send, actions, canvas: doc.querySelector('canvas')! };
+  return {
+    session, slot, click, esc, wait, rewards, modal, send, actions, canvas: doc.querySelector('canvas')!,
+    settleDraw(batchId: number) { lobbyTreasureSettled = batchId; send(); },
+  };
 }
+
+it('keeps the 3D preview clear and waits for the paid spin to settle before revealing rewards', async () => {
+  const v = await mount(true, true);
+  v.session.company.money = 100_000_000;
+  v.send();
+  expect(v.slot('treasure').querySelector('.treasure-reels')).toBeNull();
+  v.click('treasure-draw-ten');
+  await v.wait(() => expect(v.session.lastTreasureBatch?.count).toBe(10));
+  const batchId = v.session.lastTreasureBatch!.batchId;
+  v.settleDraw(batchId - 1);
+  expect(v.rewards()).toHaveLength(0);
+  v.settleDraw(batchId);
+  await v.wait(() => expect(v.rewards()).toHaveLength(10));
+  v.click('treasure-continue');
+  v.click('contract-back');
+  await v.wait(() => expect(v.slot('treasure').hidden).toBe(true));
+  v.send();
+  expect(v.slot('treasure').hidden).toBe(true);
+  await v.wait(() => expect(v.slot('hub').hidden).toBe(false));
+  expect(v.slot('treasure').hidden).toBe(true);
+});
 
 it('routes through the treasure machine, explains the rules and blocks underfunded draws', async () => {
   const v = await mount();

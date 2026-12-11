@@ -57,6 +57,9 @@ export interface SalvagePlayer extends Dive {
   roomLabSearch?: string;
   /** `?room-lab=lobby` 下 2D UI 发往 3D 预览相机的高优先转场请求与机位回传。 */
   lobbyCameraRequest?: LobbyCameraTween;
+  lobbyResetRequested?: boolean;
+  lobbyTreasureSpin?: number;
+  lobbyTreasureSettled?: number;
   setLobbyStation?: (index: number) => void;
   /** 预览/实机夜视仪开关（按 N 切换，或 URL 传 &nv=1 默认开启）。 */
   nightVision: boolean;

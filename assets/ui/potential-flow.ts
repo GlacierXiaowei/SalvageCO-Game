@@ -68,8 +68,9 @@ export function createPotentialFlow(
       playSfx('ui-upgrade-done');
     }
     lastSwimmerLevel = potential.swimmerLevel;
-    view.rebuild('potential', JSON.stringify([money, potential.swimmerLevel, potential.equippedActive]),
-      root => root.append(renderPotentialPage(view.uiCtx, money, potential)));
+    const lobbyPreview = state.lobbyPreview === true;
+    view.rebuild('potential', JSON.stringify([money, potential.swimmerLevel, potential.equippedActive, lobbyPreview]),
+      root => root.append(renderPotentialPage(view.uiCtx, money, potential, lobbyPreview)));
     const page = slot.querySelector<HTMLElement>('.potential-page')!;
     const active = String(focused);
     if (page.dataset.focused !== active) {

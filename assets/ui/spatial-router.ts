@@ -54,10 +54,10 @@ export interface SpatialRouterDeps {
 }
 
 export function createSpatialRouter(
-  view: Pick<GuideView, 'uiCtx' | 'slot' | 'win' | 'rebuild' | 'popMotion' | 'reducedMotion' | 'animateHudValueHop'>,
+  view: Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'win' | 'rebuild' | 'popMotion' | 'reducedMotion' | 'animateHudValueHop'>,
   deps: SpatialRouterDeps,
 ) {
-  const { uiCtx, slot, win, rebuild, popMotion, reducedMotion, animateHudValueHop } = view;
+  const { uiCtx, slot, show, win, rebuild, popMotion, reducedMotion, animateHudValueHop } = view;
   const {
     transitionQueue, render, post, pushModal, prepareEquipment, cancelEquipmentTweens, resetEquipmentMotion,
     applyRouteBackground, syncCanvasVisibility, checkLoadingReady, cancelSweeps, playArrowSweep, playDepartSheen,
@@ -79,6 +79,7 @@ export function createSpatialRouter(
   let lobbyTween: LobbyCameraTween | null = null;
   let lobbyTimer: number | undefined;
   let lobbyPendingLaunch = false;
+  const lobbyLeaving = new Set<(typeof LOBBY_PAGES)[number]>();
   let lobbyReturning = false;
   let lobbyOfferId: string | null = null;
   const treasure = createTreasureFlow(view, deps);
@@ -241,6 +242,12 @@ export function createSpatialRouter(
     }
   }
 
+  function hideLobbyPage(page: (typeof LOBBY_PAGES)[number]): void {
+    show(page, false);
+    clearRouteInlineStyles(page);
+    popMotion.resetScope(slot(page));
+  }
+
   function cancelSpatialTransition(): void {
     spatialRouteRunId++;
     spatialBusy = false;
@@ -255,7 +262,10 @@ export function createSpatialRouter(
     }
     cancelSweeps();
     cancelTrackRoll();
+    for (const page of lobbyLeaving) show(page, false);
     cancelRouteElements();
+    for (const page of lobbyLeaving) hideLobbyPage(page);
+    lobbyLeaving.clear();
     checkLoadingReady();
   }
 
@@ -273,9 +283,9 @@ export function createSpatialRouter(
     slot('potential').style.removeProperty('--fx-potential-focus-time');
     const page = lobbyStation && lobbyPage(lobbyStation);
     for (const route of LOBBY_PAGES) {
+      show(route, route === page);
       clearRouteInlineStyles(route);
       slot(route).style.removeProperty('visibility');
-      slot(route).hidden = route !== page;
       slot(route).inert = false;
     }
     deps.basePage = page ?? 'start';
@@ -288,6 +298,7 @@ export function createSpatialRouter(
   }
 
   function handleLobbyAction(action: string, target: HTMLElement): void {
+    if (lobbyDepartureLocked()) return;
     const station = lobbyTween?.toStation ?? lobbyStation;
     if (action === 'contract-back') { backFromLobby(); return; }
     if (action === 'open-contracts' && station === 'hub' && !slot('hub').hidden) {
@@ -348,13 +359,18 @@ export function createSpatialRouter(
     }
   }
 
+  function lobbyDepartureLocked(): boolean {
+    return lobbyPendingLaunch || (spatialBusy && lobbyTween?.toStation === 'launch') || transitionQueue.isBusy();
+  }
+
+  function canRenderLobbyPage(): boolean {
+    return !spatialBusy || spatialTarget === deps.basePage;
+  }
+
   function backFromLobby(launchOnly = false): boolean {
+    if (lobbyDepartureLocked()) return true;
     const station = lobbyTween?.toStation ?? lobbyStation;
     if (!station || (launchOnly && station !== 'launch')) return false;
-    if (lobbyPendingLaunch) {
-      cancelSpatialTransition();
-      return true;
-    }
     if (treasure.handleBack()) return true;
     if (spatialBusy && lobbyTween) {
       if (!lobbyReturning) switchLobbyRoute(lobbyTween.fromStation, true);
@@ -390,12 +406,14 @@ export function createSpatialRouter(
 
     function settle() {
       if (!current()) return;
+      for (const route of LOBBY_PAGES) show(route, route === page);
       cancelTrackRoll();
       cancelRouteElements();
+      lobbyLeaving.clear();
       for (const route of LOBBY_PAGES) {
-        slot(route).hidden = route !== page;
         clearRouteInlineStyles(route);
         slot(route).style.removeProperty('visibility');
+        slot(route).inert = false;
       }
       lobbyStation = to;
       spatialBusy = false;
@@ -419,23 +437,34 @@ export function createSpatialRouter(
     syncLobbyInteraction();
     for (const from of LOBBY_PAGES) {
       if (from === page || slot(from).hidden) continue;
-      void animateRouteElements(from, 'leave', direction, runId, true).then(left => {
-        if (!left || !current()) return;
-        slot(from).hidden = true;
-        clearRouteInlineStyles(from);
-        popMotion.resetScope(slot(from));
+      lobbyLeaving.add(from);
+      void animateRouteElements(from, 'leave', direction, runId, true).then(() => {
+        if (!current() || !lobbyLeaving.delete(from)) return;
+        hideLobbyPage(from);
       });
+    }
+
+    if (to === 'launch') {
+      const coverStart = endMs - MOTION.loadingFadeIn.duration;
+      lobbyTimer = win.setTimeout(() => {
+        if (!current()) return;
+        lobbyTimer = undefined;
+        const stationSeq = lobbyStationSeq;
+        transitionQueue.enqueue(() => playLoadingTransition(() => {
+          post({ action: 'lobby-preview-reset', stationSeq });
+        }, {
+          status: LOADING_STATUSES.toDive,
+          holdAfterCover: true,
+          ready: () => lobbyStationSeq !== stationSeq && lobbyStation === 'hub',
+        }));
+      }, Math.max(0, coverStart - lobbyCameraNow(win.performance)));
+      return;
     }
 
     const enterMs = page === 'contracts' ? MOTION.routeRailEnter.duration : MOTION.routeEnter.duration;
     function enter() {
       if (!current()) return;
-      if (!page) {
-        deps.basePage = 'start';
-        render();
-        lobbyTimer = win.setTimeout(settle, Math.max(0, endMs - lobbyCameraNow(win.performance)));
-        return;
-      }
+      if (!page) return;
       const target = slot(page);
       const fromCurrent = !target.hidden;
       deps.basePage = page;
@@ -761,6 +790,7 @@ export function createSpatialRouter(
   return {
     allowsAction, handleAction, backFromContractPage, receive, renderContracts,
     receiveLobbyStation, handleLobbyAction, backFromLobby, getLobbyOffer, syncLobbyInteraction,
+    lobbyDepartureLocked, canRenderLobbyPage,
     get lobbyStation() { return lobbyTween?.toStation ?? lobbyStation; },
     renderTreasure: treasure.render, cancelTreasure: treasure.cancel, rejectTreasure: treasure.reject,
     renderPotential: potential.render, rejectPotential: potential.reject,

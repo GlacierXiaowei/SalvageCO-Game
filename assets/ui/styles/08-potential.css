@@ -76,6 +76,16 @@
   --wire-width: var(--fx-potential-wire-focus-right);
 }
 
+.potential-page--lobby .potential-node-position {
+  --node-y: var(--fx-potential-lobby-node-first-y);
+  --node-step: var(--fx-potential-lobby-node-step);
+}
+
+.potential-page--lobby[data-focused="true"] .potential-node-position {
+  --node-y: var(--fx-potential-lobby-node-focus-first-y);
+  --node-step: var(--fx-potential-node-focus-step);
+}
+
 .potential-wire,
 .potential-anchor { position: absolute; display: block; }
 .potential-wire {

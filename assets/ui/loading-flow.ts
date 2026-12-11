@@ -8,6 +8,7 @@ const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
 export interface LoadingTransitionOptions {
   status: string;
   immediateCover?: boolean;
+  holdAfterCover?: boolean;
   ready?: () => boolean;
   dive?: boolean;
   afterReady?: () => Promise<void>;
@@ -156,7 +157,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
 
   async function playLoadingTransition(
     next: () => void,
-    { status, immediateCover = false, ready, dive = false, afterReady }: LoadingTransitionOptions,
+    { status, immediateCover = false, holdAfterCover = false, ready, dive = false, afterReady }: LoadingTransitionOptions,
   ): Promise<void> {
     if (deps.disposed) return;
     const curtain = slot('loading-screen');
@@ -191,6 +192,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
     try {
       if (!immediateCover && !await tweenTo(curtain, { opacity: 1 }, MOTION.loadingFadeIn).finished) return;
       if (deps.disposed) return;
+      if (holdAfterCover) revealAt = win.performance.now() + minVisibleMs;
 
       clearModalStack();
       for (const name of ['start-screen', 'hub', 'prep', 'cockpit', 'result-card'] as const) rebuild(name, '', () => {});
@@ -222,7 +224,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       await nextLoadingFrame();
       if (deps.disposed) return;
 
-      if (!dive) page.setProgress(100);
+      if (!dive && !holdAfterCover) page.setProgress(100);
       // The generated ForgeaX shell stays above the UI until its first frame fades in.
       const engineCover = immediateCover && doc.getElementById('forgeax-loading');
       if (engineCover && win.getComputedStyle(engineCover).display !== 'none') {
@@ -233,6 +235,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       let time = await nextLoadingFrame();
       while (!deps.disposed && time < revealAt) time = await nextLoadingFrame();
       if (deps.disposed) return;
+      if (!dive && holdAfterCover) page.setProgress(100);
       await nextLoadingFrame();
       if (deps.disposed) return;
       await tweenTo(curtain, { opacity: 0 }, MOTION.loadingFadeOut).finished;

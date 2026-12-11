@@ -429,7 +429,7 @@ const player: Plugin = {
         ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
         station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
-        ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex, lobbyStationSeq } : {}),
+        ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex, lobbyStationSeq, lobbyTreasureSettled: state.lobbyTreasureSettled } : {}),
         roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
         extractionPoint: state.extractionPoint ? [...state.extractionPoint] : null,
         waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, ...(w.label !== undefined ? { label: w.label } : {}), pos: [...w.pos] })) : [],
@@ -515,6 +515,12 @@ const player: Plugin = {
           if (tween) state.lobbyCameraRequest = tween;
           return;
         }
+        if (data.action === 'lobby-preview-reset') {
+          if (lobbyPreview && data.stationSeq === lobbyStationSeq && state.lobbyCameraRequest?.toStation === 'launch') {
+            state.lobbyResetRequested = true;
+          }
+          return;
+        }
         if (lobbyPreview && !['load', 'refresh-board', 'treasure-draw', 'potential-upgrade', 'potential-equip',
           'profile-update', 'profile-claim'].includes(data.action)
           && !(typeof data.action === 'string' && data.action.startsWith('equipment-'))) return;
@@ -527,6 +533,7 @@ const player: Plugin = {
         else if (data.action === 'treasure-draw') {
           const result = applyTreasureCommand(session, data);
           if (result?.ok === false) host.port?.postMessage({ channel: 'salvage/treasure-rejected', code: result.code });
+          else if (lobbyPreview && result?.ok) state.lobbyTreasureSpin = result.batch.batchId;
         }
         else if (data.action === 'select-offer' && typeof data.offerId === 'string') {
           alert = selectOffer(session, data.offerId) ? null : { code: 'cannotAfford', left: TUNING.noticeSeconds };

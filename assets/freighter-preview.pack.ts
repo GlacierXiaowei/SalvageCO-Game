@@ -386,6 +386,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       let dnaHelixEntity:EntityHandle|undefined;
       let dnaHelixAngle=0;
       let slotTime=Infinity, updateSlot:((dt:number)=>void)|undefined;
+      let slotBatch:number|undefined;
       let mode:'lab'|'dive'|undefined;
       let settledLobbyRequest:typeof player.lobbyCameraRequest;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
@@ -517,7 +518,13 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
               return base+(4+3*i)*(1-(1-t)*(1-t));
             });
             assets.update(phosphor,{values:{travel}}).unwrap();
-            if(slotTime>=2){slotTime=Infinity;base=(base+1)%3;idle=0;}
+            if(slotTime>=2){
+              slotTime=Infinity;base=(base+1)%3;idle=0;
+              if(slotBatch!==undefined){
+                player.lobbyTreasureSettled=slotBatch;
+                slotBatch=undefined;
+              }
+            }
           };
           yield ()=>{dnaHelixEntity=undefined;world.despawn(helixEntity).unwrap();};
           const tankMesh=(await assets.load(assets.parseGuid(config.dnaTank.mesh),'mesh')).unwrap();
@@ -689,10 +696,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           return;
         }
         if(!stream)return;
-        if(lobby&&player.lobbyCameraRequest)view=LOBBY_STATIONS.indexOf(player.lobbyCameraRequest.toStation);
+         const lobbyRequest=lobby?player.lobbyCameraRequest:undefined;
+         const launchingLobby=lobbyRequest?.toStation==='launch';
+         if(lobbyRequest)view=LOBBY_STATIONS.indexOf(lobbyRequest.toStation);
         const lab=query.get('room-lab');
         const combat=!!shipAI||lab==='combat'||lab==='arena';
-        if(mode==='lab'){
+         if(mode==='lab'&&!launchingLobby){
           const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
           const n=arrangement!.views.length;
           // 木桩靶场与实怪场：数字键、F、PageUp/Down 都归战斗沙盒，不做机位跳转。
@@ -728,10 +737,9 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             world.set(sky,Skylight,{intensity:air.sky*(itemsDark?.08:1),color:air.skyColor,groundColor:air.groundColor}).unwrap();
           }
           if(lobby && view===Object.keys(LOBBY_CAMERAS).indexOf('treasure')){
-            if(input.justPressedCode('KeyF') && slotTime===Infinity)slotTime=0;
+            if(input.justPressedCode('KeyF') && slotTime===Infinity && player.lobbyTreasureSpin===undefined)slotTime=0;
           }else if((!combat||shipAI) && input.justPressedCode('KeyF'))stream.toggleDoor();
         }
-        const lobbyRequest=lobby?player.lobbyCameraRequest:undefined;
         if(lobbyRequest&&lobbyRequest!==settledLobbyRequest){
           const sampled=sampleLobbyCameraTween(lobbyRequest,lobbyCameraNow());
           const pose=evalLobbyCameraPose(lobbyRequest.fromStation,lobbyRequest.toStation,sampled.progress);
@@ -740,6 +748,15 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           );
           if(sampled.done)settledLobbyRequest=lobbyRequest;
         }
+         if(launchingLobby&&lobbyRequest===settledLobbyRequest&&player.lobbyResetRequested){
+           delete player.lobbyResetRequested;
+           jump(LOBBY_STATIONS.indexOf('hub'));
+         }
+         if(lobby&&player.lobbyTreasureSpin!==undefined){
+           slotBatch=player.lobbyTreasureSpin;
+           delete player.lobbyTreasureSpin;
+           slotTime=0;
+         }
         const dt=world.getResource(Time).delta;
         updateSlot?.(dt);
         if(lobby&&dnaHelixEntity!==undefined){
