@@ -124,29 +124,19 @@
 .dive-inv-slot {
   border-width: var(--fx-stroke-detail);
   border-style: solid;
+  border-color: var(--fx-dive-color-inv-slot-empty-border);
   background: var(--fx-color-dark-panel);
 }
 
 .dive-inv-slot--empty {
   background: var(--fx-dive-color-inv-slot-empty-bg);
-  border-color: var(--fx-dive-color-inv-slot-empty-border);
 }
 
 .dive-inv-slot--filled {
   cursor: grab;
 }
 
-.dive-inv-slot--filled.dive-inv-slot--reserve {
-  background: var(--fx-color-dark-panel);
-  border-color: var(--fx-color-white);
-}
-
-.dive-inv-slot--filled.dive-inv-slot--permanent {
-  background: var(--fx-color-dark-control);
-  border-color: var(--fx-color-hazard-yellow);
-}
-
-.dive-inv-slot--empty.dive-inv-slot--permanent {
+.dive-inv-slot--permanent {
   background: var(--fx-color-dark-control);
   border-color: var(--fx-color-dark-stroke);
 }
@@ -169,6 +159,11 @@
 .dive-inv-slot .pop-slot-icon {
   width: var(--fx-dive-inv-slot-icon);
   height: var(--fx-dive-inv-slot-icon);
+}
+.dive-inv-slot > .pop-slot-icon--photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .dive-inv-slot .pop-slot-key {
@@ -320,12 +315,17 @@
   align-items: center;
   justify-content: center;
   background: var(--fx-color-dark-panel);
-  border: var(--fx-stroke-control) solid;
+  border: var(--fx-stroke-control) solid var(--fx-color-dark-stroke);
 }
 
 .dive-detail-icon {
   width: var(--fx-dive-detail-icon-size);
   height: var(--fx-dive-detail-icon-size);
+}
+.dive-detail-icon.pop-slot-icon--photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .dive-detail-title {

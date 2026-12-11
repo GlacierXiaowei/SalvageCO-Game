@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACT_ORDER } from '../../data/config.ts';
+import { CONTRACT_ORDER, ITEMS } from '../../data/config.ts';
 import { generateContractBoard } from '../contract-board.ts';
 import { publicSession } from '../projection.ts';
 import { applySave, SAVE_VERSION, toSave } from '../save.ts';
 import { abortDive, cancelFailedLaunch, createSession, finishDive, launch, refreshBoard, returnToBase, selectOffer } from '../session.ts';
 
 describe('contract board', () => {
+  it('keeps each rank’s quality mix while varying its representative items', () => {
+    const expected = {
+      C: 'blue blue blue white white white',
+      B: 'purple purple blue blue white white',
+      A: 'gold gold purple purple blue blue',
+      S: 'red red gold gold purple purple',
+      SS: 'red red gold gold purple purple',
+      SSS: 'red red gold gold purple purple',
+    };
+    const seen = new Set<string>();
+    for (const tier of CONTRACT_ORDER) {
+      for (let seed = 0; seed < 12; seed++) {
+        const board = generateContractBoard(seed, tier);
+        for (const offer of board) {
+          expect(offer.outputs.map(id => ITEMS[id].quality).join(' ')).toBe(expected[offer.tier]);
+          expect(new Set(offer.outputs).size).toBe(6);
+        }
+        if (tier === 'C') seen.add(board[0].outputs.join(' '));
+      }
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
   it.each(CONTRACT_ORDER.map((tier, index) => [tier, index, [3, 5, 6, 7, 8, 9][index]] as const))(
     '%s offers %i tier index with %i slots, the top paid tiers, and free C contracts',
     (tier, index, slots) => {

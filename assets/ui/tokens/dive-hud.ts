@@ -84,6 +84,7 @@ export const DIVE_HUD_CSS_VARIABLES = Object.fromEntries([
   ...Object.entries(DIVE_COLORS).map(([key, color]) => ['--fx-dive-color-' + cssName(key), color]),
   ['--fx-dive-oxygen-pulse', DIVE_HUD.oxygenPulse],
   ['--fx-dive-opening-push', DIVE_HUD.openingPush],
+  ['--fx-dive-slot-cut', DIVE_HUD.slotCut + 'px'],
   ['--fx-dive-row-stroke', DIVE_HUD.rowStroke + 'px'],
   ['--fx-dive-inv-section-stroke', DIVE_HUD.invSectionStroke + 'px'],
 ]);
