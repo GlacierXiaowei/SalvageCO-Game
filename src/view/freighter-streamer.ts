@@ -13,6 +13,8 @@ import { attachContainerPart } from './objects.ts';
 import { playSpatialSound } from './sound-view.ts';
 import type {} from './types.ts';
 
+const PIECE_LOAD_CONCURRENCY = 8;
+
 export type Config={meshes:Record<string,string>;materials:string[];deckMaterial:string;decals:Record<string,{mesh:string;mat:string}>;uvScatter?:Record<string,{mesh:string;mat:string}>};
 
 type Context=Parameters<Plugin.Object<Config>['apply']>[0];
@@ -245,7 +247,10 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   }
   return {
     async loadEntry(entry:Piece[]=priority){
-      for(let i=0;i<entry.length;i+=4) await Promise.all(entry.slice(i,i+4).map(loadPiece));
+      let next=0;
+      await Promise.all(Array.from({length:Math.min(entry.length,PIECE_LOAD_CONCURRENCY)},async()=>{
+        while(!disposed&&next<entry.length)await loadPiece(entry[next++]);
+      }));
     },
     get mounted(){return mounted.size;}, get ready(){return ready;},
     toggleDoor(){
@@ -280,7 +285,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b));
       if(originX!==0)ready=!candidates.length&&!pending.size;
       for(const p of candidates){
-        if(pending.size>=4)break;
+        if(pending.size>=PIECE_LOAD_CONCURRENCY)break;
         if(pending.has(p))continue;
         pending.add(p);
         void loadPiece(p).catch(e=>{failure=e;}).finally(()=>pending.delete(p));

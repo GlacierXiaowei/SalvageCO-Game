@@ -73,7 +73,7 @@ function createView(search = '', reduced = false) {
   return { view, doc, animations, frame, unobserved };
 }
 
-async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false) {
+async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false, warmup?: () => Promise<void>) {
   const dom = createView(search, reduced);
   let canvas: HTMLElement | undefined;
   if (withAppShell) {
@@ -101,7 +101,8 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     uiRoot: dom.doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: () => storageReady.promise, set: async () => {} });
+  }, { get: () => storageReady.promise, set: async () => {} }, warmup);
+  const audioPreloaded = () => port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/audio-preloaded' } }));
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector)!;
@@ -161,7 +162,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     if (!reduced) await finish(curtain());
     expect(curtain().hidden).toBe(true);
   };
-  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot };
+  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, audioPreloaded };
 }
 
 it('repaints the layered status plate and updates the accessible label when copy changes', () => {
@@ -210,21 +211,30 @@ it('covers boot immediately and waits for both the store and engine save state',
   expect(view.query('[data-ui-action="menu-enter"]').hasAttribute('disabled')).toBe(false);
 });
 
-it('holds the custom boot curtain until the engine shell finishes presenting its first frame', async () => {
-  const view = await mount('', false, true);
+it('starts SVG and audio warmup after the engine handoff and waits for both', async () => {
+  const svg = deferred();
+  const hydrate = vi.fn(() => svg.promise);
+  const view = await mount('', false, true, false, hydrate);
   view.storageReady.resolve();
   view.state();
   await settle();
   await view.frame();
   await view.frame();
   await view.frame(1000);
-  expect(view.progress()).toBe('100');
+  expect(hydrate).not.toHaveBeenCalled();
+  expect(view.actions).not.toContain('audio-preload');
   expect(view.curtain().style.opacity).toBe('1');
   expect(view.animations.has(view.curtain())).toBe(false);
   view.doc.getElementById('forgeax-loading')!.style.display = 'none';
   await view.frame();
-  await view.frame(MOTION.loadingMinMs);
-  await view.frame();
+  expect(hydrate).toHaveBeenCalledOnce();
+  expect(view.actions).toContain('audio-preload');
+  svg.resolve();
+  await settle();
+  expect(view.slot('start-screen').hidden).toBe(true);
+  view.audioPreloaded();
+  await settle();
+  await view.reachFadeOut();
   await view.finish(view.curtain());
   expect(view.curtain().hidden).toBe(true);
 });
@@ -358,7 +368,7 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.curtain().hidden).toBe(true);
 });
 
-it('shows dive milestones and holds the curtain for 17 consecutive presentable camera frames', async () => {
+it('shows dive milestones and holds the curtain for 10 consecutive presentable camera frames', async () => {
   const view = await mount('', true, false, true);
   await view.boot();
   expect(view.canvas!.style.visibility).toBe('hidden');
@@ -426,11 +436,11 @@ it('shows dive milestones and holds the curtain for 17 consecutive presentable c
 
   view.emitFrame(4);
   view.emitFrame(5, 'pending');
-  for (let id = 6; id <= 21; id++) view.emitFrame(id);
+  for (let id = 6; id <= 14; id++) view.emitFrame(id);
   expect(view.progress()).toBe('95');
   expect(view.curtain().hidden).toBe(false);
   expect(view.slot('dive').hidden).toBe(true);
-  view.emitFrame(22);
+  view.emitFrame(15);
   await settle();
   expect(view.progress()).toBe('100');
   expect(view.status()).toBe('LOADING // 作业海域就绪');
@@ -470,6 +480,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await settle();
   expect(view.progress()).toBe('85');
 
+  view.emitFrame(1, 'pending');
   await vi.advanceTimersByTimeAsync(20);
   await settle();
   await view.frame();

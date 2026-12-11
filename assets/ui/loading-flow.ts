@@ -5,12 +5,14 @@ import { tweenTo, cancelTweens } from './tween.ts';
 import type { GuideView, State } from './guide-view.ts';
 
 const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
+const DIVE_REVEAL_FRAMES = 10;
 export interface LoadingTransitionOptions {
   status: string;
   immediateCover?: boolean;
   ready?: () => boolean;
   dive?: boolean;
   afterReady?: () => Promise<void>;
+  warmup?: () => Promise<void>;
 }
 
 export async function waitForBackground(img: HTMLImageElement): Promise<void> {
@@ -156,7 +158,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
 
   async function playLoadingTransition(
     next: () => void,
-    { status, immediateCover = false, ready, dive = false, afterReady }: LoadingTransitionOptions,
+    { status, immediateCover = false, ready, dive = false, afterReady, warmup }: LoadingTransitionOptions,
   ): Promise<void> {
     if (deps.disposed) return;
     const curtain = slot('loading-screen');
@@ -197,11 +199,20 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'result', 'dive'] as const) show(name, false);
       if (!dive) page.setProgress(25);
       next();
-      if (ready) await waitForLoadingState(ready, dive ? syncDiveProgress : undefined);
+      const readyState = ready ? waitForLoadingState(ready, dive ? syncDiveProgress : undefined) : undefined;
+      // Wait for ForgeaX to hand off before issuing deferred resource requests.
+      const engineCover = immediateCover && doc.getElementById('forgeax-loading');
+      if (engineCover && win.getComputedStyle(engineCover).display !== 'none') {
+        while (!deps.disposed && win.getComputedStyle(engineCover).display !== 'none') await nextLoadingFrame();
+        revealAt = win.performance.now() + minVisibleMs;
+      }
+      if (deps.disposed) return;
+      if (warmup) await Promise.all([readyState, warmup()]);
+      else if (readyState) await readyState;
       if (deps.disposed) return;
       const frames = dive && deps.latestState?.screen === 'dive' && deps.latestState.sceneReady
-        ? waitForRenderFrames(MOTION.diveFrameCount, MOTION.diveFrameTimeoutMs, seen => {
-          if (seen === MOTION.diveFrameCount) report(100, 'LOADING // 作业海域就绪');
+        ? waitForRenderFrames(DIVE_REVEAL_FRAMES, MOTION.diveFrameTimeoutMs, seen => {
+          if (seen === DIVE_REVEAL_FRAMES) report(100, 'LOADING // 作业海域就绪');
           else report(95, 'LOADING // 正在渲染海底画面');
         }) : undefined;
       if (afterReady) await afterReady();
@@ -223,13 +234,6 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       if (deps.disposed) return;
 
       if (!dive) page.setProgress(100);
-      // The generated ForgeaX shell stays above the UI until its first frame fades in.
-      const engineCover = immediateCover && doc.getElementById('forgeax-loading');
-      if (engineCover && win.getComputedStyle(engineCover).display !== 'none') {
-        while (!deps.disposed && win.getComputedStyle(engineCover).display !== 'none') await nextLoadingFrame();
-        if (deps.disposed) return;
-        revealAt = win.performance.now() + minVisibleMs;
-      }
       let time = await nextLoadingFrame();
       while (!deps.disposed && time < revealAt) time = await nextLoadingFrame();
       if (deps.disposed) return;

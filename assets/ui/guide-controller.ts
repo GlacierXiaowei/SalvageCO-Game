@@ -28,6 +28,7 @@ export async function createGuideUi(
   asset: UiAsset,
   host: Pick<GameHost, 'uiRoot' | 'controlMode' | 'port' | 'presentationPort'>,
   store: SaveStore = platformStore,
+  hydrateDeferredSvg?: () => Promise<void>,
 ): Promise<UiInstance> {
   const uiRoot = host.uiRoot;
   if (!uiRoot) throw new Error('Salvage UI requires frontend root');
@@ -519,7 +520,21 @@ export async function createGuideUi(
     return image;
   }
 
+  let finishAudioWarmup: (() => void) | undefined;
+  const warmup = hydrateDeferredSvg && (async () => {
+    const audio = port && new Promise<void>(resolve => {
+      finishAudioWarmup = resolve;
+      post({ action: 'audio-preload' });
+    });
+    await Promise.all([hydrateDeferredSvg(), audio]);
+  });
+
   const receive = (event: MessageEvent) => {
+    if (event.data?.channel === 'salvage/audio-preloaded') {
+      finishAudioWarmup?.();
+      finishAudioWarmup = undefined;
+      return;
+    }
     if (event.data?.channel === 'salvage/treasure-rejected') {
       router.rejectTreasure(event.data.code);
       return;
@@ -689,10 +704,14 @@ export async function createGuideUi(
   }
 
   port?.addEventListener('message', receive);
-  if (isPreview || wantShowcase) render();
+  if (isPreview || wantShowcase) {
+    if (hydrateDeferredSvg) await hydrateDeferredSvg();
+    render();
+  }
   else transitionQueue.enqueue(() => playLoadingTransition(() => {}, {
     status: LOADING_STATUSES.boot,
     immediateCover: true,
+    warmup,
     ready: () => fetched && latestState?.saveLoaded === true,
   }));
   port?.start();
@@ -701,6 +720,7 @@ export async function createGuideUi(
     ...mounted,
     dispose() {
       disposed = true;
+      finishAudioWarmup?.();
       diveHud.cancelExit();
       diveHud.cancelBagMotion();
       diveResult.leave();
