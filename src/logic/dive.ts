@@ -1,5 +1,5 @@
 import { ARSENAL, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
-import { chargeKey, MINE_KEY, mineCount, REPAIR_KIT_KEY, repairUses } from './consumable-slots.ts';
+import { chargeKey, isGogglesSlot, MINE_KEY, mineCount, REPAIR_KIT_KEY, repairUses } from './consumable-slots.ts';
 import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
@@ -93,6 +93,12 @@ function toolAt(key: CarriedSlot): LabTool | undefined {
 
 export function activeDiveTool(dive: Dive): LabTool | undefined {
   return dive.loadout ? toolAt(dive.loadout[dive.activeSlot]) : dive.combat.tool;
+}
+
+export function toggleDiveNightVision(dive: Dive): boolean {
+  if (!dive.hasNightVision || dive.nightVisionSeconds <= 0) return false;
+  dive.nightVisionActive = !dive.nightVisionActive;
+  return true;
 }
 
 const solids = shipSolids();
@@ -191,7 +197,8 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     ? CORE_POTENTIAL_LEVELS.swimmer[potential.swimmerLevel].cooldownSeconds : null;
   if (combat.surgeCooldown === null) combat.charges = 0;
   const loadout = opts.loadout ? organizeDiveLoadout(opts.loadout) : null;
-  const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null && !packRounds(key))) : 0;
+  const activeSlot = loadout ? Math.max(0, loadout.findIndex((key, index) =>
+    key !== null && !packRounds(key) && (!isGogglesSlot(key) || index < PERMANENT_SLOT_COUNT))) : 0;
   const initialSlot = loadout ? loadout[activeSlot] : null;
   const initialTool = loadout && toolAt(initialSlot);
   let slotInstances: Record<string, EquipmentInstance> | null = null;
@@ -623,6 +630,10 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   const equipped = activeDiveTool(dive);
   const activeKey = dive.loadout ? dive.loadout[dive.activeSlot] : null;
+  const holdingGoggles = isGogglesSlot(activeKey);
+  if (holdingGoggles && input.attack && !input.bagOpen && dive.tutorialGates?.allowNv !== false) {
+    toggleDiveNightVision(dive);
+  }
   const serial = combat.serial, kits = combat.kits, mines = combat.mines, health = dive.durability;
   combat.position = position;
   combat.hp = dive.durability; combat.maxHp = dive.maxDurability;
@@ -630,7 +641,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   const dashWasActive = combat.rush?.kind === 'dash';
   const combatInput = {
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
-    held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
+    held: !!equipped && !!input.attackHeld, pressed: !holdingGoggles && !!input.attack,
     released: !!equipped && !!input.attackReleased, reload: !!input.reload,
     reset: false, hurt: false, dash, inspect: !!input.inspect,
   };

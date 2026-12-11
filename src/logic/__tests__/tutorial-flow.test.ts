@@ -5,8 +5,8 @@ import { createTutorialGates, dropItem, stepDive, targetAt } from '../dive.ts';
 import { EQUIPMENT_DURABILITY, equipmentView } from '../equipment-bay.ts';
 import { createRng, rollKind } from '../loot.ts';
 import { publicSession } from '../projection.ts';
-import { applySave, parseSave, toSave } from '../save.ts';
-import { createNewGame, createSession, finishDive, launch, refreshBoard, returnToBase, selectOffer, setSkipTutorial } from '../session.ts';
+import { parseSave, toSave } from '../save.ts';
+import { createNewGame, finishDive, launch, refreshBoard, returnToBase, selectOffer, setSkipTutorial } from '../session.ts';
 import { createTutorialArena, createTutorialSceneState, spawnTutorialCrab, startTutorialCheckpoint, stepTutorialScene, tutorialWaveState } from '../tutorial-scene.ts';
 
 describe('formal tutorial', () => {
@@ -52,21 +52,17 @@ describe('formal tutorial', () => {
     expect(diveSession.tutorialPhase).toBe('lobby_outro');
   });
 
-  it('skips underwater without settlement, preserves the recovered loot and saves the preference', () => {
+  it('ignores skip changes after entering the game, including during the tutorial dive', () => {
+    const lobby = createNewGame(1);
+    setSkipTutorial(lobby, true);
+    expect(publicSession(lobby).tutorialFlow).toMatchObject({ skipTutorial: false, canEditSkipTutorial: false, stepPhase: 'lobby_prep' });
     const session = signedTutorial();
-    const { money, equipment, profile } = session.company;
-    const carried = [...equipment.carried];
     session.dive.bag.items = rollKind('bronze', createRng(TUNING.seed));
-    expect(setSkipTutorial(session, true)).toBe(true);
-    expect(session.screen).toBe('base');
+    setSkipTutorial(session, true);
+    expect(session.screen).toBe('dive');
     expect(session.settlement).toBeNull();
-    expect(session.company.money).toBe(money);
-    expect(session.company.dives).toBe(0);
-    expect(profile.merit).toBe(1_355_000);
-    expect(equipment.carried).toEqual(carried);
-    expect(equipment.loot[0]).toMatchObject({ id: 'porcelain', antique: true, value: 35_400 });
-    const restored = createSession(1);
-    expect(applySave(restored, toSave(session))).toMatchObject({ skipTutorial: true, tutorialDone: true });
+    expect(session.dive.bag.items).toHaveLength(1);
+    expect(publicSession(session).tutorialFlow).toMatchObject({ skipTutorial: false, canEditSkipTutorial: false, stepPhase: 'underwater' });
     const { skipTutorial, ...legacy } = toSave(session);
     expect(parseSave(legacy)?.skipTutorial).toBe(false);
   });

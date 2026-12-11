@@ -41,7 +41,7 @@ export function toSave(session: Session, tutorialDone = session.tutorialDone) {
   const kits = company.kits + carriedKits - (session.warehouseLoot ? 0 : consumed);
   if (liveDive) Object.assign(instances, syncDiveInstances(liveDive));
   const nightVision = bay.nightVision
-    ? { ...bay.nightVision, seconds: liveDive?.nightVisionSeconds ?? bay.nightVision.seconds }
+    ? { ...bay.nightVision, seconds: liveDive?.hasNightVision ? liveDive.nightVisionSeconds : bay.nightVision.seconds }
     : null;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,

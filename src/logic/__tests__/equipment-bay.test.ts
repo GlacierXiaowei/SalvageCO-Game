@@ -6,7 +6,7 @@ import {
   equipmentView, equipFromBagToCarried, moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, repairAllEquipment,
   repairPortableEquipment, sellEquipmentItems, unequipCarriedSlot, upgradeEquipment,
 } from '../equipment-bay.ts';
-import { createDive, damage, repair, stepDive, storeInSafetyBox } from '../dive.ts';
+import { createDive, damage, repair, stepDive, storeInSafetyBox, toggleDiveNightVision } from '../dive.ts';
 import { plain } from '../loot.ts';
 import { publicDive, publicSession } from '../projection.ts';
 import { applySave, parseSave, toSave } from '../save.ts';
@@ -376,10 +376,13 @@ describe('equipment bay', () => {
     expect(d.nightVisionSeconds).toBe(0);
   });
 
-  it('buys goggles into dedicated nightVision slot without occupying 8 carried slots, repairs carried only, and clears on rescue', () => {
+  it('buys goggles into one carried slot, repairs carried only, and clears on rescue', () => {
     const s = createSession(5), c = s.company;
     c.money = 500_000;
-    expect(buyEquipmentIntoCarried(c, ['crowbar', 'harpoon', 'shotgun', 'saw', 'repair', 'shockMine', 'shockMine', 'shockMine'])).toBe(true);
+    const pending = ['crowbar', 'harpoon', 'shotgun', 'saw', 'repair', 'shockMine', 'shockMine', 'shockMine'];
+    expect(buyEquipmentIntoCarried(c, pending, true)).toBe(false);
+    expect(c.money).toBe(500_000);
+    expect(buyEquipmentIntoCarried(c, [...pending.slice(0, 7), null])).toBe(true);
     const crowbarKey = c.equipment.carried[0]!;
     const harpoonKey = c.equipment.carried[1]!;
     const shotgunKey = c.equipment.carried[2]!;
@@ -398,6 +401,8 @@ describe('equipment bay', () => {
     expect(buyEquipmentIntoCarried(c, [null, null, null, null, null, null, null, null], true)).toBe(true);
     expect(c.equipment.nightVision).toMatchObject({ seconds: NIGHT_VISION_MAX_SECONDS });
     expect(buyEquipmentProduct(c, 'goggles')).toBe(false);
+    const gogglesKey = c.equipment.nightVision!.key;
+    expect(c.equipment.carried[7]).toBe(gogglesKey);
 
     // Simulate wear on carried items + nightVision, launch, extract safely, verify writeback & carried-only repair.
     c.equipment.instances![crowbarKey] = { id: 'crowbar', uses: 1 }; // missing 2 * 120 = 240
@@ -420,8 +425,10 @@ describe('equipment bay', () => {
     expect(s.dive.combat.sawSeconds).toBe(60);
 
     // Fire 1 harpoon bolt, drain 10s night vision underwater, then extract safely -> writes back remaining values.
-    s.dive.nightVisionActive = true;
+    expect(toggleDiveNightVision(s.dive)).toBe(true);
     stepDive(s.dive, 10, [0, -5, 4], null, false, false, { toolSlot: 1, attack: true });
+    const nv = publicDive(s.dive);
+    expect(nv.loadout?.[7]?.durabilityRatio).toBe(nv.nightVisionRatio);
     s.dive.phase = 'success';
     finishDive(s);
     expect(c.equipment.instances![harpoonKey]?.ammo).toBe(7);
@@ -456,11 +463,32 @@ describe('equipment bay', () => {
     s.dive.failure = 'oxygen';
     finishDive(s);
     expect(c.equipment.nightVision).toBeNull();
+    expect(equipmentView(c).stock.some(item => item.id === 'goggles')).toBe(false);
     expect(c.equipment.carried.every(key => key === null)).toBe(true);
     expect(c.equipment.instances![shotgunKey]).toBeUndefined();
     expect(c.equipment.instances![sawKey]).toBeUndefined();
     expect(c.equipment.instances![repairKey]).toBeUndefined();
     expect(c.equipment.instances![warehouseSawKey].seconds).toBe(10);
+  });
+
+  it('migrates dedicated-slot saves and keeps intentionally stowed goggles out of the dive', () => {
+    const s = createSession(2), c = s.company;
+    expect(buyEquipmentProduct(c, 'goggles')).toBe(true);
+    const goggles = c.equipment.nightVision!;
+    goggles.seconds = 300;
+    const legacy = toSave(s);
+    legacy.equipment.carried.fill(null);
+    expect(parseSave(legacy)?.equipment?.carried[0]).toBe(goggles.key);
+    expect(unequipCarriedSlot(c, 0)).toBe(true);
+    expect(applySave(s, toSave(s))?.equipment?.carried[0]).toBeNull();
+    expect(equipmentView(c).stock[0]).toMatchObject({ key: goggles.key, durabilityRatio: 300 / 420 });
+    const offer = s.board[0];
+    s.selectedOfferId = offer.id;
+    expect(launch(s, offer.id)).toBe(true);
+    expect(toggleDiveNightVision(s.dive)).toBe(false);
+    expect(toSave(s).equipment.nightVision?.seconds).toBe(300);
+    abortDive(s);
+    expect(equipmentView(c).stock[0]?.key).toBe(goggles.key);
   });
 
   it.each(['abort', 'oxygen', 'breach'] as const)('loses the carried copy and goggles on %s, preserving a warehouse backup', outcome => {
