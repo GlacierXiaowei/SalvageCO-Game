@@ -27,7 +27,7 @@ export interface Mark {
   label?: string;
 }
 
-const L0_CHART_CLEARANCE = 12;
+const L0_CHART_CLEARANCE = 9;
 const MARK_STEP = 1;
 export const CHART_CLEAR_RADIUS = 2.5;
 export const CHART_FOG_RADIUS = 3.5;

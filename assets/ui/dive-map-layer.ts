@@ -1,9 +1,8 @@
-import { chartAt, CHART_CLEAR_RADIUS, CHART_FOG_RADIUS, isCharted, readChartMark, type Deck } from '../../src/logic/minimap.ts';
+import { chartAt, isCharted, readChartMark, type Deck } from '../../src/logic/minimap.ts';
+import type { DiveMapFog } from './dive-map-fog.ts';
 import type { State } from './guide-view.ts';
 import { iconImg, type UiFactoryContext } from './pop-plate.ts';
 import { EXPLORE_MAP_DECKS, UI_ICONS } from './registry.ts';
-
-const svgNS = 'http://www.w3.org/2000/svg';
 
 export function deckPoint(deck: Deck, x: number, z: number) {
   const { originX, originY, scale } = EXPLORE_MAP_DECKS[deck];
@@ -15,35 +14,16 @@ export function fitDeck(deck: Deck, width: number, height: number) {
   return Math.min(width / map.width, height / map.height);
 }
 
-export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mode: 'mini' | 'screen') {
-  const createSvg = <K extends keyof SVGElementTagNameMap>(tag: K) => ctx.doc.createElementNS(svgNS, tag);
-  const svg = createSvg('svg');
-  svg.classList.add('dive-deck-art');
-  svg.setAttribute('aria-hidden', 'true');
-  const clear = createSvg('image');
-  clear.classList.add('dive-deck-image');
-  const mask = createSvg('mask');
-  mask.setAttribute('id', `dive-map-reveal-${mode}`);
-  mask.setAttribute('maskUnits', 'userSpaceOnUse');
-  mask.setAttribute('x', '0');
-  mask.setAttribute('y', '0');
-  clear.setAttribute('mask', `url(#dive-map-reveal-${mode})`);
-  const gradient = createSvg('radialGradient');
-  gradient.setAttribute('id', `dive-map-soft-edge-${mode}`);
-  for (const [offset, opacity] of [[CHART_CLEAR_RADIUS / CHART_FOG_RADIUS, 1], [1, 0]]) {
-    const stop = createSvg('stop');
-    stop.setAttribute('offset', String(offset));
-    stop.setAttribute('stop-color', 'white');
-    stop.setAttribute('stop-opacity', String(opacity));
-    gradient.append(stop);
-  }
-  const defs = createSvg('defs');
-  defs.append(gradient, mask);
-  svg.append(defs, clear);
+export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mode: 'mini' | 'screen', fog: DiveMapFog) {
+  const art = ctx.doc.createElement('canvas');
+  art.className = 'dive-deck-art';
+  art.setAttribute('aria-hidden', 'true');
+  const picture = art.getContext('2d');
+  let unwatch: (() => void) | undefined;
   const marks = ctx.doc.createElement('div');
   marks.className = 'dive-deck-marks';
   const player = iconImg(ctx, UI_ICONS.minimapPlayerArrow, 'dive-map-player', '当前位置');
-  root.append(svg, marks, player);
+  root.append(art, marks, player);
 
   type MapPoint = ReturnType<typeof deckPoint>;
   type Marker = { node: HTMLImageElement; point: MapPoint; left?: number; top?: number };
@@ -65,26 +45,27 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
   }
 
   function sync(state: State, deck: Deck) {
-    const map = EXPLORE_MAP_DECKS[deck];
+    fog.sync(state.chart);
     const switched = lastDeck !== deck;
     const restarted = lastRun !== state.chart.run;
     if (switched) {
+      hide();
       lastDeck = deck;
-      svg.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`);
-      clear.setAttribute('href', ctx.resolveUrl(map.src));
-      clear.setAttribute('width', String(map.width));
-      clear.setAttribute('height', String(map.height));
-      mask.setAttribute('width', String(map.width));
-      mask.setAttribute('height', String(map.height));
+      art.dataset.mapDeck = deck;
       lastScale = 0;
     }
+    if (picture) unwatch ??= fog.watch(deck, (image, { x, y, width, height }) => {
+      if (art.width !== image.width) art.width = image.width;
+      if (art.height !== image.height) art.height = image.height;
+      picture.clearRect(x, y, width, height);
+      picture.drawImage(image, x, y, width, height, x, y, width, height);
+    });
     if (switched || restarted) {
       lastRun = state.chart.run;
       explored.clear();
       exploredCount = 0;
       chests.length = 0;
       monsters.clear();
-      mask.replaceChildren();
       marks.replaceChildren();
       // 容器位置和顺序在本局固定，只有开箱状态会变。
       state.containers.forEach((c, index) => {
@@ -95,22 +76,13 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
     const newMarks = exploredCount < state.chart.explored.length;
     let newFogOnDeck = false;
     if (newMarks) {
-      const stamps = ctx.doc.createDocumentFragment();
       for (; exploredCount < state.chart.explored.length; exploredCount++) {
         const id = state.chart.explored[exploredCount];
         const mark = readChartMark(id);
         if (mark?.deck !== deck) continue;
         explored.add(id);
-        const { x, y } = deckPoint(deck, mark.x, mark.z);
-        const stamp = createSvg('circle');
-        stamp.setAttribute('cx', String(x));
-        stamp.setAttribute('cy', String(y));
-        stamp.setAttribute('r', String(CHART_FOG_RADIUS * map.scale));
-        stamp.setAttribute('fill', `url(#dive-map-soft-edge-${mode})`);
-        stamps.append(stamp);
         newFogOnDeck = true;
       }
-      if (newFogOnDeck) mask.append(stamps);
     }
 
     for (const chest of chests) {
@@ -156,8 +128,8 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
   function paint(state: State, deck: Deck, scale: number, left: number, top: number) {
     if (scale !== lastScale) {
       const map = EXPLORE_MAP_DECKS[deck];
-      svg.style.width = `${map.width * scale}px`;
-      svg.style.height = `${map.height * scale}px`;
+      art.style.width = `${map.width * scale}px`;
+      art.style.height = `${map.height * scale}px`;
       for (const { mark } of chests) if (mark) position(mark, scale);
       for (const marker of monsters.values()) position(marker, scale);
       lastScale = scale;
@@ -165,7 +137,7 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
     if (left !== lastLeft || top !== lastTop) {
       lastLeft = left;
       lastTop = top;
-      svg.style.transform = marks.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+      art.style.transform = marks.style.transform = `translate3d(${left}px, ${top}px, 0)`;
     }
     player.hidden = deck !== state.chart.deck || (mode === 'screen' && !state.chart.onDeck);
     if (player.hidden) return;
@@ -176,5 +148,17 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
     player.style.top = `${playerTop}px`;
     player.style.transform = `translate(-50%, -50%) rotate(${state.yaw}rad)`;
   }
-  return { sync, paint };
+  function hide() {
+    unwatch?.();
+    unwatch = undefined;
+  }
+  function clear() {
+    hide();
+    lastRun = undefined;
+    chests.length = 0;
+    monsters.clear();
+    marks.replaceChildren();
+    picture?.clearRect(0, 0, art.width, art.height);
+  }
+  return { sync, paint, hide, clear };
 }

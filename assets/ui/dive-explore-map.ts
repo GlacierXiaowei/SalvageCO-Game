@@ -1,12 +1,19 @@
 import { DECK_ORDER, type Deck } from '../../src/logic/minimap.ts';
 import { popButton, popCloseButton } from './components.ts';
 import { createDiveMapLayer, deckPoint, fitDeck } from './dive-map-layer.ts';
+import type { DiveMapFog } from './dive-map-fog.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { iconImg } from './pop-plate.ts';
 import { EXPLORE_MAP_DECKS, UI_ICONS } from './registry.ts';
 import { DIVE_MAP as layout, DIVE_MAP_VIEW as config } from './tokens.ts';
 
-export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'el'>) {
+function clampCenter(center: number, mapSize: number, viewSize: number, scale: number) {
+  const halfMap = mapSize / 2;
+  const travel = (Math.max(0, (mapSize * scale - viewSize) / 2) + config.panMargin) / scale;
+  return Math.max(halfMap - travel, Math.min(halfMap + travel, center));
+}
+
+export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 'uiCtx' | 'slot' | 'show' | 'el'>, fog: DiveMapFog) {
   const panel = slot('dive-map');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
@@ -14,7 +21,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   const title = el('h2', 'dive-map-title', '探索地图');
   const close = popCloseButton(uiCtx, { theme: 'dark', action: 'close-map' });
   const viewport = el('div', 'dive-map-viewport');
-  const layer = createDiveMapLayer(uiCtx, viewport, 'screen');
+  const layer = createDiveMapLayer(uiCtx, viewport, 'screen', fog);
 
   const tabs = el('div', 'dive-map-tabs');
   const tabButtons = DECK_ORDER.map(deck => {
@@ -74,6 +81,9 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   function paint() {
     if (!state || !unlocked.has(deck)) return;
     const factor = scale();
+    const map = EXPLORE_MAP_DECKS[deck];
+    centerX = clampCenter(centerX, map.width, layout.viewWidth, factor);
+    centerY = clampCenter(centerY, map.height, layout.viewHeight, factor);
     layer.paint(state, deck, factor, midX - centerX * factor, midY - centerY * factor);
     if (zoom === lastZoom) return;
     lastZoom = zoom;
@@ -165,6 +175,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
     state = next;
     show('dive-map', !!next);
     if (!next) {
+      layer.hide();
       endDrag();
       return;
     }
@@ -194,7 +205,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
         lastZoom = NaN;
         slider.value = '0';
         thumb.style.top = `${layout.zoomTrack - layout.zoomThumb}px`;
-        layer.sync(next, next.chart.deck);
+        layer.clear();
       }
     } else if (opening || restarted || !unlocked.has(deck)) {
       const preferred = unlocked.has(next.chart.deck) ? next.chart.deck : DECK_ORDER.find(deck => unlocked.has(deck))!;

@@ -3,6 +3,7 @@ import { TUNING } from '../../src/data/config.ts';
 import { SHIP } from '../../src/data/ship.ts';
 import { popDivePlate, popKeycap, vectorPath } from './components.ts';
 import { createDiveMapLayer, deckPoint } from './dive-map-layer.ts';
+import type { DiveMapFog } from './dive-map-fog.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { EXPLORE_MAP_DECKS } from './registry.ts';
 import { COLORS, DIVE_COLORS, DIVE_HUD as hud, DIVE_MAP_VIEW, STAGE } from './tokens.ts';
@@ -41,7 +42,7 @@ export function diveExitCue({ position, yaw, pitch }: Pick<State, 'position' | '
   return { x: edgeX, y: edgeY, rotation: angle + Math.PI / 2 };
 }
 
-export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<GuideView, 'uiCtx' | 'rebuild' | 'slot' | 'show' | 'el'>) {
+export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<GuideView, 'uiCtx' | 'rebuild' | 'slot' | 'show' | 'el'>, fog: DiveMapFog) {
   rebuild('dive-minimap', 'map', map => {
     popDivePlate(uiCtx, map, hud.mapCut, DIVE_COLORS.map, COLORS.darkStroke);
     const content = el('div', 'dive-map-content');
@@ -58,7 +59,7 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
   });
   const map = slot('dive-minimap');
   const regions = map.querySelector<HTMLElement>('.dive-map-regions')!;
-  const layer = createDiveMapLayer(uiCtx, regions, 'mini');
+  const layer = createDiveMapLayer(uiCtx, regions, 'mini', fog);
   const deck = map.querySelector<HTMLElement>('.dive-map-deck')!;
   const exit = slot('dive-exit');
   uiCtx.draw(exit, () => ({
@@ -67,7 +68,8 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
   }));
   let lastPoseKey = '';
 
-  return (state: State) => {
+  return (state: State | null) => {
+    if (!state) { layer.hide(); return; }
     const { chart, position, yaw, pitch } = state;
     const art = EXPLORE_MAP_DECKS[chart.deck];
     const factor = hud.mapSize / (DIVE_MAP_VIEW.miniSpanMeters * art.scale);

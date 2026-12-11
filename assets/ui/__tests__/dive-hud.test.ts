@@ -15,7 +15,7 @@ import { createDiveHud } from '../dive-hud.ts';
 import { renderItemDetailModal, renderToolDetailModal } from '../dive-inventory.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
-import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
+import { DIVE_HUD, DIVE_MAP, DIVE_MAP_VIEW, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -134,7 +134,7 @@ it('shows directional stamina changes and only shows the extraction arrow off sc
   render();
   expect(query('.dive-stamina')?.dataset.flow).toBe('recovering');
   expect(query('.dive-exit-arrow')?.hidden).toBe(true);
-  expect(query('.dive-map-regions mask circle')).toBeTruthy();
+  expect(query('.dive-map-regions canvas')?.dataset.mapDeck).toBe('L0');
   expect(query('.dive-map-player')?.style.left).toBe(`${DIVE_HUD.mapSize / 2}px`);
   expect(query('.dive-map-player')).toBeTruthy();
   expect(query('.dive-map-legend')?.textContent).toBe('L0M');
@@ -170,7 +170,7 @@ it('unlocks deck tabs on the first visit and shows real containers at the fog ed
   state.chart = publicChart(explored, [24, -27, 0]);
   Object.assign(state, { mapOpen: true, pointerLocked: false });
   const map = '[data-slot="dive-map"]';
-  const tabs = () => [...shadow.querySelectorAll<HTMLElement>(`${map} [data-deck]:not([hidden])`)].map(el => el.dataset.deck);
+  const tabs = () => [...shadow.querySelectorAll<HTMLElement>(`${map} button[data-deck]:not([hidden])`)].map(el => el.dataset.deck);
   render();
   expect(query(map)?.hidden).toBe(false);
   expect(query('[data-slot="prompt"]')?.hidden).toBe(true);
@@ -182,8 +182,7 @@ it('unlocks deck tabs on the first visit and shows real containers at the fog ed
   render();
   expect(tabs()).toEqual(['L0', 'B1']);
   query(`${map} [data-deck="B1"]`)!.click();
-  expect(query(`${map} .dive-deck-image`)?.getAttribute('href')).toBe('ui/maps/deck-b1.svg');
-  expect(query(`${map} svg image:not([mask])`)).toBeNull();
+  expect(query(`${map} .dive-deck-art`)?.dataset.mapDeck).toBe('B1');
   expect(query(`${map} .dive-map-chest`)).toBeNull();
   revealAt([14, -30, 1.5]);
   render();
@@ -210,8 +209,46 @@ it('unlocks deck tabs on the first visit and shows real containers at the fog ed
   state.chart = publicChart(new Set(), [24, -27, 0]);
   render();
   expect(tabs()).toEqual([]);
-  expect(query('.dive-map-regions mask circle')).toBeNull();
+  expect(query(`${map} .dive-map-viewport`)?.hasAttribute('data-locked')).toBe(true);
   expect(query(`${map} .dive-map-monster`)).toBeNull();
+});
+
+it('limits drag to the map plus edge padding and clamps again when zooming out', async () => {
+  const { state, query, render, document } = await mount();
+  state.position = [24, -27, 0];
+  state.chart = publicChart(new Set(['L0:24:0']), [24, -27, 0]);
+  state.mapOpen = true;
+  render();
+  const viewport = query('.dive-map-viewport')!;
+  const svg = query('.dive-map-viewport .dive-deck-art')!;
+  const { viewWidth: width, viewHeight: height } = DIVE_MAP;
+  const { panMargin } = DIVE_MAP_VIEW;
+  Object.defineProperties(viewport, {
+    getBoundingClientRect: { value: () => ({ left: 0, top: 0, width, height }) },
+    setPointerCapture: { value: () => {} },
+  });
+  const fire = (target: HTMLElement, type: string, props: object = {}) => {
+    target.dispatchEvent(Object.assign(new document.defaultView!.Event(type, { cancelable: true }), props));
+  };
+  const move = (n: number) => fire(viewport, 'pointermove', { pointerId: 1, clientX: n, clientY: n });
+  const position = () => svg.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
+
+  fire(viewport, 'pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  move(10000);
+  expect(position()[0]).toBeCloseTo(panMargin);
+  expect(position()[1]).toBeCloseTo((height - parseFloat(svg.style.height)) / 2 + panMargin);
+
+  const slider = query('.dive-map-slider') as HTMLInputElement;
+  slider.value = '1';
+  fire(slider, 'input');
+  move(-10000);
+  expect(position()[0] + parseFloat(svg.style.width)).toBeCloseTo(width - panMargin);
+  expect(position()[1] + parseFloat(svg.style.height)).toBeCloseTo(height - panMargin);
+
+  slider.value = '0';
+  fire(slider, 'input');
+  expect(position()[0]).toBeCloseTo(-panMargin);
+  expect(position()[1]).toBeCloseTo((height - parseFloat(svg.style.height)) / 2 - panMargin);
 });
 
 it('projects a depleting light and keeps the unlimited helmet meter full', () => {

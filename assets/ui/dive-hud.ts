@@ -10,6 +10,7 @@ import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar,
 import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap } from './dive-minimap.ts';
 import { createDiveExploreMap } from './dive-explore-map.ts';
+import { createDiveMapFog } from './dive-map-fog.ts';
 import type { PopMotionController } from './pop-motion.ts';
 import { iconImg } from './pop-plate.ts';
 import { TOOL_ICONS, ITEM_ICONS, UI_ICONS } from './registry.ts';
@@ -51,8 +52,9 @@ export function syncHitmark(
 
 export function createDiveHud(deps: DiveHudDeps) {
   const { uiCtx, slot, show, rebuild, text, width, el } = deps;
-  const renderMinimap = createDiveMinimap(deps);
-  const renderExploreMap = createDiveExploreMap(deps);
+  const fog = createDiveMapFog(uiCtx.doc, uiCtx.resolveUrl, () => deps.isDisposed?.() ?? false);
+  const renderMinimap = createDiveMinimap(deps, fog);
+  const renderExploreMap = createDiveExploreMap(deps, fog);
   const inventory = createDiveInventory(deps);
   for (const name of ['open-bar', 'dive-tool-progress'] as const) {
     const meter = slot(name).querySelector<HTMLElement>('.dive-meter')!;
@@ -382,6 +384,7 @@ export function createDiveHud(deps: DiveHudDeps) {
 
   function renderHud(s: State | null, overlay: boolean) {
     const dive = s?.screen === 'dive';
+    if (!dive) renderMinimap(null);
     const mapState = dive && s.mapOpen ? s : null;
     renderExploreMap(mapState);
     if (dive && exiting) clearExitState();
