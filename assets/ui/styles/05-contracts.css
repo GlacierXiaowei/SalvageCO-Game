@@ -294,11 +294,6 @@
   color: var(--fx-color-contract-slate);
 }
 
-.contract-output-slot[data-quality="blue"] { color: var(--fx-color-contract-blue); }
-.contract-output-slot[data-quality="purple"] { color: var(--fx-color-contract-purple); }
-.contract-output-slot[data-quality="gold"] { color: var(--fx-color-contract-gold); }
-.contract-output-slot[data-quality="red"] { color: var(--fx-color-accent-magenta); }
-
 .contract-output-icon {
   width: 100%;
   height: 100%;

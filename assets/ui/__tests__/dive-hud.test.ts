@@ -15,7 +15,7 @@ import { createDiveHud } from '../dive-hud.ts';
 import { renderItemDetailModal, renderToolDetailModal } from '../dive-inventory.ts';
 import { diveExitCue } from '../dive-minimap.ts';
 import { createGuideView, type State } from '../guide-view.ts';
-import { DIVE_HUD, DIVE_PICKUP_QUALITY, STAGE } from '../tokens.ts';
+import { DIVE_HUD, STAGE } from '../tokens.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -303,8 +303,8 @@ it('renders the three-section underwater I inventory, quality borders, loadout s
 
   const lootSlots = [...shadow.querySelectorAll<HTMLElement>('.dive-inv-grid--loot .dive-inv-slot')];
   expect(lootSlots).toHaveLength(8);
-  expect(lootSlots[0].style.borderColor).toBe(DIVE_PICKUP_QUALITY.red);
-  expect(lootSlots[1].style.borderColor).toBe(DIVE_PICKUP_QUALITY.purple);
+  expect(lootSlots[0].style.borderColor).toBe('');
+  expect(lootSlots[1].style.borderColor).toBe('');
   expect(lootSlots[0].textContent).toBe('');
   expect(lootSlots[0].dataset.uiAction).toBe('open-item-detail');
 

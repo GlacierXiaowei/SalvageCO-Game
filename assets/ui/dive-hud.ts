@@ -189,8 +189,8 @@ export function createDiveHud(deps: DiveHudDeps) {
     const row = popDivePlate(uiCtx, el('div', 'dive-pickup-row'), hud.rowCut,
       selected ? COLORS.darkControl : DIVE_COLORS.pickupRow, selected ? COLORS.hazardYellow : DIVE_COLORS.pickupStroke, hud.rowStroke);
     row.dataset.selected = String(selected);
-    const icon = iconImg(uiCtx, lootIcon(item), 'dive-pickup-icon');
-    icon.style.borderColor = quality;
+    const icon = el('span', 'dive-pickup-icon');
+    icon.append(iconImg(uiCtx, lootIcon(item), 'dive-pickup-photo'));
     const name = el('span', 'dive-pickup-name', itemName(item));
     name.style.color = quality;
     row.append(icon, name, el('span', 'dive-pickup-meta', `¥ ${money(item.price)}  ${item.kg} kg`));

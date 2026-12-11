@@ -110,6 +110,10 @@
   width: calc(100% - var(--fx-stroke-detail));
   height: calc(100% - var(--fx-stroke-detail));
   object-fit: cover;
+}
+.dive-tools .pop-slot-icon--photo,
+.dive-pickup-icon,
+.dive-pickup-photo {
   clip-path: polygon(0 0, calc(100% - var(--fx-dive-slot-cut)) 0, 100% var(--fx-dive-slot-cut),
     100% 100%, var(--fx-dive-slot-cut) 100%, 0 calc(100% - var(--fx-dive-slot-cut)));
 }
@@ -363,9 +367,14 @@
   top: var(--fx-dive-row-icon-y);
   width: var(--fx-dive-row-icon-size);
   height: var(--fx-dive-row-icon-size);
-  border: var(--fx-dive-row-stroke) solid;
-  background: var(--fx-dive-color-pickup-icon);
-  object-fit: contain;
+  background: var(--fx-color-dark-stroke);
+}
+.dive-pickup-photo {
+  position: absolute;
+  inset: var(--fx-dive-row-stroke);
+  width: calc(100% - 2 * var(--fx-dive-row-stroke));
+  height: calc(100% - 2 * var(--fx-dive-row-stroke));
+  object-fit: cover;
 }
 .dive-pickup-name, .dive-pickup-meta {
   position: absolute;

@@ -106,7 +106,6 @@ function renderDetailShell(
     readonly className?: string;
     readonly iconSrc: string | undefined;
     readonly iconColor: string;
-    readonly boxColor: string;
     readonly titleColor: string;
     readonly titleText: string;
     readonly metaText: string;
@@ -132,9 +131,8 @@ function renderDetailShell(
 
   const iconBox = ctx.doc.createElement('div');
   iconBox.className = 'dive-detail-icon-box';
-  iconBox.style.borderColor = opts.boxColor;
   if (opts.iconSrc?.endsWith('.png')) {
-    iconBox.append(iconImg(ctx, opts.iconSrc, 'pop-slot-icon dive-detail-icon'));
+    iconBox.append(iconImg(ctx, opts.iconSrc, 'pop-slot-icon pop-slot-icon--photo dive-detail-icon'));
   } else if (opts.iconSrc) {
     const icon = ctx.doc.createElement('span');
     icon.className = 'pop-slot-icon pop-slot-icon--tinted dive-detail-icon';
@@ -196,7 +194,6 @@ export function renderItemDetailModal(
   return renderDetailShell(ctx, {
     iconSrc: lootIcon(item),
     iconColor: qualityColor,
-    boxColor: qualityColor,
     titleColor: qualityColor,
     titleText: itemName(item),
     metaText: `${item.kg} kg    ¥ ${money(item.price)}`,
@@ -227,7 +224,6 @@ export function renderToolDetailModal(ctx: UiFactoryContext, detail: ToolDetailS
     className: actions ? `${baseClass} dive-detail-modal--has-actions` : baseClass,
     iconSrc,
     iconColor: COLORS.white,
-    boxColor: COLORS.hazardYellow,
     titleColor: COLORS.hazardYellow,
     titleText: detail.name,
     metaText: detail.meta,
@@ -446,7 +442,6 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
           dataset: { index: String(bagIndex), lootSlot: String(v) },
         });
         btn.classList.add('dive-inv-slot', 'dive-inv-slot--filled');
-        btn.style.borderColor = qualityColor;
         lootSlotEls.push(btn);
         lootEntries.push({ node: btn, visualIndex: v, bagIndex });
         lootGrid.append(btn);
@@ -521,7 +516,6 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
           action: 'safety-remove',
         });
         safeSlot.classList.add('dive-inv-slot', 'dive-inv-slot--filled', 'dive-inv-safe-slot');
-        safeSlot.style.borderColor = qualityColor;
         safeHintText = itemName(safeItem);
         safeBtn = drawFlatActionBtn(
           uiCtx, '取出', COLORS.hazardYellow, COLORS.ink, STROKES.detail, hud.invSafeBtnCut,
@@ -539,7 +533,6 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
             label: itemName(stagedItem),
           });
           safeSlot.classList.add('dive-inv-slot', 'dive-inv-slot--filled', 'dive-inv-safe-slot');
-          safeSlot.style.borderColor = qualityColor;
           safeHintText = itemName(stagedItem);
           safeBtn = drawFlatActionBtn(
             uiCtx, '保存', COLORS.hazardYellow, COLORS.ink, STROKES.detail, hud.invSafeBtnCut,
