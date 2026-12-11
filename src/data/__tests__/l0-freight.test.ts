@@ -16,6 +16,32 @@ it('limits every deck freight model to 20 physical boxes, including the sloped w
   }
 });
 
+it('covers the exposed hatch ribs and both mirrored crane repairs', () => {
+  const contains = (key:string, [x,y,z]:[number,number,number]) =>
+    (l0DeckModels['l0-'+key]().solids as CargoSolid[]).some(({min,max,quat=[0,0,0,1]}) => {
+      const [a,b,c,d]=quat;
+      const rel=[x,y,z].map((v,i)=>v-(min[i]+max[i])/2);
+      const [u,v,w]=rel;
+      const t=[2*(c*v-b*w),2*(a*w-c*u),2*(b*u-a*v)];
+      const local=[u+d*t[0]-b*t[2]+c*t[1],v+d*t[1]-c*t[0]+a*t[2],w+d*t[2]-a*t[1]+b*t[0]];
+      return local.every((q,i)=>Math.abs(q)<=(max[i]-min[i])/2+1e-8);
+    });
+  for(const [bay,x] of [[2,-1.9375],[5,6.8125]]) {
+    const key='hatch-torn-'+bay;
+    expect(contains(key,[x,.94,5.32]),key).toBe(true);
+    expect(contains(key,[x,.34,5.32]),key).toBe(true);
+  }
+  for(const n of [1,2]) {
+    const sign=n===1?1:-1;
+    const [stayX,stayY,stayZ]=n===1?[36,136,-18.5]:[27,128.5,-13.5];
+    for(const [x,y,z] of [[40,81,28],[42,3,42],[29,21,29],[5,90,10],[5,90,-10],
+      [stayX,stayY,stayZ-8],[stayX,stayY,stayZ+8],
+      n===1?[202,130,-88]:[165,110,-68]] as const) {
+      expect(contains('crane-'+n,[sign*x/32,y/32,z/32]), `${n}: ${x},${y},${z}`).toBe(true);
+    }
+  }
+});
+
 it('covers the four torn flanges and shoulder steps without overlapping or closing the swim path', () => {
   const { solids }=l0FreightModels['l0-freight-green-ruptured']();
   const contains=(x:number,y:number,z:number)=>solids.some(({min,max})=>
