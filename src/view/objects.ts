@@ -12,24 +12,25 @@ import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
 import { loadCollectibleAssets, mountCollectible, type ItemRefs } from './collectible-fx.ts';
 import { reportViewAssetProgress } from './types.ts';
 
-interface ContainerView { lid: EntityHandle; last: number }
+interface ContainerView { lid: EntityHandle; last: number; lockerColliders: EntityHandle[] }
 type ItemView = ReturnType<typeof mountCollectible>;
 
 /** Child transforms keep mechanical parts and gem lights aligned in both the dive and the gallery. */
-export function attachContainerPart(world:World, parent:EntityHandle, kind:ContainerKind, part:ContainerPart) {
+export function attachContainerPart(world:World, parent:EntityHandle, kind:ContainerKind, part:ContainerPart, solid=true) {
   const shape = CONTAINER_MODELS[kind];
   const pivot = part==='lid' ? shape.hinge : [0,0,0];
   const local = (p:readonly number[]) => p.map((v,i)=>v-pivot[i]);
-  for (const {min,max} of containerSolids(kind,part)) {
+  const colliders = solid ? containerSolids(kind,part).map(({min,max}) =>
     world.spawn({component:ChildOf,data:{parent}},
       {component:Transform,data:{pos:local(min.map((v,i)=>(v+max[i])/2))}},
       {component:RigidBody,data:{type:part==='lid'?RigidBodyTypeValue.kinematic:RigidBodyTypeValue.static}},
-      {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((v,i)=>(v-min[i])/2)}}).unwrap();
-  }
+      {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((v,i)=>(v-min[i])/2)}}).unwrap(),
+  ) : [];
   const lamps = part==='body' && shape.light ? [shape.light] : shape[part].lights ?? [];
   for (const lamp of lamps) world.spawn({component:ChildOf,data:{parent}},
     {component:Transform,data:{pos:local(lamp.at)}},
     {component:PointLight,data:{color:lightColor(lamp.color),intensity:lamp.intensity,range:lamp.range}}).unwrap();
+  return colliders;
 }
 
 export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRadii: Record<ItemId, number> }> = {
@@ -76,9 +77,10 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
         const shape = CONTAINER_MODELS[c.kind], pose = containerPose(c.pos, shape, c.lid);
         const body = model(`${c.id}-body`, containerMeshKey(c.kind, 'body'), pose.body.pos, pose.body.quat);
         const lid = model(`${c.id}-lid`, containerMeshKey(c.kind, 'lid'), pose.lid.pos, pose.lid.quat);
-        containers.set(c.id, { lid, last: c.lid });
         attachContainerPart(world,body,c.kind,'body');
-        attachContainerPart(world,lid,c.kind,'lid');
+        const locker = c.kind === 'locker';
+        const lidColliders = attachContainerPart(world,lid,c.kind,'lid',!locker || !c.opening.done);
+        containers.set(c.id, { lid, last: c.lid, lockerColliders: locker ? lidColliders : [] });
       };
       const makeItem = (item: GroundItem, index: number): ItemView => mountCollectible(world, {
         pos: [item.pos[0], item.pos[1] - itemLift(item.id), item.pos[2]],
@@ -107,6 +109,9 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
           }
           for (const c of state.containers) {
             const view = containers.get(c.id)!;
+            if (view.lockerColliders.length && c.opening.done) {
+              for (const collider of view.lockerColliders.splice(0)) world.despawn(collider).unwrap();
+            }
             if (view.last === c.lid) continue;
             view.last = c.lid;
             const pose = containerPose(c.pos, CONTAINER_MODELS[c.kind], c.lid);

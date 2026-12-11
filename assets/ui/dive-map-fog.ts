@@ -17,7 +17,7 @@ type Floor = {
 export function createDiveMapFog(doc: Document, resolveUrl: (src: string) => string, isDisposed: () => boolean) {
   const win = doc.defaultView!;
   const floors = new Map<Deck, Floor>();
-  const scale = DIVE_MAP_VIEW.fogRasterScale;
+  const scale = 1.5;
   const brushRadius = CHART_FOG_RADIUS * EXPLORE_MAP_DECKS.L0.scale * scale;
   const radius = Math.ceil(brushRadius);
   const brush = surface(radius * 2, radius * 2);
