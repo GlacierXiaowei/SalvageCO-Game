@@ -44,9 +44,9 @@ describe('five-deck chart rooms', () => {
 describe('exploration', () => {
   it('reveals the local L0 map above the cargo stacks, inside the deck footprint and height limit', () => {
     const explored = new Set<string>();
-    expect(reveal(explored, [-24, -16, 0])).toBe(true);
-    expect(reveal(explored, [-20, -12, 0])).toBe(true);
-    expect(reveal(explored, [-16, -11.9, 0])).toBe(false);
+    expect(reveal(explored, [-24, -16.5, 0])).toBe(true);
+    expect(reveal(explored, [-20, -16, 0])).toBe(true);
+    expect(reveal(explored, [-16, -15.9, 0])).toBe(false);
     expect(reveal(explored, [-20, -16, -12])).toBe(false);
     expect([...explored]).toEqual(['L0:-24:0', 'L0:-20:0']);
   });
