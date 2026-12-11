@@ -298,6 +298,7 @@ function weatherDecks():HullPiece[] {
 
 const cockpitCenter:V3=[-2.72,.48,0];
 const cockpitRadius=1.01;
+const canopyDepth=.89, cockpitBulkhead=-2.22;
 
 export function sub() {
   const p=new RoomParts('submarine'), yellow='survey-yellow', graphite='survey-basalt', alloy='survey-silver';
@@ -328,34 +329,56 @@ export function sub() {
     }
   }
   const dome=cockpitCenter,r=cockpitRadius;
-  // Clear the pressure hull back to the cockpit bulkhead before fitting the glazed nose.
-  p.model.shapes.push(custom([-3.76,-.55,-1.03],[-2.69,1.51,1.03],([x,y,z])=>
-    (x-dome[0])**2+(y-dome[1])**2+z*z<=r*r,null));
-  p.model.shapes.push({kind:'pattern',min:[-3.76,-.55,-1.03],max:[dome[0],1.51,1.03],
+  // Recess the crew bay behind the pressure rings, leaving the lower hull as its sill.
+  p.carve([-2.83,-.19,-1.12],[cockpitBulkhead,1.26,1.12]);
+  const nose=dome[0]-canopyDepth;
+  p.model.shapes.push({kind:'pattern',min:[nose,dome[1]-r,-r],max:[cockpitBulkhead,dome[1]+r,r],
     materialAt:([x,y,z])=>{
-      const dx=x-dome[0],dy=y-dome[1],radius=Math.hypot(dx,dy,z);
-      if(radius>r || radius<r-.085)return;
-      const depth=-dx/r, height=dy/r, side=Math.abs(z)/r;
-      if(depth<.20 || height<-.66)return 'survey-glass';
-      if(depth<.38 || height<-.53)return 'fore-navy';
-      if(height>.67 || side>.82 || height<-.44)return 'locker-blue';
+      const dx=Math.min(0,(x-dome[0])*r/canopyDepth),dy=y-dome[1];
+      const radius=Math.hypot(dx,dy,z);
+      if(radius>r || radius<r-.065)return;
+      return y<-.12 ? 'fore-navy' : 'sub-canopy';
     }});
+  // Step the collider around the canopy, including voxel corners and mesh overlap.
+  const pad=unit;
+  for(let i=0;i<=10;i++){
+    const a=nose+canopyDepth*i/10,b=i===10?cockpitBulkhead:nose+canopyDepth*(i+1)/10;
+    const rad=r*Math.sqrt(1-(Math.min(0,b-dome[0])/canopyDepth)**2);
+    for(const [low,high] of [[-1,-.73],[-.73,-.42],[-.42,.42],[.42,.73],[.73,1]]){
+      const width=rad*Math.sqrt(1-Math.max(low,-high,0)**2);
+      p.solids.push({min:[a-pad,dome[1]+low*rad-pad,-width-pad],max:[b+pad,dome[1]+high*rad+pad,width+pad]});
+    }
+  }
   p.ring(0,dome,1.018,.077,yellow);
   p.ring(0,[-2.80,.48,0],1.0,.049,alloy);
-  p.drum(0,[-2.69,.48,0],.89,.042,'rubber-carbon');
-  p.rbox([-3.30,-.10,-.35],[-2.72,.04,.35],.06,alloy);
-  p.rbox([-3.22,.02,-.30],[-2.73,.17,.30],.08,'item-drone-slate');
-  p.rbox([-2.88,.08,-.31],[-2.73,.75,.31],.09,'item-drone-slate');
-  p.rbox([-2.87,.72,-.20],[-2.73,.97,.20],.065,'fore-slate');
+  p.rbox([-3.36,-.34,-.63],[cockpitBulkhead,-.13,.63],.07,alloy,true);
+
+  // Low floor rails, a raked bucket seat and a separate headrest, all facing -X.
+  p.cbox([-2.93,-.14,-.29],[-2.27,-.01,.29],.05,graphite,true);
+  p.rbox([-2.94,-.04,-.34],[-2.32,.14,.34],.095,'item-drone-slate',true);
+  p.cbox([-2.52,.10,-.32],[-2.31,.43,.32],.048,'fore-slate',true);
+  p.cbox([-2.45,.37,-.32],[-2.25,.77,.32],.06,'item-drone-slate',true);
+  p.rbox([-2.45,.73,-.22],[-2.23,.99,.22],.08,'fore-slate',true);
   for(const side of [-1,1]){
-    const z=side*.36;
-    p.rbox([-3.16,.24,z-.055],[-2.83,.32,z+.055],.045,alloy);
-    p.bar([-2.86,.65,side*.18],[-2.91,.27,side*.12],.033,'survey-yellow');
+    const z=side*.31;
+    p.rbox([-2.94,.04,z-.07],[-2.35,.23,z+.07],.062,graphite,true);
+    p.bar([-2.48,.76,z],[-2.61,.32,z],.083,'fore-slate',true);
+    p.bar([-2.46,.74,side*.17],[-2.54,.40,side*.116],.030,yellow);
+    p.bar([-2.54,.40,side*.116],[-2.69,.14,side*.045],.030,yellow);
   }
-  for(let i=0;i<10;i++){
-    const a=-2.72-r+i*r/10,b=a+r/10,rad=Math.sqrt(Math.max(0,r*r-(b+2.72)**2));
-    for(const [y0,y1,w] of [[-1,-.58,.70],[-.58,.58,1],[.58,1,.70]])
-      p.solids.push({min:[a,.48+y0*rad,-w*rad],max:[b,.48+y1*rad,w*rad]});
+  p.cbox([-2.72,.117,-.075],[-2.62,.175,.075],.025,alloy);
+
+  // The instrument face rises towards the bow, leaving a sightline over the controls.
+  p.cbox([-3.37,-.14,-.23],[-3.10,.18,.23],.056,graphite,true);
+  p.rbox([-3.46,.12,-.44],[-3.04,.29,.44],.058,'fore-slate',true);
+  p.cbox([-3.45,.26,-.237],[-3.22,.43,.237],.036,graphite,true);
+  p.cbox([-3.40,.43,-.166],[-3.26,.46,.166],.019,'sub-instrument');
+  p.cbox([-3.24,.30,-.166],[-3.20,.41,.166],.019,'sub-instrument');
+  for(const side of [-1,1]){
+    const z=side*.327;
+    p.drum(1,[-3.15,.28,z],.066,.041,'rubber-carbon',true);
+    p.bar([-3.15,.30,z],[-3.11,.46,z],.033,alloy,true);
+    p.bar([-3.11,.46,z-.047],[-3.11,.46,z+.047],.041,yellow,true);
   }
   for(const side of [-1,1]){
     const z=side*.75, cy=-.51, ductX=-3.15, radius=.373;
@@ -411,33 +434,14 @@ export function sub() {
   p.bar([-.19,1.729,0],[.19,1.729,0],.037,graphite,true);
   return p;
 }
-// The optical reflections follow the hemisphere surface. Fine cab instruments and fitting bolts
-// share the existing sub mesh while keeping the pressure body on the coarser grid.
+// Fine fitting bolts share the sub mesh while keeping the pressure body on the coarser grid.
 export function subDetail(){
   const shapes:Shape[]=[];
-  // A cool ceiling strip bends across the crown, narrowing towards both ends.
-  shapes.push({kind:'pattern',min:[-3.75,.91,-.94],max:[-2.79,1.48,.94],
-    materialAt:([x,y,z])=>{
-      const dx=cockpitCenter[0]-x,dy=y-cockpitCenter[1],radius=Math.hypot(dx,dy,z);
-      if(radius<cockpitRadius-.006 || radius>cockpitRadius+.016)return;
-      const angle=Math.atan2(z,dx);
-      if(angle< -1.30 || angle>.89)return;
-      const along=(angle+1.30)/2.19;
-      const halfWidth=.060*Math.sin(Math.PI*along);
-      const height=dy/radius-(.59+.19*Math.cos(angle+.42));
-      if(Math.abs(height)>halfWidth)return;
-      return height>halfWidth*.25 ? 'survey-silver' : 'med-glass';
-    }});
   for(const side of [-1,1]){
-    const z=side*.52;
-    shapes.push(cbox([-3.06,.18,z-.098],[-2.83,.42,z+.098],.04,'survey-basalt'));
-    shapes.push(cyl(0,[-3.066,.32,z],.072,.019,'survey-silver'),
-      cyl(0,[-3.09,.32,z],.051,.012,'survey-cyan'));
     for(let i=0;i<6;i++){
       const a=side*(.33+.36*i);
       shapes.push(cyl(0,[-2.864,.48+.985*Math.cos(a),.985*Math.sin(a)],.039,.025,'survey-basalt'));
     }
-    for(let j=0;j<3;j++)shapes.push(cyl(0,[-2.746,.20+j*.141,side*.55],.047,.018,j%2?'survey-white':'survey-cyan'));
     for(const d of [-.065,.065])shapes.push(rod([-3.178,1.11+d,side*.73-.098],[-3.178,1.11+d,side*.73+.098],.014,'survey-silver'));
   }
   for(let i=0;i<8;i++){
