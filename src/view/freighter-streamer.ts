@@ -141,10 +141,10 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       return entity;
     });
     const syncDoorColliders=()=>{
-      const closed=!(shared?.opened??p.opened)&&progress===0;
+      const resting=progress===((shared?.opened??p.opened)?1:0);
       const bodies=doorColliders.get(p)!;
-      if(closed&&!bodies.length)bodies.push(...spawnSolids());
-      else if(!closed)for(const body of bodies.splice(0))world.despawn(body).unwrap();
+      if(resting&&!bodies.length)bodies.push(...spawnSolids());
+      else if(!resting)for(const body of bodies.splice(0))world.despawn(body).unwrap();
     };
     if(p.opened!==undefined){
       doorColliders.set(p,[]);
@@ -172,27 +172,11 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         if(shared)p.opened=shared.opened;
         const target=shared?shared.progress:p.opened?1:0;
         if(progress===target){syncDoorColliders();return;}
-        const next=shared?target:progress+Math.sign(target-progress)*Math.min(dt/.25,Math.abs(target-progress));
-        const depth=p.hingeDepth??0;
-        // Closing waits for the diver to clear the swing path.
-        if(!aiGallery&&target<progress&&player.position[1]>p.pos[1]-.35 && player.position[1]<p.pos[1]+2.55){
-          const [dx,,dz]=rotate([player.position[0]-originX-p.pos[0],0,player.position[2]-p.pos[2]],(4-p.turns)%4);
-          const hx=dx-depth,hz=hingeSign*dz+half;
-          const start=ease(progress),end=ease(next),steps=Math.max(1,Math.ceil(Math.abs(end-start)/.06));
-          const clearance=(a:number)=>{
-            const u=hx*Math.cos(a)-hz*Math.sin(a)+depth,v=hx*Math.sin(a)+hz*Math.cos(a);
-            return Math.hypot(u,Math.max(0,-v,v-2*half));
-          };
-          let previous=clearance(start);
-          for(let i=1;i<=steps;i++){
-            const d=clearance(start+(end-start)*i/steps);
-            if(d<.38 && d<previous)return;
-            previous=d;
-          }
-        }
+        const step=dt/.25;
+        const next=shared||Math.abs(target-progress)<=step?target:progress+Math.sign(target-progress)*step;
         progress=next;
         const angle=ease(next);
-        pivot=add(p.pos,rotate(doorCenterOffset(half,angle,depth,p.flipHinge),p.turns));
+        pivot=add(p.pos,rotate(doorCenterOffset(half,angle,p.hingeDepth??0,p.flipHinge),p.turns));
         yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*angle;
         quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
         syncDoorColliders();

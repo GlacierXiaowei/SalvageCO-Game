@@ -93,7 +93,7 @@ it('faces the port entrance from offshore and encloses both return routes',()=>{
   }
 });
 
-it('pushes a water door away from either side and restores its collider only when fully closed',async()=>{
+it('opens away from either side and restores the water door collider in both resting poses',async()=>{
   const p=piece('leaf',[0,0,0]);
   const leaf=p.parts();
   leaf.solids.push({min:[-.05,0,-.75],max:[.05,2,.75]});
@@ -102,12 +102,12 @@ it('pushes a water door away from either side and restores its collider only whe
   p.opened=false;
   const player={position:[0,1,-1.5] as V3};
   let serial=0, visualZ=0;
-  const colliders=new Set<number>();
+  const colliders=new Map<number,V3>();
   const ok=<T>(value:T)=>({unwrap:()=>value});
   const world={
-    spawn(...cs:{component:unknown}[]){
+    spawn(...cs:{component:unknown;data:{pos?:V3}}[]){
       const id=++serial;
-      if(cs.some(c=>c.component===Collider))colliders.add(id);
+      if(cs.some(c=>c.component===Collider))colliders.set(id,cs.find(c=>c.component===Transform)!.data.pos!);
       return ok(id);
     },
     despawn(id:number){colliders.delete(id);return ok(undefined);},
@@ -129,13 +129,17 @@ it('pushes a water door away from either side and restores its collider only whe
     expect(colliders.size).toBe(6);
     tick(.25);
     tick(.25);
-    expect(colliders.size).toBe(6);
+    expect(colliders.size).toBe(7);
+    expect([...colliders.values()].at(-1)?.[2]).toBeCloseTo(visualZ);
+    player.position=[.24,1,-side*.57];
     stream.toggleDoor();
+    expect(colliders.size).toBe(6);
     tick(.1);
     expect(colliders.size).toBe(6);
     tick(.25);
   }
   expect(colliders.size).toBe(7);
+  expect([...colliders.values()].at(-1)?.[2]).toBeCloseTo(0);
   stream.dispose();
 });
 
