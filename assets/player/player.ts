@@ -65,8 +65,9 @@ const player: Plugin = {
     const arenaToggle = createEdgeLatch();
     const arenaDebugToggle = createEdgeLatch();
     const targetBodies = new Map<string,EntityHandle>();
-    const labEdges = { release:createEdgeLatch(), dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
-    let labSlot: number | undefined, labHeld = false;
+    const labEdges = { dash:createEdgeLatch(), reset:createEdgeLatch(), hurt:createEdgeLatch() };
+    let labSlot: number | undefined;
+    let suppressHeldAttack = false;
     const fLatch = createEdgeLatch(), gLatch = createEdgeLatch(), attackLatch = createEdgeLatch(), reloadLatch = createEdgeLatch(), inspectLatch = createEdgeLatch(), dashLatch = createEdgeLatch();
     // 渲染帧里选中的道具，固定步消费一次。
     let pendingTool: number | undefined;
@@ -647,7 +648,11 @@ const player: Plugin = {
         name: 'salvage-input', after: [FRAME_START_SCAN_SYSTEM_NAME], before: [FixedUpdate], queries: [],
         fn() {
           const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
+          const acquiredLock = !state.pointerLocked && input.mouse.pointerLocked;
           state.pointerLocked = input.mouse.pointerLocked;
+          // 锁定帧可能还带着点回画面的左键；若仍按住，连同它的松开也跳过。
+          const suppressAttack = acquiredLock || suppressHeldAttack;
+          suppressHeldAttack = state.pointerLocked && suppressAttack && input.mouse.button(0);
           if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen && !mapOpen) {
             state.bagOpen = !state.bagOpen;
             if (state.bagOpen) cancelInspect(state.combat);
@@ -671,8 +676,6 @@ const player: Plugin = {
           if (lab) {
             for (let i=1;i<=8;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
             const enabled=active();
-            labHeld=enabled && input.mouse.button(0);
-            labEdges.release.push(enabled && input.mouse.justReleased(0));
             labEdges.dash.push(enabled && input.keyboard.justPressedCode('KeyE'));
             labEdges.hurt.push(enabled && input.keyboard.justPressedCode('KeyH'));
             labEdges.reset.push(input.keyboard.justPressedCode('KeyT'));
@@ -690,7 +693,11 @@ const player: Plugin = {
           }
           if (session.panel && input.keyboard.justPressedCode('Escape')) closePanel(session);
           const enabled = active();
-          frame = sampleInput(input, enabled);
+          frame = sampleInput(input, enabled, suppressAttack);
+          if (!enabled || acquiredLock) {
+            attackLatch.consume();
+            releaseLatch.consume();
+          }
           if (!lab) fLatch.push(frame.pressed);
           gLatch.push(frame.takeAll);
           attackLatch.push(frame.attack);
@@ -728,8 +735,8 @@ const player: Plugin = {
               }
               const readPosition = () => Array.from(world.get(entity, Transform).unwrap().pos) as [number, number, number];
               if (lab) {
-                const labInput={...frame, yaw:state.yaw, pitch:state.pitch, held:labHeld, pressed:attackLatch.consume(),
-                  released:labEdges.release.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
+                const labInput={...frame, yaw:state.yaw, pitch:state.pitch, held:frame.attackHeld, pressed:attackLatch.consume(),
+                  released:releaseLatch.consume(), dash:labEdges.dash.consume(), hurt:labEdges.hurt.consume(),
                   reset:labEdges.reset.consume(), reload:reloadLatch.consume(), inspect:inspectLatch.consume(), slot:labSlot};
                 if (arena) stepMonsterArena(arena,{...labInput, spawn:arenaSpawn, toggleMode:arenaToggle.consume(), toggleDebug:arenaDebugToggle.consume()},dt);
                 else stepCombatSandbox(lab,labInput,dt);

@@ -1,8 +1,7 @@
 import { RoomParts } from '../room-models.ts';
-import { box, cbox, cyl, custom, ell, rod, type V3 } from '../voxel-shapes.ts';
+import { box, cbox, custom, cyl, ell, relief, rod, VOXEL_UNIT, type V3 } from '../voxel-shapes.ts';
 
-const dark='survey-basalt', steel='survey-silver', teal='survey-teal-steel', yellow='survey-yellow',
-  white='survey-white', crt='survey-crt', signal='survey-indicator';
+const yellow='survey-yellow';
 const dnaWall='dna-wall-panel', dnaLight='dna-pillar-light', dnaDark='dna-trim-dark', dnaPad='dna-floor-pad',
   dnaCore='dna-core-white', dnaGlow='dna-cyan-glow', dnaScreen='dna-screen-blue',
   dnaBlue='dna-steel-blue', dnaPipe='dna-pipe-grey';
@@ -12,98 +11,197 @@ const slot:V3=[12,0,3], lab:V3=[-11.8,0,2.55];
 function chunk(id:string,pos:V3,draw:(p:RoomParts)=>void,fine=false){
   chunks.push({id,pos,build:()=>{
     const p=new RoomParts(id);
-    if(fine)p.model.unit=1/64;
+    if(fine)p.model.unit=VOXEL_UNIT.detail;
     draw(p);
     return p;
   }});
 }
-function faceBolt(p:RoomParts,x:number,y:number,z:number,front:1|-1,r=.047){
-  p.model.shapes.push(cyl(0,[x,y,z],r,.035,steel),
-    box([x+front*.038-.012,y-.012,z-.021],[x+front*.038+.012,y+.012,z+.021],dark));
-}
+const red='slot-red', trim='slot-red-trim', white='slot-porcelain', silver='slot-silver',
+  steel='slot-steel', clamp='slot-pipe-clamp', charcoal='slot-charcoal', gold='slot-gold';
+const G=VOXEL_UNIT.detail;
+const front=(p:RoomParts,x:number,y:number,z:number,depth:number,height:number,width:number,paint:string|null)=>{
+  // The slot uses the detail grid; RoomParts.block snaps to the room grid.
+  p.model.shapes.push(box([x*G,y*G,z*G],[(x+depth-1)*G,(y+height-1)*G,(z+width-1)*G],paint));
+};
+export const SLOT_ANCHOR=slot;
+export const SLOT_PIVOT:V3=[-.43,1.57,1.24];
 
 chunk('treasure-cabinet',slot,p=>{
-  p.cbox([-.79,.03,-1.12],[.79,.27,1.12],.10,dark,true);
-  p.cbox([-.74,.26,-1.06],[.68,.39,1.06],.05,yellow,true);
-  p.relief([-.765,.26,-1.0],[-.724,.39,1.0],[2,1],(z,y)=>Math.cos((z-y)*23)>0,dark);
-  p.cbox([-.61,.38,-.99],[.63,1.22,.99],.105,teal,true);
-  p.cbox([-.56,1.14,-1.0],[.71,3.27,1.0],.14,dark,true);
-  for(const z of [-.91,.91]){
-    p.cbox([-.70,.43,z-.075],[.59,1.22,z+.075],.05,steel);
-    p.cbox([-.71,1.24,z-.115],[.70,3.20,z+.115],.075,yellow,true);
-    p.block([-.735,1.31,z-.054],[-.68,3.05,z+.054],dark,false);
+  // The rubber foot tucks inside the steel shoe; the silver lip is its top slice.
+  const shoe=cbox([-.78125,G,-1.09375],[.75,.25,1.09375],.09375,steel) as Extract<ReturnType<typeof cbox>,{kind:'custom'}>;
+  p.model.shapes.push(shoe);
+  p.solids.push({min:shoe.min,max:[.75+G,.25+G,1.09375+G]});
+  p.model.shapes.push(custom([-.78125,.25,-1.09375],[.75,.25,1.09375],shoe.inside,silver));
+  p.model.shapes.push(cbox([-.78125+2*G,0,-1.09375+2*G],[.75-2*G,0,1.09375-2*G],.09375,charcoal));
+  p.solids.push({min:[-.78125+2*G,0,-1.09375+2*G],max:[.75-G,G,1.09375-G]});
+
+  p.rbox([-.625,.25,-.93],[.625,1.25,.93],.09375,red,true);
+  p.cbox([-.642,.28,-.94],[-.53,1.25,.94],.09,trim);
+  front(p,-42,24,-52,4,53,104,red);
+  front(p,-43,27,-45,6,47,90,null);
+  front(p,-41,27,-45,4,47,90,charcoal);
+  front(p,-43,28,-44,3,45,88,white);
+  front(p,-42,76,-53,4,1,106,charcoal);
+  for(const z of [-40,40])for(const y of [31,69])
+    p.model.shapes.push(ell([-44*G,y*G,z*G],[.75*G,1.5*G,1.5*G],charcoal));
+  // Cut through two face courses, then lay four single-course blades over the dark back.
+  front(p,-43,36,-32,2,14,64,null);
+  front(p,-41,36,-32,1,14,64,charcoal);
+  for(let i=0;i<4;i++){
+    const y=38+3*i;
+    front(p,-42,y,-31,1,1,62,steel);
+    front(p,-41,y,-31,1,1,62,silver);
   }
-  p.cbox([-.77,3.12,-1.07],[.71,3.34,1.07],.08,yellow,true);
-  p.rbox([-.64,3.27,-.78],[.47,3.49,.78],.095,dark,true);
-  for(let i=-3;i<=3;i++){
-    p.block([-.66,3.32,i*.17-.052],[-.62,3.40,i*.17+.052],i===0?signal:steel,false);
+  // The cheeks grow forward at the brow and at the control shelf.
+  p.cbox([-.43,1.22,-.96],[.67,3.04,.96],.12,red,true);
+  for(const side of [-1,1]){
+    const z=side*.95;
+    p.cbox([-.73,1.35,z-.10],[.60,3.03,z+.10],.05,trim,true);
+    p.cbox([-.68,1.39,z-.10],[.54,2.99,z+.10],.048,red);
+    for(let i=0;i<3;i++)p.bar([.10+i*.13,2.27,z+side*.10],[.30+i*.13,2.50,z+side*.10],.026,white);
   }
-  p.cbox([-.76,.50,-.63],[-.56,1.08,.33],.062,steel,true);
-  p.carve([-.79,.59,-.55],[-.68,.91,.25]);
-  p.block([-.683,.60,-.54],[-.64,.90,.24],dark,false);
-  for(let i=0;i<4;i++)
-    p.bar([-.73,.635+i*.059,-.50],[-.73,.635+i*.059,.20],.024,steel);
-  p.cbox([-.78,.94,.47],[-.58,1.12,.78],.045,yellow);
-  p.block([-.80,1.01,.505],[-.76,1.056,.735],dark,false);
-  p.block([-.54,.42,1.01],[.42,1.12,1.055],steel,false);
-  for(let i=0;i<7;i++)p.block([-.45,.51+i*.075,1.053],[.29,.546+i*.075,1.088],dark,false);
-});
+  p.cbox([-.90,2.99,-1.07],[.64,3.33,1.07],.10,trim,true);
+  p.cbox([-.87,3.02,-1.04],[.63,3.32,1.04],.075,red);
+  front(p,-62,193,-48,8,19,96,white);
+  front(p,-62,194,-47,2,17,94,null);
+  front(p,-60,194,-47,4,17,94,charcoal);
+
+  const star=['.......##.......','.......##.......','......####......','......####......',
+    '.....######.....','################','################','.##############.',
+    '...##########...','...##########...','..#####..#####..','..####....####..'];
+  p.model.shapes.push(relief([-61*G,196*G,-8*G],[-60*G,207*G,7*G],[2,1],(z,y)=>
+    star[Math.round(5.5-y/G)][Math.round(7.5+z/G)]==='#',gold));
+  for(const side of [-1,1])for(let i=0;i<3;i++){
+    const z=side*(17+11*i)*G;
+    p.model.shapes.push(ell([-60*G,202*G,z],[G,3*G,3*G],i===1?white:gold));
+  }
+},true);
 chunk('treasure-screen',slot,p=>{
-  // The front of the CRT is a single uninterrupted plane for the UI roller.
-  p.cbox([-.75,1.44,-.94],[-.42,3.12,.94],.115,yellow,true);
-  p.carve([-.80,1.58,-.81],[-.54,2.995,.81]);
-  p.model.shapes.push(cbox([-.602,1.60,-.795],[-.535,2.965,.795],.036,teal),
-    cbox([-.633,1.648,-.746],[-.58,2.917,.746],.028,crt));
-  for(const z of [-.86,.86])for(const y of [1.565,2.27,3.00])faceBolt(p,-.755,y,z,-1);
-  for(const z of [-.82,.82]){
-    p.rbox([-.797,1.83,z-.027],[-.74,2.63,z+.027],.019,steel);
-    p.block([-.78,2.75,z-.03],[-.74,2.88,z+.03],signal,false);
-  }
+  p.cbox([-.78125,1.53,-.96],[-.39,3.01,.96],.12,white,true);
+  front(p,-51,108,-54,23,77,108,null);
+  front(p,-48,108,-54,18,77,108,charcoal);
+  front(p,-48,111,-50,18,70,100,null);
+  for(const z of [-.89,.89])for(const y of [1.65,2.90])p.drum(0,[-.783,y,z],.031,.022,silver);
 },true);
 chunk('treasure-console',slot,p=>{
-  p.cbox([-1.03,1.155,-1.07],[-.48,1.46,1.07],.09,dark,true);
-  p.cbox([-.98,1.45,-.92],[-.56,1.50,.92],.042,steel,true);
-  for(const side of [-1,1]){
-    const z=side*.70;
-    p.drum(1,[-.82,1.51,z],.112,.044,dark,true);
-    p.drum(1,[-.82,1.565,z],.083,.038,side<0?yellow:signal);
-    for(const y of [1.22,1.36]) faceBolt(p,-1.025,y,side*.88,-1,.032);
+  p.cbox([-1.03,1.20,-1.08],[-.37,1.55,1.08],.095,trim,true);
+  p.cbox([-1.03,1.28,-1.05],[-.40,1.55,1.05],.06,red);
+  p.cbox([-.99,1.52,-.95],[-.56,1.59,.95],.055,white,true);
+  for(const z of [-.73,-.45]){
+    p.drum(1,[-.82,1.59,z],.104,.035,charcoal);
+    p.drum(1,[-.82,1.642,z],.079,.023,z<-.5?gold:red);
   }
-  p.cbox([-.955,1.49,-.36],[-.68,1.62,.37],.047,dark,true);
-  for(let i=0;i<4;i++)p.block([-.91,1.62,-.26+i*.15],[-.77,1.65,-.173+i*.15],i===0?signal:teal,false);
+  p.rbox([-.92,1.56,.29],[-.69,1.643,.75],.028,charcoal);
+  front(p,-52,103,24,2,4,20,null);
+  const [x,y]=SLOT_PIVOT;
+  p.drum(2,[x,y,1.07],.233,.13,white,true);
+  p.drum(2,[x,y,1.19],.18,.055,silver,true);
+  p.ring(2,[x,y,1.23],.145,.019,charcoal);
+  p.rbox([x-.36,y-.08,1.13],[x-.25,y+.035,1.30],.035,white,true);
 },true);
 chunk('treasure-lever',slot,p=>{
-  const x=.045,y=1.54;
-  p.drum(2,[x,y,1.14],.235,.19,steel,true);
-  p.drum(2,[x,y,1.33],.215,.095,dark,true);
-  for(let i=0;i<14;i++){
-    const a=i*Math.PI/7,b=a+.19;
-    p.model.shapes.push(rod([x+.228*Math.cos(a),y+.228*Math.sin(a),1.36],
-      [x+.228*Math.cos(b),y+.228*Math.sin(b),1.36],.043,steel));
-  }
-  p.ring(2,[x,y,1.39],.176,.035,yellow);
-  p.spike([x,y,1.40],[-.18,2.13,1.49],.129,.089,yellow,true);
-  p.bar([-.18,2.13,1.49],[-.43,2.69,1.51],.068,steel,true);
-  p.model.shapes.push(ell([-.45,2.73,1.51],[.158,.173,.156],yellow));
-  p.solids.push({min:[-.61,2.56,1.35],max:[-.29,2.91,1.67]});
-  for(let i=0;i<5;i++)
-    p.drum(1,[-.12-.027*i,2.00+.065*i,1.48],.094,.018,dark);
+  // Mesh origin is the axle; the bracket belongs to the stationary console.
+  p.drum(2,[0,0,.018],.122,.063,silver);
+  p.spike([0,0,.052],[-.085,.33,.11],.113,.073,silver);
+  p.bar([-.085,.30,.11],[-.25,.958,.16],.054,silver);
+  p.model.shapes.push(ell([-.28,1.085,.16],[.156,.17,.156],gold));
+  p.model.shapes.push(cyl(1,[-.25,59*G,.16],.074,G/2,charcoal));
 },true);
-chunk('treasure-service',slot,p=>{
-  for(let i=0;i<3;i++){
-    const x=.62+i*.35;
-    p.bar([x,.1,-2.13],[x,2.91-i*.38,-2.13],.08+i*.012,steel,true);
-    p.bar([x,2.91-i*.38,-2.13],[x,2.91-i*.38,-1.39],.08+i*.012,steel,true);
-    for(const y of [.51,1.90])p.drum(1,[x,y,-2.13],.123,.04,teal);
+// Local X is depth (the camera is on -X); local Z is width.
+function crate(p:RoomParts,at:V3,yaw:number){
+  const [cx,cy,cz]=at,c=Math.cos(yaw),s=Math.sin(yaw);
+  function bounds(lo:V3,hi:V3):[V3,V3]{
+    const dx=(hi[0]-lo[0])/2,dz=(hi[2]-lo[2])/2;
+    const x=cx+c*(lo[0]+dx)-s*(lo[2]+dz),z=cz+s*(lo[0]+dx)+c*(lo[2]+dz);
+    const ex=Math.abs(c)*dx+Math.abs(s)*dz,ez=Math.abs(s)*dx+Math.abs(c)*dz;
+    return [[x-ex,cy+lo[1],z-ez],[x+ex,cy+hi[1],z+ez]];
   }
-  p.ring(0,[.49,1.43,-2.13],.18,.036,yellow);
-  for(let i=0;i<4;i++){const a=i*Math.PI/2;p.bar([.49,1.43,-2.13],[.49,1.43+.17*Math.cos(a),-2.13+.17*Math.sin(a)],.025,yellow);}
-  for(const [x,z] of [[-.15,-1.69],[.41,2.19]]){
-    p.lathe([x,.03,z],.91,.37,h=>h<.07||h>.84?.37:.335,teal,true);
-    for(const y of [.15,.69,.88])p.ring(1,[x,y,z],.332,.031,steel);
-    p.drum(1,[x+.12,.95,z+.095],.075,.028,yellow);
+  function part(lo:V3,hi:V3,paint:string,bevel=0,cut?:(q:V3)=>boolean){
+    const shape=cbox(lo,hi,bevel,paint) as Extract<ReturnType<typeof cbox>,{kind:'custom'}>;
+    const [min,max]=bounds(lo,hi);
+    p.model.shapes.push(custom(min,max,([x,y,z])=>{
+      const q:V3=[c*(x-cx)+s*(z-cz),y-cy,-s*(x-cx)+c*(z-cz)];
+      return shape.inside(q)&&(!cut||cut(q));
+    },paint));
   }
-});
+  function solid(lo:V3,hi:V3){
+    const [min,max]=bounds(lo,hi);
+    p.solids.push({min,max});
+  }
+  return {part,solid};
+}
+
+chunk('treasure-props',slot,p=>{
+  // Use physical cell centers so adjacent box tops and bottoms share a grid face.
+  p.model.pivot=[-G/2,-G/2,-G/2];
+  const supply=(at:V3,yaw:number,w:number,d:number,h:number)=>{
+    const {part,solid}=crate(p,at,yaw),x=d/2,z=w/2;
+    part([-x,0,-z],[x,h-G,z],white,2*G);
+    solid([-x,0,-z],[x,h,z]);
+    part([-x,.56*h,-z],[x,.73*h,z],red,G);
+    for(const side of [-1,1]){
+      const a=side*(z-2*G);
+      part([-x,0,a-G],[x,h-G,a+G],red,G);
+      for(const end of [-1,1]){
+        const b=end*(x-2*G);
+        part([b-2*G,0,a-2*G],[b+2*G,4*G,a+2*G],silver,G);
+      }
+      const lock=side*z*.54;
+      part([-x-G,.52*h,lock-2*G],[-x+G,.80*h,lock+2*G],silver,G);
+    }
+  };
+  const baseX=-.29,baseZ=-1.66;
+  supply([baseX,0,baseZ],0,.62,.52,.46);
+  supply([baseX+.10,.46,baseZ+.055],.06,.46,.40,.34);
+  // Tickets and cup are fixed ornaments supported by the upper crate.
+  const top=.80;
+  for(let i=0;i<3;i++)front(p,-20+i,Math.round(top/G)+i,-110,9,1,7,white);
+  p.lathe([-.12,top,-1.52],.124,.054,y=>.037+y*.135,red);
+  p.ring(1,[-.12,top+.108,-1.52],.048,G,red);
+  p.model.shapes.push(cyl(1,[-.12,top+.101,-1.52],.032,G/2,null));
+
+  // h is the wrapped bearing surface. Bows sit above it; an occupied lid
+  // carries its bow on the exposed front shoulder, clear of the next box.
+  const gift=(at:V3,yaw:number,w:number,d:number,h:number,paper:string,lid:string,stacked=false)=>{
+    const {part,solid}=crate(p,at,yaw),x=d/2,z=w/2;
+    const lip=h-4*G,cap=h-G,band=1.6*G;
+    part([-x+G,0,-z+G],[x-G,lip,z-G],paper,G);
+    solid([-x+G,0,-z+G],[x-G,lip,z-G]);
+    part([-x,lip,-z],[x,cap,z],lid,G);
+    solid([-x,lip,-z],[x,h,z]);
+    for(const sign of [-1,1]){
+      const xx=sign*(x-G),zz=sign*(z-G);
+      part([xx-G,0,-band],[xx+G,cap,band],gold);
+      part([-band,0,zz-G],[band,cap,zz+G],gold);
+    }
+    part([-x,cap,-band],[x,h,band],gold);
+    part([-band,cap,-z],[band,h,z],gold);
+    const knotX=stacked?-x+2.5*G:0;
+    // Each loop is a thick elliptical ribbon around an open hole, extruded in X.
+    for(const sign of [-1,1]){
+      const mid=sign*2.7*G;
+      part([knotX-G,h,mid-3*G],[knotX+G,h+3.5*G,mid+3*G],gold,0,([,y,z0])=>{
+        const u=(z0-mid)/(3*G),v=(y-h-1.65*G-sign*(z0-mid)*.19)/(1.65*G);
+        return u*u+v*v<=1 && u*u+v*v>=.19;
+      });
+    }
+    part([knotX-1.4*G,h,-G],[knotX+1.4*G,h+2.5*G,G],gold,G/2);
+  };
+  gift([-.73,0,-1.80],.09,.32,.30,.26,white,red);
+  gift([-.78,0,-1.45],-.08,.26,.24,.22,red,red);
+  gift([baseX-.23,.46,baseZ-.16],0,.24,.22,.20,trim,trim);
+
+  // Five independent floor contacts, then four smaller gifts on their lids.
+  gift([-.19,0,1.38],.035,.46,.44,.36,white,red,true);
+  gift([-.23,0,1.85],-.055,.40,.38,.32,red,red,true);
+  gift([-.66,0,1.35],-.055,.36,.36,.30,trim,trim,true);
+  gift([-.70,0,1.75],.07,.34,.32,.28,white,white,true);
+  gift([-.77,0,2.12],-.07,.32,.30,.26,white,red);
+  gift([-.13,.36,1.38],-.075,.22,.22,.18,red,red);
+  gift([-.175,.32,1.85],.04,.26,.24,.22,white,white);
+  gift([-.598,.30,1.35],.025,.28,.28,.24,white,red);
+  gift([-.638,.28,1.75],-.045,.24,.24,.20,trim,trim);
+},true);
 
 // Wide 140° panoramic 3-wall alcove spanning ~8.3 m, carried all the way up to the hall ceiling
 // (7.0 m forward of z=4.0, 8.5 m aft of z=4.0) with zero industrial green.
