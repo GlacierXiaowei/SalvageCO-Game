@@ -9,7 +9,7 @@ import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { FREIGHTER_PREVIEW_X as originX, BREACH_HOLD_X, ROOM_MODULES, type RoomModuleId, type Side } from '../src/data/room-modules.ts';
 import { ROOM_GROUPS, makePart, partKey, roomSpecs, shipSpecs } from '../src/data/freighter-parts.ts';
 import { LOBBY_CAMERAS, LOBBY_MOUNTS, LOBBY_SUB } from '../src/data/lobby-layout.ts';
-import { evalLobbyCameraPose, lobbyCameraNow, sampleLobbyCameraTween } from '../src/logic/lobby-camera.ts';
+import { evalLobbyCameraPose, LOBBY_STATIONS, lobbyCameraNow, sampleLobbyCameraTween } from '../src/logic/lobby-camera.ts';
 import { HUB_CHUNKS, HUB_ASSETS } from '../src/data/hub-model.ts';
 import { SLOT_ANCHOR, SLOT_PIVOT } from '../src/data/lobby/treasure-potential.ts';
 import { hullPieces, sub } from '../src/data/freighter-model.ts';
@@ -689,7 +689,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           return;
         }
         if(!stream)return;
-        if(lobby&&player.lobbyCameraRequest)view=player.lobbyCameraRequest.to;
+        if(lobby&&player.lobbyCameraRequest)view=LOBBY_STATIONS.indexOf(player.lobbyCameraRequest.toStation);
         const lab=query.get('room-lab');
         const combat=!!shipAI||lab==='combat'||lab==='arena';
         if(mode==='lab'){
@@ -712,7 +712,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
             if(input.justPressedCode('KeyB'))jump(ITEM_VIEW.spectrum);
             if(input.justPressedCode('KeyN'))itemsDark=!itemsDark;
           }else for(let i=0;i<(lab==='lobby'?8:lab==='containers'?7:preset?6:5);i++)
-            if(!combat && input.justPressedCode(`Digit${i+1}`))jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
+            if(!combat && input.justPressedCode(`Digit${i+1}`)){
+              const route=lobby?player.lobbyCameraRequest:undefined;
+              if(LOBBY_STATIONS[i]==='prep' && lobby && (LOBBY_STATIONS[view]==='launch'
+                || (route?.fromStation==='launch' && route!==settledLobbyRequest)))continue;
+              jump(!preset&&i===1?arrangement!.viewIds!.indexOf('RM-L03')+1:i);
+            }
           if(!lobby){
             const y=player.position[1], shipX=player.position[0]-originX;
             const outside=preset||isInsideShip([shipX,y,player.position[2]])?0:1;
@@ -729,7 +734,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         const lobbyRequest=lobby?player.lobbyCameraRequest:undefined;
         if(lobbyRequest&&lobbyRequest!==settledLobbyRequest){
           const sampled=sampleLobbyCameraTween(lobbyRequest,lobbyCameraNow());
-          const pose=evalLobbyCameraPose(sampled.progress);
+          const pose=evalLobbyCameraPose(lobbyRequest.fromStation,lobbyRequest.toStation,sampled.progress);
           world.getResource<{place:(p:V3,yaw:number,pitch:number)=>void}>('salvage/debug').place(
             add(pose.eye,[originX,0,0]),pose.yaw,pose.pitch,
           );

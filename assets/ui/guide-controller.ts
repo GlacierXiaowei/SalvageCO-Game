@@ -49,16 +49,19 @@ export async function createGuideUi(
     layer: 50,
     onAction(action, event) {
       if (transitionQueue.isBusy()) return;
-      if (wantLobbyPreview) {
-        if (action === 'open-contracts') router.openLobbyContracts();
-        else if (action === 'contract-back') router.backFromLobbyContracts();
-        return;
-      }
-      if (!router.allowsAction(action)) return;
+      if (!wantLobbyPreview && !router.allowsAction(action)) return;
       const target = (event.target as Element).closest<HTMLElement>('[data-ui-action]')!;
       const top = topModal();
       if (!top && modals.leavingHubMenu) return;
       if (top && (top.element.dataset.modalPhase !== 'open' || !top.panel.contains(target))) return;
+      if (wantLobbyPreview) {
+        if (top && action === 'menu-start') modals.escape(top);
+        else if (top) modals.handleAction(action, target);
+        else if (!router.spatialBusy && router.lobbyStation === 'hub'
+          && (action === 'hub-menu' || action === 'open-profile')) modals.handleAction(action, target);
+        else router.handleLobbyAction(action, target);
+        return;
+      }
       if (!top && slot('inventory').contains(target) && slot('inventory').inert) return;
       if (action === 'open-map' || action === 'close-map') {
         if (diving && !top && !showcaseOpen) post({ action });
@@ -260,7 +263,7 @@ export async function createGuideUi(
     set deferRouteRender(value) { deferRouteRender = value; },
     get launching3d() { return launching3d; },
     set launching3d(value) { launching3d = value; },
-    render, post, pushModal, persist, applyRouteBackground, transitionQueue,
+    render, post, pushModal, persist: save => { if (!wantLobbyPreview) persist(save); }, applyRouteBackground, transitionQueue,
     syncCanvasVisibility: visible => syncCanvasVisibility(doc, visible),
     checkLoadingReady, playLoadingTransition, playArrowSweep,
     playDepartSheen: loadingFlow.playDepartSheen,
@@ -275,7 +278,10 @@ export async function createGuideUi(
       equipmentPage.tab = tab;
     },
   });
-  const { backFromContractPage } = router;
+  const backFromContractPage = () => {
+    if (wantLobbyPreview) router.backFromLobby();
+    else router.backFromContractPage();
+  };
   const equipment = createEquipmentView(view, {
     equipmentPage, render, post, backFromContractPage,
     get basePage() { return basePage; },
@@ -301,11 +307,25 @@ export async function createGuideUi(
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (wantLobbyPreview) {
-      if (event.code !== 'Escape' && event.code !== 'Space') return;
-      event.preventDefault();
-      if (event.repeat) return;
-      if (event.code === 'Escape') router.backFromLobbyContracts();
-      else if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) router.openLobbyContracts();
+      if (event.repeat || !router.lobbyStation) return;
+      const top = topModal();
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        if (top) modals.escape(top);
+        else if (!modals.leavingHubMenu && !router.backFromLobby()) pushModal({ kind: 'hub-menu' });
+      } else if (event.code === 'Digit7' && router.backFromLobby(true)) {
+        event.preventDefault();
+      } else if (event.code === 'Space' && !top && !modals.leavingHubMenu
+        && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const station = router.lobbyStation;
+        const button = station === 'hub' ? slot('hub').querySelector<HTMLButtonElement>('.hub-entrance--contract')
+          : station === 'contracts' ? slot('contracts').querySelector<HTMLButtonElement>('.contracts-sign')
+          : station === 'prep' ? slot('prep').querySelector<HTMLButtonElement>('.prep-depart') : null;
+        if (button) {
+          event.preventDefault();
+          button.click();
+        }
+      }
       return;
     }
     if (latestState?.roomLab && searchParams.get('room-lab') === 'arena' && /^F[1-6]$/.test(event.code)) event.preventDefault();
@@ -545,7 +565,7 @@ export async function createGuideUi(
     }
     const s = event.data as State | undefined;
     if (s?.channel !== 'salvage/state') return;
-    if (latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
+    if (!s.lobbyPreview && latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
     if (!loadingFlow.loading && latestState && s.screen !== latestState.screen) clearModalStack();
     else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'tool-detail' || topModal()?.spec.kind === 'safety-confirm' || topModal()?.spec.kind === 'safety-full')) {
       clearModalStack();
@@ -568,7 +588,7 @@ export async function createGuideUi(
 
     if (s.lobbyPreview) {
       previewRequestPending = false;
-      router.receiveLobbyStation(s);
+      if (router.receiveLobbyStation(s)) clearModalStack();
     }
     if (previewRequestPending) {
       previewRequestPending = false;
@@ -633,7 +653,27 @@ export async function createGuideUi(
     const bgLayer = slot('bg-layer');
     const bgImg = slot('bg-image') as HTMLImageElement;
 
-    if (previewRequestPending || s?.lobbyPreview || s?.gallery || s?.roomLab) {
+    if (s?.lobbyPreview) {
+      syncCanvasVisibility(doc, true);
+      applyBgPlate(bgLayer, bgImg, null, resolveUrl);
+      renderPrompt(false, ZH.resume);
+      if (basePage === 'hub') rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
+      if (basePage === 'contracts') router.renderContracts(true, s);
+      if (basePage === 'equipment') equipment.renderEquipment(true, s);
+      if (basePage === 'treasure') router.renderTreasure(true, s);
+      if (basePage === 'potential') router.renderPotential(true, s);
+      if (basePage === 'prep') {
+        const offer = router.getLobbyOffer(s);
+        const surgeEquipped = s.potential.equippedActive === 'surge';
+        rebuild('prep', JSON.stringify([offer.id, s.company.equipment.gear, s.company.equipment.carried, surgeEquipped]),
+          parent => parent.append(renderDivePrep(uiCtx, offer, s.company, surgeEquipped)));
+      }
+      renderLocalModals();
+      router.syncLobbyInteraction();
+      return;
+    }
+
+    if (previewRequestPending || s?.gallery || s?.roomLab) {
       diving = false;
       diveHud.cancelExit();
       diveHud.cancelBagMotion();
@@ -645,13 +685,9 @@ export async function createGuideUi(
       syncCanvasVisibility(doc, true);
       applyBgPlate(bgLayer, bgImg, null, resolveUrl);
       for (const name of ['start-screen', 'loading-screen', 'hub', 'contracts', 'equipment', 'treasure', 'potential', 'prep', 'cockpit', 'dive', 'result', 'inventory', 'scrim', 'modal-layer', 'showcase', 'reticle', 'focus'] as const) {
-        if (!s?.lobbyPreview || (name !== 'hub' && name !== 'contracts')) show(name, false);
+        show(name, false);
       }
-      if (s?.lobbyPreview) {
-        if (basePage === 'hub') rebuild('hub', 'hub', parent => parent.append(renderHubPage(uiCtx, s.company.money)));
-        router.renderContracts(true, s);
-      }
-      renderPrompt(!s?.lobbyPreview && !!(s?.roomLab || s?.gallery) && !s.pointerLocked, ZH.resume);
+      renderPrompt(!!(s?.roomLab || s?.gallery) && !s.pointerLocked, ZH.resume);
       return;
     }
 

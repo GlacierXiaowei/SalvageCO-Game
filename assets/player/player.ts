@@ -11,7 +11,7 @@ import { type GalleryStop } from '../../src/data/gallery.ts';
 import { LAB_ORIGIN, LAB_VIEWS } from '../../src/data/room-models.ts';
 import { HUB_SPAWN, type StationId } from '../../src/data/hub.ts';
 import { LOBBY_CAMERAS } from '../../src/data/lobby-layout.ts';
-import { createLobbyCameraTween, lobbyCameraNow, sampleLobbyCameraTween } from '../../src/logic/lobby-camera.ts';
+import { createLobbyCameraTween, isLobbyRoute, LOBBY_STATIONS, lobbyCameraNow } from '../../src/logic/lobby-camera.ts';
 import { SUB_DIVE, FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
 import { ROW_SIZE } from '../../src/data/item-gallery.ts';
@@ -507,16 +507,17 @@ const player: Plugin = {
           return;
         }
         if (data.action === 'lobby-camera') {
-          if (!lobbyPreview || !lobbyStationSeq || lobbyStationIndex > 1 || data.stationSeq !== lobbyStationSeq
-            || (data.target !== 'hub' && data.target !== 'contracts')
-            || !Number.isFinite(data.startMs) || data.startMs < performance.timeOrigin || data.startMs > lobbyCameraNow()) return;
+          if (!lobbyPreview || !lobbyStationSeq || data.stationSeq !== lobbyStationSeq
+            || !isLobbyRoute(data.target) || !Number.isFinite(data.startMs) || data.startMs > lobbyCameraNow()) return;
           const prev = state.lobbyCameraRequest;
           if (prev && data.startMs < prev.startMs) return;
-          const from = prev ? sampleLobbyCameraTween(prev, data.startMs).progress : lobbyStationIndex;
-          state.lobbyCameraRequest = createLobbyCameraTween(from, data.target === 'contracts' ? 1 : 0, data.startMs);
+          const tween = createLobbyCameraTween(LOBBY_STATIONS[lobbyStationIndex], data.target, data.startMs, prev);
+          if (tween) state.lobbyCameraRequest = tween;
           return;
         }
-        if (lobbyPreview && data.action !== 'load') return;
+        if (lobbyPreview && !['load', 'refresh-board', 'treasure-draw', 'potential-upgrade', 'potential-equip',
+          'profile-update', 'profile-claim'].includes(data.action)
+          && !(typeof data.action === 'string' && data.action.startsWith('equipment-'))) return;
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
         else if (data.action === 'refresh-board') refreshBoard(session);
         else if (data.action === 'potential-upgrade' || data.action === 'potential-equip') {

@@ -5,7 +5,28 @@ export const LOBBY_CAMERA_DURATION_MS = 1000;
 export const LOBBY_CAMERA_EASING = 'cubic-bezier(0.42, 0, 0.22, 1)';
 export const LOBBY_CAMERA_BEZIER = [0.42, 0, 0.22, 1] as const;
 
-export type LobbyRoute = 'hub' | 'contracts';
+export type LobbyRoute = keyof typeof LOBBY_CAMERAS;
+export const LOBBY_STATIONS = Object.keys(LOBBY_CAMERAS) as LobbyRoute[];
+const FOCUS_DURATION_MS = 360;
+const FOCUS_BEZIER = [0.18, 0.9, 0.32, 1] as const;
+const LOBBY_LINKS: Readonly<Record<LobbyRoute, readonly LobbyRoute[]>> = {
+  hub: ['contracts', 'equipment', 'treasure', 'potential'],
+  contracts: ['hub', 'prep'],
+  equipment: ['hub', 'prep'],
+  treasure: ['hub'],
+  potential: ['hub', 'prep', 'potentialFocus'],
+  potentialFocus: ['potential'],
+  prep: ['contracts', 'equipment', 'potential', 'launch'],
+  launch: ['prep'],
+};
+
+export function isLobbyRoute(value: unknown): value is LobbyRoute {
+  return typeof value === 'string' && Object.hasOwn(LOBBY_CAMERAS, value);
+}
+
+export function isLobbyFocusRoute(a: LobbyRoute, b: LobbyRoute): boolean {
+  return a === 'potentialFocus' && b === 'potential' || a === 'potential' && b === 'potentialFocus';
+}
 
 export function lobbyCameraNow(clock: Performance = performance): number {
   return clock.timeOrigin + clock.now();
@@ -16,8 +37,9 @@ export function isCurrentLobbyRoute(runId: number, target: LobbyRoute, currentId
 }
 
 export interface LobbyCameraTween {
+  readonly fromStation: LobbyRoute;
+  readonly toStation: LobbyRoute;
   readonly from: number;
-  readonly to: 0 | 1;
   readonly startMs: number;
   readonly durationMs: number;
 }
@@ -44,10 +66,10 @@ function bezierSlope(p1: number, p2: number, t: number): number {
 }
 
 /** Evaluates `cubic-bezier(0.42, 0, 0.22, 1)` for normalized time `u` in `[0, 1]`. */
-export function sampleLobbyCameraEase(u: number): number {
+export function sampleLobbyCameraEase(u: number, bezier: readonly [number, number, number, number] = LOBBY_CAMERA_BEZIER): number {
   if (u <= 0) return 0;
   if (u >= 1) return 1;
-  const [x1, y1, x2, y2] = LOBBY_CAMERA_BEZIER;
+  const [x1, y1, x2, y2] = bezier;
   let lo = 0;
   let hi = 1;
   let t = u;
@@ -63,22 +85,24 @@ export function sampleLobbyCameraEase(u: number): number {
   return bezierAxis(y1, y2, t);
 }
 
-/** Computes remaining transition duration in ms proportional to distance along `[0, 1]`. */
-export function lobbyCameraDurationMs(fromProgress: number, toProgress: 0 | 1): number {
-  return Math.round(LOBBY_CAMERA_DURATION_MS * Math.abs(toProgress - clamp01(fromProgress)));
-}
-
 export function createLobbyCameraTween(
-  fromProgress: number,
-  toProgress: 0 | 1,
+  station: LobbyRoute,
+  toStation: LobbyRoute,
   startMs: number,
-): LobbyCameraTween {
-  const from = clamp01(fromProgress);
+  previous: LobbyCameraTween | null = null,
+): LobbyCameraTween | null {
+  const fromStation = previous?.toStation ?? station;
+  if (!LOBBY_LINKS[fromStation].includes(toStation)) return null;
+  const sample = previous && sampleLobbyCameraTween(previous, startMs);
+  if (previous && sample && !sample.done && toStation !== previous.fromStation) return null;
+  const from = sample && !sample.done ? 1 - sample.progress : 0;
+  const duration = isLobbyFocusRoute(fromStation, toStation) ? FOCUS_DURATION_MS : LOBBY_CAMERA_DURATION_MS;
   return {
+    fromStation,
+    toStation,
     from,
-    to: toProgress,
     startMs,
-    durationMs: lobbyCameraDurationMs(from, toProgress),
+    durationMs: Math.round(duration * (1 - from)),
   };
 }
 
@@ -86,21 +110,20 @@ export function sampleLobbyCameraTween(
   tween: LobbyCameraTween,
   nowMs: number,
 ): { readonly progress: number; readonly done: boolean } {
-  if (tween.durationMs <= 0) return { progress: tween.to, done: true };
+  if (tween.durationMs <= 0) return { progress: 1, done: true };
   const u = clamp01((nowMs - tween.startMs) / tween.durationMs);
-  if (u >= 1) return { progress: tween.to, done: true };
-  const eased = sampleLobbyCameraEase(u);
+  if (u >= 1) return { progress: 1, done: true };
+  const eased = sampleLobbyCameraEase(u, isLobbyFocusRoute(tween.fromStation, tween.toStation) ? FOCUS_BEZIER : LOBBY_CAMERA_BEZIER);
   return {
-    progress: tween.from + (tween.to - tween.from) * eased,
+    progress: tween.from + (1 - tween.from) * eased,
     done: false,
   };
 }
 
-/** Evaluates reversible 3D camera eye/look/yaw/pitch along `1 (hub) <-> 2 (contracts)`. */
-export function evalLobbyCameraPose(progress: number): LobbyCameraPose {
+export function evalLobbyCameraPose(from: LobbyRoute, to: LobbyRoute, progress: number): LobbyCameraPose {
   const p = clamp01(progress);
-  const a = LOBBY_CAMERAS.hub;
-  const b = LOBBY_CAMERAS.contracts;
+  const a = LOBBY_CAMERAS[from];
+  const b = LOBBY_CAMERAS[to];
   const eye: V3 = [
     a.pos[0] + (b.pos[0] - a.pos[0]) * p,
     a.pos[1] + (b.pos[1] - a.pos[1]) * p,
