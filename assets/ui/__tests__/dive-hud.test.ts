@@ -586,6 +586,21 @@ it('supports pointer drag-and-drop for weapons/tools and loot slots and styles t
   expect(prompt.querySelector('.pop-vector')).toBeTruthy();
 });
 
+it('shares the center HUD with combat labs and hides it in a safe zone', async () => {
+  const { state, hud, render, query, shadow } = await mount();
+  Object.assign(state, { spearCharge: 0.6, markAt: 1, combatTime: 1, mark: 'kill' });
+  render();
+  const reticle = query('.reticle')!;
+  const mark = query('.combat-hitmark')!;
+  const charge = query('.dive-charge')!;
+  expect(shadow.querySelectorAll('.reticle, .combat-hitmark, .dive-charge')).toHaveLength(3);
+  expect([reticle.hidden, charge.hidden, mark.classList.contains('kill')]).toEqual([false, false, true]);
+  hud.renderAim({ safe: true, spearCharge: 0.6, markAt: 1, combatTime: 1, mark: 'kill' }, true);
+  expect([reticle.hidden, charge.hidden, mark.classList.contains('active')]).toEqual([true, true, false]);
+  hud.renderAim({ safe: false, markAt: 2, combatTime: 2, mark: 'shell' }, true);
+  expect([reticle.hidden, charge.hidden, mark.classList.contains('shell')]).toEqual([false, true, true]);
+});
+
 it('triggers the centered hitmark on formal dive hits and resets across dives', async () => {
   const { state, query, render } = await mount();
   const mark = query('[data-slot="dive-hitmark"]')!;

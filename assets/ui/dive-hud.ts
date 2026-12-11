@@ -39,12 +39,12 @@ export function syncHurtFlash(el: HTMLElement, hurtAt: number, time: number, las
   return hurtAt;
 }
 
-export function resetHitmark(el: HTMLElement): void {
+function resetHitmark(el: HTMLElement): void {
   el.classList.remove('active', 'shell', 'kill');
 }
 
 /** 根据命中时间戳与类型重放准星中心 `×` 动画，返回更新后的 `lastMarkAt`。 */
-export function syncHitmark(
+function syncHitmark(
   el: HTMLElement,
   markAt: number | undefined,
   time: number | undefined,
@@ -240,8 +240,6 @@ export function createDiveHud(deps: DiveHudDeps) {
     show('open-bar', opening);
     slot('open-bar').classList.toggle('is-opening', opening);
     width('open-fill', opening ? opened.progress : 0);
-    show('dive-charge', s.spearCharge !== undefined);
-    width('dive-charge-fill', s.spearCharge ?? 0);
     const tool = s.diveToolProgress;
     show('dive-tool-progress', tool !== undefined);
     slot('dive-tool-progress').classList.toggle('is-recovering', tool?.recovering === true);
@@ -335,8 +333,20 @@ export function createDiveHud(deps: DiveHudDeps) {
     renderStamina(s);
     renderMinimap(s);
     renderWaypoints(s);
-    lastMarkAt = syncHitmark(slot('dive-hitmark'), s.markAt, s.combatTime, s.mark, lastMarkAt);
     if (firstPerson) renderInteraction(s);
+  }
+
+  function renderAim(s: Pick<State, 'safe' | 'spearCharge' | 'markAt' | 'mark' | 'combatTime'> | null, aiming: boolean) {
+    const visible = aiming && !s?.safe;
+    const hitmark = slot('dive-hitmark');
+    show('reticle', visible);
+    show('dive-charge', visible && s?.spearCharge !== undefined);
+    width('dive-charge-fill', s?.spearCharge ?? 0);
+    if (visible && s) lastMarkAt = syncHitmark(hitmark, s.markAt, s.combatTime, s.mark, lastMarkAt);
+    else {
+      resetHitmark(hitmark);
+      lastMarkAt = s?.markAt ?? -10;
+    }
   }
 
   function renderPrompt(visible: boolean, label: string) {
@@ -362,7 +372,7 @@ export function createDiveHud(deps: DiveHudDeps) {
   }[] = [
     { selector: '.dive-minimap, .dive-timer, .dive-cash, .dive-exit-arrow', prop: 'margin-top', offset: RESULT_MOTION.hudTopExitOffset, duration: RESULT_MOTION.hudExitMs },
     { selector: '.dive-health, .dive-tools, .dive-status, .dive-low-durability, .dive-wing', prop: 'margin-top', offset: RESULT_MOTION.hudBottomExitOffset, duration: RESULT_MOTION.hudExitMs },
-    { selector: '.dive-action, .reticle, .dive-stamina, .dive-pickup, .dive-charge, .dive-open .dive-meter, .dive-open .dive-meter-label, .dive-tool-progress .dive-meter, .dive-tool-progress .dive-meter-label', prop: 'margin-left', offset: RESULT_MOTION.hudCenterExitOffset, duration: RESULT_MOTION.hudCenterExitMs },
+    { selector: '.dive-action, .dive-stamina, .dive-pickup, .dive-open .dive-meter, .dive-open .dive-meter-label, .dive-tool-progress .dive-meter, .dive-tool-progress .dive-meter-label', prop: 'margin-left', offset: RESULT_MOTION.hudCenterExitOffset, duration: RESULT_MOTION.hudCenterExitMs },
   ];
 
   function clearExitState() {
@@ -401,7 +411,9 @@ export function createDiveHud(deps: DiveHudDeps) {
     show('inventory', false);
     for (const group of HUD_EXIT_GROUPS) {
       const camel = group.prop === 'margin-top' ? 'marginTop' : 'marginLeft';
-      for (const node of diveRoot.querySelectorAll<HTMLElement>(group.selector)) {
+      const nodes = [...diveRoot.querySelectorAll<HTMLElement>(group.selector)];
+      if (group.prop === 'margin-left') nodes.push(slot('reticle'), slot('dive-charge'));
+      for (const node of nodes) {
         if (node.hidden) continue;
         exitNodes.add(node);
         const handle = tweenFrames(node, [group.prop, 'opacity'], [
@@ -442,7 +454,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       return;
     }
     const firstPerson = !!(dive && s.phase === 'playing' && s.pointerLocked && !overlay && !mapState && !s.pauseOpen);
-    show('reticle', firstPerson);
+    renderAim(dive ? s : null, firstPerson);
     show('focus', firstPerson);
     renderPrompt(
       !!(dive && s.phase === 'playing' && !s.pointerLocked && !overlay && !mapState && !s.pauseOpen),
@@ -457,14 +469,13 @@ export function createDiveHud(deps: DiveHudDeps) {
       inventory.sync(null, false);
       lastStamina = undefined;
       staminaFlow = 'draining';
-      lastMarkAt = -10;
-      resetHitmark(slot('dive-hitmark'));
       lastPickupCheck = '';
     }
   }
 
   return {
     renderHud,
+    renderAim,
     resetAttempt: () => {
       inventory.sync(null, false);
       lastStamina = undefined;

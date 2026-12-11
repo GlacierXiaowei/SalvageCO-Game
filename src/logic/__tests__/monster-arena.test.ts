@@ -466,8 +466,8 @@ describe('stair-shaft safe zone (3B2-P7)', () => {
   const runSafe = (s: ArenaSandbox, seconds: number, o: Partial<ArenaInput> = {}) => {
     for (let i = 0; i < Math.round(seconds / DT); i++) { s.safe = true; stepMonsterArena(s, idle(o), DT); }
   };
-  it('no weapon or item goes off and the crosshair is hidden; the E dash still moves but deals no damage', () => {
-    for (const slot of [1, 2, 3, 4, 5, 6, 7]) {
+  it('blocks attacks and mines, clears spear charge and keeps E dash non-damaging', () => {
+    for (const slot of [1, 2, 3, 4, 5, 6, 8]) {
       const { s, t } = arenaWith(4, 1.6);
       s.hp = 60;
       runSafe(s, DT, { slot });
@@ -480,12 +480,37 @@ describe('stair-shaft safe zone (3B2-P7)', () => {
       expect(s.projectiles).toHaveLength(0);
       expect(combatHud(s).safe).toBe(true);
     }
+    const { s: spear } = arenaWith(4, 3);
+    stepMonsterArena(spear, idle({ slot: 2, pressed: true, held: true }), DT);
+    run(spear, 0.7, { held: true });
+    expect(combatHud(spear).spear.active).toBe(true);
+    runSafe(spear, 0.7, { held: true });
+    expect(combatHud(spear).spear).toEqual({ active: false, progress: 0 });
+    spear.safe = false;
+    run(spear, 0.7, { held: true });
+    expect(combatHud(spear).spear.active).toBe(false);
+    stepMonsterArena(spear, idle({ pressed: true, held: true }), DT);
+    run(spear, 0.7, { held: true });
+    expect(combatHud(spear).spear.active).toBe(true);
     const { s, t } = arenaWith(4, 3);
     const start = s.position, hp = t.hp, poise = t.poise;
     runSafe(s, DT, { dash: true });
     runSafe(s, 0.4);
     expect(s.position).not.toEqual(start);
     expect([t.hp, t.poise]).toEqual([hp, poise]);
+  });
+  it('starts a stationary repair inside the safe zone and preserves one already in progress on entry', () => {
+    for (const startInside of [true, false]) {
+      const { s } = arenaWith(4, 3);
+      s.hp = 60;
+      s.safe = startInside;
+      const kits = s.kits;
+      stepMonsterArena(s, idle({ slot: 7, pressed: true }), DT);
+      expect(s.repairing).toBe(true);
+      expect(combatHud(s).bar?.label).toBe('便携修复中');
+      runSafe(s, ARSENAL.repair.time);
+      expect([s.hp, s.kits, s.repairing]).toEqual([Math.min(s.maxHp, 60 + ARSENAL.repair.heal), kits - 1, false]);
+    }
   });
 });
 

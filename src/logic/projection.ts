@@ -45,6 +45,7 @@ export function publicDive(dive: Dive) {
     shotgunMag: c.shotgunLoaded, shotgunReserve: c.shotgunReserve + packReserve(c.ammoSlots),
     shotgunAmmo: c.shotgunLoaded + c.shotgunReserve, mines: c.mines, sawRatio: c.sawSeconds / ARSENAL.saw.seconds,
     harpoonReloadRatio: c.tool === 'harpoon' && c.reloadLeft > 0 ? 1 - c.reloadLeft / ARSENAL.harpoon.reload : Number(c.loaded > 0),
+    safe: c.safe,
     ...(c.charging ? { spearCharge: c.charge } : {}),
     ...(bar ? { diveToolProgress: { label: bar.label, ratio: bar.progress, recovering: bar.tone === 'white' } } : {}),
     kits: dive.combat.kits, hits: dive.combat.hits, activeSlot: dive.activeSlot,
