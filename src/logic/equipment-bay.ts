@@ -66,7 +66,7 @@ type DegradableField = 'uses' | 'ammo' | 'seconds';
 type DegradableSpec = { field: DegradableField; max: number; unitPrice: number };
 export const DEGRADABLE_SPECS: Readonly<Record<string, DegradableSpec>> = {
   crowbar: { field: 'uses', max: 3, unitPrice: 120 },
-  harpoon: { field: 'ammo', max: ARSENAL.harpoon.capacity, unitPrice: 60 },
+  harpoon: { field: 'ammo', max: ARSENAL.harpoon.capacity, unitPrice: 650 },
   shotgun: { field: 'ammo', max: ARSENAL.shotgun.capacity, unitPrice: ARSENAL.shotgun.shellRepairPrice },
   saw: { field: 'seconds', max: ARSENAL.saw.seconds, unitPrice: 1000 },
   repair: { field: 'uses', max: ARSENAL.repair.capacity, unitPrice: REPAIR_USE_PRICE },
@@ -394,6 +394,19 @@ export function inventoryAfterDive(bay: EquipmentBay, loadout: readonly CarriedS
   for (const key of loadout) adjust(key, 1);
   const legacy = bay.legacyFixed.filter(key => !bay.carried.includes(key) || loadout.includes(key));
   return { owned, legacyFixed: legacy };
+}
+
+export function removeConsumedRepairInstances(
+  before: readonly CarriedSlot[], after: readonly CarriedSlot[], instances: Record<string, EquipmentInstance>,
+): number {
+  let consumed = 0;
+  for (const key of before) {
+    if (key?.startsWith('inst:repair:') && !after.includes(key)) {
+      delete instances[key];
+      consumed++;
+    }
+  }
+  return consumed;
 }
 
 export function keepOwnedRepairSlots(carried: readonly CarriedSlot[], kits: number): CarriedSlot[] {

@@ -630,8 +630,12 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   dive.durability = combat.hp;
   dive.damageTaken += Math.max(0, health - combat.hp);
   if (activeKey && dive.loadout && combat.kits < kits) {
-    if (activeKey.startsWith('inst:')) dive.slotInstances![activeKey].uses = combat.kits;
-    else {
+    if (activeKey.startsWith('inst:')) {
+      if (combat.kits === 0) {
+        dive.loadout[dive.activeSlot] = null;
+        delete dive.slotInstances![activeKey];
+      } else dive.slotInstances![activeKey].uses = combat.kits;
+    } else {
       const nextKey = chargeKey(REPAIR_KIT_KEY, combat.kits, ARSENAL.repair.capacity);
       dive.loadout[dive.activeSlot] = nextKey;
       if (nextKey !== null) dive.slotInstances![nextKey] = { id: 'repair', uses: combat.kits };

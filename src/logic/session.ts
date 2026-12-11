@@ -5,7 +5,7 @@ import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgr
 import { loseAll } from './inventory.ts';
 import { buyEquipmentIntoCarried, DEGRADABLE_SPECS, emptyCarriedSlots, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS,
   equipFromBagToCarried, equipmentLimits, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots,
-  moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, productIdOfKey, repairAllEquipment, repairCarriedItems,
+  moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, productIdOfKey, removeConsumedRepairInstances, repairAllEquipment, repairCarriedItems,
   repairEquipment, repairGoggles, repairPortableEquipment, REPAIR_KIT_KEY, sellEquipmentItems, sortEquipmentStock,
   unequipCarriedSlot, upgradeEquipment, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { validateCarriedShellPacks } from './shell-packs.ts';
@@ -169,6 +169,7 @@ export function finishDive(session: Session): Settlement | null {
   if (dive.loadout) {
     const returned = dive.phase === 'success' ? dive.loadout : emptyCarriedSlots();
     if (dive.phase === 'success') {
+      const consumed = removeConsumedRepairInstances(bay.carried, returned, instances);
       const synced = syncDiveInstances(dive);
       for (const key of returned) {
         if (key === null || !synced?.[key]) continue;
@@ -178,6 +179,7 @@ export function finishDive(session: Session): Settlement | null {
       }
       if (bay.nightVision) bay.nightVision.seconds = dive.nightVisionSeconds;
       if (session.warehouseLoot) company.kits += returned.filter(isStockRepairSlot).length;
+      else company.kits -= consumed;
     } else {
       if (!session.warehouseLoot) {
         company.kits = Math.max(0, company.kits - bay.carried.filter(isStockRepairSlot).length);
