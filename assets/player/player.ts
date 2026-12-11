@@ -178,6 +178,8 @@ const player: Plugin = {
       ];
       session.contract = 'C';
       session.screen = 'dive';
+      session.explored = new Set();
+      mapOpen = false;
       Object.assign(state, dive, {
         yaw: 0, pitch: -0.18, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: true,
         nightVision: new URLSearchParams(search).get('nv') === '1',
@@ -207,6 +209,8 @@ const player: Plugin = {
       ];
       session.contract = 'C';
       session.screen = 'dive';
+      session.explored = new Set();
+      mapOpen = false;
       Object.assign(state, dive, {
         yaw: Math.PI, pitch: -0.15, bagOpen: false, message: '', station: null, gallery: null, roomLab: false, inspectLab: true,
         nightVision: new URLSearchParams(search).get('nv') !== '0',
@@ -320,22 +324,25 @@ const player: Plugin = {
       },
     });
 
-    const projection = () => ({
-      ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
-      bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
-      station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
-      roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
-      extractionMeters: diving() ? extractionDistance(state.position) : null,
-      combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
-      sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
-      sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
-      chart: publicChart(session.explored, state.position),
-      mapMonsters: diving() ? state.combat.monsters
-        .filter(m => m.state !== 'dead' && m.hp > 0 && canSenseChartMonster(state.position, m.pos))
-        .map(m => ({ id: m.id, pos: [...m.pos] })) : [],
-      coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
-      saveLoaded: loaded, newGameSequence, save: { ...toSave(session, tutorialDone(tutorial)) },
-    });
+    const projection = () => {
+      const chart = publicChart(session.explored, state.position);
+      return {
+        ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
+        bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
+        station: state.station, alert: alert?.code ?? null, gallery: state.gallery,
+        roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
+        extractionMeters: diving() ? extractionDistance(state.position) : null,
+        combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
+        sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
+        sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
+        chart,
+        mapMonsters: diving() ? state.combat.monsters
+          .filter(m => m.state !== 'dead' && m.hp > 0 && canSenseChartMonster(state.position, m.pos, chart.deck))
+          .map(m => ({ id: m.id, pos: [...m.pos] })) : [],
+        coach: tutorialStep(tutorial), coachIndex: tutorial.index, coachTotal: TUTORIAL_STEPS.length,
+        saveLoaded: loaded, newGameSequence, save: toSave(session, tutorialDone(tutorial)),
+      };
+    };
     const send = () => host.port?.postMessage({ channel: 'salvage/state', ...projection() });
 
     ctx.effect(function* () {

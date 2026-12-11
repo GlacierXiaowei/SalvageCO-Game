@@ -63,15 +63,20 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   const midX = layout.viewWidth / 2, midY = layout.viewHeight / 2;
   let state: State | null = null;
   let deck: Deck = 'L0';
-  let unlocked: readonly Deck[] = [];
+  const unlocked = new Set<Deck>();
+  let chartRun: number | undefined;
+  let markCount = 0;
+  let lastZoom = NaN;
   let zoom = 1, centerX = 0, centerY = 0;
   let drag: { id: number; x: number; y: number } | null = null;
   const scale = () => fitDeck(deck, layout.viewWidth, layout.viewHeight) * zoom;
 
   function paint() {
-    if (!state || !unlocked.includes(deck)) return;
+    if (!state || !unlocked.has(deck)) return;
     const factor = scale();
     layer.paint(state, deck, factor, midX - centerX * factor, midY - centerY * factor);
+    if (zoom === lastZoom) return;
+    lastZoom = zoom;
     const progress = Math.log(zoom) / Math.log(config.zoomMax);
     slider.value = String(progress);
     thumb.style.top = `${(1 - progress) * (layout.zoomTrack - layout.zoomThumb)}px`;
@@ -80,7 +85,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   }
 
   function selectDeck(next: Deck) {
-    if (!state || !unlocked.includes(next)) return;
+    if (!state || !unlocked.has(next)) return;
     deck = next;
     tabButtons.forEach((button, index) => {
       const selected = String(DECK_ORDER[index] === deck);
@@ -101,7 +106,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   }
 
   function setZoom(next: number, x = midX, y = midY) {
-    if (!state || !unlocked.includes(deck)) return;
+    if (!state || !unlocked.has(deck)) return;
     const previous = scale();
     zoom = Math.min(config.zoomMax, Math.max(1, next));
     const change = 1 / previous - 1 / scale();
@@ -134,7 +139,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   }, { passive: false });
 
   viewport.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || drag || !unlocked.length) return;
+    if (event.button !== 0 || drag || !unlocked.size) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     viewport.setPointerCapture(event.pointerId);
     viewport.dataset.dragging = 'true';
@@ -163,20 +168,36 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
       endDrag();
       return;
     }
-    unlocked = DECK_ORDER.filter(deck => next.chart.explored.some(id => id.startsWith(`${deck}:`)));
-    tabButtons.forEach((button, index) => { button.hidden = !unlocked.includes(DECK_ORDER[index]); });
-    const empty = unlocked.length === 0;
+    const restarted = chartRun !== next.chart.run;
+    if (restarted) {
+      chartRun = next.chart.run;
+      markCount = 0;
+      unlocked.clear();
+    }
+    if (restarted || markCount < next.chart.explored.length) {
+      for (; markCount < next.chart.explored.length; markCount++) {
+        const id = next.chart.explored[markCount];
+        const visited = DECK_ORDER.find(deck => id.startsWith(`${deck}:`));
+        if (visited) unlocked.add(visited);
+      }
+      tabButtons.forEach((button, index) => { button.hidden = !unlocked.has(DECK_ORDER[index]); });
+    }
+    const empty = unlocked.size === 0;
     viewport.toggleAttribute('data-locked', empty);
     overview.disabled = empty;
-    locate.disabled = !next.chart.onDeck || !unlocked.includes(next.chart.deck);
+    locate.disabled = !next.chart.onDeck || !unlocked.has(next.chart.deck);
     slider.disabled = empty;
     if (opening) close.focus();
     if (empty) {
-      plus.disabled = minus.disabled = true;
-      slider.value = '0';
-      thumb.style.top = `${layout.zoomTrack - layout.zoomThumb}px`;
-    } else if (opening || !unlocked.includes(deck)) {
-      const preferred = unlocked.includes(next.chart.deck) ? next.chart.deck : unlocked.includes(deck) ? deck : unlocked[0];
+      if (opening || restarted) {
+        plus.disabled = minus.disabled = true;
+        lastZoom = NaN;
+        slider.value = '0';
+        thumb.style.top = `${layout.zoomTrack - layout.zoomThumb}px`;
+        layer.sync(next, next.chart.deck);
+      }
+    } else if (opening || restarted || !unlocked.has(deck)) {
+      const preferred = unlocked.has(next.chart.deck) ? next.chart.deck : DECK_ORDER.find(deck => unlocked.has(deck))!;
       selectDeck(preferred);
     } else {
       layer.sync(next, deck);

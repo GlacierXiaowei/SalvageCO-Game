@@ -32,15 +32,15 @@ export interface Session {
   diveDeepestMeters: number | null;
   warehouseLoot: boolean;
   launchRepair: { spent: number; durability: EquipmentBay['durability'] } | null;
-  /** 进过的舱室（src/logic/minimap.ts 的房间 id）。跨潜水保留：熟悉这艘船是玩家攒下来的东西。 */
-  explored: string[];
+  /** 本次潜水揭开的迷雾采样点。 */
+  explored: Set<string>;
 }
 
 export function createSession(seed: number): Session {
   // 大厅阶段也保留一局占位潜水，显示层始终有可读的场景状态；它不会被结算。
   return { company: { ...createCompany(), profile: createDiverProfile() }, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, seed,
     panel: null, contract: null, board: generateContractBoard(seed, 'C'), boardSeed: seed, selectedOfferId: null, lastTreasureBatch: null,
-    diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: [] };
+    diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: new Set() };
 }
 
 export function replaceBoard(session: Session, seed = session.boardSeed + 1): void {
@@ -107,6 +107,7 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     limits.maxDurability = upgradeValue(company, 'suit');
   }
   session.dive = createDive(session.seed, { contract, kits, loadout, ...limits });
+  session.explored = new Set();
   // 带上的修复器先出库，回来时把没用完的还回去。
   company.kits -= session.dive.combat.kits;
   session.settlement = null;

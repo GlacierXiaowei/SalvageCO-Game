@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SUB_DIVE } from '../../data/room-modules.ts';
 import { DECK_ORDER, MARKS, ROOMS, ROOM_IDS, canSenseChartMonster, chartAt, deckAt, isCharted, publicChart, reveal, roomOn } from '../minimap.ts';
 import { applySave, parseSave, toSave } from '../save.ts';
-import { createSession } from '../session.ts';
+import { abortDive, createSession, returnToBase, startDive } from '../session.ts';
 
 describe('five-deck chart rooms', () => {
   it('covers all five freighter decks with unique room ids', () => {
@@ -44,33 +44,33 @@ describe('five-deck chart rooms', () => {
 
 describe('exploration', () => {
   it('reveals nothing in open water above the wreck or outside the hull', () => {
-    const explored: string[] = [];
+    const explored = new Set<string>();
     expect(reveal(explored, SUB_DIVE.spawn)).toBe(false);
     expect(reveal(explored, [0, -6, 2])).toBe(false);
     expect(reveal(explored, [-6, -35, -20])).toBe(false);
-    expect(explored).toEqual([]);
+    expect(explored.size).toBe(0);
     expect(publicChart(explored, [-6, -35, -20])).toMatchObject({ deck: 'B2', room: null, zone: null });
   });
 
   it('uncovers a local trail along both horizontal axes and keeps floors independent', () => {
-    const explored: string[] = [];
+    const explored = new Set<string>();
     expect(reveal(explored, [24, -27, 0])).toBe(true);
     expect(reveal(explored, [24, -27, 0])).toBe(false);
-    expect(explored).toHaveLength(1);
-    expect(isCharted(new Set(explored), 'L0', 24, 3)).toBe(true);
-    expect(isCharted(new Set(explored), 'L0', 24, 4)).toBe(false);
-    expect(isCharted(new Set(explored), 'L0', 29, 0)).toBe(false);
-    expect(isCharted(new Set(explored), 'B1', 24, 0)).toBe(false);
+    expect(explored.size).toBe(1);
+    expect(isCharted(explored, 'L0', 24, 3)).toBe(true);
+    expect(isCharted(explored, 'L0', 24, 4)).toBe(false);
+    expect(isCharted(explored, 'L0', 29, 0)).toBe(false);
+    expect(isCharted(explored, 'B1', 24, 0)).toBe(false);
     expect(reveal(explored, [24, -27, 4])).toBe(true);
     expect(reveal(explored, [29, -27, 4])).toBe(true);
-    expect(isCharted(new Set(explored), 'L0', 24, 4)).toBe(true);
-    expect(isCharted(new Set(explored), 'L0', 29, 4)).toBe(true);
+    expect(isCharted(explored, 'L0', 24, 4)).toBe(true);
+    expect(isCharted(explored, 'L0', 29, 4)).toBe(true);
     expect(reveal(explored, [24, -31, 0])).toBe(true);
     expect(reveal(explored, [24, -35, 0])).toBe(true);
     const chart = publicChart(explored, [24, -35, 0]);
     expect(chart.deck).toBe('B2');
-    expect(chart.explored).toEqual(explored);
-    expect(chart.explored).not.toBe(explored);
+    expect(chart.explored).toEqual([...explored]);
+    expect(publicChart(explored, [25, -35, 0]).explored).toBe(chart.explored);
   });
 
   it('senses nearby monsters beyond the fog edge without sensing through decks', () => {
@@ -81,18 +81,28 @@ describe('exploration', () => {
     expect(canSenseChartMonster(diver, [24, -23, 0])).toBe(false);
   });
 
-  it('keeps visit coordinates across saves and discards legacy room ids without revealing a room', () => {
-    const s = createSession(1);
-    reveal(s.explored, [24, -27, 0]);
-    reveal(s.explored, [24, -35, 0]);
-    const data = JSON.parse(JSON.stringify(toSave(s, true)));
+  it('starts the next dive with fresh fog and still loads older company saves', () => {
+    const session = createSession(1);
+    const visit = [24, -35, 0] as const;
+    expect(startDive(session, 'C')).toBe(true);
+    expect(reveal(session.explored, visit)).toBe(true);
+    const previous = publicChart(session.explored, visit);
+    expect(previous.explored).toEqual(['B2:24:0']);
+
+    const data = JSON.parse(JSON.stringify(toSave(session, true)));
+    expect(data).not.toHaveProperty('explored');
     const fresh = createSession(1);
-    expect(applySave(fresh, data)).not.toBe(null);
-    expect(fresh.explored).toEqual(s.explored);
-    expect(parseSave({ ...data, explored: [...s.explored, ROOMS[0].id, 'L+2:17:-10', 'L0:999:1', s.explored[0]] })?.explored).toEqual(s.explored);
-    const { explored: _omitted, ...old } = data;
-    expect(parseSave(old)?.explored).toEqual([]);
-    expect(parseSave({ ...data, explored: 'all' })).toBe(null);
-    expect(parseSave({ ...data, explored: [1, 2] })).toBe(null);
+    const legacy = { ...data, explored: previous.explored };
+    expect(parseSave(legacy)?.money).toBe(data.money);
+    expect(applySave(fresh, legacy)).not.toBeNull();
+    expect(fresh.explored.size).toBe(0);
+
+    expect(abortDive(session)).not.toBeNull();
+    expect(returnToBase(session)).toBe(true);
+    expect(startDive(session, 'C')).toBe(true);
+    const next = publicChart(session.explored, SUB_DIVE.spawn);
+    expect(next.run).not.toBe(previous.run);
+    expect(next.explored).toEqual([]);
+    expect(reveal(session.explored, visit)).toBe(true);
   });
 });

@@ -38,7 +38,7 @@ async function mount() {
   const session = createSession(1);
   const state: State = {
     ...publicSession(session), screen: 'dive', pointerLocked: true, coach: null, channel: 'salvage/state',
-    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: { deck: 'L0', onDeck: false, room: null, zone: null, explored: [] },
+    position: [...SUB_DIVE.extraction], yaw: 0, pitch: 0, chart: publicChart(new Set(), SUB_DIVE.extraction),
     bagOpen: false, alert: null, coachIndex: 0, coachTotal: 0, saveLoaded: true, newGameSequence: 0,
     save: toSave(session, true), gallery: null, roomLab: false, roomLabSeed: 0,
     sceneMode: 'dive', sceneReady: true, sceneFailed: false,
@@ -130,7 +130,7 @@ it('shows directional stamina changes and only shows the extraction arrow off sc
   state.stamina += 1;
   const room = ROOMS.find(r => r.deck === 'L0')!;
   state.position = [(SHIP.bridge.x0 + SHIP.bridge.x1) / 2, SHIP.deck + 1, 0];
-  state.chart = { ...publicChart(['L0:24:0'], [24, -27, 0]), room: room.id };
+  state.chart = { ...publicChart(new Set(['L0:24:0']), [24, -27, 0]), room: room.id };
   render();
   expect(query('.dive-stamina')?.dataset.flow).toBe('recovering');
   expect(query('.dive-exit-arrow')?.hidden).toBe(true);
@@ -162,7 +162,12 @@ it('unlocks deck tabs on the first visit and shows real containers at the fog ed
   const berth = ORDINARY_BERTHS.find(b => b.id === 'middle-2')!;
   state.containers = [{ ...berth, pos: [...berth.pos], opening: { done: false } }] as State['containers'];
   state.position = [24, -27, 0];
-  state.chart = publicChart([], [24, -27, 0]);
+  const explored = new Set<string>();
+  const revealAt = (pos: Parameters<typeof reveal>[1]) => {
+    reveal(explored, pos);
+    state.chart = publicChart(explored, [24, -27, 0]);
+  };
+  state.chart = publicChart(explored, [24, -27, 0]);
   Object.assign(state, { mapOpen: true, pointerLocked: false });
   const map = '[data-slot="dive-map"]';
   const tabs = () => [...shadow.querySelectorAll<HTMLElement>(`${map} [data-deck]:not([hidden])`)].map(el => el.dataset.deck);
@@ -170,17 +175,17 @@ it('unlocks deck tabs on the first visit and shows real containers at the fog ed
   expect(query(map)?.hidden).toBe(false);
   expect(query('[data-slot="prompt"]')?.hidden).toBe(true);
   expect(tabs()).toEqual([]);
-  reveal(state.chart.explored, [24, -27, 0]);
+  revealAt([24, -27, 0]);
   render();
   expect(tabs()).toEqual(['L0']);
-  reveal(state.chart.explored, [24, -31, 0]);
+  revealAt([24, -31, 0]);
   render();
   expect(tabs()).toEqual(['L0', 'B1']);
   query(`${map} [data-deck="B1"]`)!.click();
   expect(query(`${map} .dive-deck-image`)?.getAttribute('href')).toBe('ui/maps/deck-b1.svg');
   expect(query(`${map} svg image:not([mask])`)).toBeNull();
   expect(query(`${map} .dive-map-chest`)).toBeNull();
-  reveal(state.chart.explored, [14, -30, 1.5]);
+  revealAt([14, -30, 1.5]);
   render();
   expect(query(`${map} .dive-map-chest`)?.getAttribute('alt')).toBe('未开宝箱');
   state.containers[0].opening.done = true;
@@ -190,6 +195,23 @@ it('unlocks deck tabs on the first visit and shows real containers at the fog ed
   query(`${map} .dive-map-actions button:last-child`)!.click();
   expect(query(`${map} [data-deck="L0"]`)?.getAttribute('aria-pressed')).toBe('true');
   expect(query(`${map} .dive-map-player`)?.hidden).toBe(false);
+
+  state.mapMonsters = [{ id: 'near', pos: [24, -27, 2] }];
+  render();
+  const monster = query(`${map} .dive-map-monster`);
+  expect(monster).not.toBeNull();
+  const previousTop = monster?.style.top;
+  state.mapMonsters = [{ id: 'near', pos: [24, -27, 3] }];
+  render();
+  expect(query(`${map} .dive-map-monster`)).toBe(monster);
+  expect(monster?.style.top).not.toBe(previousTop);
+
+  state.mapMonsters = [];
+  state.chart = publicChart(new Set(), [24, -27, 0]);
+  render();
+  expect(tabs()).toEqual([]);
+  expect(query('.dive-map-regions mask circle')).toBeNull();
+  expect(query(`${map} .dive-map-monster`)).toBeNull();
 });
 
 it('projects a depleting light and keeps the unlimited helmet meter full', () => {

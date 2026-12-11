@@ -10,7 +10,8 @@
 .dive-map-regions, .dive-map-viewport { overflow: hidden; }
 .dive-deck-art, .dive-deck-marks, .dive-map-monster { position: absolute; }
 .dive-deck-art, .dive-deck-marks, .dive-map-player { pointer-events: none; }
-.dive-deck-marks { inset: 0; }
+.dive-deck-art, .dive-deck-marks { left: 0; top: 0; }
+.dive-deck-marks { right: 0; bottom: 0; }
 .dive-map-monster { transform: translate(-50%, -50%); }
 .dive-map-regions .dive-map-monster {
   width: var(--fx-dive-map-chest-size);

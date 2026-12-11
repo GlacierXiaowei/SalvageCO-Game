@@ -432,7 +432,7 @@ export async function createGuideUi(
     if (!s.saveLoaded) { if (fetched) post({ action: 'load', save: stored }); return; }
     if (loadingFlow.loading || (basePage === 'start' && s.screen === 'base')) return;
     if (s.screen === 'dive' && s.save) {
-      const sig = `${s.save.kits ?? 0}|${s.save.tutorialDone ? 1 : 0}|${s.save.explored?.length ?? 0}|${s.save.money ?? 0}|${s.save.dives ?? 0}`;
+      const sig = `${s.save.kits ?? 0}|${s.save.tutorialDone ? 1 : 0}|${s.save.money ?? 0}|${s.save.dives ?? 0}`;
       if (sig === lastDiveSaveSig) return;
       lastDiveSaveSig = sig;
     } else {

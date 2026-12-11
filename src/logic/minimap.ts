@@ -115,7 +115,7 @@ export function readChartMark(id: string) {
 }
 
 /** 只记当前位置附近的采样点，各层独立。 */
-export function reveal(explored: string[], pos: Point): boolean {
+export function reveal(explored: Set<string>, pos: Point): boolean {
   const { deck, room, onDeck } = chartAt(pos);
   if (!onDeck) return false;
   let column = Math.round(pos[0] / MARK_STEP);
@@ -125,28 +125,38 @@ export function reveal(explored: string[], pos: Point): boolean {
     row = Math.max(Math.ceil(room.z0 / MARK_STEP), Math.min(Math.floor(room.z1 / MARK_STEP), row));
   }
   const key = markKey(deck, column, row);
-  if (explored.includes(key)) return false;
-  explored.push(key);
+  if (explored.has(key)) return false;
+  explored.add(key);
   return true;
 }
 
 export function isCharted(explored: ReadonlySet<string>, deck: Deck, x: number, z: number): boolean {
   const radius = CHART_FOG_RADIUS;
+  const radiusSquared = radius * radius;
   for (let column = Math.ceil((x - radius) / MARK_STEP); column <= (x + radius) / MARK_STEP; column++) {
     for (let row = Math.ceil((z - radius) / MARK_STEP); row <= (z + radius) / MARK_STEP; row++) {
-      if (Math.hypot(x - column * MARK_STEP, z - row * MARK_STEP) < radius && explored.has(markKey(deck, column, row))) return true;
+      if ((x - column * MARK_STEP) ** 2 + (z - row * MARK_STEP) ** 2 < radiusSquared
+          && explored.has(markKey(deck, column, row))) return true;
     }
   }
   return false;
 }
 
-export function canSenseChartMonster(diver: readonly number[], monster: readonly number[]): boolean {
+export function canSenseChartMonster(diver: readonly number[], monster: readonly number[], diverDeck?: Deck): boolean {
   return Math.hypot(diver[0] - monster[0], diver[1] - monster[1], diver[2] - monster[2]) <= CHART_MONSTER_RANGE
-    && chartAt(diver).deck === chartAt(monster).deck;
+    && (diverDeck ?? chartAt(diver).deck) === chartAt(monster).deck;
 }
 
-/** 发给界面的地图状态：只有玩家自己去过的区域，不含未发现容器内容与隐藏怪物。 */
-export function publicChart(explored: readonly string[], pos: Point) {
+let nextChartRun = 0;
+const chartSnapshots = new WeakMap<ReadonlySet<string>, { run: number; explored: string[] }>();
+
+/** 同一局只追加探索点。HUD 更新时复用快照，开新局时用新的编号让 UI 清空缓存。 */
+export function publicChart(explored: ReadonlySet<string>, pos: Point) {
   const { deck, room, onDeck } = chartAt(pos);
-  return { deck, onDeck, room: room?.id ?? null, zone: room?.zone ?? null, explored: [...explored] };
+  let snapshot = chartSnapshots.get(explored);
+  if (!snapshot || snapshot.explored.length !== explored.size) {
+    snapshot = { run: snapshot?.run ?? ++nextChartRun, explored: [...explored] };
+    chartSnapshots.set(explored, snapshot);
+  }
+  return { deck, onDeck, room: room?.id ?? null, zone: room?.zone ?? null, ...snapshot };
 }
