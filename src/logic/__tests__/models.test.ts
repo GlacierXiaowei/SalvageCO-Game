@@ -3,6 +3,7 @@ import { COMBAT, ITEMS, TUNING, type ContainerKind, type ItemId } from '../../da
 import { ANGLER_LIGHT, CONTAINER_MODELS, DIVE_BOAT, GAME_MESHES, HAND_MESH, HAND_VIEW, LAB_MESH_KEYS, LURE_COLORS, anglerMeshKey, anglerModel, containerMeshKey,
   handModel, itemMeshKey, toolMeshKey, toolModel, type ContainerModel } from '../../data/game-models.ts';
 import { hubSolids } from '../../data/hub.ts';
+import { sub } from '../../data/freighter-model.ts';
 import { ITEM_MODELS } from '../../data/item-models.ts';
 import { COLLECTIBLES } from '../../data/collectible-models.ts';
 import { MATERIAL_NAMES, voxelColor } from '../../data/palette.ts';
@@ -13,6 +14,17 @@ import { LURES } from '../combat.ts';
 import { containerFacing, containerPoint, containerPose, itemLift } from '../placement.ts';
 import { meshVoxels } from '../voxel-mesh.ts';
 import { modelBounds, voxelizeModel } from '../voxelize.ts';
+
+it('gives the submarine canopy its own submesh and wraps it in collision', () => {
+  const {model,solids}=sub();
+  const {groups,positions}=meshVoxels(voxelizeModel(model));
+  const glass=groups['cockpit-glass'];
+  expect(glass.length).toBeGreaterThan(0);
+  expect(glass.every(i=>solids.some(({min,max})=>min.every((v,axis)=>{
+    const point=positions[3*i+axis];
+    return point>=v-1e-6 && point<=max[axis]+1e-6;
+  })))).toBe(true);
+});
 
 const glows = (model: VoxelModel) =>
   model.shapes.some(s => s.kind !== 'pattern' && s.material !== null && voxelColor(s.material).surface === 'glow');
