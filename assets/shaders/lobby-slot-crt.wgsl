@@ -22,10 +22,19 @@ fn evaluate_surface(input: SurfaceInput) -> SurfaceData {
   var dim=false;
   if(cell.y>=15 && cell.y<50 && x>=0 && x<27){
     dim=x==0 || x==26 || cell.y==15 || cell.y==49;
-    let scroll=i32(floor(material.travel[col]*30.0));
-    let y=(cell.y-18+scroll+90)%90;
-    if(x>=3 && x<24 && y<21){lit=symbol(vec2<i32>((x-3)/3,y/3),(y/30+col)%3);}
-    if(y>=30 && y%30<21 && x>=3 && x<24){lit=symbol(vec2<i32>((x-3)/3,(y%30)/3),(y/30+col)%3);}
+    if(!dim){
+      let stepY=48;
+      let phase=cell.y-32+stepY/2+i32(floor(material.travel[col]*f32(stepY)));
+      let kind=(phase/stepY+col)%3;
+      // Inclusive ink rows in the seven-row masks above. All span columns 0..6.
+      let firstRow=select(0,1,kind==1);
+      let lastRow=select(6,5,kind==2);
+      let inkHeight=3*(lastRow-firstRow+1);
+      let inkY=phase%stepY-stepY/2+inkHeight/2;
+      if(x>=3 && x<24 && inkY>=0 && inkY<inkHeight){
+        lit=symbol(vec2<i32>((x-3)/3,inkY/3+firstRow),kind);
+      }
+    }
   }
   dim=dim || (min(edge.x,edge.y)==2) || (cell.y==55 && cell.x>10 && cell.x<85);
   lit=lit || (cell.y>=7 && cell.y<=9 && cell.x>7 && cell.x<27 && cell.x%5!=0);

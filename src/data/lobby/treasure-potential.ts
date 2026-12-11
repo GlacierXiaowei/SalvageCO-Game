@@ -107,74 +107,100 @@ chunk('treasure-lever',slot,p=>{
   p.model.shapes.push(ell([-.28,1.085,.16],[.156,.17,.156],gold));
   p.model.shapes.push(cyl(1,[-.25,59*G,.16],.074,G/2,charcoal));
 },true);
-chunk('treasure-service',slot,p=>{
-  for(let i=0;i<3;i++){
-    const x=.62+i*.35;
-    p.bar([x,.1,-2.13],[x,2.91-i*.38,-2.13],.08+i*.012,steel,true);
-    p.bar([x,2.91-i*.38,-2.13],[x,2.91-i*.38,-1.39],.08+i*.012,steel,true);
-    for(const y of [.51,1.90])p.drum(1,[x,y,-2.13],.123,.04,clamp);
+// Local X is depth (the camera is on -X); local Z is width.
+function crate(p:RoomParts,at:V3,yaw:number){
+  const [cx,cy,cz]=at,c=Math.cos(yaw),s=Math.sin(yaw);
+  function bounds(lo:V3,hi:V3):[V3,V3]{
+    const dx=(hi[0]-lo[0])/2,dz=(hi[2]-lo[2])/2;
+    const x=cx+c*(lo[0]+dx)-s*(lo[2]+dz),z=cz+s*(lo[0]+dx)+c*(lo[2]+dz);
+    const ex=Math.abs(c)*dx+Math.abs(s)*dz,ez=Math.abs(s)*dx+Math.abs(c)*dz;
+    return [[x-ex,cy+lo[1],z-ez],[x+ex,cy+hi[1],z+ez]];
   }
-  p.drum(0,[.49,1.43,-2.13],.09,.042,clamp,true);
-});
-
-function crate(p:RoomParts,center:V3,yaw:number,width:number,depth:number,height:number){
-  const c=Math.cos(yaw),s=Math.sin(yaw);
-  const [cx,cy,cz]=center;
-  function bounds([x0,y0,z0]:V3,[x1,y1,z1]:V3){
-    const corners=[[x0,z0],[x0,z1],[x1,z0],[x1,z1]].map(([x,z])=>[cx+c*x-s*z,cz+s*x+c*z]);
-    return [[Math.min(...corners.map(([x])=>x)),cy+y0,Math.min(...corners.map(([,z])=>z))],
-      [Math.max(...corners.map(([x])=>x)),cy+y1,Math.max(...corners.map(([,z])=>z))]] as [V3,V3];
-  }
-  const part=(lo:V3,hi:V3,paint:string,bevel=0)=>{
+  function part(lo:V3,hi:V3,paint:string,bevel=0,cut?:(q:V3)=>boolean){
     const shape=cbox(lo,hi,bevel,paint) as Extract<ReturnType<typeof cbox>,{kind:'custom'}>;
     const [min,max]=bounds(lo,hi);
-    p.model.shapes.push(custom(min,max,([x,y,z])=>shape.inside([c*(x-cx)+s*(z-cz),y-cy,-s*(x-cx)+c*(z-cz)]),paint));
-  };
-  const x=depth/2,z=width/2;
-  const lo:V3=[-x,0,-z],hi:V3=[x,height-G,z];
-  const [min,max]=bounds(lo,[x,height,z]);
-  p.solids.push({min,max});
-  return {x,z,lo,hi,part};
+    p.model.shapes.push(custom(min,max,([x,y,z])=>{
+      const q:V3=[c*(x-cx)+s*(z-cz),y-cy,-s*(x-cx)+c*(z-cz)];
+      return shape.inside(q)&&(!cut||cut(q));
+    },paint));
+  }
+  function solid(lo:V3,hi:V3){
+    const [min,max]=bounds(lo,hi);
+    p.solids.push({min,max});
+  }
+  return {part,solid};
 }
 
 chunk('treasure-props',slot,p=>{
-  const supply=(at:V3,yaw:number,width:number,depth:number,h:number)=>{
-    const {x,z,lo,hi,part}=crate(p,at,yaw,width,depth,h);
-    part(lo,hi,white,2*G);
-    part([-x,.57*h,-z],[x,.75*h,z],red,G);
-    part([-x,h-3*G,-z],[x,h-G,z],white,G);
-    for(const end of [-1,1]){
-      const edge=end*z;
-      part([-x,0,edge-(end===1?3*G:0)],[-x+3*G,5*G,edge+(end===-1?3*G:0)],red,G);
-      part([x-3*G,0,edge-(end===1?3*G:0)],[x,5*G,edge+(end===-1?3*G:0)],red,G);
+  // Use physical cell centers so adjacent box tops and bottoms share a grid face.
+  p.model.pivot=[-G/2,-G/2,-G/2];
+  const supply=(at:V3,yaw:number,w:number,d:number,h:number)=>{
+    const {part,solid}=crate(p,at,yaw),x=d/2,z=w/2;
+    part([-x,0,-z],[x,h-G,z],white,2*G);
+    solid([-x,0,-z],[x,h,z]);
+    part([-x,.56*h,-z],[x,.73*h,z],red,G);
+    for(const side of [-1,1]){
+      const a=side*(z-2*G);
+      part([-x,0,a-G],[x,h-G,a+G],red,G);
+      for(const end of [-1,1]){
+        const b=end*(x-2*G);
+        part([b-2*G,0,a-2*G],[b+2*G,4*G,a+2*G],silver,G);
+      }
+      const lock=side*z*.54;
+      part([-x-G,.52*h,lock-2*G],[-x+G,.80*h,lock+2*G],silver,G);
     }
-    for(const side of [-1,1])
-      part([-x-G,.50*h,side*z*.56-1.5*G],[-x,.79*h,side*z*.56+1.5*G],silver,G);
   };
-  supply([-.29,0,-1.67],0,42*G,36*G,24*G);
-  supply([-.32,24*G,-1.72],.16,32*G,27*G,19*G);
-  // Tickets and cup have no separate collision: both sit on top of the boxed props.
-  for(let i=0;i<3;i++)front(p,-27+i,43+i,-116,10,1,7,white);
-  p.lathe([-.245,43*G,-1.59],.124,.054,y=>.037+y*.135,red);
-  p.ring(1,[-.245,43*G+.108,-1.59],.048,G,red);
-  p.model.shapes.push(cyl(1,[-.245,50.5*G,-1.59],.032,G/2,null));
+  const baseX=-.29,baseZ=-1.66;
+  supply([baseX,0,baseZ],0,.62,.52,.46);
+  supply([baseX+.10,.46,baseZ+.055],.06,.46,.40,.34);
+  // Tickets and cup are fixed ornaments supported by the upper crate.
+  const top=.80;
+  for(let i=0;i<3;i++)front(p,-20+i,Math.round(top/G)+i,-110,9,1,7,white);
+  p.lathe([-.12,top,-1.52],.124,.054,y=>.037+y*.135,red);
+  p.ring(1,[-.12,top+.108,-1.52],.048,G,red);
+  p.model.shapes.push(cyl(1,[-.12,top+.101,-1.52],.032,G/2,null));
 
-  const gift=(at:V3,yaw:number,w:number,d:number,h:number,paper:string)=>{
-    const {x,z,lo,hi,part}=crate(p,at,yaw,w,d,h);
-    part(lo,hi,paper,G);
-    part([-x,h-4*G,-z],[x,h-G,z],trim,G);
-    part([-x,h-3*G,-z],[x,h-G,z],red,G);
-    part([-x,0,-1.5*G],[-x+G,h-G,1.5*G],gold);
-    part([x-G,0,-1.5*G],[x,h-G,1.5*G],gold);
-    part([-1.5*G,0,-z],[1.5*G,h-G,-z+G],gold);
-    part([-1.5*G,0,z-G],[1.5*G,h-G,z],gold);
-    part([-x,h-G,-1.5*G],[x,h-G,1.5*G],gold);
-    part([-1.5*G,h-G,-z],[1.5*G,h-G,z],gold);
+  // h is the wrapped bearing surface. Bows sit above it; an occupied lid
+  // carries its bow on the exposed front shoulder, clear of the next box.
+  const gift=(at:V3,yaw:number,w:number,d:number,h:number,paper:string,lid:string,stacked=false)=>{
+    const {part,solid}=crate(p,at,yaw),x=d/2,z=w/2;
+    const lip=h-4*G,cap=h-G,band=1.6*G;
+    part([-x+G,0,-z+G],[x-G,lip,z-G],paper,G);
+    solid([-x+G,0,-z+G],[x-G,lip,z-G]);
+    part([-x,lip,-z],[x,cap,z],lid,G);
+    solid([-x,lip,-z],[x,h,z]);
+    for(const sign of [-1,1]){
+      const xx=sign*(x-G),zz=sign*(z-G);
+      part([xx-G,0,-band],[xx+G,cap,band],gold);
+      part([-band,0,zz-G],[band,cap,zz+G],gold);
+    }
+    part([-x,cap,-band],[x,h,band],gold);
+    part([-band,cap,-z],[band,h,z],gold);
+    const knotX=stacked?-x+2.5*G:0;
+    // Each loop is a thick elliptical ribbon around an open hole, extruded in X.
+    for(const sign of [-1,1]){
+      const mid=sign*2.7*G;
+      part([knotX-G,h,mid-3*G],[knotX+G,h+3.5*G,mid+3*G],gold,0,([,y,z0])=>{
+        const u=(z0-mid)/(3*G),v=(y-h-1.65*G-sign*(z0-mid)*.19)/(1.65*G);
+        return u*u+v*v<=1 && u*u+v*v>=.19;
+      });
+    }
+    part([knotX-1.4*G,h,-G],[knotX+1.4*G,h+2.5*G,G],gold,G/2);
   };
-  // The .390625 m stack is below half the cabinet and the lever's entire sweep.
-  gift([-.41,0,1.46],0,20*G,22*G,14*G,white);
-  gift([-.23,0,1.83],-.10,19*G,19*G,12*G,red);
-  gift([-.40,14*G,1.49],.21,14*G,14*G,11*G,red);
+  gift([-.73,0,-1.80],.09,.32,.30,.26,white,red);
+  gift([-.78,0,-1.45],-.08,.26,.24,.22,red,red);
+  gift([baseX-.23,.46,baseZ-.16],0,.24,.22,.20,trim,trim);
+
+  // Five independent floor contacts, then four smaller gifts on their lids.
+  gift([-.19,0,1.38],.035,.46,.44,.36,white,red,true);
+  gift([-.23,0,1.85],-.055,.40,.38,.32,red,red,true);
+  gift([-.66,0,1.35],-.055,.36,.36,.30,trim,trim,true);
+  gift([-.70,0,1.75],.07,.34,.32,.28,white,white,true);
+  gift([-.77,0,2.12],-.07,.32,.30,.26,white,red);
+  gift([-.13,.36,1.38],-.075,.22,.22,.18,red,red);
+  gift([-.175,.32,1.85],.04,.26,.24,.22,white,white);
+  gift([-.598,.30,1.35],.025,.28,.28,.24,white,red);
+  gift([-.638,.28,1.75],-.045,.24,.24,.20,trim,trim);
 },true);
 
 // Wide 140° panoramic 3-wall alcove spanning ~8.3 m, carried all the way up to the hall ceiling
