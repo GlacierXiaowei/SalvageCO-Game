@@ -79,14 +79,13 @@ function bridge(north: boolean): CargoSolid[] {
 }
 
 function bowStairs(): CargoSolid[] {
-  const solids:CargoSolid[]=[];
-  for(let i=0;i<8;i++){
-    const x=40-(i+1)*10, y=(i+1)*8;
-    solids.push(box([x,y-8,-32],[x+10,y,32]));
-  }
+  // Project the eight tread edges onto one sloped slab, including its ends.
+  const ramp=beam([43,-4.15,0],[-43,64.65,0],4.5,32);
+  const solids=[ramp];
   for(const z of [-30,30]) {
     solids.push(beam([38,2,z],[-38,62,z],2,2));
-    solids.push(beam([35,22,z],[-35,78,z],13,2));
+    solids.push(beam([35,28,z],[-35,84,z],7.5,2));
+    solids.push(box([33,6,z-2],[37,37,z+2]),box([-37,62,z-2],[-33,93,z+2]));
   }
   return solids;
 }

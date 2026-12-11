@@ -5,7 +5,7 @@ import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
 import type { CargoSolid } from '../data/l0-cargo.ts';
-import { hullLegacySolids } from '../data/freighter-model.ts';
+import { hullActivationBounds, hullLegacySolids } from '../data/freighter-model.ts';
 import { l0ExteriorLegacySolids, l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
 import { upperLegacySolids } from '../data/l1-l2-assets.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
@@ -171,13 +171,14 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       // Hull strips and mud tiles have off-centre origins. Keep the exact
       // solids active around the diver, even at a neighbouring tile corner.
       const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
-      for(const {min,max} of hullLegacy??parts.solids)for(let i=0;i<3;i++){
+      const span=hullActivationBounds.get(parts);
+      for(const {min,max} of span?[span]:(hullLegacy??parts.solids))for(let i=0;i<3;i++){
         low[i]=Math.min(low[i],min[i]);high[i]=Math.max(high[i],max[i]);
       }
       const distance=p.key.startsWith('l0-freight-')?()=>gap(p):()=>Math.hypot(...player.position.map((v,i)=>{
         const q=v-p.pos[i]-(i===0?originX:0);return Math.max(low[i]-q,0,q-high[i]);
       }));
-      nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
+      if(parts.solids.length||compare)nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
     }else entities.push(...spawnSolids());
     if(compare){
       const nearby=nearbyPhysics.get(p);
@@ -186,7 +187,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       const bodies=()=>nearby?nearby.bodies:entities.slice(1,1+staticBodyCount);
       cargoDebug!.set(p,{bodies,swap(){
         const active=bodies();
-        if(nearby&&!active.length)return;
+        if(nearby&&!active.length&&nearby.distance()>=9)return;
         for(const entity of active)world.despawn(entity).unwrap();
         const next=spawnSolids();
         if(nearby)nearby.bodies=next;

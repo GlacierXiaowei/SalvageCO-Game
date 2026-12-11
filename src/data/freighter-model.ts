@@ -3,15 +3,15 @@ import { upperHullPieces } from './l1-l2-assets.ts';
 import { TUNING } from './config.ts';
 import { CARGO_DECK_BREAKS, RoomParts, type RoomSolid } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES } from './room-modules.ts';
-import { turnY, type Quat } from '../logic/placement.ts';
+import { quatMul, turnY, type Quat } from '../logic/placement.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 import { cbox, custom, cyl, rod, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type HullGroup = 'bow'|'mid'|'stern'|'topsides';
 export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 };
 export const hullLegacySolids = new WeakMap<RoomParts,RoomParts['solids']>();
-const swimmerDiameter = 2*TUNING.playerRadius, hullLimit = 24;
-type ShellSolid = RoomSolid & {quat?:Quat};
+const swimmerDiameter = 2*TUNING.playerRadius;
+type ShellSolid = RoomSolid & {quat:Quat};
 
 function replaceHullSolids(p:RoomParts, solids:RoomSolid[]) {
   if(solids.length>=p.solids.length)return;
@@ -44,69 +44,44 @@ function joinHullStrips(solids:readonly RoomSolid[], drift=swimmerDiameter/2) {
   return runs.map(r=>r.box);
 }
 
-function hullPanel(solids:readonly RoomSolid[], side:number) {
-  const aabb=envelope(solids);
-  const thickness=(b:RoomSolid)=>b.max[2]-b.min[2];
-  const area=(b:RoomSolid)=>(b.max[0]-b.min[0])*(b.max[1]-b.min[1]);
-  const volume=(b:RoomSolid)=>area(b)*thickness(b);
-  let weight=0,x=0,z=0,xx=0,xz=0,used=0;
+function shellPanel(solids:readonly RoomSolid[],side:number,level=false) {
+  // Fit the outer face, so even at the stems the deep transverse returns do
+  // not turn the whole bay into a solid volume.
+  let w=0,x=0,y=0,z=0,xx=0,yy=0,xy=0,xz=0,yz=0;
   for(const b of solids){
-    const w=area(b),cx=(b.min[0]+b.max[0])/2,cz=(b.min[2]+b.max[2])/2;
-    weight+=w;x+=w*cx;z+=w*cz;xx+=w*cx*cx;xz+=w*cx*cz;used+=volume(b);
+    const a=(b.max[0]-b.min[0])*(b.max[1]-b.min[1]);
+    const u=(b.min[0]+b.max[0])/2,v=(b.min[1]+b.max[1])/2,d=side<0?b.min[2]:b.max[2];
+    w+=a;x+=a*u;y+=a*v;z+=a*d;xx+=a*u*u;yy+=a*v*v;xy+=a*u*v;xz+=a*u*d;yz+=a*v*d;
   }
-  let box:ShellSolid=aabb;
-  const variance=xx-x*x/weight;
-  if(variance>unit**2){
-    const yaw=-Math.atan((xz-x*z/weight)/variance),c=Math.cos(yaw),s=Math.sin(yaw);
-    let left=Infinity,right=-Infinity,inner=Infinity,outer=-Infinity;
-    for(const b of solids)for(const x of [b.min[0],b.max[0]])for(const z of [b.min[2],b.max[2]]){
-      const u=c*x-s*z,v=s*x+c*z;
-      left=Math.min(left,u);right=Math.max(right,u);inner=Math.min(inner,v);outer=Math.max(outer,v);
+  xx-=x*x/w; yy-=y*y/w; xy-=x*y/w; xz-=x*z/w; yz-=y*z/w;
+  const det=xx*yy-xy*xy;
+  const sx=level||det<=unit**2 ? (xx>0?xz/xx:0) : (xz*yy-yz*xy)/det;
+  const sy=level||det<=unit**2 ? 0 : (yz*xx-xz*xy)/det;
+  const yaw=Math.atan(-sx), roll=Math.atan(sy/Math.hypot(1,sx));
+  const c=Math.cos(yaw),s=Math.sin(yaw),d=Math.cos(roll),t=Math.sin(roll);
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const b of solids)for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]]){
+    // Keep the solid skin thickness, but do not copy the old stem fill.
+    const outer=side<0?b.min[2]:b.max[2];
+    const inner=level?(side<0?b.max[2]:b.min[2]):outer-side*Math.min(.5,b.max[2]-b.min[2]);
+    for(const z of [outer,inner]){
+      const u=c*x-s*z, v=s*x+c*z;
+      const p=[u,d*y+t*v,-t*y+d*v];
+      for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}
     }
-    if((right-left)*(outer-inner)<(aabb.max[0]-aabb.min[0])*thickness(aabb)){
-      const u=(left+right)/2,v=(inner+outer)/2,cx=c*u+s*v,cz=-s*u+c*v;
-      // Keep the outside face at the rendered skin. Leave one voxel of
-      // clearance at the inner face of an angled enclosing panel.
-      const hx=(right-left)/2,hz=(outer-inner-unit)/2;
-      const shift=side*unit/2;
-      box={min:[cx+s*shift-hx,aabb.min[1],cz+c*shift-hz],max:[cx+s*shift+hx,aabb.max[1],cz+c*shift+hz],quat:turnY(yaw)};
-    }
   }
-  return {aabb,box,solids,excess:Math.max(0,volume(box)-used)};
-}
-
-// Split a flaring shell where rectangular panels would otherwise fill too
-// much space behind the skin. Fit the original planking, never a whole bay.
-function fitHullSkin(solids:readonly RoomSolid[], limit:number, side:number) {
-  if(!solids.length)return [];
-  type Panel = ReturnType<typeof hullPanel>;
-  function bestSplit(panel:Panel) {
-    let saved=unit**3, children:Panel[]=[];
-    if(panel.excess<=saved||panel.solids.length<2)return {panel,saved,children};
-    for(const axis of [0,1])for(const alpha of [.25,.5,.75]){
-      const at=Math.round((panel.aabb.min[axis]+alpha*(panel.aabb.max[axis]-panel.aabb.min[axis]))/edgeStep)*edgeStep;
-      const near:RoomSolid[]=[],far:RoomSolid[]=[];
-      for(const b of panel.solids){
-        if(b.min[axis]<at){
-          const max:[number,number,number]=[...b.max];max[axis]=Math.min(max[axis],at);near.push({min:b.min,max});
-        }
-        if(b.max[axis]>at){
-          const min:[number,number,number]=[...b.min];min[axis]=Math.max(min[axis],at);far.push({min,max:b.max});
-        }
-      }
-      if(!near.length||!far.length)continue;
-      const a=hullPanel(near,side),b=hullPanel(far,side),gain=panel.excess-a.excess-b.excess;
-      if(gain>saved){saved=gain;children=[a,b];}
-    }
-    return {panel,saved,children};
-  }
-  const panels=[bestSplit(hullPanel(solids,side))];
-  while(panels.length<limit){
-    const best=panels.reduce((a,b)=>b.saved>a.saved?b:a);
-    if(!best.children.length)break;
-    panels.splice(panels.indexOf(best),1,...best.children.map(bestSplit));
-  }
-  return panels.map(p=>p.panel.box);
+  const [u,v,n]=lo.map((l,i)=>(l+hi[i])/2), depth=t*v+d*n;
+  const center=[c*u+s*depth,d*v-t*n,-s*u+c*depth];
+  const half=lo.map((l,i)=>(hi[i]-l)/2);
+  const box:ShellSolid={min:[center[0]-half[0],center[1]-half[1],center[2]-half[2]],
+    max:[center[0]+half[0],center[1]+half[1],center[2]+half[2]],
+    quat:quatMul(turnY(yaw),[Math.sin(roll/2),0,0,Math.cos(roll/2)])};
+  const extent=[Math.abs(c)*half[0]+Math.abs(s*t)*half[1]+Math.abs(s*d)*half[2],
+    Math.abs(d)*half[1]+Math.abs(t)*half[2],
+    Math.abs(s)*half[0]+Math.abs(c*t)*half[1]+Math.abs(c*d)*half[2]];
+  const bounds:RoomSolid={min:[center[0]-extent[0],center[1]-extent[1],center[2]-extent[2]],
+    max:[center[0]+extent[0],center[1]+extent[1],center[2]+extent[2]]};
+  return {box,bounds};
 }
 const steel='door-frame';
 const unit=1/32;
@@ -252,13 +227,62 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
     }
     if(cursor<i+.25)innerBottom(cursor,i+.25,.5+sill);
   }
-  const edges=[
-    ...joinHullStrips(p.solids.slice(shellEnd,bulwarkEnd)),
-    ...joinHullStrips(headers),...jambs,...joinHullStrips(sills),
-  ];
-  const skin=p.solids.slice(0,shellEnd);
-  replaceHullSolids(p,[...fitHullSkin(skin,hullLimit-edges.length,side),...edges]);
-  return p;
+  const skin=p.solids.slice(0,shellEnd), bulwark=p.solids.slice(shellEnd,bulwarkEnd);
+  const breach=[...joinHullStrips(headers),...jambs,...joinHullStrips(sills)];
+  hullLegacySolids.set(p,p.solids);
+  p.solids=breach;
+  return {p,skin,bulwark};
+}
+
+type ShellBay = ReturnType<typeof shellBay> & {x:number};
+export const hullActivationBounds=new WeakMap<RoomParts,RoomSolid>();
+
+function mergeShellRun(bays:ShellBay[],side:number,breachX:number,lower:boolean) {
+  const nearBreach=(x:number)=>lower&&side<0&&x<breachX+4.75&&x+4>breachX-4.75;
+  function emit(run:ShellBay[],solids:RoomSolid[],level:boolean) {
+    if(!solids.length)return;
+    const x=envelope(solids), mid=(x.min[0]+x.max[0])/2;
+    const owner=run.reduce((a,b)=>Math.abs(b.x+2-mid)<Math.abs(a.x+2-mid)?b:a);
+    const shift=(b:RoomSolid):RoomSolid=>({...b,min:[b.min[0]-owner.x,b.min[1],b.min[2]],
+      max:[b.max[0]-owner.x,b.max[1],b.max[2]]});
+    const {box,bounds}=shellPanel(solids,side,level);
+    owner.p.solids.push(shift(box));
+    const prior=hullActivationBounds.get(owner.p)??envelope(hullLegacySolids.get(owner.p)!);
+    // The broad phase must follow the complete strip, including both ends
+    // outside the mesh bay that owns this collider.
+    hullActivationBounds.set(owner.p,envelope([prior,shift(bounds)]));
+  }
+  const worldX=(b:RoomSolid,x:number):RoomSolid=>({min:[b.min[0]+x,b.min[1],b.min[2]],max:[b.max[0]+x,b.max[1],b.max[2]]});
+  // Put joins at bay boundaries. Use shorter angled panels near the flared
+  // stems and run long strips down the sides, stopping at the breach bays.
+  const limits=[-54,-50,-46,-42,-34,-14,6,38,42,46,50,54,58];
+  let run:ShellBay[]=[];
+  for(const b of bays){
+    if(limits.includes(b.x)||nearBreach(b.x)||run.some(a=>nearBreach(a.x))){
+      emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),false);
+      run=[];
+    }
+    run.push(b);
+  }
+  emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),false);
+  if(lower)return;
+  // The bulwark is vertical. Keep its top heights and the boarding notch.
+  const rails=new Map<string,RoomSolid[]>();
+  for(const b of bays)for(const solid of b.bulwark){
+    const s=worldX(solid,b.x), end=s.max[0];
+    const key=(limits.find(x=>end<=x)??58)+'/'+s.max[1];
+    const list=rails.get(key)??[];
+    list.push(s);rails.set(key,list);
+  }
+  for(const solids of rails.values()){
+    // Equal-height runs on either side of the gate are separate.
+    let strip:RoomSolid[]=[];
+    for(const s of solids){
+      if(strip.length&&strip[strip.length-1].max[0]<s.min[0]){emit(bays,strip,true);strip=[];}
+      strip.push(s);
+    }
+    emit(bays,strip,true);
+  }
 }
 
 function propulsion() {
@@ -571,11 +595,18 @@ export function subDetail(){
 export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
   const out:HullPiece[]=[];
   const place=(key:string,group:HullGroup,parts:RoomParts,pos:V3)=>out.push({key,group,parts,pos});
-  for(let x=-58;x<58;x+=4)for(const lower of [true,false])for(const side of [-1,1]){
-    const parts=shellBay(x,side,breachX,lower);
-    if(parts.solids.length)place((lower?'b2-':'freeboard-')+(x+58)+'-'+(side<0?'port':'starboard'),
-      x< -20?'bow':x<20?'mid':'stern',parts,[x,lower?-36.5:-32,0]);
+  const shellRuns=Array.from({length:4},()=>[] as ShellBay[]);
+  for(let x=-58;x<58;x+=4){
+    for(const [i,[lower,side]] of [[true,-1],[true,1],[false,-1],[false,1]].entries()){
+      const isLower=lower===true, sign=side===-1?-1:1;
+      const b=shellBay(x,sign,breachX,isLower);
+      if(!hullLegacySolids.get(b.p)!.length)continue;
+      shellRuns[i].push({...b,x});
+      place((isLower?'b2-':'freeboard-')+(x+58)+'-'+(sign<0?'port':'starboard'),
+        x< -20?'bow':x<20?'mid':'stern',b.p,[x,isLower?-36.5:-32,0]);
+    }
   }
+  shellRuns.forEach((bays,i)=>mergeShellRun(bays,i%2===0?-1:1,breachX,i<2));
   const bulb=new RoomParts('bulb');
   for(let n=0;n<18;n++){
     const r=Math.sqrt(1-((n+.5-9)/9)**2);

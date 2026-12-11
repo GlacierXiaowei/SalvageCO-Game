@@ -13,6 +13,7 @@ export const deckCollisionViews: { name:string; eye:V3; look:V3 }[] = [
 ];
 
 type Station = { key:string; pos:V3; parts:()=>RoomParts; turns:number; outside:boolean };
+const sideShell=(key:string)=>/^(b2-|freeboard-)/.test(key);
 
 function exteriorComparisonPieces(deck:DisplayPiece[], hull:ReturnType<typeof hullPieces>):Station[] {
   const byKey=new Map<string,Station>();
@@ -33,7 +34,7 @@ function exteriorStation(p:Station) {
   const a=-p.turns*Math.PI/2, c=Math.cos(a),s=Math.sin(a);
   const look:V3=[p.pos[0]+x*c+z*s,p.pos[1]+(low[1]+high[1])/2,p.pos[2]-x*s+z*c];
   const side=p.key.endsWith('-port')?-1:1;
-  const shell=/^(b2-|freeboard-)/.test(p.key);
+  const shell=sideShell(p.key);
   const eye:V3=[look[0]+(shell?0:3),look[1]+(shell?.7:2.8),
     look[2]+side*(shell?4:Math.max(4,Math.min(8,(high[2]-low[2])/2+2)))];
   return {name:p.key,eye,look};
@@ -91,9 +92,18 @@ export function collisionLab(seed=1854627974) {
     pieces.push({ key:'plate', pos:support, turns:0, parts:() => new RoomParts('plate'), outside:false,
       plates:[{ pos:support, size:[6,.25,6] }] });
   }
-  for(const [i,p] of exteriorComparisonPieces(l0ShipDeck(seed),hullPieces()).entries()){
+  const exterior=exteriorComparisonPieces(l0ShipDeck(seed),hullPieces());
+  for(const [i,p] of exterior.filter(p=>!sideShell(p.key)).entries()){
     const pos:V3=[(i%7)*44,y,64+Math.floor(i/7)*36];
     const isolated={...p,pos,outside:false};
+    pieces.push(isolated);
+    const {name,eye,look}=exteriorStation(isolated);
+    view(name,eye,look);
+  }
+  // A shallow offset bay can share a collider with its neighbours. Keep the
+  // original layout of the hull strip in the lab so those spans still line up.
+  for(const p of exterior.filter(p=>sideShell(p.key))){
+    const isolated={...p,pos:[p.pos[0],p.pos[1],p.pos[2]+380] as V3};
     pieces.push(isolated);
     const {name,eye,look}=exteriorStation(isolated);
     view(name,eye,look);
