@@ -201,7 +201,10 @@ it('releases the formal lobby for the dive, unloads at settlement and returns vi
     expect(session.settlement?.outcome).toBe('failure');
     expect(session.company.equipment.carried.every(key => key === null)).toBe(true);
     expect(session.company.equipment.instances?.[carried]).toBeUndefined();
-    expect(f.ctx.salvagePlayer.desiredStage()).toBe('none');
+    expect(f.ctx.salvagePlayer.desiredStage()).toBe('dive');
+    expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'dive', sceneReady: true });
+    expect(f.counts()).toEqual({ camera: 1, mesh: 1 });
+    f.post('result-release-scene');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'none', sceneReady: false, entity: null }));
     expect(f.counts()).toEqual({ camera: 0, mesh: 0 });
     expect(f.leases.size).toBe(0);
@@ -241,6 +244,7 @@ it('projects completed dive scene and view asset milestones before binding, then
     expect(reports.at(-1)?.sceneLoadStage).toBe('LOADING // 正在预热海底光影');
     f.post('abort');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('result'));
+    f.post('result-release-scene');
     await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'none', sceneLoadProgress: 0, sceneLoadStage: '' }));
     expect(f.resourceLeases.size).toBe(0);
   } finally { resume(); await f.dispose(); }

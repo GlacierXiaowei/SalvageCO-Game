@@ -379,7 +379,7 @@ it.each(['oxygen', 'breach'] as const)('settles %s immediately in reduced-motion
   expect(frames.size).toBe(0);
 });
 
-it('scatters dive HUD on entry, keeps 3D canvas visible without prompt until curtain/skip, and handles Space across pages', async () => {
+it.each(['success', 'failure'] as const)('keeps the 3D canvas visible until the %s settlement curtain covers it', async phase => {
   const win = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = win.document;
   const startedAt = performance.now();
@@ -437,8 +437,8 @@ it('scatters dive HUD on entry, keeps 3D canvas visible without prompt until cur
     }, { interval: 5 });
 
     // Transition dive -> result while 3D scene is temporarily kept as backdrop.
-    s.dive.phase = 'failure';
-    s.dive.failure = 'oxygen';
+    s.dive.phase = phase;
+    if (phase === 'failure') s.dive.failure = 'oxygen';
     finishDive(s);
     animateRecords.length = 0;
     sendState('dive');

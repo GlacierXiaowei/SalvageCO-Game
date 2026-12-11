@@ -126,7 +126,7 @@ const player: Plugin = {
     const freePreview = () => session.screen === 'base' && (lobbyPreview || state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
       if (session.screen === 'dive') return 'dive';
-      if (session.screen === 'result') return 'none';
+      if (session.screen === 'result') return resultBackdropActive ? 'dive' : 'none';
       return lobbyPreview || state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : formalLobby ? 'lobby' : 'none';
     };
     const stageAvailable = () => state.sceneReady && (fixedEntity !== null
