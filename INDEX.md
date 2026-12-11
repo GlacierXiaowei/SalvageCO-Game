@@ -17,7 +17,8 @@
 | S10 / S11 合同、结算、修补、升级 | [流程](src/logic/session.ts)、[账本](src/logic/economy.ts)、[合同表](src/data/config.ts) | [经济测试](src/logic/__tests__/economy.test.ts)、[旧大厅循环脚本](scripts/hub-loop.mjs) |
 | S12 肉鸽 | 设计阶段 | 见系统清单 |
 | S13 大厅与 2D 基地 | [2D 大厅与预览](#界面frontend-根)、[玩家插件](assets/player/player.ts)、（旧 3D 大厅遗留：[设施数据](src/data/hub.ts)、[交互规则](src/logic/hub.ts)与[模型](src/data/hub-model.ts)） | [UI 测试](assets/ui/__tests__/ui.test.ts)、[旧大厅规则测试](src/logic/__tests__/hub.test.ts) |
-| S15 HUD、菜单、文案、引导、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[样式分片](assets/ui/styles/)、[Token 分域](assets/ui/tokens/)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[引导](src/logic/tutorial.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[引导和存档测试](src/logic/__tests__/tutorial.test.ts) |
+| S15 HUD、菜单、文案、存档 | [前端源码与预览](#界面frontend-根)、[HTML](assets/salvage.ui.html)、[样式分片](assets/ui/styles/)、[Token 分域](assets/ui/tokens/)、[控制器](assets/ui/guide-controller.ts)、[文案](src/data/zh.ts)、[存档](src/logic/save.ts) | [UI 测试](assets/ui/__tests__/ui.test.ts)、[存档测试](src/logic/__tests__/save.test.ts) |
+| S15 新手引导与开局模式 | [教学地图数据](src/data/tutorial-ship.ts)、[关卡与波次](src/logic/tutorial-scene.ts)、[引导框](assets/ui/tutorial-overlay.ts)、[引导框 Token](assets/ui/tokens/tutorial.ts)、[开局配置](src/logic/game-mode.ts) | [教学关测试](src/logic/__tests__/tutorial-scene.test.ts)、[引导框测试](assets/ui/__tests__/tutorial-overlay.test.ts)、[模式测试](src/logic/__tests__/game-mode.test.ts) |
 | UI-T7 深海秘宝 | [抽奖与保底](src/logic/treasure-gacha.ts)、[抽奖机](assets/ui/treasure-page.ts)、[Token](assets/ui/tokens/treasure.ts)、[样式](assets/ui/styles/08-treasure.css) | [抽奖与存档测试](src/logic/__tests__/treasure-gacha.test.ts)、[界面流程测试](assets/ui/__tests__/treasure-flow.test.ts) |
 | UI-T8 核心潜能 | [成长与携带](src/logic/core-potential.ts)、[潜能页](assets/ui/potential-page.ts)、[说明与详细弹窗](assets/ui/potential-modals.ts)、[页面交互](assets/ui/potential-flow.ts)、[Token](assets/ui/tokens/potential.ts)、[页面样式](assets/ui/styles/08-potential.css)、[弹窗样式](assets/ui/styles/08-potential.modals.css) | [成长与存档测试](src/logic/__tests__/core-potential.test.ts)、[潜能流程测试](assets/ui/__tests__/potential-flow.test.ts)、[整备台流程测试](assets/ui/__tests__/contract-flow.test.ts) |
 | S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[常驻播放](src/view/sound-view.ts)、[探索音效](src/view/dive-audio.ts)、[战斗与怪物音效](src/view/combat-audio.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[探索音效测试](src/logic/__tests__/dive-audio.test.ts)、[战斗音效测试](src/logic/__tests__/combat-audio.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
@@ -46,8 +47,12 @@ pnpm exec forgeax project preview --port 4178
 | **5 武器/道具木桩靶场** | `?room-lab=combat` | 数字键切武器/道具、左键点按/长按攻击、`E` 冲刺、`R` 换弹、`T` 重置、`H` 模拟受击 |
 | **5 种怪物静态展台** | `?room-lab=monsters&nv=1` | `1–5` / `PageUp/Down` 查看溺尸/异化电鳗/深海巨蛛/锈钟寄居蟹/锈铁重装潜航傀与变异雾粒 |
 | **5 怪实怪实战场** | `?room-lab=arena` | `F1–F6` 刷怪、`K` 切换主动交战/木桩呆立，同套武器沙盒按键 |
+| **旧木船新手实战** | `?tutorial-lab=1` | 从潜艇旁开始，按距离信标前往训练、实战和撤离；可加 `&nv=1` 测试夜视初始开启 |
+| **普通与快速开局** | `?mode=normal` / `?mode=fast` | 验证对应开局配置、秘宝首次十连及晋升轨道 |
 | **体素材质样张** | `?gallery` | `1` 浅水、`2` 深水、`3` 跳转 room-lab、`N` 夜视仪 |
-| **2D UI 组件样板** | `?ui-preview=1` | 可加 `&ui-kit=light` 或 `&ui-kit=dark` 单独预览亮/暗双端组件 |
+| **2D UI 组件样板** | `?ui-preview=1` | 可加 `&ui-kit=light` 或 `&ui-kit=dark`；深色样板可试引导框模式与位置 |
+
+木桩和实怪靶场可加 `&hit-details=1` 查看准星下方的打击详情。
 
 简写入口：`?combat-lab`、`?monster-lab`、`?container-lab`、`?render-lab` 分别进入木桩靶场、静态怪物展台、容器展台、体素材质样张。
 
@@ -111,8 +116,8 @@ pnpm exec forgeax project preview --port 4178
 | voxelize.ts | `voxelize(model, unit, range?)`：把用米描述的几何体栅格化成 `VoxelGrid`；给了 `range` 就只生成这一块（分块生成）；`modelBounds`、`modelCells` | art §8.2 |
 | placement.ts | 容器和散落物品的摆放：`containerFacing`（正面朝走廊）、`containerPose`（箱盖 / 柜门绕铰链转）、`containerPoint`、`itemLift`、`ITEM_SPIN`、`ITEM_AURA`（紫 / 金 / 红物品的品质色点光） | loot、art |
 | gallery.ts | 样张预览场景摆放 `galleryLayout`（小件前排台子上、大件后排） | art §8.1 |
-| tutorial.ts | 新手引导：`TUTORIAL_STEPS`、`stepTutorial`（只观察不改状态，做到了才进下一步）、`acknowledgeWelcome`、`finishTutorial` | 新增方向 |
-| save.ts | 存档的取出与校验：`toSave`、`parseSave`、`applySave`。只存公司账本和引导是否做完 | 新增方向 |
+| tutorial-scene.ts、game-mode.ts | 旧木船的信标、空气墙和实战波次；普通与快速开局配置 | S15 |
+| save.ts | `toSave`、`parseSave`、`applySave`：公司、装备、成长状态与引导完成标记的存读及旧档兼容 | S15 |
 | sound-cues.ts | 电鳗日常、追击与受击声音的触发、计时及空间可听条件 | S16 |
 | projection.ts | 发给界面的唯一状态出口；不含未开容器内容、隐藏鉴定倍率、怪物位置 | loot §6.2 |
 | loot.ts、inventory.ts、opening.ts | 品质 / 物品 / 古董抽取与鉴定、背包与替换、开箱曲线 | loot §6.2–6.5、inventory §7.1–7.2 |
