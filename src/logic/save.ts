@@ -106,12 +106,17 @@ function migrateLootProfile(raw: unknown): unknown {
 function parseTreasure(raw: unknown): TreasureState | null {
   if (raw === undefined) return createTreasureState();
   if (typeof raw !== 'object' || raw === null) return null;
-  const { pityBlueSkin, pityPurpleSkin, pityTicket, ownedSkins, totalDraws, drawSeed } = raw as Partial<TreasureState>;
-  if (!whole(pityBlueSkin, TREASURE_PITY_CAPS.pityBlueSkin) || !whole(pityPurpleSkin, TREASURE_PITY_CAPS.pityPurpleSkin)
+  const { pityBlueSkin, pityPurpleSkin, pityGold, pityTicket, ownedSkins, totalDraws, drawSeed } = raw as Partial<TreasureState>;
+  const purpleLimit = pityGold === undefined ? 60 : TREASURE_PITY_CAPS.pityPurpleSkin;
+  if (!whole(pityBlueSkin, TREASURE_PITY_CAPS.pityBlueSkin) || !whole(pityPurpleSkin, purpleLimit)
+    || (pityGold !== undefined && !whole(pityGold, TREASURE_PITY_CAPS.pityGold))
     || !whole(pityTicket, TREASURE_PITY_CAPS.pityTicket) || !whole(totalDraws) || !whole(drawSeed, 0xffff_ffff)) return null;
   if (!Array.isArray(ownedSkins) || new Set(ownedSkins).size !== ownedSkins.length
     || ![...ownedSkins].every(id => TREASURE_SKINS.some(skin => skin.id === id))) return null;
-  return { pityBlueSkin, pityPurpleSkin, pityTicket, ownedSkins: [...ownedSkins].sort(), totalDraws, drawSeed };
+  return {
+    pityBlueSkin, pityPurpleSkin: Math.min(pityPurpleSkin, TREASURE_PITY_CAPS.pityPurpleSkin),
+    pityGold: pityGold ?? 0, pityTicket, ownedSkins: [...ownedSkins].sort(), totalDraws, drawSeed,
+  };
 }
 
 /** 校验外部读回来的数据；任何一项不对就整份不要，按新档开始。 */

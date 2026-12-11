@@ -739,7 +739,7 @@
   --fx-treasure-draw-label-font: 26px;
   --fx-treasure-draw-price-font: 32px;
   --fx-treasure-modal-width: 920px;
-  --fx-treasure-modal-height: 620px;
+  --fx-treasure-modal-height: 720px;
   --fx-treasure-modal-header: 78px;
   --fx-treasure-modal-wedge-top: 224px;
   --fx-treasure-modal-wedge-bottom: 196px;
@@ -755,14 +755,14 @@
   --fx-treasure-modal-tag-w: 124px;
   --fx-treasure-modal-tag-h: 42px;
   --fx-treasure-modal-tag-font: 18px;
-  --fx-treasure-modal-row-gap: 20px;
-  --fx-treasure-modal-pity-h: 66px;
+  --fx-treasure-modal-row-gap: 12px;
+  --fx-treasure-modal-pity-h: 96px;
   --fx-treasure-modal-copy-gap: 20px;
   --fx-treasure-modal-copy-line: 32px;
   --fx-treasure-modal-confirm-x: 658px;
-  --fx-treasure-modal-confirm-y: 516px;
+  --fx-treasure-modal-confirm-y: 616px;
   --fx-treasure-modal-dot-x: 40px;
-  --fx-treasure-modal-dot-y: 532px;
+  --fx-treasure-modal-dot-y: 632px;
   --fx-treasure-modal-dot-size: 5px;
   --fx-treasure-modal-dot-step-x: 16px;
   --fx-treasure-modal-dot-step-y: 14px;
@@ -7633,7 +7633,7 @@ button.pop-slot {
   font-variant-numeric: tabular-nums;
 }
 
-/* ENFcc — 五条规则说明 */
+/* ENFcc — 抽奖规则与品质说明 */
 .treasure-info-panel {
   width: var(--fx-treasure-modal-width);
   height: var(--fx-treasure-modal-height);
@@ -7683,7 +7683,7 @@ button.pop-slot {
   gap: var(--fx-treasure-modal-copy-gap);
 }
 
-.treasure-rule-row:nth-child(3) { height: var(--fx-treasure-modal-pity-h); }
+.treasure-rule-row:nth-child(3) { min-height: var(--fx-treasure-modal-pity-h); height: auto; }
 
 .treasure-rule-label {
   flex: none;
@@ -7705,7 +7705,7 @@ button.pop-slot {
   font-size: var(--fx-font-size-section);
   font-weight: 700;
   line-height: var(--fx-treasure-modal-copy-line);
-  white-space: pre;
+  white-space: pre-line;
 }
 
 .treasure-info-confirm {
