@@ -656,6 +656,10 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy']);
   expect(company.kits).toBe(2);
   const repairKey0 = company.equipment.carried[0]!;
+  company.equipment.instances![repairKey0].uses = 3;
+  v.update();
+  await vi.waitFor(() => expect(carry(0).querySelector<HTMLElement>('.pop-slot-bar-fill')?.style.width).toMatch(/^50(?:\.0)?%$/));
+  expect(carry(1).querySelector('.pop-slot-bar')).toBeNull();
   expect(repairKey0).toMatch(/^inst:repair:\d+$/);
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
 

@@ -447,7 +447,7 @@ export function sellEquipmentItems(c: Company, keys: readonly string[]): number 
   return total;
 }
 
-export type EquipmentToolView = Omit<EquipmentProduct, 'price'> & { key: string };
+export type EquipmentToolView = Omit<EquipmentProduct, 'price'> & { key: string; durabilityRatio?: number };
 export type EquipmentStockView = EquipmentToolView |
   { key: string; id: ItemId; name: string; category: 'loot'; icon: string; quality: Quality; price: number; antique: boolean };
 export type EquipmentGearView = {
@@ -473,6 +473,8 @@ export function carriedToolView(key: string, instance?: EquipmentInstance): Equi
   const mines = mineCount(key);
   const product = products.get(productIdOfKey(key))!;
   const view = toolView(product, key);
+  if (product.id === 'saw') view.durabilityRatio = (instance?.seconds ?? ARSENAL.saw.seconds) / ARSENAL.saw.seconds;
+  if (product.id === 'repair') view.durabilityRatio = (instance?.uses ?? (repairUses(key) || ARSENAL.repair.capacity)) / ARSENAL.repair.capacity;
   if (product.id === 'repair') view.name += ' ' + (instance?.uses ?? (repairUses(key) || ARSENAL.repair.capacity)) + '/' + ARSENAL.repair.capacity;
   else if (mines) view.name = LAB_NAMES.mine + ' ×' + mines;
   else if (rounds) view.name += ' ×' + rounds;
@@ -490,7 +492,7 @@ function countInstancedById(instances: Readonly<Record<string, EquipmentInstance
 
 function equipmentStock(c: Company): EquipmentStockView[] {
   const { owned, carried, instances, nightVision } = c.equipment;
-  const fixed = c.equipment.legacyFixed.filter(key => !carried.includes(key)).map(key => carriedToolView(key));
+  const fixed = c.equipment.legacyFixed.filter(key => !carried.includes(key)).map(key => carriedToolView(key, instances?.[key]));
   const instanced = Object.entries(instances ?? {})
     .filter(([key, inst]) => key.startsWith('inst:') && inst.id !== 'goggles' && nightVision?.key !== key && !carried.includes(key))
     .map(([key, instance]) => carriedToolView(key, instance));
@@ -498,7 +500,7 @@ function equipmentStock(c: Company): EquipmentStockView[] {
   const uncarriedOwned = Object.entries(owned).flatMap(([id, count]) => {
     if (id === 'repair') return [];
     const key = productKey(id);
-    return Array.from({ length: Math.max(0, count - countCarried(carried, key)) }, () => carriedToolView(key));
+    return Array.from({ length: Math.max(0, count - countCarried(carried, key)) }, () => carriedToolView(key, instances?.[key]));
   });
   const uncarriedLegacyRepairs = Array.from(
     { length: Math.max(0, legacyRepairCount - countCarried(carried, REPAIR_KIT_KEY)) },

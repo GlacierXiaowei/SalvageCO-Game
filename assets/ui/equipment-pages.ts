@@ -1,6 +1,6 @@
 import type { SoundId } from '../../src/data/sounds.ts';
 import { money } from '../../src/data/zh.ts';
-import { emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, type CarriedSlot,
+import { carriedToolView, emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, type CarriedSlot,
   type EquipmentBayView, type EquipmentGearView, type EquipmentId, type EquipmentStockView,
   type EquipmentToolView, type RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
 import { GOGGLES_REPAIR_PER_MINUTE, REPAIR_USE_PRICE } from '../../src/logic/consumable-slots.ts';
@@ -250,7 +250,8 @@ function gearPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
 
 function stockSlot(ctx: Ctx, item: EquipmentStockView | null, selected: boolean, onSelect?: () => void) {
   const slot = popSquareSlot(ctx, { theme: 'light', selected, iconSrc: item ? itemIcon(item) : undefined,
-    label: item?.name, action: onSelect ? 'equipment-stock' : undefined });
+    label: item?.name, durabilityRatio: item?.category === 'loot' ? undefined : item?.durabilityRatio,
+    action: onSelect ? 'equipment-stock' : undefined });
   slot.classList.add('equipment-slot');
   if (!item) {
     slot.classList.add('equipment-slot-empty');
@@ -289,7 +290,7 @@ function carryPanel(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
   };
   const slots = view.carried.map((carried, index) => {
     const pending = state.pending[index];
-    const item: EquipmentToolView | null = pending === null ? carried : { ...shopProducts.get(pending)!, key: pending };
+    const item: EquipmentToolView | null = pending === null ? carried : { ...carriedToolView('product:' + pending), key: pending };
     let suppressClick = false;
     const select = item ? () => {
       if (suppressClick) { suppressClick = false; return; }

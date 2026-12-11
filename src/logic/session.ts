@@ -97,7 +97,7 @@ export function acceptContract(session: Session, contract: ContractId, progress:
 export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false,
   progress: ContractProgress = warehouseLoot ? 'profile' : 'legacy', location?: string): boolean {
   if (session.screen !== 'base') return false;
-  if (warehouseLoot && validateCarriedShellPacks(session.company.equipment.carried) !== null) return false;
+  if (validateCarriedShellPacks(session.company.equipment.carried) !== null) return false;
   if (!payFee(session.company, contract, feeOverride, progress)) return false;
   session.diveFee = feeOverride ?? CONTRACTS[contract].fee;
   session.diveLocation = location;
@@ -111,20 +111,19 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     if (spent) session.launchRepair = { spent, durability };
   }
   session.seed += 1;
-  const loadout = warehouseLoot || company.equipment.carried.some(key => key !== null) ? company.equipment.carried : undefined;
-  const kits = loadout ? 0 : company.kits;
-  const repairItemCount = loadout ? loadout.filter(isStockRepairSlot).length : kits;
+  const loadout = company.equipment.carried;
+  const repairItemCount = loadout.filter(isStockRepairSlot).length;
   const limits = equipmentLimits(company);
   // The legacy contract entry keeps the original upgrade stats for existing callers.
   if (!warehouseLoot) {
     limits.capacityKg = upgradeValue(company, 'capacity');
     limits.maxDurability = upgradeValue(company, 'suit');
   }
-  const hasNightVision = warehouseLoot ? Boolean(company.equipment.nightVision) : false;
-  const nightVisionSeconds = warehouseLoot ? (company.equipment.nightVision?.seconds ?? 0) : 0;
+  const hasNightVision = Boolean(company.equipment.nightVision);
+  const nightVisionSeconds = company.equipment.nightVision?.seconds ?? 0;
   session.dive = createDive(session.seed, {
-    contract, kits, loadout, ...limits,
-    instances: warehouseLoot ? company.equipment.instances : undefined,
+    contract, loadout, ...limits,
+    instances: company.equipment.instances,
     hasNightVision, nightVisionSeconds, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
   });
   // 带上的修复器先出库，回来时把没用完的还回去（仅仓库携带流）。

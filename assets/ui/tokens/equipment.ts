@@ -106,6 +106,8 @@ export const EQUIPMENT_LAYOUT = {
   'shop-icon': 40,
   'carry-y': 96,
   'slot-size': 88,
+  'slot-meter-inset': 2,
+  'slot-meter-height': 8,
   'carry-gap': 16,
   'carry-count-y': 20,
   'carry-note-y': 309,
@@ -128,6 +130,7 @@ export const EQUIPMENT_COLORS = {
   selected: '#FFFBEB',
   empty: '#F1F5F9',
   'drop-target': '#E0F7FA',
+  'slot-meter-track': '#E2E8F0',
 } as const;
 
 export const EQUIPMENT_CSS_VARIABLES = {
