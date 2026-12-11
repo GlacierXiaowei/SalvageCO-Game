@@ -35,14 +35,22 @@ describe('five-deck chart rooms', () => {
     expect(chartAt([24, -23.9, 0])).toMatchObject({ deck: 'L+1', onDeck: true });
     expect(chartAt([24, -20.1, 0])).toMatchObject({ deck: 'L+1', onDeck: true });
     expect(chartAt([24, -19.9, 0])).toMatchObject({ deck: 'L+2', onDeck: true });
-    expect(chartAt([17, -19, -10])).toMatchObject({ deck: 'L0', onDeck: false });
-    expect(chartAt([40, -23, -7])).toMatchObject({ deck: 'L0', onDeck: false });
-    expect(chartAt([-24, -19, 0])).toMatchObject({ deck: 'L0', onDeck: false });
+    expect(chartAt([17, -19, -10])).toMatchObject({ deck: 'L0', onDeck: true });
+    expect(chartAt([40, -23, -7])).toMatchObject({ deck: 'L0', onDeck: true });
     expect(chartAt([-6, -30, 1])).toMatchObject({ deck: 'B2', onDeck: true });
   });
 });
 
 describe('exploration', () => {
+  it('reveals the local L0 map above the cargo stacks, inside the deck footprint and height limit', () => {
+    const explored = new Set<string>();
+    expect(reveal(explored, [-24, -16, 0])).toBe(true);
+    expect(reveal(explored, [-20, -12, 0])).toBe(true);
+    expect(reveal(explored, [-16, -11.9, 0])).toBe(false);
+    expect(reveal(explored, [-20, -16, -12])).toBe(false);
+    expect([...explored]).toEqual(['L0:-24:0', 'L0:-20:0']);
+  });
+
   it('reveals nothing in open water above the wreck or outside the hull', () => {
     const explored = new Set<string>();
     expect(reveal(explored, SUB_DIVE.spawn)).toBe(false);

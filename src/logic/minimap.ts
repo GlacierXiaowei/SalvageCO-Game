@@ -27,7 +27,7 @@ export interface Mark {
   label?: string;
 }
 
-const DECK_HEIGHT = SHIP_SHELLS['L+2'].floor - SHIP_SHELLS['L+1'].floor;
+const L0_CHART_CLEARANCE = 16;
 const MARK_STEP = 1;
 export const CHART_CLEAR_RADIUS = 2.5;
 export const CHART_FOG_RADIUS = 3.5;
@@ -99,7 +99,7 @@ export function chartAt([x, y, z]: readonly number[]): { deck: Deck; room: Room 
   if (room) return { deck: room.deck, room, onDeck: true };
   const floor = SHIP_SHELLS.L0.floor;
   const deck = y >= floor ? 'L0' : deckAt(y);
-  return { deck, room: null, onDeck: y >= floor && y < floor + DECK_HEIGHT && withinDeck('L0', x, z) };
+  return { deck, room: null, onDeck: y >= floor && y <= floor + L0_CHART_CLEARANCE && withinDeck('L0', x, z) };
 }
 
 const markKey = (deck: Deck, column: number, row: number) => `${deck}:${column}:${row}`;
