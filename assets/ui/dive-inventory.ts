@@ -1,5 +1,6 @@
 import { packRounds, SHELL_PACK } from '../../src/logic/shell-packs.ts';
-import { mineCount, repairUses } from '../../src/logic/consumable-slots.ts';
+import { mineCount } from '../../src/logic/consumable-slots.ts';
+import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
@@ -50,7 +51,6 @@ function formatLoadoutCount(s: State, item: { readonly id: string; readonly key?
   if (item.id === SHELL_PACK && item.key) return String(packRounds(item.key));
   if (item.id === 'shotgun') return String(s.shotgunAmmo);
   if (item.id === 'shockMine') return `×${item.key ? mineCount(item.key) : s.mines}`;
-  if (item.id === 'repair') return `×${item.key ? repairUses(item.key) : s.kits}`;
   return undefined;
 }
 
@@ -312,7 +312,9 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     const item = loadout[slotIndex] ?? null;
     const isActive = s.activeSlot === slotIndex;
     const countText = item ? formatLoadoutCount(s, item) : undefined;
-    const durabilityRatio = item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio : undefined;
+    const durabilityRatio = item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio
+      : item?.id === 'repair' ? (s.loadout ? s.loadout[slotIndex]?.durabilityRatio : s.kits / ARSENAL.repair.capacity)
+      : undefined;
     const node = popSquareSlot(uiCtx, {
       size: 'bag',
       theme: 'dark',
