@@ -18,7 +18,7 @@ import { BG_PLATES, LOADING_STATUSES, applyBgPlate } from './registry.ts';
 import { createGuideView, type BasePage, type GuideView, type State } from './guide-view.ts';
 import { createShowcase } from './showcase.ts';
 import { createDiveResult } from './dive-result.ts';
-import { createDiveHud, resetHitmark, syncHitmark, syncHurtFlash } from './dive-hud.ts';
+import { createDiveHud, createHitmark, syncHurtFlash } from './dive-hud.ts';
 import { createLoadingFlow } from './loading-flow.ts';
 import { createEquipmentView } from './equipment-view.ts';
 import { createModalStack, type ModalEntry } from './modal-stack.ts';
@@ -169,9 +169,9 @@ export async function createGuideUi(
   const combatHurt=combatOverlay.querySelector<HTMLElement>('[data-combat-hurt]')!;
   const combatStun=combatOverlay.querySelector<HTMLElement>('[data-combat-stun]')!;
   const combatStunVeil=combatOverlay.querySelector<HTMLElement>('[data-combat-stun-veil]')!;
-  const combatMark=combatOverlay.querySelector<HTMLElement>('[data-combat-hitmark]')!;
+  const combatMark=createHitmark(combatOverlay.querySelector<HTMLElement>('[data-combat-hitmark]')!);
   const combatReticle=combatOverlay.querySelector<HTMLElement>('.reticle')!;
-  let lastHurtAt=-10, lastMarkAt=-10;
+  let lastHurtAt=-10;
   let combatBarRatio = 0;
   let combatBarColor: string = COLORS.hazardYellow;
   let lastCombatBarKey = '';
@@ -575,8 +575,8 @@ export async function createGuideUi(
     combatOverlay.hidden=!combat;
     slot('lab-location').classList.toggle('combat',!!combat);
     if(combat) {
-      // 楼梯井安全区内不可攻击：隐藏准心。
-      combatReticle.style.visibility=combat.safe?'hidden':'';
+      const reticleVisible = s.pointerLocked && !combat.safe;
+      combatReticle.style.visibility = reticleVisible ? '' : 'hidden';
       combatSpearBar.hidden=!combat.spear.active;
       combatSpearFill.style.width=(combat.spear.progress*100)+'%';
       combatAction.hidden=!combat.bar;
@@ -596,15 +596,14 @@ export async function createGuideUi(
       combatHit.hidden = !combatHit.textContent;
       lastHurtAt = syncHurtFlash(combatHurt, combat.hurtAt, combat.time, lastHurtAt);
       // 打中目标：准星中央 ✕ 闪一下（白 = 血肉，灰蓝 = 护盾挡下，红 = 击杀）。
-      lastMarkAt = syncHitmark(combatMark, combat.markAt, combat.time, combat.mark, lastMarkAt);
+      combatMark.sync(reticleVisible, combat.markAt, combat.time, combat.mark);
       // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。
       const stunned=combat.stun>0;
       combatStun.hidden=!stunned; combatStunVeil.hidden=!stunned;
       if(stunned) combatStun.textContent='眩晕 '+combat.stun.toFixed(1)+'s';
       text('lab-location',combat.status+'\n'+combat.keys+'　N '+(s!.nightVision?'夜视':'头灯'));
     } else {
-      lastMarkAt = -10;
-      resetHitmark(combatMark);
+      combatMark.reset();
       if (s?.roomLab) {
         const [x, y, z] = s.position;
         const nvLabel = s.nightVision ? '夜视仪: 开' : '夜视仪: 关(头灯)';
