@@ -1,14 +1,34 @@
 import type { Point, Solid } from '../data/ship.ts';
 import {
   TUTORIAL_ARENA_BOUNDS, TUTORIAL_ARENA_FLOOR, TUTORIAL_DUMMIES, TUTORIAL_GATES, TUTORIAL_SAFE_ROOM, TUTORIAL_SUB,
-  TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, tutorialShipSolids,
+  TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, TUTORIAL_SAFE_ROOM_WAYPOINT, TUTORIAL_CHECKPOINT, tutorialShipSolids,
   type TutorialGateId, type TutorialWaypoint,
 } from '../data/tutorial-ship.ts';
 import { createArena, spawnArenaPlacements, type ArenaPlacement, type ArenaSandbox } from './monster-arena.ts';
 
 export const TUTORIAL_WAVE_DELAY = 1.0;
 
-export type TutorialEncounterPhase = 'idle' | 'fighting' | 'waiting' | 'cleared';
+export type TutorialEncounterPhase = 'idle' | 'fighting' | 'waiting' | 'waiting_crab_brief' | 'cleared';
+export type TutorialWaypointStage = 'none' | 'front' | 'dummies' | 'combat' | 'chest' | 'safe-room' | 'extract';
+export type TutorialWaveState = 'idle' | 'wave1' | 'wave2' | 'waiting_crab_brief' | 'wave3' | 'cleared';
+
+const flowWaypoints: Record<Exclude<TutorialWaypointStage, 'none'>, Pick<TutorialWaypoint, 'id' | 'pos'>> = {
+  front: TUTORIAL_WAYPOINTS[0], dummies: TUTORIAL_WAYPOINTS[1], combat: TUTORIAL_WAYPOINTS[2],
+  chest: TUTORIAL_WAYPOINTS[3], 'safe-room': TUTORIAL_SAFE_ROOM_WAYPOINT, extract: TUTORIAL_WAYPOINTS[4],
+};
+
+export function isTutorialWaypointStage(value: unknown): value is TutorialWaypointStage {
+  return value === 'none' || (typeof value === 'string' && Object.hasOwn(flowWaypoints, value));
+}
+
+export function tutorialFlowWaypoint(stage: TutorialWaypointStage) {
+  return stage === 'none' ? null : flowWaypoints[stage];
+}
+
+export function tutorialWaveState(enc: TutorialEncounter): TutorialWaveState {
+  if (enc.phase === 'idle' || enc.phase === 'cleared' || enc.phase === 'waiting_crab_brief') return enc.phase;
+  return enc.wave === 1 ? 'wave1' : enc.wave === 2 ? 'wave2' : 'wave3';
+}
 
 export interface TutorialEncounter {
   wave: number;
@@ -73,7 +93,7 @@ function spawnWave(enc: TutorialEncounter, arena: ArenaSandbox, waveNumber: numb
  * - 击杀第 2 波全部怪后 1s 自动刷第 3 波（1 只寄居蟹）
  * - 第 3 波击杀后标记 cleared = true
  */
-export function stepTutorialEncounter(enc: TutorialEncounter, arena: ArenaSandbox, dt: number): TutorialEncounterStepResult {
+export function stepTutorialEncounter(enc: TutorialEncounter, arena: ArenaSandbox, dt: number, pauseBeforeCrab = false): TutorialEncounterStepResult {
   if (enc.cleared) return { spawnedWave: null, justCleared: false };
 
   const stepDt = Math.max(0, dt);
@@ -90,6 +110,10 @@ export function stepTutorialEncounter(enc: TutorialEncounter, arena: ArenaSandbo
       enc.cleared = true;
       enc.delayLeft = 0;
       return { spawnedWave: null, justCleared: true };
+    }
+    if (pauseBeforeCrab && enc.wave === 2) {
+      enc.phase = 'waiting_crab_brief';
+      return { spawnedWave: null, justCleared: false };
     }
     enc.phase = 'waiting';
     enc.delayLeft = TUTORIAL_WAVE_DELAY;
@@ -135,6 +159,21 @@ export function openTutorialGate(state: TutorialSceneState, gateId: TutorialGate
   return true;
 }
 
+export function spawnTutorialCrab(state: TutorialSceneState, arena: ArenaSandbox): boolean {
+  if (state.encounter.phase !== 'waiting_crab_brief') return false;
+  spawnWave(state.encounter, arena, 3);
+  return true;
+}
+
+export function startTutorialCheckpoint(state: TutorialSceneState, arena: ArenaSandbox): void {
+  openTutorialGate(state, 'W1');
+  openTutorialGate(state, 'W2');
+  arena.layout = { ...arena.layout, solids: tutorialSolidBoxes(state.gates) };
+  arena.position = TUTORIAL_CHECKPOINT;
+  state.encounterStarted = true;
+  spawnWave(state.encounter, arena, 1);
+}
+
 /** 合并当前生效的静态船体碰撞盒与未开启的分段空气墙。 */
 export function tutorialActiveSolids(gates: Readonly<Record<TutorialGateId, boolean>>): Solid[] {
   const solids = tutorialShipSolids();
@@ -171,12 +210,12 @@ export function stepTutorialScene(
   pos: Point,
   arena: ArenaSandbox,
   dt: number,
-  options: { startEncounter?: boolean; autoStartEncounter?: boolean } = {},
+  options: { startEncounter?: boolean; autoStartEncounter?: boolean; pauseBeforeCrab?: boolean; trackWaypoints?: boolean } = {},
 ): TutorialSceneStepResult {
   const openedGates: TutorialGateId[] = [];
   let arrivedWaypointId: string | null = null;
 
-  const wp = activeTutorialWaypoint(state);
+  const wp = options.trackWaypoints === false ? null : activeTutorialWaypoint(state);
   if (wp && checkWaypointArrival(pos, wp)) {
     arrivedWaypointId = wp.id;
     if (!state.completedWaypoints.includes(wp.id)) state.completedWaypoints.push(wp.id);
@@ -194,7 +233,7 @@ export function stepTutorialScene(
   let spawnedWave: number | null = null;
   let justCleared = false;
   if (state.encounterStarted) {
-    const res = stepTutorialEncounter(state.encounter, arena, dt);
+    const res = stepTutorialEncounter(state.encounter, arena, dt, options.pauseBeforeCrab);
     spawnedWave = res.spawnedWave;
     justCleared = res.justCleared;
     if (justCleared && openTutorialGate(state, 'W3')) {

@@ -1,6 +1,7 @@
-import { CONTRACT_ORDER, type ContractId, type ItemId, type Quality } from '../data/config.ts';
+import { CONTRACT_ORDER, TUNING, type ContractId, type ItemId, type Quality } from '../data/config.ts';
 import { ZH } from '../data/zh.ts';
-import { createRng, itemsOf, type Rng } from './loot.ts';
+import { createRng, itemsOf, rollKind, trueValue, type Rng } from './loot.ts';
+import { TUTORIAL_CHEST } from '../data/tutorial-ship.ts';
 
 export interface ContractOffer {
   id: string;
@@ -62,6 +63,15 @@ function sampleOutputIcons(qualities: readonly Quality[], rng: Rng): ItemId[] {
     }
     return pool.splice(Math.floor(rng() * pool.length), 1);
   });
+}
+
+export function generateTutorialBoard(): ContractOffer[] {
+  const loot = rollKind(TUTORIAL_CHEST.kind, createRng(TUNING.seed));
+  const value = loot.reduce((sum, item) => sum + trueValue(item), 0);
+  return Array.from({ length: 3 }, (_, i) => ({
+    ...listings.C, id: `tutorial:${i}`, tier: 'C', title: '新手关卡',
+    estMin: value, estMax: value, outputs: loot.map(item => item.id),
+  }));
 }
 
 // 【待定】试玩参数。A 至 SSS 的每档顺延判定暂用同一个命中率。

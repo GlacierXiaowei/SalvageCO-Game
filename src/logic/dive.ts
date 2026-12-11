@@ -19,6 +19,20 @@ import { containerFacing, itemLift } from './placement.ts';
 
 export interface Container extends Berth { kind: ContainerKind; test: boolean; opening: Opening; contents: Loot[]; lid: number }
 export interface GroundItem extends Loot { uid: string; pos: Point; taken: boolean }
+export const TUTORIAL_GATE_KEYS = ['allowKeyboard', 'allowMove', 'allowVertical', 'allowSprint', 'allowWeapons',
+  'allowBag', 'allowNv', 'allowAttack', 'allowSwitch', 'allowInspect', 'allowInteract', 'allowExtract', 'allowDiscard',
+  'deathCheckpointActive'] as const;
+export type TutorialGates = Record<typeof TUTORIAL_GATE_KEYS[number], boolean>;
+export const createTutorialGates = (): TutorialGates => ({
+  allowKeyboard: false, allowMove: false, allowVertical: false, allowSprint: false, allowWeapons: false,
+  allowBag: false, allowNv: false, allowAttack: false, allowSwitch: false, allowInspect: false,
+  allowInteract: false, allowExtract: false, allowDiscard: false, deathCheckpointActive: false,
+});
+export const createTutorialSignals = () => ({
+  lookMoved: 0, movedWasd: 0, verticalMove: 0, sprinted: 0, toggledNv: 0, attacked: 0, switchedSlot: 0,
+  firedCrossbow: 0, openedBag: 0, selectedLoot: 0, closedBag: 0, inspectedWeapon: 0,
+});
+export type TutorialSignals = ReturnType<typeof createTutorialSignals>;
 interface FlyingLoot { item: GroundItem; from: Point; elapsed: number }
 export type Target = { type: 'container' | 'item'; id: string } | { type: 'boat'; id: 'boat' };
 /** 背包满时自动替换的一行提示（GDD §7.2）；只含可公开的信息。 */
@@ -44,6 +58,7 @@ export interface Dive {
   slotInstances: Record<string, EquipmentInstance> | null;
   loadedToolKeys: Partial<Record<'harpoon' | 'shotgun' | 'saw', string>>;
   tutorialMode?: boolean;
+  tutorialGates?: TutorialGates;
   extractionPoint?: Point;
 }
 export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
@@ -460,7 +475,7 @@ function resolveDropPosition(dive: Dive, position: Point, desired: Point, itemId
 
 /** 背包界面手动丢弃（GDD §7.1）：东西留在原地，变成普通场景物品，可以再捡。 */
 export function dropItem(dive: Dive, index: number, position: Point): GroundItem | null {
-  if (dive.phase !== 'playing') return null;
+  if (dive.phase !== 'playing' || dive.tutorialGates?.allowDiscard === false) return null;
   const loot = dropAt(dive.bag, index);
   if (!loot) return null;
   const angle = dive.dropCount * 2.4;
@@ -667,7 +682,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   if (pressed || input.takeAll) dive.full = false;
   let nearby = syncSelectedPickup(dive, position, input.pickupStep);
   if (pressed && target?.type === 'boat' && extractionDistance(position, dive.extractionPoint) < TUNING.interactDistance) {
-    dive.phase = 'success'; return;
+    if (dive.tutorialGates?.allowExtract !== false) dive.phase = 'success';
+    return;
   }
   const openingContainer = target?.type === 'container'
     ? dive.containers.find(c => c.id === target.id && !c.opening.done)

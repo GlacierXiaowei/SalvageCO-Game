@@ -100,6 +100,7 @@ export const TUTORIAL_ARENA_BOUNDS = {
   min: [6.5, -25.0, -6.4] as Point,
   max: [25.5, -18.5, 6.4] as Point,
 } as const;
+export const TUTORIAL_CHECKPOINT: Point = [TUTORIAL_ARENA_BOUNDS.min[0] + 0.5, TUTORIAL_SHIP.swimY, 0];
 
 export interface TutorialWaveSpawn {
   kind: MonsterModelId;
