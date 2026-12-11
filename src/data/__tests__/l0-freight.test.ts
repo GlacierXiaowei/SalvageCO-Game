@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { l0ShipDeck } from '../l0-deck-assets.ts';
-import { l0FreightModels } from '../l0-cargo.ts';
+import { l0DeckModels, l0LegacyCollisionModels, l0ShipDeck } from '../l0-deck-assets.ts';
+import { l0FreightModels, type CargoSolid } from '../l0-cargo.ts';
+import { collisionLab, deckCollisionViews } from '../collision-lab.ts';
 
 it('limits every deck freight model to 20 physical boxes, including the sloped wreck', () => {
   expect(Object.keys(l0FreightModels)).toHaveLength(17);
@@ -46,4 +47,42 @@ it('keeps the inward-opening share within 65–75% for each dive, all on accessi
   const count = l0ShipDeck(4).filter(box => box.key.endsWith('-inward-open')).length;
   expect(count / seen.size).toBeGreaterThanOrEqual(.65);
   expect(count / seen.size).toBeLessThanOrEqual(.75);
+});
+
+it('compares both torn panels and both cranes with the original physics in both deck layouts', () => {
+  const lab = collisionLab();
+  const deck = l0ShipDeck(1854627974);
+  for (const [station, legacyCount] of [
+    ['hatch-torn-2', 2498], ['hatch-torn-5', 2133], ['crane-1', 1385], ['crane-2', 1221],
+  ] as const) {
+    const key = 'l0-' + station;
+    const current = l0DeckModels[key]();
+    expect(current.solids.length, key).toBeLessThanOrEqual(30);
+    expect(current.solids.every(({min,max}) => max.every((v,i) => v > min[i]))).toBe(true);
+    expect(l0LegacyCollisionModels[key]().solids).toHaveLength(legacyCount);
+    expect(lab.pieces.filter(p => p.key === key)).toHaveLength(1);
+    expect(deck.filter(p => p.key === key)).toHaveLength(1);
+    expect(lab.stationIds).toContain(station);
+    expect(deckCollisionViews.some(view => view.name === station)).toBe(true);
+  }
+});
+
+it('preserves open vertical clearance through the torn hatch and deck space beside the crane bases', () => {
+  const panels = [2,3,4,5].flatMap(n => l0DeckModels['l0-hatch-torn-' + n]().solids) as CargoSolid[];
+  const crossesColumn = ({min,max,quat=[0,0,0,1]}:CargoSolid, x:number, z:number, margin:number) => {
+    const [a,,c,d] = quat;
+    const center = min.map((v,i) => (v+max[i])/2);
+    const dx = ((max[0]-min[0])/2)*(1-2*c*c) + (max[1]-min[1])*Math.abs(c*d);
+    const dz = ((max[2]-min[2])/2)*(1-2*a*a) + (max[1]-min[1])*Math.abs(a*d);
+    return Math.abs(center[0]-x)<dx+margin && Math.abs(center[2]-z)<dz+margin;
+  };
+  for(const [x,z] of [[-.4,0],[0,0],[2,1.5],[4.5,0],[5.6,2]])
+    expect(panels.some(box => crossesColumn(box,x,z,.3)), `${x},${z}`).toBe(false);
+  for(const x of [-2.4,7.4])
+    expect(panels.some(box => crossesColumn(box,x,0,0)), `${x},0`).toBe(true);
+  for(const n of [1,2]) {
+    const floor = l0DeckModels['l0-crane-' + n]().solids.filter(({min}) => min[1] < .5);
+    expect(floor.some(box => crossesColumn(box,0,0,0))).toBe(true);
+    expect(floor.some(box => crossesColumn(box,1.7,1.7,.25))).toBe(false);
+  }
 });

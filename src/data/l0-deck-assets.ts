@@ -1,5 +1,6 @@
 import { bowModels } from './l0-bow.ts';
-import { cargoModels, inwardFreightSlots, L0_FREIGHT_HEIGHT, L0_HATCH_BEARING, l0FreightSlots, l0HatchPlacement, mountedFreight } from './l0-cargo.ts';
+import { cargoModels, inwardFreightSlots, L0_FREIGHT_HEIGHT, L0_HATCH_BEARING, l0FreightModels, l0FreightSlots, l0HatchPlacement, mountedFreight } from './l0-cargo.ts';
+import { l0DeckContours } from './l0-deck-collision.ts';
 import { riggingModels } from './l0-rigging.ts';
 import { RoomParts } from './room-models.ts';
 import type { V3 } from './voxel-shapes.ts';
@@ -7,6 +8,19 @@ import type { V3 } from './voxel-shapes.ts';
 export const l0DeckModels: Record<string, () => RoomParts> = {
   ...cargoModels, ...riggingModels, ...bowModels,
 };
+
+export const l0LegacyCollisionModels: Record<string, () => RoomParts> = Object.fromEntries(
+  Object.entries(l0FreightModels).map(([key, make]) => [key, () => make(true)]),
+);
+for (const [key, contour] of Object.entries(l0DeckContours)) {
+  const build = l0DeckModels[key];
+  l0LegacyCollisionModels[key] = build;
+  l0DeckModels[key] = () => {
+    const parts = build();
+    parts.solids = contour(parts);
+    return parts;
+  };
+}
 
 const deck = -28, forecastle = -26;
 export type DisplayPiece = {

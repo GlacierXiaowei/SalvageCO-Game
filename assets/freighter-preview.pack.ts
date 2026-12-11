@@ -26,7 +26,7 @@ import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/m
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
-import { collisionLab } from '../src/data/collision-lab.ts';
+import { collisionLab, deckCollisionViews } from '../src/data/collision-lab.ts';
 import { RoomParts, labReducer } from '../src/data/room-models.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { DECALS } from '../src/data/decals.ts';
@@ -528,6 +528,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           stopMonsterMist=()=>{void mist.dispose();};
         }
         arrangement??=lab==='collision'?collisionLab():lab==='combat'?combatGallery():lab==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);
+        if(lab==='ship' && collisionDebug){
+          for(const {name,eye,look} of deckCollisionViews){
+            arrangement.stationIds!.push(name);
+            arrangement.views.splice(-1,0,{eye,look});
+          }
+        }
         if(lab==='ship' && query.get('station')==='submarine'){
           const at=arrangement.pieces.find(p=>p.key==='submarine')!.pos;
           arrangement.views.push({eye:add(at,[4.4,1.8,3.7]),look:at});

@@ -4,7 +4,8 @@ import { MeshFilter, MeshRenderer, PointLight, SpotLight } from '@forgeax/engine
 import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
-import { l0FreightModels, type CargoSolid } from '../data/l0-cargo.ts';
+import type { CargoSolid } from '../data/l0-cargo.ts';
+import { l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { doorClosed } from '../logic/ship-nav3d.ts';
 import { quatMul, type Quat } from '../logic/placement.ts';
@@ -139,10 +140,10 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
-    const compare=collisionDebug&&Object.hasOwn(l0FreightModels,p.key);
+    const compare=collisionDebug&&Object.hasOwn(l0LegacyCollisionModels,p.key);
     let oldSolids:CargoSolid[]|undefined;
     const spawnSolids=(moveWithDoor=true)=>((compare&&legacyCargo
-      ? (oldSolids??=l0FreightModels[p.key](true).solids)
+      ? (oldSolids??=l0LegacyCollisionModels[p.key]().solids)
       : parts.solids) as CargoSolid[]).map(({min,max,quat:localQuat})=>{
       const local:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
       const entity=world.spawn({component:Transform,data:{pos:position(local),quat:localQuat?quatMul(quat,localQuat):quat}},
@@ -174,7 +175,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     }else entities.push(...spawnSolids());
     if(compare){
       const nearby=nearbyPhysics.get(p);
-      // A fixed cargo piece has its mesh first, then its colliders. Freight has no moving parts.
+      // The compared static props store their mesh first, then their colliders.
       const bodies=()=>nearby?nearby.bodies:entities.slice(1);
       cargoDebug!.set(p,{bodies,swap(){
         const active=bodies();

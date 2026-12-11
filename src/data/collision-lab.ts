@@ -3,6 +3,13 @@ import { l0DeckModels, type DisplayPiece } from './l0-deck-assets.ts';
 import { RoomParts } from './room-models.ts';
 import type { V3 } from './voxel-shapes.ts';
 
+export const deckCollisionViews: { name:string; eye:V3; look:V3 }[] = [
+  { name:'hatch-torn-2', eye:[-9,-21,5], look:[-7.25,-28,-1] },
+  { name:'hatch-torn-5', eye:[3,-21,5], look:[.25,-28,-1] },
+  { name:'crane-1', eye:[-37,-23,4], look:[-31,-24,-1] },
+  { name:'crane-2', eye:[6,-23,6], look:[2,-24,-2] },
+];
+
 export function collisionLab() {
   const y = -28;
   const keys = Object.keys(l0FreightModels);
@@ -36,5 +43,20 @@ export function collisionLab() {
   const pos: V3 = [18, y - .125, 22.5];
   pieces.push({ key: 'plate', pos, turns: 0, parts: () => new RoomParts('plate'), outside: false,
     plates: [{ pos, size: [56, .25, 57] }] });
+  // Assemble the torn pontoons with their shared origin and no floor beneath the gap.
+  for (const bay of [3, 4]) mount('l0-hatch-torn-' + bay, [0, y, -17]);
+  for (const bay of [2, 5]) {
+    const x = bay === 2 ? -1.25 : 6.25;
+    mount('l0-hatch-torn-' + bay, [0, y, -17]);
+    view('hatch-torn-' + bay, [x, y + 5, -10], [x, y, -17]);
+  }
+  for (const n of [1, 2]) {
+    const x = 6 + n * 18;
+    mount('l0-crane-' + n, [x, y, -17]);
+    view('crane-' + n, [x + (n === 1 ? 5 : -5), y + 4, -8], [x, y + 3, -18]);
+    const support: V3 = [x, y - .125, -17];
+    pieces.push({ key:'plate', pos:support, turns:0, parts:() => new RoomParts('plate'), outside:false,
+      plates:[{ pos:support, size:[6,.25,6] }] });
+  }
   return { pieces, views, stationIds };
 }
