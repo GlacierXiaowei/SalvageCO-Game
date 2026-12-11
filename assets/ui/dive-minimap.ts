@@ -60,6 +60,7 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
   const map = slot('dive-minimap');
   const regions = map.querySelector<HTMLElement>('.dive-map-regions')!;
   const layer = createDiveMapLayer(uiCtx, regions, 'mini', fog);
+  const legend = map.querySelector<HTMLElement>('.dive-map-legend')!;
   const deck = map.querySelector<HTMLElement>('.dive-map-deck')!;
   const exit = slot('dive-exit');
   uiCtx.draw(exit, () => ({
@@ -71,13 +72,25 @@ export function createDiveMinimap({ uiCtx, rebuild, slot, show, el }: Pick<Guide
   return (state: State | null) => {
     if (!state) { layer.hide(); return; }
     const { chart, position, yaw, pitch } = state;
-    const art = EXPLORE_MAP_DECKS[chart.deck];
-    const factor = hud.mapSize / (DIVE_MAP_VIEW.miniSpanMeters * art.scale);
-    const point = deckPoint(chart.deck, position[0], position[2]);
-    layer.sync(state, chart.deck);
-    layer.paint(state, chart.deck, factor, hud.mapSize / 2 - point.x * factor, hud.mapSize / 2 - point.y * factor);
-    const label = chart.onDeck ? art.label : '';
-    if (deck.textContent !== label) deck.textContent = label;
+    const mid = hud.mapSize / 2;
+    if (chart?.explored.length) {
+      const art = EXPLORE_MAP_DECKS[chart.deck];
+      const factor = hud.mapSize / (DIVE_MAP_VIEW.miniSpanMeters * art.scale);
+      const point = deckPoint(chart.deck, position[0], position[2]);
+      layer.sync(state, chart, chart.deck);
+      layer.paint(state, chart, chart.deck, factor, mid - point.x * factor, mid - point.y * factor);
+      const label = chart.onDeck ? art.label : '';
+      if (deck.textContent !== label) deck.textContent = label;
+      legend.hidden = false;
+    } else {
+      layer.paintEmpty(mid, mid, yaw);
+      legend.hidden = true;
+    }
+    if (!chart) {
+      lastPoseKey = '';
+      show('dive-exit', false);
+      return;
+    }
     const poseKey = `${position[0]}|${position[1]}|${position[2]}|${yaw}|${pitch}`;
     if (poseKey === lastPoseKey) return;
     lastPoseKey = poseKey;

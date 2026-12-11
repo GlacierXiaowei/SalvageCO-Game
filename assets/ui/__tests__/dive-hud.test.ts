@@ -251,6 +251,46 @@ it('limits drag to the map plus edge padding and clamps again when zooming out',
   expect(position()[1]).toBeCloseTo((height - parseFloat(svg.style.height)) / 2 - panMargin);
 });
 
+it('shows only a centered player marker in each map when the level has no chart', async () => {
+  const { state, query, render, document } = await mount();
+  state.position = [24, -27, 0];
+  const chart = publicChart(new Set(['L0:24:0']), [24, -27, 0]);
+  state.chart = chart;
+  state.mapOpen = true;
+  render();
+  state.chart = null;
+  render();
+
+  const viewport = query('.dive-map-viewport')!;
+  const arrow = query('.dive-map-viewport .dive-map-player')!;
+  const mini = query('.dive-map-regions .dive-map-player')!;
+  expect(arrow.hidden).toBe(false);
+  expect(arrow.style.left).toBe(`${DIVE_MAP.viewWidth / 2}px`);
+  expect(arrow.style.top).toBe(`${DIVE_MAP.viewHeight / 2}px`);
+  expect(mini.hidden).toBe(false);
+  expect(mini.style.left).toBe(`${DIVE_HUD.mapSize / 2}px`);
+  expect(mini.style.top).toBe(`${DIVE_HUD.mapSize / 2}px`);
+  expect(query('.dive-map-regions canvas')?.dataset.mapDeck).toBeUndefined();
+  expect(query('.dive-map-viewport canvas')?.dataset.mapDeck).toBeUndefined();
+  expect(query('.dive-map-legend')?.hidden).toBe(true);
+  expect(query('.dive-map-screen-legend')?.hidden).toBe(true);
+  expect((query('.dive-map-slider') as HTMLInputElement).disabled).toBe(true);
+  const fire = (type: string, props: object) =>
+    viewport.dispatchEvent(Object.assign(new document.defaultView!.Event(type, { cancelable: true }), props));
+  fire('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+  expect(viewport.hasAttribute('data-dragging')).toBe(false);
+  expect(fire('wheel', { deltaY: -1 })).toBe(true);
+
+  state.mapOpen = false;
+  render();
+  expect(query('[data-slot="dive-map"]')?.hidden).toBe(true);
+  state.chart = chart;
+  state.mapOpen = true;
+  render();
+  expect(viewport.hasAttribute('data-locked')).toBe(false);
+  expect(query('.dive-map-viewport canvas')?.dataset.mapDeck).toBe('L0');
+});
+
 it('projects a depleting light and keeps the unlimited helmet meter full', () => {
   const session = createSession(42);
   session.dive.lightSeconds = equipmentLimits(session.company).lightSeconds / 2;

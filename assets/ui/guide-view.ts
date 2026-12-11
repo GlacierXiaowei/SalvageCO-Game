@@ -25,7 +25,7 @@ export type State = ReturnType<typeof publicSession> & {
   pauseOpen?: boolean;
   pointerLocked: boolean;
   alert: keyof typeof ZH.alerts | null;
-  chart: ReturnType<typeof publicChart>;
+  chart: ReturnType<typeof publicChart> | null;
   coach: TutorialStep | null;
   coachIndex: number;
   coachTotal: number;

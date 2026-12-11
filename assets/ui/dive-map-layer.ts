@@ -4,6 +4,8 @@ import type { State } from './guide-view.ts';
 import { iconImg, type UiFactoryContext } from './pop-plate.ts';
 import { EXPLORE_MAP_DECKS, UI_ICONS } from './registry.ts';
 
+type Chart = NonNullable<State['chart']>;
+
 export function deckPoint(deck: Deck, x: number, z: number) {
   const { originX, originY, scale } = EXPLORE_MAP_DECKS[deck];
   return { x: originX + x * scale, y: originY + z * scale };
@@ -44,10 +46,10 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
     marker.top = top;
   }
 
-  function sync(state: State, deck: Deck) {
-    fog.sync(state.chart);
+  function sync(state: State, chart: Chart, deck: Deck) {
+    fog.sync(chart);
     const switched = lastDeck !== deck;
-    const restarted = lastRun !== state.chart.run;
+    const restarted = lastRun !== chart.run;
     if (switched) {
       hide();
       lastDeck = deck;
@@ -61,7 +63,7 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
       picture.drawImage(image, x, y, width, height, x, y, width, height);
     });
     if (switched || restarted) {
-      lastRun = state.chart.run;
+      lastRun = chart.run;
       explored.clear();
       exploredCount = 0;
       chests.length = 0;
@@ -73,11 +75,11 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
       });
     }
 
-    const newMarks = exploredCount < state.chart.explored.length;
+    const newMarks = exploredCount < chart.explored.length;
     let newFogOnDeck = false;
     if (newMarks) {
-      for (; exploredCount < state.chart.explored.length; exploredCount++) {
-        const id = state.chart.explored[exploredCount];
+      for (; exploredCount < chart.explored.length; exploredCount++) {
+        const id = chart.explored[exploredCount];
         const mark = readChartMark(id);
         if (mark?.deck !== deck) continue;
         explored.add(id);
@@ -106,7 +108,7 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
     }
 
     // 玩家侧只投影与玩家同层且在感知范围内的活怪。
-    const sensed = deck === state.chart.deck ? state.mapMonsters ?? [] : [];
+    const sensed = deck === chart.deck ? state.mapMonsters ?? [] : [];
     for (const [id, marker] of monsters) {
       if (sensed.some(m => m.id === id)) continue;
       marker.node.remove();
@@ -125,7 +127,7 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
     }
   }
 
-  function paint(state: State, deck: Deck, scale: number, left: number, top: number) {
+  function paint(state: State, chart: Chart, deck: Deck, scale: number, left: number, top: number) {
     if (scale !== lastScale) {
       const map = EXPLORE_MAP_DECKS[deck];
       art.style.width = `${map.width * scale}px`;
@@ -139,26 +141,34 @@ export function createDiveMapLayer(ctx: UiFactoryContext, root: HTMLElement, mod
       lastTop = top;
       art.style.transform = marks.style.transform = `translate3d(${left}px, ${top}px, 0)`;
     }
-    player.hidden = deck !== state.chart.deck || (mode === 'screen' && !state.chart.onDeck);
-    if (player.hidden) return;
+    if (deck !== chart.deck || (mode === 'screen' && !chart.onDeck)) {
+      player.hidden = true;
+      return;
+    }
     const { x, y } = deckPoint(deck, state.position[0], state.position[2]);
-    const playerLeft = left + x * scale;
-    const playerTop = top + y * scale;
-    player.style.left = `${playerLeft}px`;
-    player.style.top = `${playerTop}px`;
-    player.style.transform = `translate(-50%, -50%) rotate(${state.yaw}rad)`;
+    paintPlayer(left + x * scale, top + y * scale, state.yaw);
+  }
+  function paintPlayer(left: number, top: number, yaw: number) {
+    player.hidden = false;
+    player.style.left = `${left}px`;
+    player.style.top = `${top}px`;
+    player.style.transform = `translate(-50%, -50%) rotate(${yaw}rad)`;
   }
   function hide() {
     unwatch?.();
     unwatch = undefined;
   }
-  function clear() {
-    hide();
-    lastRun = undefined;
-    chests.length = 0;
-    monsters.clear();
-    marks.replaceChildren();
-    picture?.clearRect(0, 0, art.width, art.height);
+  function paintEmpty(centerX: number, centerY: number, yaw: number) {
+    if (lastDeck !== undefined) {
+      hide();
+      lastDeck = undefined;
+      delete art.dataset.mapDeck;
+      chests.length = 0;
+      monsters.clear();
+      marks.replaceChildren();
+      picture?.clearRect(0, 0, art.width, art.height);
+    }
+    paintPlayer(centerX, centerY, yaw);
   }
-  return { sync, paint, hide, clear };
+  return { sync, paint, paintEmpty, hide };
 }

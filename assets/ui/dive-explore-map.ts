@@ -27,6 +27,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   const tabButtons = DECK_ORDER.map(deck => {
     const button = popButton(uiCtx, { label: deck, tier: 's', variant: 'dark-default' });
     button.dataset.deck = deck;
+    button.hidden = true;
     button.addEventListener('click', () => selectDeck(deck));
     return button;
   });
@@ -79,12 +80,12 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   const scale = () => fitDeck(deck, layout.viewWidth, layout.viewHeight) * zoom;
 
   function paint() {
-    if (!state || !unlocked.has(deck)) return;
+    if (!state?.chart || !unlocked.has(deck)) return;
     const factor = scale();
     const map = EXPLORE_MAP_DECKS[deck];
     centerX = clampCenter(centerX, map.width, layout.viewWidth, factor);
     centerY = clampCenter(centerY, map.height, layout.viewHeight, factor);
-    layer.paint(state, deck, factor, midX - centerX * factor, midY - centerY * factor);
+    layer.paint(state, state.chart, deck, factor, midX - centerX * factor, midY - centerY * factor);
     if (zoom === lastZoom) return;
     lastZoom = zoom;
     const progress = Math.log(zoom) / Math.log(config.zoomMax);
@@ -95,7 +96,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   }
 
   function selectDeck(next: Deck) {
-    if (!state || !unlocked.has(next)) return;
+    if (!state?.chart || !unlocked.has(next)) return;
     deck = next;
     tabButtons.forEach((button, index) => {
       const selected = String(DECK_ORDER[index] === deck);
@@ -103,7 +104,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
       button.setAttribute('aria-pressed', selected);
       uiCtx.refresh(button);
     });
-    layer.sync(state, deck);
+    layer.sync(state, state.chart, deck);
     resetView();
   }
 
@@ -127,7 +128,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
 
   overview.addEventListener('click', resetView);
   locate.addEventListener('click', () => {
-    if (!state || locate.disabled) return;
+    if (!state?.chart || locate.disabled) return;
     selectDeck(state.chart.deck);
     const point = deckPoint(deck, state.position[0], state.position[2]);
     zoom = config.focusZoom;
@@ -140,6 +141,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
   slider.addEventListener('input', () => setZoom(config.zoomMax ** Number(slider.value)));
 
   viewport.addEventListener('wheel', event => {
+    if (!unlocked.size) return;
     event.preventDefault();
     if (event.deltaY === 0) return;
     const bounds = viewport.getBoundingClientRect();
@@ -179,39 +181,38 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
       endDrag();
       return;
     }
-    const restarted = chartRun !== next.chart.run;
+    const { chart } = next;
+    const restarted = chartRun !== chart?.run;
     if (restarted) {
-      chartRun = next.chart.run;
+      chartRun = chart?.run;
       markCount = 0;
       unlocked.clear();
     }
-    if (restarted || markCount < next.chart.explored.length) {
-      for (; markCount < next.chart.explored.length; markCount++) {
-        const id = next.chart.explored[markCount];
+    if (chart && (restarted || markCount < chart.explored.length)) {
+      for (; markCount < chart.explored.length; markCount++) {
+        const id = chart.explored[markCount];
         const visited = DECK_ORDER.find(deck => id.startsWith(`${deck}:`));
         if (visited) unlocked.add(visited);
       }
       tabButtons.forEach((button, index) => { button.hidden = !unlocked.has(DECK_ORDER[index]); });
     }
-    const empty = unlocked.size === 0;
+    const empty = !chart || unlocked.size === 0;
     viewport.toggleAttribute('data-locked', empty);
+    tabs.hidden = zoomControls.hidden = actions.hidden = legend.hidden = empty;
     overview.disabled = empty;
-    locate.disabled = !next.chart.onDeck || !unlocked.has(next.chart.deck);
+    locate.disabled = !chart?.onDeck || !unlocked.has(chart.deck);
     slider.disabled = empty;
     if (opening) close.focus();
     if (empty) {
-      if (opening || restarted) {
-        plus.disabled = minus.disabled = true;
-        lastZoom = NaN;
-        slider.value = '0';
-        thumb.style.top = `${layout.zoomTrack - layout.zoomThumb}px`;
-        layer.clear();
-      }
+      endDrag();
+      plus.disabled = minus.disabled = true;
+      lastZoom = NaN;
+      layer.paintEmpty(midX, midY, next.yaw);
     } else if (opening || restarted || !unlocked.has(deck)) {
-      const preferred = unlocked.has(next.chart.deck) ? next.chart.deck : DECK_ORDER.find(deck => unlocked.has(deck))!;
+      const preferred = unlocked.has(chart.deck) ? chart.deck : DECK_ORDER.find(deck => unlocked.has(deck))!;
       selectDeck(preferred);
     } else {
-      layer.sync(next, deck);
+      layer.sync(next, chart, deck);
       paint();
     }
   };
