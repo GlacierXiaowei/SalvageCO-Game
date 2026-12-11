@@ -20,7 +20,8 @@ export const camera: Plugin = {
     const fog = findGameEntity(world, ctx.gameScene, 'fog');
     const sun = findGameEntity(world, ctx.gameScene, 'sun');
     const ambient = findGameEntity(world, ctx.gameScene, 'ambient');
-    const lobby = player.session.screen === 'base' && new URLSearchParams(player.roomLabSearch).get('room-lab') === 'lobby';
+    const lobby = player.sceneMode === 'lobby' || (player.session.screen === 'base'
+      && new URLSearchParams(player.roomLabSearch).get('room-lab') === 'lobby');
     if (lobby) {
       for (const light of [PointLight, SpotLight]) {
         // The query reuses a row cursor. Copy the handle before advancing it.

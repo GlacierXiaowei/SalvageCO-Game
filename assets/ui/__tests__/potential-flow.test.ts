@@ -30,6 +30,7 @@ async function mount() {
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
     cancelAnimationFrame: clearTimeout,
+    setTimeout, clearTimeout,
   }) });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
@@ -45,8 +46,10 @@ async function mount() {
   let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, startSequence, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
-    sceneReady, sceneFailed, position: [0, 0, 0],
+    newGameSequence: 0, startSequence, alert,
+    sceneMode: session.screen === 'base' && startSequence ? 'lobby' : session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
+    sceneReady: session.screen === 'base' ? startSequence > 0 : sceneReady, sceneFailed, position: [0, 0, 0],
+    lobbyStationIndex: 0, lobbyStationSeq: startSequence,
   } }));
   class UiPort extends EventTarget {
     start() {}
@@ -67,6 +70,11 @@ async function mount() {
           default: if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
         }
         send();
+        if (message.action === 'start') queueMicrotask(() => {
+          for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+            frameId, presentation: 'ready', barrelDistortion: { camera: {} },
+          } }));
+        });
       });
     }
   }
@@ -118,7 +126,7 @@ it('opens from the hub, keeps the three locked slots inert and steps back throug
   v.click('open-potential');
   await v.visible('potential');
   expect(played()).toEqual(['ui-confirm', 'force-field-004']);
-  expect(v.canvas.style.visibility).toBe('hidden');
+  expect(v.canvas.style.visibility).toBe('visible');
   expect(v.query('.potential-cash .pop-cash-value').textContent).toBe('¥ ' + v.session.company.money.toLocaleString('en-US'));
   expect(v.queryAll('.potential-node--locked')).toHaveLength(3);
   for (const node of v.queryAll<HTMLButtonElement>('.potential-node--locked')) {

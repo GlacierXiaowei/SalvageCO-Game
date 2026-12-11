@@ -13,7 +13,7 @@ export interface FovCue {
   readonly mode: 'normal' | 'sprint' | 'saw' | 'charge' | 'dash';
   readonly charge: number;
 }
-export type SceneMode = 'none' | 'dive' | 'gallery' | 'room-lab';
+export type SceneMode = 'none' | 'dive' | 'gallery' | 'room-lab' | 'lobby';
 
 /** 潜水状态平铺在本对象上（它同时就是 session.dive），显示层直接读取。 */
 export interface SalvagePlayer extends Dive {

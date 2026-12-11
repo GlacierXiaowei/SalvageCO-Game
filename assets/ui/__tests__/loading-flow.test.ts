@@ -39,7 +39,9 @@ function createView(search = '', reduced = false) {
   let now = 0;
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
     location: { search },
-    performance: { now: () => now },
+    performance: { now: () => now, timeOrigin: 0 },
+    setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+    clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     matchMedia: () => ({ matches: reduced }),
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame(callback: FrameRequestCallback) { frames.set(++frameId, callback); return frameId; },
@@ -115,7 +117,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
   session.company.sold = 25000;
   const state = (saveLoaded = true, screen: 'base' | 'result' | 'dive' = 'base', newGameSequence = 0,
     startSequence = actions.includes('start') ? 1 : 0,
-    sceneMode: 'none' | 'dive' = 'none',
+    sceneMode: 'none' | 'dive' | 'lobby' = 'none',
     overrides: Partial<{
       selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null;
       sceneLoadProgress: number; sceneLoadStage: string;
@@ -136,6 +138,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
       gallery: overrides.gallery ?? null,
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
+      ...(sceneMode === 'lobby' ? { lobbyStationIndex: 0, lobbyStationSeq: 1 } : {}),
     } }));
   };
   const emitFrame = (frameId: number, presentation = 'ready', withCamera = true) => dom.doc.defaultView!.dispatchEvent(
@@ -144,6 +147,12 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     } }),
   );
   const curtain = () => slot('loading-screen');
+  const lobby = async (newGameSequence = 0, startSequence = 1) => {
+    state(true, 'base', newGameSequence, startSequence, 'lobby', { sceneReady: true });
+    await settle();
+    for (let i = 1; i <= MOTION.diveFrameCount; i++) emitFrame(i);
+    await settle();
+  };
   const status = () => query('.loading-page-label-text')?.textContent;
   const progress = () => query('[role="progressbar"]')!.getAttribute('aria-valuenow');
   const reachFadeOut = async () => {
@@ -161,7 +170,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     if (!reduced) await finish(curtain());
     expect(curtain().hidden).toBe(true);
   };
-  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot };
+  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, lobby };
 }
 
 it('repaints the layered status plate and updates the accessible label when copy changes', () => {
@@ -236,7 +245,7 @@ it.each(['?gallery', '?room-lab', '?ui-preview=1'])('skips boot loading in %s', 
 });
 
 it.each(['click', 'Space'])('runs one arrow sweep and gates the route swap and reveal on real readiness (%s)', async input => {
-  const view = await mount();
+  const view = await mount('', false, false, true);
   await view.boot();
   const start = view.slot('start-screen');
   const background = view.slot('bg-image') as HTMLImageElement;
@@ -269,14 +278,20 @@ it.each(['click', 'Space'])('runs one arrow sweep and gates the route swap and r
   view.state(true, 'base', 0, 0);
   await settle();
   expect(decode).not.toHaveBeenCalled();
-  view.state();
+  view.state(true, 'base', 0, 1, 'lobby');
   await settle();
-  expect(decode).toHaveBeenCalledOnce();
-  expect(background.getAttribute('src')).toContain('salvage-hub');
-  expect(view.slot('hub').childElementCount).toBe(0);
-  decoded.resolve();
+  expect(background.getAttribute('src')).toBe(source);
+  view.state(true, 'base', 0, 1, 'lobby', { sceneReady: true });
+  await settle();
+  for (let i = 1; i < MOTION.diveFrameCount; i++) view.emitFrame(i);
+  await view.frame(1000);
+  expect(view.curtain().hidden).toBe(false);
+  expect(view.curtain().style.opacity).toBe('1');
+  view.emitFrame(MOTION.diveFrameCount);
   await settle();
   await view.reachFadeOut();
+  expect(view.slot('bg-layer').hidden).toBe(true);
+  expect(view.canvas!.style.visibility).toBe('visible');
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.slot('hub').inert).toBe(true);
   await view.finish(view.curtain());
@@ -292,8 +307,7 @@ it('waits for the hub menu exit before covering and releasing the hub', async ()
   view.click('menu-enter');
   await view.finish(view.query('.start-enter-arrows > .pop-vector'));
   await view.finish(view.curtain());
-  view.state();
-  await settle();
+  await view.lobby();
   await view.reachFadeOut();
   await view.finish(view.curtain());
   view.click('hub-menu');
@@ -309,6 +323,11 @@ it('waits for the hub menu exit before covering and releasing the hub', async ()
   expect(view.slot('hub').hidden).toBe(false);
   await view.finish(view.curtain());
   expect(view.slot('hub').childElementCount).toBe(0);
+  expect(view.actions).toContain('leave-lobby');
+  await view.frame(1000);
+  expect(view.curtain().hidden).toBe(false);
+  view.state();
+  await settle();
   await view.reachFadeOut();
   await view.finish(view.curtain());
   expect(view.slot('start-screen').hidden).toBe(false);
@@ -326,8 +345,7 @@ it('waits for the new save sequence after the confirmation leaves', async () => 
   view.state();
   await view.frame(1000);
   expect(view.slot('hub').childElementCount).toBe(0);
-  view.state(true, 'base', 1);
-  await settle();
+  await view.lobby(1);
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
@@ -351,43 +369,49 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   view.state(true, 'base', 0, 1, 'dive');
   await view.frame(1000);
   expect(view.progress()).toBe('25');
-  view.state();
-  await settle();
+  view.state(true, 'base', 0, 1, 'none');
+  await view.frame(1000);
+  expect(view.progress()).toBe('25');
+  await view.lobby();
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
 });
 
 it('shows dive milestones and holds the curtain for 17 consecutive presentable camera frames', async () => {
+  vi.useFakeTimers();
   const view = await mount('', true, false, true);
   await view.boot();
   expect(view.canvas!.style.visibility).toBe('hidden');
 
   view.click('menu-enter');
   await settle();
-  view.state(true, 'base', 0, 1);
-  await settle();
+  await view.lobby();
   await view.reachFadeOut();
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.canvas!.style.visibility).toBe('visible');
 
   view.click('open-contracts');
   await settle();
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.canvas!.style.visibility).toBe('visible');
   view.click('contract-select');
   await settle();
   const offerId = view.session.board[0].id;
-  view.state(true, 'base', 0, 1, 'none', { selectedOfferId: offerId });
+  view.state(true, 'base', 0, 1, 'lobby', { selectedOfferId: offerId, sceneReady: true });
   await settle();
   expect(view.slot('prep').hidden).toBe(false);
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.canvas!.style.visibility).toBe('visible');
 
   view.click('contract-depart');
-  expect(view.slot('cockpit').hidden).toBe(false);
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.slot('cockpit').hidden).toBe(true);
   await settle();
-  await view.frame();
+  view.key('Escape');
+  await vi.advanceTimersByTimeAsync(599);
+  expect(view.curtain().hidden).toBe(true);
+  expect(view.actions).not.toContain('launch');
+  await vi.advanceTimersByTimeAsync(1);
   await settle();
   expect(view.status()).toBe(LOADING_STATUSES.toDive);
+  expect(view.actions.filter(action => action === 'launch')).toHaveLength(1);
   expect(view.canvas!.style.visibility).toBe('visible');
 
   expect(view.progress()).toBe('0');
@@ -446,18 +470,18 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await view.boot();
   view.click('menu-enter');
   await settle();
-  view.state(true, 'base', 0, 1);
-  await settle();
+  await view.lobby();
   await view.reachFadeOut();
   view.click('open-contracts');
   await settle();
   view.click('contract-select');
   await settle();
   const offerId = view.session.board[0].id;
-  view.state(true, 'base', 0, 1, 'none', { selectedOfferId: offerId });
+  view.state(true, 'base', 0, 1, 'lobby', { selectedOfferId: offerId, sceneReady: true });
   await settle();
   view.click('contract-depart');
   await settle();
+  await vi.advanceTimersByTimeAsync(600);
   await view.frame();
   await settle();
 

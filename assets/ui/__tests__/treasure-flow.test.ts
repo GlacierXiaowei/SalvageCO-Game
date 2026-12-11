@@ -42,8 +42,9 @@ async function mount(reduced = true, lobbyPreview = false) {
   let lobbyTreasureSettled: number | undefined;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, startSequence, alert: null, sceneMode: 'none',
-    sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+    newGameSequence: 0, startSequence, alert: null, sceneMode: lobbyPreview ? 'room-lab' : startSequence && reduced ? 'lobby' : 'none',
+    sceneReady: !lobbyPreview && startSequence > 0 && reduced, sceneFailed: !reduced && !lobbyPreview && startSequence > 0, position: [0, 0, 0],
+    ...(!lobbyPreview && reduced ? { lobbyStationIndex: 0, lobbyStationSeq: startSequence, lobbyTreasureSettled } : {}),
     ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex: 3, lobbyStationSeq: 1, lobbyTreasureSettled } : {}),
   } }));
   class UiPort extends EventTarget {
@@ -53,7 +54,13 @@ async function mount(reduced = true, lobbyPreview = false) {
       queueMicrotask(() => {
         if (message.action === 'start') startSequence++;
         applyTreasureCommand(session, message);
+        if (message.action === 'treasure-draw' && !lobbyPreview && reduced) lobbyTreasureSettled = session.lastTreasureBatch?.batchId;
         send();
+        if (message.action === 'start') queueMicrotask(() => {
+          for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+            frameId, presentation: 'ready', barrelDistortion: { camera: {} },
+          } }));
+        });
       });
     }
   }
@@ -119,7 +126,7 @@ it('routes through the treasure machine, explains the rules and blocks underfund
   v.click('open-treasure');
   await v.wait(() => expect(v.slot('treasure').hidden).toBe(false));
   expect(v.slot('hub').hidden).toBe(true);
-  expect(v.canvas.style.visibility).toBe('hidden');
+  expect(v.canvas.style.visibility).toBe('visible');
   v.click('treasure-info');
   const info = v.modal()!.textContent!;
   for (const label of ['开启条件', '单次消耗', '保底机制', '白色品质', '蓝色品质', '紫色品质', '金色品质', '红色品质', '¥ 30,000', '¥ 200,000', '¥ 1,200,000', '¥ 50,000,000', '500,000', '每 30 抽必出紫色及以上品质物品', '每 60 抽必出金色及以上品质物品']) {

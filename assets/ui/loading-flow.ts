@@ -11,6 +11,7 @@ export interface LoadingTransitionOptions {
   holdAfterCover?: boolean;
   ready?: () => boolean;
   dive?: boolean;
+  lobby?: boolean;
   afterReady?: () => Promise<void>;
 }
 
@@ -157,7 +158,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
 
   async function playLoadingTransition(
     next: () => void,
-    { status, immediateCover = false, holdAfterCover = false, ready, dive = false, afterReady }: LoadingTransitionOptions,
+    { status, immediateCover = false, holdAfterCover = false, ready, dive = false, lobby = false, afterReady }: LoadingTransitionOptions,
   ): Promise<void> {
     if (deps.disposed) return;
     const curtain = slot('loading-screen');
@@ -196,24 +197,25 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
 
       clearModalStack();
       for (const name of ['start-screen', 'hub', 'prep', 'cockpit', 'result-card'] as const) rebuild(name, '', () => {});
-      for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'result', 'dive'] as const) show(name, false);
+      for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'equipment', 'treasure', 'potential', 'cockpit', 'result', 'dive'] as const) show(name, false);
       if (!dive) page.setProgress(25);
       next();
       if (ready) await waitForLoadingState(ready, dive ? syncDiveProgress : undefined);
       if (deps.disposed) return;
-      const frames = dive && deps.latestState?.screen === 'dive' && deps.latestState.sceneReady
+      const frames = deps.latestState?.sceneReady && ((dive && deps.latestState.sceneMode === 'dive')
+        || (lobby && deps.latestState.sceneMode === 'lobby'))
         ? waitForRenderFrames(MOTION.diveFrameCount, MOTION.diveFrameTimeoutMs, seen => {
-          if (seen === MOTION.diveFrameCount) report(100, 'LOADING // 作业海域就绪');
-          else report(95, 'LOADING // 正在渲染海底画面');
+          if (seen === MOTION.diveFrameCount) report(100, dive ? 'LOADING // 作业海域就绪' : status);
+          else report(95, dive ? 'LOADING // 正在渲染海底画面' : status);
         }) : undefined;
       if (afterReady) await afterReady();
       if (deps.disposed) return;
-      if (!dive) page.setProgress(50);
+      if (!dive && !lobby) page.setProgress(50);
 
       const bgImg = applyRouteBackground();
       await waitForBackground(bgImg);
       if (deps.disposed) return;
-      if (!dive) page.setProgress(75);
+      if (!dive && !lobby) page.setProgress(75);
       if (frames) await frames;
       if (deps.disposed) return;
 

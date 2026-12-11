@@ -371,7 +371,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
     };
     let {query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch??globalThis.location?.search??'');
     const camera=resolveGameEntity(world,ctx.gameScene,'camera'), fog=resolveGameEntity(world,ctx.gameScene,'fog');
-    const lobby=query.get('room-lab')==='lobby' && player.session.screen==='base';
+    const lobbyPreview=query.get('room-lab')==='lobby' && player.session.screen==='base';
+    const lobby=player.sceneMode==='lobby'||lobbyPreview;
     const sun=resolveGameEntity(world,ctx.gameScene,'sun'),sky=resolveGameEntity(world,ctx.gameScene,'ambient');
     await ctx.effect(async function*(){
       type Layout={pieces:Piece[];views:View[];viewIds?:RoomModuleId[];stationIds?:string[]};
@@ -432,7 +433,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       if(mode==='lab'){
         const lab=query.get('room-lab');
         const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
-        if(lab==='lobby'){
+        if(lobby){
           arrangement=lobbyGallery();
           const mesh=(await assets.load(assets.parseGuid(config.meshes.plate),'mesh')).unwrap();
           yield ()=>{assets.release(mesh).unwrap();};
@@ -574,7 +575,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         }
         player.roomLabSeed=seed;
         const requested=query.get('room');
-        if(lobby) jump(Math.max(0,Object.keys(LOBBY_CAMERAS).indexOf(query.get('station')??'hub')));
+        if(lobby) jump(Math.max(0,Object.keys(LOBBY_CAMERAS).indexOf((lobbyPreview ? query.get('station') : null)??'hub')));
         else if(lab==='ship' && query.get('station')==='submarine')jump(arrangement.views.length-1);
         else if(monsters) jump(-1,MONSTER_OVERVIEW);
         else if(lab==='items') jump(ITEM_VIEW.firstRow+itemRow);
@@ -733,7 +734,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
          if(lobbyRequest)view=LOBBY_STATIONS.indexOf(lobbyRequest.toStation);
         const lab=query.get('room-lab');
         const combat=!!shipAI||lab==='combat'||lab==='arena';
-         if(mode==='lab'&&!launchingLobby){
+         if(mode==='lab'&&(!lobby||lobbyPreview)&&!launchingLobby){
           const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
           const n=arrangement!.views.length;
           // 木桩靶场与实怪场：数字键、F、PageUp/Down 都归战斗沙盒，不做机位跳转。

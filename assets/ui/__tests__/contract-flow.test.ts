@@ -30,6 +30,7 @@ async function mount() {
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
     cancelAnimationFrame: clearTimeout,
+    setTimeout, clearTimeout,
   }) });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('HTMLButtonElement', view.HTMLButtonElement);
@@ -44,10 +45,13 @@ async function mount() {
   let sceneFailed = false;
   let alert: string | null = null;
   let startSequence = 0;
+  let lobbyStationSeq = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, startSequence, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
-    sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
+    newGameSequence: 0, startSequence, alert,
+    sceneMode: session.screen === 'base' && startSequence ? 'lobby' : session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
+    sceneReady: session.screen === 'base' ? startSequence > 0 : sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
+    lobbyStationIndex: 0, lobbyStationSeq,
     chart: { deck: 'L0', room: null, zone: null, explored: [] },
   } }));
   class UiPort extends EventTarget {
@@ -56,16 +60,22 @@ async function mount() {
       actions.push(message);
       queueMicrotask(() => {
         switch (message.action) {
-          case 'start': startSequence++; break;
+          case 'start': startSequence++; lobbyStationSeq++; break;
+          case 'lobby-camera-reset': lobbyStationSeq++; break;
           case 'refresh-board': refreshBoard(session); break;
           case 'select-offer': alert = selectOffer(session, message.offerId!) ? null : 'cannotAfford'; break;
           case 'launch': alert = launch(session, message.offerId) ? null : 'cannotAfford'; break;
-          case 'cancel-launch': cancelFailedLaunch(session); sceneFailed = false; break;
+          case 'cancel-launch': cancelFailedLaunch(session); sceneFailed = false; lobbyStationSeq++; break;
           case 'abort': abortDive(session); break;
-          case 'base': returnToBase(session); break;
+          case 'base': returnToBase(session); lobbyStationSeq++; break;
           default: if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
         }
         send();
+        if (message.action === 'start' || message.action === 'base') queueMicrotask(() => {
+          for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+            frameId, presentation: 'ready', barrelDistortion: { camera: {} },
+          } }));
+        });
       });
     }
   }
@@ -162,7 +172,7 @@ it('refreshes and reuses the same board on back, launches the selected offer and
 
   const offerId = v.session.selectedOfferId;
   v.click('contract-depart');
-  await v.visible('cockpit');
+  expect(v.slot('cockpit').hidden).toBe(true);
   await vi.waitFor(() => expect(v.session.screen).toBe('dive'), { interval: 5 });
   expect(v.slot('loading-screen').hidden).toBe(false);
   expect(v.slot('loading-screen').textContent).toContain(LOADING_STATUSES.toDive);
@@ -207,7 +217,7 @@ it.each(['funds', 'scene'] as const)('recovers the board with feedback on a %s f
     v.resolveScene(false);
   }
   await v.settled();
-  await v.visible('contracts');
+  await v.visible('hub');
   await vi.waitFor(() => expect(v.query('.pop-confirm-heading').textContent)
     .toContain(reason === 'funds' ? '资金不足' : '作业海域加载失败'), { interval: 5 });
   expect(v.session.company.money).toBe(balance);
@@ -247,7 +257,7 @@ it('plays integer margin spatial transitions without transform on text and prese
         else if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
         port.dispatchEvent(new MessageEvent('message', { data: {
           ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-          newGameSequence: 0, startSequence: startSeq, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+          newGameSequence: 0, startSequence: startSeq, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: startSeq > 0, position: [0, 0, 0],
         } }));
       });
     }
@@ -555,7 +565,7 @@ it('repairs and upgrades gear with the checkbox, fitted meters and revised copy'
   v.update();
   v.click('open-equipment');
   await v.visible('equipment');
-  expect(v.canvas.style.visibility).toBe('hidden');
+  expect(v.canvas.style.visibility).toBe('visible');
   expect(v.queryAll('.equipment-gear-row [role="meter"]')).toHaveLength(3);
   expect(v.query('.equipment-gear-row').dataset.popLayered).toBe('true');
   expect(v.query('.equipment-details .equipment-durability-fill').style.width).toBe('80%');
@@ -793,7 +803,7 @@ it('rolls only .contracts-track on refresh with tickets, locks reentrancy, block
   let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, startSequence, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: false, position: [0, 0, 0],
+    newGameSequence: 0, startSequence, alert: null, sceneMode: 'none', sceneReady: false, sceneFailed: startSequence > 0, position: [0, 0, 0],
   } }));
   const port = new (class extends EventTarget {
     start() {}

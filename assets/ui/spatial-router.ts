@@ -274,7 +274,9 @@ export function createSpatialRouter(
     lobbyStationSeq = s.lobbyStationSeq;
     lobbyStation = LOBBY_STATIONS[s.lobbyStationIndex!] ?? null;
     lobbyTween = null;
+    const deferred = deps.deferRouteRender;
     cancelSpatialTransition();
+    deps.deferRouteRender = deferred;
     cancelContractRefresh();
     treasure.cancel();
     potential.reset();
@@ -283,7 +285,7 @@ export function createSpatialRouter(
     slot('potential').style.removeProperty('--fx-potential-focus-time');
     const page = lobbyStation && lobbyPage(lobbyStation);
     for (const route of LOBBY_PAGES) {
-      show(route, route === page);
+      show(route, !deferred && route === page);
       clearRouteInlineStyles(route);
       slot(route).style.removeProperty('visibility');
       slot(route).inert = false;
@@ -294,7 +296,9 @@ export function createSpatialRouter(
   }
 
   function getLobbyOffer(s: State) {
-    return s.board.find(offer => offer.id === lobbyOfferId) ?? s.board[0];
+    return s.lobbyPreview
+      ? s.board.find(offer => offer.id === lobbyOfferId) ?? s.board[0]
+      : s.board.find(offer => offer.id === s.selectedOfferId);
   }
 
   function handleLobbyAction(action: string, target: HTMLElement): void {
@@ -323,19 +327,36 @@ export function createSpatialRouter(
       switchLobbyRoute('potential');
     } else if (action === 'open-treasure') {
       switchLobbyRoute('treasure');
-    } else if (action === 'contract-select' && station === 'contracts' && !contractRefreshBusy) {
+    } else if (action === 'contract-select' && station === 'contracts' && !contractRefreshBusy && pendingOfferId === null) {
       const offer = state.board.find(entry => entry.id === target.dataset.offerId);
       if (!offer || state.company.money < offer.fee) {
         pushModal({ kind: 'contract-feedback', reason: 'funds' });
         return;
       }
-      lobbyOfferId = offer.id;
-      playSfx('ui-contract-stamp');
-      switchLobbyRoute('prep', false, target.querySelector<HTMLElement>('.contract-action-arrows > .pop-vector'));
+      const arrows = target.querySelector<HTMLElement>('.contract-action-arrows > .pop-vector');
+      if (state.lobbyPreview) {
+        lobbyOfferId = offer.id;
+        playSfx('ui-contract-stamp');
+        switchLobbyRoute('prep', false, arrows);
+      } else {
+        void playLobbySweep(arrows);
+        pendingOfferId = offer.id;
+        post({ action: 'select-offer', offerId: offer.id });
+      }
     } else if (action === 'contract-refresh' && station === 'contracts') {
       if (!state.refreshTickets) pushModal({ kind: 'contract-feedback', reason: 'tickets' });
       else void refreshContractBoard();
     } else if (action === 'contract-depart' && station === 'prep') {
+      const offerId = state.selectedOfferId;
+      if (!state.lobbyPreview) {
+        if (!offerId) return;
+        const issue = validateCarriedShellPacks(state.company.equipment.carried.map(item => item?.key ?? null));
+        if (issue) {
+          pushModal({ kind: 'loadout-feedback', issue });
+          return;
+        }
+        playSfx('ui-confirm');
+      }
       const runId = ++spatialRouteRunId;
       lobbyPendingLaunch = true;
       void playLobbySweep(target.querySelector<HTMLElement>('.contract-action-arrows > .pop-vector')).then(finished => {
@@ -388,8 +409,10 @@ export function createSpatialRouter(
   function switchLobbyRoute(to: LobbyRoute, returning = false, arrows: HTMLElement | null = null): void {
     if (!lobbyStation || deps.disposed) return;
     const startMs = lobbyCameraNow(win.performance);
-    const tween = createLobbyCameraTween(lobbyStation, to, startMs, lobbyTween);
-    if (!tween) return;
+    const route = createLobbyCameraTween(lobbyStation, to, startMs, lobbyTween);
+    if (!route) return;
+    const instant = reducedMotion() && to !== 'launch';
+    const tween = instant ? { ...route, durationMs: 0 } : route;
     lobbyTween = tween;
     lobbyReturning = returning;
     const endMs = startMs + tween.durationMs;
@@ -407,7 +430,7 @@ export function createSpatialRouter(
       if (page === 'potential') playSfx('force-field-004');
       else if (fromPage === 'potential') playSfx('force-field-003');
     }
-    post({ action: 'lobby-camera', target: to, startMs, stationSeq: lobbyStationSeq });
+    post({ action: 'lobby-camera', target: to, startMs, stationSeq: lobbyStationSeq, instant });
 
     function settle() {
       if (!current()) return;
@@ -421,6 +444,7 @@ export function createSpatialRouter(
         slot(route).inert = false;
       }
       lobbyStation = to;
+      lobbyTween = null;
       spatialBusy = false;
       spatialTarget = null;
       lobbyTimer = undefined;
@@ -432,7 +456,8 @@ export function createSpatialRouter(
       slot('potential').style.setProperty('--fx-potential-focus-time', `${tween.durationMs}ms`);
       if (to === 'potentialFocus') potential.handleAction('potential-focus');
       else potential.handleBack();
-      lobbyTimer = win.setTimeout(settle, Math.max(0, endMs - lobbyCameraNow(win.performance)));
+      if (instant) settle();
+      else lobbyTimer = win.setTimeout(settle, Math.max(0, endMs - lobbyCameraNow(win.performance)));
       return;
     }
 
@@ -455,6 +480,11 @@ export function createSpatialRouter(
         if (!current()) return;
         lobbyTimer = undefined;
         const stationSeq = lobbyStationSeq;
+        if (!deps.latestState!.lobbyPreview) {
+          const offerId = deps.latestState!.selectedOfferId!;
+          transitionQueue.enqueue(() => launchDive(offerId, stationSeq));
+          return;
+        }
         transitionQueue.enqueue(() => playLoadingTransition(() => {
           post({ action: 'lobby-preview-reset', stationSeq });
         }, {
@@ -494,7 +524,7 @@ export function createSpatialRouter(
       if (remaining <= 0) settle();
       else lobbyTimer = win.setTimeout(settle, remaining);
     }
-    const wait = endMs - enterMs - lobbyCameraNow(win.performance);
+    const wait = reducedMotion() ? 0 : endMs - enterMs - lobbyCameraNow(win.performance);
     if (wait > 0) lobbyTimer = win.setTimeout(enter, wait);
     else enter();
   }
@@ -695,6 +725,10 @@ export function createSpatialRouter(
     if (deps.disposed || runId !== spatialRouteRunId) return;
     cockpit.dataset.phase = 'loading';
 
+    await launchDive(offerId);
+  }
+
+  async function launchDive(offerId: string, stationSeq?: number) {
     const failure: { reason?: 'funds' | 'scene' } = {};
     deps.launching3d = true;
     try {
@@ -706,12 +740,17 @@ export function createSpatialRouter(
         dive: true,
         ready: () => {
           const s = deps.latestState!;
-          return (s.screen === 'dive' && (s.sceneReady || s.sceneFailed)) ||
+          return (s.screen === 'dive' && ((s.sceneMode === 'dive' && s.sceneReady) || s.sceneFailed)) ||
             (s.screen === 'base' && s.alert === 'cannotAfford');
         },
         afterReady: async () => {
           const s = deps.latestState!;
-          if (s.screen === 'dive' && s.sceneReady) {
+          if (s.screen === 'dive' && s.sceneMode === 'dive' && s.sceneReady) {
+            if (stationSeq !== undefined) {
+              cancelSpatialTransition();
+              deps.deferRouteRender = true;
+              lobbyTween = null;
+            }
             deps.basePage = 'hub';
             persist(s.save);
             return;
@@ -721,7 +760,11 @@ export function createSpatialRouter(
           failure.reason = s.sceneFailed ? 'scene' : 'funds';
           if (s.sceneFailed) {
             post({ action: 'cancel-launch' });
-            await waitForLoadingState(() => deps.latestState?.screen === 'base');
+            await waitForLoadingState(() => deps.latestState?.screen === 'base' &&
+              (stationSeq === undefined || (deps.latestState.sceneMode === 'lobby' && deps.latestState.sceneReady)));
+          } else if (stationSeq !== undefined) {
+            post({ action: 'lobby-camera-reset', stationSeq });
+            await waitForLoadingState(() => lobbyStationSeq !== stationSeq && lobbyStation === 'hub');
           }
         },
       });
@@ -736,7 +779,10 @@ export function createSpatialRouter(
     if (!spatialBusy && pendingOfferId !== null && deps.basePage === 'contracts') {
       if (s.selectedOfferId === pendingOfferId) {
         pendingOfferId = null;
-        deps.basePage = 'prep';
+        if (s.sceneMode === 'lobby') {
+          playSfx('ui-contract-stamp');
+          switchLobbyRoute('prep');
+        } else deps.basePage = 'prep';
       } else if (s.alert === 'cannotAfford') {
         pendingOfferId = null;
         pushModal({ kind: 'contract-feedback', reason: 'funds' });

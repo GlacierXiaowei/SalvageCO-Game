@@ -290,7 +290,7 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   await view.openDialog('等级与奖励');
   expect(view.query('.profile-progress-hint')?.textContent).toBe('距 Lv. 03 还差 ¥ 80,000');
   expect(view.query('.profile-merit-number')?.textContent).toBe('0 / 80,000');
-  expect(view.canvas.style.visibility).toBe('hidden');
+  expect(view.canvas.style.visibility).toBe('visible');
   const card1 = view.query('.profile-reward-card[data-level="1"]')!;
   const card2 = view.query('.profile-reward-card[data-level="2"]')!;
   const card3 = view.query('.profile-reward-card[data-level="3"]')!;
@@ -321,7 +321,7 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   expect(view.query('.profile-rewards-panel')).toBeNull();
   view.key('Escape');
   await vi.waitFor(() => expect(view.query('.hub-profile--badge .hub-profile-reward-dot')?.hidden).toBe(true));
-  expect(view.canvas.style.visibility).toBe('hidden');
+  expect(view.canvas.style.visibility).toBe('visible');
 });
 
 it('opens career data, switches tabs and refreshes expandable history after a state update', async () => {
@@ -466,7 +466,8 @@ async function mountProfileUi(reducedMotion = true) {
   let startSequence = 0;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, startSequence, sceneMode: 'none',
+    newGameSequence: 0, startSequence, sceneMode: startSequence ? 'lobby' : 'none',
+    sceneReady: startSequence > 0, lobbyStationIndex: 0, lobbyStationSeq: 1,
   } }));
   const audioPlays: string[] = [];
   class ProfilePort extends EventTarget {
@@ -480,6 +481,11 @@ async function mountProfileUi(reducedMotion = true) {
         if (message.action === 'start') startSequence++;
         else applyProfileCommand(session, message);
         send();
+        if (message.action === 'start') queueMicrotask(() => {
+          for (let frameId = 1; frameId <= 17; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+            frameId, presentation: 'ready', barrelDistortion: { camera: {} },
+          } }));
+        });
       });
     }
   }

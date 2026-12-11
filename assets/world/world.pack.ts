@@ -56,6 +56,7 @@ export const scene: Plugin.Object<SceneConfig> = {
       const views: Record<Stage, string[]> = {
         dive: [config.views.roomLab, config.views.objects, config.views.combatView, config.views.underwaterVfx, config.views.underwaterCaustics],
         gallery: [],
+        lobby: [config.views.roomLab],
         'room-lab': [config.views.roomLab, config.views.underwaterVfx, config.views.underwaterCaustics],
       };
       let stopped = false;
@@ -166,7 +167,7 @@ export default definePack({
       config: {
         player: { $asset: 'c034cc6c-b31f-5b16-89d6-4db4d05939d8' },
         soundView: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/sound-view')) },
-        scenes: Object.fromEntries(['dive', 'gallery', 'room-lab'].map(mode =>
+        scenes: Object.fromEntries(['dive', 'gallery', 'room-lab', 'lobby'].map(mode =>
           [mode, { $asset: guidText(assetGuid(PACKAGE_IDS.scene, `scene/${mode}`)) }])),
         views: {
           camera: { $asset: '2056f194-6791-5504-8ae1-d67c2bdfa28a' },

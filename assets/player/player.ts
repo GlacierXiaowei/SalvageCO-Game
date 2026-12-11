@@ -120,13 +120,14 @@ const player: Plugin = {
     const drain = () => { fLatch.consume(); gLatch.consume(); attackLatch.consume(); reloadLatch.consume(); inspectLatch.consume(); dashLatch.consume(); pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0; releaseLatch.consume(); };
     const diving = () => session.screen === 'dive' && state.phase === 'playing';
     let lobbyPreview = false;
+    let formalLobby = false;
     let lobbyStationIndex = 0;
     let lobbyStationSeq = 0;
     const freePreview = () => session.screen === 'base' && (lobbyPreview || state.gallery !== null || state.roomLab);
     const desiredStage = (): SceneMode => {
       if (session.screen === 'dive') return 'dive';
-      if (session.screen === 'result') return resultBackdropActive ? 'dive' : 'none';
-      return lobbyPreview || state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : 'none';
+      if (session.screen === 'result') return 'none';
+      return lobbyPreview || state.roomLab ? 'room-lab' : state.gallery ? 'gallery' : formalLobby ? 'lobby' : 'none';
     };
     const stageAvailable = () => state.sceneReady && (fixedEntity !== null
       ? desiredStage() !== 'none'
@@ -354,6 +355,9 @@ const player: Plugin = {
     function toHub(): void {
       mapOpen = false;
       lobbyPreview = false;
+      delete state.lobbyCameraRequest;
+      delete state.lobbyTreasureSpin;
+      delete state.lobbyTreasureSettled;
       releaseResultBackdrop();
       if (lab) {
         world.removeResource('salvage/combat-lab');
@@ -429,7 +433,8 @@ const player: Plugin = {
         ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
         station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
-        ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex, lobbyStationSeq, lobbyTreasureSettled: state.lobbyTreasureSettled } : {}),
+        ...(lobbyPreview || state.sceneMode === 'lobby'
+          ? { lobbyPreview, lobbyStationIndex, lobbyStationSeq, lobbyTreasureSettled: state.lobbyTreasureSettled } : {}),
         roomLab: state.roomLab, roomLabSeed: state.roomLabSeed, nightVision: state.nightVision,
         extractionPoint: state.extractionPoint ? [...state.extractionPoint] : null,
         waypoints: state.waypoints ? state.waypoints.map(w => ({ id: w.id, ...(w.label !== undefined ? { label: w.label } : {}), pos: [...w.pos] })) : [],
@@ -507,16 +512,17 @@ const player: Plugin = {
           return;
         }
         if (data.action === 'lobby-camera') {
-          if (!lobbyPreview || !lobbyStationSeq || data.stationSeq !== lobbyStationSeq
+          if ((!lobbyPreview && state.sceneMode !== 'lobby') || !state.sceneReady || !lobbyStationSeq || data.stationSeq !== lobbyStationSeq
             || !isLobbyRoute(data.target) || !Number.isFinite(data.startMs) || data.startMs > lobbyCameraNow()) return;
           const prev = state.lobbyCameraRequest;
           if (prev && data.startMs < prev.startMs) return;
           const tween = createLobbyCameraTween(LOBBY_STATIONS[lobbyStationIndex], data.target, data.startMs, prev);
-          if (tween) state.lobbyCameraRequest = tween;
+          if (tween) state.lobbyCameraRequest = data.instant === true && data.target !== 'launch' ? { ...tween, durationMs: 0 } : tween;
           return;
         }
-        if (data.action === 'lobby-preview-reset') {
-          if (lobbyPreview && data.stationSeq === lobbyStationSeq && state.lobbyCameraRequest?.toStation === 'launch') {
+        if (data.action === 'lobby-preview-reset' || data.action === 'lobby-camera-reset') {
+          if ((data.action === 'lobby-preview-reset' ? lobbyPreview : state.sceneMode === 'lobby')
+            && data.stationSeq === lobbyStationSeq && state.lobbyCameraRequest?.toStation === 'launch') {
             state.lobbyResetRequested = true;
           }
           return;
@@ -533,7 +539,7 @@ const player: Plugin = {
         else if (data.action === 'treasure-draw') {
           const result = applyTreasureCommand(session, data);
           if (result?.ok === false) host.port?.postMessage({ channel: 'salvage/treasure-rejected', code: result.code });
-          else if (lobbyPreview && result?.ok) state.lobbyTreasureSpin = result.batch.batchId;
+          else if ((lobbyPreview || state.sceneMode === 'lobby') && result?.ok) state.lobbyTreasureSpin = result.batch.batchId;
         }
         else if (data.action === 'select-offer' && typeof data.offerId === 'string') {
           alert = selectOffer(session, data.offerId) ? null : { code: 'cannotAfford', left: TUNING.noticeSeconds };
@@ -594,7 +600,12 @@ const player: Plugin = {
           swapLoadoutSlots(state, data.from, data.to);
         }
         else if (data.action === 'close') closePanel(session);
-        else if (data.action === 'start') startSequence++;
+        else if (data.action === 'start' && session.screen === 'base') {
+          startSequence++;
+          formalLobby = true;
+        } else if (data.action === 'leave-lobby' && session.screen === 'base') {
+          formalLobby = false;
+        }
         else if (data.action === 'new-game' && loaded && session.screen === 'base') {
           const mode = data.mode === 'fast' ? 'fast' : 'normal';
           const fresh = createSession(TUNING.seed, mode);
@@ -604,9 +615,13 @@ const player: Plugin = {
           alert = null;
           tutorialDone = false;
           newGameSequence++;
+          formalLobby = true;
           toHub();
         }
-        else if (data.action === 'base') { if (returnToBase(session, 'profile') || freePreview()) toHub(); }
+        else if (data.action === 'base') {
+          if (returnToBase(session, 'profile')) { formalLobby = true; toHub(); }
+          else if (freePreview()) toHub();
+        }
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
         else if (data.action === 'drop' && typeof data.index === 'number' && diving()) {
           if (world.hasResource('PhysicsWorld')) {
