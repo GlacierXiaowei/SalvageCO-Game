@@ -419,6 +419,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
     const {world,assets,salvagePlayer:player}=ctx;
     if(!assets) throw new Error('Combat lab rendering requires assets');
     const registry=assets, camera=resolveGameEntity(world,ctx.gameScene,'camera');
+    const warmup = ctx.get('diveRenderWarmup');
     const collectiblePack = ctx.get('collectibleRefs');
     type Mesh=ReturnType<Awaited<ReturnType<typeof registry.load<'mesh'>>>['unwrap']>;
     type Mat=ReturnType<Awaited<ReturnType<typeof registry.load<'material'>>>['unwrap']>;
@@ -1893,6 +1894,28 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             shakeCamera:(a,d)=>shakeCamera(a,d), playerYaw:()=>player.yaw, camPos:()=>frameCamPos,
           });
           if(disposed||current()!==sandbox){arena?.dispose();close();return;}
+          if (warmup) {
+            warmup.points('weapon-water', droplets);
+            warmup.points('weapon-sparks', sparksMat);
+            for (const [i, material] of [waveDeep, ...mistMats].entries()) warmup.mesh(`dash-mine-water-${i}`, box, [material]);
+            for (const [i, material] of shardMats.entries()) warmup.mesh(`weapon-shard-${i}`, box, [material]);
+            warmup.mesh('mine-flight', meshes.get(LAB_MODELS[5].key)!, vox);
+            warmup.mesh('harpoon-flight', meshes.get(SPEAR_MESH)!, vox);
+            for (const model of LAB_MODELS) {
+              warmup.mesh(model.key, meshes.get(model.key)!, held);
+              if (model.emptyKey) warmup.mesh(model.emptyKey, meshes.get(model.emptyKey)!, held);
+              for (const part of model.parts) {
+                const material = part.role === 'blade' ? blade : part.role === 'tip' ? tip : part.role === 'serum' ? serum : null;
+                warmup.mesh(part.key, meshes.get(part.key)!, material ? format(material) : held);
+              }
+            }
+            for (const key of [HAND_MESH, UTILITY_POUCH_MESH, SHELL_PACK_MESH]) warmup.mesh(key, meshes.get(key)!, held);
+            if (dummy && armour) {
+              warmup.mesh('tutorial-hit', dummy, format(hurt));
+              warmup.mesh('tutorial-armour', armour, vox);
+              warmup.mesh('tutorial-hp', box, [hurt]);
+            }
+          }
           active={sandbox,dispose(){arena?.dispose();close();},draw(s,dt){
             frameCamPos = s.position;
             frameCamQuat = facingQuat(player.yaw, player.pitch);

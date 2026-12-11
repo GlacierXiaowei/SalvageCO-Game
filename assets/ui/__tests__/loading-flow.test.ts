@@ -120,7 +120,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     sceneMode: 'none' | 'dive' = 'none',
     overrides: Partial<{
       selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null;
-      sceneLoadProgress: number; sceneLoadStage: string;
+      sceneLoadProgress: number; sceneLoadStage: string; diveWarmupRequested: boolean;
     }> = {}) => {
     const s = createSession(1);
     s.company.sold = session.company.sold;
@@ -138,11 +138,12 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
       gallery: overrides.gallery ?? null,
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
+      diveWarmupRequested: overrides.diveWarmupRequested,
     } }));
   };
-  const emitFrame = (frameId: number, presentation = 'ready', withCamera = true) => dom.doc.defaultView!.dispatchEvent(
+  const emitFrame = (frameId: number, presentation = 'ready', withCamera = true, far = 16) => dom.doc.defaultView!.dispatchEvent(
     new CustomEvent('forgeax:frame-completed', { detail: {
-      frameId, presentation, barrelDistortion: withCamera ? { camera: { projection: 'perspective' } } : undefined,
+      frameId, presentation, barrelDistortion: withCamera ? { camera: { projection: 'perspective', far } } : undefined,
     } }),
   );
   const curtain = () => slot('loading-screen');
@@ -415,7 +416,7 @@ it('shows dive milestones and holds the curtain for 10 consecutive presentable c
 
   expect(view.progress()).toBe('0');
   const report = (sceneLoadProgress: number, sceneLoadStage: string, sceneReady = false) =>
-    view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady, sceneLoadProgress, sceneLoadStage });
+    view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady, sceneLoadProgress, sceneLoadStage, diveWarmupRequested: true });
   for (const [progress, copy] of [
     [15, '正在定位作业海域'], [35, '正在构建海底沉船'], [45, '正在校准水下视角'],
     [45, '正在部署打捞物资'], [51, '正在部署打捞物资'], [65, '正在部署打捞物资'],
@@ -438,22 +439,24 @@ it('shows dive milestones and holds the curtain for 10 consecutive presentable c
   expect(view.curtain().hidden).toBe(false);
 
   view.emitFrame(2, 'ready', false);
-  view.emitFrame(3, 'pending');
+  view.emitFrame(3);
   expect(view.progress()).toBe('85');
-  view.emitFrame(4);
+  view.emitFrame(4, 'ready', true, 16.125);
+  expect(view.progress()).toBe('85');
+  view.emitFrame(5);
   await settle();
   await view.frame();
   expect(view.progress()).toBe('95');
   expect(view.status()).toBe('LOADING // 正在渲染海底画面');
   expect(view.curtain().hidden).toBe(false);
 
-  view.emitFrame(4);
-  view.emitFrame(5, 'pending');
-  for (let id = 6; id <= 14; id++) view.emitFrame(id);
+  view.emitFrame(5);
+  view.emitFrame(6, 'pending');
+  for (let id = 7; id <= 15; id++) view.emitFrame(id);
   expect(view.progress()).toBe('95');
   expect(view.curtain().hidden).toBe(false);
   expect(view.slot('dive').hidden).toBe(true);
-  view.emitFrame(15);
+  view.emitFrame(16);
   await settle();
   expect(view.progress()).toBe('100');
   expect(view.status()).toBe('LOADING // 作业海域就绪');
@@ -484,7 +487,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await view.frame();
   await settle();
 
-  view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady: true });
+  view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady: true, diveWarmupRequested: true });
   await settle();
   expect(view.progress()).toBe('85');
   expect(view.curtain().hidden).toBe(false);

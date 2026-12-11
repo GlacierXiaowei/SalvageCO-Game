@@ -3,6 +3,7 @@ import { renderLoadingPage } from './loading-page.ts';
 import { LOADING_THEMES, MOTION, type LoadingThemeId } from './tokens.ts';
 import { tweenTo, cancelTweens } from './tween.ts';
 import type { GuideView, State } from './guide-view.ts';
+import { isDiveWarmupFrame } from '../../src/view/dive-render-warmup.ts';
 
 const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
 const DIVE_REVEAL_FRAMES = 10;
@@ -43,6 +44,7 @@ interface LoadingDeps {
   renderLocalModals(): void;
   clearModalStack(): void;
   applyRouteBackground(): HTMLImageElement;
+  finishDiveWarmup(): void;
 }
 type LoadingView = Pick<GuideView, 'doc' | 'win' | 'reducedMotion' | 'uiCtx' | 'stage' | 'popMotion' | 'slot' | 'rebuild' | 'show'>;
 
@@ -93,14 +95,24 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
     ], { duration });
   }
 
-  function waitForRenderFrames(count: number, timeoutMs: number, onProgress: (seen: number) => void): Promise<void> {
+  function waitForRenderFrames(count: number, timeoutMs: number, needsWarmup: boolean, onProgress: (seen: number) => void): Promise<void> {
     if (deps.disposed) return Promise.resolve();
     const canvas = doc.querySelector<HTMLCanvasElement>('#app-shell > canvas#app');
     let lastFrameId = canvas?.forgeaxFrameProgress?.submitted?.frameId ?? -1;
+    const completed = canvas?.forgeaxFrameProgress?.completed;
+    const drewWarmup = (frame: BrowserFrameCompleted) => frame.presentation === 'ready'
+      && isDiveWarmupFrame(frame.barrelDistortion?.camera?.far);
+    let warmed = !needsWarmup;
+    const completeWarmup = () => {
+      deps.finishDiveWarmup();
+      warmed = true;
+    };
+    if (needsWarmup && completed && drewWarmup(completed)) completeWarmup();
     return new Promise(resolve => {
       let seen = 0;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const finish = () => {
+        if (!warmed) completeWarmup();
         win.removeEventListener('forgeax:frame-completed', onFrame, true);
         if (timer !== undefined) clearTimeout(timer);
         if (cancelFrameWait === finish) cancelFrameWait = undefined;
@@ -108,8 +120,14 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       };
       const onFrame = (event: Event) => {
         const frame = (event as CustomEvent<BrowserFrameCompleted | undefined>).detail;
+        if (needsWarmup && frame && isDiveWarmupFrame(frame.barrelDistortion?.camera?.far)) {
+          if (!warmed && drewWarmup(frame)) completeWarmup();
+          lastFrameId = Math.max(lastFrameId, frame.frameId);
+          return;
+        }
         if (!frame || frame.frameId <= lastFrameId) return;
         lastFrameId = frame.frameId;
+        if (!warmed) return;
         // ForgeaX also reports clear-only frames as ready. Require the camera attached to the receipt.
         if (frame.presentation !== 'ready' || !frame.barrelDistortion?.camera) {
           seen = 0;
@@ -211,7 +229,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       else if (readyState) await readyState;
       if (deps.disposed) return;
       const frames = dive && deps.latestState?.screen === 'dive' && deps.latestState.sceneReady
-        ? waitForRenderFrames(DIVE_REVEAL_FRAMES, MOTION.diveFrameTimeoutMs, seen => {
+        ? waitForRenderFrames(DIVE_REVEAL_FRAMES, MOTION.diveFrameTimeoutMs, deps.latestState.diveWarmupRequested === true, seen => {
           if (seen === DIVE_REVEAL_FRAMES) report(100, 'LOADING // 作业海域就绪');
           else report(95, 'LOADING // 正在渲染海底画面');
         }) : undefined;

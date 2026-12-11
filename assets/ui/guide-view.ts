@@ -35,6 +35,7 @@ export type State = ReturnType<typeof publicSession> & {
   roomLabSeed: number;
   sceneMode: SceneMode;
   sceneReady: boolean;
+  diveWarmupRequested?: boolean;
   sceneFailed: boolean;
   sceneLoadProgress?: number;
   sceneLoadStage?: string;

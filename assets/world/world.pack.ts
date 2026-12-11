@@ -9,6 +9,7 @@ import { Camera, MeshRenderer } from '@forgeax/engine/render';
 import { ChildOf, Name, PROPAGATE_TRANSFORMS_SYSTEM, worldDespawnScene } from '@forgeax/engine/scene';
 import { resolveGameEntity } from '../shared/scene-refs.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
+import { DiveRenderWarmup } from '../../src/view/dive-render-warmup.ts';
 export { objects } from '../../src/view/objects.ts';
 export { combatView } from '../../src/view/combat-view.ts';
 export { underwaterVfx } from '../../src/view/underwater-vfx.ts';
@@ -109,6 +110,10 @@ export const scene: Plugin.Object<SceneConfig> = {
               yield () => worldDespawnScene(world, root).unwrap();
               const gameScene = { root, sourceKey };
               const camera = resolveGameEntity(world, gameScene, 'camera');
+              const warmup = mode === 'dive' && player.diveWarmupRequested
+                ? new DiveRenderWarmup(world, assets, camera) : undefined;
+              if (warmup) yield () => warmup.dispose();
+              if (warmup) yield scope.provide('diveRenderWarmup', warmup);
               const lens = world.get(camera, Camera).unwrap();
               world.removeComponent(camera, Camera).unwrap();
               yield scope.provide('gameScene', gameScene);
@@ -140,15 +145,32 @@ export const scene: Plugin.Object<SceneConfig> = {
                 const physics = world.getResource<PhysicsWorld>('PhysicsWorld');
                 const bodies = Array.from(world.query({ with: [RigidBody] }).unwrap(), row => row.entity);
                 let preparing = true;
+                let drawNext = false;
+                let restore: (() => void) | undefined;
+                let warmupUntil = 0;
+                yield () => restore?.();
                 const name = 'salvage-dive-entry';
                 world.addSystem(Update, {
-                  name, queries: [], after: ['salvage-weapon-render'], before: [PROPAGATE_TRANSFORMS_SYSTEM],
+                  name, queries: [], after: ['salvage-weapon-render', 'salvage-camera'],
+                  before: [PROPAGATE_TRANSFORMS_SYSTEM],
                   fn() {
+                    if (restore && (!player.diveWarmupRequested || performance.now() >= warmupUntil)) {
+                      restore();
+                      restore = undefined;
+                      warmup?.dispose();
+                    }
+                    if (restore) warmup?.tagCamera();
+                    if (drawNext) {
+                      drawNext = false;
+                      if (wanted() === mode && player.diveWarmupRequested) restore = warmup?.draw();
+                    }
                     if (!preparing || wanted() !== mode || !physics.hasBody(diver)
                       || !bodies.every(body => !world.hasComponent(body, RigidBody) || physics.hasBody(body))
                       || !hasHeldModel(world, camera)) return;
                     preparing = false;
+                    warmupUntil = performance.now() + 4000;
                     activate();
+                    drawNext = warmup !== undefined;
                   },
                 }).unwrap();
                 yield () => world.removeSystem(Update, name).unwrap();

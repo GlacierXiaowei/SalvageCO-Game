@@ -104,7 +104,7 @@ export async function createGuideUi(
         try {
           await playLoadingTransition(() => {
             syncCanvasVisibility(doc, true);
-            post({ action, contract: data.contract });
+            post({ action, contract: data.contract, warmup: true });
           }, {
             status: LOADING_STATUSES.toDive,
             dive: true,
@@ -259,6 +259,7 @@ export async function createGuideUi(
     get deferRouteRender() { return deferRouteRender; },
     set deferRouteRender(value) { deferRouteRender = value; },
     render, applyRouteBackground,
+    finishDiveWarmup: () => post({ action: 'dive-warmup-finished' }),
     renderLocalModals: () => renderLocalModals(),
     clearModalStack: () => clearModalStack(),
   });
