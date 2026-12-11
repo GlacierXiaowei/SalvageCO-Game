@@ -76,7 +76,10 @@ function itemList(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
       const icon = popSquareSlot(uiCtx, {
         size: rescued ? 'result-rescue' : 'result-success', theme: 'light', iconSrc: lootIcon(item),
       });
-      popDivePlate(uiCtx, icon, CHAMFERS.s, COLORS.white, color, STROKES.control);
+      const photo = el('span', 'result-item-photo');
+      photo.append(...icon.children);
+      icon.append(photo);
+      popDivePlate(uiCtx, icon, CHAMFERS.s, 'transparent', COLORS.ink, STROKES.control);
       if (featured) icon.classList.add('result-slot--featured');
       const price = el('span', 'result-item-price', '¥ ' + money(item.value));
       price.style.color = color;
