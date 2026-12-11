@@ -39,26 +39,27 @@ export function syncHurtFlash(el: HTMLElement, hurtAt: number, time: number, las
   return hurtAt;
 }
 
-export function resetHitmark(el: HTMLElement): void {
-  el.classList.remove('active', 'shell', 'kill');
-}
-
-/** 根据命中时间戳与类型重放准星中心 `×` 动画，返回更新后的 `lastMarkAt`。 */
-export function syncHitmark(
-  el: HTMLElement,
-  markAt: number | undefined,
-  time: number | undefined,
-  mark: string | undefined,
-  lastMarkAt: number,
-): number {
-  if (markAt === undefined || time === undefined || markAt === lastMarkAt) return lastMarkAt;
-  if (markAt > lastMarkAt && time - markAt < 0.3) {
-    resetHitmark(el);
-    void el.offsetWidth;
-    if (mark && mark !== 'flesh') el.classList.add(mark);
-    el.classList.add('active');
-  }
-  return markAt;
+export function createHitmark(el: HTMLElement) {
+  let lastMarkAt = -10;
+  const clear = () => el.classList.remove('active', 'shell', 'kill');
+  el.addEventListener('animationend', clear);
+  return {
+    sync(visible: boolean, markAt?: number, time?: number, mark?: string) {
+      if (!visible) clear();
+      if (markAt === undefined || time === undefined || markAt === lastMarkAt) return;
+      if (visible && markAt > lastMarkAt && time - markAt < 0.3) {
+        clear();
+        void el.offsetWidth;
+        if (mark && mark !== 'flesh') el.classList.add(mark);
+        el.classList.add('active');
+      }
+      lastMarkAt = markAt;
+    },
+    reset() {
+      lastMarkAt = -10;
+      clear();
+    },
+  };
 }
 
 export function createDiveHud(deps: DiveHudDeps) {
@@ -75,7 +76,7 @@ export function createDiveHud(deps: DiveHudDeps) {
   slot('dive-timer').append(timer);
   let lastStamina: number | undefined;
   let staminaFlow: 'draining' | 'recovering' = 'draining';
-  let lastMarkAt = -10;
+  const hitmark = createHitmark(slot('dive-hitmark'));
   let lastHurtAt = -10;
 
   const stamina = slot('dive-stamina');
@@ -335,7 +336,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     renderStamina(s);
     renderMinimap(s);
     renderWaypoints(s);
-    lastMarkAt = syncHitmark(slot('dive-hitmark'), s.markAt, s.combatTime, s.mark, lastMarkAt);
+    hitmark.sync(firstPerson, s.markAt, s.combatTime, s.mark);
     if (firstPerson) renderInteraction(s);
   }
 
@@ -457,8 +458,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       inventory.sync(null, false);
       lastStamina = undefined;
       staminaFlow = 'draining';
-      lastMarkAt = -10;
-      resetHitmark(slot('dive-hitmark'));
+      hitmark.reset();
       lastPickupCheck = '';
     }
   }
@@ -470,9 +470,8 @@ export function createDiveHud(deps: DiveHudDeps) {
       lastStamina = undefined;
       staminaFlow = 'draining';
       lastPickupCheck = '';
-      lastMarkAt = -10;
       lastHurtAt = -10;
-      resetHitmark(slot('dive-hitmark'));
+      hitmark.reset();
       slot('hurt').classList.remove('active');
     },
     renderPrompt,
