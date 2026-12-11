@@ -1,5 +1,7 @@
 import { L0_FREIGHT_HEIGHT, l0FreightModels } from './l0-cargo.ts';
-import { l0DeckModels, type DisplayPiece } from './l0-deck-assets.ts';
+import { hullLegacySolids, hullPieces } from './freighter-model.ts';
+import { l0DeckModels, l0ExteriorLegacySolids, l0RemainingDeckContours, l0ShipDeck, type DisplayPiece } from './l0-deck-assets.ts';
+import { upperLegacySolids } from './l1-l2-assets.ts';
 import { RoomParts } from './room-models.ts';
 import type { V3 } from './voxel-shapes.ts';
 
@@ -10,7 +12,38 @@ export const deckCollisionViews: { name:string; eye:V3; look:V3 }[] = [
   { name:'crane-2', eye:[6,-23,6], look:[2,-24,-2] },
 ];
 
-export function collisionLab() {
+type Station = { key:string; pos:V3; parts:()=>RoomParts; turns:number; outside:boolean };
+
+function exteriorComparisonPieces(deck:DisplayPiece[], hull:ReturnType<typeof hullPieces>):Station[] {
+  const byKey=new Map<string,Station>();
+  for(const p of deck)if(Object.hasOwn(l0RemainingDeckContours,p.key)&&!byKey.has(p.key))byKey.set(p.key,p);
+  for(const p of hull)if(hullLegacySolids.has(p.parts)||upperLegacySolids.has(p.parts)||l0ExteriorLegacySolids.has(p.parts))
+    byKey.set(p.key,{key:p.key,pos:p.pos,parts:()=>p.parts,turns:0,outside:true});
+  return [...byKey.values()];
+}
+
+function exteriorStation(p:Station) {
+  const parts=p.parts();
+  const solids=hullLegacySolids.get(parts)??upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)??parts.solids;
+  const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+  for(const {min,max} of solids)for(let i=0;i<3;i++){
+    low[i]=Math.min(low[i],min[i]); high[i]=Math.max(high[i],max[i]);
+  }
+  const x=(low[0]+high[0])/2,z=(low[2]+high[2])/2;
+  const a=-p.turns*Math.PI/2, c=Math.cos(a),s=Math.sin(a);
+  const look:V3=[p.pos[0]+x*c+z*s,p.pos[1]+(low[1]+high[1])/2,p.pos[2]-x*s+z*c];
+  const side=p.key.endsWith('-port')?-1:1;
+  const shell=/^(b2-|freeboard-)/.test(p.key);
+  const eye:V3=[look[0]+(shell?0:3),look[1]+(shell?.7:2.8),
+    look[2]+side*(shell?4:Math.max(4,Math.min(8,(high[2]-low[2])/2+2)))];
+  return {name:p.key,eye,look};
+}
+
+export function shipCollisionViews(seed:number,breachX:number) {
+  return [...deckCollisionViews,...exteriorComparisonPieces(l0ShipDeck(seed),hullPieces(breachX)).map(exteriorStation)];
+}
+
+export function collisionLab(seed=1854627974) {
   const y = -28;
   const keys = Object.keys(l0FreightModels);
   const pieces: DisplayPiece[] = [];
@@ -57,6 +90,13 @@ export function collisionLab() {
     const support: V3 = [x, y - .125, -17];
     pieces.push({ key:'plate', pos:support, turns:0, parts:() => new RoomParts('plate'), outside:false,
       plates:[{ pos:support, size:[6,.25,6] }] });
+  }
+  for(const [i,p] of exteriorComparisonPieces(l0ShipDeck(seed),hullPieces()).entries()){
+    const pos:V3=[(i%7)*44,y,64+Math.floor(i/7)*36];
+    const isolated={...p,pos,outside:false};
+    pieces.push(isolated);
+    const {name,eye,look}=exteriorStation(isolated);
+    view(name,eye,look);
   }
   return { pieces, views, stationIds };
 }

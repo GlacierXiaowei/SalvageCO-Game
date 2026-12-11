@@ -5,7 +5,9 @@ import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
 import type { CargoSolid } from '../data/l0-cargo.ts';
-import { l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
+import { hullLegacySolids } from '../data/freighter-model.ts';
+import { l0ExteriorLegacySolids, l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
+import { upperLegacySolids } from '../data/l1-l2-assets.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { doorClosed } from '../logic/ship-nav3d.ts';
 import { quatMul, type Quat } from '../logic/placement.ts';
@@ -140,10 +142,14 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
-    const compare=collisionDebug&&Object.hasOwn(l0LegacyCollisionModels,p.key);
-    let oldSolids:CargoSolid[]|undefined;
+    const hullLegacy=hullLegacySolids.get(parts);
+    const exteriorLegacy=hullLegacy??(collisionDebug?(upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
+    const oldModel=collisionDebug&&Object.hasOwn(l0LegacyCollisionModels,p.key)
+      ?l0LegacyCollisionModels[p.key]:undefined;
+    const compare=collisionDebug&&(exteriorLegacy!==undefined||oldModel!==undefined);
+    let oldSolids=exteriorLegacy;
     const spawnSolids=(moveWithDoor=true)=>((compare&&legacyCargo
-      ? (oldSolids??=l0LegacyCollisionModels[p.key]().solids)
+      ? (oldSolids??=oldModel!().solids)
       : parts.solids) as CargoSolid[]).map(({min,max,quat:localQuat})=>{
       const local:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
       const entity=world.spawn({component:Transform,data:{pos:position(local),quat:localQuat?quatMul(quat,localQuat):quat}},
@@ -165,7 +171,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       // Hull strips and mud tiles have off-centre origins. Keep the exact
       // solids active around the diver, even at a neighbouring tile corner.
       const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
-      for(const {min,max} of parts.solids)for(let i=0;i<3;i++){
+      for(const {min,max} of hullLegacy??parts.solids)for(let i=0;i<3;i++){
         low[i]=Math.min(low[i],min[i]);high[i]=Math.max(high[i],max[i]);
       }
       const distance=p.key.startsWith('l0-freight-')?()=>gap(p):()=>Math.hypot(...player.position.map((v,i)=>{
@@ -175,15 +181,19 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     }else entities.push(...spawnSolids());
     if(compare){
       const nearby=nearbyPhysics.get(p);
-      // The compared static props store their mesh first, then their colliders.
-      const bodies=()=>nearby?nearby.bodies:entities.slice(1);
+      // Lights and decals are appended after the static collider span.
+      let staticBodyCount=nearby?0:entities.length-1;
+      const bodies=()=>nearby?nearby.bodies:entities.slice(1,1+staticBodyCount);
       cargoDebug!.set(p,{bodies,swap(){
         const active=bodies();
-        if(!active.length)return;
+        if(nearby&&!active.length)return;
         for(const entity of active)world.despawn(entity).unwrap();
         const next=spawnSolids();
         if(nearby)nearby.bodies=next;
-        else entities.splice(1,active.length,...next);
+        else{
+          entities.splice(1,staticBodyCount,...next);
+          staticBodyCount=next.length;
+        }
       }});
     }
     if(p.opened!==undefined)swings.set(p,dt=>{

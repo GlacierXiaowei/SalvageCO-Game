@@ -1,10 +1,35 @@
-import { remainingPane, RoomParts, type Fracture } from './room-models.ts';
+import { remainingPane, RoomParts, type Fracture, type RoomSolid } from './room-models.ts';
 import { SHIP_SHELLS } from './room-modules.ts';
 import type { HullPiece } from './freighter-model.ts';
 import type { V3 } from './voxel-shapes.ts';
+import { quatMul, turnY, type Quat } from '../logic/placement.ts';
+import { TUNING } from './config.ts';
+import { applyL0ExteriorContour } from './l0-deck-assets.ts';
 
 const U=1/32;
 const steel='door-frame', rim='wall-rib', foot='wall-skirt', enamel='super-white';
+const playerDiameter=2*TUNING.playerRadius;
+export const upperLegacySolids=new WeakMap<RoomParts,RoomParts['solids']>();
+
+type UpperSolid=RoomSolid & {quat?:Quat};
+const bounds=(min:V3,max:V3):RoomSolid=>({min,max});
+function oriented([x,y,z]:V3,[a,b,c]:V3,quat:Quat):UpperSolid {
+  return {min:[x-a,y-b,z-c],max:[x+a,y+b,z+c],quat};
+}
+function useContour(p:RoomParts,solids:RoomSolid[]) {
+  upperLegacySolids.set(p,p.solids);
+  p.solids=solids;
+}
+function union(solids:RoomSolid[]):RoomSolid {
+  const lo=(i:number)=>Math.min(...solids.map(b=>b.min[i]));
+  const hi=(i:number)=>Math.max(...solids.map(b=>b.max[i]));
+  return bounds([lo(0),lo(1),lo(2)],[hi(0),hi(1),hi(2)]);
+}
+function railContour(x1:number,z1:number,x2:number,z2:number):RoomSolid {
+  const a=Math.min(x1,x2),b=Math.max(x1,x2),c=Math.min(z1,z2),d=Math.max(z1,z2);
+  return bounds([a-(a===b?2*U:0),0,c-(c===d?2*U:0)],
+    [b+(a===b?2*U:0),1.0625+1.5*U,d+(c===d?2*U:0)]);
+}
 
 // The toe board, two rails and stanchions each carry their own narrow collider.
 function guard(p:RoomParts,x1:number,z1:number,x2:number,z2:number) {
@@ -76,6 +101,31 @@ function bridgeWindow(p:RoomParts) {
     remainingPane(p,'x',face,left,right,sill,false,profile.sill);
     if(profile.head)remainingPane(p,'x',face,left,right,head,true,profile.head);
   }
+  // Keep the thin mullions and step each broken pane independently. The
+  // diagonal port pane needs more steps at its low end to leave a swim lane.
+  const outline=[
+    bounds([0,0,-z],[.1875,1,z]),bounds([0,1,-z],[.25,sill,z]),
+    bounds([0,head,-z],[BRIDGE_WINDOW_HEADER_DEPTH,3.75,z]),
+    ...jambs.map(center=>bounds([0,sill,Math.max(-z,center-3*U)],
+      [.1875,head,Math.min(z,center+3*U)])),
+    bounds([face,sill,jambs[0]+3*U],[face+2*U,head,jambs[1]-3*U]),
+  ];
+  const pane=(z0:number,z1:number,y:number,hangs=false)=>
+    bounds([face,hangs?y:sill,z0],[face+2*U,hangs?head:y,z1]);
+  outline.push(
+    pane(-3.40625,-2.28125,3.4375),pane(-2.28125,-1.96875,2.84375),
+    pane(-1.96875,-1.90625,2.71875),pane(-1.90625,-1.21875,2.59375),
+    pane(-1.03125,-.40625,2.625),pane(-.40625,.34375,1.1875),
+    pane(.03125,.65625,3.1875,true),pane(.65625,1.15625,2.40625,true),
+    pane(1.78125,3.03125,1.5625),pane(3.03125,3.53125,2.375),
+    pane(1.34375,1.90625,1.6875,true),pane(1.90625,2.96875,3,true),
+    pane(3.71875,4.15625,3.4375),pane(4.15625,5.28125,1.59375),
+    pane(4.78125,5.34375,3.15625,true),pane(5.34375,5.71875,2.59375,true),
+  );
+  // The coaming and its cap share one short change of thickness at y=1.
+  // Keep both heights but let the intact glass and its two jambs share a box.
+  const glazing=union([outline[3],outline[4],outline[9]]);
+  useContour(p,[...outline.slice(0,3),glazing,...outline.slice(5,9),...outline.slice(10)]);
 }
 
 function davitBoat(p:RoomParts,side:number) {
@@ -103,26 +153,57 @@ function davitBoat(p:RoomParts,side:number) {
       }
     }
   }
+  const benches=p.solids.length;
   for(const x of [-2.375,-.75,.75,2.375]){
     const span=frame(x,23)*U;
     p.cbox([x-.125,.65625,-span],[x+.125,.75,span],U,'bench-ash',true);
   }
+  const contour:UpperSolid[]=p.solids.slice(benches);
+  // Keep an open interior. Floors and sloped side plates meet at the keel;
+  // only the narrow taper beyond the end benches closes into solid bows.
+  const skin=(x0:number,x1:number,midZ:number,slope:number,flare:number)=>{
+    for(const sign of [-1,1]){
+      const yaw=turnY(-Math.atan(sign*slope));
+      const halfAngle=Math.atan(sign*flare/Math.hypot(1,slope))/2;
+      contour.push(oriented([(x0+x1)/2,.5625,sign*midZ],
+        [(x1-x0)/2*Math.hypot(1,slope)+U,.5*Math.hypot(1,flare),.09375],
+        quatMul(yaw,[Math.sin(halfAngle),0,0,Math.cos(halfAngle)])));
+    }
+  };
+  contour.push(bounds([-2.4375,0,-.46875],[2.4375,.125,.46875]));
+  skin(-1.3125,1.3125,.65625,0,.5625);
+  for(const end of [-1,1]){
+    const x0=Math.min(end*1.3125,end*2.4375),x1=Math.max(end*1.3125,end*2.4375);
+    skin(x0,x1,.46875,-end*.28,.40625);
+    const tip0=Math.min(end*2.4375,end*2.8125),tip1=Math.max(end*2.4375,end*2.8125);
+    const cap0=Math.min(end*2.8125,end*3),cap1=Math.max(end*2.8125,end*3);
+    contour.push(bounds([tip0,.125,-.375],[tip1,.5625,.375]),
+      bounds([tip0,.5625,-.4375],[tip1,1.0625,.4375]),
+      bounds([cap0,.3125,-.1875],[cap1,1.0625,.1875]));
+  }
   for(const x of [-2.375,2.375]){
     const inboard=-side*.9375,lift=-side*.25;
     const footEnd=-side*1.1875;
+    const mount=p.solids.length;
     p.block([x-.125,0,Math.min(inboard,footEnd)-.0625],[x+.125,.1875,Math.max(inboard,footEnd)+.0625],foot);
     p.bar([x,.09375,inboard],[x,1.9375,inboard],.09375,'super-trim',true);
+    contour.push(union(p.solids.slice(mount)));
+    const arm=p.solids.length;
     p.bar([x,1.875,inboard],[x,2.3125,lift],.09375,enamel,true);
     p.bar([x,1.25,inboard],[x,2.125,lift],.0625,'super-trim',true);
     p.drum(0,[x,2.1875,lift],.125,.125,'marine-brass',true);
+    contour.push(union(p.solids.slice(arm)));
+    const rope=p.solids.length;
     p.bar([x,2.1875,lift],[x,.8125,lift],U,'rubber-carbon',true);
     p.block([x-.125,.75,lift-.09375],[x+.125,.875,lift+.09375],'worn-steel');
+    contour.push(union(p.solids.slice(rope)));
   }
+  useContour(p,contour);
 }
 
 // Coordinates start at the supporting wall or rail. The two folded straps
 // catch the ring below its centre; the open middle stays open in collision.
-function lifebuoy(p:RoomParts,endWall:boolean,normal:number) {
+function lifebuoy(p:RoomParts,endWall:boolean,normal:number,compact=false) {
   const at=(along:number,y:number,depth:number):V3=>endWall?[normal*depth,y,along]:[along,y,normal*depth];
   const point=(angle:number,r:number,depth:number)=>at(Math.cos(angle)*r,Math.sin(angle)*r,depth);
   for(let i=0;i<32;i++){
@@ -136,6 +217,16 @@ function lifebuoy(p:RoomParts,endWall:boolean,normal:number) {
     p.bar(at(x,.1875,.03125),at(x,-.3125,.03125),.046875,steel,true);
     p.bar(at(x,-.3125,.03125),at(x,-.3125,.25),.046875,steel,true);
     p.bar(at(x,-.3125,.25),at(x,-.21875,.25),U,rim,true);
+  }
+  const innerDiameter=2*(.34375-.09375);
+  if(compact&&innerDiameter<playerDiameter){
+    const contour:RoomSolid[]=[];
+    for(const [low,high] of [[-.515625,-.375],[-.375,-.1875],[-.1875,.1875],
+      [.1875,.375],[.375,.515625]]){
+      const slice=union(p.solids.filter(b=>b.max[1]>low&&b.min[1]<high));
+      contour.push(bounds([slice.min[0],low,slice.min[2]],[slice.max[0],high,slice.max[2]]));
+    }
+    useContour(p,contour);
   }
 }
 
@@ -211,6 +302,31 @@ function wingKnees(p:RoomParts,side:number) {
   }
 }
 
+function wingContour(side:number):RoomSolid[] {
+  const outer=side*2.40625,inner=-outer,seat=-side*2.5;
+  const strip=(x0:number,x1:number,y0:number,y1:number,z0:number,z1:number)=>
+    bounds([x0,y0,Math.min(z0,z1)],[x1,y1,Math.max(z0,z1)]);
+  const contour=[
+    railContour(-2.90625,outer,2.90625,outer),
+    ...[-2.90625,2.90625].map(x=>railContour(x,inner,x,outer)),
+    strip(-3,1.375,-.5625,-.25,seat,seat+side*.25),
+    strip(1,1.375,-1.375,-.5625,seat,seat+side*.125),
+  ];
+  for(const [x0,x1,bottom] of [[-1,-.5,-.8125],[-.5,0,-1],
+    [0,.5,-1.1875],[.5,1,-1.375]]){
+    contour.push(strip(x0,x1,bottom,-.5625,seat,seat+side*.1875));
+  }
+  for(const x of [1.25,2.75]){
+    contour.push(strip(x-.1875,x+.1875,-.96875,-.25,seat,seat+side*.1875));
+    // Each tapered knee is under the deck; the two knees remain separated.
+    for(let i=0;i<5;i++){
+      const z0=seat+side*i,z1=z0+side;
+      contour.push(strip(x-.125,x+.125,-.9375+i*.125,-.25,z0,z1));
+    }
+  }
+  return contour;
+}
+
 function funnel(p:RoomParts) {
   // The clear shaft reaches the weather deck. The uptake then steps in
   // above its coaming, inside the 4 m envelope shared with the bridge.
@@ -243,6 +359,16 @@ function funnel(p:RoomParts) {
   }
   for(const z of [-1.3125,-.875,-.4375,0,.4375,.875,1.3125])
     p.block([-1.6875,4.1875,z-.03125],[1.6875,4.28125,z+.03125],foot);
+  const contour:RoomSolid[]=[];
+  for(const [lo,hi,depth] of [[.125,.375,.25],[.375,3.5,.1875],
+    [3.5,4.1875,.21875],[4.1875,4.375,.3125]]){
+    contour.push(bounds([-2,lo,-2],[-2+depth,hi,2]),bounds([2-depth,lo,-2],[2,hi,2]),
+      bounds([-2+depth,lo,-2],[2-depth,hi,-2+depth]),
+      bounds([-2+depth,lo,2-depth],[2-depth,hi,2]));
+  }
+  // Preserve the hollow shaft below the grille and its own top surface.
+  contour.push(...p.solids.slice(0,3),bounds([-1.6875,4.1875,-1.34375],[1.6875,4.28125,1.34375]));
+  useContour(p,contour);
 }
 
 function radarBase(p:RoomParts) {
@@ -279,6 +405,24 @@ function signalMast(p:RoomParts) {
   p.spike([0,4.75,0],[0,6.25,0],.09375,.03125,rim,true);
   p.bar([0,4.9375,-1.375],[0,4.9375,1.375],.0625,enamel,true);
   for(const s of [-1,1])p.bar([0,4.5,s*.1875],[0,4.9375,s*1.125],.03125,steel,true);
+  const contour=p.solids.slice(0,1);
+  // X bracing divides the taper into openings smaller than the player.
+  const tiers=[.1875,1.375,2.375,3.375,4.75];
+  for(let i=1;i<tiers.length;i++){
+    const lo=tiers[i-1],hi=tiers[i],half=splay(lo)+.09375;
+    contour.push(bounds([-half,lo,-half],[half,hi,half]));
+  }
+  const top=p.solids.filter(b=>b.min[1]>=4.5);
+  contour.push(bounds([-.09375,4.75,-.09375],[.09375,5.5,.09375]),
+    bounds([-.0625,5.5,-.0625],[.0625,6.25,.0625]),
+    union(top.filter(b=>b.min[1]>4.85&&b.max[1]<5.1&&b.max[2]-b.min[2]>2)));
+  for(const s of [-1,1]){
+    const z0=s*.1875,z1=s*1.125,dy=.4375,dz=z1-z0;
+    const angle=Math.atan2(dz,dy)/2;
+    contour.push(oriented([0,4.71875,(z0+z1)/2],[U,Math.hypot(dy,dz)/2+U,U],
+      [Math.sin(angle),0,0,Math.cos(angle)]));
+  }
+  useContour(p,contour);
 }
 
 export function upperHullPieces():HullPiece[] {
@@ -287,6 +431,7 @@ export function upperHullPieces():HullPiece[] {
   function place(key:string,pos:V3,draw:(p:RoomParts)=>void) {
     const parts=new RoomParts(key);
     draw(parts);
+    if(key.startsWith('l0-'))applyL0ExteriorContour(key,parts);
     result.push({key,pos,group:'topsides',parts});
   }
   // Outer shell plating ends at the six real weather doors. The broken
@@ -326,13 +471,17 @@ export function upperHullPieces():HullPiece[] {
   }
   for(const s of [-1,1]){
     const side=s<0?'port':'starboard';
-    place('l1-side-rail-'+side,[33,l1,s*7.90625],p=>guard(p,-16.90625,0,16.90625,0));
+    place('l1-side-rail-'+side,[33,l1,s*7.90625],p=>{
+      guard(p,-16.90625,0,16.90625,0);
+      useContour(p,[railContour(-16.90625,0,16.90625,0)]);
+    });
     place('l1-boat-'+side,[43,l1,s*9],p=>davitBoat(p,s));
     place('l2-wing-'+side,[17,l2,s*8.5],p=>{
       const outer=s*2.40625,inner=-s*2.40625;
       guard(p,-2.90625,outer,2.90625,outer);
       for(const x of [-2.90625,2.90625])guard(p,x,inner,x,outer);
       wingKnees(p,s);
+      useContour(p,wingContour(s));
     });
     place('l2-lookout-'+side,[15,l2,s*9.25],lookout);
     place('l2-radar-rail-'+side,[40,l2,s*5.90625],p=>guard(p,-5.90625,0,5.90625,0));
@@ -357,8 +506,8 @@ export function upperHullPieces():HullPiece[] {
     const side=sign<0?'port':'starboard';
     place('l0-buoy-house-'+side,[25,-26.625,sign*(8+U)],p=>lifebuoy(p,false,sign));
     place('l0-buoy-bulwark-'+side,[-32,-27.375,sign*11],p=>lifebuoy(p,false,-sign));
-    place('l1-buoy-'+side,[sign<0?32:42,l1+.8125,sign*7.90625],p=>lifebuoy(p,false,-sign));
-    place('l2-buoy-'+side,[18,l2+.8125,sign*10.90625],p=>lifebuoy(p,false,-sign));
+    place('l1-buoy-'+side,[sign<0?32:42,l1+.8125,sign*7.90625],p=>lifebuoy(p,false,-sign,true));
+    place('l2-buoy-'+side,[18,l2+.8125,sign*10.90625],p=>lifebuoy(p,false,-sign,true));
   }
   for(const [side,x] of [['bow',16.09375],['stern',49.90625]] as const)
     place('l1-cross-rail-'+side,[x,l1,0],p=>guard(p,0,-7.90625,0,7.90625));
@@ -375,6 +524,12 @@ export function upperHullPieces():HullPiece[] {
         p.block([x,y-U,z-.09375],[x+.5,y,z+.09375],rim);
       }
     }
+    const contour=[p.solids[0]];
+    for(const z of [-5.75,-3.75,-1.75,.25,2.25,4.25,5.75]){
+      contour.push(bounds([-1,-.3125,z-.09375],[0,-.25,z+.09375]),
+        bounds([0,-.375,z-.09375],[1,-.25,z+.09375]));
+    }
+    useContour(p,contour);
   });
   place('l2-funnel',[36,l2,0],funnel);
   place('l2-radar-base',[42.5,l2,-3],radarBase);

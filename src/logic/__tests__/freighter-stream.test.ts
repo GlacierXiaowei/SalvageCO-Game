@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { MeshRenderer, PointLight, SpotLight } from '@forgeax/engine/render';
+import { Collider } from '@forgeax/engine/physics';
+import { upperHullPieces, upperLegacySolids } from '../../data/l1-l2-assets.ts';
 import { BOARDING, SHIP_SHELLS, SUB_DIVE } from '../../data/room-modules.ts';
 import { CEILING_UV_LAMP, RoomParts, STAIR_UV_LAMP, buildStairUvLamp } from '../../data/room-models.ts';
 import { TUNING } from '../../data/config.ts';
@@ -11,6 +13,39 @@ import { createFreighterStream, isEntryPiece, seaBarriers } from '../../view/fre
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const piece = (key:string,pos:V3):Piece => ({key,pos,outside:false,turns:0,parts:()=>new RoomParts(key)});
+
+it('swaps actual exterior colliders and leaves the mesh and its lighting mounted', async () => {
+  const {key,parts}=upperHullPieces().find(p=>p.key==='l1-boat-port')!;
+  parts.model.lights=[{kind:'point',at:[0,2,0],intensity:1,color:'hull-steel',range:3}];
+  const boat:Piece={...piece(key,[0,0,0]),parts:()=>parts};
+  const spawned=new Map<number,unknown[]>();
+  let serial=0;
+  const ok=<T>(value:T)=>({unwrap:()=>value});
+  const world={
+    spawn(...fields:{component:unknown}[]){spawned.set(++serial,fields.map(f=>f.component));return ok(serial);},
+    despawn(id:number){expect(spawned.delete(id)).toBe(true);return ok(undefined);},
+  };
+  const assets={parseGuid:(g:string)=>g,async load(){return ok(++serial);},release(){return ok(undefined);}};
+  const stream=createFreighterStream({world,assets,salvagePlayer:{position:[0,0,0]}} as never,
+    {meshes:{[key]:key},materials:['steel'],deckMaterial:'deck',decals:{}},[boat],1,false,undefined,undefined,true);
+  await stream.loadEntry([boat]);
+  const entitiesWith=(component:unknown)=>[...spawned].filter(([,fields])=>fields.includes(component)).map(([id])=>id);
+  const light=entitiesWith(PointLight), mesh=entitiesWith(MeshRenderer), initial=entitiesWith(Collider);
+  expect(light).toHaveLength(1);
+  expect(mesh).toHaveLength(1);
+  expect([...stream.cargoBodies()]).toEqual(initial);
+  expect(initial).toHaveLength(parts.solids.length);
+  expect(stream.toggleCargoCollision()).toBe(true);
+  expect([...stream.cargoBodies()]).toEqual(entitiesWith(Collider));
+  expect(entitiesWith(Collider)).toHaveLength(upperLegacySolids.get(parts)!.length);
+  expect(initial.some(id=>spawned.has(id))).toBe(false);
+  expect(stream.toggleCargoCollision()).toBe(false);
+  expect(entitiesWith(Collider)).toHaveLength(initial.length);
+  expect(entitiesWith(PointLight)).toEqual(light);
+  expect(entitiesWith(MeshRenderer)).toEqual(mesh);
+  stream.dispose();
+  expect(spawned.size).toBe(0);
+});
 
 it('finishes entry first, retains pieces across the dead band, and releases late loads after exit', async () => {
   const sub=piece('submarine', SUB_DIVE.mooring), cabin=piece('cabin',[10,-20,0]), late=piece('late',[50,-20,0]);
