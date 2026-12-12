@@ -1,3 +1,4 @@
+import { toSave } from '../../../src/logic/save.ts';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -21,7 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(reducedMotion = true) {
+async function mount(reducedMotion = true, saved = true) {
   const view = parseHTML('<html><body></body></html>');
   const doc = view.document;
   const root = doc.body;
@@ -85,7 +86,8 @@ async function mount(reducedMotion = true) {
     }
   }
   const port = new UiPort();
-  const store = { get: async () => null, set: async () => {} };
+  const session = createSession(1);
+  const store = { get: async () => saved ? toSave(session, true) : null, set: async () => {} };
   ui = await createGuideUi({ guid: 'modal-stack-fixture', html, css: '' }, {
     uiRoot: root,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
@@ -108,7 +110,6 @@ async function mount(reducedMotion = true) {
     for (const animation of animations.values()) animation.finish();
     await settle();
   };
-  const session = createSession(1);
   const state = (screen: typeof session.screen, patch: Record<string, unknown> = {}) => {
     session.screen = screen;
     port.dispatchEvent(new MessageEvent('message', { data: {
@@ -142,10 +143,48 @@ async function mount(reducedMotion = true) {
   };
   return {
     actions,
-    rawActions,
+    rawActions, session,
     slot, query, click, action, escape, key, entries, scrims, animations, settle, finishMotion, state, enterHub,
   };
 }
+
+it.each(['normal', 'fast'])('opens the shared mode dialog without a save and sends %s', async mode => {
+  const v = await mount(true, false);
+  v.action('menu-enter');
+  await v.settle();
+  const panel = v.query('.start-dialog--new');
+  expect(panel.querySelector('.start-dialog-heading')).toBeNull();
+  expect(panel.querySelector('.start-dialog-warning')).toBeTruthy();
+  expect(panel.querySelector('.pop-modal-pin-close')).toBeTruthy();
+  expect([...panel.querySelectorAll('[data-mode]')].map(n => n.textContent)).toEqual(['普通', '快速']);
+  v.click('[data-mode="' + mode + '"]', panel);
+  await v.finishMotion();
+  await v.finishMotion();
+  expect(v.rawActions).toContainEqual(expect.objectContaining({ action: 'new-game', mode }));
+});
+
+it('uses the sync switch, protects the in-game value and shows the updated bindings', async () => {
+  const v = await mount();
+  v.action('menu-settings');
+  await v.settle();
+  const toggle = v.query('.start-setting-sync');
+  expect(toggle.querySelector('.start-setting-sync-thumb')).toBeTruthy();
+  toggle.click();
+  expect(v.rawActions).toContainEqual(expect.objectContaining({ action: 'set-skip-tutorial', value: true }));
+  v.session.pendingSkipTutorial = true;
+  v.state('base');
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  v.session.enteredGame = true;
+  v.session.skipTutorial = true;
+  v.state('base');
+  toggle.click();
+  expect(v.actions.filter(a => a === 'set-skip-tutorial')).toHaveLength(1);
+  expect(v.entries()[1].textContent).toContain('该选项仅能在开始界面进行调整，且仅对新游戏生效');
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  const labels = [...v.entries()[0].querySelectorAll('.start-settings-keys .start-setting-name')].map(n => n.textContent);
+  expect(labels).toHaveLength(12);
+  expect(labels).toEqual(expect.arrayContaining(['加速', '主动潜能', '交互', '拾取', '全部拾取', '开关夜视仪', '菜单']));
+});
 
 it('routes M, the minimap and map close controls without opening the pause menu', async () => {
   const view = await mount();
@@ -173,8 +212,9 @@ it('only restores audio and render-scale defaults when the confirmation is accep
   await view.settle();
   const [settings] = view.entries();
   const tabs = [...settings.querySelectorAll<HTMLButtonElement>('.start-settings-tab')];
-  expect(tabs.map(t => t.textContent?.trim())).toEqual(['画面', '音频', '按键']);
-  expect(tabs.map(t => t.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  expect(tabs.map(t => t.textContent?.trim())).toEqual(['游戏', '画面', '音频', '按键']);
+  expect(tabs.map(t => t.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false']);
+  tabs[1].click();
   const resetBtn = view.query('.start-settings-reset', settings) as HTMLButtonElement;
   expect(resetBtn.hidden).toBe(false);
   const options = [...settings.querySelectorAll<HTMLButtonElement>('.start-setting-option')];
@@ -189,9 +229,9 @@ it('only restores audio and render-scale defaults when the confirmation is accep
   expect(options.map(o => o.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
   expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'render-scale', maxRenderShortSide: 0 }));
 
-  tabs[2].click();
+  tabs[3].click();
   expect(resetBtn.hidden).toBe(true);
-  tabs[1].click();
+  tabs[2].click();
   expect(resetBtn.hidden).toBe(false);
 
   const slider = view.query('.start-setting-volume', settings) as HTMLInputElement;
@@ -874,9 +914,9 @@ it('plays pin and close sounds once, without playing them for a confirmation or 
 
   // Tab switch plays book-flip-2 only; opening unfinished alert modal plays ui-deny (never modal-pin-land).
   const [settings] = view.entries();
-  view.query('.start-settings-tab:nth-child(2)', settings).click();
+  view.query('.start-settings-tab:nth-child(3)', settings).click();
   expect(played()).toEqual(['modal-pin-land', 'book-flip-2']);
-  view.query('.start-settings-tab:nth-child(1)', settings).click();
+  view.query('.start-settings-tab:nth-child(2)', settings).click();
   view.action('menu-settings-reset', settings);
   await view.finishMotion();
   expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2']);
@@ -888,7 +928,7 @@ it('plays pin and close sounds once, without playing them for a confirmation or 
   await view.finishMotion();
   expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close']);
 
-  // Interrupting Beat 1 mid-enter with Escape plays ui-modal-close without modal-pin-land; opening menu-new stays silent.
+  // Interrupting Beat 1 mid-enter with Escape plays ui-modal-close without modal-pin-land; the mode dialog has its own pin.
   view.action('menu-settings');
   expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close']);
   view.escape();
@@ -897,13 +937,13 @@ it('plays pin and close sounds once, without playing them for a confirmation or 
 
   view.action('menu-new');
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land']);
 
   // Silent clearModalStack (screen change teardown) must NOT play ui-modal-close.
   view.state('dive');
   await view.settle();
   expect(view.entries()).toHaveLength(0);
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land']);
 
   // User confirm-abort plays ui-modal-close once.
   view.escape();
@@ -914,5 +954,5 @@ it('plays pin and close sounds once, without playing them for a confirmation or 
   const [, abortConfirm] = view.entries();
   view.action('confirm-abort', abortConfirm);
   await view.finishMotion();
-  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land', 'ui-modal-close']);
+  expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land', 'modal-pin-land', 'ui-modal-close']);
 });

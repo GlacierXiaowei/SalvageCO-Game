@@ -62,7 +62,7 @@ async function mount(reduced = true, lobbyPreview = false) {
     uiRoot: doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: async () => null, set: async () => {} });
+  }, { get: async () => toSave(session, true), set: async () => {} });
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;
   const click = (action: string) => {
@@ -150,7 +150,7 @@ it('routes through the treasure machine, explains the rules and blocks underfund
 it.each(['normal', 'fast'] as const)('accepts a first ten-draw with the %s starting balance', async mode => {
   const v = await mount();
   setSessionGameMode(v.session, mode);
-  expect(v.session.company.money).toBe(550_000);
+  expect(v.session.company.money).toBe(580_000);
   v.send();
   v.click('open-treasure');
   await v.wait(() => expect(v.slot('treasure').hidden).toBe(false));

@@ -75,7 +75,7 @@ async function mount() {
     uiRoot: doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: async () => null, set: async () => {} });
+  }, { get: async () => toSave(session, true), set: async () => {} });
 
   const shadow = ui.host.shadowRoot!;
   const query = <T extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<T>(selector)!;

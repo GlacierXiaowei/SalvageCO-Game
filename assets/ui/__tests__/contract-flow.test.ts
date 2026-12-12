@@ -74,7 +74,7 @@ async function mount() {
     uiRoot: doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: async () => null, set: async () => {} });
+  }, { get: async () => toSave(session, true), set: async () => {} });
 
   const shadow = ui.host.shadowRoot!;
   const query = <T extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<T>(selector)!;
@@ -257,7 +257,7 @@ it('plays integer margin spatial transitions without transform on text and prese
     uiRoot: doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: async () => null, set: async () => {} });
+  }, { get: async () => toSave(session, true), set: async () => {} });
 
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>(`[data-slot="${name}"]`)!;
@@ -811,7 +811,7 @@ it('rolls only .contracts-track on refresh with tickets, locks reentrancy, block
     uiRoot: doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: async () => null, set: async () => {} });
+  }, { get: async () => toSave(session, true), set: async () => {} });
 
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>(`[data-slot="${name}"]`)!;

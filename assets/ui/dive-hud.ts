@@ -161,7 +161,8 @@ export function createDiveHud(deps: DiveHudDeps) {
         const count = item?.id === 'harpoon' ? ammoLabel(s.harpoonMag, s.harpoonReserve)
           : item?.id === 'shockMine' ? `×${s.loadout ? mineCount(s.loadout[i]?.key ?? null) : s.mines}` : item?.id === 'shotgun' ? ammoLabel(s.shotgunMag, s.shotgunReserve)
           : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key)) : undefined;
-        const durabilityRatio = item?.id === 'saw' ? s.sawRatio
+        const durabilityRatio = item?.id === 'goggles' ? s.nightVisionRatio
+          : item?.id === 'saw' ? s.sawRatio
           : item?.id === 'repair' ? (s.loadout ? s.loadout[i]?.durabilityRatio : s.kits / ARSENAL.repair.capacity)
           : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',
@@ -191,6 +192,7 @@ export function createDiveHud(deps: DiveHudDeps) {
       const slotNode = popSquareSlot(uiCtx, {
         hudFace: 'wing',
         iconSrc: activeNv ? UI_ICONS.diveNightVision : TOOL_ICONS.helmetLight,
+        iconTint: activeNv ? undefined : COLORS.white,
         label: activeNv ? '夜视仪' : '头灯',
         durabilityRatio: 1,
         dataset: { nightVision: String(activeNv) },

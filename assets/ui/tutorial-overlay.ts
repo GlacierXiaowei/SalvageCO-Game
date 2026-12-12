@@ -20,6 +20,8 @@ export interface TutorialShowOptions {
   readonly target?: TutorialTargetResolver;
   readonly onAdvance?: () => void;
   readonly instant?: boolean;
+  readonly dim?: boolean;
+  readonly freeInput?: boolean;
 }
 
 export interface TutorialOverlayDeps {
@@ -132,6 +134,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
   scrimGroup.append(scrimTop, scrimBottom, scrimLeft, scrimRight, highlightEl, cursorEl);
 
   const box = el(uiCtx, 'section', 'tutorial-box');
+  box.hidden = true;
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-live', 'polite');
   popDivePlate(uiCtx, box, TUTORIAL_TOKENS.chamfer, COLORS.darkControl, COLORS.darkStroke, STROKES.detail);
@@ -310,7 +313,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (!visible || disposed) return;
-    if (event.code !== 'Space') return;
+    if (event.code !== 'Space' || (currentMode === 'guide' && scrimGroup.hidden)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     event.stopPropagation();
@@ -344,11 +347,14 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     const wasVisible = visible;
     visible = true;
     layer!.hidden = false;
+    box.hidden = false;
 
     currentMode = options.mode;
     currentTarget = options.target ?? null;
     currentOnAdvance = options.onAdvance;
     box.dataset.mode = currentMode;
+    captureLayer.classList.toggle('tutorial-capture--dim', !!options.dim);
+    layer!.classList.toggle('tutorial-free', !!options.freeInput);
 
     if (currentMode === 'info') {
       captureLayer.hidden = false;
@@ -357,7 +363,8 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
       disconnectTargetObserver();
     } else {
       captureLayer.hidden = true;
-      scrimGroup.hidden = false;
+      scrimGroup.hidden = !!options.freeInput;
+      if (scrimGroup.hidden) disconnectTargetObserver();
       hintEl.hidden = true;
     }
 
@@ -390,12 +397,13 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
 
     applyBoxPosition(options.position ?? 'center', options.dx ?? 0, options.dy ?? 0, wasVisible);
     uiCtx.refresh(box);
-    if (currentMode === 'guide') refreshTarget();
+    if (currentMode === 'guide' && !scrimGroup.hidden) refreshTarget();
   }
 
   function hide(): void {
     visible = false;
     layer!.hidden = true;
+    box.hidden = true;
     stopTypewriter();
     cancelTweens(box);
     disconnectTargetObserver();
@@ -436,6 +444,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     show,
     hide,
     setPosition,
+    advanceInfo,
     completeTyping,
     refreshTarget,
     isTyping: () => typing,

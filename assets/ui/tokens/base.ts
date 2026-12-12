@@ -197,6 +197,14 @@ export const SETTINGS_SLIDER = {
 } as const;
 
 export const BASE_CSS_VARIABLES = {
+  '--fx-sync-left': '708px',
+  '--fx-sync-width': '152px',
+  '--fx-sync-thumb-left': '80px',
+  '--fx-sync-thumb-top': '8px',
+  '--fx-sync-thumb-width': '62px',
+  '--fx-sync-thumb-height': '36px',
+  '--fx-sync-line': '32px',
+  '--fx-sync-off': '-70px',
   '--fx-settings-slider-width': `${SETTINGS_SLIDER.width}px`,
   '--fx-stage-height': `${STAGE.height}px`,
   '--fx-hover-travel': `${BASE_MOTION.hoverTravel}px`,

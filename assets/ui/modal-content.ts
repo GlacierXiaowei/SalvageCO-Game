@@ -1,3 +1,4 @@
+import { TUTORIAL_COPY as copy } from '../../src/data/tutorial-copy.ts';
 import { ZH } from '../../src/data/zh.ts';
 import { popButton, popConfirmModal, popPanel, popUnfinishedModal } from './components.ts';
 import type { GuideView, State } from './guide-view.ts';
@@ -21,6 +22,7 @@ type ProfileField = 'nickname' | 'signature' | 'avatarId';
 export type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'settings' | 'settings-reset' | 'new' | 'exit' | 'hub-menu' }
+  | { readonly kind: 'tutorial-notice'; readonly message: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'loadout-feedback'; readonly issue: CarriedValidationIssue }
@@ -254,6 +256,13 @@ export function createModalContent(
   ): HTMLElement {
     switch (modal.kind) {
       case 'settings':
+        return renderStartOverlay(uiCtx, 'settings', latestState!.tutorialFlow.skipTutorial);
+      case 'tutorial-notice':
+        return popConfirmModal(uiCtx, {
+          theme: modal.theme, title: modal.message === copy.locked ? copy.skip : ZH.drop,
+          heading: '', message: modal.message, showCancel: false, showClose: false,
+          confirmAction: 'close-modal', cancelAction: 'close-modal',
+        });
       case 'new':
       case 'exit':
         return renderStartOverlay(uiCtx, modal.kind);

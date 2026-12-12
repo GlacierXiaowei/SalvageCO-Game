@@ -1,3 +1,4 @@
+import { TUTORIAL_COPY } from '../../../src/data/tutorial-copy.ts';
 import { COLORS, STROKES, settleEasing } from './base.ts';
 
 export type TutorialPositionPreset = 'center' | 'top' | 'bottom' | 'left' | 'right';
@@ -26,7 +27,7 @@ export const TUTORIAL_TOKENS = {
   lineHeight: 1.45,
   textColor: COLORS.white,
   emColor: COLORS.hazardYellow,
-  hintText: '点击空白处或空格以继续',
+  hintText: TUTORIAL_COPY.hint,
   hintFontSize: 14,
   hintFontWeight: 700,
   hintColor: COLORS.darkTextMuted,

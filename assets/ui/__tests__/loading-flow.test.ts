@@ -1,3 +1,4 @@
+import { toSave } from '../../../src/logic/save.ts';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -102,7 +103,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     uiRoot: dom.doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: () => storageReady.promise, set: async () => {} }, warmup);
+  }, { get: () => storageReady.promise.then(() => toSave(session, true)), set: async () => {} }, warmup);
   const audioPreloaded = () => port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/audio-preloaded' } }));
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;

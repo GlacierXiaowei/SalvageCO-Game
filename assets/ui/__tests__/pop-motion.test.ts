@@ -1,3 +1,4 @@
+import { toSave } from '../../../src/logic/save.ts';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -266,7 +267,7 @@ it('drives the three-beat modal reveal and Plan A pin-close, and cleanly cancels
   const ui = await createGuideUi(
     { guid: 'pop-motion-modal', html, css: '' },
     { uiRoot: root, controlMode: { read: () => 'pointer', subscribe: () => () => {} }, port: port as unknown as MessagePort },
-    { get: async () => null, set: async () => {} },
+    { get: async () => toSave(createSession(1), true), set: async () => {} },
   );
   cleanup = () => ui.dispose();
 
@@ -277,7 +278,7 @@ it('drives the three-beat modal reveal and Plan A pin-close, and cleanly cancels
   await settle();
   // Finish initial boot loading transition.
   port.dispatchEvent(new MessageEvent('message', {
-    data: { channel: 'salvage/state', screen: 'base', saveLoaded: true, newGameSequence: 0, save: {}, company: { money: 0 } },
+    data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, save: {} },
   }));
   await settle();
   for (let i = 0; i < 10 && !shadow.querySelector<HTMLElement>('[data-slot="loading-screen"]')!.hidden; i++) {
@@ -405,7 +406,7 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   const ui = await createGuideUi(
     { guid: 'pop-motion-shortcuts', html, css: '' },
     { uiRoot: root, controlMode: { read: () => 'pointer', subscribe: () => () => {} }, port: port as unknown as MessagePort },
-    { get: async () => null, set: async () => {} },
+    { get: async () => toSave(createSession(1), true), set: async () => {} },
   );
   cleanup = () => ui.dispose();
 

@@ -1,3 +1,4 @@
+import { createTutorialFlowController } from './tutorial-flow-controller.ts';
 import { previewParams } from '../shared/preview-route.ts';
 import type { GameHost } from '@forgeax/engine/app';
 import { mountUi, type UiAsset, type UiInstance } from '@forgeax/engine/ui';
@@ -75,13 +76,17 @@ export async function createGuideUi(
         return;
       }
       if (top && action === 'menu-new-confirm') {
-        enterHub(true, top);
+        enterHub(true, top, data.mode);
         return;
       }
       if (top && action === 'menu-start') {
         transitionQueue.enqueue(async () => {
           if (await leaveModal(top)) {
-            await playLoadingTransition(() => { basePage = 'start'; }, { status: LOADING_STATUSES.toStart });
+            await playLoadingTransition(() => {
+              basePage = 'start';
+              // The player only accepts start/new-game before entering a session.
+              if (latestState?.tutorialFlow.canEditSkipTutorial === false) win.location.reload();
+            }, { status: LOADING_STATUSES.toStart });
           }
         });
         return;
@@ -317,6 +322,13 @@ export async function createGuideUi(
     get spatialTarget() { return router.spatialTarget; },
     cancelSpatialTransition: router.cancelSpatialTransition,
     clearRouteInlineStyles: router.clearRouteInlineStyles,
+  });
+
+  const tutorial = createTutorialFlowController(view, {
+    get page() { return basePage; },
+    get busy() { return loadingFlow.loading || router.spatialBusy || transitionQueue.isBusy(); },
+    get modal() { return topModal()?.spec.kind; },
+    post,
   });
 
   const blockTransitionKey = (event: KeyboardEvent) => {
@@ -569,8 +581,12 @@ export async function createGuideUi(
     persist(s.save);
   }
 
-  function enterHub(reset: boolean, modal?: ModalEntry) {
+  function enterHub(reset: boolean, modal?: ModalEntry, mode?: string) {
     if (basePage !== 'start' || !latestState?.saveLoaded) return;
+    if (!reset && !hasSave) {
+      pushModal({ kind: 'new' });
+      return;
+    }
     const sequence = latestState.newGameSequence;
     const startSeq = latestState.startSequence ?? 0;
     playSfx('ui-confirm');
@@ -584,7 +600,7 @@ export async function createGuideUi(
         needsChartSaveMigration = false;
         post({
           action: reset ? 'new-game' : 'start',
-          ...(previewMode ? { mode: previewMode } : {}),
+          ...(reset ? { mode } : {}),
         });
       }, {
         status: reset ? LOADING_STATUSES.newGame : LOADING_STATUSES.toHub,
@@ -815,6 +831,7 @@ export async function createGuideUi(
 
     renderHud(s, !!topModal() || showcaseOpen || !!(dive && s?.bagOpen));
     renderLocalModals();
+    if (s && !isPreview && !wantShowcase) tutorial.sync(s);
     if (base && (start || topModal()?.spec.kind === 'new')) {
       for (const button of shadow.querySelectorAll<HTMLButtonElement>('[data-ui-action="menu-enter"], [data-ui-action="menu-new-confirm"]')) {
         button.disabled = !s?.saveLoaded;
@@ -839,6 +856,7 @@ export async function createGuideUi(
     ...mounted,
     dispose() {
       disposed = true;
+      tutorial.dispose();
       finishAudioWarmup?.();
       diveHud.cancelExit();
       diveHud.cancelBagMotion();

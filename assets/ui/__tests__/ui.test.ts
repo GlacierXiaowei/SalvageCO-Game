@@ -488,7 +488,7 @@ async function mountProfileUi(reducedMotion = true) {
     uiRoot: doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: async () => null, set: async () => {} });
+  }, { get: async () => toSave(session, true), set: async () => {} });
   disposeProfileUi = () => instance.dispose();
   const shadow = instance.host.shadowRoot!;
   const query = (selector: string) => shadow.querySelector<HTMLElement>(selector);

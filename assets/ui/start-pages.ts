@@ -1,3 +1,4 @@
+import { TUTORIAL_COPY as copy } from '../../src/data/tutorial-copy.ts';
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
 import type { AudioSettings, SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
@@ -172,13 +173,14 @@ function modal(ctx: UiFactoryContext, kind: StartOverlay) {
   panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', title);
 
-  if (!isSettings) panel.dataset.modalKind = 'confirm';
+  if (isExit) panel.dataset.modalKind = 'confirm';
 
   const cut = isSettings ? CHAMFERS.settingsPanel : CHAMFERS.confirmPanel;
   const face = ctx.drawPlate(panel, 'modal', {
     shadow: cyan,
     outline: (w, h) => chamferPolygonPath(w, h, cut),
     decorate: width => {
+      if (kind === 'new') return '';
       const bar = isSettings ? headerBar(width, 88, cut, 118, 28, yellow)
         : headerBar(width, 80, cut, 108, 26, isExit ? magenta : yellow);
       const pattern = isSettings ? dots(1106, 604, 3, 8, 16, 14, 5, COLORS.halftoneDialog)
@@ -192,6 +194,7 @@ function modal(ctx: UiFactoryContext, kind: StartOverlay) {
       return bar + pattern + symbol;
     },
   });
+  if (kind === 'new') return { panel, face };
   const header = element(ctx, 'header', 'start-dialog-heading');
   header.append(element(ctx, 'h2', 'start-dialog-title', title));
   face.append(header);
@@ -204,20 +207,33 @@ function confirmation(ctx: UiFactoryContext, kind: 'new' | 'exit'): HTMLElement 
   const warning = element(ctx, 'span', 'start-dialog-warning');
   ctx.drawPlate(warning, 'strokeless', { fill: yellow, shadow: cyan })
     .append(vectorLayer(ctx, 'start-dialog-warning-mark', shape('M28 14h8v22h-8Z M28 42h8v8h-8Z', ink)));
-  face.append(
-    warning,
-    element(ctx, 'strong', 'start-dialog-message', isExit ? '确定要退出游戏吗？' : '确定要开始新游戏吗？'),
-  );
-  if (!isExit) face.append(element(ctx, 'p', 'start-dialog-detail', '当前存档进度将被覆盖'));
+  face.append(warning);
+  if (isExit) {
+    face.append(element(ctx, 'strong', 'start-dialog-message', '确定要退出游戏吗？'));
+  } else {
+    const close = popCloseButton(ctx, { action: 'close-modal', pin: true });
+    close.classList.add('start-settings-close');
+    const body = element(ctx, 'div', 'start-dialog-message');
+    for (const line of [copy.normalDescription, copy.fastDescription, copy.skipHint]) {
+      body.append(element(ctx, 'div', 'start-dialog-detail', line));
+    }
+    face.append(close, body);
+  }
 
-  const cancel = button(ctx, 'start-dialog-cancel', 'close-modal', '取消');
-  ctx.drawPlate(cancel, 's').append(element(ctx, 'span', 'start-cancel-label', '取消'), popKeycap(ctx, 'ESC'));
+  const cancel = button(ctx, 'start-dialog-cancel', isExit ? 'close-modal' : 'menu-new-confirm', isExit ? '取消' : copy.normal);
+  if (isExit) {
+    ctx.drawPlate(cancel, 's').append(element(ctx, 'span', 'start-cancel-label', '取消'), popKeycap(ctx, 'ESC'));
+  } else {
+    cancel.dataset.mode = 'normal';
+    ctx.drawPlate(cancel, 'm', { shadow: cyan }).append(element(ctx, 'span', 'start-cancel-label', copy.normal));
+  }
   const accept = button(ctx, 'start-dialog-accept', isExit ? 'menu-exit-confirm' : 'menu-new-confirm');
+  if (!isExit) accept.dataset.mode = 'fast';
   ctx.drawPlate(accept, 'm', {
     fill: ink, shadow: yellow,
     decorate: () => shape('M162 2h40l12 12v44h-66Z', isExit ? magenta : yellow),
   }).append(
-    element(ctx, 'span', 'start-accept-label', isExit ? '确认退出' : '确认新游戏'),
+    element(ctx, 'span', 'start-accept-label', isExit ? '确认退出' : copy.fast),
     isExit ? vectorLayer(ctx, 'start-accept-exit', '<g transform="scale(.666667)">' + shape(lightExitFrame, white)
       + translate(12, 4.5, '<g transform="scale(1.03125 1.22727)">' + shape(lightExitArrow, white) + '</g>') + '</g>')
       : vectorLayer(ctx, 'start-accept-check', confirmCheck()),
@@ -227,6 +243,7 @@ function confirmation(ctx: UiFactoryContext, kind: 'new' | 'exit'): HTMLElement 
 }
 
 const settingsTabIcons = [
+  settingsGear,
   'M2 3h20v14H2Z M8 19h8v2H8Z',
   'M2 9h5l6-5v16l-6-5H2Z M16.5 7.5l2-2c2 2 3 4.2 3 6.5s-1 4.5-3 6.5l-2-2c1.5-1.5 2.2-3 2.2-4.5s-.7-3-2.2-4.5Z',
   'M1 5h22v14H1Z',
@@ -357,13 +374,35 @@ function renderScaleRow(ctx: SettingsContext): HTMLElement {
   return settingRow(ctx, '渲染分辨率', control);
 }
 
-function settingsPanel(ctx: SettingsContext): HTMLElement {
+export function syncTutorialToggle(ctx: UiFactoryContext, sync: HTMLElement, checked: boolean) {
+  if (sync.dataset.checked === String(checked)) return;
+  sync.dataset.checked = String(checked);
+  sync.setAttribute('aria-checked', String(checked));
+  sync.querySelector('.start-setting-sync-value')!.textContent = checked ? '开' : '关';
+  ctx.refresh(sync);
+}
+
+function settingsPanel(ctx: SettingsContext, skip: boolean): HTMLElement {
   const { panel, face } = modal(ctx, 'settings');
   const close = popCloseButton(ctx, { action: 'close-modal', pin: true });
   close.classList.add('start-settings-close');
   face.append(close);
 
+  const gameRows = element(ctx, 'div', 'start-settings-rows');
+  const sync = button(ctx, 'start-setting-control start-setting-sync', 'set-skip-tutorial', copy.skip);
+  sync.setAttribute('role', 'switch');
+  const syncFace = element(ctx, 'span', 'start-setting-sync-face');
+  const thumb = element(ctx, 'span', 'start-setting-sync-thumb');
+  thumb.setAttribute('aria-hidden', 'true');
+  syncFace.append(thumb, element(ctx, 'span', 'start-setting-sync-value'));
+  ctx.drawPlate(sync, 's', {
+    fill: () => sync.dataset.checked === 'true' ? yellow : white,
+  }).append(syncFace);
+  syncTutorialToggle(ctx, sync, skip);
+  gameRows.append(settingRow(ctx, copy.skip, sync));
+
   const displayRows = element(ctx, 'div', 'start-settings-rows');
+  displayRows.hidden = true;
   displayRows.append(renderScaleRow(ctx));
   const audioRows = element(ctx, 'div', 'start-settings-rows');
   audioRows.hidden = true;
@@ -371,21 +410,22 @@ function settingsPanel(ctx: SettingsContext): HTMLElement {
   const keyRows = element(ctx, 'div', 'start-settings-rows start-settings-keys');
   keyRows.hidden = true;
   const bindings = [
-    ['移动', 'W', 'A', 'S', 'D'], ['上浮 / 下潜', 'Space', 'C'], ['加速游泳', 'Shift'],
-    ['主动潜能（突飞猛进）', 'E'], ['交互 / 开箱 / 单拿', 'F'], ['撤离上艇', 'F'],
-    ['一键全拿', 'G'], ['背包', 'I', 'Tab'], ['检视', 'Y'], ['照明 / 夜视仪切换', 'N'],
-    ['换弹', 'R'], ['暂停菜单', 'Esc'],
+    ['移动', 'W', 'A', 'S', 'D'], ['上浮 / 下潜', 'Space', 'C'], ['加速', 'Shift'],
+    ['主动潜能', 'E'], ['交互', 'F'], ['拾取', 'F'],
+    ['全部拾取', 'G'], ['背包', 'I', 'Tab'], ['检视', 'Y'], ['开关夜视仪', 'N'],
+    ['换弹', 'R'], ['菜单', 'Esc'],
   ];
   for (const [label, ...keys] of bindings) {
     const caps = element(ctx, 'span', 'start-settings-keycaps');
     caps.append(...keys.map(key => popKeycap(ctx, key)));
     keyRows.append(settingRow(ctx, label, caps));
   }
-  const tabs = settingsTabs(ctx, ['画面', '音频', '按键'], index => {
-    displayRows.hidden = index !== 0;
-    audioRows.hidden = index !== 1;
-    keyRows.hidden = index !== 2;
-    reset.hidden = index === 2;
+  const tabs = settingsTabs(ctx, [copy.game, '画面', '音频', '按键'], index => {
+    gameRows.hidden = index !== 0;
+    displayRows.hidden = index !== 1;
+    audioRows.hidden = index !== 2;
+    keyRows.hidden = index !== 3;
+    reset.hidden = index === 0 || index === 3;
     reset.style.display = reset.hidden ? 'none' : '';
   });
   const reset = button(ctx, 'start-settings-reset', 'menu-settings-reset');
@@ -393,10 +433,12 @@ function settingsPanel(ctx: SettingsContext): HTMLElement {
     icon(ctx, UI_ICONS.reset, 'start-settings-reset-icon'),
     element(ctx, 'span', 'start-settings-reset-label', '恢复默认'),
   );
-  face.append(tabs, displayRows, audioRows, keyRows, reset);
+  reset.hidden = true;
+  reset.style.display = 'none';
+  face.append(tabs, gameRows, displayRows, audioRows, keyRows, reset);
   return panel;
 }
 
-export function renderStartOverlay(ctx: UiFactoryContext, kind: StartOverlay): HTMLElement {
-  return kind === 'settings' ? settingsPanel(ctx as SettingsContext) : confirmation(ctx, kind);
+export function renderStartOverlay(ctx: UiFactoryContext, kind: StartOverlay, skip = false): HTMLElement {
+  return kind === 'settings' ? settingsPanel(ctx as SettingsContext, skip) : confirmation(ctx, kind);
 }

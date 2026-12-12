@@ -362,7 +362,7 @@ it('keeps the N keycap yellow-on-dark when night vision is active and aligns HUD
   expect(nKeycap?.classList.contains('pop-keycap--dark')).toBe(true);
   const hudCss = await readFile(new URL('../styles/08-dive.hud.css', import.meta.url), 'utf8');
   expect(hudCss).not.toMatch(/data-night-vision="true"\]\s*\+\s*\.pop-keycap/);
-  expect(hudCss).toMatch(/data-night-vision="false"\][^}]*opacity:\s*0\.52/);
+  expect(hudCss).not.toMatch(/data-night-vision="false"\][^}]*opacity:\s*0\.52/);
 
   expect(DIVE_HUD).toMatchObject({
     timerX: 840, timerY: 24, cashX: 860, cashY: 98,
@@ -749,20 +749,33 @@ it('renders item detail with drop + centered Y inspect (no safety-store) and too
 
 it('switches dive-light between helmetLight and nightVision icons, labels, and independent durability bars', async () => {
   const { state, query, render } = await mount();
-  state.hasNightVision = true;
+  state.hasNightVision = false;
   state.nightVisionActive = false;
   state.nightVision = false;
   state.lightRatio = 0.4;
   state.nightVisionRatio = 0.75;
   render();
   expect(query('.dive-wing--light .pop-slot')?.dataset.nightVision).toBe('false');
-  expect((query('.dive-wing--light img.pop-slot-icon') as HTMLImageElement | null)?.getAttribute('src')).toBe('ui/icons/equip-helmet-light.svg');
+  expect(query('.dive-wing--light .pop-slot-icon--tinted')?.style.maskImage).toContain('equip-helmet-light.svg');
   expect(query('.dive-wing--light .pop-slot-bar-fill')?.style.width).toBe('40%');
 
+  state.hasNightVision = true;
   state.nightVisionActive = true;
   state.nightVision = true;
   render();
   expect(query('.dive-wing--light .pop-slot')?.dataset.nightVision).toBe('true');
   expect((query('.dive-wing--light img.pop-slot-icon') as HTMLImageElement | null)?.getAttribute('src')).toBe('ui/icons/dive-night-vision.svg');
   expect(query('.dive-wing--light .pop-slot-bar-fill')?.style.width).toBe('75%');
+});
+
+it('keeps the carried goggles photo and remaining life in the hotbar and bag', async () => {
+  const { state, render, query } = await mount();
+  Object.assign(state, { bagOpen: true, pointerLocked: false, hasNightVision: true, nightVisionRatio: 0.35,
+    loadout: [null, null, null, { id: 'goggles', key: 'inst:goggles:1', name: '全景夜视仪', icon: 'helmetLight', durabilityRatio: 0.35 },
+      null, null, null, null] });
+  render();
+  for (const selector of ['.dive-tools', '[data-loadout-index="3"]']) {
+    expect(query(selector + ' img.pop-slot-icon--photo')?.getAttribute('src')).toContain('goggles.png');
+    expect(query(selector + ' .pop-slot-bar-fill')?.style.width).toBe('35.0%');
+  }
 });

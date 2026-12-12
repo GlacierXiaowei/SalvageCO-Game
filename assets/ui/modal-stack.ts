@@ -1,3 +1,5 @@
+import { TUTORIAL_COPY as copy } from '../../src/data/tutorial-copy.ts';
+import { syncTutorialToggle } from './start-pages.ts';
 import { RULES } from '../../src/data/config.ts';
 import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
 import type { SettingsAudioControls, SettingsGraphicsControls } from './start-pages.ts';
@@ -206,6 +208,10 @@ export function createModalStack(
     slot('showcase').inert = modalVisible || deps.loading;
     slot('modal-layer').inert = deps.loading;
 
+    const settings = topModal();
+    if (settings?.spec.kind === 'settings' && deps.latestState) {
+      syncTutorialToggle(uiCtx, settings.panel.querySelector('.start-setting-sync')!, deps.latestState.tutorialFlow.skipTutorial);
+    }
     if (deps.latestState && deps.basePage === 'hub') {
       const { money, profile } = deps.latestState.company;
       const value = formatHubMoney(money);
@@ -228,6 +234,19 @@ export function createModalStack(
   function handleAction(action: string, target: HTMLElement): boolean {
     const top = topModal();
     const data = target.dataset;
+    if (action === 'set-skip-tutorial' && top?.spec.kind === 'settings') {
+      const flow = deps.latestState!.tutorialFlow;
+      if (flow.canEditSkipTutorial) {
+        deps.post({ action, value: !flow.skipTutorial });
+      } else {
+        pushModal({ kind: 'tutorial-notice', message: copy.locked, theme: deps.diving ? 'dark' : 'light' });
+      }
+      return true;
+    }
+    if (action === 'drop' && deps.latestState?.tutorialFlow.isTutorialDive) {
+      pushModal({ kind: 'tutorial-notice', message: copy.discard, theme: 'dark' });
+      return true;
+    }
     if (top && action === 'confirm-abort') {
       const closing = [...modalStack];
       playSfx('ui-modal-close');
@@ -270,7 +289,10 @@ export function createModalStack(
     if (action === 'open-item-detail') {
       const index = Number(data.index);
       const item = deps.latestState?.bag.items[index];
-      if (deps.diving && deps.latestState?.bagOpen && item) pushModal({ kind: 'item-detail', index, item });
+      if (deps.diving && deps.latestState?.bagOpen && item) {
+        pushModal({ kind: 'item-detail', index, item });
+        if (deps.latestState.tutorialFlow.isTutorialDive) post({ action: 'tutorial-select-loot', index });
+      }
       return true;
     }
     if (action === 'open-tool-detail') {

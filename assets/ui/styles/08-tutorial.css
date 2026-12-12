@@ -15,6 +15,10 @@
   pointer-events: auto;
 }
 
+.tutorial-capture--dim { background: var(--fx-tutorial-scrim-color); }
+.tutorial-free .tutorial-box { pointer-events: none; }
+.tutorial-layer[data-carousel="true"] .tutorial-scrim { pointer-events: none; }
+
 .tutorial-scrim-group {
   position: absolute;
   inset: 0;
