@@ -48,7 +48,7 @@ async function mount() {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, startSequence, alert,
     sceneMode: session.screen === 'base' && startSequence ? 'lobby' : session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
-    sceneReady: session.screen === 'base' ? startSequence > 0 : sceneReady, sceneFailed, position: [0, 0, 0],
+    sceneCamera: 'ready', sceneReady: session.screen === 'base' ? startSequence > 0 : sceneReady, sceneFailed, position: [0, 0, 0],
     lobbyStationIndex: 0, lobbyStationSeq: startSequence,
   } }));
   class UiPort extends EventTarget {

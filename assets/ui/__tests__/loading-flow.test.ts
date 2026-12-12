@@ -132,6 +132,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     overrides: Partial<{
       selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null;
       sceneLoadProgress: number; sceneLoadStage: string; diveWarmupRequested: boolean;
+      sceneCamera: 'warming' | 'ready';
     }> = {}) => {
     const s = createSession(1);
     s.company.sold = session.company.sold;
@@ -151,11 +152,12 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
       ...(sceneMode === 'lobby' ? { lobbyStationIndex: 0, lobbyStationSeq: 1 } : {}),
       diveWarmupRequested: overrides.diveWarmupRequested,
+      sceneCamera: overrides.sceneCamera ?? (overrides.sceneReady && !overrides.diveWarmupRequested ? 'ready' : undefined),
     } }));
   };
-  const emitFrame = (frameId: number, presentation = 'ready', withCamera = true, far = 16) => dom.doc.defaultView!.dispatchEvent(
+  const emitFrame = (frameId: number, presentation = 'ready') => dom.doc.defaultView!.dispatchEvent(
     new CustomEvent('forgeax:frame-completed', { detail: {
-      frameId, presentation, barrelDistortion: withCamera ? { camera: { projection: 'perspective', far } } : undefined,
+      frameId, presentation,
     } }),
   );
   const curtain = () => slot('loading-screen');
@@ -475,6 +477,31 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.curtain().hidden).toBe(true);
 });
 
+it('mounts equipment at camera departure and reuses its DOM for the entrance', async () => {
+  vi.useFakeTimers();
+  const view = await mount();
+  await view.boot();
+  view.click('menu-enter');
+  await view.finish(view.query('.start-enter-arrows > .pop-vector'));
+  await view.finish(view.curtain());
+  await view.lobby();
+  await view.reachFadeOut();
+  await view.finish(view.curtain());
+
+  const equipment = view.slot('equipment');
+  Object.defineProperty(equipment, 'getAnimations', { value: () => [] });
+  view.click('open-equipment');
+  const mountedPage = equipment.firstElementChild;
+  expect(mountedPage).not.toBeNull();
+  expect(equipment.style.visibility).toBe('hidden');
+  expect(equipment.inert).toBe(true);
+  const enterAt = 1000 - MOTION.routeEnter.duration;
+  await view.frame(enterAt);
+  await vi.advanceTimersByTimeAsync(enterAt);
+  expect(equipment.style.visibility).not.toBe('hidden');
+  expect(equipment.firstElementChild).toBe(mountedPage);
+});
+
 it('shows dive milestones and holds the curtain for 10 consecutive presentable camera frames', async () => {
   vi.useFakeTimers();
   const view = await mount('', true, false, true);
@@ -535,12 +562,20 @@ it('shows dive milestones and holds the curtain for 10 consecutive presentable c
   expect(view.status()).toBe('LOADING // 正在预热海底光影');
   expect(view.curtain().hidden).toBe(false);
 
-  view.emitFrame(2, 'ready', false);
-  view.emitFrame(3);
+  view.emitFrame(2);
+  expect(view.actions).not.toContain('dive-warmup-finished');
   expect(view.progress()).toBe('85');
-  view.emitFrame(4, 'ready', true, 16.125);
+  view.state(true, 'dive', 0, 1, 'dive', {
+    selectedOfferId: offerId, sceneReady: true, diveWarmupRequested: true, sceneCamera: 'warming',
+  });
+  view.emitFrame(3, 'pending');
+  expect(view.progress()).toBe('85');
+  view.emitFrame(4);
   expect(view.progress()).toBe('85');
   expect(view.actions.filter(action => action === 'dive-warmup-finished')).toHaveLength(1);
+  view.emitFrame(4);
+  expect(view.progress()).toBe('85');
+  view.state(true, 'dive', 0, 1, 'dive', { selectedOfferId: offerId, sceneReady: true, sceneCamera: 'ready' });
   view.emitFrame(5);
   await settle();
   await view.frame();

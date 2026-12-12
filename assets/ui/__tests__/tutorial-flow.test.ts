@@ -52,7 +52,7 @@ async function mount() {
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session, flow), bagOpen, channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, startSequence, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : lobby ? 'lobby' : 'none',
-    sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
+    sceneCamera: 'ready', sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
     lobbyStationIndex: 0, lobbyStationSeq, lobbyTreasureSettled: session.lastTreasureBatch?.batchId,
     chart: { deck: 'L0', room: null, zone: null, explored: [] },
   } }));

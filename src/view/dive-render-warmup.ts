@@ -9,16 +9,15 @@ type Assets = NonNullable<EngineContextServices['assets']>;
 type Mesh = AssetHandle<'mesh'>;
 type Material = AssetHandle<'material'>;
 
-// ForgeaX includes the far plane of the actual rendered camera in its frame receipt.
-// Reserve an exactly representable fractional part to exclude the warmup picture.
-export const isDiveWarmupFrame = (far?: number) => far !== undefined && far % 1 === 0.125;
+export const DIVE_CAMERA_PHASE = 'salvage/dive-camera-phase';
+export type SceneCameraPhase = 'warming' | 'ready';
 
 type Sample = { name: string; mesh: Mesh; materials: readonly Material[]; points?: true };
 
 export class DiveRenderWarmup {
   private samples: Sample[] = [];
   private pointMesh?: Mesh;
-  private far?: number;
+  private far?: { live: number; tagged: number };
 
   constructor(private world: World, private assets: Assets, private camera: EntityHandle) {}
 
@@ -38,9 +37,14 @@ export class DiveRenderWarmup {
 
   tagCamera(): void {
     const far = this.world.get(this.camera, Camera).unwrap().far;
-    if (isDiveWarmupFrame(far)) return;
-    this.far = far;
-    this.world.set(this.camera, Camera, { far: Math.floor(far) + 0.125 }).unwrap();
+    if (far === this.far?.tagged) return;
+    const tagged = Math.floor(far) + 0.125;
+    this.far = { live: far, tagged };
+    this.world.set(this.camera, Camera, { far: tagged }).unwrap();
+  }
+
+  private report(phase: SceneCameraPhase): void {
+    this.world.getResource<(phase: SceneCameraPhase) => void>(DIVE_CAMERA_PHASE)(phase);
   }
 
   draw(): () => void {
@@ -48,9 +52,9 @@ export class DiveRenderWarmup {
     const entities: EntityHandle[] = [];
     const clean = () => {
       for (const entity of entities) world.despawn(entity).unwrap();
-      if (this.far !== undefined && world.hasComponent(camera, Camera)
-        && isDiveWarmupFrame(world.get(camera, Camera).unwrap().far)) {
-        world.set(camera, Camera, { far: this.far }).unwrap();
+      if (this.far && world.hasComponent(camera, Camera)
+        && world.get(camera, Camera).unwrap().far === this.far.tagged) {
+        world.set(camera, Camera, { far: this.far.live }).unwrap();
       }
     };
     try {
@@ -74,7 +78,11 @@ export class DiveRenderWarmup {
       clean();
       throw error;
     }
-    return clean;
+    this.report('warming');
+    return () => {
+      clean();
+      this.report('ready');
+    };
   }
 
   dispose(): void {

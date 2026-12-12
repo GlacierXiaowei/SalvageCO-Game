@@ -4,6 +4,7 @@ import { clearEquipmentDraft, renderEquipmentPage, type EquipmentPageActions, ty
 import { MOTION, COLORS } from './tokens.ts';
 import { tweenFrames, type TweenHandle } from './tween.ts';
 import type { GuideView, State, BasePage } from './guide-view.ts';
+import { waitForBackground } from './loading-flow.ts';
 
 interface EquipmentViewDeps {
   readonly equipmentPage: EquipmentPageState;
@@ -58,13 +59,13 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
     lastEquipmentLoot = null;
   }
 
-  function renderEquipment(base: boolean, s: State | null) {
-    if (!base || deps.basePage !== 'equipment') {
+  function renderEquipment(base: boolean, s: State | null, preparing = false) {
+    if (!preparing && (!base || deps.basePage !== 'equipment')) {
       clearEquipmentDraft(equipmentPage);
       resetEquipmentMotion();
       lastEquipmentHeaderMoney = null;
     }
-    if (base && deps.basePage === 'equipment' && s && !(deps.spatialBusy && deps.spatialTarget !== 'equipment')) {
+    if (base && (preparing || deps.basePage === 'equipment') && s && !(deps.spatialBusy && deps.spatialTarget !== 'equipment')) {
       const bay = s.company.equipment;
       const actions: EquipmentPageActions = {
         back: backFromContractPage,
@@ -105,7 +106,7 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
       const nextLoot = { tab: equipmentPage.tab, keys: new Set(equipmentPage.selectedLoot) };
 
       if (equipRoot.getAttribute('data-key') !== nextKey) {
-        const wasVisible = !equipRoot.hidden && lastEquipmentTab !== null;
+        const wasVisible = !preparing && !equipRoot.hidden && lastEquipmentTab !== null;
         const prevMoney = lastEquipmentHeaderMoney;
         if (wasVisible && deps.spatialBusy && deps.spatialTarget === 'equipment') {
           cancelSpatialTransition();
@@ -340,5 +341,11 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
     }
   }
 
-  return { renderEquipment, resetEquipmentMotion, cancelEquipmentTweens };
+  function prepareLobbyEquipment(s: State): void {
+    resetEquipmentMotion();
+    renderEquipment(true, s, true);
+    for (const img of slot('equipment').querySelectorAll<HTMLImageElement>('img[src]')) void waitForBackground(img);
+  }
+
+  return { renderEquipment, prepareLobbyEquipment, resetEquipmentMotion, cancelEquipmentTweens };
 }

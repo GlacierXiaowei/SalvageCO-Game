@@ -438,7 +438,7 @@ it('simulates button press-in and rebound on hub Space and KeyE shortcuts withou
   await finishAll();
   port.dispatchEvent(new MessageEvent('message', {
     data: { ...publicSession(createSession(1)), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence: 1, save: {},
-      sceneMode: 'lobby', sceneReady: true, lobbyStationIndex: 0, lobbyStationSeq: 1 },
+      sceneMode: 'lobby', sceneCamera: 'ready', sceneReady: true, lobbyStationIndex: 0, lobbyStationSeq: 1 },
   }));
   await settle();
   for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) {

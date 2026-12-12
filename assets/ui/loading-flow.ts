@@ -3,7 +3,7 @@ import { renderLoadingPage } from './loading-page.ts';
 import { LOADING_THEMES, MOTION, type LoadingThemeId } from './tokens.ts';
 import { tweenTo, cancelTweens } from './tween.ts';
 import type { GuideView, State } from './guide-view.ts';
-import { isDiveWarmupFrame } from '../../src/view/dive-render-warmup.ts';
+import type { SceneCameraPhase } from '../../src/view/dive-render-warmup.ts';
 
 const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
 export interface LoadingTransitionOptions {
@@ -38,7 +38,7 @@ export async function waitForBackground(img: HTMLImageElement): Promise<void> {
 }
 
 interface LoadingDeps {
-  readonly latestState: State | null;
+  readonly latestState: (State & { sceneCamera?: SceneCameraPhase }) | null;
   readonly disposed: boolean;
   deferRouteRender: boolean;
   render(): void;
@@ -56,6 +56,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
   let checkLoadingReady: (() => void) | undefined;
   let cancelLoadingFrame: (() => void) | undefined;
   let cancelFrameWait: (() => void) | undefined;
+  let syncFrameCamera: (() => void) | undefined;
   const activeSweeps = new Set<Animation>();
   async function playSweepAnimation(
     element: HTMLElement | null,
@@ -96,42 +97,35 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
     ], { duration });
   }
 
-  function waitForRenderFrames(needsWarmup: boolean, onProgress: (seen: number) => void): Promise<boolean> {
+  function waitForRenderFrames(scene: 'lobby' | 'dive', onProgress: (seen: number) => void): Promise<boolean> {
     const { renderFrameCount, renderFrameTimeoutMs } = MOTION;
     const canvas = doc.querySelector<HTMLCanvasElement>('#app-shell > canvas#app');
     let lastFrameId = canvas?.forgeaxFrameProgress?.submitted?.frameId ?? -1;
-    const completed = canvas?.forgeaxFrameProgress?.completed;
-    const drewWarmup = (frame: BrowserFrameCompleted) => frame.presentation === 'ready'
-      && isDiveWarmupFrame(frame.barrelDistortion?.camera?.far);
-    let warmed = !needsWarmup;
-    const completeWarmup = () => {
-      deps.finishDiveWarmup();
-      warmed = true;
-    };
-    if (needsWarmup && completed && drewWarmup(completed)) completeWarmup();
+    let phase: SceneCameraPhase | undefined;
+    let warmupAcknowledged = false;
     return new Promise(resolve => {
       const capture = { capture: true };
       let seen = 0;
-      let timer: ReturnType<typeof setTimeout> | undefined;
       const finish = (complete: boolean) => {
-        if (!warmed) completeWarmup();
+        if (scene === 'dive' && phase !== 'ready' && !warmupAcknowledged) deps.finishDiveWarmup();
         win.removeEventListener('forgeax:frame-completed', onFrame, capture);
-        if (timer !== undefined) clearTimeout(timer);
+        clearTimeout(timer);
         cancelFrameWait = undefined;
+        syncFrameCamera = undefined;
         resolve(complete);
       };
       const onFrame = (event: Event) => {
         const frame = (event as CustomEvent<BrowserFrameCompleted | undefined>).detail;
-        if (needsWarmup && frame && isDiveWarmupFrame(frame.barrelDistortion?.camera?.far)) {
-          if (!warmed && drewWarmup(frame)) completeWarmup();
-          lastFrameId = Math.max(lastFrameId, frame.frameId);
+        if (!phase || !frame || !(frame.frameId > lastFrameId)) return;
+        lastFrameId = frame.frameId;
+        if (phase === 'warming') {
+          if (!warmupAcknowledged && frame.presentation === 'ready') {
+            warmupAcknowledged = true;
+            deps.finishDiveWarmup();
+          }
           return;
         }
-        if (!frame || frame.frameId <= lastFrameId) return;
-        lastFrameId = frame.frameId;
-        if (!warmed) return;
-        // ForgeaX also reports clear-only frames as ready. Require the camera attached to the receipt.
-        if (frame.presentation !== 'ready' || !frame.barrelDistortion?.camera) {
+        if (frame.presentation !== 'ready') {
           seen = 0;
           return;
         }
@@ -139,9 +133,18 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
         onProgress(seen);
         if (seen === renderFrameCount) finish(true);
       };
+      syncFrameCamera = () => {
+        const s = deps.latestState;
+        const next = s?.sceneMode === scene && s.sceneReady ? s.sceneCamera : undefined;
+        if (next === phase) return;
+        phase = next;
+        seen = 0;
+        lastFrameId = Math.max(lastFrameId, canvas?.forgeaxFrameProgress?.submitted?.frameId ?? -1);
+      };
       cancelFrameWait = () => finish(false);
       win.addEventListener('forgeax:frame-completed', onFrame, capture);
-      timer = setTimeout(() => finish(false), renderFrameTimeoutMs);
+      const timer = setTimeout(() => finish(false), renderFrameTimeoutMs);
+      syncFrameCamera();
     });
   }
 
@@ -231,7 +234,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       if (deps.disposed) return;
       const renderStatus = lobby ? 'LOADING // 正在渲染作业平台' : 'LOADING // 正在渲染海底画面';
       const frames = scene && deps.latestState?.sceneReady && deps.latestState.sceneMode === scene
-        ? waitForRenderFrames(dive && deps.latestState.diveWarmupRequested === true, seen => {
+        ? waitForRenderFrames(scene, seen => {
           if (seen === MOTION.renderFrameCount) {
             report(100, lobby ? 'LOADING // 作业平台就绪' : 'LOADING // 作业海域就绪');
           } else {
@@ -287,6 +290,9 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
     checkLoadingReady?.();
   }
   return { get loading() { return loading; }, playSweepAnimation, playArrowSweep, playDepartSheen,
-    nextLoadingFrame, waitForLoadingState, playLoadingTransition, checkLoadingReady: () => checkLoadingReady?.(),
+    nextLoadingFrame, waitForLoadingState, playLoadingTransition, checkLoadingReady() {
+      checkLoadingReady?.();
+      syncFrameCamera?.();
+    },
     cancelSweeps, dispose };
 }

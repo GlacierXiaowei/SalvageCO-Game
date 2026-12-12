@@ -38,6 +38,7 @@ export interface SpatialRouterDeps {
   post(message: Record<string, unknown>): void;
   pushModal(spec: ModalSpec): boolean;
   prepareEquipment(tab: 'gear' | 'shop'): void;
+  prepareLobbyEquipment(s: State): void;
   cancelEquipmentTweens(): void;
   resetEquipmentMotion(): void;
   applyRouteBackground(): HTMLImageElement;
@@ -79,6 +80,7 @@ export function createSpatialRouter(
   let lobbyTween: LobbyCameraTween | null = null;
   let lobbyTimer: number | undefined;
   let lobbyPendingLaunch = false;
+  let lobbyEquipmentPrepared = false;
   const lobbyLeaving = new Set<(typeof LOBBY_PAGES)[number]>();
   let lobbyReturning = false;
   let lobbyOfferId: string | null = null;
@@ -257,6 +259,12 @@ export function createSpatialRouter(
     deps.deferRouteRender = false;
     pendingOfferId = null;
     lobbyPendingLaunch = false;
+    if (lobbyEquipmentPrepared) {
+      lobbyEquipmentPrepared = false;
+      show('equipment', false);
+      slot('equipment').style.removeProperty('visibility');
+      slot('equipment').style.removeProperty('opacity');
+    }
     if (lobbyTimer !== undefined) {
       win.clearTimeout(lobbyTimer);
       lobbyTimer = undefined;
@@ -498,15 +506,29 @@ export function createSpatialRouter(
     }
 
     const enterMs = page === 'contracts' ? MOTION.routeRailEnter.duration : MOTION.routeEnter.duration;
+    if (page === 'equipment' && slot(page).hidden) {
+      const target = slot(page);
+      target.style.visibility = 'hidden';
+      target.style.opacity = '0';
+      target.inert = true;
+      lobbyEquipmentPrepared = true;
+      show(page, true);
+      deps.prepareLobbyEquipment(deps.latestState!);
+    }
     function enter() {
       if (!current()) return;
       if (!page) return;
       const target = slot(page);
-      const fromCurrent = !target.hidden;
+      const prepared = page === 'equipment' && lobbyEquipmentPrepared;
+      if (prepared) {
+        lobbyEquipmentPrepared = false;
+        target.style.removeProperty('opacity');
+      }
+      const fromCurrent = !prepared && !target.hidden;
       deps.basePage = page;
       if (!fromCurrent) target.style.visibility = 'hidden';
       target.hidden = false;
-      render();
+      if (!prepared) render();
       if (reducedMotion()) {
         target.style.removeProperty('visibility');
       } else {
