@@ -104,7 +104,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   s.screen = 'dive';
   s.company.profile.merit = 15000;
   s.dive.phase = 'success';
-  s.dive.bag.items = [{ id: 'amber', antique: true, appraisal: 2 }, ...Array.from({ length: 7 }, () => plain('knife'))];
+  s.dive.bag.items = [{ id: 'amber', antique: true, appraisal: 3 }, ...Array.from({ length: 7 }, () => plain('knife'))];
   s.dive.safetyBox = { item: plain('watch') };
   finishDive(s);
   const r = publicSession(s).settlement!;

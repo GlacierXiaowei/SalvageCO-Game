@@ -190,14 +190,12 @@ const itemTable = {
 } as const;
 export type ItemId = keyof typeof itemTable;
 export const ITEMS: Record<ItemId, Item> = itemTable;
-// GDD §6.2 古董与鉴定【暂定】：表面估价 = 普通价 × faceMultiplier；真实价值 = 表面估价 × 鉴定倍率。
+// GDD §6.2：开箱即鉴定，普通价格直接乘总倍率。
 export const ANTIQUE = {
-  faceMultiplier: 1.5,
-  /** 普通容器里古董版的权重是普通版的 1/4（§6.4 掉落规则）。 */
-  weight: 0.25,
+  chance: 0.2,
   appraisal: [
-    { probability: 0.3, range: [0.5, 1] }, { probability: 0.2, range: [1, 1.5] },
-    { probability: 0.4, range: [1.25, 2] }, { probability: 0.1, range: [2, 4] },
+    { probability: 0.3, range: [0.8, 1.5] }, { probability: 0.2, range: [1.5, 2] },
+    { probability: 0.4, range: [2, 3] }, { probability: 0.1, range: [3, 6] },
   ],
 } as const;
 export const PRICE_BANDS: Record<Quality, readonly [number, number]> = {
@@ -217,7 +215,7 @@ export interface ContainerRule {
   second?: { quality: Chance<Quality>[]; after?: Quality };
   /** 指定品质使用专属池，沿用该容器的古董规则。 */
   items?: Partial<Record<Quality, readonly ItemId[]>>;
-  /** 古董版规则（GDD §6.4）：省略为普通容器（古董权重 1/4）；'none' 只出普通版；'only' 只出古董版。 */
+  /** 省略为普通容器；'none' 只出普通版；'only' 只出古董版。 */
   antique?: 'mixed' | 'none' | 'only';
 }
 const fixedCount = (value: number): Chance<number>[] => [{ value, probability: 1 }];
@@ -248,30 +246,50 @@ export const CONTAINERS: Record<ContainerKind, ContainerRule> = {
   ], count: fixedCount(1), antique: 'only',
     second: { quality: [{ value: 'red', probability: 0.2 }, { value: 'gold', probability: 0.8 }] } },
 };
-// 普通 A 级分布与测试补充严格分开；位置和初值均为实现暂定，待试玩。
 export type ContractId = 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS';
+export type LootDeck = 'L0' | 'B1' | 'B2' | 'L+1' | 'L+2';
 type Range = readonly [number, number];
 export interface ContractRule {
   id: ContractId; fee: number;
   /** 小货匣与柜子合计。 */
   ordinary: Range; bronze: Range; gold: Range; platinum: Range; safe: Range; ruby: Range;
   /** 「按概率刷」：命中后才按对应范围刷，否则为 0。 */
-  chance?: Partial<Record<'safe' | 'ruby', number>>;
+  chance?: Partial<Record<'gold' | 'safe' | 'ruby', number>>;
+  decks: readonly LootDeck[];
+  total: Range;
+  ground: Range;
+  minValue: number;
+  treasure: {
+    chance: number;
+    rooms: Range;
+    first: ContainerKind;
+    /** 第二箱按此优先顺序占用全船配额。 */
+    second: readonly ContainerKind[];
+    sharesPlatinumRoll?: true;
+  } | null;
 }
 const none: Range = [0, 0];
-// GDD §4.8 合同等级表：入场费与 C/B/A 数量【暂定】。
-// S 的保险箱概率、SS/SSS 的红宝石宝箱概率、SSS 的「略增」在 GDD 中为【待定】，
-// 这里的取值是实现暂定（2026-11-10 项目负责人授权自行补全），待试玩校准。
+const upperDecks = ['L0', 'L+1', 'L+2'] as const;
+const allDecks = ['L0', 'B1', 'B2', 'L+1', 'L+2'] as const;
+// GDD §4.8.2：宝藏房的双箱计入本表，各档与总数需同时达标。
 export const CONTRACTS: Record<ContractId, ContractRule> = {
-  C: { id: 'C', fee: 0, ordinary: [3, 5], bronze: [0, 1], gold: none, platinum: none, safe: none, ruby: none },
-  B: { id: 'B', fee: 5000, ordinary: [6, 10], bronze: [1, 3], gold: none, platinum: none, safe: none, ruby: none },
-  A: { id: 'A', fee: 20000, ordinary: [6, 10], bronze: [3, 5], gold: [0, 1], platinum: none, safe: none, ruby: none },
-  S: { id: 'S', fee: 100000, ordinary: [6, 10], bronze: [3, 5], gold: [1, 2], platinum: [0, 1], safe: [1, 1], ruby: none,
-    chance: { safe: 0.5 } },
-  SS: { id: 'SS', fee: 150000, ordinary: [6, 10], bronze: [3, 5], gold: [2, 2], platinum: [1, 1], safe: [1, 1], ruby: [1, 1],
-    chance: { ruby: 0.25 } },
-  SSS: { id: 'SSS', fee: 500000, ordinary: [8, 12], bronze: [4, 6], gold: [3, 3], platinum: [2, 2], safe: [1, 2], ruby: [1, 1],
-    chance: { ruby: 0.4 } },
+  C: { id: 'C', fee: 0, decks: upperDecks, ordinary: [7, 10], bronze: [1, 2], gold: none,
+    platinum: none, safe: none, ruby: none, ground: [1, 2], total: [8, 12], minValue: 40000, treasure: null },
+  B: { id: 'B', fee: 5000, decks: upperDecks, ordinary: [8, 11], bronze: [3, 5], gold: [0, 1],
+    platinum: none, safe: none, ruby: none, chance: { gold: 0.4 }, ground: [1, 2], total: [11, 17],
+    minValue: 110000, treasure: null },
+  A: { id: 'A', fee: 20000, decks: allDecks, ordinary: [8, 11], bronze: [5, 7], gold: [1, 3],
+    platinum: [0, 1], safe: none, ruby: none, ground: [1, 3], total: [14, 22], minValue: 260000,
+    treasure: { chance: 0.5, rooms: [1, 1], first: 'gold', second: ['platinum'], sharesPlatinumRoll: true } },
+  S: { id: 'S', fee: 50000, decks: allDecks, ordinary: [8, 10], bronze: [6, 8], gold: [3, 5],
+    platinum: [1, 2], safe: [0, 1], ruby: none, chance: { safe: 0.6 }, ground: [1, 3], total: [18, 26],
+    minValue: 650000, treasure: { chance: 0.8, rooms: [1, 1], first: 'platinum', second: ['safe', 'platinum'] } },
+  SS: { id: 'SS', fee: 120000, decks: allDecks, ordinary: [6, 8], bronze: [6, 8], gold: [5, 7],
+    platinum: [2, 3], safe: [1, 2], ruby: [0, 1], chance: { ruby: 0.35 }, ground: [1, 3], total: [20, 29],
+    minValue: 1300000, treasure: { chance: 1, rooms: [1, 2], first: 'platinum', second: ['safe', 'ruby', 'platinum'] } },
+  SSS: { id: 'SSS', fee: 300000, decks: allDecks, ordinary: [6, 8], bronze: [4, 6], gold: [6, 8],
+    platinum: [3, 4], safe: [2, 2], ruby: [0, 2], chance: { ruby: 0.8 }, ground: [1, 3], total: [22, 30],
+    minValue: 2600000, treasure: { chance: 1, rooms: [2, 2], first: 'safe', second: ['ruby', 'platinum'] } },
 };
 export const CONTRACT_ORDER: readonly ContractId[] = ['C', 'B', 'A', 'S', 'SS', 'SSS'];
 export const CONTRACT_A = CONTRACTS.A;

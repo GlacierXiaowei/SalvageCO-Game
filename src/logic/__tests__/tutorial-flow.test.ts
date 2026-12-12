@@ -36,7 +36,7 @@ describe('formal tutorial', () => {
     const cards = session.board.map(({ id, ...card }) => card);
     expect(cards).toHaveLength(3);
     expect(cards[0]).toMatchObject({
-      title: '新手关卡', client: '海域管理集团外包部', tier: 'C', fee: 0, estMin: 35_400, estMax: 35_400, outputs: ['porcelain'],
+      title: '新手关卡', client: '海域管理集团外包部', tier: 'C', fee: 0, estMin: 35_000, estMax: 35_000, outputs: ['porcelain'],
     });
     expect(cards).toEqual([cards[0], cards[0], cards[0]]);
     session.company.refreshTickets = 1;
@@ -45,8 +45,8 @@ describe('formal tutorial', () => {
     const diveSession = signedTutorial();
     diveSession.dive.bag.items = rollKind('bronze', createRng(TUNING.seed));
     diveSession.dive.phase = 'success';
-    expect(finishDive(diveSession)?.sales).toBe(35_400);
-    expect(diveSession.company.profile.merit).toBe(1_390_400);
+    expect(finishDive(diveSession)?.sales).toBe(35_000);
+    expect(diveSession.company.profile.merit).toBe(1_390_000);
     expect(returnToBase(diveSession)).toBe(true);
     expect(diveSession.board.some(o => o.tier === 'S')).toBe(true);
     expect(diveSession.tutorialPhase).toBe('lobby_outro');

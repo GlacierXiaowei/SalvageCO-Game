@@ -200,12 +200,12 @@ export function recordDiverSettlement(
     stats.containersByKind[CONTAINER_STAT[container.kind]] += 1;
   }
   for (const item of items) {
-    const { quality, kg } = ITEMS[item.id];
+    const { quality, kg, price } = ITEMS[item.id];
     stats.lootByQuality[quality] += 1;
     if (quality === 'purple' || quality === 'gold' || quality === 'red') stats.rareLoot += 1;
     if (item.antique) {
       stats.antiquesAppraised += 1;
-      const multiplier = item.face > 0 ? item.value / item.face : 0;
+      const multiplier = item.value / price;
       stats.bestAntiqueMultiplier = Math.max(stats.bestAntiqueMultiplier, multiplier);
     }
     if (item.value > (stats.bestItem?.value ?? -1)) {

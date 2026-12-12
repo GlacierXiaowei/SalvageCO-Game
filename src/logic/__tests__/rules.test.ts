@@ -74,30 +74,32 @@ describe('loot rolls', () => {
 });
 
 describe('antiques and appraisal', () => {
-  it('face value is 1.5x the plain price; plain items sell at their fixed price', () => {
+  it('display and settlement use the same direct multiplier; plain items keep their fixed price', () => {
     expect(faceValue(plain('amber'))).toBe(25000);
     expect(trueValue(plain('amber'))).toBe(25000);
-    expect(faceValue({ id: 'amber', antique: true })).toBe(37500);
-    expect(trueValue({ id: 'amber', antique: true, appraisal: 2 })).toBe(75000);
-    expect(trueValue({ id: 'amber', antique: true, appraisal: 0.5 })).toBe(18800);
+    const antique = { id: 'amber', antique: true, appraisal: 2.4 } as const;
+    expect(faceValue(antique)).toBe(60000);
+    expect(trueValue(antique)).toBe(60000);
+    expect(trueValue({ ...antique, appraisal: 0.8 })).toBe(20000);
   });
-  it('appraisal bands sum to 100%, stay within 0.5-4x and average about 1.4x', () => {
+  it('appraisal bands sum to 100%, use tenths from 0.8 to 6 and average about 2.145x', () => {
     expect(ANTIQUE.appraisal.reduce((s, b) => s + b.probability, 0)).toBeCloseTo(1, 10);
     const rng = createRng(11);
     let sum = 0, loss = 0;
     const N = 40000;
     for (let i = 0; i < N; i++) {
       const m = rollAppraisal(rng);
-      expect(m).toBeGreaterThanOrEqual(0.5);
-      expect(m).toBeLessThanOrEqual(4);
+      expect(m).toBeGreaterThanOrEqual(0.8);
+      expect(m).toBeLessThanOrEqual(6);
+      expect(m * 10).toBeCloseTo(Math.round(m * 10), 10);
       sum += m; if (m < 1) loss++;
     }
-    expect(sum / N).toBeGreaterThan(1.3);
-    expect(sum / N).toBeLessThan(1.5);
-    expect(loss / N).toBeGreaterThan(0.27);
-    expect(loss / N).toBeLessThan(0.33);
+    expect(sum / N).toBeGreaterThan(2.11);
+    expect(sum / N).toBeLessThan(2.18);
+    expect(loss / N).toBeGreaterThan(0.05);
+    expect(loss / N).toBeLessThan(0.08);
   });
-  it('the hidden appraisal is fixed when the item is generated, not when it is sold', () => {
+  it('the appraisal is fixed when the item is generated', () => {
     const loot = rollLoot('red', createRng(5), 'only');
     expect(loot.antique).toBe(true);
     expect(trueValue(loot)).toBe(trueValue(loot));
@@ -111,15 +113,16 @@ describe('antiques and appraisal', () => {
       for (const loot of rollKind('small', rng)) if (loot.antique) expect(['purple', 'gold']).toContain(ITEMS[loot.id].quality);
     }
   });
-  it('in ordinary containers an antique version is a quarter as likely as the plain version', () => {
+  it('in ordinary containers 20% of selected antique-capable items are antique', () => {
     const rng = createRng(7);
-    let antique = 0;
+    let antique = 0, eligible = 0;
     const N = 40000;
-    for (let i = 0; i < N; i++) if (rollLoot('purple', rng).antique) antique++;
-    // 紫色 4 种物品、其中 3 种有古董版：权重 3×0.25 / (4 + 3×0.25)。
-    const expected = 0.75 / 4.75;
-    expect(antique / N).toBeGreaterThan(expected - 0.012);
-    expect(antique / N).toBeLessThan(expected + 0.012);
+    for (let i = 0; i < N; i++) {
+      const loot = rollLoot('purple', rng);
+      if (ITEMS[loot.id].antique) eligible++;
+      if (loot.antique) antique++;
+    }
+    expect(antique / eligible).toBeCloseTo(0.20, 2);
   });
 });
 
@@ -138,15 +141,14 @@ describe('inventory & load', () => {
     loseAll(bag);
     expect(bag.items).toHaveLength(0);
   });
-  it('swaps only for something worth more than the cheapest item, comparing antiques at face value', () => {
+  it('swaps only for something worth more than the cheapest item, using the final antique price', () => {
     const bag = createBag();
     addItem(bag, plain('telescope')); addItem(bag, plain('watch')); addItem(bag, plain('seal'));
     expect(swapCheapest(bag, plain('watch'))).toBe(null);
     expect(bag.items.map(i => i.id)).toEqual(['telescope', 'watch', 'seal']);
     expect(swapCheapest(bag, plain('knife'))!.id).toBe('watch');
     expect(bag.items.map(i => i.id)).toEqual(['telescope', 'knife', 'seal']);
-    // 古董虫珀的表面估价 37,500：即使隐藏倍率很低，也按表面估价比较。
-    const poor = { id: 'amber', antique: true, appraisal: 0.5 } as const;
+    const poor = { id: 'amber', antique: true, appraisal: 0.8 } as const;
     expect(swapCheapest(bag, poor)!.id).toBe('knife');
     expect(swapCheapest(createBag(), plain('ruby'))).toBe(null);
   });

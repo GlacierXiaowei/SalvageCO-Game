@@ -36,7 +36,8 @@ export type TutorialSignals = ReturnType<typeof createTutorialSignals>;
 interface FlyingLoot { item: GroundItem; from: Point; elapsed: number }
 export type Target = { type: 'container' | 'item'; id: string } | { type: 'boat'; id: 'boat' };
 /** 背包满时自动替换的一行提示（GDD §7.2）；只含可公开的信息。 */
-export interface SwapNotice { dropped: { id: ItemId; antique: boolean }; taken: { id: ItemId; antique: boolean } }
+type SwapItem = { id: ItemId; antique: boolean; price: number };
+export interface SwapNotice { dropped: SwapItem; taken: SwapItem }
 export type Failure = 'oxygen' | 'breach';
 export interface Dive {
   seed: number; contract: ContractId; oxygen: number; maxOxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
@@ -446,7 +447,10 @@ function take(dive: Dive, item: GroundItem): boolean {
   if (!dropped) { dive.full = true; return false; }
   item.taken = true;
   place(dive, dropped, item.pos);
-  dive.notice = { dropped: { id: dropped.id, antique: dropped.antique }, taken: { id: loot.id, antique: loot.antique } };
+  dive.notice = {
+    dropped: { id: dropped.id, antique: dropped.antique, price: faceValue(dropped) },
+    taken: { id: loot.id, antique: loot.antique, price: faceValue(loot) },
+  };
   dive.noticeLeft = TUNING.noticeSeconds;
   return true;
 }
