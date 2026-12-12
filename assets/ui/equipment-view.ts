@@ -342,9 +342,12 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
   }
 
   function prepareLobbyEquipment(s: State): void {
-    resetEquipmentMotion();
+    const root = slot('equipment');
+    const previousPage = root.firstElementChild;
     renderEquipment(true, s, true);
-    for (const img of slot('equipment').querySelectorAll<HTMLImageElement>('img[src]')) void waitForBackground(img);
+    if (root.firstElementChild === previousPage) return;
+    uiCtx.refreshWithin(root);
+    for (const img of root.querySelectorAll<HTMLImageElement>('img[src]')) void waitForBackground(img);
   }
 
   return { renderEquipment, prepareLobbyEquipment, resetEquipmentMotion, cancelEquipmentTweens };

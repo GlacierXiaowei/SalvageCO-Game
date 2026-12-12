@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { publicSession } from '../../../src/logic/projection.ts';
 import { toSave } from '../../../src/logic/save.ts';
 import { abortDive, createSession } from '../../../src/logic/session.ts';
@@ -477,22 +477,36 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.curtain().hidden).toBe(true);
 });
 
-it('mounts equipment at camera departure and reuses its DOM for the entrance', async () => {
+it('paints equipment plates before the lobby uncovers and reuses them for the entrance', async () => {
   vi.useFakeTimers();
   const view = await mount();
+  vi.stubGlobal('getComputedStyle', (node: HTMLElement) => node.style);
+  const elements = view.doc.body.constructor.prototype;
+  Object.defineProperties(elements, {
+    offsetWidth: { configurable: true, get: () => 300 },
+    offsetHeight: { configurable: true, get: () => 100 },
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(elements, 'offsetWidth');
+    Reflect.deleteProperty(elements, 'offsetHeight');
+  });
   await view.boot();
   view.click('menu-enter');
   await view.finish(view.query('.start-enter-arrows > .pop-vector'));
   await view.finish(view.curtain());
   await view.lobby();
   await view.reachFadeOut();
-  await view.finish(view.curtain());
-
   const equipment = view.slot('equipment');
   Object.defineProperty(equipment, 'getAnimations', { value: () => [] });
-  view.click('open-equipment');
   const mountedPage = equipment.firstElementChild;
   expect(mountedPage).not.toBeNull();
+  const plates = equipment.querySelectorAll<HTMLImageElement>('.pop-vector, .pop-shadow, .pop-face-vector');
+  expect(plates.length).toBeGreaterThan(0);
+  const sources = Array.from(plates, plate => plate.getAttribute('src'));
+  expect(sources.every(src => src?.startsWith('data:image/svg+xml,'))).toBe(true);
+  await view.finish(view.curtain());
+  view.click('open-equipment');
+  expect(equipment.firstElementChild).toBe(mountedPage);
   expect(equipment.style.visibility).toBe('hidden');
   expect(equipment.inert).toBe(true);
   const enterAt = 1000 - MOTION.routeEnter.duration;
@@ -500,6 +514,7 @@ it('mounts equipment at camera departure and reuses its DOM for the entrance', a
   await vi.advanceTimersByTimeAsync(enterAt);
   expect(equipment.style.visibility).not.toBe('hidden');
   expect(equipment.firstElementChild).toBe(mountedPage);
+  expect(Array.from(plates, plate => plate.getAttribute('src'))).toEqual(sources);
 });
 
 it('shows dive milestones and holds the curtain for 10 consecutive presentable camera frames', async () => {

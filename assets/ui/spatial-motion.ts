@@ -6,7 +6,8 @@ export type SpatialRoute = 'hub' | 'contracts' | 'prep' | 'equipment' | 'treasur
 export type RouteDirection = 'forward' | 'backward';
 interface RouteSlideSpec {
   readonly selector: string;
-  readonly prop: 'margin-top' | 'margin-bottom' | 'margin-left' | 'margin-right' | 'opacity';
+  readonly prop: 'margin-top' | 'margin-bottom' | 'margin-left' | 'margin-right' | 'opacity' | 'translate';
+  readonly axis?: 'x' | 'y';
   readonly delta?: number;
   readonly duration?: number;
   readonly easing?: string;
@@ -28,17 +29,18 @@ function routeSlideSpecs(route: SpatialRoute, phase: 'enter' | 'leave', directio
   if (route === 'equipment') {
     const stagger = phase === 'enter' ? MOTION.routeEquipmentStagger : { left: 0, right: 0, actions: 0 };
     return [
-      { selector: '.equipment-header', prop: 'margin-top', delta: MOTION.routeHeaderOffset },
+      { selector: '.equipment-header', prop: 'translate', axis: 'y', delta: MOTION.routeHeaderOffset },
       {
         selector: '.equipment-nav',
-        prop: 'margin-left',
+        prop: 'translate',
+        axis: 'x',
         delta: -MOTION.routeSideOffset,
         duration: phase === 'enter' ? MOTION.routeRailEnter.duration : MOTION.routeLeave.duration,
         easing: phase === 'enter' ? MOTION.routeRailEnter.easing : MOTION.routeLeave.easing,
       },
-      { selector: '.equipment-left', prop: 'margin-left', delta: -MOTION.routeSideOffset, delay: stagger.left },
-      { selector: '.equipment-right', prop: 'margin-left', delta: MOTION.routeSideOffset, delay: stagger.right },
-      { selector: '.equipment-actions', prop: 'margin-top', delta: MOTION.routeSideOffset, delay: stagger.actions },
+      { selector: '.equipment-left', prop: 'translate', axis: 'x', delta: -MOTION.routeSideOffset, delay: stagger.left },
+      { selector: '.equipment-right', prop: 'translate', axis: 'x', delta: MOTION.routeSideOffset, delay: stagger.right },
+      { selector: '.equipment-actions', prop: 'translate', axis: 'y', delta: MOTION.routeSideOffset, delay: stagger.actions },
     ];
   }
   if (route === 'contracts') {
@@ -128,13 +130,18 @@ export function createRouteMotion(
     spec: RouteSlideSpec,
     phase: 'enter' | 'leave',
     fromCurrent: boolean,
+    fitMs?: number,
   ): { el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle } {
     if (!fromCurrent) {
       el.style.removeProperty(spec.prop);
       el.style.removeProperty('opacity');
     }
     const timing = phase === 'enter' ? MOTION.routeEnter : MOTION.routeLeave;
-    const duration = spec.duration ?? timing.duration;
+    const baseDuration = spec.duration ?? timing.duration;
+    const baseDelay = spec.delay ?? 0;
+    const rate = fitMs === undefined ? 1 : Math.max(1, (baseDuration + baseDelay) / fitMs);
+    const duration = baseDuration / rate;
+    const delay = spec.delay === undefined ? undefined : baseDelay / rate;
     const easing = spec.easing ?? timing.easing;
     const restingOpacity = (el as HTMLButtonElement).disabled ? '0.45' : '1';
     const defaultFromOpacity = phase === 'enter' ? '0' : restingOpacity;
@@ -147,19 +154,22 @@ export function createRouteMotion(
       const handle = tweenFrames(el, ['opacity'], [
         { opacity: fromOpacity, easing },
         end,
-      ], { channel: 'route-slide', duration, delay: spec.delay, end });
+      ], { channel: 'route-slide', duration, delay, end });
       return { el, prop: spec.prop, handle };
     }
-    const defaultFromVal = phase === 'enter' ? `${spec.delta ?? 0}px` : '0px';
-    const fromVal = fromCurrent
+    const position = (amount: number) => spec.axis === 'y' ? `0px ${amount}px`
+      : spec.axis === 'x' ? `${amount}px 0px` : `${amount}px`;
+    const defaultFromVal = position(phase === 'enter' ? spec.delta ?? 0 : 0);
+    const measured = fromCurrent
       ? readCurrentRouteValue(el, spec.prop, defaultFromVal)
       : defaultFromVal;
-    const toVal = phase === 'enter' ? '0px' : `${spec.delta ?? 0}px`;
+    const fromVal = spec.prop === 'translate' && measured === 'none' ? position(0) : measured;
+    const toVal = position(phase === 'enter' ? 0 : spec.delta ?? 0);
     const end = { [spec.prop]: toVal, opacity: toOpacity };
     const handle = tweenFrames(el, [spec.prop, 'opacity'], [
       { [spec.prop]: fromVal, opacity: fromOpacity, easing },
       end,
-    ], { channel: 'route-slide', duration, delay: spec.delay, end });
+    ], { channel: 'route-slide', duration, delay, end });
     return { el, prop: spec.prop, handle };
   }
 
@@ -188,6 +198,7 @@ export function createRouteMotion(
     direction: RouteDirection,
     runId: number,
     fromCurrent = phase === 'leave',
+    fitMs?: number,
   ): Promise<boolean> {
     if (reducedMotion()) return true;
     const container = slot(route);
@@ -195,7 +206,7 @@ export function createRouteMotion(
     const handles: Array<{ el: HTMLElement; prop: RouteSlideSpec['prop']; handle: TweenHandle }> = [];
     for (const spec of specs) {
       for (const el of container.querySelectorAll<HTMLElement>(spec.selector)) {
-        const entry = animateRouteSlideSpec(el, spec, phase, fromCurrent);
+        const entry = animateRouteSlideSpec(el, spec, phase, fromCurrent, fitMs);
         handles.push(entry);
         activeSpatialHandles.add(entry);
       }

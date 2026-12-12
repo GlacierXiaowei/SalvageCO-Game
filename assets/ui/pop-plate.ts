@@ -26,10 +26,18 @@ export interface UiFactoryContext {
 }
 
 export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolver) {
-  const redraw = new Map<HTMLElement, () => void>();
-  const observer = new ResizeObserver(entries => {
-    for (const { target } of entries) redraw.get(target as HTMLElement)?.();
-  });
+  type Measure = () => (() => void) | undefined;
+  const redraw = new Map<HTMLElement, Measure>();
+  const painted = new WeakMap<HTMLImageElement, { w: number; h: number; stroke: number; markup: string }>();
+  function redrawBatch(measurements: Iterable<Measure | undefined>) {
+    const writes: Array<() => void> = [];
+    for (const measure of measurements) {
+      const write = measure?.();
+      if (write) writes.push(write);
+    }
+    for (const write of writes) write();
+  }
+  const observer = new ResizeObserver(entries => redrawBatch(entries.map(({ target }) => redraw.get(target as HTMLElement))));
   function vector(className: string) {
     const image = doc.createElement('img');
     image.alt = '';
@@ -39,23 +47,29 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
     return image;
   }
   function paint(image: HTMLImageElement, w: number, h: number, { markup, stroke = 0 }: VectorArtwork) {
+    const previous = painted.get(image);
+    if (previous && previous.w === w && previous.h === h && previous.stroke === stroke && previous.markup === markup) return;
     const bleed = Math.ceil(stroke / 2);
     const width = w + bleed * 2, height = h + bleed * 2;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${-bleed} ${-bleed} ${width} ${height}">${markup}</svg>`;
-    image.style.left = image.style.top = `${-bleed}px`;
+    if (!previous || Math.ceil(previous.stroke / 2) !== bleed) image.style.left = image.style.top = `${-bleed}px`;
     image.src = 'data:' + 'image/svg+xml,' + encodeURIComponent(svg);
+    painted.set(image, { w, h, stroke, markup });
   }
-  function observe(node: HTMLElement, repaint: Painter<void>) {
+  function observe(node: HTMLElement, prepare: Painter<() => void>) {
     redraw.set(node, () => {
       const w = node.offsetWidth, h = node.offsetHeight;
-      if (w && h) repaint(w, h, getComputedStyle(node));
+      if (w && h) return prepare(w, h, getComputedStyle(node));
     });
     observer.observe(node);
   }
   function draw(node: HTMLElement, painter: Painter<VectorArtwork>) {
     const image = vector('pop-vector');
     node.prepend(image);
-    observe(node, (w, h, style) => paint(image, w, h, painter(w, h, style)));
+    observe(node, (w, h, style) => {
+      const artwork = painter(w, h, style);
+      return () => paint(image, w, h, artwork);
+    });
   }
   function drawLayered(node: HTMLElement, offset: number, painter: Painter<LayeredArtwork>) {
     const shadow = vector('pop-shadow'), image = vector('pop-face-vector');
@@ -67,8 +81,10 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
     node.style.setProperty('--fx-offset', `${offset}px`);
     observe(node, (w, h, style) => {
       const artwork = painter(w, h, style);
-      paint(shadow, w, h, artwork.shadow);
-      paint(image, w, h, artwork.face);
+      return () => {
+        paint(shadow, w, h, artwork.shadow);
+        paint(image, w, h, artwork.face);
+      };
     });
     return face;
   }
@@ -92,7 +108,12 @@ export function createUiFactoryContext(doc: Document, resolveUrl: ResourceResolv
   }
   return {
     doc, resolveUrl, draw, drawLayered, drawPlate,
-    refresh(node: HTMLElement) { redraw.get(node)!(); },
+    refresh(node: HTMLElement) { redraw.get(node)!()?.(); },
+    refreshWithin(parent: HTMLElement) {
+      const measurements: Measure[] = [];
+      for (const [node, measure] of redraw) if (parent.contains(node)) measurements.push(measure);
+      redrawBatch(measurements);
+    },
     release(parent: HTMLElement) {
       for (const node of redraw.keys()) {
         if (!parent.contains(node)) continue;

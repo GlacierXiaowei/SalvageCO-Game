@@ -358,8 +358,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-actions'))).toBe(true), { interval: 5 });
   expect(calls.some(c => c.el.classList.contains('hub-entrance--equipment') && c.frames.at(-1)?.opacity === '0')).toBe(true);
   const eqRight = calls.find(c => c.el.classList.contains('equipment-right'))!;
-  expect(eqRight.frames[0]).toMatchObject({ marginLeft: `${MOTION.routeSideOffset}px`, opacity: '0' });
-  expect(eqRight.frames.at(-1)).toMatchObject({ marginLeft: '0px', opacity: '1' });
+  expect(eqRight.frames[0]).toMatchObject({ translate: `${MOTION.routeSideOffset}px 0px`, opacity: '0' });
+  expect(eqRight.frames.at(-1)).toMatchObject({ translate: '0px 0px', opacity: '1' });
   expect(calls.filter(c => !c.el.classList.contains('pop-vector')).every(c => c.frames.every(f => f.transform === undefined))).toBe(true);
 
   calls.length = 0;
@@ -382,7 +382,7 @@ it('plays integer margin spatial transitions without transform on text and prese
       } as unknown as Animation;
     }
     if (freezeMode === 'eq-enter' && this.classList.contains('equipment-left')) {
-      this.style.setProperty('margin-left', '-210px');
+      this.style.setProperty('translate', '-210px 0px');
       this.style.setProperty('opacity', '0.5');
       return {
         finished: new Promise<void>((_res, rej) => { eqFreezeReject = rej; }),
@@ -413,8 +413,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
   await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-left'))).toBe(true), { interval: 5 });
   const eqResumeLeave = calls.find(c => c.el.classList.contains('equipment-left'))!;
-  expect(eqResumeLeave.frames[0]).toMatchObject({ marginLeft: '-210px', opacity: '0.5' });
-  expect(eqResumeLeave.frames.at(-1)).toMatchObject({ marginLeft: `-${MOTION.routeSideOffset}px`, opacity: '0' });
+  expect(eqResumeLeave.frames[0]).toMatchObject({ translate: '-210px 0px', opacity: '0.5' });
+  expect(eqResumeLeave.frames.at(-1)).toMatchObject({ translate: `-${MOTION.routeSideOffset}px 0px`, opacity: '0' });
   await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
   await vi.waitFor(() => expect(slot('hub').style.getPropertyValue('visibility')).toBe(''), { interval: 5 });
 

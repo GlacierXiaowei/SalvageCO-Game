@@ -252,6 +252,10 @@ export function createSpatialRouter(
   }
 
   function cancelSpatialTransition(): void {
+    resetSpatialTransition(false);
+  }
+
+  function resetSpatialTransition(keepPreparedEquipment: boolean): void {
     spatialRouteRunId++;
     spatialBusy = false;
     spatialFrom = null;
@@ -259,7 +263,7 @@ export function createSpatialRouter(
     deps.deferRouteRender = false;
     pendingOfferId = null;
     lobbyPendingLaunch = false;
-    if (lobbyEquipmentPrepared) {
+    if (lobbyEquipmentPrepared && !keepPreparedEquipment) {
       lobbyEquipmentPrepared = false;
       show('equipment', false);
       slot('equipment').style.removeProperty('visibility');
@@ -429,7 +433,7 @@ export function createSpatialRouter(
     const direction = returning ? 'backward' : 'forward';
 
     if (contractRefreshBusy) cancelContractRefresh();
-    cancelSpatialTransition();
+    resetSpatialTransition(page === 'equipment');
     const runId = spatialRouteRunId;
     const current = () => !deps.disposed && isCurrentLobbyRoute(runId, to, spatialRouteRunId, lobbyTween?.toStation ?? null);
     spatialBusy = true;
@@ -506,15 +510,7 @@ export function createSpatialRouter(
     }
 
     const enterMs = page === 'contracts' ? MOTION.routeRailEnter.duration : MOTION.routeEnter.duration;
-    if (page === 'equipment' && slot(page).hidden) {
-      const target = slot(page);
-      target.style.visibility = 'hidden';
-      target.style.opacity = '0';
-      target.inert = true;
-      lobbyEquipmentPrepared = true;
-      show(page, true);
-      deps.prepareLobbyEquipment(deps.latestState!);
-    }
+    if (page === 'equipment' && (lobbyEquipmentPrepared || slot(page).hidden)) prepareHiddenEquipment();
     function enter() {
       if (!current()) return;
       if (!page) return;
@@ -531,6 +527,9 @@ export function createSpatialRouter(
       if (!prepared) render();
       if (reducedMotion()) {
         target.style.removeProperty('visibility');
+      } else if (prepared) {
+        const remaining = Math.max(1, endMs - lobbyCameraNow(win.performance));
+        void animateRouteElements(page, 'enter', direction, runId, false, remaining);
       } else {
         const previous = new Set(target.getAnimations({ subtree: true }));
         void animateRouteElements(page, 'enter', direction, runId, fromCurrent);
@@ -552,7 +551,23 @@ export function createSpatialRouter(
     else enter();
   }
 
+  function prepareHiddenEquipment(): void {
+    const target = slot('equipment');
+    if (!lobbyEquipmentPrepared) {
+      target.style.visibility = 'hidden';
+      target.style.opacity = '0';
+      target.inert = true;
+      lobbyEquipmentPrepared = true;
+    }
+    show('equipment', true);
+    deps.prepareLobbyEquipment(deps.latestState!);
+  }
+
   function syncLobbyInteraction(): void {
+    if (!spatialBusy && lobbyStation === 'hub' && deps.basePage === 'hub' && slot('equipment').hidden) {
+      prepareEquipment('gear');
+      prepareHiddenEquipment();
+    }
     if (!spatialBusy || (lobbyTween && isLobbyFocusRoute(lobbyTween.fromStation, lobbyTween.toStation))) return;
     for (const route of LOBBY_PAGES) {
       slot(route).inert = !(route === 'hub' && spatialTarget === 'hub');

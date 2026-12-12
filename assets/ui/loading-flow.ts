@@ -1,4 +1,5 @@
 import type { BrowserFrameCompleted } from '@forgeax/engine/app';
+import { EQUIPMENT_ENTRY_ICONS } from './equipment-pages.ts';
 import { renderLoadingPage } from './loading-page.ts';
 import { LOADING_THEMES, MOTION, type LoadingThemeId } from './tokens.ts';
 import { tweenTo, cancelTweens } from './tween.ts';
@@ -57,7 +58,19 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
   let cancelLoadingFrame: (() => void) | undefined;
   let cancelFrameWait: (() => void) | undefined;
   let syncFrameCamera: (() => void) | undefined;
+  const decodedEquipmentIcons: HTMLImageElement[] = [];
   const activeSweeps = new Set<Animation>();
+
+  async function decodeEquipmentIcons() {
+    const images = EQUIPMENT_ENTRY_ICONS.map(path => {
+      const image = doc.createElement('img');
+      image.alt = path;
+      image.src = uiCtx.resolveUrl(path);
+      return image;
+    });
+    await Promise.all(images.map(waitForBackground));
+    if (!deps.disposed) decodedEquipmentIcons.push(...images);
+  }
   async function playSweepAnimation(
     element: HTMLElement | null,
     frames: Keyframe[],
@@ -229,7 +242,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
         revealAt = win.performance.now() + minVisibleMs;
       }
       if (deps.disposed) return;
-      if (warmup) await Promise.all([readyState, warmup()]);
+      if (warmup) await Promise.all([readyState, warmup().then(decodeEquipmentIcons)]);
       else if (readyState) await readyState;
       if (deps.disposed) return;
       const renderStatus = lobby ? 'LOADING // 正在渲染作业平台' : 'LOADING // 正在渲染海底画面';
@@ -284,6 +297,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
     activeSweeps.clear();
   }
   function dispose() {
+    decodedEquipmentIcons.length = 0;
     cancelTweens(slot('loading-screen'));
     cancelLoadingFrame?.();
     cancelFrameWait?.();
