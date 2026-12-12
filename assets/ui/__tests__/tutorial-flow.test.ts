@@ -40,7 +40,8 @@ async function mount() {
   const session = createNewGame(11, 'normal');
   session.company.profile.merit = 25000;
   session.company.refreshTickets = 3;
-  const actions: Array<{ action: string; offerId?: string }> = [];
+  type UiAction = { action: string; offerId?: string; gates?: { allowAttack: boolean } };
+  const actions: UiAction[] = [];
   let sceneReady = false;
   let sceneFailed = false;
   let lobby = false;
@@ -58,7 +59,7 @@ async function mount() {
   } }));
   class UiPort extends EventTarget {
     start() {}
-    postMessage(message: { action: string; offerId?: string }) {
+    postMessage(message: UiAction) {
       actions.push(message);
       queueMicrotask(() => {
         switch (message.action) {
@@ -165,6 +166,31 @@ it('guides real loadout transactions and waits for prep before departure', async
   await vi.waitFor(() => expect(v.session.screen).toBe('dive'));
   v.resolveScene(true);
   await wait(copy.look);
+  const entries = () => v.queryAll('.modal-stack-entry');
+  const notice = () => entries().at(-1)!;
+  v.key('Escape');
+  const pause = v.query('.dive-esc-modal');
+  expect(pause).not.toBeNull();
+  v.click('open-abort-confirm');
+  expect(entries()).toHaveLength(2);
+  expect(notice().querySelector('.pop-confirm-message')?.textContent).toBe('正在新手教学中，不可直接放弃');
+  const noticeActions = notice().querySelectorAll<HTMLElement>('[data-ui-action]');
+  expect(Array.from(noticeActions, button => button.dataset.uiAction)).toEqual(['close-modal']);
+  noticeActions[0].click();
+  await vi.waitFor(() => expect(entries()).toHaveLength(1));
+  expect(v.query('.dive-esc-modal')).toBe(pause);
+  expect(v.actions.some(action => action.action === 'abort' || action.action === 'resume')).toBe(false);
+  pause.querySelector<HTMLElement>('.dive-esc-btn--primary')!.click();
+  await vi.waitFor(() => expect(entries()).toHaveLength(0));
+  expect(v.actions.at(-1)?.action).toBe('resume');
+  expect(v.session.screen).toBe('dive');
+  v.key('Escape');
+  expect(entries()).toHaveLength(1);
+  v.key('Escape');
+  await vi.waitFor(() => expect(entries()).toHaveLength(0));
+  expect(v.actions.filter(action => action.action === 'resume')).toHaveLength(2);
+  await wait(copy.look);
+  const attackAllowed = () => v.actions.filter(action => action.action === 'tutorial-gate').at(-1)?.gates?.allowAttack;
   const signal = (key: keyof typeof v.flow.signals) => {
     v.flow.signals[key]++;
     v.update();
@@ -196,15 +222,23 @@ it('guides real loadout transactions and waits for prep before departure', async
     signal('switchedSlot');
     expect(line()).toBe(copy.switchTool);
     v.key('Space');
+    expect(line()).toBe(copy.crowbar);
+    expect(attackAllowed()).toBe(false);
     v.key('Space');
-    v.key('Space');
+    expect(line()).toBe(copy.spear);
+    expect(attackAllowed()).toBe(false);
+    v.query('.tutorial-capture').dispatchEvent(Object.assign(new v.view.Event('click', { bubbles: true, cancelable: true }), { button: 0 }));
     expect(line()).toBe(copy.crossbow);
-    signal('firedCrossbow');
+    expect(attackAllowed()).toBe(false);
     v.key('Space');
+    expect(line()).toBe(copy.kit);
+    expect(attackAllowed()).toBe(false);
     v.key('Space');
     expect(line()).toBe(copy.attack);
+    expect(attackAllowed()).toBe(true);
     signal('attacked');
     expect(line()).toBe(copy.dummies);
+    expect(attackAllowed()).toBe(true);
     project({ waveState: 'wave1' });
     project({ waveState: 'waiting_crab_brief' });
     expect(line()).toBe(copy.crab1);

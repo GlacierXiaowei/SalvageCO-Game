@@ -1,4 +1,5 @@
 import { TUTORIAL_COPY as copy } from '../../src/data/tutorial-copy.ts';
+import { ZH } from '../../src/data/zh.ts';
 import { syncTutorialToggle } from './start-pages.ts';
 import { RULES } from '../../src/data/config.ts';
 import { DIVER_AVATAR_IDS } from '../../src/logic/diver-profile.ts';
@@ -6,7 +7,7 @@ import type { SettingsAudioControls, SettingsGraphicsControls } from './start-pa
 import type { SoundId } from '../../src/data/sounds.ts';
 import type { BasePage, GuideView, State } from './guide-view.ts';
 import { formatHubMoney, syncHubProfile } from './hub-pages.ts';
-import { createModalContent, type ModalEntry, type ModalSpec } from './modal-content.ts';
+import { ABORT_DIVE_TITLE, createModalContent, type ModalEntry, type ModalSpec } from './modal-content.ts';
 import { describeLoadoutDetail } from './dive-inventory.ts';
 import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter } from './panel-motion.ts';
 import { syncProfileDetails } from './profile-details-page.ts';
@@ -239,12 +240,12 @@ export function createModalStack(
       if (flow.canEditSkipTutorial) {
         deps.post({ action, value: !flow.skipTutorial });
       } else {
-        pushModal({ kind: 'tutorial-notice', message: copy.locked, theme: deps.diving ? 'dark' : 'light' });
+        pushModal({ kind: 'tutorial-notice', title: copy.skip, message: copy.locked, theme: deps.diving ? 'dark' : 'light' });
       }
       return true;
     }
     if (action === 'drop' && deps.latestState?.tutorialFlow.isTutorialDive) {
-      pushModal({ kind: 'tutorial-notice', message: copy.discard, theme: 'dark' });
+      pushModal({ kind: 'tutorial-notice', title: ZH.drop, message: copy.discard, theme: 'dark' });
       return true;
     }
     if (top && action === 'confirm-abort') {
@@ -359,7 +360,11 @@ export function createModalStack(
       return true;
     }
     if (action === 'open-abort-confirm') {
-      pushModal({ kind: 'abort-confirm' });
+      if (deps.latestState?.tutorialFlow.isTutorialDive) {
+        pushModal({ kind: 'tutorial-notice', title: ABORT_DIVE_TITLE, message: '正在新手教学中，不可直接放弃', theme: 'dark' });
+      } else {
+        pushModal({ kind: 'abort-confirm' });
+      }
       return true;
     }
     if (action === 'close-modal') {

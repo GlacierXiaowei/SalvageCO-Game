@@ -8436,8 +8436,9 @@ button.pop-slot {
 .tutorial-free .tutorial-box { pointer-events: none; }
 .tutorial-scrim-group[data-inactive] .tutorial-scrim,
 .tutorial-layer[data-carousel="true"] .tutorial-scrim { pointer-events: none; }
-.tutorial-scrim-group[data-inactive] :is(.tutorial-highlight, .tutorial-cursor),
 .tutorial-layer[data-carousel="true"] .tutorial-scrim { opacity: 0; }
+
+.tutorial-layer :is(.tutorial-highlight, .tutorial-cursor)[hidden] { display: none; }
 
 [data-tutorial-contract] [data-slot="contracts"] * { pointer-events: none; }
 [data-tutorial-contract] [data-slot="contracts"] :is(.contracts-carousel, .contract-card, .contracts-pager, .contracts-sign) {
@@ -8460,9 +8461,21 @@ button.pop-slot {
 
 .tutorial-scrim-group[data-inactive] .tutorial-scrim { opacity: 0; }
 
+@keyframes tutorial-scrim-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tutorial-capture--dim::before,
+  .tutorial-layer:not([data-carousel="true"]) .tutorial-scrim-group:not([data-inactive]) .tutorial-scrim {
+    animation: tutorial-scrim-enter var(--fx-tutorial-scrim-fade) ease;
+  }
+}
+
 @keyframes tutorial-box-enter {
-  from { opacity: 0; margin-top: var(--fx-tutorial-enter-offset); }
-  to { opacity: 1; margin-top: 0; }
+  from { opacity: 0; scale: 0.98; margin-top: var(--fx-tutorial-enter-offset); }
+  to { opacity: 1; scale: 1; margin-top: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
