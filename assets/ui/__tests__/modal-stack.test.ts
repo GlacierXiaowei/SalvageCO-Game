@@ -115,6 +115,8 @@ async function mount(reducedMotion = true, saved = true) {
     port.dispatchEvent(new MessageEvent('message', { data: {
       ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence, save: {},
       position: [0, 0, 0], yaw: 0, pitch: 0, chart: null,
+      sceneMode: screen === 'base' && startSequence ? 'lobby' : 'none',
+      sceneReady: screen === 'base' && startSequence > 0, lobbyStationIndex: 0, lobbyStationSeq: 1,
       ...patch,
     } }));
   };
@@ -138,6 +140,9 @@ async function mount(reducedMotion = true, saved = true) {
     await finishMotion();
     state('base');
     await settle();
+    for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+      frameId, presentation: 'ready', barrelDistortion: { camera: {} },
+    } }));
     await finishTransition();
     action('hub-menu');
   };

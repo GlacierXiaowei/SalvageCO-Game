@@ -2,7 +2,7 @@ import { AssetRegistry } from '@forgeax/engine/assets-runtime';
 import { createWorldContext, defineComponent, Update, World } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY } from '@forgeax/engine/input';
 import { type Plugin } from '@forgeax/engine/plugin';
-import { AmbientOcclusion, Camera, MeshFilter, MeshRenderer } from '@forgeax/engine/render';
+import { AmbientOcclusion, Camera, CameraView, MeshFilter, MeshRenderer } from '@forgeax/engine/render';
 import { RigidBody } from '@forgeax/engine/physics';
 import { ChildOf, Children, Name, Transform, scenePlugin, worldInstantiateSceneAsset } from '@forgeax/engine/scene';
 import { ok, type AssetHandle, type GuidString, type SceneAsset } from '@forgeax/engine/types';
@@ -13,11 +13,13 @@ import scenePack, { makeScene } from '../scene.pack.ts';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
 import { resolveGameEntity } from '../shared/scene-refs.ts';
 import worldPack, { combatView, objects, scene, soundView } from '../world/world.pack.ts';
+import { isDiveWarmupFrame } from '../../src/view/dive-render-warmup.ts';
 
 it('authors separate dive, gallery and lab assets with no old hub entities', async () => {
   expect(Object.keys(makeScene().entities).find(key => /^(hub-|lab-|gallery-)/.test(key))).toBeUndefined();
   const baked = (await scenePack.build(undefined as never)).unwrap();
-  expect(Object.keys(baked).sort()).toEqual(['scene/dive', 'scene/gallery', 'scene/room-lab']);
+  expect(Object.keys(baked).sort()).toEqual(['scene/dive', 'scene/gallery', 'scene/lobby', 'scene/room-lab']);
+  expect(baked['scene/lobby']).toEqual(makeScene());
 });
 
 async function fixture(withResourceViews = false) {
@@ -27,7 +29,7 @@ async function fixture(withResourceViews = false) {
   const SceneInstance = defineComponent('SceneInstance', {
     source: { type: 'asset<scene>' }, mapping: { type: 'array<entity>' }, state: { type: 'unique<SceneInstanceState>' },
   });
-  for (const component of [SceneInstance, ChildOf, Children, Name, Transform, Camera, AmbientOcclusion, MeshFilter, MeshRenderer, RigidBody])
+  for (const component of [SceneInstance, ChildOf, Children, Name, Transform, Camera, CameraView, AmbientOcclusion, MeshFilter, MeshRenderer, RigidBody])
     world.components.register(component).unwrap();
 
   const pair = new MessageChannel();
@@ -46,7 +48,7 @@ async function fixture(withResourceViews = false) {
   ctx.provide('physics', {} as never);
   ctx.provide('gameHost', { port: pair.port1, setPointerLockAllowed: gate } as never);
   const programFor = (id: string) => guidText(assetGuid(worldPack.packageId, `plugin/${id}`));
-  const sourceByGuid = new Map(['showcase', 'dive', 'gallery', 'room-lab'].map(mode =>
+  const sourceByGuid = new Map(['showcase', 'dive', 'gallery', 'lobby', 'room-lab'].map(mode =>
     [guidText(assetGuid(PACKAGE_IDS.scene, `scene/${mode}`)), `scene/${mode}`] as const));
   const data: SceneAsset = { kind: 'scene', entities: {
     player: { components: { Transform: {}, RigidBody: {} } },
@@ -188,8 +190,6 @@ it('boots and handles 2D messages without scenes, meshes, cameras or body checks
     expect(f.counts()).toEqual({ camera: 0, mesh: 0 });
     expect(f.requests).toEqual([]);
     f.post('load');
-    f.post('start');
-    f.post('new-game');
     f.post('panel', { panel: 'board' });
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.panel).toBe('board'));
     f.world.update(1 / 30).unwrap();
@@ -198,7 +198,7 @@ it('boots and handles 2D messages without scenes, meshes, cameras or body checks
   } finally { await f.dispose(); }
 });
 
-it('loads a dive on request, then releases it and its views at settlement', async () => {
+it('releases the formal lobby for the dive, unloads at settlement and returns via the lobby to the title', async () => {
   const f = await fixture();
   try {
     const session = f.ctx.salvagePlayer.session;
@@ -206,7 +206,21 @@ it('loads a dive on request, then releases it and its views at settlement', asyn
     f.post('equipment-buy', { pending: ['crowbar', null, null, null, null, null, null, null] });
     await vi.waitFor(() => expect(session.company.equipment.carried[0]).toMatch(/^inst:crowbar:/));
     const carried = session.company.equipment.carried[0]!;
-    f.post('launch', { contract: 'C' });
+    f.post('start');
+    await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
+    expect([...new Set(f.states.filter(s => s.sceneMode === 'lobby').map(s => s.sceneLoadProgress))])
+      .toEqual([0, 10, 20, 85]);
+    expect(f.mounted).toEqual(['preview']);
+    expect(f.gate).toHaveBeenLastCalledWith(false);
+    const [{ entity: lobbyCamera }] = [...f.world.query({ with: [Camera] }).unwrap()];
+    f.tick();
+    expect(f.world.get(lobbyCamera, CameraView).unwrap().maxRenderShortSide).toBe(1080);
+    for (const value of [720, 0]) {
+      f.post('render-scale', { maxRenderShortSide: value });
+      await vi.waitFor(() => expect(f.world.get(lobbyCamera, CameraView).unwrap().maxRenderShortSide).toBe(value));
+    }
+    f.post('launch', { contract: 'C', warmup: true });
     await vi.waitFor(() => expect(f.mounted).toContain('underwater-caustics'));
     f.hasBody.mockReturnValue(true);
     f.tick();
@@ -219,24 +233,38 @@ it('loads a dive on request, then releases it and its views at settlement', asyn
     f.hasBody.mockReturnValue(true);
     f.tick();
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'dive', sceneReady: true }));
-    expect(f.requests).toEqual(['scene/dive']);
+    expect(f.requests).toEqual(['scene/lobby', 'scene/dive']);
+    expect(f.leases.size).toBe(1);
     expect(f.counts()).toEqual({ camera: 1, mesh: 2 });
     expect(f.teleport).toHaveBeenCalledWith(f.ctx.salvagePlayer.entity, expect.anything());
     expect(f.mounted).toEqual(['preview', 'objects', 'combat', 'underwater-vfx', 'underwater-caustics']);
+    const [{ entity: diveCamera }] = [...f.world.query({ with: [Camera] }).unwrap()];
+    f.tick();
+    expect(isDiveWarmupFrame(f.world.get(diveCamera, Camera).unwrap().far)).toBe(true);
+    f.post('dive-warmup-finished');
+    await vi.waitFor(() => expect(f.ctx.salvagePlayer.diveWarmupRequested).toBe(false));
+    f.tick();
+    expect(isDiveWarmupFrame(f.world.get(diveCamera, Camera).unwrap().far)).toBe(false);
     f.post('abort');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('result'));
     expect(session.settlement?.outcome).toBe('failure');
     expect(session.company.equipment.carried.every(key => key === null)).toBe(true);
     expect(session.company.equipment.instances?.[carried]).toBeUndefined();
+    expect(f.ctx.salvagePlayer.desiredStage()).toBe('dive');
     expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'dive', sceneReady: true });
+    expect(f.counts()).toEqual({ camera: 1, mesh: 2 });
     f.post('result-release-scene');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'none', sceneReady: false, entity: null }));
     expect(f.counts()).toEqual({ camera: 0, mesh: 0 });
     expect(f.leases.size).toBe(0);
-    expect(f.release).toHaveBeenCalledTimes(1);
+    expect(f.release).toHaveBeenCalledTimes(2);
     expect(f.mounted).toEqual([]);
     f.post('base');
-    await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('base'));
+    await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
+    f.post('leave-lobby');
+    await vi.waitFor(() => expect(f.ctx.salvagePlayer.sceneMode).toBe('none'));
+    expect(f.leases.size).toBe(0);
+    expect(f.counts()).toEqual({ camera: 0, mesh: 0 });
   } finally { await f.dispose(); }
 });
 
@@ -264,6 +292,7 @@ it('projects asset milestones before binding, then clears progress when setup is
     expect(reports.find(s => s.sceneLoadProgress === 80)?.sceneLoadStage).toBe('LOADING // 正在载入深海装备');
     f.post('abort');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('result'));
+    f.post('result-release-scene');
     await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'none', sceneLoadProgress: 0, sceneLoadStage: '' }));
     expect(f.resourceLeases.size).toBe(0);
   } finally { resume(); await f.dispose(); }

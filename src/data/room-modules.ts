@@ -46,7 +46,7 @@ export const SHIP_SHELLS = {
   B1: { floor: -32, minX: -52, maxX: 52, halfX: 52, halfZ: 9, chestQuota: [6, 10] },
   B2: { floor: -36, minX: -44, maxX: 44, halfX: 44, halfZ: 7, chestQuota: [5, 9] },
 } as const;
-export const SUBMARINE: Point = [-26, -15, -42];
+export const SUBMARINE: Point = [-27.2, -27.85, -21];
 export const FREIGHTER_PREVIEW_X = 800;
 export const BOARDING: Point = [-20, -28, -11];
 // Start just outside the port boarding gate so the hull and stacked containers sit clearly inside the 12 m fog.

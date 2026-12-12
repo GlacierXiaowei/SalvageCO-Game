@@ -8,16 +8,20 @@ export interface SaveStore {
   set(value: unknown): Promise<void>;
 }
 /** 造化平台云存档；本地开发时 SDK 自带的替身落到 localStorage。读写失败不影响游玩，只在控制台留一条警告。 */
-export const platformStore: SaveStore = {
-  async get() {
-    try { return await storage.get(SAVE_KEY); }
-    catch (cause) { console.warn('[salvage] 读取存档失败，按新档开始', cause); return null; }
-  },
-  async set(value) {
-    try { await storage.set(SAVE_KEY, value); }
-    catch (cause) { console.warn('[salvage] 写入存档失败', cause); }
-  },
-};
+function saveStore(key: string): SaveStore {
+  return {
+    async get() {
+      try { return await storage.get(key); }
+      catch (cause) { console.warn('[salvage] 读取存档失败，按新档开始', cause); return null; }
+    },
+    async set(value) {
+      try { await storage.set(key, value); }
+      catch (cause) { console.warn('[salvage] 写入存档失败', cause); }
+    },
+  };
+}
+
+export const platformStore = saveStore(SAVE_KEY);
 
 const SETTINGS_KEY = 'deep-salvage/settings';
 const DEFAULT_VOLUME = 1;

@@ -6,13 +6,13 @@ import type { GuideView, State } from './guide-view.ts';
 import { isDiveWarmupFrame } from '../../src/view/dive-render-warmup.ts';
 
 const LOADING_PALETTE = Object.keys(LOADING_THEMES) as LoadingThemeId[];
-const DIVE_REVEAL_FRAMES = 10;
 export interface LoadingTransitionOptions {
   status: string;
   immediateCover?: boolean;
   holdAfterCover?: boolean;
   ready?: () => boolean;
   dive?: boolean;
+  lobby?: boolean;
   afterReady?: () => Promise<void>;
   warmup?: () => Promise<void>;
 }
@@ -96,8 +96,8 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
     ], { duration });
   }
 
-  function waitForRenderFrames(count: number, timeoutMs: number, needsWarmup: boolean, onProgress: (seen: number) => void): Promise<void> {
-    if (deps.disposed) return Promise.resolve();
+  function waitForRenderFrames(needsWarmup: boolean, onProgress: (seen: number) => void): Promise<boolean> {
+    const { renderFrameCount, renderFrameTimeoutMs } = MOTION;
     const canvas = doc.querySelector<HTMLCanvasElement>('#app-shell > canvas#app');
     let lastFrameId = canvas?.forgeaxFrameProgress?.submitted?.frameId ?? -1;
     const completed = canvas?.forgeaxFrameProgress?.completed;
@@ -110,14 +110,15 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
     };
     if (needsWarmup && completed && drewWarmup(completed)) completeWarmup();
     return new Promise(resolve => {
+      const capture = { capture: true };
       let seen = 0;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const finish = () => {
+      const finish = (complete: boolean) => {
         if (!warmed) completeWarmup();
-        win.removeEventListener('forgeax:frame-completed', onFrame, true);
+        win.removeEventListener('forgeax:frame-completed', onFrame, capture);
         if (timer !== undefined) clearTimeout(timer);
-        if (cancelFrameWait === finish) cancelFrameWait = undefined;
-        resolve();
+        cancelFrameWait = undefined;
+        resolve(complete);
       };
       const onFrame = (event: Event) => {
         const frame = (event as CustomEvent<BrowserFrameCompleted | undefined>).detail;
@@ -135,15 +136,12 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
           return;
         }
         seen += 1;
-        if (seen === 1) onProgress(1);
-        if (seen === count) {
-          onProgress(count);
-          finish();
-        }
+        onProgress(seen);
+        if (seen === renderFrameCount) finish(true);
       };
-      cancelFrameWait = finish;
-      win.addEventListener('forgeax:frame-completed', onFrame, true);
-      timer = setTimeout(finish, timeoutMs);
+      cancelFrameWait = () => finish(false);
+      win.addEventListener('forgeax:frame-completed', onFrame, capture);
+      timer = setTimeout(() => finish(false), renderFrameTimeoutMs);
     });
   }
 
@@ -177,7 +175,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
 
   async function playLoadingTransition(
     next: () => void,
-    { status, immediateCover = false, holdAfterCover = false, ready, dive = false, afterReady, warmup }: LoadingTransitionOptions,
+    { status, immediateCover = false, holdAfterCover = false, ready, dive = false, lobby = false, afterReady, warmup }: LoadingTransitionOptions,
   ): Promise<void> {
     if (deps.disposed) return;
     const curtain = slot('loading-screen');
@@ -192,9 +190,10 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       if (value > progress) page.setProgress(progress = value);
       if (stage !== shownStatus) page.setStatus(shownStatus = stage);
     };
-    const syncDiveProgress = () => {
+    const scene = lobby ? 'lobby' : dive ? 'dive' : undefined;
+    const syncSceneProgress = () => {
       const s = deps.latestState;
-      if (s?.screen !== 'dive' || s.sceneMode !== 'dive') return;
+      if (!s || s.sceneMode !== scene || s.screen !== (lobby ? 'base' : 'dive')) return;
       const { sceneLoadProgress, sceneReady, sceneLoadStage } = s;
       if (sceneLoadProgress === undefined) {
         if (sceneReady) report(85, status);
@@ -216,10 +215,10 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
 
       clearModalStack();
       for (const name of ['start-screen', 'hub', 'prep', 'cockpit', 'result-card'] as const) rebuild(name, '', () => {});
-      for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'cockpit', 'result', 'dive'] as const) show(name, false);
-      if (!dive) page.setProgress(25);
+      for (const name of ['start-screen', 'hub', 'contracts', 'prep', 'equipment', 'treasure', 'potential', 'cockpit', 'result', 'dive'] as const) show(name, false);
+      if (!scene) page.setProgress(25);
       next();
-      const readyState = ready ? waitForLoadingState(ready, dive ? syncDiveProgress : undefined) : undefined;
+      const readyState = ready ? waitForLoadingState(ready, scene ? syncSceneProgress : undefined) : undefined;
       // Wait for ForgeaX to hand off before issuing deferred resource requests.
       const engineCover = immediateCover && doc.getElementById('forgeax-loading');
       if (engineCover && win.getComputedStyle(engineCover).display !== 'none') {
@@ -230,20 +229,24 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       if (warmup) await Promise.all([readyState, warmup()]);
       else if (readyState) await readyState;
       if (deps.disposed) return;
-      const frames = dive && deps.latestState?.screen === 'dive' && deps.latestState.sceneReady
-        ? waitForRenderFrames(DIVE_REVEAL_FRAMES, MOTION.diveFrameTimeoutMs, deps.latestState.diveWarmupRequested === true, seen => {
-          if (seen === DIVE_REVEAL_FRAMES) report(100, 'LOADING // 作业海域就绪');
-          else report(95, 'LOADING // 正在渲染海底画面');
+      const renderStatus = lobby ? 'LOADING // 正在渲染作业平台' : 'LOADING // 正在渲染海底画面';
+      const frames = scene && deps.latestState?.sceneReady && deps.latestState.sceneMode === scene
+        ? waitForRenderFrames(dive && deps.latestState.diveWarmupRequested === true, seen => {
+          if (seen === MOTION.renderFrameCount) {
+            report(100, lobby ? 'LOADING // 作业平台就绪' : 'LOADING // 作业海域就绪');
+          } else {
+            report(lobby ? 85 + Math.round(seen * 15 / MOTION.renderFrameCount) : 95, renderStatus);
+          }
         }) : undefined;
       if (afterReady) await afterReady();
       if (deps.disposed) return;
-      if (!dive) page.setProgress(50);
+      if (!scene) page.setProgress(50);
 
       const bgImg = applyRouteBackground();
       await waitForBackground(bgImg);
       if (deps.disposed) return;
-      if (!dive) page.setProgress(75);
-      if (frames) await frames;
+      if (!scene) page.setProgress(75);
+      if (frames && !await frames && !deps.disposed) report(100, renderStatus);
       if (deps.disposed) return;
 
       deps.deferRouteRender = false;
@@ -253,7 +256,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       await nextLoadingFrame();
       if (deps.disposed) return;
 
-      if (!dive && !holdAfterCover) page.setProgress(100);
+      if (!dive && !holdAfterCover && !frames) page.setProgress(100);
       let time = await nextLoadingFrame();
       while (!deps.disposed && time < revealAt) time = await nextLoadingFrame();
       if (deps.disposed) return;

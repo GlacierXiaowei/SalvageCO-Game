@@ -10,7 +10,7 @@ import { buyEquipmentIntoCarried, DEGRADABLE_SPECS, emptyCarriedSlots, EQUIPMENT
   unequipCarriedSlot, upgradeEquipment, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { validateCarriedShellPacks } from './shell-packs.ts';
 import { generateContractBoard, generateTutorialBoard, type ContractOffer } from './contract-board.ts';
-import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
+import { claimDiverReward, createDiverProfile, DIVER_LEVELS, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
 import { toggleEquipPotential, upgradeCorePotential, type PotentialUpgradeResult } from './core-potential.ts';
 import { drawTreasure, type TreasureBatch, type TreasureDrawResult } from './treasure-gacha.ts';
 
@@ -94,6 +94,13 @@ export function setSessionGameMode(session: Session, mode: GameMode): void {
   session.contract = null;
   session.selectedOfferId = null;
   replaceBoard(session, session.boardSeed);
+}
+
+export function applyTestAccountPreset(session: Session): void {
+  session.company.money = 100_000_000;
+  session.company.profile.merit = DIVER_LEVELS[DIVER_LEVELS.length - 1].merit;
+  // This opening draw includes S, SS and SSS; subsequent refreshes use the normal lottery.
+  replaceBoard(session, 20261112);
 }
 
 export function replaceBoard(session: Session, seed = session.boardSeed + 1): void {

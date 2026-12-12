@@ -70,6 +70,7 @@ export const scene: Plugin.Object<SceneConfig> = {
       const views: Record<Stage, string[]> = {
         dive: [config.views.roomLab, config.views.objects, config.views.combatView, config.views.underwaterVfx, config.views.underwaterCaustics],
         gallery: [],
+        lobby: [config.views.roomLab],
         'room-lab': [config.views.roomLab, config.views.underwaterVfx, config.views.underwaterCaustics],
       };
       let stopped = false;
@@ -88,7 +89,9 @@ export const scene: Plugin.Object<SceneConfig> = {
           if (mode === 'none') break;
 
           player.bindSceneEntity(mode, null);
-          player.reportLoadProgress(15, 'LOADING // 正在定位作业海域');
+          const lobby = mode === 'lobby';
+          player.reportLoadProgress(lobby ? 10 : 15, lobby
+            ? 'LOADING // 正在加载作业平台' : 'LOADING // 正在定位作业海域');
           const sourceKey = `scene/${mode}`;
           // This scope is disposed only by the stage manager, after the player unbinds.
           const scope = new Context();
@@ -105,7 +108,7 @@ export const scene: Plugin.Object<SceneConfig> = {
               const handle = (await assets.load(assets.parseGuid(config.scenes[mode]), 'scene')).unwrap();
               yield () => assets.release(handle).unwrap();
               if (wanted() !== mode) return;
-              player.reportLoadProgress(35, 'LOADING // 正在构建海底沉船');
+              if (!lobby) player.reportLoadProgress(35, 'LOADING // 正在构建海底沉船');
               const root = assets.instantiate(handle, world).unwrap();
               yield () => worldDespawnScene(world, root).unwrap();
               const gameScene = { root, sourceKey };
@@ -121,7 +124,8 @@ export const scene: Plugin.Object<SceneConfig> = {
               yield joinPluginFiber(cameraView);
               await cameraView.await();
               if (wanted() !== mode) return;
-              player.reportLoadProgress(45, 'LOADING // 正在校准水下视角');
+              player.reportLoadProgress(lobby ? 20 : 45, lobby
+                ? 'LOADING // 正在加载母船资源' : 'LOADING // 正在校准水下视角');
               for (const guid of views[mode]) {
                 if (wanted() !== mode) return;
                 const child = (await mountPluginAsset(scope, guid)).unwrap();
@@ -223,7 +227,7 @@ export default definePack({
       config: {
         player: { $asset: 'c034cc6c-b31f-5b16-89d6-4db4d05939d8' },
         soundView: { $asset: guidText(assetGuid(WORLD_PACKAGE, 'plugin/sound-view')) },
-        scenes: Object.fromEntries(['dive', 'gallery', 'room-lab'].map(mode =>
+        scenes: Object.fromEntries(['dive', 'gallery', 'room-lab', 'lobby'].map(mode =>
           [mode, { $asset: guidText(assetGuid(PACKAGE_IDS.scene, `scene/${mode}`)) }])),
         views: {
           camera: { $asset: '2056f194-6791-5504-8ae1-d67c2bdfa28a' },

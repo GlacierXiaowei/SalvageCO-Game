@@ -1,13 +1,16 @@
-import { toSave } from '../../../src/logic/save.ts';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
 import { publicSession } from '../../../src/logic/projection.ts';
+import { toSave } from '../../../src/logic/save.ts';
 import { abortDive, createSession } from '../../../src/logic/session.ts';
+import player from '../../player/player.ts';
+import { pluginFixture } from '../../shared/__tests__/plugin-fixture.ts';
 import { createUiFactoryContext } from '../components.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { renderLoadingPage } from '../loading-page.ts';
 import { LOADING_STATUSES } from '../registry.ts';
+import { platformStore } from '../save-store.ts';
 import { MOTION, STAGE } from '../tokens.ts';
 import type { UiAsset } from '@forgeax/engine/ui';
 
@@ -41,7 +44,9 @@ function createView(search = '', reduced = false) {
   let now = 0;
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
     location: { search },
-    performance: { now: () => now },
+    performance: { now: () => now, timeOrigin: 0 },
+    setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+    clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     matchMedia: () => ({ matches: reduced }),
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame(callback: FrameRequestCallback) { frames.set(++frameId, callback); return frameId; },
@@ -93,17 +98,22 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     dom.doc.body.append(engineCover);
   }
   const storageReady = deferred();
+  const saveStore = { get: vi.fn(() => storageReady.promise.then(() => toSave(session, true))), set: vi.fn(async () => {}) };
   const actions: string[] = [];
+  const sent: { action: string; warmup?: boolean }[] = [];
   class UiPort extends EventTarget {
     start() {}
-    postMessage(message: { action: string }) { actions.push(message.action); }
+    postMessage(message: { action: string; warmup?: boolean }) {
+      actions.push(message.action);
+      sent.push(message);
+    }
   }
   const port = new UiPort();
   ui = await createGuideUi({ guid: 'loading-flow-fixture', html, css: '', resources }, {
     uiRoot: dom.doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: () => storageReady.promise.then(() => toSave(session, true)), set: async () => {} }, warmup);
+  }, saveStore, warmup);
   const audioPreloaded = () => port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/audio-preloaded' } }));
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;
@@ -118,7 +128,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
   session.company.sold = 25000;
   const state = (saveLoaded = true, screen: 'base' | 'result' | 'dive' = 'base', newGameSequence = 0,
     startSequence = actions.includes('start') ? 1 : 0,
-    sceneMode: 'none' | 'dive' = 'none',
+    sceneMode: 'none' | 'dive' | 'lobby' = 'none',
     overrides: Partial<{
       selectedOfferId: string | null; sceneReady: boolean; sceneFailed: boolean; gallery: string | null;
       sceneLoadProgress: number; sceneLoadStage: string; diveWarmupRequested: boolean;
@@ -139,6 +149,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       sceneMode, sceneReady: overrides.sceneReady ?? false, sceneFailed: overrides.sceneFailed ?? false,
       gallery: overrides.gallery ?? null,
       sceneLoadProgress: overrides.sceneLoadProgress, sceneLoadStage: overrides.sceneLoadStage,
+      ...(sceneMode === 'lobby' ? { lobbyStationIndex: 0, lobbyStationSeq: 1 } : {}),
       diveWarmupRequested: overrides.diveWarmupRequested,
     } }));
   };
@@ -148,6 +159,12 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     } }),
   );
   const curtain = () => slot('loading-screen');
+  const lobby = async (newGameSequence = 0, startSequence = 1) => {
+    state(true, 'base', newGameSequence, startSequence, 'lobby', { sceneReady: true });
+    await settle();
+    for (let i = 1; i <= MOTION.renderFrameCount; i++) emitFrame(i);
+    await settle();
+  };
   const status = () => query('.loading-page-label-text')?.textContent;
   const progress = () => query('[role="progressbar"]')!.getAttribute('aria-valuenow');
   const reachFadeOut = async () => {
@@ -165,8 +182,60 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     if (!reduced) await finish(curtain());
     expect(curtain().hidden).toBe(true);
   };
-  return { ...dom, canvas, session, storageReady, actions, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, audioPreloaded };
+  return { ...dom, canvas, session, storageReady, saveStore, actions, sent, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, lobby, audioPreloaded };
 }
+
+it('opens a temporary account on the 2D title and continues through the 3D lobby loading flow', async () => {
+  const get = vi.spyOn(platformStore, 'get');
+  const set = vi.spyOn(platformStore, 'set');
+  const view = await mount('?test-account=1', true, false, true);
+  expect(view.sent).toContainEqual(expect.objectContaining({ action: 'load', save: null, testAccount: true }));
+  view.state();
+  await settle();
+  await view.reachFadeOut();
+  expect(view.slot('start-screen').hidden).toBe(false);
+  expect(view.query('.start-enter-label').textContent).toBe('继续');
+  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.actions).not.toContain('start');
+
+  view.click('menu-enter');
+  await settle();
+  expect(view.status()).toBe(LOADING_STATUSES.toHub);
+  expect(view.actions.filter(action => action === 'start')).toHaveLength(1);
+  await view.lobby();
+  await view.reachFadeOut();
+  expect(view.slot('hub').hidden).toBe(false);
+  expect(view.canvas!.style.visibility).toBe('visible');
+  view.state(true, 'base', 0, 1, 'lobby', { sceneReady: true });
+  expect(view.saveStore.get).not.toHaveBeenCalled();
+  expect(view.saveStore.set).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+});
+
+it('starts a fresh temporary profile on boot and resets to the normal preset on new game', async () => {
+  const { ctx, world, assets } = await pluginFixture();
+  const postMessage = vi.fn();
+  const port = Object.assign(new EventTarget(), { start() {}, postMessage });
+  world.insertResource('PhysicsWorld', { hasBody: () => false });
+  ctx.provide('gameHost', { port, assets, app: { world, assets }, setPointerLockAllowed() {} } as never);
+  const send = (action: string, fields = {}) => {
+    port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/ui', action, ...fields } }));
+    return postMessage.mock.lastCall?.[0];
+  };
+  try {
+    await ctx.plugin(player).await();
+    expect(send('load', { testAccount: true, save: toSave(createSession(1)) })).toMatchObject({
+      saveLoaded: true, sceneMode: 'none', save: { money: 100_000_000, tutorialDone: true },
+    });
+    expect(ctx.salvagePlayer.desiredStage()).toBe('none');
+    expect(send('start')).toMatchObject({ startSequence: 1, sceneMode: 'lobby' });
+    expect(send('leave-lobby')).toMatchObject({ sceneMode: 'none' });
+    expect(send('new-game', { mode: 'normal' })).toMatchObject({
+      newGameSequence: 1, save: { money: 580_000, tutorialDone: false, profile: { merit: 0 } },
+    });
+  } finally { await ctx.fiber.dispose(); }
+});
 
 it('repaints the layered status plate and updates the accessible label when copy changes', () => {
   const { doc } = createView();
@@ -261,7 +330,7 @@ it.each(['?gallery', '?room-lab', '?ui-preview=1'])('skips boot loading in %s', 
 });
 
 it.each(['click', 'Space'])('runs one arrow sweep and gates the route swap and reveal on real readiness (%s)', async input => {
-  const view = await mount();
+  const view = await mount('', false, false, true);
   await view.boot();
   const start = view.slot('start-screen');
   const background = view.slot('bg-image') as HTMLImageElement;
@@ -294,14 +363,29 @@ it.each(['click', 'Space'])('runs one arrow sweep and gates the route swap and r
   view.state(true, 'base', 0, 0);
   await settle();
   expect(decode).not.toHaveBeenCalled();
-  view.state();
+  view.state(true, 'base', 0, 1, 'lobby');
   await settle();
-  expect(decode).toHaveBeenCalledOnce();
-  expect(background.getAttribute('src')).toContain('salvage-hub');
-  expect(view.slot('hub').childElementCount).toBe(0);
-  decoded.resolve();
+  expect(background.getAttribute('src')).toBe(source);
+  expect(view.progress()).toBe('0');
+  for (const sceneLoadProgress of [10, 20, 55, 72]) {
+    view.state(true, 'base', 0, 1, 'lobby', { sceneLoadProgress });
+    expect(view.progress()).toBe(String(sceneLoadProgress));
+  }
+  view.state(true, 'base', 0, 1, 'lobby', { sceneReady: true });
+  await settle();
+  expect(view.progress()).toBe('85');
+  for (let i = 1; i < MOTION.renderFrameCount; i++) {
+    view.emitFrame(i);
+    expect(view.progress()).toBe(String(85 + Math.round(i * 15 / MOTION.renderFrameCount)));
+  }
+  await view.frame(1000);
+  expect(view.curtain().hidden).toBe(false);
+  expect(view.curtain().style.opacity).toBe('1');
+  view.emitFrame(MOTION.renderFrameCount);
   await settle();
   await view.reachFadeOut();
+  expect(view.slot('bg-layer').hidden).toBe(true);
+  expect(view.canvas!.style.visibility).toBe('visible');
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.slot('hub').inert).toBe(true);
   await view.finish(view.curtain());
@@ -317,8 +401,7 @@ it('waits for the hub menu exit before covering and releasing the hub', async ()
   view.click('menu-enter');
   await view.finish(view.query('.start-enter-arrows > .pop-vector'));
   await view.finish(view.curtain());
-  view.state();
-  await settle();
+  await view.lobby();
   await view.reachFadeOut();
   await view.finish(view.curtain());
   view.click('hub-menu');
@@ -332,15 +415,21 @@ it('waits for the hub menu exit before covering and releasing the hub', async ()
   await view.finish(scrim);
   expect(view.status()).toBe(LOADING_STATUSES.toStart);
   expect(view.slot('hub').hidden).toBe(false);
+  expect(view.actions).not.toContain('leave-lobby');
   await view.finish(view.curtain());
   expect(view.slot('hub').childElementCount).toBe(0);
+  expect(view.actions).toContain('leave-lobby');
+  await view.frame(1000);
+  expect(view.curtain().hidden).toBe(false);
+  view.state();
+  await settle();
   await view.reachFadeOut();
   await view.finish(view.curtain());
   expect(view.slot('start-screen').hidden).toBe(false);
 });
 
-it('waits for the new save sequence after the confirmation leaves', async () => {
-  const view = await mount('', true);
+it.each(['', '?test-account=1'])('waits for the new save sequence after the confirmation leaves (%s)', async search => {
+  const view = await mount(search, true);
   await view.boot();
   view.click('menu-new');
   await settle();
@@ -348,14 +437,15 @@ it('waits for the new save sequence after the confirmation leaves', async () => 
   await settle();
   expect(view.status()).toBe(LOADING_STATUSES.newGame);
   expect(view.actions.filter(action => action === 'new-game')).toHaveLength(1);
+  if (search) expect(view.sent).toContainEqual(expect.objectContaining({ action: 'new-game', mode: 'normal' }));
   view.state();
   await view.frame(1000);
   expect(view.slot('hub').childElementCount).toBe(0);
-  view.state(true, 'base', 1);
-  await settle();
+  await view.lobby(1);
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
+  if (search) expect(view.saveStore.set).not.toHaveBeenCalled();
 });
 
 it('unmounts settlement and waits for the engine to return to base', async () => {
@@ -375,44 +465,50 @@ it('unmounts settlement and waits for the engine to return to base', async () =>
   expect(view.slot('hub').childElementCount).toBe(0);
   view.state(true, 'base', 0, 1, 'dive');
   await view.frame(1000);
-  expect(view.progress()).toBe('25');
-  view.state();
-  await settle();
+  expect(view.progress()).toBe('0');
+  view.state(true, 'base', 0, 1, 'none');
+  await view.frame(1000);
+  expect(view.progress()).toBe('0');
+  await view.lobby();
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
 });
 
 it('shows dive milestones and holds the curtain for 10 consecutive presentable camera frames', async () => {
+  vi.useFakeTimers();
   const view = await mount('', true, false, true);
   await view.boot();
   expect(view.canvas!.style.visibility).toBe('hidden');
 
   view.click('menu-enter');
   await settle();
-  view.state(true, 'base', 0, 1);
-  await settle();
+  await view.lobby();
   await view.reachFadeOut();
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.canvas!.style.visibility).toBe('visible');
 
   view.click('open-contracts');
   await settle();
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.canvas!.style.visibility).toBe('visible');
   view.click('contract-select');
   await settle();
   const offerId = view.session.board[0].id;
-  view.state(true, 'base', 0, 1, 'none', { selectedOfferId: offerId });
+  view.state(true, 'base', 0, 1, 'lobby', { selectedOfferId: offerId, sceneReady: true });
   await settle();
   expect(view.slot('prep').hidden).toBe(false);
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.canvas!.style.visibility).toBe('visible');
 
   view.click('contract-depart');
-  expect(view.slot('cockpit').hidden).toBe(false);
-  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.slot('cockpit').hidden).toBe(true);
   await settle();
-  await view.frame();
+  view.key('Escape');
+  await vi.advanceTimersByTimeAsync(599);
+  expect(view.curtain().hidden).toBe(true);
+  expect(view.actions).not.toContain('launch');
+  await vi.advanceTimersByTimeAsync(1);
   await settle();
   expect(view.status()).toBe(LOADING_STATUSES.toDive);
+  expect(view.sent.filter(message => message.action === 'launch')).toEqual([expect.objectContaining({ offerId, warmup: true })]);
   expect(view.canvas!.style.visibility).toBe('visible');
 
   expect(view.progress()).toBe('0');
@@ -444,6 +540,7 @@ it('shows dive milestones and holds the curtain for 10 consecutive presentable c
   expect(view.progress()).toBe('85');
   view.emitFrame(4, 'ready', true, 16.125);
   expect(view.progress()).toBe('85');
+  expect(view.actions.filter(action => action === 'dive-warmup-finished')).toHaveLength(1);
   view.emitFrame(5);
   await settle();
   await view.frame();
@@ -453,11 +550,11 @@ it('shows dive milestones and holds the curtain for 10 consecutive presentable c
 
   view.emitFrame(5);
   view.emitFrame(6, 'pending');
-  for (let id = 7; id <= 15; id++) view.emitFrame(id);
+  for (let id = 7; id < 6 + MOTION.renderFrameCount; id++) view.emitFrame(id);
   expect(view.progress()).toBe('95');
   expect(view.curtain().hidden).toBe(false);
   expect(view.slot('dive').hidden).toBe(true);
-  view.emitFrame(16);
+  view.emitFrame(6 + MOTION.renderFrameCount);
   await settle();
   expect(view.progress()).toBe('100');
   expect(view.status()).toBe('LOADING // 作业海域就绪');
@@ -467,24 +564,24 @@ it('shows dive milestones and holds the curtain for 10 consecutive presentable c
   expect(view.canvas!.style.visibility).toBe('visible');
 });
 
-it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive', async () => {
+it('finishes after the render timeout without reporting confirmed GPU readiness', async () => {
   vi.useFakeTimers();
   const view = await mount('', true, false, true);
   await view.boot();
   view.click('menu-enter');
   await settle();
-  view.state(true, 'base', 0, 1);
-  await settle();
+  await view.lobby();
   await view.reachFadeOut();
   view.click('open-contracts');
   await settle();
   view.click('contract-select');
   await settle();
   const offerId = view.session.board[0].id;
-  view.state(true, 'base', 0, 1, 'none', { selectedOfferId: offerId });
+  view.state(true, 'base', 0, 1, 'lobby', { selectedOfferId: offerId, sceneReady: true });
   await settle();
   view.click('contract-depart');
   await settle();
+  await vi.advanceTimersByTimeAsync(600);
   await view.frame();
   await settle();
 
@@ -493,7 +590,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   expect(view.progress()).toBe('85');
   expect(view.curtain().hidden).toBe(false);
 
-  await vi.advanceTimersByTimeAsync(MOTION.diveFrameTimeoutMs - 10);
+  await vi.advanceTimersByTimeAsync(MOTION.renderFrameTimeoutMs - 10);
   await settle();
   expect(view.progress()).toBe('85');
 
@@ -502,7 +599,7 @@ it('falls back after diveFrameTimeoutMs if frame-completed receipts never arrive
   await settle();
   await view.frame();
   await view.frame();
-  expect(view.progress()).toBe('85');
+  expect(view.progress()).toBe('100');
   expect(view.status()).not.toBe('LOADING // 作业海域就绪');
   await view.frame(MOTION.loadingMinMs);
   await view.frame();

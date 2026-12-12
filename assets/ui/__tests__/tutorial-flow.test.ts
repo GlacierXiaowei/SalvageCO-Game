@@ -43,14 +43,17 @@ async function mount() {
   const actions: Array<{ action: string; offerId?: string }> = [];
   let sceneReady = false;
   let sceneFailed = false;
+  let lobby = false;
   let alert: string | null = null;
   let startSequence = 0;
+  let lobbyStationSeq = 0;
   const flow = { diveAttempt: 1, waypointStage: 'none', waveState: 'idle', signals: createTutorialSignals() } as const;
   let bagOpen = false;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session, flow), bagOpen, channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, startSequence, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
+    newGameSequence: 0, startSequence, alert, sceneMode: session.screen === 'dive' && !sceneFailed ? 'dive' : lobby ? 'lobby' : 'none',
     sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
+    lobbyStationIndex: 0, lobbyStationSeq, lobbyTreasureSettled: session.lastTreasureBatch?.batchId,
     chart: { deck: 'L0', room: null, zone: null, explored: [] },
   } }));
   class UiPort extends EventTarget {
@@ -64,16 +67,22 @@ async function mount() {
           case 'potential-upgrade':
           case 'potential-equip': applyPotentialCommand(session, message); break;
           case 'tutorial-complete': completeTutorial(session); break;
-          case 'start': startSequence++; break;
+          case 'start': startSequence++; lobby = true; sceneReady = true; lobbyStationSeq++; break;
+          case 'leave-lobby': lobby = false; sceneReady = false; break;
           case 'refresh-board': refreshBoard(session); break;
           case 'select-offer': alert = selectOffer(session, message.offerId!) ? null : 'cannotAfford'; break;
           case 'launch': alert = launch(session, message.offerId) ? null : 'cannotAfford'; break;
-          case 'cancel-launch': cancelFailedLaunch(session); sceneFailed = false; break;
+          case 'cancel-launch': cancelFailedLaunch(session); sceneFailed = false; lobbyStationSeq++; break;
           case 'abort': abortDive(session); break;
-          case 'base': returnToBase(session); break;
+          case 'base': returnToBase(session); lobby = true; sceneReady = true; lobbyStationSeq++; break;
           default: if (message.action.startsWith('equipment-')) applyEquipmentCommand(session, message);
         }
         send();
+        if (message.action === 'start' || message.action === 'base') queueMicrotask(() => {
+          for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
+            frameId, presentation: 'ready', barrelDistortion: { camera: {} },
+          } }));
+        });
       });
     }
   }

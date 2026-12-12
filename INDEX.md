@@ -38,7 +38,7 @@ pnpm exec forgeax project preview --port 4178
 | 场景 / 测试目标 | URL 参数 | 操作与直达机位（`&station=` / `&room=`） |
 |---|---|---|
 | **正式下潜（主地图）** | 无参数（主入口） | 五层精雕大货轮按距异步流式加载 + 潜艇出生（`[-21.2, -25.6, -17]`，距 L0 左舷登船门约 `6.6m`）与潜艇舱口按 `F` 撤离 + 六面海域边界屏障；靠近水密门按 `F` 开关（拾取/开箱/撤离优先） |
-| **3D 科考母船大厅样板** | `?room-lab=lobby` | 已联动 2D 大厅/合同板/整备台/装备/秘宝/潜能 UI 与 `1–8` 可打断运镜（含 `7→8` 禁 `Esc` + `600ms` 加载幕预览、`4` 号 3D 抽奖联动）；仍保留 `1–8` / `PageUp/Down` 调试切位及 `&station=<机位名>` 直达 |
+| **3D 科考母船大厅样板** | `?room-lab=lobby` | 独立调试入口：保留 `1–8` / `PageUp/Down` 调试切位、`&station=<机位名>` 直达、`7→8` 预览复位及演示态联动；正式主游戏已同步接入同款 3D 大厅 |
 | **五层整船试验场** | `?room-lab=ship&seed=4&nv=1`（或 `?room-lab&seed=42`） | `0` 全船远景，`2` 主机舱，`F2–F9` 巡检点，`PageUp/Down` 切机位，`F` 开水密门，`N` 夜视仪。支持 `&room=<模块ID>`（如 `RM-M01`）及 `&station=<机位名>`：<br>• **L+2 舰桥**：`l2Bridge` / `l2Radio` / `l2Window` / `l2Stair` / `l2Foredeck` / `l2Overhead`<br>• **L+1 军官**：`l1Briefing` / `l1Stair` / `l1PortExit` / `l1BoatExit` / `l1MedicExit`<br>• **L0 主甲板**：`l0Top` / `l0Bow` / `l0Cargo` / `l0Under` / `l0Exit` / `l0Lounge` / `l0Mess` / `l0Cold` / `l0Kitchen` / `l0Pump` / `l0Stair` / `l0V5` / `l0V6`<br>• **B1 中甲板**：`b1Anchor` / `b1Paint` / `b1Damage` / `b1Tally` / `b1TallyDesk` / `b1WashStalls` / `b1CrewLounge` / `b1EcrConsole` / `b1Dorm` / `b1Hall` / `b1Stair` / `b1Ladder`<br>• **B2 底舱**：`b2Archive`（N1）/ `b2Stores`（N2）/ `b2Wash`（N3）/ `cargo` / `breach` / `workshop` / `battery` / `engine` / `portEngine` / `southTurn` / `northShortcut` / `b2Ladder` |
 | **L0 独立甲板资产展台** | `?room-lab=l0&nv=1` | `1–6` 看集装箱/克令吊/货舱盖/绑扎桥/艏楼/破损舱盖；`&station=door\|side\|exit\|winches\|stores` |
 | **标准舱分批验收场** | `?room-lab=2.5` ~ `2.5f&seed=4` | `1–6` 切机位、`F` 开关水密门、`N` 去雾校色：<br>• `2.5` 食堂 + 东西走廊 · `2.5b` 货舱 + 主机舱 · `2.5c` 破口货舱 + 折返梯<br>• `2.5d` 冷库 + 工坊 + 船长室 · `2.5e` 医务室 + 电工室 + 私藏密室 · `2.5f` 十字廊 + 直梯井 + 宿舍 + 索具房 |
@@ -49,6 +49,7 @@ pnpm exec forgeax project preview --port 4178
 | **5 怪实怪实战场** | `?room-lab=arena` | `F1–F6` 刷怪、`K` 切换主动交战/木桩呆立，同套武器沙盒按键 |
 | **旧木船新手实战** | `?tutorial-lab=1` | 从潜艇旁开始，按距离信标前往训练、实战和撤离；可加 `&nv=1` 测试夜视初始开启 |
 | **普通与快速开局** | `?mode=normal` / `?mode=fast` | 验证对应开局配置、秘宝首次十连及晋升轨道 |
+| **临时满级测试账号** | `?test-account=1` | 保持进入 2D 标题页，内存预置 `¥100,000,000` + `Lv.10` + `SSS` 许可 + 免教学（不读写本地持久化存档、刷新即重置）；点「继续」进满级 3D 大厅，点「新游戏」按标准开局重新开始 |
 | **体素材质样张** | `?gallery` | `1` 浅水、`2` 深水、`3` 跳转 room-lab、`N` 夜视仪 |
 | **2D UI 组件样板** | `?ui-preview=1` | 可加 `&ui-kit=light` 或 `&ui-kit=dark`；深色样板可试引导框模式与位置 |
 
@@ -68,9 +69,9 @@ pnpm exec forgeax project preview --port 4178
 
 ## 一局游戏怎么流转
 
-`session.screen` 依次流转为 `base`（基地）→ `dive`（第一人称潜水）→ `result`（结算）→ `base`。前端在基地状态下管理开始页、加载过渡和 2D 大厅。
+`session.screen` 依次流转为 `base`（基地）→ `dive`（第一人称潜水）→ `result`（结算）→ `base`。标题页与结算页保持 `sceneMode: 'none'`（纯 2D 零 3D 空转）；进入游戏大厅时切换为轻量 `sceneMode: 'lobby'` 挂载 3D 科考母船大厅。
 
-1. 大厅不再开启 Pointer Lock 或步行交互；UI 直接通过 `salvage/ui` 发送合同选择、`start`（开始工作）、`launch`（直接下潜）与未完成模块提示等意图；`?room-lab`（含全部参数）与 `?gallery` 3D 试验场保留第一人称操控。
+1. 正式 3D 大厅及 `?room-lab=lobby` 不再开启 Pointer Lock 或步行交互；UI 通过 `salvage/ui` 发送 `start` / `new-game` / `leave-lobby` / `select-offer` / `launch` 与机位切换意图；`?room-lab`（除 `lobby` 外）与 `?gallery` 3D 试验场保留第一人称操控。
 2. 潜水局内可通过 ESC 菜单触发 `abort` 意图，在 `session.ts` 中调用 `abortDive` 清空背包并直接按紧急救援进入结算。
 3. 引擎侧每 `TUNING.hudInterval` 秒把公开状态发给界面（`salvage/state`），界面把按钮意图发回来（`salvage/ui`）。
 
@@ -132,8 +133,8 @@ pnpm exec forgeax project preview --port 4178
 | 文件 | 用途 |
 |---|---|
 | assets/game.pack.ts | 插件根与依赖装配 |
-| assets/world/world.pack.ts | 场景生命周期，挂载 player、camera、objects、combat-view、sound-view 子插件；两个显示插件要加载哪些网格（`meshRefs`）和四个体素材质、哪些音效片段也在这里配 |
-| assets/scene.pack.ts | 场景 Pack：太阳、天空光、雾、头灯、相机、player，以及大厅/样张/早期五舱样板占位；**主下潜已移除旧木板船与水面小船**，由 `freighter-streamer.ts` 按距异步流式挂载五层大货轮 |
+| assets/world/world.pack.ts | 场景生命周期，串行按需加卸载 `'dive'` / `'lobby'` / `'gallery'` / `'room-lab'` 并挂载对应子插件；其中 `'lobby'` 仅挂大厅预览（不挂水下 VFX/焦散） |
+| assets/scene.pack.ts | 场景 Pack：太阳、天空光、雾、头灯、相机、player，以及 `'scene/lobby'` / `'scene/dive'` / `'scene/gallery'` / `'scene/room-lab'` 装配；**主下潜已移除旧木板船与水面小船**，由 `freighter-streamer.ts` 按距异步流式挂载五层大货轮 |
 | src/view/freighter-streamer.ts | 五层大货轮异步流式挂载器：优先批（潜艇+入口船壳/海床/近舱）就绪即开玩、后台按距渐进 `assets.load`/`release`（5m 滞回）、近距碰撞体、六面海域屏障、摆门动画与退出全释放 |
 | assets/materials.pack.ts | 把 `src/data/palette.ts` 的颜色表生成材质资产 |
 | assets/environment.pack.ts | 程序化日光环境资产 `environment/daylight` |

@@ -27,6 +27,10 @@ export function createEquipmentPageState(): EquipmentPageState {
     bagCategory: 'all', bagScroll: 0 };
 }
 export function clearEquipmentDraft(state: EquipmentPageState): void {
+  state.tab = 'gear';
+  clearEquipmentSelection(state);
+}
+function clearEquipmentSelection(state: EquipmentPageState): void {
   state.pending.fill(null);
   state.gogglesPending = false;
   state.status = '';
@@ -36,7 +40,7 @@ export function syncEquipmentTransactions(state: EquipmentPageState, view: Equip
   if (state.purchase?.every((id, index) => id === null || view.carried[index]?.id === id)
     && (!state.gogglesPending || view.nightVision !== null)) {
     state.purchase = null;
-    clearEquipmentDraft(state);
+    clearEquipmentSelection(state);
     purchased = true;
   }
   const move = state.moving;
@@ -131,7 +135,7 @@ function nav(ctx: Ctx, state: EquipmentPageState, actions: EquipmentPageActions)
     const btn = popSidebarTab(ctx, { label: TABS[tab], selected: tab === state.tab, dataset: { equipmentTab: tab } });
     btn.addEventListener('click', () => {
       if (state.tab === tab) return;
-      clearEquipmentDraft(state);
+      clearEquipmentSelection(state);
       state.tab = tab;
       (ctx as Ctx & { playSfx?: (id: SoundId) => void }).playSfx?.('book-flip-2');
       actions.redraw();

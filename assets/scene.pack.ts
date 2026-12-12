@@ -147,6 +147,7 @@ export default definePack({
   sceneComponents: [Camera, CameraView, CharacterController, ChildOf, Collider, DirectionalLight, Fog, MeshFilter, MeshRenderer, Name, PointLight, RigidBody, Skylight, SpotLight, Transform],
   build: () => ok({
     'scene/dive': makeDiveScene(),
+    'scene/lobby': { kind: 'scene', entities: makeRigEntities() },
     'scene/gallery': { kind: 'scene', entities: { ...galleryEntities(), ...makeRigEntities() } },
     'scene/room-lab': { kind: 'scene', entities: { ...labEntities(), ...makeRigEntities() } },
   }),
