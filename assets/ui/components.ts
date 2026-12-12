@@ -165,9 +165,7 @@ export function popCashCapsule(ctx: UiFactoryContext, amountText: string, classN
   badge.append(creditStar(ctx, 'dark'));
   const value = el(ctx, 'span', 'pop-cash-value', amountText);
   ctx.draw(root, (w, h) => ({ markup: pathSvg(chamferPolygonPath(w, h, 11), COLORS.capsuleDark) }));
-  const balance = el(ctx, 'span', 'credit-amount');
-  balance.append(creditStar(ctx, 'light', true), value);
-  root.append(badge, balance);
+  root.append(badge, value);
   return root;
 }
 
