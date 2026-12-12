@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, expect, it, vi } from 'vitest';
 import { publicSession } from '../../../src/logic/projection.ts';
+import { toSave } from '../../../src/logic/save.ts';
 import { abortDive, createSession } from '../../../src/logic/session.ts';
+import player from '../../player/player.ts';
+import { pluginFixture } from '../../shared/__tests__/plugin-fixture.ts';
 import { createUiFactoryContext } from '../components.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { renderLoadingPage } from '../loading-page.ts';
 import { LOADING_STATUSES } from '../registry.ts';
+import { platformStore } from '../save-store.ts';
 import { MOTION, STAGE } from '../tokens.ts';
 import type { UiAsset } from '@forgeax/engine/ui';
 
@@ -94,6 +98,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     dom.doc.body.append(engineCover);
   }
   const storageReady = deferred();
+  const saveStore = { get: vi.fn(() => storageReady.promise), set: vi.fn(async () => {}) };
   const actions: string[] = [];
   const sent: { action: string; warmup?: boolean }[] = [];
   class UiPort extends EventTarget {
@@ -108,7 +113,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     uiRoot: dom.doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, { get: () => storageReady.promise, set: async () => {} }, warmup);
+  }, saveStore, warmup);
   const audioPreloaded = () => port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/audio-preloaded' } }));
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;
@@ -177,8 +182,59 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     if (!reduced) await finish(curtain());
     expect(curtain().hidden).toBe(true);
   };
-  return { ...dom, canvas, session, storageReady, actions, sent, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, lobby, audioPreloaded };
+  return { ...dom, canvas, session, storageReady, saveStore, actions, sent, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, lobby, audioPreloaded };
 }
+
+it('opens a temporary account on the 2D title and continues through the 3D lobby loading flow', async () => {
+  const get = vi.spyOn(platformStore, 'get');
+  const set = vi.spyOn(platformStore, 'set');
+  const view = await mount('?test-account=1', true, false, true);
+  expect(view.sent).toContainEqual(expect.objectContaining({ action: 'load', save: null, testAccount: true }));
+  view.state();
+  await settle();
+  await view.reachFadeOut();
+  expect(view.slot('start-screen').hidden).toBe(false);
+  expect(view.query('.start-enter-label').textContent).toBe('继续');
+  expect(view.canvas!.style.visibility).toBe('hidden');
+  expect(view.actions).not.toContain('start');
+
+  view.click('menu-enter');
+  await settle();
+  expect(view.status()).toBe(LOADING_STATUSES.toHub);
+  expect(view.actions.filter(action => action === 'start')).toHaveLength(1);
+  await view.lobby();
+  await view.reachFadeOut();
+  expect(view.slot('hub').hidden).toBe(false);
+  expect(view.canvas!.style.visibility).toBe('visible');
+  view.state(true, 'base', 0, 1, 'lobby', { sceneReady: true });
+  expect(view.saveStore.get).not.toHaveBeenCalled();
+  expect(view.saveStore.set).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+});
+
+it('starts a fresh temporary profile on boot and resets to the normal preset on new game', async () => {
+  const { ctx, world, assets } = await pluginFixture();
+  const postMessage = vi.fn();
+  const port = Object.assign(new EventTarget(), { start() {}, postMessage });
+  world.insertResource('PhysicsWorld', { hasBody: () => false });
+  ctx.provide('gameHost', { port, assets, app: { world, assets }, setPointerLockAllowed() {} } as never);
+  const send = (action: string, fields = {}) => {
+    port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/ui', action, ...fields } }));
+    return postMessage.mock.lastCall?.[0];
+  };
+  try {
+    await ctx.plugin(player).await();
+    expect(send('load', { testAccount: true, save: toSave(createSession(1)) })).toMatchObject({
+      saveLoaded: true, sceneMode: 'none', save: { money: 100_000_000, tutorialDone: true },
+    });
+    expect(ctx.salvagePlayer.desiredStage()).toBe('none');
+    expect(send('start')).toMatchObject({ startSequence: 1, sceneMode: 'lobby' });
+    expect(send('new-game', { mode: 'normal' })).toMatchObject({
+      newGameSequence: 1, save: { money: 550_000, tutorialDone: false, profile: { merit: 0 } },
+    });
+  } finally { await ctx.fiber.dispose(); }
+});
 
 it('repaints the layered status plate and updates the accessible label when copy changes', () => {
   const { doc } = createView();
@@ -371,8 +427,8 @@ it('waits for the hub menu exit before covering and releasing the hub', async ()
   expect(view.slot('start-screen').hidden).toBe(false);
 });
 
-it('waits for the new save sequence after the confirmation leaves', async () => {
-  const view = await mount('', true);
+it.each(['', '?test-account=1'])('waits for the new save sequence after the confirmation leaves (%s)', async search => {
+  const view = await mount(search, true);
   await view.boot();
   view.click('menu-new');
   await settle();
@@ -380,6 +436,7 @@ it('waits for the new save sequence after the confirmation leaves', async () => 
   await settle();
   expect(view.status()).toBe(LOADING_STATUSES.newGame);
   expect(view.actions.filter(action => action === 'new-game')).toHaveLength(1);
+  if (search) expect(view.sent).toContainEqual(expect.objectContaining({ action: 'new-game', mode: 'normal' }));
   view.state();
   await view.frame(1000);
   expect(view.slot('hub').childElementCount).toBe(0);
@@ -387,6 +444,7 @@ it('waits for the new save sequence after the confirmation leaves', async () => 
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
+  if (search) expect(view.saveStore.set).not.toHaveBeenCalled();
 });
 
 it('unmounts settlement and waits for the engine to return to base', async () => {

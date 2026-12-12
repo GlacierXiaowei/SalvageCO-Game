@@ -22,7 +22,6 @@ function saveStore(key: string): SaveStore {
 }
 
 export const platformStore = saveStore(SAVE_KEY);
-export const testAccountStore = saveStore('deep-salvage/test-account-save');
 
 const SETTINGS_KEY = 'deep-salvage/settings';
 const DEFAULT_VOLUME = 1;

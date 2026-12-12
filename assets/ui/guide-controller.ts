@@ -8,7 +8,7 @@ import { ZH } from '../../src/data/zh.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
-import { loadUserSettings, parseUserSettings, platformStore, saveUserSettings, testAccountStore, type SaveStore } from './save-store.ts';
+import { loadUserSettings, parseUserSettings, platformStore, saveUserSettings, type SaveStore } from './save-store.ts';
 import { clearEquipmentDraft, createEquipmentPageState, syncEquipmentTransactions } from './equipment-pages.ts';
 import { renderCockpitPage, renderDivePrep } from './contract-pages.ts';
 import { renderHubPage } from './hub-pages.ts';
@@ -233,7 +233,7 @@ export async function createGuideUi(
 
   const searchParams = previewParams(win.location.search);
   const testAccount = searchParams.getAll('test-account').includes('1');
-  const slotStore = testAccount ? testAccountStore : store ?? platformStore;
+  const slotStore = store ?? platformStore;
   const rawSearch = searchParams.toString();
   const wantGallery = searchParams.has('gallery');
   const wantRoomLab = searchParams.has('room-lab');
@@ -470,7 +470,7 @@ export async function createGuideUi(
   doc.addEventListener('keydown', onKeyDown, true);
 
   // 存档同步
-  let disposed = false, fetched = false, hasSave = false, stored: SaveData | null = null, written = '', lastDiveSaveSig = '';
+  let disposed = false, fetched = false, hasSave = testAccount, stored: SaveData | null = null, written = '', lastDiveSaveSig = '';
   let needsChartSaveMigration = false;
   let userSettings = parseUserSettings(null);
   let audioTouched = false;
@@ -542,9 +542,10 @@ export async function createGuideUi(
     });
   }
 
-  void slotStore.get().then(value => {
+  const saveReady = testAccount ? Promise.resolve(null) : slotStore.get();
+  void saveReady.then(value => {
     stored = previewMode ? null : parseSave(value);
-    hasSave = stored !== null;
+    hasSave = testAccount || stored !== null;
     needsChartSaveMigration = hasSave && typeof value === 'object' && value !== null && Object.hasOwn(value, 'explored');
     fetched = true;
     if (!disposed) {
@@ -554,6 +555,7 @@ export async function createGuideUi(
     }
   });
   function persist(save: SaveData) {
+    if (testAccount) return;
     const next = JSON.stringify(save);
     if (next === written) return;
     written = next;
@@ -596,7 +598,7 @@ export async function createGuideUi(
         needsChartSaveMigration = false;
         post({
           action: reset ? 'new-game' : 'start',
-          ...(previewMode ? { mode: previewMode } : {}),
+          ...(reset && testAccount ? { mode: 'normal' } : previewMode ? { mode: previewMode } : {}),
         });
       }, {
         status: reset ? LOADING_STATUSES.newGame : LOADING_STATUSES.toHub,
@@ -844,9 +846,7 @@ export async function createGuideUi(
     if (hydrateAndRefreshSvg) await hydrateAndRefreshSvg();
     render();
   }
-  else transitionQueue.enqueue(() => playLoadingTransition(() => {
-    if (testAccount) basePage = 'hub';
-  }, {
+  else transitionQueue.enqueue(() => playLoadingTransition(() => {}, {
     status: LOADING_STATUSES.boot,
     immediateCover: true,
     warmup,

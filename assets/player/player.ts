@@ -382,7 +382,6 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
-    let testAccount = false;
     let tutorialDone = false;
     let startSequence = 0;
     let newGameSequence = 0;
@@ -640,12 +639,11 @@ const player: Plugin = {
         else if (data.action === 'new-game' && loaded && session.screen === 'base') {
           const mode = data.mode === 'fast' ? 'fast' : 'normal';
           const fresh = createSession(TUNING.seed, mode);
-          if (testAccount) applyTestAccountPreset(fresh);
-          else if (data.mode === 'fast' || data.mode === 'normal') setSessionGameMode(fresh, mode);
+          if (data.mode === 'fast' || data.mode === 'normal') setSessionGameMode(fresh, mode);
           Object.assign(session, fresh, { dive: state });
           Object.assign(state, fresh.dive, { message: '', alert: null, tutorialMode: false, tutorialScene: undefined, extractionPoint: undefined, waypoints: undefined, nightVision: false });
           alert = null;
-          tutorialDone = testAccount;
+          tutorialDone = false;
           newGameSequence++;
           formalLobby = true;
           toHub();
@@ -684,9 +682,8 @@ const player: Plugin = {
           enterRoomLab();
         } else if (data.action === 'load' && !loaded) {
           loaded = true;
-          testAccount = data.testAccount === true;
-          if (testAccount) {
-            if (!applySave(session, data.save)) applyTestAccountPreset(session);
+          if (data.testAccount === true) {
+            applyTestAccountPreset(session);
             tutorialDone = true;
           } else if (data.mode === 'fast' || data.mode === 'normal') {
             setSessionGameMode(session, data.mode);
