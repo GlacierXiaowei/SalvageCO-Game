@@ -1,6 +1,6 @@
 import { SUB_DIVE } from '../../src/data/room-modules.ts';
 import { TUNING } from '../../src/data/config.ts';
-import { SHIP } from '../../src/data/ship.ts';
+import { isInsideShip } from '../../src/logic/atmosphere.ts';
 import { popDivePlate, popKeycap, vectorPath } from './components.ts';
 import { createDiveMapLayer, deckPoint } from './dive-map-layer.ts';
 import type { DiveMapFog } from './dive-map-fog.ts';
@@ -74,12 +74,7 @@ export function diveExitCue({
   extractionPoint,
 }: Pick<State, 'position' | 'yaw' | 'pitch'> & { extractionPoint?: readonly [number, number, number] | null }) {
   const [xPos, depth, zPos] = position;
-  const inHull = depth >= SHIP.bottom && depth <= SHIP.deck
-    && Math.abs(xPos) <= SHIP.length / 2 && Math.abs(zPos) <= SHIP.width / 2;
-  const { x0, x1, halfZ, height } = SHIP.bridge;
-  const inBridge = depth > SHIP.deck && depth <= SHIP.deck + height
-    && xPos >= x0 && xPos <= x1 && Math.abs(zPos) <= halfZ;
-  if (inHull || inBridge || depth >= TUNING.surfaceY) return null;
+  if (isInsideShip([xPos, depth, zPos]) || depth >= TUNING.surfaceY) return null;
   const target = extractionPoint ?? SUB_DIVE.extraction;
   const [dx, dy, dz] = target.map((v, i) => v - position[i]);
   const lateral = dx * Math.cos(yaw) + dz * Math.sin(yaw);
