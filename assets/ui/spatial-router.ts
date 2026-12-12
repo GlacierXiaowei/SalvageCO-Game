@@ -734,7 +734,7 @@ export function createSpatialRouter(
     try {
       await playLoadingTransition(() => {
         syncCanvasVisibility(true);
-        post({ action: 'launch', offerId });
+        post({ action: 'launch', offerId, warmup: true });
       }, {
         status: LOADING_STATUSES.toDive,
         dive: true,

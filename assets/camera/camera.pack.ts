@@ -4,7 +4,7 @@ import { FixedUpdate, Update } from '@forgeax/engine/ecs';
 import { quat, vec3 } from '@forgeax/engine/math';
 import type { PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
-import { ANTIALIAS_FXAA, AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
+import { ANTIALIAS_FXAA, AMBIENT_OCCLUSION_ALGORITHMS, AMBIENT_OCCLUSION_QUALITIES, AmbientOcclusion, Camera, CameraView, DirectionalLight, Fog, PointLight, Skylight, SpotLight } from '@forgeax/engine/render';
 import { PROPAGATE_TRANSFORMS_SYSTEM, readPresentationWorldMatrix, sceneEntity, Transform, worldResolveSceneEntity } from '@forgeax/engine/scene';
 import { ATMOSPHERE, HEADLAMP, RENDER, TUNING } from '../../src/data/config.ts';
 import { airAt, forwardOf, headlampFillScale, headlampTargetScale, isInsideShip, stepSmooth } from '../../src/logic/atmosphere.ts';
@@ -112,6 +112,20 @@ export const camera: Plugin = {
     };
     // 画面效果（config.ts 的 RENDER）：屏幕空间环境光遮蔽，插件在的时候一直开着。
     let effects = false;
+    let appliedShortSide: number | undefined;
+    const syncCameraView = () => {
+      const target = world.hasResource('salvage/render-scale')
+        ? world.getResource<{ maxRenderShortSide: number }>('salvage/render-scale').maxRenderShortSide
+        : 1080;
+      if (target === appliedShortSide) return;
+      if (world.hasComponent(camera, CameraView)) {
+        world.set(camera, CameraView, { maxRenderShortSide: target }).unwrap();
+        appliedShortSide = target;
+      } else if (world.components.resolve(CameraView.name) === CameraView) {
+        world.addComponent(camera, { component: CameraView, data: { maxRenderShortSide: target } }).unwrap();
+        appliedShortSide = target;
+      }
+    };
     const applyEffects = (on: boolean) => {
       if (on === effects || !hasLens) return;
       effects = on;
@@ -132,11 +146,13 @@ export const camera: Plugin = {
     };
     ctx.effect(function* () {
       yield () => applyEffects(false);
+      if (world.hasComponent(camera, Camera) || world.hasComponent(camera, CameraView)) syncCameraView();
       world.addSystem(Update, {
         name: 'salvage-camera', after: [FixedUpdate, 'salvage-input'], before: [PROPAGATE_TRANSFORMS_SYSTEM], queries: [],
         fn() {
           if (player.entity === null) return;
           if (!hasLens) hasLens = world.hasComponent(camera, Camera);
+          if (hasLens) syncCameraView();
           applyEffects(true);
           const nowMs = performance.now();
           const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));

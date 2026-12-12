@@ -103,7 +103,9 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
         world.set(view.root, Transform, { pos: [view.pos[0], view.pos[1] + bob, view.pos[2]],
           quat: facingQuat(view.yaw, view.pitch), scale: [scale, scale, scale] }).unwrap();
       }
-      const resultVfx = await createResultVfx3D(world, assets, camera);
+      const warmup = ctx.get('diveRenderWarmup');
+      for (const [key, mesh] of meshes) warmup?.mesh(key, mesh, materials);
+      const resultVfx = await createResultVfx3D(world, assets, camera, warmup);
       yield () => resultVfx.dispose();
 
       world.addSystem(Update, {

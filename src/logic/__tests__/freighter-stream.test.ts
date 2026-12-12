@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { MeshRenderer, PointLight, SpotLight } from '@forgeax/engine/render';
+import { Collider } from '@forgeax/engine/physics';
+import { Transform } from '@forgeax/engine/scene';
 import { BOARDING, SHIP_SHELLS, SUB_DIVE } from '../../data/room-modules.ts';
 import { CEILING_UV_LAMP, RoomParts, STAIR_UV_LAMP, buildStairUvLamp } from '../../data/room-models.ts';
 import { TUNING } from '../../data/config.ts';
@@ -62,6 +64,8 @@ it('faces the port entrance from offshore and encloses both return routes',()=>{
   const {pieces,ship}=shipLayout(4);
   const sub=pieces.find(p=>p.key==='submarine')!;
   const {spawn,extraction,yaw,pitch}=SUB_DIVE;
+  expect(Math.hypot(...sub.pos.map((v,i)=>v-spawn[i]))).toBeCloseTo(7.55,2);
+  expect(Math.hypot(...extraction.map((v,i)=>v-spawn[i]))).toBeCloseTo(7.21,2);
   const forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
   const delta=BOARDING.map((v,i)=>v+(i===1?1.2:0)-spawn[i]);
   expect(forward.reduce((sum,v,i)=>sum+v*delta[i],0)/Math.hypot(...delta)).toBeCloseTo(1);
@@ -87,6 +91,56 @@ it('faces the port entrance from offshore and encloses both return routes',()=>{
     const outside=[...spawn];outside[axis]+=sign*200;
     expect(segmentBlocked(spawn,outside as unknown as V3,walls)).toBe(true);
   }
+});
+
+it('opens away from either side and restores the water door collider in both resting poses',async()=>{
+  const p=piece('leaf',[0,0,0]);
+  const leaf=p.parts();
+  leaf.solids.push({min:[-.05,0,-.75],max:[.05,2,.75]});
+  p.parts=()=>leaf;
+  p.turns=1;
+  p.opened=false;
+  const player={position:[0,1,-1.5] as V3};
+  let serial=0, visualZ=0;
+  const colliders=new Map<number,V3>();
+  const ok=<T>(value:T)=>({unwrap:()=>value});
+  const world={
+    spawn(...cs:{component:unknown;data:{pos?:V3}}[]){
+      const id=++serial;
+      if(cs.some(c=>c.component===Collider))colliders.set(id,cs.find(c=>c.component===Transform)!.data.pos!);
+      return ok(id);
+    },
+    despawn(id:number){colliders.delete(id);return ok(undefined);},
+    set(_id:number,_component:typeof Transform,data:{pos:V3}){visualZ=data.pos[2];return ok(undefined);},
+    hasResource(){return false;},
+  };
+  const assets={parseGuid:(g:string)=>g,async load(){return ok(++serial);},release(){return ok(undefined);}};
+  const stream=createFreighterStream({world,assets,salvagePlayer:player} as never,
+    {meshes:{leaf:'leaf'},materials:['steel'],deckMaterial:'deck',decals:{}},[p],0,false);
+  const tick=(dt:number)=>stream.update(dt,()=>10);
+  await stream.loadEntry([p]);
+  for(const side of [-1,1]){
+    player.position=[0,1,side*1.5];
+    expect(colliders.size).toBe(7); // six sea walls and the leaf
+    stream.toggleDoor();
+    expect(colliders.size).toBe(6);
+    tick(.1);
+    expect(side*visualZ).toBeLessThan(0);
+    expect(colliders.size).toBe(6);
+    tick(.25);
+    tick(.25);
+    expect(colliders.size).toBe(7);
+    expect([...colliders.values()].at(-1)?.[2]).toBeCloseTo(visualZ);
+    player.position=[.24,1,-side*.57];
+    stream.toggleDoor();
+    expect(colliders.size).toBe(6);
+    tick(.1);
+    expect(colliders.size).toBe(6);
+    tick(.25);
+  }
+  expect(colliders.size).toBe(7);
+  expect([...colliders.values()].at(-1)?.[2]).toBeCloseTo(0);
+  stream.dispose();
 });
 
 it('mounts safe-room UV strip lamps with downward SpotLights, volumetric scatters, and L+1 side-wall pair', async () => {

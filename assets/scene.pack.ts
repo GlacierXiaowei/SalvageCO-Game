@@ -1,7 +1,7 @@
 import { SUB_DIVE } from '../src/data/room-modules.ts';
 import { definePack } from '@forgeax/engine/pack/source';
 import { CharacterController, Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
-import { Camera, DirectionalLight, Fog, FogModeValue, MeshFilter, MeshRenderer, PointLight, Skylight, SpotLight, perspective, ANTIALIAS_FXAA, ANTIALIAS_MSAA, ANTIALIAS_NONE, BLOOM_DISABLED, BLOOM_ENABLED, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
+import { Camera, CameraView, DirectionalLight, Fog, FogModeValue, MeshFilter, MeshRenderer, PointLight, Skylight, SpotLight, perspective, ANTIALIAS_FXAA, ANTIALIAS_MSAA, ANTIALIAS_NONE, BLOOM_DISABLED, BLOOM_ENABLED, TONEMAP_NEUTRAL } from '@forgeax/engine/render';
 import { ChildOf, Name, Transform } from '@forgeax/engine/scene';
 import { ok, type SceneAsset, type SceneEntity } from '@forgeax/engine/types';
 import { assetGuid, guidText, PACKAGE_IDS } from './shared/asset-refs.ts';
@@ -125,7 +125,8 @@ function makeRigEntities(): Record<string, SceneEntity> {
         exposure: CAMERA_OUTPUT.exposure,
         bloom: CAMERA_OUTPUT.bloom ? BLOOM_ENABLED : BLOOM_DISABLED,
         bloomIntensity: CAMERA_OUTPUT.bloomIntensity,
-        clearColor: [...air.fogColor, 1] } } },
+        clearColor: [...air.fogColor, 1] },
+      CameraView: { maxRenderShortSide: 1080 } } },
     // 球形碰撞体：水里朝任意方向游，大厅里在地面上滚动式滑行。重力由玩家插件在大厅里自己积分。
     player: { components: {
       Name: { value: 'Diver' }, Transform: { pos: SUB_DIVE.spawn },
@@ -143,7 +144,7 @@ export const makeScene = makeDiveScene;
 
 export default definePack({
   schemaVersion: '2.0.0', packageId: PACKAGE_IDS.scene, name: 'Salvage / Scene',
-  sceneComponents: [Camera, CharacterController, ChildOf, Collider, DirectionalLight, Fog, MeshFilter, MeshRenderer, Name, PointLight, RigidBody, Skylight, SpotLight, Transform],
+  sceneComponents: [Camera, CameraView, CharacterController, ChildOf, Collider, DirectionalLight, Fog, MeshFilter, MeshRenderer, Name, PointLight, RigidBody, Skylight, SpotLight, Transform],
   build: () => ok({
     'scene/dive': makeDiveScene(),
     'scene/lobby': { kind: 'scene', entities: makeRigEntities() },

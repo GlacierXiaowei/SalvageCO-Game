@@ -13,7 +13,6 @@ import type { ContainerPart } from '../data/game-models.ts';
 import type { Quat } from './placement.ts';
 import { INSPECTION_DOOR_KEYS, FRAME_COUNT, frameKey, beamDoorFrame, wideFrame, inspectionDoor } from '../../assets/room-lab.pack.ts';
 import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers } from '../data/room-models.ts';
-import { SUB_DIVE } from '../data/room-modules.ts';
 
 export const rotate=(p:V3,t:number):V3=>{
   let [x,y,z]=p;
@@ -23,7 +22,8 @@ export const rotate=(p:V3,t:number):V3=>{
 export const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 export type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number;
   exhibit?:{kind:ContainerKind;part:ContainerPart}; meshQuat?:Quat; deckSize?:V3;
-  framePos?:V3; plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number};
+  framePos?:V3; plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number;
+  fixedSwing?:boolean; swingDirection?:1|-1};
 export function doorCenterOffset(half:number,angle:number,hingeDepth:number,flip=false):V3 {
   const sin=Math.sin(angle),cos=Math.cos(angle);
   return [hingeDepth*(1-cos)+half*sin,0,(flip?-1:1)*(hingeDepth*sin+half*(cos-1))];
@@ -64,7 +64,7 @@ export function shipLayout(seed:number) {
   for(const h of hull){
     if(h.key.startsWith('shaft-')||h.key.startsWith('door-')||h.key.endsWith('-collar'))continue;
     const yaw=h.key==='submarine'?Math.atan2(31,-6):0;
-    pieces.push({key:h.key,pos:h.key==='submarine'?SUB_DIVE.mooring:h.pos,turns:0,yaw,parts:()=>h.parts,outside:true});
+    pieces.push({key:h.key,pos:h.pos,turns:0,yaw,parts:()=>h.parts,outside:true});
   }
   for(const piece of l0ShipDeck(seed)){
     pieces.push(piece);
@@ -179,7 +179,7 @@ export function shipLayout(seed:number) {
       const mountDepth=tallyDoor||controlDoor?.1875:recessed?.0625:0;
       const leafPos=add(door.pos,rotate([mountDepth,0,0],leafTurns));
       const flipHinge=recessed||[room,peer].some(r=>r?.module==='RM-L03');
-      pieces.push({key:leaf.model.id,pos:leafPos,framePos:door.pos,turns:leafTurns,flipHinge,
+      pieces.push({key:leaf.model.id,pos:leafPos,framePos:door.pos,turns:leafTurns,flipHinge,fixedSwing:tallyDoor||controlDoor,
         openAngle:tallyDoor?5*Math.PI/6:undefined,hingeDepth:deckFrameDoor?.0625:tallyDoor?1/32:0,parts:()=>leaf,outside:false,opened:false});
     }
   }

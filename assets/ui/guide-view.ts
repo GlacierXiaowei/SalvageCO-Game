@@ -39,6 +39,7 @@ export type State = ReturnType<typeof publicSession> & {
   lobbyTreasureSettled?: number;
   sceneMode: SceneMode;
   sceneReady: boolean;
+  diveWarmupRequested?: boolean;
   sceneFailed: boolean;
   sceneLoadProgress?: number;
   sceneLoadStage?: string;

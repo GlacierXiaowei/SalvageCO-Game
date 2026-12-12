@@ -27,6 +27,8 @@ export const underwaterVfx: Plugin.Object<{ dropletsMaterial: string }> = {
     await ctx.effect(async function* () {
       const droplets = (await registry.load(registry.parseGuid(dropletsMaterial), 'material')).unwrap();
       yield () => registry.release(droplets).unwrap();
+      // Sea snow and breath/dash bubbles share the same point layout and material.
+      ctx.get('diveRenderWarmup')?.points('underwater-snow-bubbles', droplets);
 
       function createCloud(name: string, count: number) {
         const positions = new Float32Array(count * 3), colors = new Float32Array(count * 4), sizes = new Float32Array(count * 2);
