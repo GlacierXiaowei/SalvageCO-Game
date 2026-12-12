@@ -9,7 +9,7 @@ import { lightColor } from '../data/palette.ts';
 import { flyingLootPosition, type Container, type GroundItem } from '../logic/dive.ts';
 import { containerPose, itemLift } from '../logic/placement.ts';
 import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
-import { mountCollectible, type ItemRefs } from './collectible-fx.ts';
+import { ITEM_MATS, mountCollectible, type ItemRefs } from './collectible-fx.ts';
 import { createLootResidency, lootAssetNeeds, lootParticleSeed } from './loot-residency.ts';
 import { reportViewAssetProgress } from './types.ts';
 
@@ -81,6 +81,7 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
       ];
       const first = keys([...state.ground.filter(item => !item.taken && nearby(item.pos, DISPLAY_RADIUS))
         .map(item => needsFor(item.uid, item)), ...boxNeeds()]);
+      if (state.sceneMode === 'dive') first.push(...ITEM_MATS);
       const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length + new Set(first).size,
         60, 65, 'LOADING // 正在部署打捞物资');
       const meshes = new Map<string, ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>>();
