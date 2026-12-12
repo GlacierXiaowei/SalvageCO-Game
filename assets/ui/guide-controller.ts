@@ -8,7 +8,7 @@ import { ZH } from '../../src/data/zh.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
 import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
-import { loadUserSettings, parseUserSettings, platformStore, saveUserSettings, type SaveStore } from './save-store.ts';
+import { loadUserSettings, parseUserSettings, platformStore, saveUserSettings, testAccountStore, type SaveStore } from './save-store.ts';
 import { clearEquipmentDraft, createEquipmentPageState, syncEquipmentTransactions } from './equipment-pages.ts';
 import { renderCockpitPage, renderDivePrep } from './contract-pages.ts';
 import { renderHubPage } from './hub-pages.ts';
@@ -28,7 +28,7 @@ import { createSpatialRouter, syncCanvasVisibility } from './spatial-router.ts';
 export async function createGuideUi(
   asset: UiAsset,
   host: Pick<GameHost, 'uiRoot' | 'controlMode' | 'port' | 'presentationPort'>,
-  store: SaveStore = platformStore,
+  store?: SaveStore,
   hydrateDeferredSvg?: () => Promise<void>,
 ): Promise<UiInstance> {
   const uiRoot = host.uiRoot;
@@ -228,6 +228,8 @@ export async function createGuideUi(
   });
 
   const searchParams = previewParams(win.location.search);
+  const testAccount = searchParams.getAll('test-account').includes('1');
+  const slotStore = testAccount ? testAccountStore : store ?? platformStore;
   const rawSearch = searchParams.toString();
   const wantGallery = searchParams.has('gallery');
   const wantRoomLab = searchParams.has('room-lab');
@@ -237,7 +239,7 @@ export async function createGuideUi(
   const wantTutorialLab = searchParams.has('tutorial-lab');
   const showLabHitDetails = searchParams.get('hit-details') === '1';
   const previewModeParam = searchParams.get('mode');
-  const previewMode = previewModeParam === 'fast' || previewModeParam === 'normal' ? previewModeParam : null;
+  const previewMode = !testAccount && (previewModeParam === 'fast' || previewModeParam === 'normal') ? previewModeParam : null;
   const previewDamaged = searchParams.get('damaged') === '1';
   const kitTheme = searchParams.get('ui-kit');
   const isPreview = wantGallery || wantRoomLab || wantInspectLab || wantDropLab || wantTutorialLab;
@@ -523,17 +525,22 @@ export async function createGuideUi(
       },
     } satisfies SettingsGraphicsControls,
   });
-  void store.get().then(value => {
+  function sendLoad() {
+    post({
+      action: 'load',
+      save: stored,
+      ...(testAccount ? { testAccount } : {}),
+      ...(previewMode ? { mode: previewMode, damaged: previewDamaged } : {}),
+    });
+  }
+
+  void slotStore.get().then(value => {
     stored = previewMode ? null : parseSave(value);
     hasSave = stored !== null;
     needsChartSaveMigration = hasSave && typeof value === 'object' && value !== null && Object.hasOwn(value, 'explored');
     fetched = true;
     if (!disposed) {
-      post({
-        action: 'load',
-        save: stored,
-        ...(previewMode ? { mode: previewMode, damaged: previewDamaged } : {}),
-      });
+      sendLoad();
       checkLoadingReady();
       render();
     }
@@ -543,18 +550,12 @@ export async function createGuideUi(
     if (next === written) return;
     written = next;
     hasSave = true;
-    void store.set(save);
+    void slotStore.set(save);
   }
 
   function syncSave(s: State) {
     if (!s.saveLoaded) {
-      if (fetched) {
-        post({
-          action: 'load',
-          save: stored,
-          ...(previewMode ? { mode: previewMode, damaged: previewDamaged } : {}),
-        });
-      }
+      if (fetched) sendLoad();
       return;
     }
     if (loadingFlow.loading || (basePage === 'start' && s.screen === 'base')) return;
@@ -827,7 +828,9 @@ export async function createGuideUi(
     if (hydrateAndRefreshSvg) await hydrateAndRefreshSvg();
     render();
   }
-  else transitionQueue.enqueue(() => playLoadingTransition(() => {}, {
+  else transitionQueue.enqueue(() => playLoadingTransition(() => {
+    if (testAccount) basePage = 'hub';
+  }, {
     status: LOADING_STATUSES.boot,
     immediateCover: true,
     warmup,
