@@ -185,9 +185,9 @@ describe('diver profile', () => {
     addItem(session.dive.bag, { id: 'amber', antique: true, appraisal: 2 });
     session.dive.phase = 'success';
     const cash = session.company.money;
-    expect(finishDive(session)?.sales).toBe(80_000);
+    expect(finishDive(session)?.sales).toBe(55_000);
     expect(finishDive(session)).toBeNull();
-    expect(profile(session)).toMatchObject({ merit: 80_000, level: 2, highestLicense: 'B', hasUnclaimedLevelRewards: true });
+    expect(profile(session)).toMatchObject({ merit: 55_000, level: 2, highestLicense: 'B', hasUnclaimedLevelRewards: true });
     expect(isUnlocked(session.company, 'B')).toBe(true);
     expect(session.company.money).toBe(cash);
     expect(session.company.sold).toBe(0);
@@ -195,8 +195,8 @@ describe('diver profile', () => {
     expect(session.board).toHaveLength(5);
     const keys = session.company.equipment.loot.map(item => item.key);
     applyEquipmentCommand(session, { action: 'equipment-sell', keys });
-    expect(session.company.money).toBe(cash + 80_000);
-    expect(profile(session).merit).toBe(80_000);
+    expect(session.company.money).toBe(cash + 55_000);
+    expect(profile(session).merit).toBe(55_000);
     depart(session, 'B');
   });
 

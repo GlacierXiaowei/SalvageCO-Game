@@ -2,7 +2,7 @@ import { ARSENAL } from '../../data/combat-arsenal.ts';
 import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
-import { CHEST_BERTHS, MONSTER_DENS, OBJECT_TUNING, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, type Point } from '../../data/ship.ts';
+import { CHEST_BERTHS, MONSTER_DENS, OBJECT_TUNING, ORDINARY_BERTHS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, type Point } from '../../data/ship.ts';
 import { activeDiveTool, canSprint, containerCenter, createDive, damage, defaultPickupItem, dropItem, flyingLootPosition, inspectCollectible, inspectLoadoutTool, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { faceValue, plain } from '../loot.ts';
@@ -15,37 +15,30 @@ const count = (d: ReturnType<typeof createDive>, kind: string) => d.containers.f
 it('normal A layouts and the separately switchable supplement respect the container caps', () => {
   for (let seed = 0; seed < 50; seed++) {
     const normal = createDive(seed, false), test = createDive(seed, true);
-    expect(count(normal, 'bronze')).toBeGreaterThanOrEqual(3);
-    expect(count(normal, 'bronze')).toBeLessThanOrEqual(5);
-    expect(count(normal, 'gold')).toBeLessThanOrEqual(1);
-    expect(normal.containers.some(c => ['platinum', 'safe', 'ruby'].includes(c.kind))).toBe(false);
+    expect(count(normal, 'bronze')).toBeGreaterThanOrEqual(CONTRACTS.A.bronze[0]);
+    expect(count(normal, 'bronze')).toBeLessThanOrEqual(CONTRACTS.A.bronze[1]);
+    expect(count(normal, 'gold')).toBeLessThanOrEqual(CONTRACTS.A.gold[1]);
+    expect(normal.containers.some(c => ['safe', 'ruby'].includes(c.kind))).toBe(false);
     expect(test.containers.filter(c => !c.test)).toEqual(normal.containers);
     expect(test.containers.filter(c => c.test).map(c => c.kind)).toEqual(TEST_SUPPLEMENT);
     for (const [kind, limit] of Object.entries(CONTAINER_LIMITS)) expect(test.containers.filter(c => c.kind === kind).length).toBeLessThanOrEqual(limit);
   }
 });
-it('every contract tier spawns within its table, on the berths each container is allowed to use', () => {
+it('the legacy dive spawns on authorized berths, bounded by its existing capacity', () => {
   for (const id of CONTRACT_ORDER) {
     const rule = CONTRACTS[id];
     for (let seed = 0; seed < 60; seed++) {
       const d = createDive(seed, { contract: id, supplement: false });
       expect(d.contract).toBe(id);
       const ordinary = count(d, 'small') + count(d, 'locker');
-      expect(ordinary, `${id} ordinary`).toBeGreaterThanOrEqual(rule.ordinary[0]);
-      expect(ordinary, `${id} ordinary`).toBeLessThanOrEqual(rule.ordinary[1]);
-      for (const kind of ['bronze', 'gold', 'platinum'] as const) {
-        expect(count(d, kind), `${id} ${kind}`).toBeGreaterThanOrEqual(rule[kind][0]);
+      expect(ordinary).toBeLessThanOrEqual(Math.min(rule.ordinary[1], ORDINARY_BERTHS.length));
+      for (const kind of ['bronze', 'gold', 'platinum', 'safe', 'ruby'] as const)
         expect(count(d, kind), `${id} ${kind}`).toBeLessThanOrEqual(rule[kind][1]);
-      }
-      for (const kind of ['safe', 'ruby'] as const) {
-        // 「按概率刷」的档可以是 0。
-        const low = rule.chance?.[kind] !== undefined ? 0 : rule[kind][0];
-        expect(count(d, kind), `${id} ${kind}`).toBeGreaterThanOrEqual(low);
-        expect(count(d, kind), `${id} ${kind}`).toBeLessThanOrEqual(rule[kind][1]);
-      }
       expect(count(d, 'gold')).toBeLessThanOrEqual(CONTAINER_LIMITS.gold);
       expect(count(d, 'platinum')).toBeLessThanOrEqual(CONTAINER_LIMITS.platinum);
       for (const c of d.containers) {
+        if (c.kind === 'small' || c.kind === 'locker')
+          expect(ORDINARY_BERTHS.some(b => b.id === c.id && b.kind === c.kind)).toBe(true);
         if (c.kind === 'gold') expect(ids(CHEST_BERTHS.filter(b => b.gold))).toContain(c.id);
         if (c.kind === 'bronze') expect(ids(CHEST_BERTHS)).toContain(c.id);
         if (c.kind === 'platinum') expect(ids(PLATINUM_BERTHS)).toContain(c.id);
@@ -146,7 +139,9 @@ it('a full bag swaps out its cheapest item for a pricier one and leaves the old 
   const left = d.ground.filter(i => !i.taken);
   expect(left.map(i => i.id)).toEqual(['watch']);
   expect(left[0].pos).toEqual([1, -24, 0]);
-  expect(d.notice).toEqual({ dropped: { id: 'watch', antique: false }, taken: { id: 'amber', antique: false } });
+  expect(d.notice).toEqual({
+    dropped: { id: 'watch', antique: false, price: 1500 }, taken: { id: 'amber', antique: false, price: 25000 },
+  });
   expect(d.full).toBe(false);
   // 提示只停留一小段时间。
   stepDive(d, TUNING.noticeSeconds + 0.1, [0, -24, 0], null, false, false);

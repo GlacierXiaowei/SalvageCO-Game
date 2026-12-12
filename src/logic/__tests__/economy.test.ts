@@ -58,7 +58,7 @@ describe('maintenance bill', () => {
 });
 
 describe('settlement', () => {
-  it('sells everything brought back; antiques sell at their appraised value, not face value', () => {
+  it('sells returned antiques at the same final price displayed on pickup', () => {
     const company = createCompany(), dive = createDive(1, { contract: 'A' });
     payFee(company, 'A');
     addItem(dive.bag, plain('telescope'));
@@ -67,12 +67,12 @@ describe('settlement', () => {
     const before = company.money;
     const s = settle(company, dive);
     expect(s.outcome).toBe('success');
-    expect(s.items.map(i => i.value)).toEqual([5000, 75000]);
-    expect(s.items[1].face).toBe(37500);
-    expect(s.sales).toBe(80000);
-    expect(company.money).toBe(before + 80000);
-    expect(company.sold).toBe(80000);
-    expect(s.net).toBe(80000 - CONTRACTS.A.fee);
+    expect(s.items.map(i => i.value)).toEqual([5000, 50000]);
+    expect(s.items[1].face).toBe(50000);
+    expect(s.sales).toBe(55000);
+    expect(company.money).toBe(before + 55000);
+    expect(company.sold).toBe(55000);
+    expect(s.net).toBe(55000 - CONTRACTS.A.fee);
   });
   it('rescue loses the bag and the fee and adds no fine beyond the ordinary bill', () => {
     const company = createCompany(), dive = createDive(1, { contract: 'A' });

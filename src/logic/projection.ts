@@ -14,14 +14,14 @@ import { faceValue, type Loot } from './loot.ts';
 import { canEditSkipTutorial, type Session, type TutorialStepPhase } from './session.ts';
 import { TREASURE_SKINS, treasureDrawAvailability } from './treasure-gacha.ts';
 
-/** 界面可见的一件物品：只有表面估价，没有隐藏的鉴定倍率。 */
+/** 界面可见的一件物品，以开箱时核定的最终价格展示。 */
 export type PublicItem = { id: Loot['id']; antique: boolean; price: number; kg: number };
 const publicItem = (loot: Loot): PublicItem =>
   ({ id: loot.id, antique: loot.antique, price: faceValue(loot), kg: ITEMS[loot.id].kg });
 
 /**
  * 发给界面和只读投影的状态。这里是唯一的出口：
- * 未开启容器的内容、古董的隐藏鉴定倍率都不能从这里漏出去（GDD §6.2、§6.4）。
+ * 未开启容器的内容不能从这里漏出去（GDD §6.4）。
  */
 export function publicDive(dive: Dive) {
   const c = dive.combat;
@@ -40,8 +40,7 @@ export function publicDive(dive: Dive) {
       charges: c.charges, progress: c.recharging / c.surgeCooldown,
     },
     durability: dive.durability, maxDurability: dive.maxDurability, capacityKg: dive.capacityKg,
-    notice: dive.notice ? { dropped: { ...dive.notice.dropped, price: faceValue(dive.notice.dropped) },
-      taken: { ...dive.notice.taken, price: faceValue(dive.notice.taken) } } : null,
+    notice: dive.notice ? { dropped: { ...dive.notice.dropped }, taken: { ...dive.notice.taken } } : null,
     // 道具栏状态。怪物的位置和诱饵不在这里：鮟鱇靠的就是玩家看不出它是怪（GDD §12.4）。
     tool: c.tool, loaded: c.loaded > 0, reloading: c.reloadLeft > 0, spears: c.loaded + c.reserve,
     harpoonMag: c.loaded, harpoonReserve: c.reserve,
