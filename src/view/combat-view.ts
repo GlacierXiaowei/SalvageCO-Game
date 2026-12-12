@@ -24,7 +24,7 @@ export const combatView: Plugin.Object<{ meshes: Record<string, string>; materia
     const camera = resolveGameEntity(world, ctx.gameScene, 'camera');
     await ctx.plugin(weaponView, { dive: true }).await();
     await ctx.effect(async function* () {
-      const entries = Object.entries(config.meshes);
+      const entries = state.ship ? [] : Object.entries(config.meshes);
       const completeAsset = reportViewAssetProgress(state, entries.length + config.materials.length,
         65, 80, 'LOADING // 正在载入深海装备');
       const meshes = new Map<string, ReturnType<Awaited<ReturnType<typeof assets.load<'mesh'>>>['unwrap']>>();

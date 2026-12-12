@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDive } from '../dive.ts';
+import { allocateDiveLoot, createDive } from '../dive.ts';
 import { buyUpgrade, isUnlocked, payFee } from '../economy.ts';
 import { repairAllEquipment, repairEquipment, upgradeEquipment } from '../equipment-bay.ts';
 import { diverLevelProgress } from '../diver-profile.ts';
@@ -42,6 +42,7 @@ describe('diver profile', () => {
     const offer = session.board.find(offer => offer.tier === 'C')!;
     depart(session);
     const { dive } = session;
+    allocateDiveLoot(dive);
     dive.containers = (['small', 'locker', 'bronze', 'gold', 'platinum', 'safe', 'ruby'] as const).map(kind =>
       ({ ...dive.containers[0], kind, opening: { ...dive.containers[0].opening, done: true } }));
     const monster = createDive(32, { contract: 'B' }).combat.monsters[0];
@@ -287,8 +288,9 @@ describe('diver profile', () => {
     expect(dive.safetyBox).not.toBeNull();
     dive.safetyBox!.item = plain('casket');
     addItem(dive.bag, plain('clipper'));
+    allocateDiveLoot(dive);
     dive.containers[0].opening.done = true;
-    dive.combat.monsters[0].state = 'dead';
+    dive.combat.monsters.push({ ...createDive(32, { contract: 'B' }).combat.monsters[0], state: 'dead' });
     dive.explorationSeconds = 30;
     expect(abortDive(session)?.sales).toBe(45_000);
     expect(fee).toBeGreaterThan(0);

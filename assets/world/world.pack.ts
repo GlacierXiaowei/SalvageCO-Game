@@ -11,6 +11,7 @@ import { resolveGameEntity } from '../shared/scene-refs.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
 import { DiveRenderWarmup } from '../../src/view/dive-render-warmup.ts';
 export { objects } from '../../src/view/objects.ts';
+import { prepareShipDive } from '../../src/logic/dive.ts';
 export { combatView } from '../../src/view/combat-view.ts';
 export { underwaterVfx } from '../../src/view/underwater-vfx.ts';
 export { underwaterCaustics } from '../../src/view/underwater-caustics.ts';
@@ -109,6 +110,7 @@ export const scene: Plugin.Object<SceneConfig> = {
               yield () => assets.release(handle).unwrap();
               if (wanted() !== mode) return;
               if (!lobby) player.reportLoadProgress(35, 'LOADING // 正在构建海底沉船');
+              if (mode === 'dive' && !player.tutorialMode && !player.inspectLab && !player.ship) prepareShipDive(player);
               const root = assets.instantiate(handle, world).unwrap();
               yield () => worldDespawnScene(world, root).unwrap();
               const gameScene = { root, sourceKey };

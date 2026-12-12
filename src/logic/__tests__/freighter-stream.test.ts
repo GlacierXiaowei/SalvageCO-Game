@@ -134,7 +134,7 @@ it('opens away from either side and restores the water door collider in both res
   p.parts=()=>leaf;
   p.turns=1;
   p.opened=false;
-  const player={position:[0,1,-1.5] as V3};
+  const player={position:[0,1,-1.5] as V3,redDoors:[]};
   let serial=0, visualZ=0;
   const colliders=new Map<number,V3>();
   const ok=<T>(value:T)=>({unwrap:()=>value});

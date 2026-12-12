@@ -15,9 +15,20 @@ import { addItem, createBag, dropAt, loseAll, swapCheapest, type Bag } from './i
 import { createRng, faceValue, plain, rollKind, type Loot, type Rng } from './loot.ts';
 import { distance, extractionDistance, segmentBlocked } from './navigation.ts';
 import { createOpening, stepOpening, type Opening } from './opening.ts';
-import { containerFacing, itemLift } from './placement.ts';
+import { containerDrop, itemLift, type Facing } from './placement.ts';
+import { allocateLoot } from './loot-allocator.ts';
+import { freighterLootSlots, groundSlots, treasureDoors } from '../data/freighter-loot-slots.ts';
+import { shipVariant } from './ship-assembler.ts';
+import { shipLayout } from './freighter-layout.ts';
+import { buildFreighterNavGraph } from '../data/freighter-nav-graph.ts';
+import { createShipArena, spawnArenaPlacements } from './monster-arena.ts';
+import { MonsterDirector } from './monster-director.ts';
+import { MONSTER_RESPAWN_RULES } from '../data/monster-spawns.ts';
+import { createMonsterSpawnSampler } from './monster-spawn-sampler.ts';
+import { brainAt } from './monster-ai.ts';
+import { withoutCabinLocker } from '../data/room-models.ts';
 
-export interface Container extends Berth { kind: ContainerKind; test: boolean; opening: Opening; contents: Loot[]; lid: number }
+export interface Container extends Berth { facing?: Facing; replacesLocker?: string; kind: ContainerKind; test: boolean; opening: Opening; contents: Loot[]; lid: number }
 export interface RedDoor { id: string; pos: Point; locked: boolean; opening: Opening }
 export const RED_DOOR_CROWBAR_PROMPT = '似乎需要使用撬棍才能打开';
 export interface GroundItem extends Loot { uid: string; pos: Point; taken: boolean }
@@ -56,6 +67,7 @@ export interface Dive {
   notice: SwapNotice | null; noticeLeft: number; dropCount: number;
   /** 武器、道具与怪物（GDD §十二）。 */
   combat: Combat;
+  ship?: ReturnType<typeof prepareShipDive>;
   potentialModifiers: ReturnType<typeof potentialModifiers>;
   loadout: CarriedSlot[] | null;
   activeSlot: number;
@@ -65,7 +77,7 @@ export interface Dive {
   tutorialGates?: TutorialGates;
   extractionPoint?: Point;
 }
-export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
+export interface DiveOptions { formal?: boolean; supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
   oxygenSeconds?: number; lightSeconds?: number; safetyBox?: boolean;
   /** 出发前买好的便携修复器数量。 */
   kits?: number; loadout?: readonly CarriedSlot[]; potential?: CorePotentialState;
@@ -184,17 +196,19 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const add = (berth: Berth, kind: ContainerKind, test = false) => containers.push({ ...berth, kind, test,
     opening: createOpening(),
     contents: rollKind(kind, rng), lid: 0 });
-  const counts = rollCounts(rule, rng);
-  for (const b of shuffle(ORDINARY_BERTHS, rng).slice(0, counts.ordinary)) add(b, b.kind!);
-  const goldSlots = shuffle(CHEST_BERTHS.filter(b => b.gold), rng).slice(0, counts.gold);
-  for (const b of goldSlots) add(b, 'gold');
-  for (const b of shuffle(CHEST_BERTHS.filter(b => !goldSlots.includes(b)), rng).slice(0, counts.bronze)) add(b, 'bronze');
-  for (const b of shuffle(PLATINUM_BERTHS, rng).slice(0, counts.platinum)) add(b, 'platinum');
-  for (const b of shuffle(SAFE_BERTHS, rng).slice(0, counts.safe)) add(b, 'safe');
-  for (const b of shuffle(RUBY_BERTHS, rng).slice(0, counts.ruby)) add(b, 'ruby');
-  if (opts.supplement ?? MODE.testSupplement) for (const b of TEST_BERTHS) add(b, b.kind!, true);
+  if (!opts.formal) {
+    const counts = rollCounts(rule, rng);
+    for (const b of shuffle(ORDINARY_BERTHS, rng).slice(0, counts.ordinary)) add(b, b.kind!);
+    const goldSlots = shuffle(CHEST_BERTHS.filter(b => b.gold), rng).slice(0, counts.gold);
+    for (const b of goldSlots) add(b, 'gold');
+    for (const b of shuffle(CHEST_BERTHS.filter(b => !goldSlots.includes(b)), rng).slice(0, counts.bronze)) add(b, 'bronze');
+    for (const b of shuffle(PLATINUM_BERTHS, rng).slice(0, counts.platinum)) add(b, 'platinum');
+    for (const b of shuffle(SAFE_BERTHS, rng).slice(0, counts.safe)) add(b, 'safe');
+    for (const b of shuffle(RUBY_BERTHS, rng).slice(0, counts.ruby)) add(b, 'ruby');
+    if (opts.supplement ?? MODE.testSupplement) for (const b of TEST_BERTHS) add(b, b.kind!, true);
+  }
   // 怪物在容器之后生成，不影响同一种子的容器布局。
-  const combat = opts.combat ?? createCombat(contract, rng, opts.kits ?? 0);
+  const combat = opts.combat ?? createCombat(contract, rng, opts.kits ?? 0, !opts.formal);
   const potential = opts.potential ?? createCorePotentialState();
   const modifiers = potentialModifiers(potential);
   if (!opts.tutorialMode) combat.surgeCooldown = modifiers.activeSkill === 'surge'
@@ -243,7 +257,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const nightVisionActive = Boolean(hasNightVision && nightVisionSeconds > 0 && opts.nightVisionActive);
   return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
     bag: createBag(), containers, redDoors: [], redDoorPrompt: null,
-    ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
+    ship: undefined, ground: opts.formal ? [] : LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
     flyingLoot: [],
     target: null, selectedPickupUid: null, pickupLocked: false, full: false,
     nearbyPickupUids: null,
@@ -254,6 +268,116 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     tutorialMode: opts.tutorialMode, extractionPoint: opts.extractionPoint,
     safetyBox: opts.safetyBox ? { item: null } : null,
     notice: null, noticeLeft: 0, dropCount: 0, combat, loadout, activeSlot, slotInstances, loadedToolKeys };
+}
+
+export function allocateDiveLoot(dive: Dive) {
+  const { seed, contract } = dive;
+  const slots = freighterLootSlots(seed, shipVariant(contract) === 'deck');
+  const result = allocateLoot({ seed, contract, slots, groundSlots });
+  if (!result.ok) throw new Error(JSON.stringify(result.error));
+  const byId = new Map(slots.map(s => [s.id, s]));
+  dive.containers = result.containers.map(({ slotId, kind, contents }) => {
+    const { pos, facing, roomId, deck, replacesLocker } = byId.get(slotId)!;
+    return { id: slotId, kind, contents, pos, facing, replacesLocker, zone: roomId,
+      level: ['B2','B1','L0','L+1','L+2'].indexOf(deck), test: false, lid: 0, opening: createOpening() };
+  });
+  dive.ground = result.ground.map(({ slotId, loot }) => {
+    const [x,y,z] = groundSlots.find(s => s.id === slotId)!.pos;
+    return { ...loot, uid: slotId, taken: false, pos: [x,y+itemLift(loot.id),z] };
+  });
+  for (const { roomId, pos: [x,y,z] } of treasureDoors) {
+    if (result.treasureRoomIds.includes(roomId)) registerRedDoor(dive, roomId, [x,y+1.1,z]);
+  }
+  return result.totalValue;
+}
+
+export function prepareShipDive(dive: Dive) {
+  const { seed, contract } = dive, variant = shipVariant(contract);
+  const layout = shipLayout(seed, variant);
+  const totalValue = allocateDiveLoot(dive);
+  const replacements = new Set(dive.containers.filter(c => c.replacesLocker).map(c => c.zone));
+  for (const piece of layout.pieces) {
+    const [x,,z] = piece.pos;
+    if (piece.key.startsWith('rm-s01/interior-') && piece.key.includes('-ship-b1-') &&
+        replacements.has('RM-S01-' + (z < 0 ? 'N' : 'S') + x)) {
+      const parts = piece.parts;
+      piece.parts = () => withoutCabinLocker(parts());
+      piece.key += '-empty';
+    }
+  }
+  const graph = buildFreighterNavGraph(seed, variant, layout);
+  for (const door of graph.doors) door.locked = dive.redDoors.some(d => door.rooms.includes(d.id));
+  for (const c of dive.containers) {
+    const [w,h,d] = containerSize(c.kind), [x,y,z] = c.pos;
+    const [a,b] = c.facing === 'east' || c.facing === 'west' ? [d/2,w/2] : [w/2,d/2];
+    graph.solids.push({ min: [x-a,y,z-b], max: [x+a,y+h,z+b] });
+  }
+  const arena = createShipArena(graph);
+  const ai = arena.arena.ship!;
+  const faces = new WeakMap<Point, number>();
+  const director = new MonsterDirector({ seed, contract, availableRoomIds: graph.availableRoomIds,
+    sampleRoomPosition: createMonsterSpawnSampler(graph, ai.nav, faces) });
+  for (const kind of new Set([...director.records.values()].map(m => m.kind))) {
+    ai.nav.nodes(MONSTER_RESPAWN_RULES[kind].model);
+  }
+  const combat = Object.assign(arena, dive.combat, { layout: arena.layout, targets: arena.targets });
+  dive.combat = combat;
+  const active = new Map<number, ArenaSandbox['targets'][number]>();
+  const sleeping = new Map<number, ArenaSandbox['targets'][number]>();
+  const killed = new Set<number>();
+  const report = (phase: 'start' | 'end') => console.info('ship-dive', {
+    phase, variant, ...director.summary(), failures: [...director.anomalies], killed: killed.size,
+  });
+  report('start');
+  const ship = { layout, graph, totalValue, combat, director, ai, active, sleeping, killed, faces, report };
+  dive.ship = ship;
+  return ship;
+}
+
+type ShipDive = NonNullable<Dive['ship']>;
+
+// Called once per rendered frame, even when several fixed steps run.
+export function updateShipResidents(ship: ShipDive, position: Point) {
+  const { director, combat, ai, active, sleeping, faces } = ship;
+  const { toLoad, toUnload } = director.stepResidency([position], 2);
+  for (const m of toUnload) {
+    const target = active.get(m.id)!;
+    active.delete(m.id);
+    ai.brains.delete(target.id);
+    if (m.alive) sleeping.set(m.id, target);
+    combat.targets = combat.targets.filter(t => t !== target);
+    for (const p of combat.projectiles) if (p.target === target) p.target = null;
+  }
+  for (const m of toLoad) {
+    const kind = MONSTER_RESPAWN_RULES[m.kind].model;
+    let target = sleeping.get(m.id);
+    if (target) {
+      sleeping.delete(m.id);
+      combat.targets.push(target);
+    } else {
+      [target] = spawnArenaPlacements(combat, [{ kind, pos: m.pos, yaw: m.id * Math.PI * .75 }]);
+      combat.arena.placements.length = 0;
+      const monster = target.monster!;
+      monster.surface = faces.get(m.pos) ?? -1;
+      monster.up = ai.normal(monster.surface);
+      if (monster.surface >= 0) monster.fwd = [0,1,0];
+    }
+    const face = target.monster!.surface;
+    ai.brains.set(target.id, brainAt(kind, { p: m.pos, r: ai.nav.region(m.pos)!, face, id: m.id }, m.id));
+    active.set(m.id, target);
+  }
+}
+
+function syncShipCombat(ship: ShipDive, dt: number, position: Point) {
+  const { active, director, killed } = ship;
+  director.stepRespawns(dt, [position]);
+  for (const [id,t] of active) {
+    director.updateMonster(id, t.pos, t.hp);
+    if (t.hp <= 0 && !killed.has(id)) {
+      killed.add(id);
+      director.killMonster(id);
+    }
+  }
 }
 
 export function containerSize(kind: ContainerKind): Point {
@@ -354,7 +478,8 @@ function isContainerBlocked(dive: Dive, position: Point, c: Container): boolean 
   const hit = dive.combat?.layout?.traceWall?.(position, delta);
   if (hit === undefined) return segmentBlocked(position, center, solids);
   if (hit >= 1 - 1e-4) return false;
-  const [sx, sy, sz] = containerSize(c.kind);
+  const [width, sy, depth] = containerSize(c.kind);
+  const [sx, sz] = c.facing === 'east' || c.facing === 'west' ? [depth,width] : [width,depth];
   const hx = position[0] + delta[0] * hit;
   const hy = position[1] + delta[1] * hit;
   const hz = position[2] + delta[2] * hit;
@@ -431,17 +556,9 @@ export function flyingLootPosition({ item, from, elapsed }: FlyingLoot): Point {
 }
 
 function launchLoot(dive: Dive, c: Container, elapsed: number) {
-  const [x, floor, z] = c.pos, [, height, depth] = containerSize(c.kind);
-  const facing = containerFacing(c.pos);
-  const launchHeight = c.kind === 'locker' ? 0.85 : height;
   c.contents.forEach((loot, i) => {
-    const y = floor + itemLift(loot.id);
-    const desired: Point = [x + (i - (c.contents.length - 1) / 2) * OBJECT_TUNING.dropSpacing,
-      y, z + facing * OBJECT_TUNING.dropForward];
-    const probeOrigin: Point = [x, y, z + facing * (depth / 2 + 0.12)];
+    const { desired, probeOrigin, from } = containerDrop(c.pos, c.kind, itemLift(loot.id), i, c.contents.length, c.facing);
     const pos = resolveDropPosition(dive, probeOrigin, desired, loot.id);
-    // Start over the front half of the opening and clear the rim before descending.
-    const from: Point = [x, y + launchHeight, z + facing * depth / 3];
     dive.flyingLoot.push({ item: { ...lootOf(loot), uid: `${c.id}-${i}`, pos, taken: false }, from, elapsed });
   });
 }
@@ -717,7 +834,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     if (event.kind === 'shotgun' || event.kind === 'harpoon') combat.shotCount++;
     if (event.kind === 'swing' || event.kind === 'stab' || event.kind === 'thrust') combat.swing++;
   }
-  const bite = stepCombat(combat, dt, combat.position);
+  if (dive.ship) syncShipCombat(dive.ship, dt, position);
+  const bite = dive.ship ? 0 : stepCombat(combat, dt, combat.position);
   if (bite > 0 && !dashWasActive && combat.rush?.kind !== 'dash') {
     damage(dive, bite);
     combat.hurtAt = combat.time;
@@ -748,6 +866,9 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     if (door === redDoor && crowbar && door.opening.done) {
       crowbar.uses--;
       door.locked = false;
+      if (dive.ship) for (const passage of dive.ship.graph.doors) {
+        if (passage.rooms.includes(door.id)) passage.locked = false;
+      }
     }
   }
   if (pressed && !openingContainer && !redDoor && !isTryingFlyingLoot(dive, position, input)) {

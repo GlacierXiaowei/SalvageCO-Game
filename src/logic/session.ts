@@ -175,7 +175,7 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
   const nv = company.equipment.nightVision;
   const hasNightVision = nv != null && loadout.includes(nv.key);
   session.dive = createDive(session.seed, {
-    contract, loadout, ...limits, potential: company.potential,
+    formal: true, contract, loadout, ...limits, potential: company.potential,
     instances: company.equipment.instances,
     hasNightVision, nightVisionSeconds: hasNightVision ? nv.seconds : 0, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
   });
@@ -214,6 +214,7 @@ export function recordDiveDepth(session: Session, y: number): void {
 /** 每个固定步调用：潜水一结束（撤离或紧急救援）就结算一次，且只结算一次。 */
 export function finishDive(session: Session): Settlement | null {
   if (session.screen !== 'dive' || session.dive.phase === 'playing') return null;
+  session.dive.ship?.report('end');
   session.settlement = settle(session.company, session.dive, session.diveFee, session.warehouseLoot, session.diveLocation);
   if (session.diveDeepestMeters !== null) {
     const stats = session.company.profile.stats;

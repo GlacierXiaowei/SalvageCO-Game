@@ -52,7 +52,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   type Material=ReturnType<Awaited<ReturnType<typeof assetsApi.load<'material'>>>['unwrap']>;
   let disposed=false,ready=false,failure:unknown;
   const mounted=new Map<Piece,{entities:EntityHandle[];handles:(Mesh|Material)[]}>();
-  const barriers=aiGallery
+  const barriers=aiGallery && originX!==0
     ?aiGallery.seals.map(({min,max})=>({pos:min.map((v,i)=>(v+max[i])/2),size:min.map((v,i)=>max[i]-v)}))
     :originX===0?seaBarriers():[];
   const walls=barriers.map(({pos,size})=>world.spawn(
@@ -103,7 +103,8 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const materials=palette.slice(0,-1),deckMaterial=palette[palette.length-1];
     const entry={entities:[] as EntityHandle[],handles:[] as (Mesh|Material)[]};
     const {entities,handles}=entry;
-    const mesh=(await assetsApi!.load(assetsApi!.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
+    const red=originX===0 && p.opened!==undefined && player.redDoors.some(d=>matchesRedDoor(p,d));
+    const mesh=(await assetsApi!.load(assetsApi!.parseGuid(config.meshes[red?'red-'+p.key:p.key]),'mesh')).unwrap();
     if(disposed){assetsApi!.release(mesh).unwrap();return;}
     mounted.set(p,entry);
     handles.push(mesh);
@@ -311,7 +312,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       if(nextOpened===undefined)return;
       if(nextOpened)motion?.aimAway();
       motion?.animate(0);
-      playSpatialSound(world,nextOpened?'door-open':'door-close',doorCenter(nearby));
+      playSpatialSound(world,breached?'door-pry':nextOpened?'door-open':'door-close',doorCenter(nearby));
     },
     update(dt:number,range:(p:Piece)=>number){
       if(failure)throw failure;

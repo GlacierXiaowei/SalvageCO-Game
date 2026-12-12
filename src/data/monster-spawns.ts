@@ -66,8 +66,8 @@ export const MONSTER_SPAWN_ROOMS: readonly MonsterSpawnRoom[] = [
   room('L0', 'l0MessOuter', { C: 1 }),
   room('L0', 'l0SouthLink', { C: 1 }),
   room('L0', 'RM-M02', { B: 1, D: 1 }),
-  room('B1', 'anchorLocker', { A: 3, B: 2 }),
-  room('B1', 'b1ForeCorridor', { C: 1 }),
+  room('B1', 'anchorLocker', { A: 3 }),
+  room('B1', 'b1ForeCorridor', { B: 2, C: 1 }),
   room('B1', 'b1CentralCorridor', { C: 1 }),
   room('B1', 'damageControl', { B: 1, D: 1 }),
   room('B1', 'cargoCatwalkWest', { B: 1, D: 1 }),
@@ -82,10 +82,11 @@ export const MONSTER_SPAWN_ROOMS: readonly MonsterSpawnRoom[] = [
   room('B2', 'RM-S02', { A: 1, D: 1 }),
   room('B2', 'RM-L01', { A: 3, B: 1, C: 1, D: 1, E: 2 }),
   room('B2', 'RM-L02', { A: 4, B: 2, C: 2, D: 2 }),
-  ...['n1', 'n2', 'n3'].map(id => room('B2', id, { A: 1, B: 1 }, { group: 'n1-n3' })),
+  ...['n1', 'n2', 'n3'].map(id => room('B2', id, { A: 1 }, { group: 'n1-n3' })),
   room('B2', 'RM-M03', { D: 1 }, { onlyPreferred: true }),
   room('B2', 'RM-S04', { B: 1 }),
-  ...['westCorridor', 'southTurn', 'starboardGallery'].map(id =>
+  room('B2', 'westCorridor', { B: 1, C: 1 }, { group: 'west-south' }),
+  ...['southTurn', 'starboardGallery'].map(id =>
     room('B2', id, { C: 1 }, { group: 'west-south' })),
   room('B2', 'RM-L03', { A: 5, B: 2, C: 2, D: 2, E: 2 }),
   room('L+1', 'RM-S01:L+1:31:0', { A: 1 }),
@@ -101,8 +102,8 @@ export const MONSTER_SPAWN_ROOMS: readonly MonsterSpawnRoom[] = [
 ];
 
 export const SPAWN_GROUP_LIMITS = {
-  'n1-n3': { A: 1, B: 1 },
-  'west-south': { C: 1 },
+  'n1-n3': { A: 1 },
+  'west-south': { B: 1, C: 1 },
   'bridge-north': { D: 2, E: 1 },
 } as const satisfies Record<NonNullable<MonsterSpawnRoom['group']>, Limits>;
 
@@ -122,7 +123,7 @@ export const FIRST_SPAWN_RESERVATIONS: readonly SpawnReservation[] = [
   { rooms: ['RM-L01'], kind: 'D', count: 1, minContract: 'SSS' },
   { rooms: ['RM-L01'], kind: 'E', count: 2, minContract: 'SSS' },
   { rooms: ['n1', 'n2', 'n3'], kind: 'A', count: 1, minContract: 'SSS' },
-  { rooms: ['n1', 'n2', 'n3'], kind: 'B', count: 1, minContract: 'SSS' },
+  { rooms: ['westCorridor'], kind: 'B', count: 1, minContract: 'SSS' },
   { rooms: ['westCorridor', 'southTurn', 'starboardGallery'], kind: 'C', count: 1, minContract: 'SSS' },
   { rooms: ['l2Bridge', 'l2NorthChart'], kind: 'D', count: 2, minContract: 'SSS' },
   { rooms: ['l2Bridge', 'l2NorthChart'], kind: 'E', count: 1, minContract: 'SSS' },

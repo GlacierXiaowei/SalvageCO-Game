@@ -32,8 +32,8 @@ export function supported(p:Point,e:Point,floors:Box[]){
   return true;
 }
 
-export function createMonsterSpawnSampler(graph:FreighterNavGraph):SampleRoomPosition {
-  const nav=new ShipNav(graph),cache=new Map<string,Spot[]>();
+export function createMonsterSpawnSampler(graph:FreighterNavGraph, nav=new ShipNav(graph), faces?:WeakMap<Point,number>):SampleRoomPosition {
+  const cache=new Map<string,Spot[]>();
   const floors=graph.solids.filter(b=>!graph.seals.includes(b)&&b.max[1]-b.min[1]<=.5);
   const banned=graph.regions.filter(r=>r.shaft||r.id==='RM-S05'||r.id==='RM-M04');
 
@@ -94,6 +94,8 @@ export function createMonsterSpawnSampler(graph:FreighterNavGraph):SampleRoomPos
     const free=spots.filter(s=>!occupied.some(b=>overlaps(s.p,s.e,b)));
     const walls=kind==='D'?free.filter(s=>s.face>=0):[];
     const pool=walls.length?walls:free;
-    return pool[Math.floor(rng()*pool.length)]?.p;
+    const chosen=pool[Math.floor(rng()*pool.length)];
+    if(chosen)faces?.set(chosen.p,chosen.face);
+    return chosen?.p;
   };
 }

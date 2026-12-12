@@ -95,9 +95,9 @@ const fixed: LootSlotSpec[] = [
 ];
 
 // Only the level ground boxes with end doors. The deck mounting owns hatch elevation.
-export function freighterLootSlots(seed:number): LootSlotSpec[] {
-  const slots = [...fixed];
-  for (const p of l0ShipDeck(seed)) {
+export function freighterLootSlots(seed:number,sealed=false): LootSlotSpec[] {
+  const slots = sealed ? fixed.filter(s=>s.deck!=='B1'&&s.deck!=='B2') : [...fixed];
+  for (const p of l0ShipDeck(seed,sealed)) {
     if (p.tier !== 0 || !p.key.endsWith('-open')) continue;
     const [x,y,z] = p.pos;
     slots.push(deck('freight-'+p.slot,x+(p.turns===2 ? 1 : -1),z,p.turns===2 ? 'west' : 'east',

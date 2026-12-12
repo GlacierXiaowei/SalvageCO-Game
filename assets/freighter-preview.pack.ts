@@ -1,4 +1,3 @@
-import { shipVariant } from '../src/logic/ship-assembler.ts';
 import { definePack } from '@forgeax/engine/pack/source';
 import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
@@ -30,7 +29,7 @@ import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
 import { collisionLab, shipCollisionViews } from '../src/data/collision-lab.ts';
-import { CEILING_UV_LAMP, RoomParts, labReducer } from '../src/data/room-models.ts';
+import { CEILING_UV_LAMP, withoutCabinLocker, RoomParts, labReducer } from '../src/data/room-models.ts';
 import { lightColor } from '../src/data/palette.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { DECALS } from '../src/data/decals.ts';
@@ -794,11 +793,11 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         }
       }else{
         seed=player.seed;
-        arrangement=player.inspectLab?itemGallery(config.itemRadii):shipLayout(seed,shipVariant(player.session.dive.contract));
+        arrangement=player.inspectLab?itemGallery(config.itemRadii):player.ship!.layout;
       }
       if (!player.tutorialMode && !lobby) {
         stream=createFreighterStream(ctx,config,arrangement!.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
-          mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery,collisionDebug);
+          mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery ?? player.ship?.graph,collisionDebug);
         if(mode==='dive'){
           await stream.loadEntry();
           if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
@@ -936,6 +935,23 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   const meshes:Record<string,{$asset:string}>={};
   for(const {id} of HUB_ASSETS)meshes['hub-'+id]={$asset:ref('hub','mesh/chunk/'+id)};
   const sceneryMeshes: Record<string,MeshAsset>={};
+  const variants = INSPECTION_DOOR_KEYS.map((key,i)=>{
+    const {model}=inspectionDoor(i);
+    for(const shape of model.shapes) if('material' in shape && shape.material==='door-leaf') shape.material='paint-red';
+    return {id:'red-'+key,model};
+  });
+  for(const spec of shipSpecs('RM-S01')){
+    const key=partKey(spec);
+    if(key.startsWith('rm-s01/interior-') && key.includes('-ship-b1-'))
+      variants.push({id:key+'-empty',model:withoutCabinLocker(makePart(spec)).model});
+  }
+  for(const {id,model} of variants){
+    const key='mesh/'+id;
+    const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
+    if(!mesh.ok)return mesh;
+    sceneryMeshes[key]=mesh.value;
+    meshes[id]={$asset:ref('preview',key)};
+  }
   for(const {model} of [...COMBAT_SCENERY,...MONSTER_SCENERY,...ARENA_SCENERY]){
     const key='mesh/'+model.id;
     const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));

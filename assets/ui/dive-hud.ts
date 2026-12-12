@@ -73,6 +73,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     const meter = slot(name).querySelector<HTMLElement>('.dive-meter')!;
     popDivePlate(uiCtx, meter, hud.healthCut, COLORS.darkTrack, COLORS.darkCooldownStroke);
   }
+  const openLabel = slot('open-bar').querySelector<HTMLElement>('.dive-meter-label')!;
   const timer = popTopTimer(uiCtx, '');
   slot('dive-timer').append(timer);
   let lastStamina: number | undefined;
@@ -247,6 +248,7 @@ export function createDiveHud(deps: DiveHudDeps) {
     const opened = door?.opening ?? found?.opening;
     const opening = !!opened?.started && !opened.done;
     show('open-bar', opening);
+    if (opening) openLabel.textContent = door ? '撬开红门' : '打开宝箱';
     slot('open-bar').classList.toggle('is-opening', opening);
     width('open-fill', opening ? opened.progress : 0);
     const tool = s.diveToolProgress;

@@ -17,6 +17,14 @@ export const CARGO_CASE = { x: 2.96875, top: .65625, z: .3125 } as const;
 export type UvScatterKey = 'uv-scatter-wall' | 'uv-scatter-ceiling';
 export interface UvScatter { key: UvScatterKey; pos: V3; yaw?: number }
 
+export function withoutCabinLocker(parts: RoomParts) {
+  const { shapes: [a,b], solids: [c,d] } = parts.cabinLocker!;
+  parts.model.shapes.splice(a,b-a);
+  parts.solids.splice(c,d-c);
+  delete parts.cabinLocker;
+  return parts;
+}
+
 export class RoomParts extends RoomCarving {
   // Half-open ranges belong to this cabin instance, before packing.
   declare cabinLocker?: { shapes: [number, number]; solids: [number, number] };

@@ -184,6 +184,7 @@ export class MonsterDirector {
   }
 
   private eligible(room: MonsterSpawnRoom, kind: MonsterKind, occupants: readonly Occupant[], fallback = false) {
+    if (kind === 'B' && (room.id === 'anchorLocker' || room.id === 'n1')) return false;
     const limit = room.limits[kind];
     if (limit === undefined && (!fallback || room.onlyPreferred)) return false;
 
@@ -268,7 +269,7 @@ export class MonsterDirector {
   private addMonster(room: MonsterSpawnRoom, kind: MonsterKind, pos: Point): MonsterRecord {
     const hp = MONSTER_SPAWN_HP[kind];
     const record: MonsterRecord = {
-      id: this.nextId++, kind, roomId: room.id, deck: room.deck, pos: [...pos], hp, maxHp: hp, alive: true, resident: false,
+      id: this.nextId++, kind, roomId: room.id, deck: room.deck, pos, hp, maxHp: hp, alive: true, resident: false,
     };
     this.monsters.set(record.id, record);
     return record;

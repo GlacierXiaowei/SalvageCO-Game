@@ -29,7 +29,8 @@ describe('freighter navigation',()=>{
       for(const d of g.doors)expect(byId.get(d.rooms[0])!.deck).toBe(byId.get(d.rooms[1])!.deck);
       expect(g.doors.filter(d=>d.locked)).toHaveLength(mode==='full'?2:1);
       const shafts=g.regions.filter(r=>r.shaft);
-      expect(shafts).toHaveLength(mode==='full'?8:4);
+      expect(shafts).toHaveLength(mode==='full'?8:3);
+      if(mode==='deck') expect(shafts.every(r=>r.shaft==='V4')).toBe(true);
       for(const r of shafts){
         const p:Point=[r.min[0]+.21,r.min[1]+1,0];
         expect(nav.isInSafeZone(p,false)).toBe(false);

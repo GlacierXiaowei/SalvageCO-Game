@@ -86,8 +86,8 @@ function area(x:number,X:number,z:number,Z:number,y=-28):Box {
   return {min:[x,y,z],max:[X,y+4,Z]};
 }
 
-export function buildFreighterNavGraph(seed:number,mode:'full'|'deck'):FreighterNavGraph {
-  const {ship,pieces,views}=shipLayout(seed);
+export function buildFreighterNavGraph(seed:number,mode:'full'|'deck',layout=shipLayout(seed,mode)):FreighterNavGraph {
+  const {ship,pieces,views}=layout;
   const regions:ShipRegion[]=[],doors:Passage[]=[],solids:Box[]=[],seals:Box[]=[],doorSweeps:Box[]=[];
   const rooms=new Map<number,ShipRegion>();
   for(const [i,r] of ship.rooms.entries()){
