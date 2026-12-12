@@ -28,6 +28,7 @@ import { monsterGallery, MONSTER_SCENERY, MONSTER_OVERVIEW } from '../src/data/m
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
+import { collisionLab, shipCollisionViews } from '../src/data/collision-lab.ts';
 import { CEILING_UV_LAMP, RoomParts, labReducer } from '../src/data/room-models.ts';
 import { lightColor } from '../src/data/palette.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
@@ -42,6 +43,7 @@ import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers
 import { add, rotate, modelIds, mountPassageLamp, sharedFramePiece, shipLayout, type Piece, type View } from '../src/logic/freighter-layout.ts';
 export { shipLayout, doorCenterOffset } from '../src/logic/freighter-layout.ts';
 import { createFreighterStream, type Config } from '../src/view/freighter-streamer.ts';
+import { createCollisionWireframe } from '../src/view/collision-wireframe.ts';
 import {
   TUTORIAL_CHUNK_REFS, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SAFE_ROOM_LAMPS, TUTORIAL_SAFE_ROOM_LAMP_PARTS, TUTORIAL_SUB, tutorialShipSolids,
   type TutorialGateId,
@@ -363,7 +365,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       const breach=q.get('room-lab')==='2.5c';
       const mediumLab=q.get('room-lab')==='2.5d', smallLab=q.get('room-lab')==='2.5e';
       const finale=q.get('room-lab')==='2.5f';
-      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['lobby','l0','containers','items','combat','monsters','arena','ai'].includes(q.get('room-lab')??'');
+      const preset=inspection||heavy||breach||mediumLab||smallLab||finale||['lobby','l0','collision','containers','items','combat','monsters','arena','ai'].includes(q.get('room-lab')??'');
       const text=q.get('seed');
       if(q.has('room-lab') && text!==null && (!/^-?\d+$/.test(text)||!Number.isSafeInteger(Number(text)))) throw new Error('Invalid room-lab seed');
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
@@ -395,6 +397,10 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       let arrangement:Layout|undefined,view=0,failure:unknown;
       let stream:ReturnType<typeof createFreighterStream>|undefined;
       let lobbyPiecesMounted=0;
+      const collisionDebug=query.get('room-lab')==='collision'||query.get('collision-debug')==='1';
+      let showCollision=collisionDebug&&query.get('collision-lines')==='1';
+      let wireframe:ReturnType<typeof createCollisionWireframe>|undefined, legacyCargo=false;
+      let collisionStats={cargoBodies:0,otherBodies:0,edges:0};
       const tutorialEntities: EntityHandle[] = [];
       const tutorialHandles: number[] = [];
       const gateBodies = new Map<TutorialGateId, EntityHandle>();
@@ -410,7 +416,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       let settledLobbyRequest:typeof player.lobbyCameraRequest;
       const unregister=ctx.gameHost?.gameProjection?.registerRead({id:'freighter',title:'Freighter',
         read:()=>({seed,view,active:lobby||!!stream,ready:lobby?player.sceneReady:stream?.ready??false,mounted:lobby?lobbyPiecesMounted:stream?.mounted??0,
-          opened:arrangement?.pieces.filter(p=>p.opened).length??0})});
+          opened:arrangement?.pieces.filter(p=>p.opened).length??0,
+          ...(collisionDebug?{cargoCollision:legacyCargo?'old':'new',showCollision,...collisionStats}:{})})});
       if(unregister)yield unregister;
       function jump(index:number,{eye,look}:View=arrangement!.views[index]){
         view=index;
@@ -431,6 +438,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         debug.place(add(eye,[originX,0,0]),Math.atan2(dx,-dz),Math.atan2(look[1]-eye[1],Math.hypot(dx,dz)));
       }
       const stop=()=>{
+        wireframe?.dispose();
+        wireframe=undefined;
         if(stopMonsterMist){stopMonsterMist();stopMonsterMist=undefined;}
         dnaHelixEntity=undefined;
         stream?.dispose();
@@ -449,7 +458,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       mode=player.roomLab||lobby?'lab':'dive';
       if(mode==='lab'){
         const lab=query.get('room-lab');
-        const deckGallery=lab==='l0', containers=lab==='containers', monsters=lab==='monsters';
+        const deckGallery=lab==='l0'||lab==='collision', containers=lab==='containers', monsters=lab==='monsters';
         if(lobby){
           arrangement=lobbyGallery();
           const {pieces}=arrangement;
@@ -658,7 +667,13 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           void mist.await().catch(error=>{failure=error;});
           stopMonsterMist=()=>{void mist.dispose();};
         }
-        arrangement??=lab==='combat'?combatGallery():lab==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);
+        arrangement??=lab==='collision'?collisionLab(seed):lab==='combat'?combatGallery():lab==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);
+        if(lab==='ship' && collisionDebug){
+          for(const {name,eye,look} of shipCollisionViews(seed,BREACH_HOLD_X[0])){
+            arrangement.stationIds!.push(name);
+            arrangement.views.splice(-1,0,{eye,look});
+          }
+        }
         if(lab==='ship' && query.get('station')==='submarine'){
           const at=arrangement.pieces.find(p=>p.key==='submarine')!.pos;
           arrangement.views.push({eye:add(at,[4.4,1.8,3.7]),look:at});
@@ -782,7 +797,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       }
       if (!player.tutorialMode && !lobby) {
         stream=createFreighterStream(ctx,config,arrangement!.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
-          mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery);
+          mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery,collisionDebug);
         if(mode==='dive'){
           await stream.loadEntry();
           if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
@@ -823,7 +838,22 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
          if(lobbyRequest)view=LOBBY_STATIONS.indexOf(lobbyRequest.toStation);
         const lab=query.get('room-lab');
         const combat=!!shipAI||lab==='combat'||lab==='arena';
-         if(mode==='lab'&&(!lobby||lobbyPreview)&&!launchingLobby){
+        if(collisionDebug && stream){
+          const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
+          const swap=input.justPressedCode('KeyB'),toggle=input.justPressedCode('KeyV');
+          if(swap)legacyCargo=stream.toggleCargoCollision();
+          if(toggle)showCollision=!showCollision;
+          if(swap||toggle){
+            wireframe?.dispose();
+            wireframe=undefined;
+            console.info(`[collision] ${legacyCargo?'old':'new'} / wireframe ${showCollision?'on':'off'}`);
+          }
+          if(showCollision){
+            wireframe??=createCollisionWireframe(world,assets,legacyCargo);
+            collisionStats=wireframe.draw(stream.cargoBodies());
+          }else if(toggle)collisionStats={cargoBodies:0,otherBodies:0,edges:0};
+        }
+        if(mode==='lab'&&(!lobby||lobbyPreview)&&!launchingLobby){
           const input=world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY).keyboard;
           const n=arrangement!.views.length;
           // 木桩靶场与实怪场：数字键、F、PageUp/Down 都归战斗沙盒，不做机位跳转。
@@ -888,7 +918,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         stream?.update(dt,p=>{
           if(mode==='lab'){
             if(shipAI)return 55;
-            if(combat||lab==='l0'||lab==='containers'||lab==='monsters')return 35;
+            if(combat||lab==='l0'||lab==='collision'||lab==='containers'||lab==='monsters')return 35;
             if(heavy||breach||mediumLab||smallLab||finale)return 48;
           }
           if(p.key.startsWith('seabed-'))return 65;

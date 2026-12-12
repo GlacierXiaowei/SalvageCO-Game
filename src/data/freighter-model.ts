@@ -1,12 +1,88 @@
 import { seabedPieces } from './seabed-model.ts';
 import { upperHullPieces } from './l1-l2-assets.ts';
-import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
+import { TUNING } from './config.ts';
+import { CARGO_DECK_BREAKS, RoomParts, type RoomSolid } from './room-models.ts';
 import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES, SUB_DIVE } from './room-modules.ts';
+import { quatMul, turnY, type Quat } from '../logic/placement.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 import { cbox, custom, cyl, rod, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
 export type HullGroup = 'bow'|'mid'|'stern'|'topsides';
 export type HullPiece = { key:string; group:HullGroup; parts:RoomParts; pos:V3 };
+export const hullLegacySolids = new WeakMap<RoomParts,RoomParts['solids']>();
+const swimmerDiameter = 2*TUNING.playerRadius;
+type ShellSolid = RoomSolid & {quat:Quat};
+
+function replaceHullSolids(p:RoomParts, solids:RoomSolid[]) {
+  if(solids.length>=p.solids.length)return;
+  hullLegacySolids.set(p,p.solids);
+  p.solids=solids;
+}
+
+function envelope(solids:readonly RoomSolid[]):RoomSolid {
+  const min:[number,number,number]=[Infinity,Infinity,Infinity],max:[number,number,number]=[-Infinity,-Infinity,-Infinity];
+  for(const b of solids)for(let i=0;i<3;i++){
+    min[i]=Math.min(min[i],b.min[i]);max[i]=Math.max(max[i],b.max[i]);
+  }
+  return {min,max};
+}
+
+// Preserve height and window edges. Only adjacent strips sharing a face height
+// can merge, and a contour may drift at most half a swimmer's diameter.
+function joinHullStrips(solids:readonly RoomSolid[], drift=swimmerDiameter/2) {
+  const runs:{box:RoomSolid; zMin:number; zMax:number}[]=[];
+  for(const b of [...solids].sort((a,b)=>a.min[0]-b.min[0])){
+    const run=runs.find(r=>r.box.max[0]===b.min[0]&&r.box.min[1]===b.min[1]&&r.box.max[1]===b.max[1]
+      &&r.box.min[2]<b.max[2]&&b.min[2]<r.box.max[2]
+      &&Math.max(r.zMin,b.min[2])-Math.min(r.box.min[2],b.min[2])<=drift
+      &&Math.max(r.box.max[2],b.max[2])-Math.min(r.zMax,b.max[2])<=drift);
+    if(run){
+      run.box=envelope([run.box,b]);
+      run.zMin=Math.max(run.zMin,b.min[2]);run.zMax=Math.min(run.zMax,b.max[2]);
+    }else runs.push({box:b,zMin:b.min[2],zMax:b.max[2]});
+  }
+  return runs.map(r=>r.box);
+}
+
+function shellPanel(solids:readonly RoomSolid[],side:number,level=false) {
+  // Fit the outer face, so even at the stems the deep transverse returns do
+  // not turn the whole bay into a solid volume.
+  let w=0,x=0,y=0,z=0,xx=0,yy=0,xy=0,xz=0,yz=0;
+  for(const b of solids){
+    const a=(b.max[0]-b.min[0])*(b.max[1]-b.min[1]);
+    const u=(b.min[0]+b.max[0])/2,v=(b.min[1]+b.max[1])/2,d=side<0?b.min[2]:b.max[2];
+    w+=a;x+=a*u;y+=a*v;z+=a*d;xx+=a*u*u;yy+=a*v*v;xy+=a*u*v;xz+=a*u*d;yz+=a*v*d;
+  }
+  xx-=x*x/w; yy-=y*y/w; xy-=x*y/w; xz-=x*z/w; yz-=y*z/w;
+  const det=xx*yy-xy*xy;
+  const sx=level||det<=unit**2 ? (xx>0?xz/xx:0) : (xz*yy-yz*xy)/det;
+  const sy=level||det<=unit**2 ? 0 : (yz*xx-xz*xy)/det;
+  const yaw=Math.atan(-sx), roll=Math.atan(sy/Math.hypot(1,sx));
+  const c=Math.cos(yaw),s=Math.sin(yaw),d=Math.cos(roll),t=Math.sin(roll);
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const b of solids)for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]]){
+    // Keep the solid skin thickness, but do not copy the old stem fill.
+    const outer=side<0?b.min[2]:b.max[2];
+    const inner=level?(side<0?b.max[2]:b.min[2]):outer-side*Math.min(.5,b.max[2]-b.min[2]);
+    for(const z of [outer,inner]){
+      const u=c*x-s*z, v=s*x+c*z;
+      const p=[u,d*y+t*v,-t*y+d*v];
+      for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}
+    }
+  }
+  const [u,v,n]=lo.map((l,i)=>(l+hi[i])/2), depth=t*v+d*n;
+  const center=[c*u+s*depth,d*v-t*n,-s*u+c*depth];
+  const half=lo.map((l,i)=>(hi[i]-l)/2);
+  const box:ShellSolid={min:[center[0]-half[0],center[1]-half[1],center[2]-half[2]],
+    max:[center[0]+half[0],center[1]+half[1],center[2]+half[2]],
+    quat:quatMul(turnY(yaw),[Math.sin(roll/2),0,0,Math.cos(roll/2)])};
+  const extent=[Math.abs(c)*half[0]+Math.abs(s*t)*half[1]+Math.abs(s*d)*half[2],
+    Math.abs(d)*half[1]+Math.abs(t)*half[2],
+    Math.abs(s)*half[0]+Math.abs(c*t)*half[1]+Math.abs(c*d)*half[2]];
+  const bounds:RoomSolid={min:[center[0]-extent[0],center[1]-extent[1],center[2]-extent[2]],
+    max:[center[0]+extent[0],center[1]+extent[1],center[2]+extent[2]]};
+  return {box,bounds};
+}
 const steel='door-frame';
 const unit=1/32;
 const quantize=(v:number)=>Math.round(v/unit)*unit;
@@ -79,6 +155,7 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
       flush(i);last={a,b,start:i,paint};
     }
   }
+  const shellEnd=p.solids.length;
   if(!lower){
     // A single upright section owns the deck joint, the bulwark and its cap.
     // Merge straight runs so neighbouring shell courses cannot show through the deck.
@@ -103,6 +180,8 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
       i=end;
     }
   }
+  const bulwarkEnd=p.solids.length;
+  const headers:RoomSolid[]=[],jambs:RoomSolid[]=[],sills:RoomSolid[]=[];
   // Match the torn sill and header of the inner cargo liner, bay by bay.
   if(lower&&side<0)for(let i=0;i<4;i+=.25){
     const dx=x+i+.125-breachX;
@@ -110,15 +189,18 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
     const j=Math.floor(dx+4),edge=j<0||j>7;
     const head=edge?1.875:[2.25,2.75,3,3.1875,3,3.125,2.875,2.375][j]+(j===1?.5:.28125);
     const rim=-quantize(waterplane(x+i,-36+head))-.21875;
+    const headerStart=p.solids.length;
     p.block([i,.5+head,rim],[i+.25,.5+head+.125,-7],'hull-steel-alt');
     for(let y=-36+head+.125;y< -32;y+=.25){
       const hi=Math.min(-32,y+.25),w=quantize(waterplane(x+i,hi));
       p.block([i,y-base,-w-.21875],[i+.25,hi-base,-quantize(waterplane(x+i,y))],'hull-red');
     }
+    headers.push(envelope(p.solids.slice(headerStart)));
     // At each intact jamb a folded return closes the void between the liner
     // and the curved shell. The severed ribs project into the opening inboard of it.
     if(Math.abs(dx)===4.625){
       const left=dx<0?i:i+.25-3*unit;
+      const jambStart=p.solids.length;
       // The rim above and the sill below already run through to the liner.
       for(let y=-36+.5;y< -36+head;){
         const hi=Math.min(y+.25,-36+head);
@@ -126,11 +208,12 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
         p.block([left,y-base,-outer],[left+3*unit,hi-base,-7],'hull-steel-alt');
         y=hi;
       }
-
+      jambs.push(envelope(p.solids.slice(jambStart)));
     }
     const innerBottom=(a:number,b:number,surface:number)=>{
       const outer=quantize(waterplane(x+i,base+surface))+.21875;
       p.block([a,0,-outer],[b,surface,-7],'hull-red');
+      sills.push(p.solids.at(-1)!);
       p.block([a,surface-unit,-outer+unit],[b,surface,-7],'deck-plate-b',false);
     };
     let cursor=i;
@@ -144,13 +227,69 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
     }
     if(cursor<i+.25)innerBottom(cursor,i+.25,.5+sill);
   }
-  return p;
+  const skin=p.solids.slice(0,shellEnd), bulwark=p.solids.slice(shellEnd,bulwarkEnd);
+  const breach=[...joinHullStrips(headers),...jambs,...joinHullStrips(sills)];
+  hullLegacySolids.set(p,p.solids);
+  p.solids=breach;
+  return {p,skin,bulwark};
+}
+
+type ShellBay = ReturnType<typeof shellBay> & {x:number};
+export const hullActivationBounds=new WeakMap<RoomParts,RoomSolid>();
+
+function mergeShellRun(bays:ShellBay[],side:number,breachX:number,lower:boolean) {
+  const nearBreach=(x:number)=>lower&&side<0&&x<breachX+4.75&&x+4>breachX-4.75;
+  function emit(run:ShellBay[],solids:RoomSolid[],level:boolean) {
+    if(!solids.length)return;
+    const x=envelope(solids), mid=(x.min[0]+x.max[0])/2;
+    const owner=run.reduce((a,b)=>Math.abs(b.x+2-mid)<Math.abs(a.x+2-mid)?b:a);
+    const shift=(b:RoomSolid):RoomSolid=>({...b,min:[b.min[0]-owner.x,b.min[1],b.min[2]],
+      max:[b.max[0]-owner.x,b.max[1],b.max[2]]});
+    const {box,bounds}=shellPanel(solids,side,level);
+    owner.p.solids.push(shift(box));
+    const prior=hullActivationBounds.get(owner.p)??envelope(hullLegacySolids.get(owner.p)!);
+    // The broad phase must follow the complete strip, including both ends
+    // outside the mesh bay that owns this collider.
+    hullActivationBounds.set(owner.p,envelope([prior,shift(bounds)]));
+  }
+  const worldX=(b:RoomSolid,x:number):RoomSolid=>({min:[b.min[0]+x,b.min[1],b.min[2]],max:[b.max[0]+x,b.max[1],b.max[2]]});
+  // Put joins at bay boundaries. Use shorter angled panels near the flared
+  // stems and run long strips down the sides, stopping at the breach bays.
+  const limits=[-54,-46,-42,-34,-14,6,38,42,46,50,54,58];
+  let run:ShellBay[]=[];
+  for(const b of bays){
+    if(limits.includes(b.x)||nearBreach(b.x)||run.some(a=>nearBreach(a.x))){
+      emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),!lower&&b.x<=-46);
+      run=[];
+    }
+    run.push(b);
+  }
+  emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),false);
+  if(lower)return;
+  // The bulwark is vertical. Keep its top heights and the boarding notch.
+  const rails=new Map<string,RoomSolid[]>();
+  for(const b of bays)for(const solid of b.bulwark){
+    const s=worldX(solid,b.x), end=s.max[0];
+    const key=(limits.find(x=>end<=x)??58)+'/'+s.max[1];
+    const list=rails.get(key)??[];
+    list.push(s);rails.set(key,list);
+  }
+  for(const solids of rails.values()){
+    // Equal-height runs on either side of the gate are separate.
+    let strip:RoomSolid[]=[];
+    for(const s of solids){
+      if(strip.length&&strip[strip.length-1].max[0]<s.min[0]){emit(bays,strip,true);strip=[];}
+      strip.push(s);
+    }
+    emit(bays,strip,true);
+  }
 }
 
 function propulsion() {
   const p=new RoomParts('stern-gear');
   p.drum(0,[0,1.25,0],.25,2.25,'hull-steel',true);
   p.drum(0,[1.75,1.25,0],.375,.4375,'marine-brass',true);
+  const bladeStart=p.solids.length-1;
   for(let blade=0;blade<5;blade++){
     const angle=blade*2*Math.PI/5;
     for(let k=0;k<6;k++){
@@ -159,12 +298,18 @@ function propulsion() {
       p.rbox([1.65+k*.04,y-w,z-w],[1.97+k*.04,y+w,z+w],.09,'marine-brass',true);
     }
   }
+  const propeller=envelope(p.solids.slice(bladeStart));
   p.drum(1,[3.5,3.0,0],.1875,1.875,'hull-steel',true);
+  const rudder=p.solids.length-1;
   for(let i=0;i<12;i++){
     const lo=3.1875+i*unit,hi=5.125-i*2*unit,y=i*.1875;
     p.block([lo,y,-.15625],[hi,y+.1875,.15625],'hull-steel');
     if(i>0&&i<11)p.block([lo+unit,y,-.15625],[hi-unit,y+.1875,.15625],'hull-rudder',false);
   }
+  // Retain the exposed section of shaft and combine the rudder and stock.
+  const shaft=p.solids[0];
+  replaceHullSolids(p,[{min:[-1.25,shaft.min[1],shaft.min[2]],max:shaft.max},
+    propeller,envelope(p.solids.slice(rudder))]);
   return p;
 }
 
@@ -293,6 +438,8 @@ function weatherDecks():HullPiece[] {
       x=hi;
     }
   }
+  for(const {parts,pos} of groups.values())
+    replaceHullSolids(parts,pos[1]===-26?[envelope(parts.solids)]:joinHullStrips(parts.solids));
   return [...groups.values()];
 }
 
@@ -477,16 +624,24 @@ export function subDetail(){
 export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
   const out:HullPiece[]=[];
   const place=(key:string,group:HullGroup,parts:RoomParts,pos:V3)=>out.push({key,group,parts,pos});
-  for(let x=-58;x<58;x+=4)for(const lower of [true,false])for(const side of [-1,1]){
-    const parts=shellBay(x,side,breachX,lower);
-    if(parts.solids.length)place((lower?'b2-':'freeboard-')+(x+58)+'-'+(side<0?'port':'starboard'),
-      x< -20?'bow':x<20?'mid':'stern',parts,[x,lower?-36.5:-32,0]);
+  const shellRuns=Array.from({length:4},()=>[] as ShellBay[]);
+  for(let x=-58;x<58;x+=4){
+    for(const [i,[lower,side]] of [[true,-1],[true,1],[false,-1],[false,1]].entries()){
+      const isLower=lower===true, sign=side===-1?-1:1;
+      const b=shellBay(x,sign,breachX,isLower);
+      if(!hullLegacySolids.get(b.p)!.length)continue;
+      shellRuns[i].push({...b,x});
+      place((isLower?'b2-':'freeboard-')+(x+58)+'-'+(sign<0?'port':'starboard'),
+        x< -20?'bow':x<20?'mid':'stern',b.p,[x,isLower?-36.5:-32,0]);
+    }
   }
+  shellRuns.forEach((bays,i)=>mergeShellRun(bays,i%2===0?-1:1,breachX,i<2));
   const bulb=new RoomParts('bulb');
   for(let n=0;n<18;n++){
     const r=Math.sqrt(1-((n+.5-9)/9)**2);
     bulb.drum(0,[n*.25,0,0],1.25*r,.125,'hull-red',true);
   }
+  replaceHullSolids(bulb,[envelope(bulb.solids)]);
   place('bow-bulb','bow',bulb,[-49,-35.65,0]);
   place('stern-gear','stern',propulsion(),[49,-35.875,0]);
   out.push(...weatherDecks(),...seabedPieces(breachX));

@@ -4,7 +4,13 @@ import { MeshFilter, MeshRenderer, PointLight, SpotLight } from '@forgeax/engine
 import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
+import type { CargoSolid } from '../data/l0-cargo.ts';
+import { hullActivationBounds, hullLegacySolids } from '../data/freighter-model.ts';
+import { l0ExteriorLegacySolids, l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
+import { upperLegacySolids } from '../data/l1-l2-assets.ts';
+import { seabedLegacySolids } from '../data/seabed-model.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
+import { quatMul, type Quat } from '../logic/placement.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
 import { BOARDING, DIVE_BOUNDS, SUB_DIVE } from '../data/room-modules.ts';
 import { add, rotate, doorCenterOffset, type Piece } from '../logic/freighter-layout.ts';
@@ -38,7 +44,7 @@ export function isEntryPiece(p:Piece){
 }
 
 export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],originX:number,mediumLab:boolean,
-  report?:(loaded:number,total:number)=>void, aiGallery?:ShipGallery){
+  report?:(loaded:number,total:number)=>void, aiGallery?:ShipGallery, collisionDebug=false){
   const {world,assets:assetsApi,salvagePlayer:player}=ctx;
   if(!assetsApi)throw new Error('Freighter requires assets');
   type Mesh=ReturnType<Awaited<ReturnType<typeof assetsApi.load<'mesh'>>>['unwrap']>;
@@ -65,6 +71,8 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   const surfaces=Promise.all([...config.materials,config.deckMaterial].map(material));
   report?.(0,priority.length);
   const nearbyPhysics=new Map<Piece,{create:()=>EntityHandle[];distance:()=>number;bodies:EntityHandle[]}>();
+  const cargoDebug=collisionDebug?new Map<Piece,{bodies:()=>EntityHandle[];swap:()=>void}>():undefined;
+  let legacyCargo=false;
   const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
   const swings=new Map<Piece,{animate:(dt:number)=>void; aimAway:()=>void}>();
   const doorDistance=(p:Piece)=>{
@@ -75,6 +83,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   const doorColliders=new Map<Piece,EntityHandle[]>();
   const release=(p:Piece)=>{
     const entry=mounted.get(p)!;
+    cargoDebug?.delete(p);
     swings.delete(p);
     const freight=nearbyPhysics.get(p);
     if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
@@ -105,7 +114,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     let pivot=add(p.pos,rotate(doorCenterOffset(half,openAngle,p.hingeDepth??0,p.flipHinge),p.turns));
     const parts=p.parts();
     let yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*openAngle;
-    let quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+    let quat:Quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
     const position=(v:V3)=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
       pivot[1]+v[1],pivot[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
 
@@ -135,9 +144,18 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
-    const spawnSolids=()=>parts.solids.map(({min,max})=>{
+    const hullLegacy=hullLegacySolids.get(parts);
+    const seabedLegacy=seabedLegacySolids.get(parts);
+    const exteriorLegacy=hullLegacy??(collisionDebug?(seabedLegacy??upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
+    const oldModel=collisionDebug&&Object.hasOwn(l0LegacyCollisionModels,p.key)
+      ?l0LegacyCollisionModels[p.key]:undefined;
+    const compare=collisionDebug&&(exteriorLegacy!==undefined||oldModel!==undefined);
+    let oldSolids=exteriorLegacy;
+    const spawnSolids=()=>((compare&&legacyCargo
+      ? (oldSolids??=oldModel!().solids)
+      : parts.solids) as CargoSolid[]).map(({min,max,quat:localQuat})=>{
       const local:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
-      const entity=world.spawn({component:Transform,data:{pos:position(local),quat}},
+      const entity=world.spawn({component:Transform,data:{pos:position(local),quat:localQuat?quatMul(quat,localQuat):quat}},
         {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
         {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap();
       return entity;
@@ -155,14 +173,32 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       // Hull strips and mud tiles have off-centre origins. Keep the exact
       // solids active around the diver, even at a neighbouring tile corner.
       const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
-      for(const {min,max} of parts.solids)for(let i=0;i<3;i++){
+      const span=hullActivationBounds.get(parts);
+      for(const {min,max} of span?[span]:hullLegacy??(compare&&seabedLegacy?[...seabedLegacy,...parts.solids]:parts.solids))for(let i=0;i<3;i++){
         low[i]=Math.min(low[i],min[i]);high[i]=Math.max(high[i],max[i]);
       }
       const distance=p.key.startsWith('l0-freight-')?()=>gap(p):()=>Math.hypot(...player.position.map((v,i)=>{
         const q=v-p.pos[i]-(i===0?originX:0);return Math.max(low[i]-q,0,q-high[i]);
       }));
-      nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
+      if(parts.solids.length||compare)nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
     }else entities.push(...spawnSolids());
+    if(compare){
+      const nearby=nearbyPhysics.get(p);
+      // Lights and decals are appended after the static collider span.
+      let staticBodyCount=nearby?0:entities.length-1;
+      const bodies=()=>nearby?nearby.bodies:entities.slice(1,1+staticBodyCount);
+      cargoDebug!.set(p,{bodies,swap(){
+        const active=bodies();
+        if(nearby&&!active.length&&nearby.distance()>=9)return;
+        for(const entity of active)world.despawn(entity).unwrap();
+        const next=spawnSolids();
+        if(nearby)nearby.bodies=next;
+        else{
+          entities.splice(1,staticBodyCount,...next);
+          staticBodyCount=next.length;
+        }
+      }});
+    }
     if(p.opened!==undefined){
       const aimAway=()=>{
         if(p.fixedSwing||progress!==0)return;
@@ -245,6 +281,14 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       }));
     },
     get mounted(){return mounted.size;}, get ready(){return ready;},
+    *cargoBodies(){
+      if(cargoDebug)for(const entry of cargoDebug.values())yield* entry.bodies();
+    },
+    toggleCargoCollision(){
+      legacyCargo=!legacyCargo;
+      if(cargoDebug)for(const entry of cargoDebug.values())entry.swap();
+      return legacyCargo;
+    },
     toggleDoor(){
       const match=[...swings].filter(([p])=>doorDistance(p)<=3).sort(([a],[b])=>doorDistance(a)-doorDistance(b))[0];
       if(!match)return;
