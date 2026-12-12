@@ -5,12 +5,14 @@ import type { ContractOffer } from '../../src/logic/contract-board.ts';
 import type { EquipmentId } from '../../src/logic/equipment-bay.ts';
 import type { publicCompany } from '../../src/logic/projection.ts';
 import {
-  creditAmount, popBackButton, popButton, popCashCapsule, popKeycap, popPagerButton, popPotentialEntry,
+  creditAmount, popBackButton, popButton, popCashCapsule, popKeycap, popPagerButton, popPanel, popPotentialEntry,
   popSquareSlot, vectorPath, type UiFactoryContext,
 } from './components.ts';
 import { ITEM_ICONS, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
 import { iconImg } from './pop-plate.ts';
-import { CHAMFERS, COLORS, CONTRACT_ART, CONTRACT_LAYOUT, STAGE, STROKES, chamferPolygonPath } from './tokens.ts';
+import {
+  CHAMFERS, COLORS, CONTRACT_ART, CONTRACT_LAYOUT, POTENTIAL_LAYOUT, STAGE, STROKES, TREASURE_LAYOUT, chamferPolygonPath,
+} from './tokens.ts';
 
 type CompanyProjection = ReturnType<typeof publicCompany>;
 
@@ -331,8 +333,79 @@ export function renderContractBoard(
   const sign = primaryAction(ctx, 'sign');
   actions.append(sign, refreshButton(ctx));
   attachCarousel(viewport, track, cards, board, cash, sign, previous, next, initialOfferId, onSelectOffer);
-  page.append(boardHeader(ctx, cash, refreshTickets), viewport, previous, next, actions);
+  page.append(
+    boardHeader(ctx, cash, refreshTickets),
+    popButton(ctx, { label: '合同说明', tier: 'flat', action: 'contract-info', className: 'contract-info' }),
+    viewport, previous, next, actions,
+  );
   return page;
+}
+
+const CONTRACT_INFO_RULES = [
+  ['探索范围', 'B、C 级合同仅开放甲板及上层建筑；A 级及以上合同开放沉船的所有区域'],
+  ['水下威胁', '高等级合同将出现更危险的生物；随着探险的深入，生物也会不断刷新'],
+  ['打捞收益', '高等级合同更容易发现珍贵宝箱\nA 级合同及以上有概率刷新宝藏房，S 级合同及以上有概率刷新保险箱，均需使用撬棍开启'],
+  ['入场费用', '合同费用将在出发时一次性扣除且不予退回'],
+] as const;
+
+export function renderContractInfo(ctx: UiFactoryContext): HTMLElement {
+  const L = TREASURE_LAYOUT;
+  const r = L['modal-dot-size'] / 2;
+  const { root, body } = popPanel(ctx, {
+    title: '合同等级说明',
+    className: 'treasure-info-panel potential-modal contract-info-modal',
+    closeAction: 'close-modal',
+    headerWedge: [L['modal-wedge-top'], L['modal-wedge-bottom']],
+    decorate: () => Array.from({ length: 3 }, (_, row) => Array.from({ length: 6 }, (_, col) => {
+      const x = L['modal-dot-x'] + r + col * L['modal-dot-step-x'] + (row % 2) * L['modal-dot-stagger'];
+      const y = L['modal-dot-y'] + r + row * L['modal-dot-step-y'];
+      return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + COLORS.halftoneDark + '"/>';
+    }).join('')).join(''),
+  });
+  root.dataset.modalKind = 'contract-info';
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', '合同等级说明');
+
+  const rules = node(ctx, 'dl', 'potential-rules contract-info-rules');
+  for (const [label, copy] of CONTRACT_INFO_RULES) {
+    const row = node(ctx, 'div', 'potential-rule-row');
+    const tag = node(ctx, 'dt', 'potential-modal-tag potential-modal-tag--normal');
+    ctx.draw(tag, (w, h) => ({
+      markup: vectorPath(chamferPolygonPath(w, h, POTENTIAL_LAYOUT['modal-tag-cut']), COLORS.ink),
+    }));
+    tag.append(node(ctx, 'span', '', label));
+    row.append(tag, node(ctx, 'dd', 'potential-rule-copy', copy));
+    rules.append(row);
+  }
+
+  body.append(rules, popButton(ctx, {
+    label: '确认',
+    tier: 'm',
+    variant: 'primary',
+    shadow: 'yellow',
+    action: 'close-modal',
+    className: 'pop-modal-confirm-btn treasure-info-confirm',
+  }));
+  return root;
+}
+
+export function createContractGuideTracker(post: (message: Record<string, unknown>) => void) {
+  let pending = false;
+  return {
+    reset() { pending = false; },
+    syncState(seen?: boolean) { if (seen) pending = false; },
+    onClose(kind: string | undefined, s: { contractGuideSeen?: boolean; tutorialFlow?: { active: boolean }; lobbyPreview?: boolean } | null, preview: boolean) {
+      if (kind !== 'contract-info' || !s || s.contractGuideSeen || pending || s.tutorialFlow?.active || s.lobbyPreview || preview) return;
+      pending = true;
+      post({ action: 'contract-guide-seen' });
+    },
+    shouldAutoOpen(s: { saveLoaded?: boolean; screen?: string; lobbyPreview?: boolean; gallery?: string | null; roomLab?: boolean; tutorialFlow?: { active: boolean }; contractGuideSeen?: boolean } | null, page: string, blocked: boolean): boolean {
+      return !!s && !!s.saveLoaded && s.screen === 'base' && page === 'contracts'
+        && !s.lobbyPreview && !s.gallery && !s.roomLab && !blocked
+        && !s.tutorialFlow?.active && !s.contractGuideSeen && !pending;
+    },
+  };
 }
 
 function prepSlot(

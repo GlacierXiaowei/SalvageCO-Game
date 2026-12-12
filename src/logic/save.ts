@@ -23,6 +23,7 @@ export interface SaveData {
   seed: number; boardSeed: number; refreshTickets: number;
   tutorialDone?: boolean;
   skipTutorial?: boolean;
+  contractGuideSeen?: boolean;
   gameMode?: 'normal' | 'fast';
   tutorial?: { completed: boolean; phase?: 'lobby_prep' | 'lobby_outro' };
 }
@@ -53,6 +54,7 @@ export function toSave(session: Session, tutorialDone = session.tutorialDone) {
     potential: { ...company.potential },
     treasure: { ...company.treasure, ownedSkins: [...company.treasure.ownedSkins] },
     refreshTickets: company.refreshTickets, tutorialDone, skipTutorial: session.skipTutorial,
+    contractGuideSeen: session.contractGuideSeen,
     ...(!tutorialDone && session.tutorialPhase !== 'done' ? {
       tutorial: { completed: false, phase: session.tutorialPhase === 'underwater' ? 'lobby_prep' : session.tutorialPhase },
     } : {}),
@@ -120,12 +122,13 @@ function parseTreasure(raw: unknown): TreasureState | null {
 }
 
 /** 校验外部读回来的数据；任何一项不对就整份不要，按新档开始。 */
-export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; potential: CorePotentialState; tutorialDone: boolean }) | null {
+export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; potential: CorePotentialState; tutorialDone: boolean; contractGuideSeen: boolean }) | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const data = raw as Partial<SaveData>;
   if (data.version !== SAVE_VERSION) return null;
   if (data.tutorialDone !== undefined && typeof data.tutorialDone !== 'boolean') return null;
   if (data.skipTutorial !== undefined && typeof data.skipTutorial !== 'boolean') return null;
+  if (data.contractGuideSeen !== undefined && typeof data.contractGuideSeen !== 'boolean') return null;
   if (data.gameMode !== undefined && data.gameMode !== 'normal' && data.gameMode !== 'fast') return null;
   if (data.tutorial !== undefined && (!isRecord(data.tutorial) || typeof data.tutorial.completed !== 'boolean')) return null;
   const tutorialPhase = data.tutorial?.phase;
@@ -154,6 +157,7 @@ export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; 
     upgrades: legacy,
     kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets,
     tutorialDone: data.tutorialDone ?? data.tutorial?.completed ?? false, skipTutorial: data.skipTutorial ?? false,
+    contractGuideSeen: data.contractGuideSeen ?? false,
     ...(data.gameMode ? { gameMode: data.gameMode } : {}),
     ...(data.tutorial ? { tutorial: { ...data.tutorial } } : {}),
     equipment, profile, treasure, potential };
@@ -169,6 +173,7 @@ export function applySave(session: Session, raw: unknown): SaveData | null {
   session.lastTreasureBatch = null;
   session.gameMode = data.gameMode ?? 'normal';
   session.skipTutorial = data.skipTutorial ?? false;
+  session.contractGuideSeen = data.contractGuideSeen ?? false;
   session.tutorialDone = data.tutorial?.completed ?? data.tutorialDone ?? false;
   session.tutorialPhase = !session.tutorialDone && !session.skipTutorial ? data.tutorial?.phase ?? 'done' : 'done';
   session.seed = Math.max(session.seed, data.seed);

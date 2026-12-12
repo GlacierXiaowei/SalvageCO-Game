@@ -125,6 +125,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     await settle();
   };
   const session = createSession(1);
+  session.contractGuideSeen = true;
   session.company.sold = 25000;
   const state = (saveLoaded = true, screen: 'base' | 'result' | 'dive' = 'base', newGameSequence = 0,
     startSequence = actions.includes('start') ? 1 : 0,
@@ -134,6 +135,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
       sceneLoadProgress: number; sceneLoadStage: string; diveWarmupRequested: boolean;
     }> = {}) => {
     const s = createSession(1);
+    s.contractGuideSeen = true;
     s.company.sold = session.company.sold;
     s.board = session.board;
     if (screen === 'result') {

@@ -119,6 +119,7 @@ export function publicSession(session: Session, tutorial?: TutorialDiveProjectio
     screen: session.screen, panel: session.panel, selected: session.contract, company: publicCompany(session),
     board: session.board.map(offer => ({ ...offer, layers: [...offer.layers], outputs: [...offer.outputs] })),
     selectedOfferId: session.selectedOfferId, refreshTickets: session.company.refreshTickets,
+    contractGuideSeen: session.contractGuideSeen,
     tutorialFlow,
     potential: { ...session.company.potential },
     lightRatio: lightMax === Infinity ? 1 : Math.min(1, session.dive.lightSeconds / lightMax),

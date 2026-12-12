@@ -132,6 +132,9 @@
   --fx-board-bar-height: 84px;
   --fx-board-margin: 44px;
   --fx-board-help-top: 108px;
+  --fx-board-info-width: 120px;
+  --fx-board-info-height: 44px;
+  --fx-board-info-cut: 8px;
   --fx-board-back-top: 11px;
   --fx-board-title-x: 266px;
   --fx-board-title-top: 14px;
@@ -4187,6 +4190,17 @@ button.pop-slot {
   position: absolute;
   left: var(--fx-board-margin);
   top: var(--fx-board-back-top);
+}
+
+.contract-info {
+  position: absolute;
+  top: var(--fx-board-help-top);
+  right: var(--fx-board-margin);
+  width: var(--fx-board-info-width);
+  --fx-btn-font: var(--fx-font-size-body);
+  --fx-btn-height: var(--fx-board-info-height);
+  --fx-btn-chamfer: var(--fx-board-info-cut);
+  z-index: 1;
 }
 
 .contracts-heading,

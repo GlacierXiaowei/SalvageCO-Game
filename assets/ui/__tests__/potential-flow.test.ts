@@ -38,6 +38,7 @@ async function mount() {
   Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
 
   const session = createSession(11);
+  session.contractGuideSeen = true;
   session.company.profile.merit = 25000;
   const actions: Array<{ action: string; id?: string; offerId?: string }> = [];
   let sceneReady = false;

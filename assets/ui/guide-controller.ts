@@ -11,7 +11,7 @@ import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
 import { loadUserSettings, parseUserSettings, platformStore, saveUserSettings, type SaveStore } from './save-store.ts';
 import { clearEquipmentDraft, createEquipmentPageState, syncEquipmentTransactions } from './equipment-pages.ts';
-import { renderCockpitPage, renderDivePrep } from './contract-pages.ts';
+import { createContractGuideTracker, renderCockpitPage, renderDivePrep } from './contract-pages.ts';
 import { renderHubPage } from './hub-pages.ts';
 import { renderStartPage, type SettingsAudioControls, type SettingsGraphicsControls } from './start-pages.ts';
 import { vectorPath } from './components.ts';
@@ -44,6 +44,7 @@ export async function createGuideUi(
   let diving = false;
   let resultCurtainCovered = false;
   let prevScreen: State['screen'] | null = null;
+  const contractGuide = createContractGuideTracker(post);
   const equipmentPage = createEquipmentPageState();
   const transitionQueue = createSingleFlightQueue();
 
@@ -60,8 +61,10 @@ export async function createGuideUi(
       if (top && (top.element.dataset.modalPhase !== 'open' || !top.panel.contains(target))) return;
       if (lobby && !(top && action === 'menu-start' && !wantLobbyPreview)) {
         if (top && action === 'menu-start') modals.escape(top);
-        else if (top) modals.handleAction(action, target);
-        else if (!router.spatialBusy && router.lobbyStation === 'hub'
+        else if (top) {
+          if (action === 'close-modal') onModalClose(top.spec.kind);
+          modals.handleAction(action, target);
+        } else if (!router.spatialBusy && router.lobbyStation === 'hub'
           && (action === 'hub-menu' || action === 'open-profile')) modals.handleAction(action, target);
         else router.handleLobbyAction(action, target);
         return;
@@ -86,6 +89,7 @@ export async function createGuideUi(
         return;
       }
       if (handleInventoryAction(action, target)) return;
+      if (top && action === 'close-modal') onModalClose(top.spec.kind);
       if (modals.handleAction(action, target)) return;
       if (action === 'toggle-showcase') { showcaseOpen = !showcaseOpen; renderLocalModals(); return; }
       if (action === 'showcase-feedback') { updateShowcase(target); return; }
@@ -280,6 +284,8 @@ export async function createGuideUi(
     onBagItemRemoved: index => notifyBagRemoved(index),
   });
   const { topModal, leaveModal, pushModal, openPause, openUnfinished, clearModalStack, renderLocalModals } = modals;
+  const onModalClose = (kind?: string) => contractGuide.onClose(kind, latestState, isPreview || wantShowcase);
+  const maybeAutoOpenContractGuide = (s: State | null) => { if (contractGuide.shouldAutoOpen(s, basePage, isPreview || wantShowcase || loadingFlow.loading || router.spatialBusy || transitionQueue.isBusy() || !!topModal())) pushModal({ kind: 'contract-info' }); };
   const router: ReturnType<typeof createSpatialRouter> = createSpatialRouter(view, {
     get latestState() { return latestState; },
     get disposed() { return disposed; },
@@ -351,7 +357,7 @@ export async function createGuideUi(
       const top = topModal();
       if (event.code === 'Escape') {
         event.preventDefault();
-        if (top) modals.escape(top);
+        if (top) { onModalClose(top.spec.kind); modals.escape(top); }
         else if (!modals.leavingHubMenu && !router.backFromLobby()) pushModal({ kind: 'hub-menu' });
       } else if (wantLobbyPreview && event.code === 'Digit7' && router.backFromLobby(true)) {
         event.preventDefault();
@@ -449,9 +455,8 @@ export async function createGuideUi(
       if (!latestState.pointerLocked) post({ action: 'base' });
       return;
     }
-    if (top) {
-      modals.escape(top);
-    } else if (showcaseOpen) {
+    if (top) { onModalClose(top.spec.kind); modals.escape(top); }
+    else if (showcaseOpen) {
       showcaseOpen = false;
       renderLocalModals();
     } else if (diving) {
@@ -662,7 +667,8 @@ export async function createGuideUi(
     }
     const s = event.data as State | undefined;
     if (s?.channel !== 'salvage/state') return;
-    if (!s.lobbyPreview && latestState && s.newGameSequence !== latestState.newGameSequence) persist(s.save);
+    if (!s.lobbyPreview && latestState && s.newGameSequence !== latestState.newGameSequence) { contractGuide.reset(); persist(s.save); }
+    else contractGuide.syncState(s.contractGuideSeen);
     if (!loadingFlow.loading && latestState && s.screen !== latestState.screen) clearModalStack();
     else if (!s.bagOpen && (topModal()?.spec.kind === 'item-detail' || topModal()?.spec.kind === 'tool-detail' || topModal()?.spec.kind === 'safety-confirm' || topModal()?.spec.kind === 'safety-full')) {
       clearModalStack();
@@ -764,6 +770,7 @@ export async function createGuideUi(
       }
       renderLocalModals();
       router.syncLobbyInteraction();
+      maybeAutoOpenContractGuide(s);
       if (!s.lobbyPreview && !isPreview && !wantShowcase) tutorial.sync(s);
       return;
     }
@@ -838,6 +845,7 @@ export async function createGuideUi(
 
     renderHud(s, !!topModal() || showcaseOpen || !!(dive && s?.bagOpen));
     renderLocalModals();
+    maybeAutoOpenContractGuide(s);
     if (s && !isPreview && !wantShowcase) tutorial.sync(s);
     if (base && (start || topModal()?.spec.kind === 'new')) {
       for (const button of shadow.querySelectorAll<HTMLButtonElement>('[data-ui-action="menu-enter"], [data-ui-action="menu-new-confirm"]')) {

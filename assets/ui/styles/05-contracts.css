@@ -41,6 +41,17 @@
   top: var(--fx-board-back-top);
 }
 
+.contract-info {
+  position: absolute;
+  top: var(--fx-board-help-top);
+  right: var(--fx-board-margin);
+  width: var(--fx-board-info-width);
+  --fx-btn-font: var(--fx-font-size-body);
+  --fx-btn-height: var(--fx-board-info-height);
+  --fx-btn-chamfer: var(--fx-board-info-cut);
+  z-index: 1;
+}
+
 .contracts-heading,
 .contracts-cash,
 .contracts-tickets {

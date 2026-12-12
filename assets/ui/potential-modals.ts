@@ -27,7 +27,7 @@ function modalFrame(ctx: UiFactoryContext, kind: 'info' | 'details', title: stri
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', title);
   body.append(popButton(ctx, {
-    label: '确认', tier: 'm', variant: 'primary', action: 'close-modal',
+    label: '确认', tier: 'm', variant: 'primary', shadow: 'yellow', action: 'close-modal',
     className: 'pop-modal-confirm-btn treasure-info-confirm',
   }));
   return { root, body };

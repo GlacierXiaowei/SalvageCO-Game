@@ -27,6 +27,7 @@ export interface Session {
   enteredGame: boolean;
   tutorialDone: boolean;
   tutorialPhase: TutorialStepPhase;
+  contractGuideSeen: boolean;
   /** 每次下潜递增，容器内容每局随机、同一种子可复现。 */
   seed: number;
   panel: Panel | null;
@@ -50,9 +51,13 @@ export function createSession(seed: number, gameMode: GameMode = 'normal'): Sess
   const company = { ...createCompany(), profile: createDiverProfile() };
   if (gameMode === 'fast') applyGameModePreset(company, 'fast');
   return { company, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, gameMode, seed,
-    skipTutorial: false, pendingSkipTutorial: false, enteredGame: false, tutorialDone: false, tutorialPhase: 'done',
+    skipTutorial: false, pendingSkipTutorial: false, enteredGame: false, tutorialDone: false, tutorialPhase: 'done', contractGuideSeen: false,
     panel: null, contract: null, board: generateContractBoard(seed, highestLicense(company.profile.merit)), boardSeed: seed, selectedOfferId: null, lastTreasureBatch: null,
     diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: new Set() };
+}
+
+export function markContractGuideSeen(session: Session): void {
+  if (session.screen === 'base') session.contractGuideSeen = true;
 }
 
 export function createNewGame(seed: number, mode: GameMode = 'normal', skipTutorial = false): Session {
