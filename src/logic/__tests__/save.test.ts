@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMBAT, ECONOMY, UPGRADES } from '../../data/config.ts';
 import { SAVE_VERSION, applySave, parseSave, toSave } from '../save.ts';
-import { acceptContract, createSession, launch, purchaseKit, purchaseUpgrade } from '../session.ts';
+import { acceptContract, createSession, finishDive, launch, purchaseKit, purchaseUpgrade, startDive } from '../session.ts';
 
 describe('save', () => {
   it('round-trips the company ledger, upgrades, kits and tutorial flag', () => {
@@ -59,6 +59,23 @@ describe('save', () => {
     expect(restored.company.money).toBe(current.money);
     expect(restored.company.equipment.owned).toEqual({ shellPack: 1 });
     expect(restored.company.equipment.carried.slice(0, 2)).toEqual([null, 'product:shellPack']);
+  });
+
+  it('round-trips antique history and treats legacy history items as ordinary loot', () => {
+    const session = createSession(1);
+    startDive(session, 'C');
+    session.dive.bag.items.push({ id: 'amber', antique: true, appraisal: 2 });
+    session.dive.phase = 'success';
+    finishDive(session);
+
+    const saved = toSave(session), { stats } = saved.profile;
+    const [row] = stats.history;
+    const [{ id, value }] = row.items;
+    expect(parseSave(saved)?.profile.stats.history[0].items).toEqual([{ id: 'amber', value, antique: true }]);
+    const legacy = { ...saved, profile: { ...saved.profile, stats: {
+      ...stats, history: [{ ...row, items: [{ id, value }] }],
+    } } };
+    expect(parseSave(legacy)?.profile.stats.history[0]).toEqual({ ...row, items: [{ id: 'amber', value, antique: false }] });
   });
 
   it('is only applied in the hub, never over a dive in progress', () => {

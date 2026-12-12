@@ -1,11 +1,11 @@
-import { ITEMS, type Quality } from '../../src/data/config.ts';
+import type { Quality } from '../../src/data/config.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
 import type { ContainerStatKey, DiveHistoryRecord, DiverProfileView } from '../../src/logic/diver-profile.ts';
 import { creditAmount, popBackButton, popButton, popExpandButton, popPanel } from './components.ts';
 import { createUiFactoryContext, el, iconImg, type UiFactoryContext } from './pop-plate.ts';
 import { dialog, halftone, numberText, yen } from './profile-rewards-page.ts';
-import { ITEM_ICONS, UI_ICONS } from './registry.ts';
+import { lootIcon, UI_ICONS } from './registry.ts';
 import { COLORS, MOTION, PROFILE_DETAILS_LAYOUT as L, PROFILE_DETAILS_QUALITY as QUALITIES } from './tokens.ts';
 import { cancelTweens, tweenFrames } from './tween.ts';
 
@@ -180,21 +180,14 @@ function renderOverview(ctx: UiFactoryContext) {
   return { root, sync };
 }
 
-function historyTile(ctx: UiFactoryContext, image: string, name: string, caption: string | number, quality?: Quality) {
+function historyTile(ctx: UiFactoryContext, image: string, name: string, caption: string | number) {
   const root = el(ctx, 'div', cssName('tile'));
   const square = el(ctx, 'div', cssName('tile-square'));
+  const isItem = typeof caption === 'number';
   root.title = name;
-  if (quality) {
-    qualityColors(square, quality);
-    square.dataset.quality = quality;
-    const icon = el(ctx, 'span', cssName('tile-item-icon'));
-    icon.style.maskImage = `url("${ctx.resolveUrl(image)}")`;
-    square.append(icon);
-  } else {
-    square.append(iconImg(ctx, image, cssName('tile-monster-icon')));
-  }
-  const label = el(ctx, 'span', cssName(quality ? 'tile-price' : 'tile-count'));
-  label.append(typeof caption === 'number' ? creditAmount(ctx, yen(caption), 'dark') : caption);
+  square.append(iconImg(ctx, image, cssName(isItem ? 'tile-item-icon' : 'tile-monster-icon')));
+  const label = el(ctx, 'span', cssName(isItem ? 'tile-price' : 'tile-count'));
+  label.append(isItem ? creditAmount(ctx, yen(caption), 'dark') : caption);
   root.append(square, label);
   return root;
 }
@@ -233,7 +226,7 @@ function historyCard(ctx: UiFactoryContext, record: DiveHistoryRecord, expanded:
     const { label, icon } = Object.hasOwn(MONSTERS, kind) ? MONSTERS[kind] : UNKNOWN_MONSTER;
     return historyTile(ctx, icon, label, `${label} ×${numberText(count)}`);
   }));
-  const itemGroup = tileGroup(ctx, '带回物品', record.items.map(({ id, value }) => historyTile(ctx, ITEM_ICONS[id], ZH.names[id], value, ITEMS[id].quality)));
+  const itemGroup = tileGroup(ctx, '带回物品', record.items.map(item => historyTile(ctx, lootIcon(item), ZH.names[item.id], item.value)));
   const groups = [monsterGroup, itemGroup];
   body.append(monsterGroup, itemGroup);
   root.addEventListener('click', event => {

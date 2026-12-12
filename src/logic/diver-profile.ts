@@ -49,7 +49,7 @@ export interface DiveHistoryRecord {
   readonly outcome: 'success' | 'rescue';
   readonly net: number;
   readonly defeatedMonsters: readonly { readonly kind: string; readonly count: number }[];
-  readonly items: readonly { readonly id: ItemId; readonly value: number }[];
+  readonly items: readonly { readonly id: ItemId; readonly value: number; readonly antique: boolean }[];
 }
 
 // ForgeaX projection serializes mutable JSON arrays. The history view only reads them.
@@ -222,7 +222,7 @@ export function recordDiverSettlement(
     id: `${dive.seed}-${timestamp}`, contract: dive.contract, location, timestamp, durationSeconds: dive.explorationSeconds,
     outcome: dive.phase === 'success' ? 'success' : 'rescue', net: value - fee,
     defeatedMonsters: defeated ? [{ kind: 'angler', count: defeated }] : [],
-    items: items.map(({ id, value }) => ({ id, value })),
+    items: items.map(({ id, value, antique }) => ({ id, value, antique })),
   });
   if (stats.history.length > HISTORY_LIMIT) stats.history.length = HISTORY_LIMIT;
 }
@@ -279,7 +279,8 @@ function isHistoryRecord(raw: unknown): raw is DiveHistoryRecord {
     && whole(raw.timestamp) && Number.isFinite(new Date(raw.timestamp).getTime()) && nonnegative(raw.durationSeconds)
     && (raw.outcome === 'success' || raw.outcome === 'rescue') && Number.isSafeInteger(raw.net)
     && Array.isArray(raw.defeatedMonsters) && raw.defeatedMonsters.every(row => object(row) && text(row.kind) && whole(row.count) && row.count > 0)
-    && Array.isArray(raw.items) && raw.items.every(item => object(item) && itemId(item.id) && whole(item.value));
+    && Array.isArray(raw.items) && raw.items.every(item =>
+      object(item) && itemId(item.id) && whole(item.value) && typeof item.antique === 'boolean');
 }
 
 export function parseDiverProfile(raw: unknown, legacyMerit: number): DiverProfile | null {
