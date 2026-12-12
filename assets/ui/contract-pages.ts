@@ -106,8 +106,11 @@ function renderCard(ctx: UiFactoryContext, offer: ContractOffer, cash: number): 
     outline: (width, height) => chamferPolygonPath(width, height, CHAMFERS.contractTopRight, CHAMFERS.contractBottomLeft),
   });
   const fee = node(ctx, 'span', 'contract-fee');
+  const feeValue = node(ctx, 'span', 'contract-fee-value');
+  if (offer.fee === 0) feeValue.textContent = 'FREE';
+  else feeValue.append(creditAmount(ctx, money(offer.fee), 'dark'));
   fee.append(
-    node(ctx, 'span', 'contract-fee-value', offer.fee === 0 ? 'FREE' : money(offer.fee)),
+    feeValue,
     node(ctx, 'span', 'contract-fee-label', '入场费'),
   );
   face.append(

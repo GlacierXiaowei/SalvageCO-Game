@@ -6792,9 +6792,11 @@ button.pop-slot {
 .pop-dive-cash-sign {
   position: absolute;
   left: var(--fx-dive-cash-sign-x);
-  top: var(--fx-dive-cash-sign-y);
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
   font-size: var(--fx-dive-cash-sign-font);
-  color: var(--fx-color-hazard-yellow);
 }
 .pop-dive-cash-amount {
   position: absolute;
