@@ -18,6 +18,8 @@ export type UvScatterKey = 'uv-scatter-wall' | 'uv-scatter-ceiling';
 export interface UvScatter { key: UvScatterKey; pos: V3; yaw?: number }
 
 export class RoomParts extends RoomCarving {
+  // Half-open ranges belong to this cabin instance, before packing.
+  declare cabinLocker?: { shapes: [number, number]; solids: [number, number] };
   declare auditMark?: (kind:string,name:string)=>void;
   declare auditReplaceSolid?: (before:RoomSolid,after:RoomSolid[])=>void;
   declare auditPipe?: (pipe:AuditedCeilingPipe)=>void;
@@ -719,6 +721,7 @@ function quarters(p: RoomParts,height:number,ship:boolean) {
   }
 
   p.auditMark?.('facility','locker');
+  const lockerStart = [p.model.shapes.length, p.solids.length];
   // East wall locker faces west. Narrow leaves pivot on their hinges, including the handle.
   const front=43,back=58;
   slab(front,0,-47,back,3,-13,steel);slab(back-2,3,-47,back,62,-13,steel);
@@ -742,6 +745,9 @@ function quarters(p: RoomParts,height:number,ship:boolean) {
   for(const z of [-42,-32])slab(45,72,z,57,73,z+2,'rubber-carbon');
   bar([50,73,-40],[50,74,-33],1,dark);
   disc(1,51,64,-20,6,1,'med-white');p.lathe(pt(51,65,-20),5*U,5*U,h=>Math.sqrt(Math.max(0,25-(h/U)**2))*U,'med-white',true);
+  if (ship) p.cabinLocker = {
+    shapes: [lockerStart[0], p.model.shapes.length], solids: [lockerStart[1], p.solids.length],
+  };
 
   if(!ship) {
     p.auditMark?.('facility','cabin-lamp');
