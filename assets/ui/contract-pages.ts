@@ -355,10 +355,9 @@ export function renderContractInfo(ctx: UiFactoryContext): HTMLElement {
     title: '合同等级说明',
     className: 'treasure-info-panel potential-modal contract-info-modal',
     closeAction: 'close-modal',
-    headerWedge: [L['modal-wedge-top'], L['modal-wedge-bottom']],
     decorate: () => Array.from({ length: 3 }, (_, row) => Array.from({ length: 6 }, (_, col) => {
       const x = L['modal-dot-x'] + r + col * L['modal-dot-step-x'] + (row % 2) * L['modal-dot-stagger'];
-      const y = L['modal-dot-y'] + r + row * L['modal-dot-step-y'];
+      const y = CONTRACT_LAYOUT['contract-info-dot-y'] + r + row * L['modal-dot-step-y'];
       return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + COLORS.halftoneDark + '"/>';
     }).join('')).join(''),
   });
