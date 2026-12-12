@@ -258,8 +258,10 @@ function mergeShellRun(bays:ShellBay[],side:number,breachX:number,lower:boolean)
   const limits=[-54,-46,-42,-34,-14,6,38,42,46,50,54,58];
   let run:ShellBay[]=[];
   for(const b of bays){
-    if(limits.includes(b.x)||nearBreach(b.x)||run.some(a=>nearBreach(a.x))){
-      emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),!lower&&b.x<=-46);
+    // Fit the last port bow bay separately so the stem return clears the anchor bypass.
+    const anchorBow=!lower&&side<0&&b.x===-50;
+    if(anchorBow||limits.includes(b.x)||nearBreach(b.x)||run.some(a=>nearBreach(a.x))){
+      emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),!lower&&b.x<=-46&&!(side<0&&b.x===-46));
       run=[];
     }
     run.push(b);

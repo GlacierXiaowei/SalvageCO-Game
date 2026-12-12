@@ -6,7 +6,7 @@ import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type ModelLight, type V
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
 export type DoorState = 'open' | 'sealed';
 type Doors = Readonly<Partial<Record<string, DoorState>>>;
-export type RoomSolid = { min: V3; max: V3 };
+export type RoomSolid = { min: V3; max: V3; quat?:[number,number,number,number] };
 export const indoorLegacySolids = new WeakMap<RoomParts, RoomSolid[]>();
 const U = VOXEL_UNIT.standard;
 const snap = (n: number) => Math.round(n / U) * U;
@@ -515,12 +515,16 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
     for (const railZ of [z + .0625, z + flightW - .0625]) {
       const railCap = variant ? 5 : Math.max(ceiling, 3.5) - 2 * U;
       const railY = (t: number, off: number) => Math.min(railCap, level(t) + off);
-      if(collision)for(let k=0;k<2;k++){
-        const t=k/2,next=(k+1)/2;
-        const a=start+(finish-start)*t,b=start+(finish-start)*next;
-        collision.push({min:[Math.min(a,b)-.045,level(t)-.085,railZ-.045],
-          max:[Math.max(a,b)+.045,railY(next,.84)+.045,railZ+.045]});
+      if(collision)for(const height of [.42,.84]){
+        const y0=railY(0,height),y1=railY(1,height),dx=finish-start,dy=y1-y0;
+        const angle=Math.atan(dy/dx),half=Math.hypot(dx,dy)/2;
+        const x=(start+finish)/2,y=(y0+y1)/2,thickness=.05;
+        collision.push({min:[x-half,y-thickness,railZ-thickness],max:[x+half,y+thickness,railZ+thickness],
+          quat:[0,0,Math.sin(angle/2),Math.cos(angle/2)]});
       }
+      // Keep the two posts at the inside turn; their faces define the landing clearance.
+      if(collision&&railZ>.65&&railZ<1)
+        collision.push({min:[xEnd-.045,1.625,railZ-.045],max:[xEnd+.045,2.465,railZ+.045]});
       for (let k = 0; k <= 5; k++) {
         const t = k / 5, x = start + (finish - start) * t;
         p.bar([x, level(t), railZ], [x, railY(t, .84), railZ], .045, steel, true);
@@ -3953,9 +3957,9 @@ export function stairUvLight(at:V3, direction:V3 = [0, -1, 0]):ModelLight {
 }
 
 /** Explosion-proof industrial strip UV lamp. Backplate sits at x=0; tube faces +X along Z. */
-export function buildStairUvLamp(){
+export function buildStairUvLamp(solid=false){
   const p=new RoomParts(STAIR_UV_LAMP);
-  // Compact strip fixture entirely above doorway clear height; pure decorative (no collision).
+  // Compact strip fixture entirely above doorway clear height.
   p.cbox([0,-3*U,-12*U],[1.5*U,3*U,12*U],U,steel,false);
   for(const z of [-10*U,10*U]){
     p.block([0,-3.5*U,z-U],[1.5*U,3.5*U,z+U],'worn-steel',false);
@@ -3977,6 +3981,7 @@ export function buildStairUvLamp(){
   p.bar([5.2*U,-1.5*U,-9*U],[5.2*U,-1.5*U,9*U],.45*U,rim,false);
   p.model.lights=[stairUvLight([4.5*U,-2*U,0],[0.24,-0.97,0])];
   p.scatters.push({key:'uv-scatter-wall',pos:[4.2*U,-1.5*U,0]});
+  if(solid)p.solids.push({min:[0,-4*U,-13*U],max:[6*U,4*U,13*U]});
   return p;
 }
 
@@ -4256,7 +4261,7 @@ function glassChip(p:RoomParts,x0:number,x1:number,z:number,y:number,w:number,h:
 // contour, so its thin collision leaves exactly the same hole as its mesh.
 export type Fracture = readonly (readonly [fraction:number,depth:number])[];
 export function remainingPane(p:RoomParts,axis:'x'|'z',face:number,left:number,right:number,
-  rail:number,hangs:boolean,profile:Fracture,collision?:RoomSolid[]) {
+  rail:number,hangs:boolean,profile:Fracture,collision?:RoomSolid[],depthTolerance=Infinity) {
   const span=right-left,columns=Math.ceil(span/(2*U));
   const first=p.solids.length;
   let segment=0;
@@ -4283,13 +4288,17 @@ export function remainingPane(p:RoomParts,axis:'x'|'z',face:number,left:number,r
     for(let i=0;i<shards.length;){
       const start=shards[i++];
       const min:[number,number,number]=[...start.min],max:[number,number,number]=[...start.max];
+      let lo=min[1],hi=max[1];
       while(i<shards.length&&shards[i].min[along]-min[along]<.5&&shards[i].min[along]===max[along]){
-        const next=shards[i++];
+        const next=shards[i];
+        const bottom=Math.min(lo,next.min[1]),top=Math.max(hi,next.max[1]);
+        if(Math.max(min[1],next.min[1])-bottom+top-Math.min(max[1],next.max[1])>depthTolerance)break;
+        i++;lo=bottom;hi=top;
         max[along]=next.max[along];
         // Keep the shared depth: extending a fracture would narrow the swim opening.
         min[1]=Math.max(min[1],next.min[1]);max[1]=Math.min(max[1],next.max[1]);
       }
-      if(max[1]-min[1]>3*U)collision.push({min,max});
+      if(max[1]-min[1]>(depthTolerance===Infinity?3*U:0))collision.push({min,max});
     }
   }
 }

@@ -28,6 +28,9 @@ const b2StoresCollision=[
   fixtureBox(-79,31,3,[-22,34,-13],[23,101,5]),
   fixtureBox(-44,-8,0,[-20,0,-13],[19,29,13]),
   fixtureBox(-65,35,0,[-19,0,-16],[19,23,18]),
+  fixtureBox(-65,35,0,[-13,23,-9],[12,39,11]), // Toolbox on the crate.
+  fixtureBox(-28,-17,0,[-16,108,-4],[28,120,4]),
+  fixtureBox(-28,-17,0,[-5,72,-4],[7,108,5]), // Hoist and hook.
   fixtureBox(76,9,1,[-39,0,-14],[40,103,13]),
   fixtureBox(42,-7,0,[-20,0,-13],[20,35,13]),
 ];
@@ -39,13 +42,19 @@ const b1FurnishedCollision={
     fixtureBox(77,-5,1,[-27,0,-12],[27,34,13]),
     fixtureBox(80,66,1,[-23,0,-10],[23,60,12]),
     fixtureBox(77,-60,1,[-20,0,-15],[20,40,15]),
-    fixtureBox(0,0,0,[-36,0,-93],[48,2,99]),
+    fixtureBox(77,-5,1,[7,34,0],[21,44,15]), // Bench vise.
+    fixtureBox(-85,0,3,[-34,42,-2],[31,53,14]), // Header and handwheels.
+    fixtureBox(-85,0,3,[-34,49,-3],[-26,120,5]),
   ],
   paintLocker:[
     fixtureBox(-91,-6,3,[-58,0,-13],[58,101,13]),
     fixtureBox(0,75,2,[-89,0,-13],[89,101,13]),
     fixtureBox(91,24,1,[-36,0,-13],[36,101,13]),
     fixtureBox(88,-51,1,[-30,0,-12],[30,38,12]),
+    fixtureBox(88,-18,1,[-7,21,-7],[7,120,7]), // Vent riser.
+    fixtureBox(88,-51,1,[-23,34,-7],[-9,54,8]), // Mixing pot and paddle.
+    fixtureBox(88,-51,1,[2,34,-4],[19,42,8]), // Scale.
+    fixtureBox(76,-77,0,[-8,0,-8],[8,22,8]), // Spill bin.
   ],
   engineControl:[
     {min:[-2.4375,0,-2.4375],max:[-1.96875,.6875,2.625]},
@@ -59,6 +68,10 @@ const b1FurnishedCollision={
     {min:[-1.34375,0,-1.53125],max:[-.8125,.9375,-.96875]},
     {min:[-1.34375,0,.6875],max:[-.8125,.9375,1.25]},
     {min:[-.5625,0,1.9375],max:[0,.9375,2.4375]},
+    {min:[-2.375,.84375,.15625],max:[-1.75,1.0625,1.875]}, // CRT bank.
+    {min:[-2.375,.84375,-2.375],max:[-1.8125,.9375,-.09375]}, // Gauge bank.
+    {min:[.21875,.875,2.875],max:[.4375,1.25,3.0625]}, // Desk fixture.
+    ...[-1.96875,1.65625].map((z):RoomSolid=>({min:[2.375,2.71875,z-.1875],max:[2.75,3.75,z+.1875]})),
   ],
 } satisfies Partial<Record<B1JunctionId,RoomSolid[]>>;
 
@@ -304,11 +317,11 @@ function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:nu
       [0,1.03],[.025,.61],[.08,.37],[.14,.48],[.18,.16],[.227,1.04],
       [.25,.73],[.28,.87],[.35,.25],[.42,.48],[.48,.17],[.54,0],[.61,.31],
       [.67,.97],[.72,.62],[.75,.71],[.82,.22],[.88,.35],[.94,.22],[1,1.22],
-    ],collision);
+    ],collision,.25);
     remainingPane(p,axis,glass,start,end,sill+edge,false,[
       [0,.65],[.035,.2],[.10,.28],[.17,0],[.23,0],[.28,.47],[.33,.28],
       [.40,.22],[.47,0],[.63,.12],[.70,.42],[.75,.17],[.83,0],[.90,.13],[.97,.24],[1,.67],
-    ],collision);
+    ],collision,.25);
   }else{
     // Opposite corners survived in the two tall sidelights beside the door.
     const headProfile:Fracture=[
@@ -756,6 +769,8 @@ export function makePart(spec:Spec,shaftRise?:number) {
     p.model.clip=v=>v[1]>=minY&&
       (v[1]<lip||stairs&&openFlight(v[0],v[2])||shaft&&Math.abs(v[0])<1&&v[2]>=-1.875&&v[2]<1)&&(!prior||prior(v));
     const clipSolids=(solids:RoomSolid[])=>solids.flatMap(b=>{
+      // Tilted handrails above the lip are already inside the stairwell.
+      if(b.quat)return [b];
       const min=[...b.min] as [number,number,number],max=[...b.max] as [number,number,number];
       min[1]=Math.max(minY,min[1]);
       if(max[1]<=min[1])return [];

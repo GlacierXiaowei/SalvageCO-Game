@@ -73,6 +73,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   report?.(0,priority.length);
   const nearbyPhysics=new Map<Piece,{create:()=>EntityHandle[];distance:()=>number;bodies:EntityHandle[]}>();
   const cargoDebug=collisionDebug?new Map<Piece,{bodies:()=>EntityHandle[];swap:()=>void}>():undefined;
+  const lampDebug=new Map<Piece,EntityHandle[]>();
   let legacyCargo=false;
   const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
   const swings=new Map<Piece,{animate:(dt:number)=>void; aimAway:()=>void}>();
@@ -85,6 +86,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   const release=(p:Piece)=>{
     const entry=mounted.get(p)!;
     cargoDebug?.delete(p);
+    lampDebug.delete(p);
     swings.delete(p);
     const freight=nearbyPhysics.get(p);
     if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
@@ -182,7 +184,11 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         const q=v-p.pos[i]-(i===0?originX:0);return Math.max(low[i]-q,0,q-high[i]);
       }));
       if(parts.solids.length||compare)nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
-    }else entities.push(...spawnSolids());
+    }else{
+      const bodies=spawnSolids();
+      entities.push(...bodies);
+      if(collisionDebug&&/^(ceiling-lamp-|stair-uv-lamp$)/.test(p.key)&&bodies.length)lampDebug.set(p,bodies);
+    }
     if(compare){
       const nearby=nearbyPhysics.get(p);
       // Lights and decals are appended after the static collider span.
@@ -284,6 +290,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     get mounted(){return mounted.size;}, get ready(){return ready;},
     *cargoBodies(){
       if(cargoDebug)for(const entry of cargoDebug.values())yield* entry.bodies();
+      for(const bodies of lampDebug.values())yield* bodies;
     },
     toggleCargoCollision(){
       legacyCargo=!legacyCargo;
