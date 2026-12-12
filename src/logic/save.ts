@@ -41,15 +41,12 @@ export function toSave(session: Session, tutorialDone = session.tutorialDone) {
   const consumed = loadout ? removeConsumedRepairInstances(bay.carried, loadout, instances) : 0;
   const kits = company.kits + carriedKits - (session.warehouseLoot ? 0 : consumed);
   if (liveDive) Object.assign(instances, syncDiveInstances(liveDive));
-  const nightVision = bay.nightVision
-    ? { ...bay.nightVision, seconds: liveDive?.hasNightVision ? liveDive.nightVisionSeconds : bay.nightVision.seconds }
-    : null;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
     equipment: { ...bay, levels: { ...bay.levels, suit: equipmentLevel(company, 'suit'), backpack: equipmentLevel(company, 'backpack') },
       durability: { ...bay.durability }, ...inventory,
       carried: loadout ? [...loadout] : keepOwnedRepairSlots(bay.carried, kits), loot: bay.loot.map(item => ({ ...item })),
-      instances, nextInstanceId: bay.nextInstanceId ?? 1, nightVision },
+      instances, nextInstanceId: bay.nextInstanceId ?? 1 },
     profile: copyDiverProfile(company.profile),
     potential: { ...company.potential },
     treasure: { ...company.treasure, ownedSkins: [...company.treasure.ownedSkins] },

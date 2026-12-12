@@ -645,12 +645,15 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
   product('repair').click();
-  product('shockMine').click();
+  product('goggles').click();
   expect(carry(2).dataset.pendingProduct).toBe('repair');
   expect(carry(3).dataset.pendingProduct).toBe('repair');
-  expect(v.query('.equipment-buy').textContent).toContain('24,000');
-  carry(4).click();
-  expect(product('shockMine').getAttribute('aria-pressed')).toBe('false');
+  expect(carry(4).querySelector('.equipment-pending-badge')?.textContent).toBe('待购');
+  expect(v.query('.equipment-buy').textContent).toContain('33,000');
+  drag(4, 7);
+  expect(carry(7).dataset.pendingProduct).toBe('goggles');
+  carry(7).click();
+  expect(product('goggles').getAttribute('aria-pressed')).toBe('false');
   expect(v.query('.equipment-buy').textContent).toContain('8,000');
   carry(0).click();
   expect(company.equipment.carried[0]).toBe(crowbarKey);
@@ -926,7 +929,7 @@ it('shows loadout-feedback modal after buying invalid shell pack config and bloc
   expect(v.actions.filter(a => a.action === 'audio-play').slice(audioCountBeforeDepart).map((a: Record<string, unknown>) => a.id)).toEqual(['ui-deny']);
 });
 
-it('renders shop carried repair button above buy and buys goggles into dedicated nightVision slot', async () => {
+it('previews goggles in carried slots, buys both in place and blocks departure if both are carried', async () => {
   const v = await mount();
   const company = v.session.company;
   company.money = 100_000;
@@ -951,15 +954,35 @@ it('renders shop carried repair button above buy and buys goggles into dedicated
   v.update();
   expect(v.query<HTMLButtonElement>('.equipment-shop-repair-all').disabled).toBe(true);
 
-  // Buying goggles uses dedicated slot without occupying the 8 carried slots.
   company.money = 50_000;
   v.update();
   v.query('[data-product-id="goggles"]').click();
   expect(v.query('[data-product-id="goggles"]').getAttribute('aria-pressed')).toBe('true');
-  expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
+  expect(v.query('[data-carry-index="1"]').dataset.pendingProduct).toBe('goggles');
+  expect(v.query('.equipment-carried-count').textContent).toBe('2 / 8');
   expect(v.query('.equipment-buy').textContent).toContain('25,000');
+  v.query('[data-product-id="goggles"]').click();
+  expect(v.query('.equipment-buy').textContent).toContain('50,000');
   v.query('.equipment-buy').click();
-  await vi.waitFor(() => expect(company.equipment.nightVision).not.toBeNull());
-  expect(company.money).toBe(25_000);
-  expect(company.equipment.carried.slice(2)).toEqual([null, null, null, null, null, null]);
+  const warning = () => expect(v.query('.pop-confirm-message').textContent).toBe('一局游戏最多携带一个全景夜视仪');
+  await vi.waitFor(warning);
+  const keys = company.equipment.carried.slice(1, 3);
+  expect(keys).toEqual([expect.stringMatching(/^inst:goggles:/), expect.stringMatching(/^inst:goggles:/)]);
+  expect(keys[0]).not.toBe(keys[1]);
+  expect(v.query('.equipment-carried-count').textContent).toBe('3 / 8');
+  expect(v.query('[data-carry-index="2"] .pop-slot-bar-fill').style.width).toMatch(/^100(?:\.0)?%$/);
+  expect(company.money).toBe(0);
+  v.click('close-modal');
+  await vi.waitFor(() => expect(v.slot('modal-layer').hidden).toBe(true));
+  v.key('Escape');
+  await v.visible('hub');
+  v.click('open-contracts');
+  await v.visible('contracts');
+  v.query('.contract-card').click();
+  v.click('contract-select');
+  await v.visible('prep');
+  v.click('contract-depart');
+  await vi.waitFor(warning);
+  expect(v.session.screen).toBe('base');
+  expect(company.equipment.carried.slice(1, 3)).toEqual(keys);
 });

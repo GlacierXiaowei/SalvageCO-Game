@@ -179,8 +179,7 @@ const player: Plugin = {
         tutorialKit = {
           loadout: [...dive.loadout!], instances: syncDiveInstances(dive) ?? undefined,
           capacityKg: dive.capacityKg, maxDurability: dive.maxDurability, lightSeconds: dive.lightSeconds,
-          potential: session.company.potential, hasNightVision: dive.hasNightVision,
-          maxNightVisionSeconds: dive.maxNightVisionSeconds, nightVisionSeconds: dive.nightVisionSeconds,
+          potential: session.company.potential,
         };
         waypointStage = 'none';
         checkpointKit = null;
@@ -507,7 +506,6 @@ const player: Plugin = {
       bay.carried[2] = 'inst:shotgun:1';
       bay.carried[3] = 'inst:repair:2';
       bay.carried[4] = 'inst:goggles:3';
-      bay.nightVision = { key: 'inst:goggles:3', seconds: 240 };
       bay.owned = { ...bay.owned, shotgun: 1 };
       bay.nextInstanceId = 4;
       s.company.kits = 1;

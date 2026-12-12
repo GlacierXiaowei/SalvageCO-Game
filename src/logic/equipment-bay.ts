@@ -57,12 +57,6 @@ export type EquipmentInstance = {
   ammo?: number;
   seconds?: number;
 };
-export type NightVisionSlot = {
-  key: string;
-  seconds: number;
-  stowed?: true;
-};
-
 type DegradableField = 'uses' | 'ammo' | 'seconds';
 type DegradableSpec = { field: DegradableField; max: number; unitPrice: number };
 export const DEGRADABLE_SPECS: Readonly<Record<string, DegradableSpec>> = {
@@ -100,7 +94,7 @@ export function createFullInstance(id: string): EquipmentInstance {
 export function getInstanceValue(bay: EquipmentBay, key: string): number | null {
   const id = productIdOfKey(key);
   const spec = DEGRADABLE_SPECS[id];
-  if (!spec || id === 'goggles') return null;
+  if (!spec) return null;
   const inst = bay.instances?.[key];
   const raw = inst?.[spec.field] ?? (id === 'repair' ? repairUses(key) || undefined : undefined);
   return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.min(spec.max, raw)) : spec.max;
@@ -115,7 +109,6 @@ export type EquipmentBay = {
   loot: EquipmentLoot[];
   instances?: Record<string, EquipmentInstance>;
   nextInstanceId?: number;
-  nightVision?: NightVisionSlot | null;
   legacyFixed: string[];
 };
 
@@ -125,7 +118,7 @@ export function createEquipmentBay(kits = 0, upgrades: Record<UpgradeId, number>
   return {
     levels: { suit: upgrades.suit + 1, helmet: 1, backpack: upgrades.capacity + 1, oxygen: 1 },
     durability: { ...EQUIPMENT_DURABILITY }, autoRepair: true, owned: {}, carried, loot: [],
-    legacyFixed: [], instances: {}, nextInstanceId: 1, nightVision: null,
+    legacyFixed: [], instances: {}, nextInstanceId: 1,
   };
 }
 
@@ -188,15 +181,10 @@ function purchaseProducts(c: Company, ids: readonly string[]): string[] | null {
   const entries: EquipmentProduct[] = [];
   let total = 0;
   let kits = c.kits;
-  let buyingGoggles = false;
   for (const id of ids) {
     const product = products.get(id);
     if (!product) return null;
     if (id === 'repair') kits++;
-    if (id === 'goggles') {
-      if (buyingGoggles || c.equipment.nightVision) return null;
-      buyingGoggles = true;
-    }
     total += product.price;
     entries.push(product);
   }
@@ -207,11 +195,7 @@ function purchaseProducts(c: Company, ids: readonly string[]): string[] | null {
   let nextSeq = c.equipment.nextInstanceId ?? 1;
   const allocatedKeys: string[] = [];
   for (const { id } of entries) {
-    if (id === 'goggles') {
-      const key = `inst:goggles:${nextSeq++}`;
-      c.equipment.nightVision = { key, seconds: NIGHT_VISION_MAX_SECONDS };
-      allocatedKeys.push(key);
-    } else if (Object.hasOwn(DEGRADABLE_SPECS, id)) {
+    if (Object.hasOwn(DEGRADABLE_SPECS, id)) {
       const key = `inst:${id}:${nextSeq++}`;
       instances[key] = createFullInstance(id);
       allocatedKeys.push(key);
@@ -229,24 +213,13 @@ export function buyEquipmentProduct(c: Company, id: string): boolean {
 }
 
 export function buyEquipmentProducts(c: Company, ids: readonly string[]): boolean {
-  const index = ids.indexOf('goggles');
-  const slot = c.equipment.carried.indexOf(null);
-  if (index !== -1 && slot === -1) return false;
-  const keys = purchaseProducts(c, ids);
-  if (!keys) return false;
-  if (index !== -1) c.equipment.carried[slot] = keys[index];
-  return true;
+  return purchaseProducts(c, ids) !== null;
 }
 
-export function buyEquipmentIntoCarried(c: Company, pending: readonly CarriedSlot[], goggles = false): boolean {
+export function buyEquipmentIntoCarried(c: Company, pending: readonly CarriedSlot[]): boolean {
   const { carried } = c.equipment;
   if (pending.length !== CARRY_MAX || pending.some((id, i) => id !== null && carried[i] !== null)) return false;
   const entries = pending.flatMap((id, index) => id === null ? [] : [{ id, index }]);
-  if (goggles && !pending.includes('goggles')) {
-    const index = pending.findIndex((id, i) => id === null && carried[i] === null);
-    if (index === -1) return false;
-    entries.push({ id: 'goggles', index });
-  }
   const ids = entries.map(({ id }) => id);
   const keys = purchaseProducts(c, ids);
   if (!keys) return false;
@@ -267,20 +240,13 @@ function carriedRepairSummary(c: Company): { cost: number; minUnit: number } {
     if (key === null) continue;
     const id = productIdOfKey(key);
     const spec = DEGRADABLE_SPECS[id];
-    if (!spec || id === 'goggles') continue;
+    if (!spec) continue;
     const cur = getInstanceValue(bay, key);
     if (cur === null) continue;
     const itemCost = itemRepairCost(spec.max - cur, spec.unitPrice, spec.field === 'seconds');
     if (itemCost > 0) {
       cost += itemCost;
       minUnit = Math.min(minUnit, Math.min(itemCost, spec.unitPrice));
-    }
-  }
-  if (bay.nightVision && bay.carried.includes(bay.nightVision.key)) {
-    const itemCost = itemRepairCost(NIGHT_VISION_MAX_SECONDS - bay.nightVision.seconds, NIGHT_VISION_REPAIR_PRICE, true);
-    if (itemCost > 0) {
-      cost += itemCost;
-      minUnit = Math.min(minUnit, Math.min(itemCost, NIGHT_VISION_REPAIR_PRICE));
     }
   }
   return { cost, minUnit: minUnit === Infinity ? 0 : minUnit };
@@ -292,11 +258,11 @@ export function carriedRepairCost(c: Company): number {
 
 /** 只修复当前携带的装备和道具。 */
 export function repairCarriedItems(c: Company): number {
-  const { carried, nightVision } = c.equipment;
-  return repairItems(c, carried, nightVision != null && carried.includes(nightVision.key));
+  const { carried } = c.equipment;
+  return repairItems(c, [...carried.filter(key => !isGogglesSlot(key)), ...carried.filter(isGogglesSlot)]);
 }
 
-function repairItems(c: Company, keys: readonly CarriedSlot[], repairNightVision: boolean): number {
+function repairItems(c: Company, keys: readonly CarriedSlot[]): number {
   const bay = c.equipment;
   const instances = (bay.instances ??= {});
   let spent = 0;
@@ -304,7 +270,7 @@ function repairItems(c: Company, keys: readonly CarriedSlot[], repairNightVision
     if (key === null) continue;
     const id = productIdOfKey(key);
     const spec = DEGRADABLE_SPECS[id];
-    if (!spec || id === 'goggles') continue;
+    if (!spec) continue;
     const cur = getInstanceValue(bay, key);
     if (cur === null) continue;
     const missing = spec.max - cur;
@@ -347,25 +313,6 @@ function repairItems(c: Company, keys: readonly CarriedSlot[], repairNightVision
       }
     }
   }
-  if (repairNightVision && bay.nightVision) {
-    const missing = NIGHT_VISION_MAX_SECONDS - bay.nightVision.seconds;
-    const fullCost = itemRepairCost(missing, NIGHT_VISION_REPAIR_PRICE, true);
-    if (fullCost > 0) {
-      if (c.money >= fullCost) {
-        c.money -= fullCost;
-        spent += fullCost;
-        bay.nightVision.seconds = NIGHT_VISION_MAX_SECONDS;
-      } else {
-        const units = Math.floor(c.money / NIGHT_VISION_REPAIR_PRICE);
-        if (units > 0) {
-          const partCost = units * NIGHT_VISION_REPAIR_PRICE;
-          c.money -= partCost;
-          spent += partCost;
-          bay.nightVision.seconds = Math.min(NIGHT_VISION_MAX_SECONDS, bay.nightVision.seconds + units);
-        }
-      }
-    }
-  }
   if (spent > 0 && c.profile) c.profile.stats.equipmentSpent += spent;
   return spent;
 }
@@ -384,14 +331,12 @@ export function equipFromBagToCarried(c: Company, key: string): boolean {
   const index = carried.indexOf(null);
   if (index === -1 || !equipmentStock(c).some(item => item.key === key && item.category !== 'loot')) return false;
   carried[index] = key;
-  if (c.equipment.nightVision?.key === key) delete c.equipment.nightVision.stowed;
   return true;
 }
 
 export function unequipCarriedSlot(c: Company, slotIndex: number): boolean {
   if (!validSlot(slotIndex) || c.equipment.carried[slotIndex] === null) return false;
-  const { carried, nightVision } = c.equipment;
-  if (nightVision?.key === carried[slotIndex]) nightVision.stowed = true;
+  const { carried } = c.equipment;
   carried[slotIndex] = null;
   return true;
 }
@@ -439,11 +384,11 @@ export function repairPortableEquipment(c: Company): number {
   const keys = Object.entries(c.equipment.instances ?? {})
     .filter(([, item]) => item.id === 'repair')
     .map(([key]) => key);
-  return repairItems(c, [...keys, ...legacyRepairKeys(c.equipment)], false);
+  return repairItems(c, [...keys, ...legacyRepairKeys(c.equipment)]);
 }
 
 export function repairGoggles(c: Company): number {
-  return repairItems(c, [], true);
+  return repairItems(c, Object.keys(c.equipment.instances ?? {}).filter(isGogglesSlot));
 }
 
 export function warehouseEquipmentLoot(c: Company, seed: number, items: readonly SoldItem[]): void {
@@ -475,13 +420,9 @@ export type EquipmentGearView = {
   id: EquipmentId; level: number; maxLevel: number; current: EquipmentLevel; next: EquipmentLevel | null;
   durability: number | null; durabilityMax: number | null; repairCost: number;
 };
-export type EquipmentNightVisionView = {
-  key: string; seconds: number; maxSeconds: number; repairCost: number;
-};
 export type EquipmentBayView = {
   money: number; autoRepair: boolean; repairCost: number;
   carriedRepairCost: number; carriedRepairMinUnit: number;
-  nightVision: EquipmentNightVisionView | null;
   gear: EquipmentGearView[];
   stock: EquipmentStockView[]; carried: (EquipmentToolView | null)[]; carryMax: number; kitStock: number;
   portableRepairCost?: number; gogglesRepairCost?: number;
@@ -513,10 +454,10 @@ function countInstancedById(instances: Readonly<Record<string, EquipmentInstance
 }
 
 function equipmentStock(c: Company): EquipmentStockView[] {
-  const { owned, carried, instances, nightVision } = c.equipment;
+  const { owned, carried, instances } = c.equipment;
   const fixed = c.equipment.legacyFixed.filter(key => !carried.includes(key)).map(key => carriedToolView(key, instances?.[key]));
   const instanced = Object.entries(instances ?? {})
-    .filter(([key, inst]) => key.startsWith('inst:') && inst.id !== 'goggles' && nightVision?.key !== key && !carried.includes(key))
+    .filter(([key]) => key.startsWith('inst:') && !carried.includes(key))
     .map(([key, instance]) => carriedToolView(key, instance));
   const legacyRepairCount = Math.max(0, c.kits - countInstancedById(instances, 'repair'));
   const uncarriedOwned = Object.entries(owned).flatMap(([id, count]) => {
@@ -528,15 +469,9 @@ function equipmentStock(c: Company): EquipmentStockView[] {
     { length: Math.max(0, legacyRepairCount - countCarried(carried, REPAIR_KIT_KEY)) },
     () => carriedToolView(REPAIR_KIT_KEY),
   );
-  const stowedGoggles = nightVision && !carried.includes(nightVision.key)
-    ? [gogglesToolView(nightVision)] : [];
-  return [...fixed, ...instanced, ...uncarriedOwned, ...uncarriedLegacyRepairs, ...stowedGoggles, ...c.equipment.loot.map(
+  return [...fixed, ...instanced, ...uncarriedOwned, ...uncarriedLegacyRepairs, ...c.equipment.loot.map(
     ({ key, id, antique, value }): EquipmentStockView => ({ key, id, name: itemName({ id, antique }),
       category: 'loot', icon: id, price: value, quality: ITEMS[id].quality, antique }))];
-}
-
-function gogglesToolView(nv: NightVisionSlot): EquipmentToolView {
-  return carriedToolView(nv.key, { id: 'goggles', seconds: nv.seconds });
 }
 
 export function equipmentView(c: Company): EquipmentBayView {
@@ -550,15 +485,9 @@ export function equipmentView(c: Company): EquipmentBayView {
       durabilityMax, repairCost: id === 'backpack' ? 0 : missingDurability(c, id) * REPAIR_POINT_PRICE };
   });
   const { cost: carriedRepair, minUnit: carriedRepairMinUnit } = carriedRepairSummary(c);
-  const nv = c.equipment.nightVision ?? null;
-  const nightVision = nv ? {
-    key: nv.key,
-    seconds: nv.seconds,
-    maxSeconds: NIGHT_VISION_MAX_SECONDS,
-    repairCost: itemRepairCost(NIGHT_VISION_MAX_SECONDS - nv.seconds, NIGHT_VISION_REPAIR_PRICE, true),
-  } : null;
+  const instances = c.equipment.instances ?? {};
   return { money: c.money, autoRepair: c.equipment.autoRepair, gear, stock: equipmentStock(c),
-    carried: c.equipment.carried.map(key => key === null ? null : nv?.key === key ? gogglesToolView(nv) : carriedToolView(key, c.equipment.instances?.[key])),
+    carried: c.equipment.carried.map(key => key === null ? null : carriedToolView(key, instances[key])),
     carryMax: CARRY_MAX, kitStock: c.kits + legacyRepairKeys(c.equipment).length,
     repairCost: gear.reduce((total, entry) => total + entry.repairCost, 0),
     carriedRepairCost: carriedRepair,
@@ -566,8 +495,8 @@ export function equipmentView(c: Company): EquipmentBayView {
     portableRepairCost: Object.values(c.equipment.instances ?? {}).reduce((sum, item) => item.id === 'repair'
       ? sum + itemRepairCost(ARSENAL.repair.capacity - item.uses!, REPAIR_USE_PRICE, false) : sum, 0)
       + legacyRepairKeys(c.equipment).reduce((sum, key) => sum + (ARSENAL.repair.capacity - repairUses(key)) * REPAIR_USE_PRICE, 0),
-    gogglesRepairCost: nightVision?.repairCost,
-    nightVision };
+    gogglesRepairCost: Object.values(instances).reduce((sum, item) => item.id === 'goggles'
+      ? sum + itemRepairCost(NIGHT_VISION_MAX_SECONDS - item.seconds!, NIGHT_VISION_REPAIR_PRICE, true) : sum, 0) };
 }
 
 export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<UpgradeId, number>): EquipmentBay | null {
@@ -624,10 +553,10 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     if (!whole(raw.nextInstanceId, 1)) return null;
     nextInstanceId = Math.max(nextInstanceId, raw.nextInstanceId);
   }
-  let nightVision: NightVisionSlot | null = null;
+  let legacyGoggles: { key: string; seconds: number; stowed?: true } | null = null;
   if (raw.nightVision === undefined && raw.gogglesSeconds !== undefined && raw.gogglesSeconds !== null) {
     if (!finiteInRange(raw.gogglesSeconds, 0, NIGHT_VISION_MAX_SECONDS)) return null;
-    nightVision = { key: 'product:goggles', seconds: raw.gogglesSeconds };
+    legacyGoggles = { key: 'product:goggles', seconds: raw.gogglesSeconds };
   }
   if (raw.nightVision !== undefined && raw.nightVision !== null) {
     if (!record(raw.nightVision) || typeof raw.nightVision.key !== 'string'
@@ -640,8 +569,13 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     } else if (raw.nightVision.key !== 'product:goggles') {
       return null;
     }
-    nightVision = { key: raw.nightVision.key, seconds: raw.nightVision.seconds,
+    legacyGoggles = { key: raw.nightVision.key, seconds: raw.nightVision.seconds,
       ...(raw.nightVision.stowed ? { stowed: true as const } : {}) };
+  }
+  const migratedGogglesKey = legacyGoggles?.key === 'product:goggles' ? `inst:goggles:${nextInstanceId++}` : legacyGoggles?.key;
+  if (legacyGoggles && migratedGogglesKey) {
+    delete instances['product:goggles'];
+    instances[migratedGogglesKey] = { id: 'goggles', seconds: legacyGoggles.seconds };
   }
   const instRepairCount = countInstancedById(instances, 'repair');
   if (instRepairCount > kits) return null;
@@ -651,24 +585,23 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
   if (!Array.isArray(fixed) || fixed.some(key => !legacyFixed.includes(key)) || new Set(fixed).size !== fixed.length) return null;
   available.set(REPAIR_KIT_KEY, kits - instRepairCount);
   for (const key of fixed) available.set(key, 1);
-  for (const [key, inst] of Object.entries(instances)) {
-    if (key.startsWith('inst:') && inst.id !== 'goggles' && nightVision?.key !== key) available.set(key, 1);
+  for (const key of Object.keys(instances)) {
+    if (key.startsWith('inst:')) available.set(key, 1);
   }
-  if (nightVision) available.set(nightVision.key, 1);
   const carried = emptyCarriedSlots();
-  for (const [index, key] of raw.carried.entries()) {
-    if (key === null) continue;
-    if (typeof key !== 'string') return null;
+  for (const [index, rawKey] of raw.carried.entries()) {
+    if (rawKey === null) continue;
+    if (typeof rawKey !== 'string') return null;
+    const key = rawKey === legacyGoggles?.key ? migratedGogglesKey! : rawKey;
     const count = available.get(key);
     if (!count) return null;
     available.set(key, count - 1);
     carried[index] = key;
   }
-  if (nightVision && !carried.includes(nightVision.key) && !nightVision.stowed) {
+  if (migratedGogglesKey && !carried.includes(migratedGogglesKey) && !legacyGoggles?.stowed) {
     // Older saves equipped goggles outside the eight slots.
     const index = carried.indexOf(null);
-    if (index === -1) nightVision.stowed = true;
-    else carried[index] = nightVision.key;
+    if (index !== -1) carried[index] = migratedGogglesKey;
   }
   const loot: EquipmentLoot[] = [];
   const keys = new Set<string>();
@@ -679,5 +612,5 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     keys.add(value.key);
     loot.push({ key: value.key, id: value.id as ItemId, antique: value.antique, value: value.value });
   }
-  return { levels, durability, legacyFixed: [...fixed], autoRepair, owned, carried, loot, instances, nextInstanceId, nightVision };
+  return { levels, durability, legacyFixed: [...fixed], autoRepair, owned, carried, loot, instances, nextInstanceId };
 }

@@ -212,7 +212,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     for (const key of loadout) {
       if (key === null) continue;
       const id = productIdOfKey(key);
-      if (!Object.hasOwn(DEGRADABLE_SPECS, id) || id === 'goggles') continue;
+      if (!Object.hasOwn(DEGRADABLE_SPECS, id)) continue;
       const existing = opts.instances?.[key];
       if (existing) {
         slotInstances[key] = { ...existing };
@@ -236,9 +236,10 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const maxDurability = opts.maxDurability ?? DURABILITY.max;
   const maxOxygen = opts.oxygenSeconds ?? RULES.oxygenSeconds;
   const maxNightVisionSeconds = opts.maxNightVisionSeconds ?? NIGHT_VISION_MAX_SECONDS;
-  const hasNightVision = opts.hasNightVision ?? false;
+  const gogglesKey = loadout?.find(isGogglesSlot);
+  const hasNightVision = gogglesKey != null || opts.hasNightVision === true;
   const nightVisionSeconds = hasNightVision
-    ? Math.max(0, Math.min(maxNightVisionSeconds, opts.nightVisionSeconds ?? maxNightVisionSeconds))
+    ? Math.max(0, Math.min(maxNightVisionSeconds, gogglesKey ? slotInstances![gogglesKey].seconds! : opts.nightVisionSeconds ?? maxNightVisionSeconds))
     : 0;
   const nightVisionActive = Boolean(hasNightVision && nightVisionSeconds > 0 && opts.nightVisionActive);
   return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
@@ -624,6 +625,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     dive.explorationSeconds += dt;
     if (dive.nightVisionActive && dive.nightVisionSeconds > 0) {
       dive.nightVisionSeconds = Math.max(0, dive.nightVisionSeconds - dt);
+      const gogglesKey = dive.loadout?.find(isGogglesSlot);
+      if (gogglesKey) dive.slotInstances![gogglesKey].seconds = dive.nightVisionSeconds;
       if (dive.nightVisionSeconds === 0) dive.nightVisionActive = false;
     } else {
       dive.lightSeconds = Math.max(0, dive.lightSeconds - dt);

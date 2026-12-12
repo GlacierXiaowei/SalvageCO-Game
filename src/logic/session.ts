@@ -5,10 +5,10 @@ import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgr
 import { loseAll } from './inventory.ts';
 import { buyEquipmentIntoCarried, DEGRADABLE_SPECS, emptyCarriedSlots, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS,
   equipFromBagToCarried, equipmentLimits, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots,
-  moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, productIdOfKey, removeConsumedRepairInstances, repairAllEquipment, repairCarriedItems,
+  moveCarriedSlot, productIdOfKey, removeConsumedRepairInstances, repairAllEquipment, repairCarriedItems,
   repairEquipment, repairGoggles, repairPortableEquipment, REPAIR_KIT_KEY, sellEquipmentItems, sortEquipmentStock,
   unequipCarriedSlot, upgradeEquipment, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
-import { validateCarriedShellPacks } from './shell-packs.ts';
+import { validateCarriedLoadout } from './shell-packs.ts';
 import { generateContractBoard, generateTutorialBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, DIVER_LEVELS, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
 import { toggleEquipPotential, upgradeCorePotential, type PotentialUpgradeResult } from './core-potential.ts';
@@ -150,7 +150,7 @@ export function acceptContract(session: Session, contract: ContractId, progress:
 export function startDive(session: Session, contract: ContractId, feeOverride?: number, warehouseLoot = false,
   progress: ContractProgress = warehouseLoot ? 'profile' : 'legacy', location?: string): boolean {
   if (session.screen !== 'base') return false;
-  if (validateCarriedShellPacks(session.company.equipment.carried) !== null) return false;
+  if (validateCarriedLoadout(session.company.equipment.carried) !== null) return false;
   if (!payFee(session.company, contract, feeOverride, progress)) return false;
   session.diveFee = feeOverride ?? CONTRACTS[contract].fee;
   session.diveLocation = location;
@@ -172,12 +172,9 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     limits.capacityKg = upgradeValue(company, 'capacity');
     limits.maxDurability = upgradeValue(company, 'suit');
   }
-  const nv = company.equipment.nightVision;
-  const hasNightVision = nv != null && loadout.includes(nv.key);
   session.dive = createDive(session.seed, {
     contract, loadout, ...limits, potential: company.potential,
     instances: company.equipment.instances,
-    hasNightVision, nightVisionSeconds: hasNightVision ? nv.seconds : 0, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
   });
   session.explored = new Set();
   // 带上的修复器先出库，回来时把没用完的还回去（仅仓库携带流）。
@@ -234,7 +231,6 @@ export function finishDive(session: Session): Settlement | null {
         if (key.startsWith('fixed:') && spec && synced[key][spec.field] === spec.max) delete instances[key];
         else instances[key] = { ...synced[key] };
       }
-      if (bay.nightVision && returned.includes(bay.nightVision.key)) bay.nightVision.seconds = dive.nightVisionSeconds;
       if (session.warehouseLoot) company.kits += returned.filter(isStockRepairSlot).length;
       else company.kits -= consumed;
     } else {
@@ -242,7 +238,6 @@ export function finishDive(session: Session): Settlement | null {
         company.kits = Math.max(0, company.kits - bay.carried.filter(isStockRepairSlot).length);
       }
       for (const key of bay.carried) if (key !== null) delete instances[key];
-      if (bay.nightVision && bay.carried.includes(bay.nightVision.key)) bay.nightVision = null;
     }
     Object.assign(bay, inventoryAfterDive(bay, returned), { carried: [...returned] });
   } else {
@@ -358,7 +353,7 @@ export function applyEquipmentCommand(session: Session, message: Record<string, 
       if (typeof enabled === 'boolean') c.equipment.autoRepair = enabled;
       break;
     case 'equipment-buy':
-      if (Array.isArray(pending) && pending.every(id => id === null || typeof id === 'string')) buyEquipmentIntoCarried(c, pending, message.goggles === true);
+      if (Array.isArray(pending) && pending.every(id => id === null || typeof id === 'string')) buyEquipmentIntoCarried(c, pending);
       break;
     case 'equipment-equip':
       if (typeof key === 'string') equipFromBagToCarried(c, key);

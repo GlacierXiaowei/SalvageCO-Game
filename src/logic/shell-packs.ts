@@ -1,9 +1,10 @@
 import { ARSENAL } from '../data/combat-arsenal.ts';
+import { isGogglesSlot } from './consumable-slots.ts';
 
 export const SHELL_PACK = 'shellPack';
 export const PERMANENT_SLOT_COUNT = 4;
 export const SHELL_PACK_CARRY_MAX = 2;
-export type CarriedValidationIssue = 'too-many-shell-packs' | 'missing-shotgun';
+export type CarriedValidationIssue = 'too-many-shell-packs' | 'missing-shotgun' | 'too-many-goggles';
 // A partial pack keeps its remaining rounds when moved, unequipped or saved.
 const capacity = ARSENAL.shotgun.reservePack;
 const fullKey = 'product:' + SHELL_PACK;
@@ -32,17 +33,19 @@ export function drawFromPacks(slots: (string | null)[], needed: number): number 
   return drawn;
 }
 
-export function validateCarriedShellPacks(carried: readonly (string | null)[]): CarriedValidationIssue | null {
+export function validateCarriedLoadout(carried: readonly (string | null)[]): CarriedValidationIssue | null {
   let packs = 0;
+  let goggles = 0;
   let hasShotgun = false;
   for (const key of carried) {
     if (key === null) continue;
     if (packRounds(key) > 0) packs++;
+    else if (isGogglesSlot(key)) goggles++;
     else if (key.slice(key.indexOf(':') + 1) === 'shotgun' || key.startsWith('inst:shotgun:')) hasShotgun = true;
   }
-  if (packs === 0) return null;
-  if (!hasShotgun) return 'missing-shotgun';
+  if (packs > 0 && !hasShotgun) return 'missing-shotgun';
   if (packs > SHELL_PACK_CARRY_MAX) return 'too-many-shell-packs';
+  if (goggles > 1) return 'too-many-goggles';
   return null;
 }
 

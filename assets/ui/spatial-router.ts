@@ -1,6 +1,6 @@
 import type { SoundId } from '../../src/data/sounds.ts';
 import type { SaveData } from '../../src/logic/save.ts';
-import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
+import { validateCarriedLoadout } from '../../src/logic/shell-packs.ts';
 import {
   createLobbyCameraTween, isCurrentLobbyRoute, isLobbyFocusRoute, LOBBY_STATIONS, lobbyCameraNow,
   type LobbyCameraTween, type LobbyRoute,
@@ -173,7 +173,7 @@ export function createSpatialRouter(
     if (action === 'contract-depart') {
       const offerId = deps.latestState!.selectedOfferId;
       if (offerId && deps.basePage === 'prep') {
-        const issue = validateCarriedShellPacks(deps.latestState!.company.equipment.carried.map(item => item?.key ?? null));
+        const issue = validateCarriedLoadout(deps.latestState!.company.equipment.carried.map(item => item?.key ?? null));
         if (issue) {
           pushModal({ kind: 'loadout-feedback', issue });
           return true;
@@ -357,7 +357,7 @@ export function createSpatialRouter(
       const offerId = state.selectedOfferId;
       if (!state.lobbyPreview) {
         if (!offerId) return;
-        const issue = validateCarriedShellPacks(state.company.equipment.carried.map(item => item?.key ?? null));
+        const issue = validateCarriedLoadout(state.company.equipment.carried.map(item => item?.key ?? null));
         if (issue) {
           pushModal({ kind: 'loadout-feedback', issue });
           return;

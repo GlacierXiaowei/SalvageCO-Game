@@ -329,9 +329,11 @@ export function createModalContent(
         return popConfirmModal(uiCtx, {
           title: '背包配置',
           heading: '请调整背包配置',
-          message: modal.issue === 'too-many-shell-packs'
-            ? '一局游戏最多携带两个气动喷子弹药袋'
-            : '必须要携带气动喷子才能够携带气动喷子弹药袋',
+          message: {
+            'missing-shotgun': '必须要携带气动喷子才能够携带气动喷子弹药袋',
+            'too-many-shell-packs': '一局游戏最多携带两个气动喷子弹药袋',
+            'too-many-goggles': '一局游戏最多携带一个全景夜视仪',
+          }[modal.issue],
           showCancel: false,
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',

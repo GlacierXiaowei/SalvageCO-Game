@@ -77,7 +77,7 @@ export function createEquipmentView(view: EquipmentView, deps: EquipmentViewDeps
         },
         repairCarried: () => { lastPendingAction = 'repair'; post({ action: 'equipment-repair-carried' }); },
         autoRepair: enabled => { lastPendingAction = null; post({ action: 'equipment-auto-repair', enabled }); },
-        buy: (pending, goggles) => { lastPendingAction = 'buy'; post({ action: 'equipment-buy', pending, goggles }); },
+        buy: pending => { lastPendingAction = 'buy'; post({ action: 'equipment-buy', pending }); },
         equip: key => { lastPendingAction = null; post({ action: 'equipment-equip', key }); },
         unequip: slotIndex => { lastPendingAction = null; post({ action: 'equipment-unequip', slotIndex }); },
         move: (fromIndex, toIndex) => { lastPendingAction = null; post({ action: 'equipment-move', fromIndex, toIndex }); },
