@@ -17,6 +17,13 @@ function beam(a: V3, b: V3, halfHeight: number, halfWidth: number): CargoSolid {
     quat:quatMul(turnY(Math.atan2(-dz,dx)),[0,0,Math.sin(pitch),Math.cos(pitch)])};
 }
 
+function solidEnvelope(solids:readonly CargoSolid[]):CargoSolid {
+  const ext=(key:'min'|'max',pick:typeof Math.min):V3=>[
+    pick(...solids.map(s=>s[key][0])),pick(...solids.map(s=>s[key][1])),pick(...solids.map(s=>s[key][2])),
+  ];
+  return {min:ext('min',Math.min),max:ext('max',Math.max)};
+}
+
 // Each disconnected piece of the torn panel keeps its own footprint. Fit the
 // folded face in that footprint, with no collision projecting into the tear.
 function innerHatch(parts: RoomParts): CargoSolid[] {
@@ -57,25 +64,12 @@ function bridge(north: boolean): CargoSolid[] {
   const s=north?1:-1, tip=north?-64:-80, end=tip-16;
   const plate=(a:V3,b:V3)=>box([a[0],a[1],Math.min(s*a[2],s*b[2])],[b[0],b[1],Math.max(s*a[2],s*b[2])]);
   const brace=(a:V3,b:V3,h:number,w:number)=>beam([a[0],a[1],s*a[2]],[b[0],b[1],s*b[2]],h,w);
-  const solids=[plate([-14,0,-160],[14,177,-144]),plate([-16,177,-160],[16,181,-144]),
-    plate([-15,177,-144],[15,180,end])];
-  const middle=Math.round((-147+end)/2);
-  // Solid truss side panels still leave the entire space below the bridge.
-  for(const x of [-11,10]) {
-    solids.push(brace([x,159,-147],[x,169,middle],12,3),brace([x,161,middle],[x,173,end],5,3));
-  }
-  for(const x of [-13,12]){
-    solids.push(plate([x-2,168,-144],[x+2,177,end]));
-    const endZ=tip-(x<0?2:8), endX=x+(x<0?4:-5);
-    solids.push(brace([x,172,end],[endX,167,endZ-1.5],5,2));
-  }
-  for(const x of [-14,14]){
-    solids.push(plate([x-2,180,-157],[x+2,207,end-2]));
-    if(x<0)solids.push(brace([x,206,end-4],[x+2,203,end+6],2,2),
-      brace([x+2,203,end+6],[x+7,193,tip-4],2,2));
-    else solids.push(brace([x,193,end-4],[x-3,187,end+6],2,2));
-  }
-  return solids;
+  return [plate([-14,0,-160],[14,177,-144]),
+    brace([-11,159,-147],[-11,169,end],15,3.5),
+    brace([10,159,-147],[10,169,end],15,4.5),
+    plate([-16,176,-160],[16,181,end]),
+    plate([-16,181,-157],[-7,208,tip-4]),
+    plate([9,181,-157],[16,208,end+8])];
 }
 
 function bowStairs(): CargoSolid[] {
@@ -86,23 +80,6 @@ function bowStairs(): CargoSolid[] {
     solids.push(beam([38,2,z],[-38,62,z],2,2));
     solids.push(beam([35,28,z],[-35,84,z],7.5,2));
     solids.push(box([33,6,z-2],[37,37,z+2]),box([-37,62,z-2],[-33,93,z+2]));
-  }
-  return solids;
-}
-
-function waveWall(): CargoSolid[] {
-  const solids:CargoSolid[]=[];
-  for(const side of [-1,1]) {
-    for(let i=0;i<14;i+=4){
-      const end=Math.min(i+4,14), mid=(i+end)/2;
-      const x=-22+mid*2, z=side*mid*16, angle=side*Math.atan(1/8);
-      const span=(end-i)*8/Math.cos(angle);
-      solids.push({...box([x-3,0,z-span],[x+3,42-i/2,z+span]),quat:turnY(angle)});
-    }
-    for(let i=1;i<14;i+=3){
-      const x=-24+2*i, z=side*(i*16+8), top=42-Math.floor(i/4)*2;
-      solids.push(beam([x+3,top-3,z],[x+15,1.5,z],2,3));
-    }
   }
   return solids;
 }
@@ -143,37 +120,15 @@ function foremast(): CargoSolid[] {
 }
 
 function windlass(side: -1|1): CargoSolid[] {
-  const z=side*7, wheel=-side*16;
-  return [box([-40,0,-21],[40,8,21]),box([-14,7,-17],[2,30,17]),
-    box([-9,21,-20],[-3,27,20]),box([-19,11,z-5],[7,37,z+5]),
-    beam([-29,10,z],[-13,31,z],4,4),box([-37,7,z-8],[-21,11,z+8]),
-    box([5,7,-14],[28,22,14]),box([16,17,-11],[35,30,11]),
-    box([-9,15,-side*8-3],[9,33,-side*8+3]),
-    box([-3.4,23.6,wheel-1.5],[11.4,38.4,wheel+1.5]),
-    beam([4,31,wheel],[4,24,-side*8],1.5,1.5)];
+  const ends = side < 0
+    ? [box([-14,7,-24],[11.4,38.4,-2]),box([-14,7,-2],[35,38.4,17])]
+    : [box([-14,7,2],[11.4,38.4,24]),box([-14,7,-17],[35,38.4,2])];
+  return [box([-40,0,-21],[40,7,21]),...ends];
 }
 
 function mooringWinch(): CargoSolid[] {
-  const solids=[box([-40,0,-24],[40,8,24]),box([-24,14,-10],[24,34,10]),
-    box([-35,21,-3],[35,27,3]),box([29,17,-7],[35,31,7]),
-    beam([9,25,8],[16,14,18],1.45,1.45),box([9,6,16],[23,16,20]),
-    beam([-33,24,0],[-35,36,10],2,2)];
-  for(const x of [-28,28]){
-    solids.push(box([x-3,6,-16],[x+3,11,16]),box([x-3,10,-14],[x+3,29,14]));
-  }
-  for(const x of [-24,24]) solids.push(box([x-1.5,10.5,-13.5],[x+1.5,37.5,13.5]));
-  return solids;
-}
-
-function spareAnchor(): CargoSolid[] {
-  const solids=[box([-23,0,-13],[-15,6,13]),box([11,0,-13],[19,6,13]),
-    box([-29,2.7,-3.3],[28,9.3,3.3]),box([26.2,4.2,-6.8],[39.8,7.8,6.8]),
-    box([18.8,4.8,-16],[23.2,9.2,16])];
-  for(const side of [-1,1]){
-    solids.push(beam([-29,6,0],[-22,6,side*13],3.6,3.6),beam([-22,6,side*13],[-10,6,side*21],3.1,3.1));
-    solids.push(box([-15,4,Math.min(side*12,side*27)],[3,8,Math.max(side*12,side*27)]));
-  }
-  return solids;
+  return [box([-40,0,-24],[40,7,24]),box([-25.5,10.5,-13.5],[25.5,37.5,13.5]),
+    box([-38,6,-16],[-25.5,39,16]),box([25.5,6,-16],[35,31,16])];
 }
 
 function liferaftCradle(): CargoSolid[] {
@@ -211,14 +166,14 @@ export const l0RemainingDeckContours: Record<string,(parts: RoomParts)=>CargoSol
   'l0-bridge-north':()=>bridge(true),
   'l0-bridge-south':()=>bridge(false),
   'l0-bow-stairs':bowStairs,
-  'l0-wave-wall':waveWall,
+  'l0-wave-wall':()=>[-1,1].map(side=>beam([-23,21,0],[5,21,side*224],21,5)),
   'l0-stern-bitts':sternBitts,
   'l0-v6-companionway':companionway,
   'l0-foremast':foremast,
   'l0-windlass-port':()=>windlass(-1),
   'l0-windlass-starboard':()=>windlass(1),
   'l0-mooring-winch':mooringWinch,
-  'l0-spare-anchor':spareAnchor,
+  'l0-spare-anchor':parts=>[solidEnvelope(parts.solids)],
   'l0-liferaft-cradle':liferaftCradle,
   'l0-cable-spool':cableSpool,
   'l0-fire-cabinet':()=>[box([-20,0,-15],[20,6,15]),box([-24,6,-16],[24,10,16]),
@@ -239,32 +194,11 @@ function boardingGate(): CargoSolid[] {
   return solids;
 }
 
-function lifebuoy(parts: RoomParts, key: string): CargoSolid[] {
-  const endWall=key==='l0-buoy-west', depthAxis=endWall?0:2;
-  const side=Math.sign(Math.min(...parts.solids.map(b=>b.min[depthAxis]))+
-    Math.max(...parts.solids.map(b=>b.max[depthAxis])));
-  const face=(a:number,b:number,low:number,high:number,front:number,rear:number)=>{
-    const lo=Math.min(side*front,side*rear),hi=Math.max(side*front,side*rear);
-    return endWall?box([lo,low,a],[hi,high,b]):box([a,low,lo],[b,high,hi]);
-  };
-  const solids: CargoSolid[]=[];
-  // The ring's 0.50 m central opening is smaller than the player.
-  for(const [low,high,half] of [[-16.5,-13,10],[-13,-7,15],[-7,7,16.5],[7,13,15],[13,16.5,10]])
-    solids.push(face(-half,half,low,high,3,9));
-  for(const x of [-7,7]){
-    solids.push(face(x-1.5,x+1.5,-9,6,-.5,2.5),
-      face(x-1.5,x+1.5,-11.5,-7,.5,9.5));
-  }
-  // The crane variants have two extra standoffs ahead of the standard ring.
-  if(key.startsWith('l0-buoy-crane-')) solids.push(...parts.solids.slice(0,2));
-  return solids;
-}
-
 export const l0ExteriorLegacySolids = new WeakMap<RoomParts, CargoSolid[]>();
 export function applyL0ExteriorContour(key: string, parts: RoomParts): void {
   if(key!=='l0-boarding-gate'&&!key.startsWith('l0-buoy-'))return;
   l0ExteriorLegacySolids.set(parts,parts.solids);
-  parts.solids=key==='l0-boarding-gate'?boardingGate():lifebuoy(parts,key);
+  parts.solids=key==='l0-boarding-gate'?boardingGate():[solidEnvelope(parts.solids)];
 }
 
 export const l0DeckModels: Record<string, () => RoomParts> = {

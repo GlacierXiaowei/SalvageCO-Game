@@ -8,6 +8,7 @@ import type { CargoSolid } from '../data/l0-cargo.ts';
 import { hullActivationBounds, hullLegacySolids } from '../data/freighter-model.ts';
 import { l0ExteriorLegacySolids, l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
 import { upperLegacySolids } from '../data/l1-l2-assets.ts';
+import { seabedLegacySolids } from '../data/seabed-model.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { doorClosed } from '../logic/ship-nav3d.ts';
 import { quatMul, type Quat } from '../logic/placement.ts';
@@ -143,7 +144,8 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
     const hullLegacy=hullLegacySolids.get(parts);
-    const exteriorLegacy=hullLegacy??(collisionDebug?(upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
+    const seabedLegacy=seabedLegacySolids.get(parts);
+    const exteriorLegacy=hullLegacy??(collisionDebug?(seabedLegacy??upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
     const oldModel=collisionDebug&&Object.hasOwn(l0LegacyCollisionModels,p.key)
       ?l0LegacyCollisionModels[p.key]:undefined;
     const compare=collisionDebug&&(exteriorLegacy!==undefined||oldModel!==undefined);
@@ -172,7 +174,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       // solids active around the diver, even at a neighbouring tile corner.
       const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
       const span=hullActivationBounds.get(parts);
-      for(const {min,max} of span?[span]:(hullLegacy??parts.solids))for(let i=0;i<3;i++){
+      for(const {min,max} of span?[span]:hullLegacy??(compare&&seabedLegacy?[...seabedLegacy,...parts.solids]:parts.solids))for(let i=0;i<3;i++){
         low[i]=Math.min(low[i],min[i]);high[i]=Math.max(high[i],max[i]);
       }
       const distance=p.key.startsWith('l0-freight-')?()=>gap(p):()=>Math.hypot(...player.position.map((v,i)=>{

@@ -255,11 +255,11 @@ function mergeShellRun(bays:ShellBay[],side:number,breachX:number,lower:boolean)
   const worldX=(b:RoomSolid,x:number):RoomSolid=>({min:[b.min[0]+x,b.min[1],b.min[2]],max:[b.max[0]+x,b.max[1],b.max[2]]});
   // Put joins at bay boundaries. Use shorter angled panels near the flared
   // stems and run long strips down the sides, stopping at the breach bays.
-  const limits=[-54,-50,-46,-42,-34,-14,6,38,42,46,50,54,58];
+  const limits=[-54,-46,-42,-34,-14,6,38,42,46,50,54,58];
   let run:ShellBay[]=[];
   for(const b of bays){
     if(limits.includes(b.x)||nearBreach(b.x)||run.some(a=>nearBreach(a.x))){
-      emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),false);
+      emit(run,run.flatMap(a=>a.skin.map(s=>worldX(s,a.x))),!lower&&b.x<=-46);
       run=[];
     }
     run.push(b);
@@ -289,27 +289,27 @@ function propulsion() {
   const p=new RoomParts('stern-gear');
   p.drum(0,[0,1.25,0],.25,2.25,'hull-steel',true);
   p.drum(0,[1.75,1.25,0],.375,.4375,'marine-brass',true);
-  const contours=p.solids.slice();
+  const bladeStart=p.solids.length-1;
   for(let blade=0;blade<5;blade++){
-    const start=p.solids.length;
     const angle=blade*2*Math.PI/5;
     for(let k=0;k<6;k++){
       const r=.33+k*.19,t=angle+k*.080;
       const y=1.25+r*Math.cos(t),z=r*Math.sin(t),w=.14+.12*Math.sin(k*Math.PI/6);
       p.rbox([1.65+k*.04,y-w,z-w],[1.97+k*.04,y+w,z+w],.09,'marine-brass',true);
     }
-    for(let i=start;i<p.solids.length;i+=3)contours.push(envelope(p.solids.slice(i,i+3)));
   }
+  const propeller=envelope(p.solids.slice(bladeStart));
   p.drum(1,[3.5,3.0,0],.1875,1.875,'hull-steel',true);
-  contours.push(p.solids.at(-1)!);
-  const rudder=p.solids.length;
+  const rudder=p.solids.length-1;
   for(let i=0;i<12;i++){
     const lo=3.1875+i*unit,hi=5.125-i*2*unit,y=i*.1875;
     p.block([lo,y,-.15625],[hi,y+.1875,.15625],'hull-steel');
     if(i>0&&i<11)p.block([lo+unit,y,-.15625],[hi-unit,y+.1875,.15625],'hull-rudder',false);
   }
-  for(let i=rudder;i<p.solids.length;i+=4)contours.push(envelope(p.solids.slice(i,i+4)));
-  replaceHullSolids(p,contours);
+  // Retain the exposed section of shaft and combine the rudder and stock.
+  const shaft=p.solids[0];
+  replaceHullSolids(p,[{min:[-1.25,shaft.min[1],shaft.min[2]],max:shaft.max},
+    propeller,envelope(p.solids.slice(rudder))]);
   return p;
 }
 
@@ -438,7 +438,8 @@ function weatherDecks():HullPiece[] {
       x=hi;
     }
   }
-  for(const {parts} of groups.values())replaceHullSolids(parts,joinHullStrips(parts.solids));
+  for(const {parts,pos} of groups.values())
+    replaceHullSolids(parts,pos[1]===-26?[envelope(parts.solids)]:joinHullStrips(parts.solids));
   return [...groups.values()];
 }
 
@@ -612,7 +613,7 @@ export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
     const r=Math.sqrt(1-((n+.5-9)/9)**2);
     bulb.drum(0,[n*.25,0,0],1.25*r,.125,'hull-red',true);
   }
-  replaceHullSolids(bulb,joinHullStrips(bulb.solids));
+  replaceHullSolids(bulb,[envelope(bulb.solids)]);
   place('bow-bulb','bow',bulb,[-49,-35.65,0]);
   place('stern-gear','stern',propulsion(),[49,-35.875,0]);
   out.push(...weatherDecks(),...seabedPieces(breachX));

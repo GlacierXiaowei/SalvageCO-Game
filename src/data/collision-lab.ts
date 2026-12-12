@@ -3,6 +3,7 @@ import { hullLegacySolids, hullPieces } from './freighter-model.ts';
 import { l0DeckModels, l0ExteriorLegacySolids, l0RemainingDeckContours, l0ShipDeck, type DisplayPiece } from './l0-deck-assets.ts';
 import { upperLegacySolids } from './l1-l2-assets.ts';
 import { RoomParts } from './room-models.ts';
+import { seabedLegacySolids } from './seabed-model.ts';
 import type { V3 } from './voxel-shapes.ts';
 
 export const deckCollisionViews: { name:string; eye:V3; look:V3 }[] = [
@@ -18,7 +19,8 @@ const sideShell=(key:string)=>/^(b2-|freeboard-)/.test(key);
 function exteriorComparisonPieces(deck:DisplayPiece[], hull:ReturnType<typeof hullPieces>):Station[] {
   const byKey=new Map<string,Station>();
   for(const p of deck)if(Object.hasOwn(l0RemainingDeckContours,p.key)&&!byKey.has(p.key))byKey.set(p.key,p);
-  for(const p of hull)if(hullLegacySolids.has(p.parts)||upperLegacySolids.has(p.parts)||l0ExteriorLegacySolids.has(p.parts))
+  for(const p of hull)if(hullLegacySolids.has(p.parts)||upperLegacySolids.has(p.parts)||l0ExteriorLegacySolids.has(p.parts)
+    ||(seabedLegacySolids.has(p.parts)&&p.parts.solids.length))
     byKey.set(p.key,{key:p.key,pos:p.pos,parts:()=>p.parts,turns:0,outside:true});
   return [...byKey.values()];
 }
@@ -40,8 +42,12 @@ function exteriorStation(p:Station) {
   return {name:p.key,eye,look};
 }
 
-export function shipCollisionViews(seed:number,breachX:number) {
-  return [...deckCollisionViews,...exteriorComparisonPieces(l0ShipDeck(seed),hullPieces(breachX)).map(exteriorStation)];
+export function shipCollisionViews(seed:number,breachX:number): {name:string;eye:V3;look:V3}[] {
+  return [...deckCollisionViews,
+    {name:'bow-front',eye:[-66,-29.9,2],look:[-54,-31,0]},
+    {name:'forecastle',eye:[-47.9,-20.74,-6.71],look:[-51,-26,1]},
+    {name:'suspended-platform',eye:[4.94,-24.05,-1.21],look:[7.5,-23.1,-3.5]},
+    ...exteriorComparisonPieces(l0ShipDeck(seed),hullPieces(breachX)).map(exteriorStation)];
 }
 
 export function collisionLab(seed=1854627974) {
@@ -94,7 +100,7 @@ export function collisionLab(seed=1854627974) {
   }
   const exterior=exteriorComparisonPieces(l0ShipDeck(seed),hullPieces());
   for(const [i,p] of exterior.filter(p=>!sideShell(p.key)).entries()){
-    const pos:V3=[(i%7)*44,y,64+Math.floor(i/7)*36];
+    const pos:V3=[(i%7)*64,y,64+Math.floor(i/7)*54];
     const isolated={...p,pos,outside:false};
     pieces.push(isolated);
     const {name,eye,look}=exteriorStation(isolated);

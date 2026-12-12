@@ -1,5 +1,8 @@
 import { RoomParts } from './room-models.ts';
 import { waterplane, type HullPiece } from './freighter-model.ts';
+import type { V3 } from './voxel-shapes.ts';
+
+export const seabedLegacySolids = new WeakMap<RoomParts,RoomParts['solids']>();
 
 const floor=-36.5, tile=32, cell=.25;
 const noise=(x:number,z:number)=>Math.sin(x*.14+z*.035)+.6*Math.cos(z*.19-x*.031);
@@ -49,13 +52,24 @@ export function seabedPieces(breach:number):HullPiece[]{
         start=x;height=next;paint=color;
       }
     }
+    seabedLegacySolids.set(p,p.solids);
+    p.solids=[];
     result.push({key,group:ox< -32?'bow':ox>=32?'stern':'mid',pos:[ox,floor,oz],parts:p});
+  }
+  // Eight level plates cover the dive bounds. Own each plate in a nearby
+  // visual tile so the existing tile loading range covers every plate corner.
+  for(let x=-80;x<80;x+=40)for(let z=-64;z<32;z+=48){
+    const ox=Math.round((x+20)/tile)*tile,oz=Math.round((z+24)/tile)*tile;
+    const parts=result.find(p=>p.pos[0]===ox&&p.pos[2]===oz)!.parts;
+    parts.solids.push({min:[x-ox,-2,z-oz],max:[x+40-ox,0,z+48-oz]});
   }
   // Broken basalt outcrops slope into gravel, with kelp growing at their feet.
   const sites=[[-14,-23],[12,17],[-33,22],[40,-18],[-53,-11],[59,8],[-32,-40],[5,-53],[28,38],[-65,28],[73,-33]];
   for(const [i,[x,z]] of sites.entries()){
     const p=new RoomParts('reef'),ground=terrain(x,z,breach)[0];
+    const contours:RoomParts['solids']=[];
     for(let j=0;j<3+i%3;j++){
+      const first=p.solids.length;
       const a=j*2.39+i,r=j*.63,dx=r*Math.cos(a),dz=r*Math.sin(a);
       const h=.55+1.45/(1+j*.39),w=.56+1/(1+j*.45);
       // Oblique fracture planes on individual basalt blocks produce irregular
@@ -73,6 +87,10 @@ export function seabedPieces(breach:number):HullPiece[]{
           start=iz;last=height;
         }
       }
+      const rock=p.solids.slice(first);
+      const min=[0,1,2].map(axis=>Math.min(...rock.map(b=>b.min[axis]))) as unknown as V3;
+      const max=[0,1,2].map(axis=>Math.max(...rock.map(b=>b.max[axis]))) as unknown as V3;
+      contours.push({min,max});
     }
     for(let j=0;j<9;j++){
       const dx=1.7+Math.sin(j*4)*.53,dz=Math.cos(j*2)*.54,h=.55+(j%4)*.21;
@@ -82,6 +100,8 @@ export function seabedPieces(breach:number):HullPiece[]{
     if(i===1||i===6)for(let k=0;k<4;k++)p.drum(1,[2.1+k*.12,.04,k%2*.14],.09,.04,'seabed-shell');
     if(i%3===0)for(let k=0;k<4;k++)
       p.block([-2.5+k*.5,-.375,-1.25],[-2+k*.5,.09375+k*.0625,-.625+(k%2)*.25],k===2?'hull-red':'hull-steel');
+    seabedLegacySolids.set(p,p.solids);
+    p.solids=contours;
     result.push({key:'reef-'+i,parts:p,group:'mid',pos:[x,floor+ground,z]});
   }
   for(const [i,x] of [-36,-20,12,32].entries()){
