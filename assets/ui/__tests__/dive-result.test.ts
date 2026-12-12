@@ -331,8 +331,15 @@ it('triggers lightweight 2D title micro-shake on rescue slam impact, animates re
   expect(shakeCall?.timing.duration).toBe(RESULT_MOTION.rescueShakeMs);
   expect(shakeCall?.frames.every(f => f.transform === undefined && f.filter === undefined)).toBe(true);
 
-  // Fast-forward snaps curtain, fires onCurtainCovered once, clears timers, and keeps Page 1 open.
-  flow.skipIntro();
+  root.click();
+  expect(flow.isIntroPlaying()).toBe(true);
+  expect(onCurtainCovered).not.toHaveBeenCalled();
+
+  // The first act ends once the curtain has fully covered the dive.
+  const curtain = animateCalls.find(call => call.el.classList.contains('result-curtain'))!;
+  await frame(curtain.endAt - RESULT_MOTION.introStartDelayMs - RESULT_MOTION.slamImpactMs);
+  expect(onCurtainCovered).toHaveBeenCalledTimes(1);
+  root.click();
   expect(flow.isIntroPlaying()).toBe(false);
   expect(onCurtainCovered).toHaveBeenCalledTimes(1);
   expect(root.dataset.resultCurtain).toBe('covered');
@@ -454,7 +461,11 @@ it('scatters dive HUD on entry, keeps 3D canvas visible without prompt until cur
     expect(animateRecords.some(r => r.el.classList.contains('dive-health') && r.frames[1]?.marginTop === `${RESULT_MOTION.hudBottomExitOffset}px`)).toBe(true);
     expect(animateRecords.some(r => r.el.classList.contains('reticle') && r.frames[1]?.marginLeft === `${RESULT_MOTION.hudCenterExitOffset}px`)).toBe(true);
 
-    // First Space during opening fast-forwards intro, releases 3D scene, hides canvas & dive HUD, stays on Page 1.
+    // Space cannot skip the opening act. It can finish the white items page.
+    doc.dispatchEvent(Object.assign(new win.Event('keydown', { cancelable: true }), { code: 'Space' }));
+    expect(posted.some(m => m.action === 'result-release-scene')).toBe(false);
+    animateRecords.find(rec => rec.el.classList.contains('result-curtain'))!.finish();
+    await vi.waitFor(() => expect(canvas.style.visibility).toBe('hidden'), { interval: 5 });
     doc.dispatchEvent(Object.assign(new win.Event('keydown', { cancelable: true }), { code: 'Space' }));
     expect(posted.some(m => m.action === 'result-release-scene')).toBe(true);
     expect(canvas.style.visibility).toBe('hidden');

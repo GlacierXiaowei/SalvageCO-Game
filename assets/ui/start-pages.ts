@@ -93,10 +93,6 @@ function vectorLayer(ctx: UiFactoryContext, className: string, markup: string): 
   return layer;
 }
 
-function confirmCheck(): string {
-  return shape('M9 16.17 4.83 12 3.41 13.41 9 19 21 7 19.59 5.59Z', ink);
-}
-
 export function renderStartPage(ctx: UiFactoryContext, hasSave: boolean): HTMLElement {
   const page = element(ctx, 'main', 'start-page');
   const title = element(ctx, 'header', 'start-title');
@@ -180,7 +176,6 @@ function modal(ctx: UiFactoryContext, kind: StartOverlay) {
     shadow: cyan,
     outline: (w, h) => chamferPolygonPath(w, h, cut),
     decorate: width => {
-      if (kind === 'new') return '';
       const bar = isSettings ? headerBar(width, 88, cut, 118, 28, yellow)
         : headerBar(width, 80, cut, 108, 26, isExit ? magenta : yellow);
       const pattern = isSettings ? dots(1106, 604, 3, 8, 16, 14, 5, COLORS.halftoneDialog)
@@ -194,7 +189,6 @@ function modal(ctx: UiFactoryContext, kind: StartOverlay) {
       return bar + pattern + symbol;
     },
   });
-  if (kind === 'new') return { panel, face };
   const header = element(ctx, 'header', 'start-dialog-heading');
   header.append(element(ctx, 'h2', 'start-dialog-title', title));
   face.append(header);
@@ -217,26 +211,31 @@ function confirmation(ctx: UiFactoryContext, kind: 'new' | 'exit'): HTMLElement 
     for (const line of [copy.normalDescription, copy.fastDescription, copy.skipHint]) {
       body.append(element(ctx, 'div', 'start-dialog-detail', line));
     }
-    face.append(close, body);
+    face.querySelector('.start-dialog-heading')!.append(close);
+    const row = element(ctx, 'div', 'start-mode-body');
+    row.append(warning, body);
+    face.append(row);
+    const choices = element(ctx, 'div', 'start-mode-choices');
+    for (const [mode, label] of [['normal', copy.normal], ['fast', copy.fast]] as const) {
+      const choice = button(ctx, 'start-dialog-cancel', 'menu-new-confirm', label);
+      choice.dataset.mode = mode;
+      ctx.drawPlate(choice, 'm', { shadow: cyan }).append(element(ctx, 'span', 'start-cancel-label', label));
+      choices.append(choice);
+    }
+    face.append(choices);
+    return panel;
   }
 
-  const cancel = button(ctx, 'start-dialog-cancel', isExit ? 'close-modal' : 'menu-new-confirm', isExit ? '取消' : copy.normal);
-  if (isExit) {
-    ctx.drawPlate(cancel, 's').append(element(ctx, 'span', 'start-cancel-label', '取消'), popKeycap(ctx, 'ESC'));
-  } else {
-    cancel.dataset.mode = 'normal';
-    ctx.drawPlate(cancel, 'm', { shadow: cyan }).append(element(ctx, 'span', 'start-cancel-label', copy.normal));
-  }
-  const accept = button(ctx, 'start-dialog-accept', isExit ? 'menu-exit-confirm' : 'menu-new-confirm');
-  if (!isExit) accept.dataset.mode = 'fast';
+  const cancel = button(ctx, 'start-dialog-cancel', 'close-modal', '取消');
+  ctx.drawPlate(cancel, 's').append(element(ctx, 'span', 'start-cancel-label', '取消'), popKeycap(ctx, 'ESC'));
+  const accept = button(ctx, 'start-dialog-accept', 'menu-exit-confirm');
   ctx.drawPlate(accept, 'm', {
     fill: ink, shadow: yellow,
-    decorate: () => shape('M162 2h40l12 12v44h-66Z', isExit ? magenta : yellow),
+    decorate: () => shape('M162 2h40l12 12v44h-66Z', magenta),
   }).append(
-    element(ctx, 'span', 'start-accept-label', isExit ? '确认退出' : copy.fast),
-    isExit ? vectorLayer(ctx, 'start-accept-exit', '<g transform="scale(.666667)">' + shape(lightExitFrame, white)
-      + translate(12, 4.5, '<g transform="scale(1.03125 1.22727)">' + shape(lightExitArrow, white) + '</g>') + '</g>')
-      : vectorLayer(ctx, 'start-accept-check', confirmCheck()),
+    element(ctx, 'span', 'start-accept-label', '确认退出'),
+    vectorLayer(ctx, 'start-accept-exit', '<g transform="scale(.666667)">' + shape(lightExitFrame, white)
+      + translate(12, 4.5, '<g transform="scale(1.03125 1.22727)">' + shape(lightExitArrow, white) + '</g>') + '</g>'),
   );
   face.append(cancel, accept);
   return panel;

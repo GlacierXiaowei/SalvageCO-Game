@@ -36,7 +36,15 @@ it.each(['start', 'new-game'] as const)('uses the correct skip preference on %s'
       ? EQUIPMENT_DURABILITY : { suit: 20, helmet: 20, oxygen: 15 });
     port.send({ action: 'set-skip-tutorial', value: !skipped });
     expect(port.latest.tutorialFlow.skipTutorial).toBe(skipped);
-    if (skipped) return;
+    if (skipped) {
+      port.send({ action: 'return-title' });
+      expect(port.latest.tutorialFlow).toMatchObject({ skipTutorial: true, canEditSkipTutorial: true });
+      port.send({ action: 'set-skip-tutorial', value: false });
+      expect(port.latest.tutorialFlow.skipTutorial).toBe(false);
+      port.send({ action: 'start' });
+      expect(port.latest.tutorialFlow).toMatchObject({ skipTutorial: true, canEditSkipTutorial: false });
+      return;
+    }
 
     port.send({ action: 'equipment-buy', pending: ['crowbar', 'lance', 'harpoon', 'repair', null, null, 'goggles', null] });
     const offerId = session.board[0].id;

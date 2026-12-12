@@ -84,8 +84,7 @@ export async function createGuideUi(
           if (await leaveModal(top)) {
             await playLoadingTransition(() => {
               basePage = 'start';
-              // The player only accepts start/new-game before entering a session.
-              if (latestState?.tutorialFlow.canEditSkipTutorial === false) win.location.reload();
+              post({ action: 'return-title' });
             }, { status: LOADING_STATUSES.toStart });
           }
         });
@@ -101,6 +100,10 @@ export async function createGuideUi(
       if (action === 'showcase-feedback') {
         updateShowcase(target);
         return;
+      }
+      if (action === 'open-equipment' && basePage === 'hub') {
+        clearEquipmentDraft(equipmentPage);
+        equipmentPage.tab = 'gear';
       }
       if (router.handleAction(action, target)) return;
       if (action === 'result-next') {

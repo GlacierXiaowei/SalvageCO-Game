@@ -8,19 +8,60 @@
 
 .start-dialog--new .start-settings-close {
   left: auto;
-  right: var(--fx-space-gap-md);
+  top: 16px;
+  right: var(--fx-space-card-pad);
 }
 
-.start-dialog--new .start-dialog-message {
-  top: var(--fx-space-modal-pad);
-  right: var(--fx-size-slot-hud);
+.start-mode-body {
+  position: absolute;
+  top: 80px;
+  bottom: calc(var(--fx-space-modal-pad) + var(--fx-size-btn-modal-h));
+  left: var(--fx-space-modal-pad);
+  right: var(--fx-space-modal-pad);
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-card-pad);
+}
+
+.start-mode-body > .start-dialog-warning {
+  position: relative;
+  top: auto;
+  left: auto;
+  flex-shrink: 0;
+}
+
+.start-mode-body > .start-dialog-message {
+  position: static;
+  top: auto;
+  left: auto;
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
   display: flex;
   flex-direction: column;
   gap: var(--fx-space-gap-sm);
 }
 
+.start-mode-choices {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--fx-space-modal-pad);
+  display: flex;
+  justify-content: center;
+  gap: var(--fx-space-card-pad);
+}
+
+.start-mode-choices > button {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+
 .start-dialog--new .start-dialog-detail {
   position: static;
+  top: auto;
+  left: auto;
   white-space: normal;
   color: var(--fx-color-ink);
 }

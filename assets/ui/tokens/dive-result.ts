@@ -22,7 +22,6 @@ export const RESULT_MOTION = {
   oceanVeilDelayMs: 140,
   oceanVeilMs: 620,
   introStartDelayMs: 760,
-  introClickGuardMs: 550,
   slamMs: 440,
   slamImpactMs: 240,
   slamImpactOffset: 0.55,

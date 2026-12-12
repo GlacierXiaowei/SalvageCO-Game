@@ -52,10 +52,10 @@ const dive: Step[] = [
   tap(copy.move, 'movedWasd'), tap(copy.vertical, 'verticalMove'),
   info(copy.stamina), info(copy.staminaUpgrade), tap(copy.sprint, 'sprinted'),
   { text: copy.front, waypoint: 'front' },
-  tap(copy.nv, 'toggledNv'), tap(copy.attack, 'attacked'), tap(copy.switchTool, 'switchedSlot'),
+  tap(copy.nv, 'toggledNv'), info(copy.switchTool),
   { ...info(copy.crowbar), slot: 0 }, { ...info(copy.spear), slot: 1 },
   { ...tap(copy.crossbow, 'firedCrossbow'), slot: 2 }, info(copy.crossbow),
-  { ...info(copy.kit), slot: 3 },
+  { ...info(copy.kit), slot: 3 }, { ...tap(copy.attack, 'attacked'), slot: 0 },
   { text: copy.dummies, waypoint: 'dummies', done: s => s.tutorialFlow.waveState !== 'idle' },
   encounter, info(copy.crab1), info(copy.crab2), info(copy.crab3),
   { text: copy.fight, done: s => s.tutorialFlow.waveState === 'cleared' },
@@ -64,9 +64,9 @@ const dive: Step[] = [
   { ...info(copy.safe1), waypoint: 'none' }, info(copy.safe2), info(copy.safe3),
   { text: copy.bag, done: s => s.bagOpen },
   click(copy.detail, action('open-item-detail'), s => s.tutorialFlow.signals.selectedLoot > 0, 'right'),
-  { text: copy.detail, done: s => !s.bagOpen },
-  info(copy.inspect), { ...info(copy.graduate), waypoint: 'extract' }, info(copy.oxygen),
-  info(copy.loss), info(copy.extract), { text: copy.extract },
+  { text: '', done: s => !s.bagOpen },
+  info(copy.inspect), { ...info(copy.oxygen), waypoint: 'extract' },
+  info(copy.loss), info(copy.extract), { text: '' },
 ];
 
 function outro(flow: Flow): Step[] {
@@ -105,11 +105,11 @@ function gatesFor(step: Step) {
   gates.allowNv = free && i >= at(copy.nv);
   gates.allowWeapons = free && practicing;
   gates.allowAttack = free && (practicing || step.signal === 'attacked' || step.signal === 'firedCrossbow') || step.text === copy.spear;
-  gates.allowSwitch = free && (practicing || step.signal === 'switchedSlot');
+  gates.allowSwitch = free && practicing;
   gates.allowInspect = free && i >= at(copy.bag);
   gates.allowInteract = free && i >= at(copy.chest);
   gates.allowBag = i >= at(copy.bag) && !step.info;
-  gates.allowExtract = i >= at(copy.graduate);
+  gates.allowExtract = i >= at(copy.oxygen);
   gates.deathCheckpointActive = i >= dive.indexOf(encounter) && i < at(copy.chest);
   return gates;
 }
@@ -144,6 +144,7 @@ export function createTutorialFlowController(view: GuideView, deps: Dependencies
     current = undefined;
     target = null;
     delete overlay.root.dataset.carousel;
+    stage.removeAttribute('data-tutorial-contract');
   }
 
   function reset() {
@@ -170,7 +171,7 @@ export function createTutorialFlowController(view: GuideView, deps: Dependencies
     const full = phase === 'lobby_outro' && (
       (step.target === '.equipment-repair-all' && bay.repairCost === 0) ||
       (step.target === '.equipment-shop-repair-all' && bay.carriedRepairCost === 0));
-    current = full ? info(copy.full, 'top') : step;
+    current = full ? info(step.target === '.equipment-repair-all' ? copy.fullGear : copy.fullTools, 'top') : step;
     if (phase !== 'underwater') return;
     gates = gatesFor(step);
     baseline = step.signal ? flow.signals[step.signal] : 0;
@@ -237,8 +238,10 @@ export function createTutorialFlowController(view: GuideView, deps: Dependencies
       return;
     }
     const element = step.target ? shadow.querySelector<HTMLElement>(step.target) : null;
+    const carousel = step.text === copy.sign;
+    stage.toggleAttribute('data-tutorial-contract', carousel);
     if (entering || !overlay.isVisible()) {
-      overlay.root.dataset.carousel = String(step.text === copy.sign);
+      overlay.root.dataset.carousel = String(carousel);
       overlay.show({
         mode: step.info ? 'info' : 'guide', text: step.text,
         position: step.position ?? 'right', dim: step.dim, freeInput: !step.info && !step.target,

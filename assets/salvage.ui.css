@@ -1360,6 +1360,9 @@
   --fx-tutorial-hint-color: #CBD5E1;
   --fx-tutorial-hint-gap: 12px;
   --fx-tutorial-scrim-color: rgba(11, 22, 34, 0.55);
+  --fx-tutorial-scrim-fade: 200ms;
+  --fx-tutorial-enter-time: 180ms;
+  --fx-tutorial-enter-offset: 6px;
   --fx-tutorial-highlight-color: #FFD348;
   --fx-tutorial-highlight-stroke: 3px;
   --fx-tutorial-highlight-pulse-time: 1100ms;
@@ -3235,19 +3238,60 @@ button.pop-slot {
 
 .start-dialog--new .start-settings-close {
   left: auto;
-  right: var(--fx-space-gap-md);
+  top: 16px;
+  right: var(--fx-space-card-pad);
 }
 
-.start-dialog--new .start-dialog-message {
-  top: var(--fx-space-modal-pad);
-  right: var(--fx-size-slot-hud);
+.start-mode-body {
+  position: absolute;
+  top: 80px;
+  bottom: calc(var(--fx-space-modal-pad) + var(--fx-size-btn-modal-h));
+  left: var(--fx-space-modal-pad);
+  right: var(--fx-space-modal-pad);
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-card-pad);
+}
+
+.start-mode-body > .start-dialog-warning {
+  position: relative;
+  top: auto;
+  left: auto;
+  flex-shrink: 0;
+}
+
+.start-mode-body > .start-dialog-message {
+  position: static;
+  top: auto;
+  left: auto;
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
   display: flex;
   flex-direction: column;
   gap: var(--fx-space-gap-sm);
 }
 
+.start-mode-choices {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--fx-space-modal-pad);
+  display: flex;
+  justify-content: center;
+  gap: var(--fx-space-card-pad);
+}
+
+.start-mode-choices > button {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+
 .start-dialog--new .start-dialog-detail {
   position: static;
+  top: auto;
+  left: auto;
   white-space: normal;
   color: var(--fx-color-ink);
 }
@@ -8335,9 +8379,28 @@ button.pop-slot {
   pointer-events: auto;
 }
 
-.tutorial-capture--dim { background: var(--fx-tutorial-scrim-color); }
+.tutorial-capture::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--fx-tutorial-scrim-color);
+  opacity: 0;
+  transition: opacity var(--fx-tutorial-scrim-fade) ease;
+  pointer-events: none;
+}
+
+.tutorial-capture--dim::before { opacity: 1; }
+.tutorial-capture[data-inactive] { pointer-events: none; }
 .tutorial-free .tutorial-box { pointer-events: none; }
+.tutorial-scrim-group[data-inactive] .tutorial-scrim,
 .tutorial-layer[data-carousel="true"] .tutorial-scrim { pointer-events: none; }
+.tutorial-scrim-group[data-inactive] :is(.tutorial-highlight, .tutorial-cursor),
+.tutorial-layer[data-carousel="true"] .tutorial-scrim { opacity: 0; }
+
+[data-tutorial-contract] [data-slot="contracts"] * { pointer-events: none; }
+[data-tutorial-contract] [data-slot="contracts"] :is(.contracts-carousel, .contract-card, .contracts-pager, .contracts-sign) {
+  pointer-events: auto;
+}
 
 .tutorial-scrim-group {
   position: absolute;
@@ -8350,6 +8413,18 @@ button.pop-slot {
   position: absolute;
   background: var(--fx-tutorial-scrim-color, rgba(11, 22, 34, 0.55));
   pointer-events: auto;
+  transition: opacity var(--fx-tutorial-scrim-fade) ease;
+}
+
+.tutorial-scrim-group[data-inactive] .tutorial-scrim { opacity: 0; }
+
+@keyframes tutorial-box-enter {
+  from { opacity: 0; margin-top: var(--fx-tutorial-enter-offset); }
+  to { opacity: 1; margin-top: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tutorial-box:not([hidden]) { animation: tutorial-box-enter var(--fx-tutorial-enter-time) ease both; }
 }
 
 .tutorial-highlight {

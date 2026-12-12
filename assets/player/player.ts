@@ -698,6 +698,11 @@ const player: Plugin = {
           swapLoadoutSlots(state, data.from, data.to);
         }
         else if (data.action === 'close') closePanel(session);
+        else if (data.action === 'return-title' && loaded && session.screen === 'base') {
+          session.enteredGame = false;
+          session.pendingSkipTutorial = session.skipTutorial;
+          closePanel(session);
+        }
         else if (data.action === 'start' && loaded && canEditSkipTutorial(session)) {
           enterSavedGame(session);
           startSequence++;

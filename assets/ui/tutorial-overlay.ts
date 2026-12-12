@@ -109,10 +109,10 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
   }
 
   const captureLayer = el(uiCtx, 'div', 'tutorial-capture');
-  captureLayer.hidden = true;
+  captureLayer.dataset.inactive = '';
 
   const scrimGroup = el(uiCtx, 'div', 'tutorial-scrim-group');
-  scrimGroup.hidden = true;
+  scrimGroup.dataset.inactive = '';
   const scrimTop = el(uiCtx, 'div', 'tutorial-scrim tutorial-scrim--top');
   const scrimBottom = el(uiCtx, 'div', 'tutorial-scrim tutorial-scrim--bottom');
   const scrimLeft = el(uiCtx, 'div', 'tutorial-scrim tutorial-scrim--left');
@@ -151,6 +151,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
 
   let disposed = false;
   let visible = false;
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let currentMode: TutorialMode = 'info';
   let currentX: number = TUTORIAL_POSITIONS.center.x;
   let currentY: number = TUTORIAL_POSITIONS.center.y;
@@ -313,7 +314,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (!visible || disposed) return;
-    if (event.code !== 'Space' || (currentMode === 'guide' && scrimGroup.hidden)) return;
+    if (event.code !== 'Space' || (currentMode === 'guide' && scrimGroup.hasAttribute('data-inactive'))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     event.stopPropagation();
@@ -344,6 +345,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
 
   function show(options: TutorialShowOptions): void {
     if (disposed) return;
+    clearTimeout(hideTimer);
     const wasVisible = visible;
     visible = true;
     layer!.hidden = false;
@@ -354,17 +356,15 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     currentOnAdvance = options.onAdvance;
     box.dataset.mode = currentMode;
     captureLayer.classList.toggle('tutorial-capture--dim', !!options.dim);
+    captureLayer.toggleAttribute('data-inactive', currentMode !== 'info');
+    scrimGroup.toggleAttribute('data-inactive', currentMode !== 'guide' || !!options.freeInput);
     layer!.classList.toggle('tutorial-free', !!options.freeInput);
 
     if (currentMode === 'info') {
-      captureLayer.hidden = false;
-      scrimGroup.hidden = true;
       hintEl.hidden = false;
       disconnectTargetObserver();
     } else {
-      captureLayer.hidden = true;
-      scrimGroup.hidden = !!options.freeInput;
-      if (scrimGroup.hidden) disconnectTargetObserver();
+      if (options.freeInput) disconnectTargetObserver();
       hintEl.hidden = true;
     }
 
@@ -397,12 +397,17 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
 
     applyBoxPosition(options.position ?? 'center', options.dx ?? 0, options.dy ?? 0, wasVisible);
     uiCtx.refresh(box);
-    if (currentMode === 'guide' && !scrimGroup.hidden) refreshTarget();
+    if (currentMode === 'guide' && !options.freeInput) refreshTarget();
   }
 
   function hide(): void {
     visible = false;
-    layer!.hidden = true;
+    clearTimeout(hideTimer);
+    if (disposed || reducedMotion()) layer!.hidden = true;
+    else hideTimer = setTimeout(() => { layer!.hidden = true; }, TUTORIAL_TOKENS.scrimFadeMs);
+    captureLayer.classList.remove('tutorial-capture--dim');
+    captureLayer.dataset.inactive = '';
+    scrimGroup.dataset.inactive = '';
     box.hidden = true;
     stopTypewriter();
     cancelTweens(box);

@@ -247,6 +247,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
   let bagOpenVisual = false;
   let bagMotion: PanelMotionTarget | null = null;
   let bagRunId = 0;
+  let lootPress = false;
   const lootSlots: Array<number | null> = Array(RULES.slots).fill(null);
 
   function reset(clearLayout = false) {
@@ -259,6 +260,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
   }
 
   function cancelMotion(hide = true) {
+    lootPress = false;
     bagRunId++;
     bagOpenVisual = false;
     if (bagMotion) {
@@ -396,6 +398,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
 
   function renderInventory(s: State) {
     lastState = s;
+    if (lootPress) return;
     reconcileLootSlots(s.seed, s.bag.items.length);
     if (selectedBagIndex !== null && selectedBagIndex >= s.bag.items.length) selectedBagIndex = null;
     if (s.safetyBox === null || s.safetyBox.item !== null || (stagedBagIndex !== null && stagedBagIndex >= s.bag.items.length)) {
@@ -446,6 +449,20 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
           dataset: { index: String(bagIndex), lootSlot: String(v) },
         });
         btn.classList.add('dive-inv-slot', 'dive-inv-slot--filled');
+        if (s.tutorialFlow?.isTutorialDive) btn.addEventListener('pointerdown', event => {
+          if (event.button !== 0 || lootPress) return;
+          lootPress = true;
+          const win = uiCtx.doc.defaultView!;
+          const release = () => {
+            win.removeEventListener('pointerup', release, true);
+            win.removeEventListener('pointercancel', release, true);
+            win.removeEventListener('blur', release);
+            win.requestAnimationFrame(() => { lootPress = false; });
+          };
+          win.addEventListener('pointerup', release, true);
+          win.addEventListener('pointercancel', release, true);
+          win.addEventListener('blur', release);
+        });
         lootSlotEls.push(btn);
         lootEntries.push({ node: btn, visualIndex: v, bagIndex });
         lootGrid.append(btn);

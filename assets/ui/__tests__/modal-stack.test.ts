@@ -153,9 +153,9 @@ it.each(['normal', 'fast'])('opens the shared mode dialog without a save and sen
   v.action('menu-enter');
   await v.settle();
   const panel = v.query('.start-dialog--new');
-  expect(panel.querySelector('.start-dialog-heading')).toBeNull();
+  expect(panel.querySelector('.start-dialog-heading h2')?.textContent).toBe('新游戏');
+  expect(panel.querySelector('.start-dialog-heading .pop-modal-pin-close')).toBeTruthy();
   expect(panel.querySelector('.start-dialog-warning')).toBeTruthy();
-  expect(panel.querySelector('.pop-modal-pin-close')).toBeTruthy();
   expect([...panel.querySelectorAll('[data-mode]')].map(n => n.textContent)).toEqual(['普通', '快速']);
   v.click('[data-mode="' + mode + '"]', panel);
   await v.finishMotion();

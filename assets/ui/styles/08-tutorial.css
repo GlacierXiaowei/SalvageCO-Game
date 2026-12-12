@@ -15,9 +15,28 @@
   pointer-events: auto;
 }
 
-.tutorial-capture--dim { background: var(--fx-tutorial-scrim-color); }
+.tutorial-capture::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--fx-tutorial-scrim-color);
+  opacity: 0;
+  transition: opacity var(--fx-tutorial-scrim-fade) ease;
+  pointer-events: none;
+}
+
+.tutorial-capture--dim::before { opacity: 1; }
+.tutorial-capture[data-inactive] { pointer-events: none; }
 .tutorial-free .tutorial-box { pointer-events: none; }
+.tutorial-scrim-group[data-inactive] .tutorial-scrim,
 .tutorial-layer[data-carousel="true"] .tutorial-scrim { pointer-events: none; }
+.tutorial-scrim-group[data-inactive] :is(.tutorial-highlight, .tutorial-cursor),
+.tutorial-layer[data-carousel="true"] .tutorial-scrim { opacity: 0; }
+
+[data-tutorial-contract] [data-slot="contracts"] * { pointer-events: none; }
+[data-tutorial-contract] [data-slot="contracts"] :is(.contracts-carousel, .contract-card, .contracts-pager, .contracts-sign) {
+  pointer-events: auto;
+}
 
 .tutorial-scrim-group {
   position: absolute;
@@ -30,6 +49,18 @@
   position: absolute;
   background: var(--fx-tutorial-scrim-color, rgba(11, 22, 34, 0.55));
   pointer-events: auto;
+  transition: opacity var(--fx-tutorial-scrim-fade) ease;
+}
+
+.tutorial-scrim-group[data-inactive] .tutorial-scrim { opacity: 0; }
+
+@keyframes tutorial-box-enter {
+  from { opacity: 0; margin-top: var(--fx-tutorial-enter-offset); }
+  to { opacity: 1; margin-top: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tutorial-box:not([hidden]) { animation: tutorial-box-enter var(--fx-tutorial-enter-time) ease both; }
 }
 
 .tutorial-highlight {

@@ -302,7 +302,6 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   let active: Settlement | null = null;
   let phase: 'idle' | 'items' | 'rank' = 'idle';
   let introSettled = false;
-  let introEnteredAt = 0;
   let curtainCovered = false;
   let stopRoll: (() => void) | undefined;
   let salesFrame: number | undefined;
@@ -429,7 +428,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   }
 
   function skipIntro() {
-    if (!active || phase !== 'items' || introSettled) return;
+    if (!active || phase !== 'items' || introSettled || !curtainCovered) return;
     options.onSkipHudExit?.();
     snapPage1ToEnd(active);
   }
@@ -442,7 +441,6 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       active = r;
       phase = 'items';
       curtainCovered = false;
-      introEnteredAt = view.win.performance.now();
       const reduced = view.reducedMotion();
       introSettled = reduced;
       const trackBase = trackIn(page1Tweens);
@@ -488,13 +486,22 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         parent.append(titleNode, subtitleNode, salesNode, itemsNode, buttonNode);
         const onCardClick = (event: MouseEvent) => {
           if (phase !== 'items' || introSettled) return;
-          if (view.win.performance.now() - introEnteredAt < RESULT_MOTION.introClickGuardMs) return;
           const target = event.target as Element | null;
           if (target?.closest?.('[data-ui-action="result-next"]')) return;
           skipIntro();
         };
+        const guardFirstAct = (event: MouseEvent) => {
+          if (!curtainCovered) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        };
+        parent.addEventListener('click', guardFirstAct, true);
         parent.addEventListener('click', onCardClick);
-        clickCleanup = () => parent.removeEventListener('click', onCardClick);
+        clickCleanup = () => {
+          parent.removeEventListener('click', guardFirstAct, true);
+          parent.removeEventListener('click', onCardClick);
+        };
 
         if (reduced) {
           parent.dataset.resultSkip = 'true';

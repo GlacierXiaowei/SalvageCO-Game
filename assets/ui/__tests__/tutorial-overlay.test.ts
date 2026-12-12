@@ -104,7 +104,7 @@ describe('createTutorialOverlay', () => {
     const env = createDomEnv();
     const overlay = createTutorialOverlay({ uiCtx: env.uiCtx, stage: env.stage, doc: env.doc, win: env.win });
     expect(env.stage.querySelector('[data-slot="tutorial-layer"]')).toBe(overlay.root);
-    expect(overlay.root.hidden).toBe(true);
+    expect(overlay.box.hidden).toBe(true);
     expect(overlay.box.querySelector('.pop-shadow')).toBeNull();
     expect(overlay.box.textContent).not.toMatch(/\d+\/\d+/);
 
@@ -165,7 +165,7 @@ describe('createTutorialOverlay', () => {
     expect(env.animateCalls.at(-1)?.frames.at(-1)).toEqual({ left: '680px', top: '852px' });
 
     overlay.hide();
-    expect(overlay.root.hidden).toBe(true);
+    expect(overlay.box.hidden).toBe(true);
     expect(overlay.box.isConnected).toBe(true);
     expect(move.cancelled).toBe(true);
     overlay.dispose();
@@ -271,8 +271,8 @@ describe('createTutorialOverlay', () => {
     // Target DOM parent is untouched.
     expect(targetBtn.parentElement).toBe(env.stage);
     expect(overlay.root.querySelector<HTMLElement>('.tutorial-hint')!.hidden).toBe(true);
-    expect(overlay.root.querySelector<HTMLElement>('.tutorial-capture')!.hidden).toBe(true);
-    expect(overlay.root.querySelector<HTMLElement>('.tutorial-scrim-group')!.hidden).toBe(false);
+    expect(overlay.root.querySelector('.tutorial-capture')!.hasAttribute('data-inactive')).toBe(true);
+    expect(overlay.root.querySelector('.tutorial-scrim-group')!.hasAttribute('data-inactive')).toBe(false);
 
     // Hole = [200-6, 300-6, 360+6, 352+6] = [194, 294, 366, 358] => 172x64.
     const topScrim = overlay.root.querySelector<HTMLElement>('.tutorial-scrim--top')!;
@@ -366,11 +366,11 @@ describe('createTutorialOverlay', () => {
     expect(tutorialLayer.querySelector<HTMLElement>('.tutorial-highlight')!.style.left).toBe('994px');
 
     updateShowcase(crowbarTarget);
-    expect(tutorialLayer.hidden).toBe(true);
+    expect(tutorialLayer.querySelector<HTMLElement>('.tutorial-box')!.hidden).toBe(true);
 
     updateShowcase(infoBtn);
     expect(tutorialLayer.hidden).toBe(false);
     updateShowcase(hideBtn);
-    expect(tutorialLayer.hidden).toBe(true);
+    expect(tutorialLayer.querySelector<HTMLElement>('.tutorial-box')!.hidden).toBe(true);
   });
 });

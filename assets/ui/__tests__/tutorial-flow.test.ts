@@ -105,7 +105,7 @@ async function mount() {
     frameId: ++frameId, presentation: 'ready', barrelDistortion: { camera: { projection: 'perspective' } },
   } }));
   return {
-    session, flow, actions, slot, query, queryAll, click, key, visible, settled,
+    session, flow, actions, slot, query, queryAll, click, key, visible, settled, doc, view,
     canvas: doc.querySelector<HTMLElement>('canvas#app')!,
     update: send,
     setBag(open: boolean) { bagOpen = open; send(); },
@@ -183,14 +183,18 @@ it('guides real loadout transactions and waits for prep before departure', async
     project({ waypointStage: 'none' });
     expect(line()).toBe(copy.nv);
     signal('toggledNv');
-    signal('attacked');
+    expect(line()).toBe(copy.switchTool);
     signal('switchedSlot');
+    expect(line()).toBe(copy.switchTool);
+    v.key('Space');
     v.key('Space');
     v.key('Space');
     expect(line()).toBe(copy.crossbow);
     signal('firedCrossbow');
     v.key('Space');
     v.key('Space');
+    expect(line()).toBe(copy.attack);
+    signal('attacked');
     expect(line()).toBe(copy.dummies);
     project({ waveState: 'wave1' });
     project({ waveState: 'waiting_crab_brief' });
@@ -221,7 +225,13 @@ it('guides real loadout transactions and waits for prep before departure', async
   expect(line()).toBe(copy.bag);
   v.setBag(true);
   await wait(copy.detail);
-  v.click('open-item-detail');
+  const loot = v.query('[data-ui-action="open-item-detail"]');
+  loot.dispatchEvent(Object.assign(new v.view.Event('pointerdown', { bubbles: true, cancelable: true }), { button: 0 }));
+  v.session.dive.combat.loaded = 1;
+  v.update();
+  expect(v.query('[data-ui-action="open-item-detail"]')).toBe(loot);
+  v.doc.defaultView!.dispatchEvent(new Event('pointerup'));
+  loot.click();
   await vi.waitFor(() => expect(v.flow.signals.selectedLoot).toBe(1));
   v.click('drop');
   await vi.waitFor(() => expect(v.slot('modal-layer').textContent).toContain(copy.discard));
@@ -232,13 +242,20 @@ it('guides real loadout transactions and waits for prep before departure', async
   await vi.waitFor(() => expect(v.queryAll('.modal-stack-entry')).toHaveLength(0));
   v.setBag(false);
   await wait(copy.inspect);
-  for (const text of [copy.graduate, copy.oxygen, copy.loss, copy.extract]) {
+  for (const text of [copy.oxygen, copy.loss, copy.extract]) {
     v.key('Space');
     expect(line()).toBe(text);
   }
   v.key('Space');
+  expect(v.slot('tutorial-layer').querySelector('.tutorial-box')?.hasAttribute('hidden')).toBe(true);
   expect(v.actions).toContainEqual(expect.objectContaining({ action: 'tutorial-gate',
     gates: expect.objectContaining({ allowExtract: true, allowMove: true, allowDiscard: false }) }));
+});
+
+it('keeps frozen copy free of trailing full stops and preserves sentence punctuation', () => {
+  expect(Object.values(copy).filter(text => text.endsWith('。'))).toEqual([]);
+  expect(copy.crossbow).toContain('弹药。在');
+  expect(copy.equipment.endsWith('……')).toBe(true);
 });
 
 it('uses the first ten-draw, requires carry and handles both free repairs before finishing', async () => {
@@ -271,10 +288,11 @@ it('uses the first ten-draw, requires carry and handles both free repairs before
   v.query('[data-slot="potential"] [data-ui-action="contract-back"]').click();
   await wait(copy.service);
   v.click('open-equipment');
-  await wait(copy.full);
+  await wait(copy.fullGear);
+  expect(v.query('.equipment-page').dataset.tab).toBe('gear');
   v.key('Space');
   v.query('[data-equipment-tab="shop"]').click();
-  await wait(copy.full);
+  await wait(copy.fullTools);
   v.key('Space');
   v.query('[data-equipment-tab="bag"]').click();
   await Promise.resolve();
