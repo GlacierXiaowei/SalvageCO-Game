@@ -4,6 +4,9 @@ import { ARSENAL, HIT_STOP, SHIELD } from '../../data/combat-arsenal.ts';
 import { MONSTER_MODELS } from '../../data/monster-models.ts';
 import { combatHud, createCombatSandbox, shielded, stepCombatSandbox, type CombatLabInput, type Target } from '../combat-sandbox.ts';
 import { createArena, eelRecoverPace, FLOOR, landOnFloor, liveStats, spawnArena, stepMonsterArena, type ArenaInput, type ArenaSandbox } from '../monster-arena.ts';
+import { createDive, stepDive } from '../dive.ts';
+import { createCombat } from '../combat.ts';
+import { createRng } from '../loot.ts';
 import { animateMonster, attackCurve, rigMonster } from '../../view/monster-animator.ts';
 import { bodies } from '../ship-nav3d.ts';
 
@@ -28,6 +31,28 @@ const run = (s: ArenaSandbox, seconds: number, o: Partial<ArenaInput> = {}, unti
 };
 /** 让怪物直接进入某一阶段的开头（用于分区判定）。 */
 const begin = (t: Target, phase: 'windup', length: number) => Object.assign(t.monster!, { phase, phaseTime: 0, phaseLength: length });
+
+it('cancels an arena windup and an on-target eel bolt in the extraction confirmation step', () => {
+  const { s, t } = arenaWith(2, 4, true);
+  const combat = Object.assign(createCombat('C', createRng(1)), s);
+  const hatch = combat.position;
+  const dive = createDive(1, { combat, extractionPoint: hatch });
+  begin(t, 'windup', .1);
+  t.monster!.alert = true;
+  combat.arena.bolts.push({ id: 1, pos: hatch, dir: [0, 0, 1], travelled: 0 });
+  combat.pendingStrike = { kind: 'crowbar', left: .01 };
+  stepDive(dive, .1, hatch, { type: 'boat', id: 'boat' }, false, true);
+  expect(dive.phase).toBe('success');
+  expect(dive.damageTaken).toBe(0);
+  expect(t.monster).toMatchObject({ phase: 'idle', alert: false });
+  expect(combat.pendingStrike).toBeNull();
+  expect(combat.arena.bolts).toEqual([]);
+  const hp = combat.hp;
+  run(combat, 4);
+  stepDive(dive, .1, hatch, null, false, false);
+  expect(combat.hp).toBe(hp);
+  expect(dive.durability).toBe(dive.maxDurability);
+});
 
 describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
   it('harpoon deals 15 per spear (60 per 4-spear clip)', () => {

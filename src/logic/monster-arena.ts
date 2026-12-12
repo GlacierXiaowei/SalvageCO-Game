@@ -76,7 +76,8 @@ export interface Bolt { id: number; pos: Point; dir: Point; travelled: number }
 export interface ArenaPlacement { kind: MonsterModelId; pos: Point; yaw: number; surface?: number }
 export interface ArenaBounds { min: Point; max: Point }
 export interface ArenaState {
-  ship?: ShipAI;
+  ship?: ExtractionShipAI;
+  extracted?: true;
   mode: 'active' | 'passive';
   debug: boolean;
   placements: ArenaPlacement[];
@@ -151,8 +152,23 @@ export function spawnArenaPlacements(s: ArenaSandbox, placements: readonly Arena
   return placements.map(p => place(s, p));
 }
 
+class ExtractionShipAI extends ShipAI {
+  clearAggroOnExtract(): void {
+    for (const b of this.brains.values()) {
+      b.phase = 'patrol';
+      b.target = b.lastKnownPos = b.patrolAnchor;
+      b.lastPlayerPos = null;
+      b.lastPlayerDir = ZERO;
+      b.path = [];
+      b.doorBlocked = null;
+      b.evading = false;
+      b.evadeTimer = b.unseen = b.lock = b.memory = 0;
+    }
+  }
+}
+
 export function createShipArena(gallery:ShipGallery,debug=false):ArenaSandbox {
-  const ai=new ShipAI(gallery);
+  const ai=new ExtractionShipAI(gallery);
   const s=createArena({spawn:gallery.spawn,targets:[],solids:ai.solids},[]);
   s.arena.ship=ai;s.arena.mode='active';s.arena.debug=debug;
   s.moveTarget=(_s,t,delta)=>moveShipKnockback(ai,t,delta);
@@ -1218,6 +1234,22 @@ function stepBolts(s: ArenaSandbox, dt: number): void {
   a.bolts = keep;
 }
 
+export function clearAggroOnExtract(s: ArenaSandbox): void {
+  s.arena.extracted = true;
+  s.arena.bolts = [];
+  s.pendingStrike = null;
+  s.arena.ship?.clearAggroOnExtract();
+  for (const target of s.targets) {
+    const m = target.monster;
+    if (!m || target.hp <= 0) continue;
+    setPhase(m, 'idle');
+    m.alert = m.bit = m.retreat = false;
+    m.combo = m.aim = m.leapLeft = m.leapTelegraph = 0;
+    m.velocity = ZERO;
+    target.exposed = false;
+  }
+}
+
 export function stepArenaDisengaged(s: ArenaSandbox, dt: number): void {
   s.arena.bolts = [];
   for (const target of s.targets) {
@@ -1246,6 +1278,7 @@ export function stepArenaDisengaged(s: ArenaSandbox, dt: number): void {
 export function stepMonsterArena(
   s: ArenaSandbox, i: ArenaInput, dt: number, externalSwim?: Parameters<typeof stepCombatSandbox>[3],
 ): void {
+  if (s.arena.extracted) return;
   s.lookYaw = i.yaw;
   const placements = s.arena.placements,ai=s.arena.ship;
   if(ai){

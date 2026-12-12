@@ -17,10 +17,21 @@ export interface Monster extends Target {
 }
 export interface Combat extends CombatSandbox {
   monsters: Monster[]; hits: number; shotCount: number; swing: number;
+  extracted?: true;
 }
 const solids = shipSolids();
 /** 诱饵灯可能的颜色；显示层要为每一种准备发光材质和灯光颜色（src/data/game-models.ts 的 LURE_COLORS）。 */
 export const LURES: readonly Quality[] = ['gold', 'purple', 'red'];
+export function clearLegacyAggroOnExtract(c: Combat): void {
+  c.extracted = true;
+  c.pendingStrike = null;
+  for (const m of c.monsters) {
+    if (m.hp <= 0) continue;
+    m.state = 'return';
+    m.seen = m.home;
+    m.bite = 0;
+  }
+}
 const blockedAt = (p: Point, radius: number): boolean =>
   solids.some(s => [0, 1, 2].every(axis => Math.abs(p[axis] - s.pos[axis]) < s.size[axis] / 2 + radius));
 
@@ -63,7 +74,7 @@ export function stepCombat(c: Combat, dt: number, player: Point, playerAvailable
     m.age += dt; m.bite = Math.max(0, m.bite - dt);
     if (m.hp === 0) m.state = 'dead';
     if (m.state === 'dead') continue;
-    if (!playerAvailable) {
+    if (!playerAvailable || c.extracted) {
       if (m.state === 'chase') m.state = 'return';
       if (m.state === 'return') {
         moveToward(m, m.home, a.speed * dt);

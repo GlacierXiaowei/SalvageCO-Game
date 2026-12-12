@@ -14,6 +14,7 @@ import { quatMul, type Quat } from '../logic/placement.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
 import { BOARDING, DIVE_BOUNDS, SUB_DIVE } from '../data/room-modules.ts';
 import { add, rotate, doorCenterOffset, type Piece } from '../logic/freighter-layout.ts';
+import type { RedDoor } from '../logic/dive.ts';
 import { attachContainerPart } from './objects.ts';
 import { playSpatialSound } from './sound-view.ts';
 import type {} from './types.ts';
@@ -75,10 +76,12 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   let legacyCargo=false;
   const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
   const swings=new Map<Piece,{animate:(dt:number)=>void; aimAway:()=>void}>();
-  const doorDistance=(p:Piece)=>{
+  const doorCenter=(p:Piece):V3=>{
     const [x,y,z]=p.framePos??p.pos;
-    return Math.hypot(x+originX-player.position[0],y+1.10-player.position[1],z-player.position[2]);
+    return [x+originX,y+1.10,z];
   };
+  const doorDistance=(p:Piece)=>len3(doorCenter(p),player.position);
+  const matchesRedDoor=(p:Piece,door:RedDoor)=>len3(doorCenter(p),door.pos)<.1;
   const aiDoor=(p:Piece)=>aiGallery?.doors.find(d=>d.hinged&&len3(d.pos,add(p.framePos??p.pos,[originX,0,0]))<.1);
   const doorColliders=new Map<Piece,EntityHandle[]>();
   const release=(p:Piece)=>{
@@ -289,19 +292,26 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       if(cargoDebug)for(const entry of cargoDebug.values())entry.swap();
       return legacyCargo;
     },
-    toggleDoor(){
-      const match=[...swings].filter(([p])=>doorDistance(p)<=3).sort(([a],[b])=>doorDistance(a)-doorDistance(b))[0];
-      if(!match)return;
-      const [nearby,motion]=match;
+    toggleDoor(redDoors:readonly RedDoor[]=[], breached?:RedDoor){
+      const nearby=breached
+        ? pieces.find(p=>p.opened!==undefined&&matchesRedDoor(p,breached))
+        : [...swings.keys()].filter(p=>doorDistance(p)<=3)
+          .sort((a,b)=>doorDistance(a)-doorDistance(b))[0];
+      if(!nearby)return;
+      if(!breached&&redDoors.some(d=>d.locked&&matchesRedDoor(nearby,d)))return;
+      const motion=swings.get(nearby);
       const door=aiDoor(nearby);
       let nextOpened:boolean|undefined;
-      if(!door){nearby.opened=!nearby.opened;nextOpened=nearby.opened;}
+      if(breached){
+        nearby.opened=nextOpened=true;
+        if(door){door.locked=false;door.opened=true;}
+      }
+      else if(!door){nearby.opened=!nearby.opened;nextOpened=nearby.opened;}
       else if(!door.locked){door.opened=!door.opened;nextOpened=door.opened;}
       if(nextOpened===undefined)return;
-      if(nextOpened)motion.aimAway();
-      motion.animate(0);
-      const framePos=nearby.framePos??nearby.pos;
-      playSpatialSound(world,nextOpened?'door-open':'door-close',[framePos[0]+originX,framePos[1]+1.1,framePos[2]]);
+      if(nextOpened)motion?.aimAway();
+      motion?.animate(0);
+      playSpatialSound(world,nextOpened?'door-open':'door-close',doorCenter(nearby));
     },
     update(dt:number,range:(p:Piece)=>number){
       if(failure)throw failure;

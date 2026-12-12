@@ -3,7 +3,9 @@ import { SUB_DIVE } from '../../data/room-modules.ts';
 import { expect, it } from 'vitest';
 import { COMBAT, CONTAINER_LIMITS, CONTRACTS, CONTRACT_ORDER, ITEMS, RULES, STAMINA, TEST_SUPPLEMENT, TUNING } from '../../data/config.ts';
 import { CHEST_BERTHS, MONSTER_DENS, OBJECT_TUNING, ORDINARY_BERTHS, PLATINUM_BERTHS, RUBY_BERTHS, SAFE_BERTHS, type Point } from '../../data/ship.ts';
-import { activeDiveTool, canSprint, containerCenter, createDive, damage, defaultPickupItem, dropItem, flyingLootPosition, inspectCollectible, inspectLoadoutTool, nearbyGroundItems, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
+import { activeDiveTool, canSprint, containerCenter, createDive, createTutorialGates, damage, defaultPickupItem, dropItem, flyingLootPosition, inspectCollectible, inspectLoadoutTool, nearbyGroundItems, registerRedDoor, repair, sceneValue, stepDive, swapLoadoutSlots, targetAt } from '../dive.ts';
+import { publicDive } from '../projection.ts';
+import { stepCombat } from '../combat.ts';
 import { addItem, bagValue } from '../inventory.ts';
 import { faceValue, plain } from '../loot.ts';
 import { createOpening } from '../opening.ts';
@@ -254,6 +256,116 @@ it('can leave immediately, but cannot extract remotely; success preserves loot a
   expect(fresh.phase).toBe('playing');
   stepDive(fresh, 0.1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
   expect(fresh.phase).toBe('success');
+});
+it('shares three crowbar uses between safes and red doors, while ruby chests and swings stay free', () => {
+  const d = createDive(1, { contract: 'SS', loadout: ['fixed:crowbar'] });
+  d.combat.monsters.length = 0;
+  const safe = d.containers.find(c => c.kind === 'safe')!;
+  const pos: Point = [0, -1, 0];
+  const open = (target: NonNullable<typeof d.target>) => {
+    for (let i = 0; i <= 21; i++) stepDive(d, 0.2, pos, target, false, true);
+  };
+  const first = registerRedDoor(d, 'first', [0, -1, -1]);
+  const second = registerRedDoor(d, 'second', [0, -1, -1]);
+  const fourth = registerRedDoor(d, 'fourth', [0, -1, -1]);
+  const crowbar = d.slotInstances!['fixed:crowbar'];
+  expect(crowbar.uses).toBe(3);
+  open({ type: 'container', id: safe.id });
+  expect(safe.opening.done).toBe(true);
+  expect(crowbar.uses).toBe(2);
+  open({ type: 'red-door', id: first.id });
+  open({ type: 'red-door', id: first.id });
+  expect(first.locked).toBe(false);
+  expect(registerRedDoor(d, first.id, first.pos)).toBe(first);
+  expect(crowbar.uses).toBe(1);
+  open({ type: 'red-door', id: second.id });
+  expect(second.locked).toBe(false);
+  open({ type: 'red-door', id: fourth.id });
+  expect(fourth.locked).toBe(true);
+  expect(fourth.opening.progress).toBe(0);
+  expect(crowbar.uses).toBe(0);
+  const ruby = { ...safe, id: 'ruby-chest', kind: 'ruby' as const, lid: 0, opening: createOpening() };
+  d.containers.push(ruby);
+  open({ type: 'container', id: ruby.id });
+  expect(ruby.opening.done).toBe(true);
+  stepDive(d, 0.2, pos, null, false, false, { attack: true });
+  expect(d.combat.swing).toBeGreaterThan(0);
+  expect(crowbar.uses).toBe(0);
+});
+
+it('gates safes and red doors and projects a missing-crowbar prompt from the red door tap', () => {
+  const d = createDive(7, { contract: 'SS', loadout: [null, null, null, null] });
+  const safe = d.containers.find(c => c.kind === 'safe')!;
+  const pos: Point = [0, -1, 0];
+  d.ground = [];
+  const redDoor = registerRedDoor(d, 'treasure-door', [0, -1, -1.2]);
+  stepDive(d, 0.2, pos, { type: 'container', id: safe.id }, false, true);
+  expect(safe.opening.started).toBe(false);
+  expect(publicDive(d).redDoorPrompt).toBeNull();
+  const target = targetAt(d, pos, 0, 0);
+  expect(target).toEqual({ type: 'red-door', id: redDoor.id });
+  expect(targetAt(d, [0, -1, .01], 0, 0)).not.toEqual(target);
+  expect(targetAt(d, pos, Math.PI, 0)).not.toEqual(target);
+  stepDive(d, 0.2, pos, target, false, true);
+  expect(redDoor.opening.started).toBe(false);
+  expect(publicDive(d).redDoorPrompt).toBe('似乎需要使用撬棍才能打开');
+  stepDive(d, 0.2, pos, null, false, false);
+  expect(publicDive(d).redDoorPrompt).toBeNull();
+});
+
+it('paces red-door taps and consumes the equipped crowbar before checking reserve slots in order', () => {
+  const early = 'inst:crowbar:1', held = 'inst:crowbar:2', later = 'inst:crowbar:3';
+  const d = createDive(1, { loadout: [null, held, null, null, early, later], instances: {
+    [held]: { id: 'crowbar', uses: 1 }, [early]: { id: 'crowbar', uses: 2 }, [later]: { id: 'crowbar', uses: 3 },
+  } });
+  const pos: Point = [0, -1, 0];
+  const door = registerRedDoor(d, 'door', [0, -1, -1]);
+  const tap = (dt: number, pressed = true) => stepDive(d, dt, pos, { type: 'red-door', id: door.id }, true, pressed);
+  stepDive(d, 0, pos, null, false, false, { toolSlot: 1 });
+  tap(0);
+  expect(door.opening.progress).toBeCloseTo(.05);
+  tap(.1);
+  expect(door.opening.progress).toBeCloseTo(.047);
+  tap(.1);
+  expect(door.opening.progress).toBeCloseTo(.097);
+  tap(1, false);
+  expect(door.opening.progress).toBeCloseTo(.067);
+  for (let i = 0; i < 13; i++) tap(.2);
+  expect(door.locked).toBe(true);
+  expect(d.slotInstances![held].uses).toBe(1);
+  for (let i = 0; i < 8; i++) tap(.2);
+  expect(door.locked).toBe(false);
+  expect(d.slotInstances![held].uses).toBe(0);
+  const safeDive = createDive(1, { contract: 'SS', loadout: d.loadout!, instances: d.slotInstances! });
+  const safe = safeDive.containers.find(c => c.kind === 'safe')!;
+  for (let i = 0; i <= 21; i++) stepDive(safeDive, .2, pos, { type: 'container', id: safe.id }, false, true);
+  expect(safe.opening.done).toBe(true);
+  expect(safeDive.slotInstances![early].uses).toBe(1);
+  expect(safeDive.slotInstances![later].uses).toBe(3);
+});
+
+it('clears legacy aggro only on confirmed extraction, before the combat step can bite', () => {
+  const d = createDive(1, { contract: 'SS', tutorialMode: true });
+  d.tutorialGates = createTutorialGates();
+  const hatch = SUB_DIVE.extraction;
+  const target = { type: 'boat', id: 'boat' } as const;
+  const monster = d.combat.monsters[0];
+  monster.pos = hatch;
+  monster.home = hatch;
+  d.combat.monsters.splice(1);
+  monster.state = 'chase';
+  monster.bite = 1;
+  stepDive(d, .1, hatch, target, false, false);
+  stepDive(d, .1, hatch, target, false, true);
+  expect(d.phase).toBe('playing');
+  expect(monster.state).toBe('chase');
+  d.tutorialGates.allowExtract = true;
+  monster.bite = 0;
+  stepDive(d, .1, hatch, target, false, true);
+  expect(d.phase).toBe('success');
+  expect(monster.state).toBe('return');
+  expect(d.damageTaken).toBe(0);
+  for (let i = 0; i < 20; i++) expect(stepCombat(d.combat, .1, hatch)).toBe(0);
 });
 it('selection cannot reach loot through a deck', () => {
   const d = createDive(1);
