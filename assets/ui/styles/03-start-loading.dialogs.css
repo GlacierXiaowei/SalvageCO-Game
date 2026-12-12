@@ -240,8 +240,8 @@
   border: 0;
   background: var(--fx-color-white);
   color: var(--fx-color-ink);
-  font-family: inherit;
-  font-size: var(--fx-font-size-sub-en);
+  font-family: var(--fx-font-ui-condensed);
+  font-size: var(--fx-font-size-tab-xs);
   font-weight: 700;
   line-height: 1;
   display: flex;
@@ -249,6 +249,10 @@
   justify-content: center;
   cursor: pointer;
   pointer-events: auto;
+}
+
+.start-setting-option[data-render-short-side="0"] {
+  font-family: var(--fx-font-ui-chinese);
 }
 
 .start-setting-option + .start-setting-option {

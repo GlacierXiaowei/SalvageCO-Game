@@ -109,6 +109,7 @@ export function createSpatialRouter(
     const data = target.dataset;
     if (action === 'open-equipment') {
       if (reversingHubEnter(action)) cancelSpatialTransition();
+      prepareEquipment('gear');
       subPageReturnRoute.equipment = 'hub';
       void switchSpatialRoute('hub', 'equipment', 'forward');
       return true;

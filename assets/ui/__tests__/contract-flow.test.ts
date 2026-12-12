@@ -722,6 +722,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   await v.visible('hub');
   v.click('open-equipment');
   await v.visible('equipment');
+  expect(v.query('[data-equipment-tab="gear"]').getAttribute('aria-pressed')).toBe('true');
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
   v.key('Escape');
   await v.visible('hub');
@@ -752,6 +753,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   product('shockMine').click();
   v.query('.equipment-buy').click();
   await vi.waitFor(() => expect(company.equipment.carried.includes('product:shockMine')).toBe(true));
+  expect(v.query('[data-equipment-tab="shop"]').getAttribute('aria-pressed')).toBe('true');
   tab('gear');
   v.key('Escape');
   await v.visible('prep');
