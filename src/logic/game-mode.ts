@@ -5,7 +5,7 @@ import type { UpgradeId } from '../data/config.ts';
 
 export type GameMode = 'normal' | 'fast';
 
-export const UNIFIED_START_MONEY = 550_000;
+export const UNIFIED_START_MONEY = 580_000;
 export const UNIFIED_START_TICKETS = 0;
 export const FAST_MODE_INITIAL_MERIT = 1_355_000;
 
@@ -24,7 +24,7 @@ const MODE_PRESETS: Record<GameMode, GameModePreset> = {
     merit: 0,
   },
   fast: {
-    equipmentLevels: { suit: 1, helmet: 3, backpack: 5, oxygen: 1 },
+    equipmentLevels: { suit: 1, helmet: 2, backpack: 5, oxygen: 1 },
     upgrades: { capacity: 3, suit: 0 },
     potential: { swimmerLevel: 3, equippedActive: null, firstUpgradeDiscountUsed: false },
     merit: FAST_MODE_INITIAL_MERIT,

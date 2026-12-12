@@ -23,18 +23,20 @@ import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { createDive, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, stepDiveAfterFailure, storeInSafetyBox, swapLoadoutSlots, targetAt } from '../../src/logic/dive.ts';
+import { activeDiveTool, createDive, createTutorialGates, createTutorialSignals, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, stepDiveAfterFailure, storeInSafetyBox, swapLoadoutSlots, syncDiveInstances, targetAt, toggleDiveNightVision, TUTORIAL_GATE_KEYS, type DiveOptions } from '../../src/logic/dive.ts';
+import { isGogglesSlot } from '../../src/logic/consumable-slots.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { canSenseChartMonster, publicChart, reveal } from '../../src/logic/minimap.ts';
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
 import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand, applyProfileCommand, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
-  recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, setSessionGameMode, startDive } from '../../src/logic/session.ts';
-import { TUTORIAL_CHEST, TUTORIAL_SUB } from '../../src/data/tutorial-ship.ts';
+  canEditSkipTutorial, completeTutorial, createNewGame, enterSavedGame, recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, setSessionGameMode, setSkipTutorial, startDive } from '../../src/logic/session.ts';
+import { TUTORIAL_CHECKPOINT, TUTORIAL_CHEST, TUTORIAL_SUB } from '../../src/data/tutorial-ship.ts';
 import {
-  activeTutorialWaypoint, createTutorialArena, createTutorialSceneState, openTutorialGate, stepTutorialScene,
-  tutorialSolidBoxes,
+  activeTutorialWaypoint, checkWaypointArrival, createTutorialArena, createTutorialSceneState, openTutorialGate, stepTutorialScene,
+  isTutorialWaypointStage, spawnTutorialCrab, startTutorialCheckpoint, tutorialFlowWaypoint,
+  tutorialSolidBoxes, tutorialWaveState, type TutorialWaypointStage,
 } from '../../src/logic/tutorial-scene.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
 import { playUiSound, setAudioVolume, setLoopSound } from '../../src/view/sound-view.ts';
@@ -78,6 +80,12 @@ const player: Plugin = {
     let tutorialAttempt = 0;
     let tutorialRestartLeft = 0;
     let tutorialSearch = '';
+    let waypointStage: TutorialWaypointStage = 'none';
+    let tutorialSignals = createTutorialSignals();
+    let checkpointKit: Pick<DiveOptions, 'instances' | 'loadout'> | null = null;
+    let tutorialKit: DiveOptions;
+    let tutorialTool: number | undefined;
+    let tutorialSeed = TUNING.seed as number;
     // M 键全屏探索地图（UI-T11）：与背包互斥，打开时释放鼠标锁定，氧气与时间照常流逝。
     let mapOpen = false;
     let resultBackdropActive = false;
@@ -161,12 +169,28 @@ const player: Plugin = {
     };
     /** 新的一局已经生成：把它平铺到 state 上（显示层和其他插件一直持有同一个对象），并把潜水员放到潜艇舱口旁。 */
     function enterDive(): void {
+      if (session.tutorialPhase === 'underwater') {
+        const dive = session.dive;
+        tutorialSeed = dive.seed;
+        tutorialKit = {
+          loadout: [...dive.loadout!], instances: syncDiveInstances(dive) ?? undefined,
+          capacityKg: dive.capacityKg, maxDurability: dive.maxDurability, lightSeconds: dive.lightSeconds,
+          potential: session.company.potential, hasNightVision: dive.hasNightVision,
+          maxNightVisionSeconds: dive.maxNightVisionSeconds, nightVisionSeconds: dive.nightVisionSeconds,
+        };
+        waypointStage = 'none';
+        checkpointKit = null;
+        tutorialSignals = createTutorialSignals();
+        enterTutorialDive('', false, true);
+        return;
+      }
       releaseResultBackdrop();
       pauseOpen = false;
       mapOpen = false;
       Object.assign(state, session.dive, {
         yaw: SUB_DIVE.yaw, pitch: SUB_DIVE.pitch, bagOpen: false, message: '', station: null, gallery: null,
         roomLab: false, inspectLab: false, tutorialMode: false, tutorialScene: undefined,
+        tutorialGates: undefined,
         extractionPoint: undefined, waypoints: undefined, nightVision: session.dive.nightVisionActive,
       });
       alert = null;
@@ -176,8 +200,9 @@ const player: Plugin = {
       syncStage();
     }
     /** 单层旧木船新手场景验收场（?tutorial-lab=1）：10 块顶层木船、3 段空气墙、3+2 木桩、3 波刷怪、1 铜宝箱与潜艇撤离。 */
-    function enterTutorialDive(search = ''): void {
+    function enterTutorialDive(search = '', checkpoint = false, formal = false): void {
       tutorialSearch = search;
+      tutorialTool = undefined;
       tutorialRestartLeft = 0;
       tutorialAttempt++;
       releaseResultBackdrop();
@@ -185,19 +210,28 @@ const player: Plugin = {
       mapOpen = false;
       const tutorialScene = createTutorialSceneState();
       const arena = createTutorialArena(tutorialScene);
+      if (checkpoint) {
+        startTutorialCheckpoint(tutorialScene, arena);
+        waypointStage = 'none';
+      }
       const nvOn = new URLSearchParams(search).get('nv') === '1';
-      const dive = createDive(TUNING.seed + tutorialAttempt - 1, {
+      const gates = formal ? checkpoint ? state.tutorialGates : createTutorialGates() : undefined;
+      const dive = createDive(formal ? tutorialSeed : TUNING.seed + tutorialAttempt - 1, {
         contract: 'C',
         oxygenSeconds: 9999,
-        kits: 3,
-        hasNightVision: true,
-        nightVisionSeconds: 420,
-        nightVisionActive: nvOn,
+        ...(formal ? { ...tutorialKit, ...(checkpoint ? checkpointKit : null) } : {
+          kits: 3, hasNightVision: true, nightVisionSeconds: 420, nightVisionActive: nvOn,
+          loadout: ['fixed:crowbar', 'product:lance', 'fixed:harpoon', 'product:shotgun', 'product:saw', 'product:shockMine', 'product:repair', 'product:shellPack'],
+        }),
         tutorialMode: true,
         extractionPoint: TUTORIAL_SUB.extraction,
         combat: Object.assign(arena, { monsters: [], hits: 0, shotCount: 0, swing: 0 }),
-        loadout: ['fixed:crowbar', 'product:lance', 'fixed:harpoon', 'product:shotgun', 'product:saw', 'product:shockMine', 'product:repair', 'product:shellPack'],
       });
+      if (formal) {
+        arena.surgeCooldown = null;
+        arena.charges = 0;
+        dive.tutorialGates = gates;
+      }
       dive.containers = [{
         id: TUTORIAL_CHEST.id,
         kind: TUTORIAL_CHEST.kind,
@@ -211,8 +245,9 @@ const player: Plugin = {
       }];
       dive.ground = [];
       session.contract = 'C';
+      session.enteredGame = true;
       session.screen = 'dive';
-      const activeWp = activeTutorialWaypoint(tutorialScene);
+      const activeWp = formal ? tutorialFlowWaypoint(waypointStage) : activeTutorialWaypoint(tutorialScene);
       Object.assign(state, dive, {
         yaw: TUTORIAL_SUB.spawnYaw,
         pitch: 0,
@@ -229,8 +264,9 @@ const player: Plugin = {
         nightVision: dive.nightVisionActive,
       });
       alert = null;
+      state.fovCue = { mode: 'normal', charge: 0 };
       session.dive = state;
-      teleport(TUTORIAL_SUB.spawn);
+      teleport(checkpoint ? TUTORIAL_CHECKPOINT : TUTORIAL_SUB.spawn);
       drain();
       syncStage();
     }
@@ -353,6 +389,7 @@ const player: Plugin = {
       syncStage();
     }
     function toHub(): void {
+      tutorialTool = undefined;
       mapOpen = false;
       lobbyPreview = false;
       releaseResultBackdrop();
@@ -369,6 +406,7 @@ const player: Plugin = {
       Object.assign(state, {
         yaw: 0, pitch: 0, bagOpen: false, station: null, gallery: null, roomLab: false, inspectLab: false,
         tutorialMode: false, tutorialScene: undefined, extractionPoint: undefined, waypoints: undefined,
+        tutorialGates: undefined,
         nightVision: false,
       });
       teleport(HUB_SPAWN);
@@ -378,7 +416,6 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
-    let tutorialDone = false;
     let startSequence = 0;
     let newGameSequence = 0;
     const params = previewParams(globalThis.location?.search);
@@ -427,7 +464,9 @@ const player: Plugin = {
     const projection = () => {
       const chart = diving() && !state.tutorialMode ? publicChart(session.explored, state.position) : null;
       return {
-        ...publicSession(session), position: [...state.position], yaw: state.yaw, pitch: state.pitch,
+        ...publicSession(session, { diveAttempt: tutorialAttempt, waypointStage, signals: tutorialSignals,
+          waveState: state.tutorialScene ? tutorialWaveState(state.tutorialScene.encounter) : 'idle' }),
+        position: [...state.position], yaw: state.yaw, pitch: state.pitch,
         bagOpen: state.bagOpen, mapOpen, pauseOpen, pointerLocked: state.pointerLocked, message: state.message,
         station: state.station, alert: alert?.code ?? null, gallery: lobbyPreview ? 'deep' : state.gallery,
         ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex, lobbyStationSeq, lobbyTreasureSettled: state.lobbyTreasureSettled } : {}),
@@ -444,7 +483,7 @@ const player: Plugin = {
         mapMonsters: chart ? state.combat.monsters
           .filter(m => m.state !== 'dead' && m.hp > 0 && canSenseChartMonster(state.position, m.pos, chart.deck))
           .map(m => ({ id: m.id, pos: [...m.pos] })) : [],
-        saveLoaded: loaded, startSequence, newGameSequence, save: toSave(session, tutorialDone),
+        saveLoaded: loaded, startSequence, newGameSequence, save: toSave(session),
       };
     };
     const seedDamagedDemo = (s: typeof session) => {
@@ -458,6 +497,7 @@ const player: Plugin = {
       };
       bay.carried[2] = 'inst:shotgun:1';
       bay.carried[3] = 'inst:repair:2';
+      bay.carried[4] = 'inst:goggles:3';
       bay.nightVision = { key: 'inst:goggles:3', seconds: 240 };
       bay.owned = { ...bay.owned, shotgun: 1 };
       bay.nextInstanceId = 4;
@@ -501,6 +541,7 @@ const player: Plugin = {
       else if (params.has('tutorial-lab')) enterTutorialDive(search);
       else if (params.has('room-lab')) enterRoomLab();
       else if (params.has('gallery')) enterGallery('deep');
+      if (freePreview() || state.inspectLab) enterSavedGame(session);
       let hudAge = 0;
 
       const receive = (e: MessageEvent) => {
@@ -551,6 +592,34 @@ const player: Plugin = {
           && !(typeof data.action === 'string' && data.action.startsWith('equipment-'))) return;
         if (data.action === 'accept' && CONTRACT_ORDER.includes(data.contract)) acceptContract(session, data.contract, 'profile');
         else if (data.action === 'refresh-board') refreshBoard(session);
+        else if (data.action === 'set-skip-tutorial' && typeof data.value === 'boolean') {
+          setSkipTutorial(session, data.value);
+        }
+        else if (data.action === 'tutorial-complete' && session.tutorialPhase === 'lobby_outro') completeTutorial(session);
+        else if (data.action === 'tutorial-gate' && diving() && state.tutorialGates) {
+          const patch = data.gates && typeof data.gates === 'object' ? data.gates : data;
+          for (const key of TUTORIAL_GATE_KEYS) {
+            if (typeof patch[key] === 'boolean') state.tutorialGates[key] = patch[key];
+          }
+          if (typeof patch.allowWeapons === 'boolean') {
+            for (const key of ['allowAttack', 'allowSwitch', 'allowInspect'] as const) {
+              if (typeof patch[key] !== 'boolean') state.tutorialGates[key] = patch.allowWeapons;
+            }
+          }
+          if (!state.tutorialGates.allowBag && state.bagOpen) state.bagOpen = false;
+          frame = sampleInput(world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY), false);
+          drain();
+        }
+        else if (data.action === 'tutorial-waypoint' && diving() && state.tutorialGates && isTutorialWaypointStage(data.stage)) {
+          waypointStage = data.stage;
+          const wp = tutorialFlowWaypoint(waypointStage);
+          state.waypoints = wp ? [{ id: wp.id, pos: wp.pos }] : [];
+        }
+        else if (data.action === 'tutorial-spawn-crab' && diving() && state.tutorialGates && state.tutorialScene) {
+          spawnTutorialCrab(state.tutorialScene, state.combat as unknown as ArenaSandbox);
+        }
+        else if (data.action === 'tutorial-select-slot' && diving() && state.tutorialGates
+          && Number.isInteger(data.slot) && state.loadout?.[data.slot]) tutorialTool = data.slot;
         else if (data.action === 'potential-upgrade' || data.action === 'potential-equip') {
           const result = applyPotentialCommand(session, data);
           if (result?.ok === false) host.port?.postMessage({ channel: 'salvage/potential-rejected', result });
@@ -579,7 +648,7 @@ const player: Plugin = {
         } else if (data.action === 'cancel-launch' && state.sceneFailed && cancelFailedLaunch(session)) {
           state.sceneFailed = false;
           toHub();
-        } else if (data.action === 'abort' && diving()) {
+        } else if (data.action === 'abort' && diving() && !state.tutorialGates) {
           if (abortDive(session)) { activateResultBackdrop(); state.bagOpen = false; pauseOpen = false; mapOpen = false; drain(); }
         } else if (data.action === 'result-vfx' && session.screen === 'result' && resultBackdropActive) {
           if (data.outcome === 'success' || data.outcome === 'rescue' || data.outcome === 'clear') {
@@ -596,19 +665,25 @@ const player: Plugin = {
           if (mapOpen) cancelInspect(state.combat);
         }
         else if (data.action === 'resume' && diving()) pauseOpen = false;
-        else if (data.action === 'toggle-bag' && diving() && !pauseOpen && !mapOpen) {
+        else if (data.action === 'toggle-bag' && diving() && !pauseOpen && !mapOpen && state.tutorialGates?.allowBag !== false) {
           state.bagOpen = !state.bagOpen;
+          if (state.tutorialGates) tutorialSignals[state.bagOpen ? 'openedBag' : 'closedBag']++;
           if (state.bagOpen) cancelInspect(state.combat);
         }
         else if (data.action === 'inspect-item' && state.bagOpen && diving() && typeof data.index === 'number') {
           if (inspectCollectible(state, data.index)) {
             state.bagOpen = false;
+            if (state.tutorialGates) tutorialSignals.closedBag++;
             drain();
           }
         }
         else if (data.action === 'inspect-tool' && state.bagOpen && diving() && typeof data.index === 'number') {
           if (inspectLoadoutTool(state, data.index)) {
             state.bagOpen = false;
+            if (state.tutorialGates) {
+              tutorialSignals.closedBag++;
+              tutorialSignals.inspectedWeapon++;
+            }
             drain();
           }
         }
@@ -623,21 +698,28 @@ const player: Plugin = {
           swapLoadoutSlots(state, data.from, data.to);
         }
         else if (data.action === 'close') closePanel(session);
-        else if (data.action === 'start') startSequence++;
-        else if (data.action === 'new-game' && loaded && session.screen === 'base') {
+        else if (data.action === 'start' && loaded && canEditSkipTutorial(session)) {
+          enterSavedGame(session);
+          startSequence++;
+        }
+        else if (data.action === 'new-game' && loaded && canEditSkipTutorial(session)) {
           const mode = data.mode === 'fast' ? 'fast' : 'normal';
-          const fresh = createSession(TUNING.seed, mode);
-          if (data.mode === 'fast' || data.mode === 'normal') setSessionGameMode(fresh, mode);
+          const fresh = createNewGame(TUNING.seed, mode, session.pendingSkipTutorial);
           Object.assign(session, fresh, { dive: state });
           Object.assign(state, fresh.dive, { message: '', alert: null, tutorialMode: false, tutorialScene: undefined, extractionPoint: undefined, waypoints: undefined, nightVision: false });
           alert = null;
-          tutorialDone = false;
+          tutorialAttempt = 0;
+          tutorialSignals = createTutorialSignals();
           newGameSequence++;
           toHub();
         }
         else if (data.action === 'base') { if (returnToBase(session, 'profile') || freePreview()) toHub(); }
         else if (data.action === 'repay' && typeof data.amount === 'number') repayLoan(session, data.amount);
-        else if (data.action === 'drop' && typeof data.index === 'number' && diving()) {
+        else if (data.action === 'tutorial-select-loot'
+          && state.tutorialGates && diving() && state.bagOpen && typeof data.index === 'number' && state.bag.items[data.index]) {
+          tutorialSignals.selectedLoot++;
+        }
+        else if (data.action === 'drop' && typeof data.index === 'number' && diving() && state.tutorialGates?.allowDiscard !== false) {
           if (world.hasResource('PhysicsWorld')) {
             const pw = world.getResource<PhysicsWorld>('PhysicsWorld');
             state.combat.layout.traceWall = (pos, d) => {
@@ -670,8 +752,7 @@ const player: Plugin = {
             setSessionGameMode(session, data.mode);
             if (data.damaged) seedDamagedDemo(session);
           } else {
-            const save = applySave(session, data.save);
-            tutorialDone = save?.tutorial?.completed ?? save?.tutorialDone ?? false;
+            applySave(session, data.save);
           }
         }
         syncStage();
@@ -690,15 +771,18 @@ const player: Plugin = {
           // 锁定帧可能还带着点回画面的左键；若仍按住，连同它的松开也跳过。
           const suppressAttack = acquiredLock || suppressHeldAttack;
           suppressHeldAttack = state.pointerLocked && suppressAttack && input.mouse.button(0);
-          if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen && !mapOpen) {
+          const gates = state.tutorialGates;
+          if (stageAvailable() && (input.keyboard.justPressedCode('Tab') || input.keyboard.justPressedCode('KeyI')) && diving() && !pauseOpen && !mapOpen && gates?.allowBag !== false) {
             state.bagOpen = !state.bagOpen;
+            if (gates) tutorialSignals[state.bagOpen ? 'openedBag' : 'closedBag']++;
             if (state.bagOpen) cancelInspect(state.combat);
             hudAge = TUNING.hudInterval;
           }
-          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())) {
-            if (diving() && !state.inspectLab && !state.tutorialMode) {
-              if (state.hasNightVision && state.nightVisionSeconds > 0) {
-                state.nightVisionActive = !state.nightVisionActive;
+          if (input.keyboard.justPressedCode('KeyN') && (state.roomLab || state.gallery || diving())
+            && (!gates || (!pauseOpen && !state.bagOpen && gates.allowNv))) {
+            const previousNv = state.nightVisionActive;
+            if (diving() && !state.inspectLab && (!state.tutorialMode || gates)) {
+              if (toggleDiveNightVision(state)) {
                 state.nightVision = state.nightVisionActive;
                 playUiSound(world, 'nv-toggle');
               }
@@ -709,6 +793,7 @@ const player: Plugin = {
               }
               playUiSound(world, 'nv-toggle');
             }
+            if (gates && state.nightVisionActive !== previousNv) tutorialSignals.toggledNv++;
           }
           if (lab) {
             for (let i=1;i<=8;i++) if(input.keyboard.justPressedCode('Digit'+i)) labSlot=i;
@@ -731,6 +816,26 @@ const player: Plugin = {
           if (session.panel && input.keyboard.justPressedCode('Escape')) closePanel(session);
           const enabled = active();
           frame = sampleInput(input, enabled, suppressAttack);
+          if (gates) {
+            if (!gates.allowMove) frame.forward = frame.right = 0;
+            if (!gates.allowVertical) frame.up = 0;
+            if (!gates.allowSprint) frame.sprint = false;
+            if (!gates.allowAttack) frame.attack = frame.attackHeld = frame.attackReleased = false;
+            if (!gates.allowSwitch) {
+              frame.toolSlot = undefined;
+              frame.wheelStep = 0;
+            }
+            if (!gates.allowWeapons || !gates.allowKeyboard) frame.reload = frame.dash = false;
+            if (!gates.allowInspect) frame.inspect = false;
+            if (!gates.allowInteract) {
+              frame.interact = frame.pressed = frame.takeAll = false;
+              frame.pickupStep = 0;
+              if (gates.allowExtract && enabled) frame.pressed = input.keyboard.justPressedCode('KeyF');
+            }
+            const pressed = (...codes: string[]) => codes.some(code => input.keyboard.justPressedCode(code));
+            if (gates.allowMove && enabled && pressed('KeyW', 'KeyA', 'KeyS', 'KeyD')) tutorialSignals.movedWasd++;
+            if (gates.allowVertical && enabled && pressed('Space', 'KeyC')) tutorialSignals.verticalMove++;
+          }
           if (!enabled || acquiredLock) {
             attackLatch.consume();
             releaseLatch.consume();
@@ -750,6 +855,7 @@ const player: Plugin = {
             // 眩晕期间只保留慢速视角微动（防晕 3D），移动与开火由沙盒锁定。
             const daze = lab && lab.stun > 0 ? 0.25 : 1;
             const next = turnLook(state.yaw, state.pitch, x * daze, y * daze);
+            if (gates && (state.yaw !== next.yaw || state.pitch !== next.pitch)) tutorialSignals.lookMoved++;
             Object.assign(state, next);
           }
           syncStage();
@@ -813,7 +919,8 @@ const player: Plugin = {
               if (state.phase === 'failure' && (session.screen === 'dive' || resultBackdropActive)) {
                 stepDiveAfterFailure(state, state.position, dt);
                 if (state.tutorialMode && session.screen === 'dive' && (tutorialRestartLeft -= dt) <= 0) {
-                  enterTutorialDive(tutorialSearch);
+                  enterTutorialDive(tutorialSearch, Boolean(state.tutorialGates?.deathCheckpointActive && checkpointKit),
+                    session.tutorialPhase === 'underwater');
                   hudAge = TUNING.hudInterval;
                 }
               }
@@ -821,6 +928,7 @@ const player: Plugin = {
                 const sprint = frame.sprint && canSprint(state);
                 const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
                 const combat = state.combat;
+                const gates = state.tutorialGates;
                 if (!state.tutorialMode) combat.layout.traceWall = (pos, d) => {
                   const length = Math.hypot(...d);
                   if (!length) return Infinity;
@@ -833,10 +941,12 @@ const player: Plugin = {
                 pw.moveAndSlide(entity, vec3.create(...delta));
                 state.position = readPosition();
                 recordDiveDepth(session, state.position[1]);
-                const pressed = fLatch.consume(), takeAll = gLatch.consume();
+                const interactPressed = fLatch.consume(), takeAll = gLatch.consume();
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
+                const pressed = interactPressed && (!gates || gates.allowInteract || target?.type === 'boat');
                 if (pressed && active() && !target) state.toggleFreighterDoor?.();
-                let tool = pendingTool, pickupStep = pickupStepLatch;
+                let tool = tutorialTool ?? pendingTool, pickupStep = pickupStepLatch;
+                tutorialTool = undefined;
                 const wheel = wheelLatch !== 0;
                 if (wheelLatch) {
                   if (nearbyGroundItems(state, state.position).length) pickupStep += wheelLatch;
@@ -844,25 +954,61 @@ const player: Plugin = {
                 }
                 pendingTool = undefined; pickupStepLatch = 0; wheelLatch = 0;
                 const attack = attackLatch.consume();
+                const inspect = inspectLatch.consume();
                 sprinting = sprint && moving;
+                const wasSprinting = state.fovCue?.mode === 'sprint';
+                const slotBefore = state.activeSlot, shotsBefore = combat.shotCount, inspectBefore = combat.inspect;
+                const nvBefore = state.nightVisionActive;
                 const prevSelected = state.selectedPickupUid;
                 stepDive(state, dt, state.position, target, frame.interact, pressed, {
                   takeAll, sprinting, moving, attack, attackHeld: frame.attackHeld, attackReleased: releaseLatch.consume(),
-                  reload: reloadLatch.consume(), inspect: inspectLatch.consume(),
-                  dash: dashLatch.consume() && (state.tutorialMode || session.company.potential.equippedActive === 'surge'),
+                  reload: reloadLatch.consume(), inspect,
+                  dash: dashLatch.consume() && ((state.tutorialMode && !gates) || session.company.potential.equippedActive === 'surge'),
                   wheel, bagOpen: state.bagOpen,
                   toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
+                const holdingGoggles = isGogglesSlot(state.loadout?.[state.activeSlot] ?? null);
+                if (holdingGoggles && attack && nvBefore !== state.nightVisionActive && state.nightVisionSeconds > 0) {
+                  playUiSound(world, 'nv-toggle');
+                  if (gates) tutorialSignals.toggledNv++;
+                }
+                if (gates) {
+                  if (sprinting && !wasSprinting) tutorialSignals.sprinted++;
+                  if (attack && !holdingGoggles && !combat.safe && combat.stun <= 0) tutorialSignals.attacked++;
+                  if (state.activeSlot !== slotBefore) tutorialSignals.switchedSlot++;
+                  if (activeDiveTool(state) === 'harpoon' && combat.shotCount > shotsBefore) tutorialSignals.firedCrossbow++;
+                  if (inspect && combat.inspect && combat.inspect !== inspectBefore) tutorialSignals.inspectedWeapon++;
+                }
                 state.nightVision = state.nightVisionActive;
                 if (state.phase === 'playing' && state.tutorialScene) {
-                  const res = stepTutorialScene(state.tutorialScene, state.position, combat as unknown as ArenaSandbox, dt);
+                  const scene = state.tutorialScene;
+                  const arrived = gates && scene.waypoints.find(wp => wp.id === tutorialFlowWaypoint(waypointStage)?.id
+                    && checkWaypointArrival(state.position, wp));
+                  const startEncounter = Boolean(arrived && waypointStage === 'combat' && !scene.encounterStarted);
+                  if (startEncounter) {
+                    syncDiveInstances(state);
+                    checkpointKit = {
+                      loadout: [...state.loadout!],
+                      instances: Object.fromEntries(Object.entries(state.slotInstances!).map(([key, item]) => [key, { ...item }])),
+                    };
+                  }
+                  const res = stepTutorialScene(scene, state.position, combat as unknown as ArenaSandbox, dt,
+                    { startEncounter, autoStartEncounter: !gates, pauseBeforeCrab: Boolean(gates), trackWaypoints: !gates });
                   let gateChanged = res.openedGates.length > 0;
-                  if (res.arrivedWaypointId === 'gate-w1' && openTutorialGate(state.tutorialScene, 'W1')) gateChanged = true;
-                  if (res.arrivedWaypointId === 'dummies' && openTutorialGate(state.tutorialScene, 'W2')) gateChanged = true;
-                  if (gateChanged) combat.layout = { ...combat.layout, solids: tutorialSolidBoxes(state.tutorialScene.gates) };
-                  const activeWp = activeTutorialWaypoint(state.tutorialScene);
+                  const arrivedId = gates ? (arrived ? arrived.id : null) : res.arrivedWaypointId;
+                  if (arrivedId === 'gate-w1' && openTutorialGate(scene, 'W1')) {
+                    if (gates) waypointStage = 'none';
+                    gateChanged = true;
+                  }
+                  if (arrivedId === 'dummies' && openTutorialGate(scene, 'W2')) {
+                    if (gates) waypointStage = 'combat';
+                    gateChanged = true;
+                  }
+                  if (startEncounter) waypointStage = 'none';
+                  if (gateChanged) combat.layout = { ...combat.layout, solids: tutorialSolidBoxes(scene.gates) };
+                  const activeWp = gates ? tutorialFlowWaypoint(waypointStage) : activeTutorialWaypoint(scene);
                   state.waypoints = activeWp ? [{ id: activeWp.id, pos: activeWp.pos }] : [];
-                  if (res.arrivedWaypointId || res.spawnedWave || res.justCleared) hudAge = TUNING.hudInterval;
+                  if (gateChanged || res.arrivedWaypointId || res.spawnedWave || res.justCleared) hudAge = TUNING.hudInterval;
                 }
                 if (combat.position !== state.position) {
                   const from = state.position, to = combat.position;

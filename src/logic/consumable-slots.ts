@@ -8,6 +8,7 @@ export const MINE_PRICE = 4000;
 export const GOGGLES_PRICE = 25000;
 export const GOGGLES_REPAIR_PER_MINUTE = 1500;
 export const GOGGLES_SECONDS = 7 * 60;
+export const isGogglesSlot = (key: string | null) => key === 'product:goggles' || key?.startsWith('inst:goggles:') === true;
 
 export function chargeKey(key: string, count: number, max: number): string | null {
   return count === 0 ? null : count === max ? key : key + ':' + count;

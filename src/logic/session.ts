@@ -9,7 +9,7 @@ import { buyEquipmentIntoCarried, DEGRADABLE_SPECS, emptyCarriedSlots, EQUIPMENT
   repairEquipment, repairGoggles, repairPortableEquipment, REPAIR_KIT_KEY, sellEquipmentItems, sortEquipmentStock,
   unequipCarriedSlot, upgradeEquipment, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { validateCarriedShellPacks } from './shell-packs.ts';
-import { generateContractBoard, type ContractOffer } from './contract-board.ts';
+import { generateContractBoard, generateTutorialBoard, type ContractOffer } from './contract-board.ts';
 import { claimDiverReward, createDiverProfile, highestLicense, updateDiverProfile, type DiverProfile } from './diver-profile.ts';
 import { toggleEquipPotential, upgradeCorePotential, type PotentialUpgradeResult } from './core-potential.ts';
 import { drawTreasure, type TreasureBatch, type TreasureDrawResult } from './treasure-gacha.ts';
@@ -18,9 +18,15 @@ import { drawTreasure, type TreasureBatch, type TreasureDrawResult } from './tre
 export type Screen = 'base' | 'dive' | 'result';
 /** 大厅里打开的面板：公告板（合同、账本、还款）或装备台（升级、补给）。 */
 export type Panel = 'board' | 'gear';
+export type TutorialStepPhase = 'lobby_prep' | 'underwater' | 'lobby_outro' | 'done';
 export interface Session {
   company: Company & { profile: DiverProfile }; screen: Screen; dive: Dive; settlement: Settlement | null;
   gameMode: GameMode;
+  skipTutorial: boolean;
+  pendingSkipTutorial: boolean;
+  enteredGame: boolean;
+  tutorialDone: boolean;
+  tutorialPhase: TutorialStepPhase;
   /** 每次下潜递增，容器内容每局随机、同一种子可复现。 */
   seed: number;
   panel: Panel | null;
@@ -44,8 +50,42 @@ export function createSession(seed: number, gameMode: GameMode = 'normal'): Sess
   const company = { ...createCompany(), profile: createDiverProfile() };
   if (gameMode === 'fast') applyGameModePreset(company, 'fast');
   return { company, screen: 'base', dive: createDive(seed, { contract: 'C' }), settlement: null, gameMode, seed,
+    skipTutorial: false, pendingSkipTutorial: false, enteredGame: false, tutorialDone: false, tutorialPhase: 'done',
     panel: null, contract: null, board: generateContractBoard(seed, highestLicense(company.profile.merit)), boardSeed: seed, selectedOfferId: null, lastTreasureBatch: null,
     diveFee: 0, diveLocation: undefined, diveDeepestMeters: null, warehouseLoot: false, launchRepair: null, explored: new Set() };
+}
+
+export function createNewGame(seed: number, mode: GameMode = 'normal', skipTutorial = false): Session {
+  const session = createSession(seed, mode);
+  setSessionGameMode(session, mode);
+  session.skipTutorial = session.tutorialDone = skipTutorial;
+  enterSavedGame(session);
+  if (!skipTutorial) {
+    session.tutorialPhase = 'lobby_prep';
+    session.company.equipment.durability = { suit: 20, helmet: 20, oxygen: 15 };
+    replaceBoard(session, seed);
+  }
+  return session;
+}
+
+export function completeTutorial(session: Session): void {
+  if (session.tutorialPhase === 'done') return;
+  session.tutorialDone = true;
+  session.tutorialPhase = 'done';
+  replaceBoard(session, session.boardSeed);
+}
+
+export function canEditSkipTutorial(session: Session): boolean {
+  return !session.enteredGame && session.screen === 'base';
+}
+
+export function setSkipTutorial(session: Session, value: boolean): void {
+  if (canEditSkipTutorial(session)) session.pendingSkipTutorial = value;
+}
+
+export function enterSavedGame(session: Session): void {
+  session.pendingSkipTutorial = session.skipTutorial;
+  session.enteredGame = true;
 }
 
 export function setSessionGameMode(session: Session, mode: GameMode): void {
@@ -58,13 +98,14 @@ export function setSessionGameMode(session: Session, mode: GameMode): void {
 
 export function replaceBoard(session: Session, seed = session.boardSeed + 1): void {
   session.boardSeed = seed;
-  session.board = generateContractBoard(seed, highestLicense(session.company.profile.merit));
+  session.board = session.tutorialPhase === 'lobby_prep' || session.tutorialPhase === 'underwater'
+    ? generateTutorialBoard() : generateContractBoard(seed, highestLicense(session.company.profile.merit));
   if (session.selectedOfferId !== null) session.contract = null;
   session.selectedOfferId = null;
 }
 
 export function refreshBoard(session: Session): boolean {
-  if (session.screen !== 'base' || session.company.refreshTickets === 0) return false;
+  if (session.screen !== 'base' || session.tutorialPhase === 'lobby_prep' || session.company.refreshTickets === 0) return false;
   session.company.refreshTickets -= 1;
   replaceBoard(session);
   return true;
@@ -87,7 +128,7 @@ export function closePanel(session: Session): void { session.panel = null; }
 
 /** 在公告板接合同：只是选定，入场费到出发时才付。未解锁或付不起的接不了。 */
 export function acceptContract(session: Session, contract: ContractId, progress: ContractProgress = 'legacy'): boolean {
-  if (session.screen !== 'base' || !canTake(session.company, contract, undefined, progress)) return false;
+  if (session.screen !== 'base' || session.tutorialPhase === 'lobby_prep' || !canTake(session.company, contract, undefined, progress)) return false;
   session.contract = contract;
   session.selectedOfferId = null;
   return true;
@@ -119,18 +160,19 @@ export function startDive(session: Session, contract: ContractId, feeOverride?: 
     limits.capacityKg = upgradeValue(company, 'capacity');
     limits.maxDurability = upgradeValue(company, 'suit');
   }
-  const hasNightVision = Boolean(company.equipment.nightVision);
-  const nightVisionSeconds = company.equipment.nightVision?.seconds ?? 0;
+  const nv = company.equipment.nightVision;
+  const hasNightVision = nv != null && loadout.includes(nv.key);
   session.dive = createDive(session.seed, {
     contract, loadout, ...limits, potential: company.potential,
     instances: company.equipment.instances,
-    hasNightVision, nightVisionSeconds, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
+    hasNightVision, nightVisionSeconds: hasNightVision ? nv.seconds : 0, maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS,
   });
   session.explored = new Set();
   // 带上的修复器先出库，回来时把没用完的还回去（仅仓库携带流）。
   if (warehouseLoot) company.kits = Math.max(0, company.kits - repairItemCount);
   session.settlement = null;
   session.panel = null;
+  session.enteredGame = true;
   session.screen = 'dive';
   return true;
 }
@@ -141,7 +183,9 @@ export function launch(session: Session, offerId?: string, progress: ContractPro
   if (requestedOffer !== null) {
     const offer = session.board.find(candidate => candidate.id === requestedOffer);
     if (!offer || session.selectedOfferId !== offer.id) return false;
-    return startDive(session, offer.tier, offer.fee, true, 'profile', offer.location);
+    if (!startDive(session, offer.tier, offer.fee, true, 'profile', offer.location)) return false;
+    if (session.tutorialPhase === 'lobby_prep') session.tutorialPhase = 'underwater';
+    return true;
   }
   if (!session.contract) return false;
   if (startDive(session, session.contract, undefined, false, progress)) return true;
@@ -178,7 +222,7 @@ export function finishDive(session: Session): Settlement | null {
         if (key.startsWith('fixed:') && spec && synced[key][spec.field] === spec.max) delete instances[key];
         else instances[key] = { ...synced[key] };
       }
-      if (bay.nightVision) bay.nightVision.seconds = dive.nightVisionSeconds;
+      if (bay.nightVision && returned.includes(bay.nightVision.key)) bay.nightVision.seconds = dive.nightVisionSeconds;
       if (session.warehouseLoot) company.kits += returned.filter(isStockRepairSlot).length;
       else company.kits -= consumed;
     } else {
@@ -186,8 +230,7 @@ export function finishDive(session: Session): Settlement | null {
         company.kits = Math.max(0, company.kits - bay.carried.filter(isStockRepairSlot).length);
       }
       for (const key of bay.carried) if (key !== null) delete instances[key];
-      if (bay.nightVision) delete instances[bay.nightVision.key];
-      bay.nightVision = null;
+      if (bay.nightVision && bay.carried.includes(bay.nightVision.key)) bay.nightVision = null;
     }
     Object.assign(bay, inventoryAfterDive(bay, returned), { carried: [...returned] });
   } else {
@@ -196,6 +239,7 @@ export function finishDive(session: Session): Settlement | null {
   }
   dive.combat.kits = 0;
   session.screen = 'result';
+  if (session.tutorialPhase === 'underwater') session.tutorialPhase = 'lobby_outro';
   return session.settlement;
 }
 
@@ -225,6 +269,7 @@ export function cancelFailedLaunch(session: Session): boolean {
   }
   session.dive.combat.kits = 0;
   session.screen = 'base';
+  if (session.tutorialPhase === 'underwater') session.tutorialPhase = 'lobby_prep';
   return true;
 }
 

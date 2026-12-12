@@ -1,5 +1,5 @@
 import { ARSENAL, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
-import { chargeKey, MINE_KEY, mineCount, REPAIR_KIT_KEY, repairUses } from './consumable-slots.ts';
+import { chargeKey, isGogglesSlot, MINE_KEY, mineCount, REPAIR_KIT_KEY, repairUses } from './consumable-slots.ts';
 import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
@@ -19,6 +19,20 @@ import { containerFacing, itemLift } from './placement.ts';
 
 export interface Container extends Berth { kind: ContainerKind; test: boolean; opening: Opening; contents: Loot[]; lid: number }
 export interface GroundItem extends Loot { uid: string; pos: Point; taken: boolean }
+export const TUTORIAL_GATE_KEYS = ['allowKeyboard', 'allowMove', 'allowVertical', 'allowSprint', 'allowWeapons',
+  'allowBag', 'allowNv', 'allowAttack', 'allowSwitch', 'allowInspect', 'allowInteract', 'allowExtract', 'allowDiscard',
+  'deathCheckpointActive'] as const;
+export type TutorialGates = Record<typeof TUTORIAL_GATE_KEYS[number], boolean>;
+export const createTutorialGates = (): TutorialGates => ({
+  allowKeyboard: false, allowMove: false, allowVertical: false, allowSprint: false, allowWeapons: false,
+  allowBag: false, allowNv: false, allowAttack: false, allowSwitch: false, allowInspect: false,
+  allowInteract: false, allowExtract: false, allowDiscard: false, deathCheckpointActive: false,
+});
+export const createTutorialSignals = () => ({
+  lookMoved: 0, movedWasd: 0, verticalMove: 0, sprinted: 0, toggledNv: 0, attacked: 0, switchedSlot: 0,
+  firedCrossbow: 0, openedBag: 0, selectedLoot: 0, closedBag: 0, inspectedWeapon: 0,
+});
+export type TutorialSignals = ReturnType<typeof createTutorialSignals>;
 interface FlyingLoot { item: GroundItem; from: Point; elapsed: number }
 export type Target = { type: 'container' | 'item'; id: string } | { type: 'boat'; id: 'boat' };
 /** 背包满时自动替换的一行提示（GDD §7.2）；只含可公开的信息。 */
@@ -44,6 +58,7 @@ export interface Dive {
   slotInstances: Record<string, EquipmentInstance> | null;
   loadedToolKeys: Partial<Record<'harpoon' | 'shotgun' | 'saw', string>>;
   tutorialMode?: boolean;
+  tutorialGates?: TutorialGates;
   extractionPoint?: Point;
 }
 export interface DiveOptions { supplement?: boolean; contract?: ContractId; capacityKg?: number; maxDurability?: number;
@@ -78,6 +93,12 @@ function toolAt(key: CarriedSlot): LabTool | undefined {
 
 export function activeDiveTool(dive: Dive): LabTool | undefined {
   return dive.loadout ? toolAt(dive.loadout[dive.activeSlot]) : dive.combat.tool;
+}
+
+export function toggleDiveNightVision(dive: Dive): boolean {
+  if (!dive.hasNightVision || dive.nightVisionSeconds <= 0) return false;
+  dive.nightVisionActive = !dive.nightVisionActive;
+  return true;
 }
 
 const solids = shipSolids();
@@ -176,7 +197,8 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     ? CORE_POTENTIAL_LEVELS.swimmer[potential.swimmerLevel].cooldownSeconds : null;
   if (combat.surgeCooldown === null) combat.charges = 0;
   const loadout = opts.loadout ? organizeDiveLoadout(opts.loadout) : null;
-  const activeSlot = loadout ? Math.max(0, loadout.findIndex(key => key !== null && !packRounds(key))) : 0;
+  const activeSlot = loadout ? Math.max(0, loadout.findIndex((key, index) =>
+    key !== null && !packRounds(key) && (!isGogglesSlot(key) || index < PERMANENT_SLOT_COUNT))) : 0;
   const initialSlot = loadout ? loadout[activeSlot] : null;
   const initialTool = loadout && toolAt(initialSlot);
   let slotInstances: Record<string, EquipmentInstance> | null = null;
@@ -460,7 +482,7 @@ function resolveDropPosition(dive: Dive, position: Point, desired: Point, itemId
 
 /** 背包界面手动丢弃（GDD §7.1）：东西留在原地，变成普通场景物品，可以再捡。 */
 export function dropItem(dive: Dive, index: number, position: Point): GroundItem | null {
-  if (dive.phase !== 'playing') return null;
+  if (dive.phase !== 'playing' || dive.tutorialGates?.allowDiscard === false) return null;
   const loot = dropAt(dive.bag, index);
   if (!loot) return null;
   const angle = dive.dropCount * 2.4;
@@ -608,6 +630,10 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   const equipped = activeDiveTool(dive);
   const activeKey = dive.loadout ? dive.loadout[dive.activeSlot] : null;
+  const holdingGoggles = isGogglesSlot(activeKey);
+  if (holdingGoggles && input.attack && !input.bagOpen && dive.tutorialGates?.allowNv !== false) {
+    toggleDiveNightVision(dive);
+  }
   const serial = combat.serial, kits = combat.kits, mines = combat.mines, health = dive.durability;
   combat.position = position;
   combat.hp = dive.durability; combat.maxHp = dive.maxDurability;
@@ -615,7 +641,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   const dashWasActive = combat.rush?.kind === 'dash';
   const combatInput = {
     yaw: input.yaw ?? 0, pitch: input.pitch ?? 0, forward: 0, right: 0, up: 0, sprint: false,
-    held: !!equipped && !!input.attackHeld, pressed: !!input.attack,
+    held: !!equipped && !!input.attackHeld, pressed: !holdingGoggles && !!input.attack,
     released: !!equipped && !!input.attackReleased, reload: !!input.reload,
     reset: false, hurt: false, dash, inspect: !!input.inspect,
   };
@@ -667,7 +693,8 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   if (pressed || input.takeAll) dive.full = false;
   let nearby = syncSelectedPickup(dive, position, input.pickupStep);
   if (pressed && target?.type === 'boat' && extractionDistance(position, dive.extractionPoint) < TUNING.interactDistance) {
-    dive.phase = 'success'; return;
+    if (dive.tutorialGates?.allowExtract !== false) dive.phase = 'success';
+    return;
   }
   const openingContainer = target?.type === 'container'
     ? dive.containers.find(c => c.id === target.id && !c.opening.done)

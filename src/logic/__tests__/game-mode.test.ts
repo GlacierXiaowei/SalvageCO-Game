@@ -34,7 +34,7 @@ describe('game mode presets', () => {
     applyGameModePreset(session.company, 'fast');
     expect(session.company.money).toBe(UNIFIED_START_MONEY);
     expect(session.company.refreshTickets).toBe(UNIFIED_START_TICKETS);
-    expect(session.company.equipment.levels).toEqual({ suit: 1, helmet: 3, backpack: 5, oxygen: 1 });
+    expect(session.company.equipment.levels).toEqual({ suit: 1, helmet: 2, backpack: 5, oxygen: 1 });
     expect(session.company.upgrades).toEqual({ capacity: 3, suit: 0 });
     expect(session.company.potential).toEqual({
       swimmerLevel: 3,
@@ -50,7 +50,7 @@ describe('game mode presets', () => {
     expect(upgradeCorePotential(session.company, 'swimmer')).toEqual({
       ok: true, nextLevel: 4, cost: 10_000, minRequired: 10_000,
     });
-    expect(session.company.money).toBe(540_000);
+    expect(session.company.money).toBe(570_000);
     expect(session.company.potential.firstUpgradeDiscountUsed).toBe(true);
 
     const draw = drawTreasure(session.company, 10, 'fast');
@@ -59,7 +59,7 @@ describe('game mode presets', () => {
 
   it('handles a bare company without profile and sets C-tier client name', () => {
     const company = applyGameModePreset(createCompany(), 'fast');
-    expect(company.money).toBe(550_000);
+    expect(company.money).toBe(580_000);
     expect(company.equipment.levels.backpack).toBe(5);
     const cOffer = generateContractBoard(1, 'C').find(offer => offer.tier === 'C');
     expect(cOffer?.client).toBe('海域管理集团外包部');

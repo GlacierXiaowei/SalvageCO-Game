@@ -2,13 +2,16 @@ import { packReserve } from './shell-packs.ts';
 import { ARSENAL } from '../data/combat-arsenal.ts';
 import { weaponProgress } from './combat-sandbox.ts';
 import { COMBAT, CONTRACTS, CONTRACT_ORDER, ECONOMY, ITEMS, STAMINA, UPGRADES, type ContractId, type UpgradeId } from '../data/config.ts';
-import type { Dive } from './dive.ts';
+import { createTutorialSignals, type Dive, type TutorialSignals } from './dive.ts';
+import type { GameMode } from './game-mode.ts';
+import type { TutorialWaypointStage, TutorialWaveState } from './tutorial-scene.ts';
 import { contractMerit, diverProfileView } from './diver-profile.ts';
 import { canTake, isUnlocked, upgradePrice, upgradeValue } from './economy.ts';
 import { carriedToolView, equipmentLimits, equipmentView } from './equipment-bay.ts';
+import { isGogglesSlot } from './consumable-slots.ts';
 import { bagKg, bagValue } from './inventory.ts';
 import { faceValue, type Loot } from './loot.ts';
-import type { Session } from './session.ts';
+import { canEditSkipTutorial, type Session, type TutorialStepPhase } from './session.ts';
 import { TREASURE_SKINS, treasureDrawAvailability } from './treasure-gacha.ts';
 
 /** 界面可见的一件物品：只有表面估价，没有隐藏的鉴定倍率。 */
@@ -50,7 +53,8 @@ export function publicDive(dive: Dive) {
     ...(bar ? { diveToolProgress: { label: bar.label, ratio: bar.progress, recovering: bar.tone === 'white' } } : {}),
     kits: dive.combat.kits, hits: dive.combat.hits, activeSlot: dive.activeSlot,
     hurtAt: c.hurtAt, markAt: c.markAt, mark: c.mark, combatTime: c.time, surgeCharges: c.charges,
-    loadout: dive.loadout?.map(key => key === null ? null : carriedToolView(key, dive.slotInstances?.[key])) ?? null,
+    loadout: dive.loadout?.map(key => key === null ? null : carriedToolView(key, isGogglesSlot(key)
+      ? { id: 'goggles', seconds: dive.nightVisionSeconds } : dive.slotInstances?.[key])) ?? null,
     bag: { items: dive.bag.items.map(publicItem) }, kg: bagKg(dive.bag), value: bagValue(dive.bag),
     safetyBox: dive.safetyBox ? { item: dive.safetyBox.item ? publicItem(dive.safetyBox.item) : null } : null,
     containers: dive.containers.map(c => ({ id: c.id, kind: c.kind, pos: [...c.pos], level: c.level, zone: c.zone,
@@ -78,16 +82,44 @@ export function publicCompany(session: Session) {
   };
 }
 
-export function publicSession(session: Session) {
+export type TutorialFlowSnapshot = {
+  active: boolean; mode: GameMode; skipTutorial: boolean; canEditSkipTutorial: boolean; isTutorialDive: boolean; stepPhase: TutorialStepPhase;
+  diveAttempt: number; deathCheckpointActive: boolean; extractUnlocked: boolean;
+  waypointStage: TutorialWaypointStage; waveState: TutorialWaveState;
+  chestLooted: boolean; inSafeRoom: boolean; activeSlotTool: string | null;
+  signals: TutorialSignals;
+};
+
+type TutorialDiveProjection = Pick<TutorialFlowSnapshot, 'diveAttempt' | 'waypointStage' | 'waveState' | 'signals'>;
+
+export function publicSession(session: Session, tutorial?: TutorialDiveProjection) {
   const s = session.settlement;
   const meritAfter = session.company.profile.merit;
   const treasure = session.company.treasure;
   const batch = session.lastTreasureBatch;
   const lightMax = equipmentLimits(session.company).lightSeconds;
+  const isTutorialDive = session.tutorialPhase === 'underwater' && session.screen === 'dive';
+  const dive = session.dive;
+  const gates = isTutorialDive ? dive.tutorialGates : undefined;
+  const activeSlotKey = isTutorialDive ? dive.loadout?.[dive.activeSlot] : null;
+  const canEditSkip = canEditSkipTutorial(session);
+  const tutorialFlow: TutorialFlowSnapshot = {
+    active: session.tutorialPhase !== 'done', mode: session.gameMode,
+    skipTutorial: canEditSkip ? session.pendingSkipTutorial : session.skipTutorial, canEditSkipTutorial: canEditSkip,
+    isTutorialDive, stepPhase: session.tutorialPhase, diveAttempt: tutorial?.diveAttempt ?? 0,
+    deathCheckpointActive: gates?.deathCheckpointActive ?? false, extractUnlocked: gates?.allowExtract ?? false,
+    waypointStage: isTutorialDive ? tutorial?.waypointStage ?? 'none' : 'none',
+    waveState: isTutorialDive ? tutorial?.waveState ?? 'idle' : 'idle',
+    chestLooted: isTutorialDive && dive.bag.items.length > 0,
+    inSafeRoom: isTutorialDive && dive.combat.safe,
+    activeSlotTool: activeSlotKey ? isGogglesSlot(activeSlotKey) ? 'goggles' : dive.combat.tool : null,
+    signals: { ...(tutorial?.signals ?? createTutorialSignals()) },
+  };
   return {
     screen: session.screen, panel: session.panel, selected: session.contract, company: publicCompany(session),
     board: session.board.map(offer => ({ ...offer, layers: [...offer.layers], outputs: [...offer.outputs] })),
     selectedOfferId: session.selectedOfferId, refreshTickets: session.company.refreshTickets,
+    tutorialFlow,
     potential: { ...session.company.potential },
     lightRatio: lightMax === Infinity ? 1 : Math.min(1, session.dive.lightSeconds / lightMax),
     treasure: { totalDraws: treasure.totalDraws, ownedSkinCount: treasure.ownedSkins.length, totalSkinCount: TREASURE_SKINS.length,
@@ -103,3 +135,5 @@ export function publicSession(session: Session) {
     ...publicDive(session.dive),
   };
 }
+
+export type PublicState = Omit<ReturnType<typeof publicSession>, 'tutorialFlow'> & { tutorialFlow?: TutorialFlowSnapshot };

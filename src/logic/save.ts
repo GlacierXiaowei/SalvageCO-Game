@@ -22,11 +22,12 @@ export interface SaveData {
   potential?: CorePotentialState;
   seed: number; boardSeed: number; refreshTickets: number;
   tutorialDone?: boolean;
+  skipTutorial?: boolean;
   gameMode?: 'normal' | 'fast';
-  tutorial?: { completed: boolean };
+  tutorial?: { completed: boolean; phase?: 'lobby_prep' | 'lobby_outro' };
 }
 
-export function toSave(session: Session, tutorialDone = false) {
+export function toSave(session: Session, tutorialDone = session.tutorialDone) {
   const { company } = session;
   const bay = company.equipment;
   const liveDive = session.screen === 'dive' && !session.dive.tutorialMode ? session.dive : null;
@@ -40,7 +41,7 @@ export function toSave(session: Session, tutorialDone = false) {
   const kits = company.kits + carriedKits - (session.warehouseLoot ? 0 : consumed);
   if (liveDive) Object.assign(instances, syncDiveInstances(liveDive));
   const nightVision = bay.nightVision
-    ? { ...bay.nightVision, seconds: liveDive?.nightVisionSeconds ?? bay.nightVision.seconds }
+    ? { ...bay.nightVision, seconds: liveDive?.hasNightVision ? liveDive.nightVisionSeconds : bay.nightVision.seconds }
     : null;
   return { version: SAVE_VERSION, money: company.money, loan: company.loan, sold: company.sold, dives: company.dives,
     upgrades: { ...company.upgrades }, kits, seed: session.seed, boardSeed: session.boardSeed,
@@ -51,7 +52,10 @@ export function toSave(session: Session, tutorialDone = false) {
     profile: copyDiverProfile(company.profile),
     potential: { ...company.potential },
     treasure: { ...company.treasure, ownedSkins: [...company.treasure.ownedSkins] },
-    refreshTickets: company.refreshTickets, tutorialDone,
+    refreshTickets: company.refreshTickets, tutorialDone, skipTutorial: session.skipTutorial,
+    ...(!tutorialDone && session.tutorialPhase !== 'done' ? {
+      tutorial: { completed: false, phase: session.tutorialPhase === 'underwater' ? 'lobby_prep' : session.tutorialPhase },
+    } : {}),
     ...(session.gameMode !== 'normal' ? { gameMode: session.gameMode } : {}) } satisfies SaveData;
 }
 
@@ -121,8 +125,11 @@ export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; 
   const data = raw as Partial<SaveData>;
   if (data.version !== SAVE_VERSION) return null;
   if (data.tutorialDone !== undefined && typeof data.tutorialDone !== 'boolean') return null;
+  if (data.skipTutorial !== undefined && typeof data.skipTutorial !== 'boolean') return null;
   if (data.gameMode !== undefined && data.gameMode !== 'normal' && data.gameMode !== 'fast') return null;
   if (data.tutorial !== undefined && (!isRecord(data.tutorial) || typeof data.tutorial.completed !== 'boolean')) return null;
+  const tutorialPhase = data.tutorial?.phase;
+  if (tutorialPhase !== undefined && tutorialPhase !== 'lobby_prep' && tutorialPhase !== 'lobby_outro') return null;
   if (![data.money, data.loan, data.sold, data.dives, data.seed].every(v => whole(v))) return null;
   if (!whole(data.kits, COMBAT.repairKit.carryMax)) return null;
   const refreshTickets = data.refreshTickets === undefined ? INITIAL_REFRESH_TICKETS : data.refreshTickets;
@@ -146,9 +153,9 @@ export function parseSave(raw: unknown): (SaveData & { treasure: TreasureState; 
   return { version: SAVE_VERSION, money: data.money!, loan: data.loan!, sold: data.sold!, dives: data.dives!,
     upgrades: legacy,
     kits: data.kits!, seed: data.seed!, boardSeed, refreshTickets,
-    tutorialDone: data.tutorialDone ?? data.tutorial?.completed ?? false,
+    tutorialDone: data.tutorialDone ?? data.tutorial?.completed ?? false, skipTutorial: data.skipTutorial ?? false,
     ...(data.gameMode ? { gameMode: data.gameMode } : {}),
-    ...(data.tutorial ? { tutorial: { completed: data.tutorial.completed } } : {}),
+    ...(data.tutorial ? { tutorial: { ...data.tutorial } } : {}),
     equipment, profile, treasure, potential };
 }
 
@@ -161,6 +168,9 @@ export function applySave(session: Session, raw: unknown): SaveData | null {
     profile: data.profile, treasure: data.treasure, potential: data.potential });
   session.lastTreasureBatch = null;
   session.gameMode = data.gameMode ?? 'normal';
+  session.skipTutorial = data.skipTutorial ?? false;
+  session.tutorialDone = data.tutorial?.completed ?? data.tutorialDone ?? false;
+  session.tutorialPhase = !session.tutorialDone && !session.skipTutorial ? data.tutorial?.phase ?? 'done' : 'done';
   session.seed = Math.max(session.seed, data.seed);
   replaceBoard(session, data.boardSeed);
   return data;
