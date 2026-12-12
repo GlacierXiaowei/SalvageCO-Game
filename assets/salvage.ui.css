@@ -3460,7 +3460,7 @@ button.pop-slot {
   background: var(--fx-color-white);
   color: var(--fx-color-ink);
   font-family: var(--fx-font-ui-condensed);
-  font-size: var(--fx-font-size-tab-xs);
+  font-size: var(--fx-font-size-section);
   font-weight: 700;
   line-height: 1;
   display: flex;
