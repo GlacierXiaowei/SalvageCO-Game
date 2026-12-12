@@ -133,10 +133,33 @@ it('shows directional stamina changes and only shows the extraction arrow off sc
   expect(query('.dive-map-player')?.style.left).toBe(`${DIVE_HUD.mapSize / 2}px`);
   expect(query('.dive-map-player')).toBeTruthy();
   expect(query('.dive-map-legend')?.textContent).toBe('L0M');
-  state.position[1] = SHIP.deck + SHIP.bridge.height + 1;
+  state.position = [state.position[0], -21, 12];
   state.pitch = -Math.PI / 3;
   render();
   expect(query('.dive-exit-arrow')?.hidden).toBe(false);
+});
+
+it('hides the extraction arrow in the B2 stairs and engine room until the player is outside', async () => {
+  const { state, query, render } = await mount();
+  state.yaw = Math.PI;
+  state.pitch = 0;
+  const arrow = query('.dive-exit-arrow')!;
+
+  state.position = [24, -34, 0]; // V4 stairs
+  render();
+  expect(arrow.hidden).toBe(true);
+
+  state.position = [36, -34, 0]; // RM-L03
+  render();
+  expect(arrow.hidden).toBe(true);
+
+  state.position = [44, -34, 0]; // RM-L03 stern boundary
+  render();
+  expect(arrow.hidden).toBe(true);
+
+  state.position = [45, -34, 0];
+  render();
+  expect(arrow.hidden).toBe(false);
 });
 
 it('keeps the upward extraction arrow from covering the oxygen clock', async () => {
