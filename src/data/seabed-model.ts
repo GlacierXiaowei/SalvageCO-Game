@@ -1,5 +1,7 @@
+import { CULLING, NIGHT_VISION } from './config.ts';
 import { RoomParts } from './room-models.ts';
 import { waterplane, type HullPiece } from './freighter-model.ts';
+import { DIVE_BOUNDS } from './room-modules.ts';
 import type { V3 } from './voxel-shapes.ts';
 
 export const seabedLegacySolids = new WeakMap<RoomParts,RoomParts['solids']>();
@@ -33,7 +35,20 @@ function terrain(x:number,z:number,breach:number):[number,string]{
   return [snap(-.5+Math.max(0,swell+.25)*(gravel?.65:.24)),gravel?'seabed-gravel':'seabed-mud'];
 }
 
-// One bottom solid under every column. Adjacent equal shelves share a collider.
+// World-space X/Z footprints and stepped heights above the flat floor.
+const bowShoals = [
+  [
+    {x:[-57,-55],z:[-2,2],y:[0,.25]}, {x:[-55,-53],z:[-3,3],y:[0,.25]},
+    {x:[-53,-44],z:[-4,4],y:[0,.25]}, {x:[-55,-52],z:[-1,1],y:[.25,.5]},
+    {x:[-52,-48],z:[-2,2],y:[.25,.75]}, {x:[-48,-44],z:[-2,2],y:[.25,1]},
+  ],
+  [
+    {x:[-44,-43],z:[3,7],y:[0,.75]}, {x:[-43,-42],z:[4,8],y:[0,.75]},
+    {x:[-42,-40],z:[5,9],y:[0,.75]}, {x:[-40,-38],z:[6,10],y:[0,.75]},
+    {x:[-42,-40],z:[5,7],y:[.75,1.25]}, {x:[-40,-38],z:[6,8],y:[.75,1.25]},
+  ],
+] as const;
+
 export function seabedPieces(breach:number):HullPiece[]{
   const result:HullPiece[]=[];
   for(let ox=-160;ox<160;ox+=tile)for(let oz=-160;oz<160;oz+=tile){
@@ -56,12 +71,23 @@ export function seabedPieces(breach:number):HullPiece[]{
     p.solids=[];
     result.push({key,group:ox< -32?'bow':ox>=32?'stern':'mid',pos:[ox,floor,oz],parts:p});
   }
-  // Eight level plates cover the dive bounds. Own each plate in a nearby
-  // visual tile so the existing tile loading range covers every plate corner.
-  for(let x=-80;x<80;x+=40)for(let z=-64;z<32;z+=48){
-    const ox=Math.round((x+20)/tile)*tile,oz=Math.round((z+24)/tile)*tile;
+  const addSolid=(ox:number,oz:number,min:V3,max:V3)=>{
     const parts=result.find(p=>p.pos[0]===ox&&p.pos[2]===oz)!.parts;
-    parts.solids.push({min:[x-ox,-2,z-oz],max:[x+40-ox,0,z+48-oz]});
+    parts.solids.push({min:[min[0]-ox,min[1],min[2]-oz],max:[max[0]-ox,max[1],max[2]-oz]});
+  };
+  // Use nearby visual tiles as owners so plate edges stay inside the existing load radius.
+  const reach=NIGHT_VISION.fogFar+CULLING.farMargin;
+  const x0=DIVE_BOUNDS.min[0]-reach, z0=DIVE_BOUNDS.min[2]-reach;
+  const dx=Math.ceil((DIVE_BOUNDS.max[0]+reach-x0)/4);
+  const dz=Math.ceil((DIVE_BOUNDS.max[2]+reach-z0)/3);
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+    const x=x0+i*dx,z=z0+j*dz;
+    const ox=Math.round((x+dx/2)/tile)*tile,oz=Math.round((z+dz/2)/tile)*tile;
+    addSolid(ox,oz,[x,-2,z],[x+dx,0,z+dz]);
+  }
+  for(const shoal of bowShoals)for(const {x:[west,east],z:[south,north],y:[bottom,top]} of shoal){
+    const ox=Math.floor(west/tile)*tile,oz=Math.floor(south/tile)*tile;
+    addSolid(ox,oz,[west,bottom,south],[east,top,north]);
   }
   // Broken basalt outcrops slope into gravel, with kelp growing at their feet.
   const sites=[[-14,-23],[12,17],[-33,22],[40,-18],[-53,-11],[59,8],[-32,-40],[5,-53],[28,38],[-65,28],[73,-33]];

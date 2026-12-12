@@ -47,6 +47,8 @@ export function shipCollisionViews(seed:number,breachX:number): {name:string;eye
     {name:'bow-front',eye:[-66,-29.9,2],look:[-54,-31,0]},
     {name:'forecastle',eye:[-47.9,-20.74,-6.71],look:[-51,-26,1]},
     {name:'suspended-platform',eye:[4.94,-24.05,-1.21],look:[7.5,-23.1,-3.5]},
+    {name:'bow-seabed-rocks',eye:[-57,-32,8],look:[-47,-36,2]},
+    {name:'seabed-edge',eye:[-76,-34,-60],look:[-93,-36.5,-72]},
     ...exteriorComparisonPieces(l0ShipDeck(seed),hullPieces(breachX)).map(exteriorStation)];
 }
 
