@@ -486,15 +486,15 @@ cargoModels['l0-hatch-panel']=()=>hatchPlate(0,false);
 for(let bay=2;bay<6;bay++) cargoModels[`l0-hatch-torn-${bay}`]=()=>hatchPlate(bay,true);
 for(const n of [1,2] as const) cargoModels[`l0-hatch-mark-${n}`]=()=>hatchMark(n);
 
-export function l0HatchPlacement(n:1|2):Placement[] {
+export function l0HatchPlacement(n:1|2, intact=n===1):Placement[] {
   const parts:Placement[]=sides.map(side=>({key:`l0-coaming-${side}`,at:[0,0,0]}));
   for(let bay=0;bay<6;bay++){
-    const torn=n===2&&bay>=2;
+    const torn=!intact&&bay>=2;
     parts.push(torn?{key:`l0-hatch-torn-${bay}`,at:[0,0,0]}:
       {key:'l0-hatch-panel',at:[-6.25+bay*2.5,0,0]});
   }
   parts.push({key:`l0-hatch-mark-${n}`,at:[-6.32,0,2.75]});
-  if(n===2)parts.push({key:'l0-hanging-freight',at:tiltedAt});
+  if(!intact)parts.push({key:'l0-hanging-freight',at:tiltedAt});
   return parts;
 }
 
@@ -517,9 +517,14 @@ export const l0FreightSlots: readonly Slot[] = [
   slot('F3',8,-1,2,0,'east'), slot('F4',8,1.5,2,0,'east'), slot('F6',8,7.5,2,0,'east'),
 ];
 
+export const deckFreightSlots = [
+  ...l0FreightSlots,
+  ...l0FreightSlots.filter(s=>s.hatch===2).map(s=>slot('D'+s.id.slice(1),s.x+6,s.z,s.layers,2,'east')),
+];
+
 // Sample without replacement: each eligible slot has the same chance, and every dive meets the quota.
-export function inwardFreightSlots(seed:number){
-  const pool=l0FreightSlots.filter(site=>site.entry==='east'||site.entry==='west');
+export function inwardFreightSlots(seed:number, slots=l0FreightSlots){
+  const pool=slots.filter(site=>site.entry==='east'||site.entry==='west');
   const rng=holdRandom(seed ^ 0x30c5);
   const count=Math.round(pool.length*.70);
   for(let i=0;i<count;i++){

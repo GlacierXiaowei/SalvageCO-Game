@@ -1,3 +1,4 @@
+import { shipVariant } from '../../src/logic/ship-assembler.ts';
 import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { previewParams } from '../shared/preview-route.ts';
 import { type EntityHandle, FixedTime, FixedUpdate, Update } from '@forgeax/engine/ecs';
@@ -469,7 +470,7 @@ const player: Plugin = {
     });
 
     const projection = () => {
-      const chart = diving() && !state.tutorialMode ? publicChart(session.explored, state.position) : null;
+      const chart = diving() && !state.tutorialMode ? publicChart(session.explored, state.position, shipVariant(session.dive.contract)) : null;
       return {
         ...publicSession(session, { diveAttempt: tutorialAttempt, waypointStage, signals: tutorialSignals,
           waveState: state.tutorialScene ? tutorialWaveState(state.tutorialScene.encounter) : 'idle' }),
@@ -1048,7 +1049,7 @@ const player: Plugin = {
                 state.fovCue = combat.rush?.kind === 'dash' ? { mode: 'dash', charge: 0 }
                   : combat.charging ? { mode: 'charge', charge: combat.charge }
                   : { mode: combat.sawing ? 'saw' : sprinting ? 'sprint' : 'normal', charge: 0 };
-                if ((!state.tutorialMode && reveal(session.explored, state.position)) || tool !== undefined || pickupStep !== 0
+                if ((!state.tutorialMode && reveal(session.explored, state.position, shipVariant(session.dive.contract))) || tool !== undefined || pickupStep !== 0
                     || state.selectedPickupUid !== prevSelected || (pressed && (target?.type === 'container' || target?.type === 'red-door'))) {
                   hudAge = TUNING.hudInterval;
                 }

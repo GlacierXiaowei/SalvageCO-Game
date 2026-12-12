@@ -1,6 +1,6 @@
 import { bowModels } from './l0-bow.ts';
 import { quatMul, turnY } from '../logic/placement.ts';
-import { cargoModels, inwardFreightSlots, L0_FREIGHT_HEIGHT, L0_HATCH_BEARING, l0FreightModels, l0FreightSlots, l0HatchPlacement, mountedFreight, type CargoSolid } from './l0-cargo.ts';
+import { cargoModels, deckFreightSlots, inwardFreightSlots, L0_FREIGHT_HEIGHT, L0_HATCH_BEARING, l0FreightModels, l0FreightSlots, l0HatchPlacement, mountedFreight, type CargoSolid } from './l0-cargo.ts';
 import { l0DeckContours } from './l0-deck-collision.ts';
 import { riggingModels } from './l0-rigging.ts';
 import { RoomParts } from './room-models.ts';
@@ -203,6 +203,16 @@ export function applyL0ExteriorContour(key: string, parts: RoomParts): void {
 
 export const l0DeckModels: Record<string, () => RoomParts> = {
   ...cargoModels, ...riggingModels, ...bowModels,
+  'l0-v4-seal':()=>{
+    const p=new RoomParts('l0-v4-seal');
+    p.block([-69/32,-.125,-28/32],[72/32,0,28/32],'deck-plate-b');
+    return p;
+  },
+  'l0-v5-seal':()=>{
+    const p=new RoomParts('l0-v5-seal');
+    p.block([-2,-.125,-2],[2,0,2],'deck-plate-b');
+    return p;
+  },
 };
 
 export const l0LegacyCollisionModels: Record<string, () => RoomParts> = Object.fromEntries(
@@ -222,10 +232,10 @@ const deck = -28, forecastle = -26;
 export type DisplayPiece = {
   key: string; pos: V3; turns: number; parts: () => RoomParts; outside: boolean;
   plates?: { pos: V3; size: V3 }[];
-  slot?: string; tier?: number;
+  slot?: string; tier?: number; yaw?: number;
 };
 
-export function l0ShipDeck(seed:number):DisplayPiece[] {
+export function l0ShipDeck(seed:number,sealed=false):DisplayPiece[] {
   const pieces:DisplayPiece[]=[];
   const mount=(key:string,pos:V3,turns=0)=>{
     const piece:DisplayPiece={key,pos,turns,parts:l0DeckModels[key],outside:true};
@@ -244,7 +254,11 @@ export function l0ShipDeck(seed:number):DisplayPiece[] {
     mount('l0-step-backing',[-45,deck,z]);
     mount('l0-bow-stairs',[-43.75,deck,z]);
   }
-  mount('l0-v6-companionway',[-40,deck,0]);
+  mount(sealed?'l0-v6-sealed':'l0-v6-companionway',[-40,deck,0]);
+  if(sealed){
+    mount('l0-v4-seal',[24,deck,0]);
+    mount('l0-v5-seal',[36,deck,0]);
+  }
   mount('l0-liferaft-cradle',[-40.5,deck,7.5]);
   mount('l0-fire-cabinet',[-37.75,deck,6]);
   mount('l0-cable-spool',[-37.75,deck,8.25]);
@@ -253,13 +267,16 @@ export function l0ShipDeck(seed:number):DisplayPiece[] {
 
   for(const number of [1,2] as const){
     const x=number===1?-22:-6;
-    for(const {key,at} of l0HatchPlacement(number)) mount(key,[x+at[0],deck+at[1],-1+at[2]]);
+    for(const {key,at} of l0HatchPlacement(number,sealed||number===1)) mount(key,[x+at[0],deck+at[1],-1+at[2]]);
   }
   mount('l0-crane-1',[-33,deck,-1],3);
-  mount('l0-crane-2',[4,deck,-1]);
+  // Swing past the south lashing bridge while keeping the hook north of the E6 stack.
+  if(sealed)mount('l0-crane-1',[4,deck,-1],1).yaw=-100*Math.PI/180;
+  else mount('l0-crane-2',[4,deck,-1]);
   for(const side of ['north','south'])mount('l0-bridge-'+side,[7.5,deck,0]);
-  const inward=inwardFreightSlots(seed);
-  for(const [index,site] of l0FreightSlots.entries()){
+  const slots=sealed?deckFreightSlots:l0FreightSlots;
+  const inward=inwardFreightSlots(seed,slots);
+  for(const [index,site] of slots.entries()){
     const x=site.x+3,z=site.z+1.25;
     const base=deck+(site.hatch?L0_HATCH_BEARING:0);
     if(site.hatch) mount('l0-hatch-bearers',[x,base-.125,z]);

@@ -191,7 +191,7 @@ export function createDiveExploreMap({ uiCtx, slot, show, el }: Pick<GuideView, 
     if (chart && (restarted || markCount < chart.explored.length)) {
       for (; markCount < chart.explored.length; markCount++) {
         const id = chart.explored[markCount];
-        const visited = DECK_ORDER.find(deck => id.startsWith(`${deck}:`));
+        const visited = chart.decks.find(deck => id.startsWith(`${deck}:`));
         if (visited) unlocked.add(visited);
       }
       tabButtons.forEach((button, index) => { button.hidden = !unlocked.has(DECK_ORDER[index]); });

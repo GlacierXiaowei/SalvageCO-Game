@@ -6,7 +6,7 @@ import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 import { SEAM_OVERLAP, voxelMeshAsset } from './voxels.pack.ts';
-import { hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
+import { intactPortModels, hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
 import { l0DeckModels } from '../src/data/l0-deck-assets.ts';
 import { transformL0CargoMesh } from '../src/data/l0-cargo.ts';
 import { ROOM_GROUPS, roomSpecs, shipSpecs, makePart, partKey, type placedSpecs } from '../src/data/freighter-parts.ts';
@@ -227,7 +227,7 @@ export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Gener
     for(const id of ROOM_GROUPS[group as keyof typeof ROOM_GROUPS]) for(const spec of [...roomSpecs(id),...shipSpecs(id)])
       yield [partKey(spec),makePart(spec).model];
   } else {
-    const unique=new Map(BREACH_HOLD_X.flatMap(x=>hullPieces(x)).filter(p=>p.group===group).map(p=>[p.key,p.parts.model]));
+    const unique=new Map(BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(group==='mid'?intactPortModels():[]).filter(p=>p.group===group).map(p=>[p.key,p.parts.model]));
     yield* unique;
   }
 }
