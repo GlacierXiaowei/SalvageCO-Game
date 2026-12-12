@@ -1,7 +1,7 @@
 import { seabedPieces } from './seabed-model.ts';
 import { upperHullPieces } from './l1-l2-assets.ts';
 import { CARGO_DECK_BREAKS, RoomParts } from './room-models.ts';
-import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES } from './room-modules.ts';
+import { BREACH_HOLD_X, SHAFTS, SHIP_SHELLS, SOCKET_SIZES, SUB_DIVE } from './room-modules.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
 import { cbox, custom, cyl, rod, type Shape, type V3, type VoxelModel } from './voxel-shapes.ts';
 
@@ -500,6 +500,6 @@ export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
     }
     place(`door-${key}`,'topsides',door,[0,0,0]);
   }
-  place('submarine','topsides',sub(),[-26,-15,-42]);
+  place('submarine','topsides',sub(),SUB_DIVE.mooring);
   return out;
 }

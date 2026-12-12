@@ -243,7 +243,7 @@ describe('assembleShip', () => {
   it.each(CONTRACT_ORDER)('respects the %s contract quotas and proves all box return routes', rank => {
     for (const seed of seeds) {
       const ship = assembleShip(seed, rank);
-      expect(ship.submarine).toEqual([-26, -15, -42]);
+      expect(ship.submarine).toEqual([-27.2, -27.85, -21]);
       expect(ship.chests.length).toBeGreaterThan(0);
       expect(ship.chests.length).toBeLessThanOrEqual(26);
       expect(ship.maxReturnMeters).toBeLessThanOrEqual(180);

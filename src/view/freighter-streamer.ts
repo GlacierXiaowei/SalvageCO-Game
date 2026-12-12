@@ -5,7 +5,6 @@ import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
-import { doorClosed } from '../logic/ship-nav3d.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
 import { BOARDING, DIVE_BOUNDS, SUB_DIVE } from '../data/room-modules.ts';
 import { add, rotate, doorCenterOffset, type Piece } from '../logic/freighter-layout.ts';
@@ -67,7 +66,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   report?.(0,priority.length);
   const nearbyPhysics=new Map<Piece,{create:()=>EntityHandle[];distance:()=>number;bodies:EntityHandle[]}>();
   const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
-  const swings=new Map<Piece,(dt:number)=>void>();
+  const swings=new Map<Piece,{animate:(dt:number)=>void; aimAway:()=>void}>();
   const doorDistance=(p:Piece)=>{
     const [x,y,z]=p.framePos??p.pos;
     return Math.hypot(x+originX-player.position[0],y+1.10-player.position[1],z-player.position[2]);
@@ -99,7 +98,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const half=p.key.endsWith('-b')?1:.8125;
     const travel=p.openAngle??Math.PI/2;
     const shared=p.opened!==undefined?aiDoor(p):undefined;
-    const ease=(t:number)=>travel*t*t*(3-2*t);
+    const ease=(t:number)=>(p.swingDirection??1)*travel*t*t*(3-2*t);
     let progress=shared?shared.progress:p.opened?1:0;
     const openAngle=ease(progress);
     const hingeSign=p.flipHinge?-1:1;
@@ -136,21 +135,20 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
-    const spawnSolids=(moveWithDoor=true)=>parts.solids.map(({min,max})=>{
+    const spawnSolids=()=>parts.solids.map(({min,max})=>{
       const local:V3=[(min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2];
       const entity=world.spawn({component:Transform,data:{pos:position(local),quat}},
-        {component:RigidBody,data:{type:p.opened===undefined?RigidBodyTypeValue.static:RigidBodyTypeValue.kinematic}},
+        {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
         {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:max.map((n,i)=>(n-min[i])/2)}}).unwrap();
-      if(p.opened!==undefined&&moveWithDoor)moving.push({entity,local,heading:0});
       return entity;
     });
     const syncDoorColliders=()=>{
-      const closed=shared?doorClosed(shared):!p.opened&&progress<=.05;
+      const resting=progress===((shared?.opened??p.opened)?1:0);
       const bodies=doorColliders.get(p)!;
-      if(closed&&!bodies.length)bodies.push(...spawnSolids(false));
-      else if(!closed)for(const body of bodies.splice(0))world.despawn(body).unwrap();
+      if(resting&&!bodies.length)bodies.push(...spawnSolids());
+      else if(!resting)for(const body of bodies.splice(0))world.despawn(body).unwrap();
     };
-    if(aiGallery&&p.opened!==undefined){
+    if(p.opened!==undefined){
       doorColliders.set(p,[]);
       syncDoorColliders();
     }else if(p.outside && /^(seabed-|b2-|freeboard-|l0-freight-)/.test(p.key)){
@@ -165,38 +163,32 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       }));
       nearbyPhysics.set(p,{create:spawnSolids,distance,bodies:distance()<9?spawnSolids():[]});
     }else entities.push(...spawnSolids());
-    if(p.opened!==undefined)swings.set(p,dt=>{
-      if(shared)p.opened=shared.opened;
-      const target=shared?shared.progress:p.opened?1:0;
-      if(progress===target){if(aiGallery)syncDoorColliders();return;}
-      const next=shared?target:progress+Math.sign(target-progress)*Math.min(dt/.25,Math.abs(target-progress));
-      // Sample the swept leaf, including slow frames. A blocked leaf can reverse immediately.
-      const [dx,,dz]=rotate([player.position[0]-originX-p.pos[0],0,player.position[2]-p.pos[2]],(4-p.turns)%4);
-      const depth=p.hingeDepth??0, hx=dx-depth,hz=hingeSign*dz+half;
-      if(!aiGallery&&player.position[1]>p.pos[1]-.35 && player.position[1]<p.pos[1]+2.55){
-        const start=ease(progress),end=ease(next),steps=Math.max(1,Math.ceil(Math.abs(end-start)/.06));
-        const clearance=(a:number)=>{
-          const u=hx*Math.cos(a)-hz*Math.sin(a)+depth,v=hx*Math.sin(a)+hz*Math.cos(a);
-          return Math.hypot(u,Math.max(0,-v,v-2*half));
-        };
-        let previous=clearance(start);
-        for(let i=1;i<=steps;i++){
-          const d=clearance(start+(end-start)*i/steps);
-          if(d<.38 && d<previous)return;
-          previous=d;
+    if(p.opened!==undefined){
+      const aimAway=()=>{
+        if(p.fixedSwing||progress!==0)return;
+        const [x,,z]=p.framePos??p.pos;
+        const [side]=rotate([player.position[0]-originX-x,0,player.position[2]-z],(4-p.turns)%4);
+        p.swingDirection=side>0?-1:1;
+      };
+      const animate=(dt:number)=>{
+        if(shared)p.opened=shared.opened;
+        const target=shared?shared.progress:p.opened?1:0;
+        if(progress===target){syncDoorColliders();return;}
+        const step=dt/.25;
+        const next=shared||Math.abs(target-progress)<=step?target:progress+Math.sign(target-progress)*step;
+        progress=next;
+        const angle=ease(next);
+        pivot=add(p.pos,rotate(doorCenterOffset(half,angle,p.hingeDepth??0,p.flipHinge),p.turns));
+        yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*angle;
+        quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
+        syncDoorColliders();
+        for(const {entity,local,heading} of moving){
+          const a=(yaw+heading)/2;
+          world.set(entity,Transform,{pos:position(local),quat:heading?[0,Math.sin(a),0,Math.cos(a)]:quat}).unwrap();
         }
-      }
-      progress=next;
-      const angle=ease(next);
-      pivot=add(p.pos,rotate(doorCenterOffset(half,angle,depth,p.flipHinge),p.turns));
-      yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*angle;
-      quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
-      if(aiGallery)syncDoorColliders();
-      for(const {entity,local,heading} of moving){
-        const a=(yaw+heading)/2;
-        world.set(entity,Transform,{pos:position(local),quat:heading?[0,Math.sin(a),0,Math.cos(a)]:quat}).unwrap();
-      }
-    });
+      };
+      swings.set(p,{animate,aimAway});
+    }
     for(const l of parts.model.lights??[]){
       if(l.kind==='spot'){
         const d=l.direction??[0,-1,0];
@@ -254,13 +246,16 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     },
     get mounted(){return mounted.size;}, get ready(){return ready;},
     toggleDoor(){
-      const nearby=[...swings.keys()].filter(p=>doorDistance(p)<=3).sort((a,b)=>doorDistance(a)-doorDistance(b))[0];
-      if(!nearby)return;
+      const match=[...swings].filter(([p])=>doorDistance(p)<=3).sort(([a],[b])=>doorDistance(a)-doorDistance(b))[0];
+      if(!match)return;
+      const [nearby,motion]=match;
       const door=aiDoor(nearby);
       let nextOpened:boolean|undefined;
       if(!door){nearby.opened=!nearby.opened;nextOpened=nearby.opened;}
       else if(!door.locked){door.opened=!door.opened;nextOpened=door.opened;}
       if(nextOpened===undefined)return;
+      if(nextOpened)motion.aimAway();
+      motion.animate(0);
       const framePos=nearby.framePos??nearby.pos;
       playSpatialSound(world,nextOpened?'door-open':'door-close',[framePos[0]+originX,framePos[1]+1.1,framePos[2]]);
     },
@@ -275,7 +270,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         }
       }
 
-      for(const animate of swings.values())animate(dt);
+      for(const {animate} of swings.values())animate(dt);
       const keepEntry=!ready||Math.hypot(...player.position.map((v,i)=>v-SUB_DIVE.spawn[i]))<12;
       for(const p of mounted.keys()){
         if(entryPieces.has(p)&&keepEntry)continue;
