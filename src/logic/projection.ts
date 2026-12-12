@@ -33,6 +33,10 @@ export function publicDive(dive: Dive) {
     nightVisionActive: dive.nightVisionActive,
     nightVisionRatio: dive.maxNightVisionSeconds > 0 ? Math.min(1, dive.nightVisionSeconds / dive.maxNightVisionSeconds) : 0,
     target: dive.target ? { ...dive.target } : null,
+    ...(dive.redDoors.length ? {
+      redDoors: dive.redDoors.map(door => ({ id: door.id, locked: door.locked, opening: { ...door.opening } })),
+      redDoorPrompt: dive.redDoorPrompt,
+    } : {}),
     selectedPickupUid: dive.selectedPickupUid,
     ...(dive.nearbyPickupUids ? { nearbyPickupUids: [...dive.nearbyPickupUids] } : {}),
     stamina: dive.stamina, staminaMax: STAMINA.max, exhausted: dive.exhausted,

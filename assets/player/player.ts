@@ -19,6 +19,8 @@ import { ROW_SIZE } from '../../src/data/item-gallery.ts';
 import { createRng, plain, rollKind } from '../../src/logic/loot.ts';
 import { itemLift } from '../../src/logic/placement.ts';
 import { createOpening } from '../../src/logic/opening.ts';
+import { createFullInstance } from '../../src/logic/equipment-bay.ts';
+import type { createFreighterStream } from '../../src/view/freighter-streamer.ts';
 import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
@@ -495,7 +497,7 @@ const player: Plugin = {
     const seedDamagedDemo = (s: typeof session) => {
       const bay = s.company.equipment;
       bay.instances = {
-        'fixed:crowbar': { id: 'crowbar', uses: 1 },
+        'fixed:crowbar': createFullInstance('crowbar'),
         'fixed:harpoon': { id: 'harpoon', ammo: 10 },
         'inst:shotgun:1': { id: 'shotgun', ammo: 5 },
         'inst:repair:2': { id: 'repair', uses: 3 },
@@ -966,7 +968,10 @@ const player: Plugin = {
                 const interactPressed = fLatch.consume(), takeAll = gLatch.consume();
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
                 const pressed = interactPressed && (!gates || gates.allowInteract || target?.type === 'boat');
-                if (pressed && active() && !target) state.toggleFreighterDoor?.();
+                const toggleDoor: ReturnType<typeof createFreighterStream>['toggleDoor'] | undefined = state.toggleFreighterDoor;
+                if (pressed && active() && !target) toggleDoor?.(state.redDoors);
+                const redDoor = pressed && target?.type === 'red-door'
+                  ? state.redDoors.find(door => door.id === target.id && door.locked) : undefined;
                 let tool = tutorialTool ?? pendingTool, pickupStep = pickupStepLatch;
                 tutorialTool = undefined;
                 const wheel = wheelLatch !== 0;
@@ -989,6 +994,7 @@ const player: Plugin = {
                   wheel, bagOpen: state.bagOpen,
                   toolSlot: tool, pickupStep, yaw: state.yaw, pitch: state.pitch,
                 });
+                if (redDoor && !redDoor.locked) toggleDoor?.(state.redDoors, redDoor);
                 const holdingGoggles = isGogglesSlot(state.loadout?.[state.activeSlot] ?? null);
                 if (holdingGoggles && attack && nvBefore !== state.nightVisionActive && state.nightVisionSeconds > 0) {
                   playUiSound(world, 'nv-toggle');
@@ -1042,7 +1048,7 @@ const player: Plugin = {
                   : combat.charging ? { mode: 'charge', charge: combat.charge }
                   : { mode: combat.sawing ? 'saw' : sprinting ? 'sprint' : 'normal', charge: 0 };
                 if ((!state.tutorialMode && reveal(session.explored, state.position)) || tool !== undefined || pickupStep !== 0
-                    || state.selectedPickupUid !== prevSelected || (pressed && target?.type === 'container')) {
+                    || state.selectedPickupUid !== prevSelected || (pressed && (target?.type === 'container' || target?.type === 'red-door'))) {
                   hudAge = TUNING.hudInterval;
                 }
                 const restartingTutorial = state.tutorialMode && state.phase === 'failure';

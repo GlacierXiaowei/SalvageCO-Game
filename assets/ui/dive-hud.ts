@@ -238,12 +238,13 @@ export function createDiveHud(deps: DiveHudDeps) {
   function renderInteraction(s: State) {
     const target = s.target;
     const found = target?.type === 'container' ? s.containers.find(c => c.id === target.id) : undefined;
-    const label = target?.type === 'boat' ? '撤离' : found && !found.opening.done ? '打开' : '';
+    const door = target?.type === 'red-door' ? s.redDoors?.find(door => door.id === target.id) : undefined;
+    const label = target?.type === 'boat' ? '撤离' : door?.locked || (found && !found.opening.done) ? '打开' : '';
     show('actions', !!label);
     rebuild('actions', label, parent => {
       if (label) parent.append(popKeycap(uiCtx, 'F', 'yellow'), el('span', '', label));
     });
-    const opened = found?.opening;
+    const opened = door?.opening ?? found?.opening;
     const opening = !!opened?.started && !opened.done;
     show('open-bar', opening);
     slot('open-bar').classList.toggle('is-opening', opening);
@@ -460,10 +461,9 @@ export function createDiveHud(deps: DiveHudDeps) {
     const firstPerson = !!(dive && s.phase === 'playing' && s.pointerLocked && !overlay && !mapState && !s.pauseOpen);
     renderAim(dive ? s : null, firstPerson);
     show('focus', firstPerson);
-    renderPrompt(
-      !!(dive && s.phase === 'playing' && !s.pointerLocked && !overlay && !mapState && !s.pauseOpen),
-      s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单' : ZH.resume,
-    );
+    const redDoorPrompt = firstPerson ? s.redDoorPrompt : null;
+    renderPrompt(!!redDoorPrompt || !!(dive && s.phase === 'playing' && !s.pointerLocked && !overlay && !mapState && !s.pauseOpen),
+      redDoorPrompt ?? (s?.sceneFailed ? '作业海域加载失败，请按 Esc 打开菜单' : ZH.resume));
 
     if (dive && s) {
       renderDive(s, firstPerson);

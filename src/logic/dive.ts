@@ -3,9 +3,9 @@ import { chargeKey, isGogglesSlot, MINE_KEY, mineCount, REPAIR_KIT_KEY, repairUs
 import { cancelInspect, equipWeapon, startCollectibleInspect, startToolInspect, stepCombatSandbox } from './combat-sandbox.ts';
 import { COMBAT, CONTAINERS, CONTAINER_LIMITS, CONTRACTS, DURABILITY, MODE, RULES, STAMINA, TUNING,
   type ContainerKind, type ContractId, type ContractRule, type ItemId } from '../data/config.ts';
-import { createCombat, stepCombat, type Combat } from './combat.ts';
+import { clearLegacyAggroOnExtract, createCombat, stepCombat, type Combat } from './combat.ts';
 import { CORE_POTENTIAL_LEVELS, createCorePotentialState, potentialModifiers, type CorePotentialState } from './core-potential.ts';
-import { stepArenaDisengaged, stepMonsterArena, type ArenaSandbox } from './monster-arena.ts';
+import { clearAggroOnExtract, stepArenaDisengaged, stepMonsterArena, type ArenaSandbox } from './monster-arena.ts';
 import { carriedToolView, createFullInstance, DEGRADABLE_SPECS, NIGHT_VISION_MAX_SECONDS, productIdOfKey,
   type CarriedSlot, type EquipmentInstance } from './equipment-bay.ts';
 import { organizeDiveLoadout, packRounds, PERMANENT_SLOT_COUNT } from './shell-packs.ts';
@@ -18,6 +18,8 @@ import { createOpening, stepOpening, type Opening } from './opening.ts';
 import { containerFacing, itemLift } from './placement.ts';
 
 export interface Container extends Berth { kind: ContainerKind; test: boolean; opening: Opening; contents: Loot[]; lid: number }
+export interface RedDoor { id: string; pos: Point; locked: boolean; opening: Opening }
+export const RED_DOOR_CROWBAR_PROMPT = '似乎需要使用撬棍才能打开';
 export interface GroundItem extends Loot { uid: string; pos: Point; taken: boolean }
 export const TUTORIAL_GATE_KEYS = ['allowKeyboard', 'allowMove', 'allowVertical', 'allowSprint', 'allowWeapons',
   'allowBag', 'allowNv', 'allowAttack', 'allowSwitch', 'allowInspect', 'allowInteract', 'allowExtract', 'allowDiscard',
@@ -34,7 +36,7 @@ export const createTutorialSignals = () => ({
 });
 export type TutorialSignals = ReturnType<typeof createTutorialSignals>;
 interface FlyingLoot { item: GroundItem; from: Point; elapsed: number }
-export type Target = { type: 'container' | 'item'; id: string } | { type: 'boat'; id: 'boat' };
+export type Target = { type: 'container' | 'item' | 'red-door'; id: string } | { type: 'boat'; id: 'boat' };
 /** 背包满时自动替换的一行提示（GDD §7.2）；只含可公开的信息。 */
 export interface SwapNotice { dropped: { id: ItemId; antique: boolean }; taken: { id: ItemId; antique: boolean } }
 export type Failure = 'oxygen' | 'breach';
@@ -42,6 +44,7 @@ export interface Dive {
   seed: number; contract: ContractId; oxygen: number; maxOxygen: number; enteredWater: boolean; phase: 'playing' | 'success' | 'failure';
   failure: Failure | null;
   bag: Bag; containers: Container[]; ground: GroundItem[]; flyingLoot: FlyingLoot[];
+  redDoors: RedDoor[]; redDoorPrompt: string | null;
   target: Target | null; selectedPickupUid: string | null; pickupLocked: boolean; full: boolean;
   nearbyPickupUids: string[] | null;
   stamina: number; staminaIdle: number; exhausted: boolean;
@@ -238,7 +241,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
     : 0;
   const nightVisionActive = Boolean(hasNightVision && nightVisionSeconds > 0 && opts.nightVisionActive);
   return { seed, contract, oxygen: maxOxygen, maxOxygen, enteredWater: false, phase: 'playing', failure: null,
-    bag: createBag(), containers,
+    bag: createBag(), containers, redDoors: [], redDoorPrompt: null,
     ground: LOOSE_ITEMS.map((item, i) => ({ ...plain(item.id), pos: item.pos, uid: `loose-${i}`, taken: false })),
     flyingLoot: [],
     target: null, selectedPickupUid: null, pickupLocked: false, full: false,
@@ -388,11 +391,35 @@ export function targetAt(dive: Dive, position: Point, yaw: number, pitch: number
   };
   for (const c of dive.containers)
     check(containerCenter(c), TUNING.interactRadius, TUNING.containerDistance, { type: 'container', id: c.id }, isContainerBlocked(dive, position, c));
+  for (const door of dive.redDoors) {
+    if (door.locked && distance(position, door.pos) <= TUNING.containerDistance)
+      check(door.pos, TUNING.interactRadius, TUNING.containerDistance, { type: 'red-door', id: door.id }, false);
+  }
   for (const item of dive.ground) {
     if (!item.taken && distance(position, item.pos) <= TUNING.pickupDistance)
       check(item.pos, OBJECT_TUNING.itemSize[0], TUNING.pickupDistance, { type: 'item', id: item.uid }, isSegmentBlocked(dive, position, item.pos));
   }
   return target;
+}
+
+/** Register the interaction center of a door in a treasure room activated for this dive. */
+export function registerRedDoor(dive: Dive, id: string, pos: Point): RedDoor {
+  const existing = dive.redDoors.find(door => door.id === id);
+  if (existing) return existing;
+  const door = { id, pos, locked: true, opening: createOpening() };
+  dive.redDoors.push(door);
+  return door;
+}
+
+function availableCrowbar(dive: Dive) {
+  const { loadout, slotInstances, activeSlot } = dive;
+  if (!loadout || !slotInstances) return;
+  const at = (key: CarriedSlot) => {
+    const instance = key === null ? undefined : slotInstances[key];
+    return instance?.id === 'crowbar' && instance.uses !== undefined && instance.uses > 0
+      ? instance as EquipmentInstance & { uses: number } : undefined;
+  };
+  return at(loadout[activeSlot]) ?? loadout.map(at).find(instance => instance !== undefined);
 }
 
 export function flyingLootPosition({ item, from, elapsed }: FlyingLoot): Point {
@@ -600,6 +627,15 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;
+  const atHatch = target?.type === 'boat' && extractionDistance(position, dive.extractionPoint) < TUNING.interactDistance;
+  if (pressed && atHatch && dive.tutorialGates?.allowExtract !== false && dive.oxygen > 0 && dive.durability > 0) {
+    dive.phase = 'success';
+    dive.target = null;
+    dive.redDoorPrompt = null;
+    clearLegacyAggroOnExtract(combat);
+    if ('arena' in combat) clearAggroOnExtract(combat as ArenaSandbox);
+    return;
+  }
   const dash = !!input.dash && !input.bagOpen && combat.surgeCooldown !== null;
   if (input.bagOpen || input.wheel || dash) cancelInspect(combat);
   if (input.toolSlot !== undefined) {
@@ -689,17 +725,28 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     stepDiveAfterFailure(dive, position, 0);
     return;
   }
+  const previousTarget = dive.target;
   dive.target = target;
   if (pressed || input.takeAll) dive.full = false;
   let nearby = syncSelectedPickup(dive, position, input.pickupStep);
-  if (pressed && target?.type === 'boat' && extractionDistance(position, dive.extractionPoint) < TUNING.interactDistance) {
-    if (dive.tutorialGates?.allowExtract !== false) dive.phase = 'success';
-    return;
-  }
+  if (pressed && atHatch) return;
   const openingContainer = target?.type === 'container'
     ? dive.containers.find(c => c.id === target.id && !c.opening.done)
     : undefined;
-  if (pressed && !openingContainer && !isTryingFlyingLoot(dive, position, input)) {
+  const redDoor = target?.type === 'red-door'
+    ? dive.redDoors.find(door => door.id === target.id && door.locked && distance(position, door.pos) <= TUNING.containerDistance)
+    : undefined;
+  const crowbar = redDoor || openingContainer?.kind === 'safe' ? availableCrowbar(dive) : undefined;
+  if (!redDoor || crowbar || previousTarget?.id !== redDoor.id) dive.redDoorPrompt = null;
+  if (redDoor && !crowbar && pressed) dive.redDoorPrompt = RED_DOOR_CROWBAR_PROMPT;
+  for (const door of dive.redDoors) {
+    stepOpening(door.opening, dt, pressed && door === redDoor && !!crowbar, CONTAINERS.ruby.seconds);
+    if (door === redDoor && crowbar && door.opening.done) {
+      crowbar.uses--;
+      door.locked = false;
+    }
+  }
+  if (pressed && !openingContainer && !redDoor && !isTryingFlyingLoot(dive, position, input)) {
     const selectedIndex = dive.selectedPickupUid ? nearby.findIndex(item => item.uid === dive.selectedPickupUid) : -1;
     if (selectedIndex >= 0 && take(dive, nearby[selectedIndex])) {
       dive.pickupLocked = false;
@@ -715,8 +762,10 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   for (const flight of dive.flyingLoot) flight.elapsed += dt;
   for (const c of dive.containers) {
     const lastLid = c.lid;
-    const tapped = pressed && openingContainer === c;
+    const tapped = pressed && openingContainer === c && (c.kind !== 'safe' || !!crowbar);
+    const wasOpen = c.opening.done;
     stepOpening(c.opening, dt, tapped, CONTAINERS[c.kind].seconds);
+    if (!wasOpen && c.opening.done && c.kind === 'safe' && crowbar) crowbar.uses--;
     if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
     if (lastLid < TUNING.lootLaunchLid && c.lid >= TUNING.lootLaunchLid) {
       launchLoot(dive, c, dt - (TUNING.lootLaunchLid - lastLid) * TUNING.lidSeconds);
