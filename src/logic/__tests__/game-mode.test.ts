@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { TUNING } from '../../data/config.ts';
 import { generateContractBoard } from '../contract-board.ts';
 import { canUpgradePotential, upgradeCorePotential } from '../core-potential.ts';
+import { diverProfileView } from '../diver-profile.ts';
 import { createCompany } from '../economy.ts';
 import {
   applyGameModePreset,
@@ -8,7 +10,8 @@ import {
   UNIFIED_START_MONEY,
   UNIFIED_START_TICKETS,
 } from '../game-mode.ts';
-import { createSession } from '../session.ts';
+import { applySave, toSave } from '../save.ts';
+import { applyProfileCommand, applyTestAccountPreset, createSession, finishDive, launch, selectOffer } from '../session.ts';
 import { drawTreasure } from '../treasure-gacha.ts';
 
 describe('game mode presets', () => {
@@ -63,5 +66,31 @@ describe('game mode presets', () => {
     expect(company.equipment.levels.backpack).toBe(5);
     const cOffer = generateContractBoard(1, 'C').find(offer => offer.tier === 'C');
     expect(cOffer?.client).toBe('海域管理集团外包部');
+  });
+
+  it('opens a max-level test account, plays an SSS contract and retains progress on reload', () => {
+    const session = createSession(TUNING.seed);
+    applyTestAccountPreset(session);
+    expect(session.company.money).toBe(100_000_000);
+    const profile = diverProfileView(session.company.profile, session.company.dives);
+    expect(profile).toMatchObject({ merit: 18_865_000, level: 10, highestLicense: 'SSS', title: '深海传奇' });
+    expect(profile.rewards.map(row => row.status)).toEqual(['claimed', ...Array(9).fill('claimable')]);
+    expect(session.board.map(offer => offer.tier)).toEqual(expect.arrayContaining(['S', 'SS', 'SSS']));
+
+    const offer = session.board[0];
+    expect(offer.tier).toBe('SSS');
+    expect(selectOffer(session, offer.id)).toBe(true);
+    expect(launch(session, offer.id)).toBe(true);
+    expect(session.company.money).toBe(100_000_000 - offer.fee);
+    session.dive.phase = 'success';
+    expect(finishDive(session)).not.toBeNull();
+    expect(session.screen).toBe('result');
+
+    const reloaded = createSession(TUNING.seed);
+    expect(applySave(reloaded, JSON.parse(JSON.stringify(toSave(session, true))))).toMatchObject({ tutorialDone: true });
+    expect(reloaded.company.money).toBe(session.company.money);
+    expect(reloaded.company.profile.merit).toBe(18_865_000);
+    applyProfileCommand(reloaded, { action: 'profile-claim', level: 10 });
+    expect(diverProfileView(reloaded.company.profile, reloaded.company.dives).rewards[9].status).toBe('claimed');
   });
 });

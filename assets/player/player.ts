@@ -29,7 +29,7 @@ import { canSenseChartMonster, publicChart, reveal } from '../../src/logic/minim
 import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
-import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand, applyProfileCommand, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
+import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand, applyProfileCommand, applyTestAccountPreset, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
   recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, setSessionGameMode, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_CHEST, TUTORIAL_SUB } from '../../src/data/tutorial-ship.ts';
 import {
@@ -382,6 +382,7 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
+    let testAccount = false;
     let tutorialDone = false;
     let startSequence = 0;
     let newGameSequence = 0;
@@ -639,11 +640,12 @@ const player: Plugin = {
         else if (data.action === 'new-game' && loaded && session.screen === 'base') {
           const mode = data.mode === 'fast' ? 'fast' : 'normal';
           const fresh = createSession(TUNING.seed, mode);
-          if (data.mode === 'fast' || data.mode === 'normal') setSessionGameMode(fresh, mode);
+          if (testAccount) applyTestAccountPreset(fresh);
+          else if (data.mode === 'fast' || data.mode === 'normal') setSessionGameMode(fresh, mode);
           Object.assign(session, fresh, { dive: state });
           Object.assign(state, fresh.dive, { message: '', alert: null, tutorialMode: false, tutorialScene: undefined, extractionPoint: undefined, waypoints: undefined, nightVision: false });
           alert = null;
-          tutorialDone = false;
+          tutorialDone = testAccount;
           newGameSequence++;
           formalLobby = true;
           toHub();
@@ -682,7 +684,11 @@ const player: Plugin = {
           enterRoomLab();
         } else if (data.action === 'load' && !loaded) {
           loaded = true;
-          if (data.mode === 'fast' || data.mode === 'normal') {
+          testAccount = data.testAccount === true;
+          if (testAccount) {
+            if (!applySave(session, data.save)) applyTestAccountPreset(session);
+            tutorialDone = true;
+          } else if (data.mode === 'fast' || data.mode === 'normal') {
             setSessionGameMode(session, data.mode);
             if (data.damaged) seedDamagedDemo(session);
           } else {
