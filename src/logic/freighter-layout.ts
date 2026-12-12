@@ -1,4 +1,4 @@
-import { assembleShip } from './ship-assembler.ts';
+import { assembleShip, type ShipVariant } from './ship-assembler.ts';
 import { B1_JUNCTIONS, L0_JUNCTIONS, type L0JunctionId, type B1JunctionId, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId } from '../data/room-modules.ts';
 import { b2LampSites, b1LampSites, l0LampSites, upperLampSites, makePart, partKey, placedSpecs } from '../data/freighter-parts.ts';
 import { L1_JUNCTIONS, L2_JUNCTIONS, type L1JunctionId, type L2JunctionId } from '../data/room-modules.ts';
@@ -57,16 +57,24 @@ export function mountPassageLamp(pieces:Piece[],id:'CON-02'|'CON-04',origin:V3,t
   pieces.push({key:'plate',pos,turns,outside:false,parts:()=>mount,plates},
     {key:lamp.model.id,pos,turns,outside:false,parts:()=>lamp});
 }
-export function shipLayout(seed:number) {
-  const ship=assembleShip(seed,'A'), pieces:Piece[]=[],views:View[]=[
-    {eye:[ship.breach[0]-2,-33.8,-10.7],look:[ship.breach[0]+.8,-34.3,-4]}];
-  const hull=hullPieces(ship.breach[0]);
+type Layout = ReturnType<typeof buildLayout>;
+export function shipLayout(seed:number,variant?:'full'):Layout & {ship: {breach:NonNullable<Layout['ship']['breach']>;catwalk:NonNullable<Layout['ship']['catwalk']>}};
+export function shipLayout(seed:number,variant:ShipVariant):Layout;
+export function shipLayout(seed:number,variant:ShipVariant='full'):Layout {
+  return buildLayout(seed,variant);
+}
+function buildLayout(seed:number,variant:ShipVariant) {
+  const sealed=variant==='deck';
+  const ship=assembleShip(seed,sealed?'C':'A'), pieces:Piece[]=[],views:View[]=[
+    ship.breach?{eye:[ship.breach[0]-2,-33.8,-10.7],look:[ship.breach[0]+.8,-34.3,-4]}:
+      {eye:[-5,-15,-14],look:[-4,-25,-1]}];
+  const hull=hullPieces(undefined,sealed);
   for(const h of hull){
     if(h.key.startsWith('shaft-')||h.key.startsWith('door-')||h.key.endsWith('-collar'))continue;
     const yaw=h.key==='submarine'?Math.atan2(31,-6):0;
     pieces.push({key:h.key,pos:h.pos,turns:0,yaw,parts:()=>h.parts,outside:true});
   }
-  for(const piece of l0ShipDeck(seed)){
+  for(const piece of l0ShipDeck(seed,sealed)){
     pieces.push(piece);
   }
   for(const room of ship.rooms){
@@ -96,7 +104,7 @@ export function shipLayout(seed:number) {
   }
   const empty=new RoomParts('deck');
   const plateGroups=new Map<string,Piece>();
-  for(const plate of deckPlates(ship.rooms).filter(p=>p.pos[1]+p.size[1]/2< -28)){
+  if(!sealed)for(const plate of deckPlates(ship.rooms).filter(p=>p.pos[1]+p.size[1]/2< -28)){
     const x=8*Math.floor(plate.pos[0]/8)+4, group=`${x}/${plate.pos[1]}`;
     let piece=plateGroups.get(group);
     if(!piece){
@@ -250,29 +258,31 @@ export function shipLayout(seed:number) {
       pieces.push({key:lamp.model.id,pos:add(pos,rotate(site,turns)),turns,outside:false,parts:()=>lamp});
     }
   }
-  // Keep the lamp brackets in the bays between transverse frames. Each run
-  // uses the same disconnected fixtures as the finished cabins.
-  const lampWear=holdRandom(seed^0x462ae);
-  for(const [z,stations] of [
-    [0,[-35,-31.5]],[-1,[5.75,10.75,15.25,17.5]],[3.5,[16.75]],
-    [-4.5,[23.25,27.25]],[4.5,[23.25,27.25]],
-  ] as const){
-    for(const x of stations){
-      const lamp=buildCeilingLamp(lampWear()<.35);
-      pieces.push({key:lamp.model.id,pos:[x,SHIP_SHELLS.B2.floor+3.75,z],turns:0,parts:()=>lamp,outside:false});
+  if(ship.catwalk && ship.breach){
+    // Keep the lamp brackets in the bays between transverse frames. Each run
+    // uses the same disconnected fixtures as the finished cabins.
+    const lampWear=holdRandom(seed^0x462ae);
+    for(const [z,stations] of [
+      [0,[-35,-31.5]],[-1,[5.75,10.75,15.25,17.5]],[3.5,[16.75]],
+      [-4.5,[23.25,27.25]],[4.5,[23.25,27.25]],
+    ] as const){
+      for(const x of stations){
+        const lamp=buildCeilingLamp(lampWear()<.35);
+        pieces.push({key:lamp.model.id,pos:[x,SHIP_SHELLS.B2.floor+3.75,z],turns:0,parts:()=>lamp,outside:false});
+      }
     }
+    const breachRoom=ship.rooms[ship.catwalk.room];
+    views.push(
+      {eye:[23.1,-26.35,-1.9],look:[24,-31.6,.65]},
+      {eye:[22,-30.6,-1.8],look:[25,-32.5,.6]},
+      {eye:[26.9,-34.3,-1.85],look:[23,-34,.9]},
+      {eye:[-37.2,-34.15,.2],look:[-40,-33.4,-1.6]},
+      {eye:add(breachRoom.pos,[1.1,5.1,3.3]),look:add(breachRoom.pos,[0,4.05,5.85])},
+      {eye:[27.68,-30.51,-1.52],look:[35,-32.6,-.55]},
+      {eye:[12.7,-34.5,-.25],look:[19,-34.3,2.8]},
+      {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
+    );
   }
-  const breachRoom=ship.rooms[ship.catwalk.room];
-  views.push(
-    {eye:[23.1,-26.35,-1.9],look:[24,-31.6,.65]},
-    {eye:[22,-30.6,-1.8],look:[25,-32.5,.6]},
-    {eye:[26.9,-34.3,-1.85],look:[23,-34,.9]},
-    {eye:[-37.2,-34.15,.2],look:[-40,-33.4,-1.6]},
-    {eye:add(breachRoom.pos,[1.1,5.1,3.3]),look:add(breachRoom.pos,[0,4.05,5.85])},
-    {eye:[27.68,-30.51,-1.52],look:[35,-32.6,-.55]},
-    {eye:[12.7,-34.5,-.25],look:[19,-34.3,2.8]},
-    {eye:[ship.breach[0]-6,-24,-24],look:ship.breach}
-  );
   const stations:Record<string,View>={
     polishV6:{eye:[-38.65,-26.65,.7],look:[-40,-25.43,0]},
     polishWing:{eye:[13,-23.15,11.8],look:[17.5,-20.52,7.45]},
@@ -293,7 +303,7 @@ export function shipLayout(seed:number) {
     hullStarboard:{eye:[10,-10,77],look:[0,-30,0]},
     hullBow:{eye:[-68,-26,-15],look:[-43,-32,0]},
     hullStern:{eye:[64,-31,-11],look:[50,-33,0]},
-    hullBreach:{eye:[ship.breach[0],-34.5,-17],look:[ship.breach[0],-34.5,-6]},
+    hullBreach:{eye:[-6,-34.5,-17],look:[-6,-34.5,-6]},
     hullBoarding:{eye:[-24,-25.5,-15],look:[-18,-28,-8]},
     weatherWalk:{eye:[14.6,-26.65,-6.9],look:[15,-28,1]},
     weatherUpper:{eye:[21,-15.5,-12],look:[30,-23,-6]},
@@ -432,6 +442,14 @@ export function shipLayout(seed:number) {
     b1EcrSwitchboard:{eye:[45.65,-30.59,-1.91],look:[49.46,-30.37,.98]},
     b1EcrLog:{eye:[47.50,-30.24,-.47],look:[46.97,-30.76,3.58]},
   };
+  if(sealed){
+    stations.l0V6={eye:[-35,-26.5,0],look:[-38,-27,0]};
+    for(const [name,view] of Object.entries(stations)){
+      if(view.eye[1]<-28 && name!=='hullBreach')delete stations[name];
+    }
+    views.push(stations.l0Stair,stations.l1Stair,stations.l2Stair,stations.l0V6,
+      stations.l0Cargo,stations.l0V5,stations.l0Top,stations.hullBreach);
+  }
   views.push(...Object.values(stations));
   views.push({eye:[-43,-3,-87],look:[0,-26,0]});
   return {pieces,views,ship,viewIds,stationIds:Object.keys(stations)};

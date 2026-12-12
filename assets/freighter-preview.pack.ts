@@ -1,3 +1,4 @@
+import { shipVariant } from '../src/logic/ship-assembler.ts';
 import { definePack } from '@forgeax/engine/pack/source';
 import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
@@ -12,7 +13,7 @@ import { LOBBY_CAMERAS, LOBBY_MOUNTS, LOBBY_SUB } from '../src/data/lobby-layout
 import { evalLobbyCameraPose, LOBBY_STATIONS, lobbyCameraNow, sampleLobbyCameraTween } from '../src/logic/lobby-camera.ts';
 import { HUB_CHUNKS, HUB_ASSETS } from '../src/data/hub-model.ts';
 import { SLOT_ANCHOR, SLOT_PIVOT } from '../src/data/lobby/treasure-potential.ts';
-import { hullPieces, sub } from '../src/data/freighter-model.ts';
+import { intactPortModels, hullPieces, sub } from '../src/data/freighter-model.ts';
 import { LAB_MESH_KEYS, MONSTER_MESHES } from '../src/data/game-models.ts';
 import { combatGallery, COMBAT_SCENERY } from '../src/data/combat-gallery.ts';
 import { arenaGallery, ARENA_SCENERY } from '../src/data/arena-gallery.ts';
@@ -667,7 +668,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           void mist.await().catch(error=>{failure=error;});
           stopMonsterMist=()=>{void mist.dispose();};
         }
-        arrangement??=lab==='collision'?collisionLab(seed):lab==='combat'?combatGallery():lab==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed);
+        arrangement??=lab==='collision'?collisionLab(seed):lab==='combat'?combatGallery():lab==='arena'?arenaGallery():containers?containerGallery():deckGallery?l0DeckGallery():finale?finaleInspectionLayout(seed):smallLab?smallInspectionLayout(seed):mediumLab?mediumInspectionLayout(seed):breach?breachInspectionLayout(seed):heavy?heavyInspectionLayout(seed):inspection?inspectionLayout():shipLayout(seed,query.get('variant')==='deck'?'deck':'full');
         if(lab==='ship' && collisionDebug){
           for(const {name,eye,look} of shipCollisionViews(seed,BREACH_HOLD_X[0])){
             arrangement.stationIds!.push(name);
@@ -793,7 +794,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         }
       }else{
         seed=player.seed;
-        arrangement=player.inspectLab?itemGallery(config.itemRadii):shipLayout(seed);
+        arrangement=player.inspectLab?itemGallery(config.itemRadii):shipLayout(seed,shipVariant(player.session.dive.contract));
       }
       if (!player.tutorialMode && !lobby) {
         stream=createFreighterStream(ctx,config,arrangement!.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
@@ -961,7 +962,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
     const {key}=smallFrame(id,side,style);
     meshes[key]={$asset:ref('small',`mesh/${key}`)};
   }
-  for(const h of BREACH_HOLD_X.flatMap(x=>hullPieces(x)))meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
+  for(const h of BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(intactPortModels()))meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
   for(const key of INSPECTION_DOOR_KEYS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['ship-reducer']={$asset:ref('roomLab','mesh/ship-reducer')};
   meshes['reducer']={$asset:ref('roomLab','mesh/reducer')};

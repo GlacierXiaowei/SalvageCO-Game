@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUB_DIVE } from '../../data/room-modules.ts';
-import { DECK_ORDER, MARKS, ROOMS, ROOM_IDS, canSenseChartMonster, chartAt, deckAt, isCharted, publicChart, reveal, roomOn } from '../minimap.ts';
+import { chartLayers, DECK_ORDER, MARKS, ROOMS, ROOM_IDS, canSenseChartMonster, chartAt, deckAt, isCharted, publicChart, reveal, roomOn } from '../minimap.ts';
 import { applySave, parseSave, toSave } from '../save.ts';
 import { abortDive, createSession, returnToBase, startDive } from '../session.ts';
 
@@ -39,6 +39,16 @@ describe('five-deck chart rooms', () => {
     expect(chartAt([40, -23, -7])).toMatchObject({ deck: 'L0', onDeck: true });
     expect(chartAt([-6, -30, 1])).toMatchObject({ deck: 'B2', onDeck: true });
   });
+});
+
+it('keeps sealed water outside the three deck charts', () => {
+  const explored = new Set<string>();
+  expect(reveal(explored, [-6,-35,-6], 'deck')).toBe(false);
+  expect(publicChart(explored, [-6,-35,-6], 'deck')).toMatchObject({
+    decks:['L+2','L+1','L0'], deck:'L0', onDeck:false, explored:[],
+  });
+  expect(chartLayers('deck').marks.some(m=>m.kind==='breach'||m.label==='直梯')).toBe(false);
+  expect(chartLayers('full').marks.some(m=>m.kind==='breach')).toBe(true);
 });
 
 describe('exploration', () => {

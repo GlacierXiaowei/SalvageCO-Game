@@ -1,3 +1,4 @@
+import { modelBounds } from '../../logic/voxelize.ts';
 import { expect, it } from 'vitest';
 import { l0DeckModels, l0LegacyCollisionModels, l0ShipDeck } from '../l0-deck-assets.ts';
 import { l0FreightModels, type CargoSolid } from '../l0-cargo.ts';
@@ -13,6 +14,28 @@ it('limits every deck freight model to 20 physical boxes, including the sloped w
       expect(solids.length,key).toBeLessThanOrEqual(20);
     }
     expect(solids.every(({min,max})=>max.every((v,i)=>v>min[i])),key).toBe(true);
+  }
+});
+
+it('seats eastern stacks on intact flanges and keeps the entire replacement crane clear', () => {
+  const deck=l0ShipDeck(4,true);
+  expect(deck.filter(p=>p.key==='l0-hatch-panel')).toHaveLength(12);
+  expect(deck.some(p=>p.key.includes('torn')||p.key==='l0-hanging-freight')).toBe(false);
+  const crane=deck.find(p=>p.key==='l0-crane-1'&&p.pos[0]===4)!;
+  const [,max]=modelBounds(crane.parts().model);
+  const left=crane.pos[0]+(max[0]+1/32)*Math.cos(crane.yaw!)+(max[2]+1/32)*Math.sin(crane.yaw!);
+  expect(left).toBeGreaterThan(0);
+  const boxes=deck.filter(p=>p.slot?.startsWith('D')&&p.pos[0]===-4);
+  expect(boxes).toHaveLength(12);
+  const ribs=deck.filter(p=>p.key==='l0-hatch-panel'&&p.pos[0]>-7).flatMap(p=>p.parts().solids.map(b=>b.max[1]+p.pos[1]));
+  for(const box of boxes){
+    expect(box.pos[0]+modelBounds(box.parts().model)[1][0]+1/32).toBeLessThan(left);
+    if(box.tier!==0)continue;
+    const rail=deck.find(p=>p.key==='l0-hatch-bearers'&&p.pos[0]===box.pos[0]&&p.pos[2]===box.pos[2])!;
+    expect(rail.pos[1]).toBe(Math.max(...ribs));
+    const top=rail.pos[1]+Math.max(...rail.parts().solids.map(s=>s.max[1]));
+    expect(box.pos[1]+Math.min(...box.parts().solids.map(s=>s.min[1]))).toBe(top);
+    expect(box.pos[1]+modelBounds(box.parts().model)[0][1]).toBe(top);
   }
 });
 

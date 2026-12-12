@@ -38,13 +38,16 @@ export interface MonsterWave {
   count: number;
   elites: number;
 }
+export type ShipVariant = 'deck' | 'full';
+export const shipVariant = (rank: ContractId): ShipVariant => rank === 'C' || rank === 'B' ? 'deck' : 'full';
+
 export interface AssembledShip {
   rooms: PlacedRoom[];
   shafts: typeof SHAFTS;
   submarine: Point;
   boarding: Point;
-  breach: Point;
-  catwalk: { room: number; door: DoorRef; pos: Point; size: typeof BREACH_CATWALK.size };
+  breach: Point | null;
+  catwalk: { room: number; door: DoorRef; pos: Point; size: typeof BREACH_CATWALK.size } | null;
   chests: ActiveChest[];
   waves: MonsterWave[];
   maxReturnMeters: number;
@@ -124,7 +127,8 @@ function place(rooms: PlacedRoom[], room: PlacedRoom): number {
 
 
 type Landings = [Deck, number][];
-function layout() {
+function layout(variant: ShipVariant) {
+  const open = (deck: Deck) => variant === 'full' || (deck !== 'B1' && deck !== 'B2');
   const rooms: PlacedRoom[] = [];
   const landings = new Map<ShaftId, Landings>();
   function fixed(module: RoomModuleId, deck: Deck, x: number, z: number, turns = 0) {
@@ -132,16 +136,19 @@ function layout() {
       fixedRoomSize(module, deck), fixedRoomSockets(module, deck)));
   }
   for (const shaft of ['V4', 'V6'] as const) {
+    if (shaft === 'V6' && variant === 'deck') continue;
     const { x, z, decks } = SHAFTS[shaft];
-    landings.set(shaft, decks.map(deck => [deck, fixed(shaft === 'V4' ? 'CON-03' : 'CON-04', deck, x, z)]));
+    landings.set(shaft, decks.filter(open).map(deck => [deck, fixed(shaft === 'V4' ? 'CON-03' : 'CON-04', deck, x, z)]));
   }
   for (const deck of ['L0','B1','B2'] as const) {
+    if (!open(deck)) continue;
     for (const [module, x, z, turns] of FIXED_SITES[deck]) fixed(module, deck, x, z, turns);
   }
   for (const [deck, sites] of [
     ['B2', B2_JUNCTIONS], ['B1', B1_JUNCTIONS], ['L0', L0_JUNCTIONS],
     ['L+1', L1_JUNCTIONS], ['L+2', L2_JUNCTIONS],
   ] as const) {
+    if (!open(deck)) continue;
     if (deck === 'L+1' || deck === 'L+2') {
       for (const [module, x, z, turns] of FIXED_SITES[deck]) fixed(module, deck, x, z, turns);
     }
@@ -151,13 +158,16 @@ function layout() {
       place(rooms,room);
     }
   }
-  const breachRoom = rooms.findIndex(room => room.module === 'RM-L02');
-  const catwalkPos = world(rooms[breachRoom], BREACH_CATWALK.pos);
-  const catwalkRoom = rooms.findIndex(room => room.junction === 'cargoCatwalkEast');
-  const catwalkDoor = rooms[catwalkRoom].doors.findIndex(door => samePoint(door.pos, catwalkPos));
-  const catwalk: AssembledShip['catwalk'] = {
-    room: breachRoom, door: [catwalkRoom, catwalkDoor], pos: catwalkPos, size: BREACH_CATWALK.size,
-  };
+  let catwalk: AssembledShip['catwalk'] = null;
+  if (variant === 'full') {
+    const breachRoom = rooms.findIndex(room => room.module === 'RM-L02');
+    const catwalkPos = world(rooms[breachRoom], BREACH_CATWALK.pos);
+    const catwalkRoom = rooms.findIndex(room => room.junction === 'cargoCatwalkEast');
+    const catwalkDoor = rooms[catwalkRoom].doors.findIndex(door => samePoint(door.pos, catwalkPos));
+    catwalk = {
+      room: breachRoom, door: [catwalkRoom, catwalkDoor], pos: catwalkPos, size: BREACH_CATWALK.size,
+    };
+  }
   const portals: DoorRef[] = [];
   for (const [index, room] of rooms.entries()) {
     for (const [d, door] of room.doors.entries()) {
@@ -168,13 +178,13 @@ function layout() {
       if (door.peer === 'deck') portals.push([index,d]);
     }
   }
-  return { rooms, portals, landings, breachRoom, catwalk };
+  return { rooms, portals, landings, catwalk };
 }
 
 interface RouteNode { pos: Point; edges: { to: number; meters: number }[] }
 function navigation(
   rooms: PlacedRoom[], portals: DoorRef[], landings: Map<ShaftId, Landings>,
-  catwalk: AssembledShip['catwalk'], breach: Point,
+  catwalk: AssembledShip['catwalk'], breach: Point | null,
 ) {
   const nodes: RouteNode[] = [];
   const node = (pos: Point) => nodes.push({ pos, edges: [] }) - 1;
@@ -184,11 +194,8 @@ function navigation(
     nodes[b].edges.push({ to: a, meters });
   };
   const root = node(SUBMARINE);
-  const boarding = node(BOARDING), escape = node(breach);
-  const outside = node([breach[0], breach[1], -SHIP_SHELLS.L0.halfZ - 0.5]);
+  const boarding = node(BOARDING);
   link(root, boarding);
-  link(root, outside);
-  link(outside, escape);
 
   function perimeter(room: PlacedRoom, y: number) {
     const halfX = room.size[0] / 2 - 1, halfZ = room.size[2] / 2 - 1;
@@ -236,7 +243,13 @@ function navigation(
     const center = node([room.pos[0], y, room.pos[2]]);
     return (id: number) => link(center, id);
   });
-  access[catwalk.room](escape);
+  if (breach && catwalk) {
+    const escape = node(breach);
+    const outside = node([breach[0], breach[1], -SHIP_SHELLS.L0.halfZ - 0.5]);
+    link(root, outside);
+    link(outside, escape);
+    access[catwalk.room](escape);
+  }
 
   const doors = rooms.map((room, i) => room.doors.map(door => {
     if (door.state === 'sealed') return -1;
@@ -286,16 +299,18 @@ function navigation(
     link(threshold, approach);
     link(approach, deckLane);
   }
-  // Swim over the inner rail before descending. A straight line from the
-  // tally doorway to the lower deck would go through the steel grating.
-  const upperY = SHIP_SHELLS.B1.floor + 2;
-  const innerRail = node([breach[0], upperY, B1_JUNCTIONS.cargoCatwalkEast.z - 1]);
-  access[catwalk.door[0]](innerRail);
-  const upperBreach = node([breach[0], upperY, breach[2] + 1]);
-  const lowerBreach = node([breach[0], breach[1], breach[2] + 1]);
-  link(innerRail,upperBreach);
-  access[catwalk.room](lowerBreach);
-  link(upperBreach,lowerBreach);
+  if (catwalk && breach) {
+    // Swim over the inner rail before descending. A straight line from the
+    // tally doorway to the lower deck would go through the steel grating.
+    const upperY = SHIP_SHELLS.B1.floor + 2;
+    const innerRail = node([breach[0], upperY, B1_JUNCTIONS.cargoCatwalkEast.z - 1]);
+    access[catwalk.door[0]](innerRail);
+    const upperBreach = node([breach[0], upperY, breach[2] + 1]);
+    const lowerBreach = node([breach[0], breach[1], breach[2] + 1]);
+    link(innerRail,upperBreach);
+    access[catwalk.room](lowerBreach);
+    link(upperBreach,lowerBreach);
+  }
   for (const [shaft, stops] of landings) {
     const { x, z, kind } = SHAFTS[shaft];
     const ids = stops.map(([deck, room]) => {
@@ -407,8 +422,8 @@ export function assembleShip(seed: number, contractRank: ContractId): AssembledS
   if (!Number.isSafeInteger(seed)) throw new RangeError('Ship seed must be a safe integer');
   if (!CONTRACT_ORDER.includes(contractRank)) throw new RangeError(`Unknown contract rank: ${contractRank}`);
   const random = seededRandom(seed);
-  const { rooms, portals, landings, breachRoom, catwalk } = layout();
-  const breach = world(rooms[breachRoom], ROOM_MODULES['RM-L02'].breach!.pos);
+  const { rooms, portals, landings, catwalk } = layout(shipVariant(contractRank));
+  const breach = catwalk && world(rooms[catwalk.room], ROOM_MODULES['RM-L02'].breach!.pos);
   const { maxReturnMeters, route } = navigation(rooms, portals, landings, catwalk, breach);
   const { slots, waves } = rollSpawns(rooms, contractRank, random);
   const chests = slots.map(({ room, slot }) => ({

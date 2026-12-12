@@ -125,7 +125,7 @@ function deckEdge(x:number){
   return breadth(x,halfX,halfZ);
 }
 
-function shellBay(x:number,side:number,breachX:number,lower:boolean) {
+function shellBay(x:number,side:number,breachX:number|null,lower:boolean) {
   const p=new RoomParts('shell');
   const nearStem=x< -34||x>=34,step=nearStem?.125:.25,dy=nearStem?.125:.25;
   const base=lower?-36.5:-32,limit=lower?-32:-28.25;
@@ -142,7 +142,7 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
       const width=waterplane(aft,hiY),below=waterplane(forward,y);
       // Both ends of the plank share a section with the next station.
       // Taking the lower/outer envelopes also closes diagonals at the rake.
-      const gap=side<0&&lower&&wx>=breachX-4.75&&wx<breachX+4.75;
+      const gap=breachX!==null&&side<0&&lower&&wx>=breachX-4.75&&wx<breachX+4.75;
       let a=quantize(Math.min(width,below)),b=quantize(width)+.21875;
       // Close the rake at the stems, including the advancing end of each course.
       const tip=waterplane(forward+Math.sign(wx)*unit,y+dy)===0;
@@ -183,7 +183,7 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
   const bulwarkEnd=p.solids.length;
   const headers:RoomSolid[]=[],jambs:RoomSolid[]=[],sills:RoomSolid[]=[];
   // Match the torn sill and header of the inner cargo liner, bay by bay.
-  if(lower&&side<0)for(let i=0;i<4;i+=.25){
+  if(breachX!==null&&lower&&side<0)for(let i=0;i<4;i+=.25){
     const dx=x+i+.125-breachX;
     if(Math.abs(dx)>=4.75)continue;
     const j=Math.floor(dx+4),edge=j<0||j>7;
@@ -237,8 +237,8 @@ function shellBay(x:number,side:number,breachX:number,lower:boolean) {
 type ShellBay = ReturnType<typeof shellBay> & {x:number};
 export const hullActivationBounds=new WeakMap<RoomParts,RoomSolid>();
 
-function mergeShellRun(bays:ShellBay[],side:number,breachX:number,lower:boolean) {
-  const nearBreach=(x:number)=>lower&&side<0&&x<breachX+4.75&&x+4>breachX-4.75;
+function mergeShellRun(bays:ShellBay[],side:number,breachX:number|null,lower:boolean) {
+  const nearBreach=(x:number)=>breachX!==null&&lower&&side<0&&x<breachX+4.75&&x+4>breachX-4.75;
   function emit(run:ShellBay[],solids:RoomSolid[],level:boolean) {
     if(!solids.length)return;
     const x=envelope(solids), mid=(x.min[0]+x.max[0])/2;
@@ -621,21 +621,26 @@ export function subDetail(){
   return {id:'submarine-trim',unit:1/64,pedestal:false,role:'scenery',shapes} satisfies VoxelModel;
 }
 
-export function hullPieces(breachX:number=BREACH_HOLD_X[0]):HullPiece[] {
+export function intactPortModels(){
+  return hullPieces(BREACH_HOLD_X[0],true).filter(h=>h.key.startsWith('b2-intact-'));
+}
+
+export function hullPieces(breachX:number=BREACH_HOLD_X[0],sealed=false):HullPiece[] {
   const out:HullPiece[]=[];
   const place=(key:string,group:HullGroup,parts:RoomParts,pos:V3)=>out.push({key,group,parts,pos});
   const shellRuns=Array.from({length:4},()=>[] as ShellBay[]);
   for(let x=-58;x<58;x+=4){
     for(const [i,[lower,side]] of [[true,-1],[true,1],[false,-1],[false,1]].entries()){
       const isLower=lower===true, sign=side===-1?-1:1;
-      const b=shellBay(x,sign,breachX,isLower);
+      const b=shellBay(x,sign,sealed?null:breachX,isLower);
       if(!hullLegacySolids.get(b.p)!.length)continue;
       shellRuns[i].push({...b,x});
-      place((isLower?'b2-':'freeboard-')+(x+58)+'-'+(sign<0?'port':'starboard'),
+      const intact=sealed&&isLower&&sign<0&&x<breachX+4.75&&x+4>breachX-4.75;
+      place((intact?'b2-intact-':isLower?'b2-':'freeboard-')+(x+58)+'-'+(sign<0?'port':'starboard'),
         x< -20?'bow':x<20?'mid':'stern',b.p,[x,isLower?-36.5:-32,0]);
     }
   }
-  shellRuns.forEach((bays,i)=>mergeShellRun(bays,i%2===0?-1:1,breachX,i<2));
+  shellRuns.forEach((bays,i)=>mergeShellRun(bays,i%2===0?-1:1,sealed?null:breachX,i<2));
   const bulb=new RoomParts('bulb');
   for(let n=0;n<18;n++){
     const r=Math.sqrt(1-((n+.5-9)/9)**2);

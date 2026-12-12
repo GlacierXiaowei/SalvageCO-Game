@@ -1,3 +1,4 @@
+import type { ShipVariant } from './ship-assembler.ts';
 import { SHIP_SHELLS, SUB_DIVE, type Deck } from '../data/room-modules.ts';
 import type { Point } from '../data/ship.ts';
 import { assembleShip } from './ship-assembler.ts';
@@ -74,6 +75,13 @@ export const MARKS: readonly Mark[] = [
   { kind: 'breach', deck: 'B2', x: -6, z: -7 },
 ];
 
+const upperChart = {
+  decks: DECK_ORDER.slice(0, 3),
+  marks: MARKS.filter(mark => !mark.deck.startsWith('B') && mark.label !== '直梯'),
+};
+const fullChart = { decks: [...DECK_ORDER], marks: MARKS };
+export const chartLayers = (variant: ShipVariant) => variant === 'deck' ? upperChart : fullChart;
+
 /** 海域内打开地图时，按深度预选最接近的图纸。 */
 export function deckAt(y: number): Deck {
   return DECK_ORDER.find(deck => y >= SHIP_SHELLS[deck].floor) ?? 'B2';
@@ -94,7 +102,8 @@ function withinDeck(deck: Deck, x: number, z: number): boolean {
 const upperDeck = (deck: Deck) => deck === 'L+1' || deck === 'L+2';
 
 /** 上层只认舱室体积。露天主甲板上方仍以 L0 为参照。 */
-export function chartAt([x, y, z]: readonly number[]): { deck: Deck; room: Room | null; onDeck: boolean } {
+export function chartAt([x, y, z]: readonly number[], variant: ShipVariant = 'full'): { deck: Deck; room: Room | null; onDeck: boolean } {
+  if (variant === 'deck' && y < SHIP_SHELLS.L0.floor) return { deck: 'L0', room: null, onDeck: false };
   const room = ROOMS.find(r => y >= r.y0 && y < r.y1 && within(r, x, z));
   if (room) return { deck: room.deck, room, onDeck: true };
   const floor = SHIP_SHELLS.L0.floor;
@@ -115,8 +124,8 @@ export function readChartMark(id: string) {
 }
 
 /** 只记当前位置附近的采样点，各层独立。 */
-export function reveal(explored: Set<string>, pos: Point): boolean {
-  const { deck, room, onDeck } = chartAt(pos);
+export function reveal(explored: Set<string>, pos: Point, variant: ShipVariant = 'full'): boolean {
+  const { deck, room, onDeck } = chartAt(pos, variant);
   if (!onDeck) return false;
   let column = Math.round(pos[0] / MARK_STEP);
   let row = Math.round(pos[2] / MARK_STEP);
@@ -151,12 +160,12 @@ let nextChartRun = 0;
 const chartSnapshots = new WeakMap<ReadonlySet<string>, { run: number; explored: string[] }>();
 
 /** 同一局只追加探索点。HUD 更新时复用快照，开新局时用新的编号让 UI 清空缓存。 */
-export function publicChart(explored: ReadonlySet<string>, pos: Point) {
-  const { deck, room, onDeck } = chartAt(pos);
+export function publicChart(explored: ReadonlySet<string>, pos: Point, variant: ShipVariant = 'full') {
+  const { deck, room, onDeck } = chartAt(pos, variant);
   let snapshot = chartSnapshots.get(explored);
   if (!snapshot || snapshot.explored.length !== explored.size) {
     snapshot = { run: snapshot?.run ?? ++nextChartRun, explored: [...explored] };
     chartSnapshots.set(explored, snapshot);
   }
-  return { deck, onDeck, room: room?.id ?? null, zone: room?.zone ?? null, ...snapshot };
+  return { decks: chartLayers(variant).decks, deck, onDeck, room: room?.id ?? null, zone: room?.zone ?? null, ...snapshot };
 }

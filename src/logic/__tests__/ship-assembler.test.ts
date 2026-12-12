@@ -198,18 +198,18 @@ describe('assembleShip', () => {
     expect(Object.keys(ROOM_MODULES)).toHaveLength(16);
     expect(ship.rooms.filter(room => room.module === 'RM-L02').map(room => room.deck)).toEqual(['B2']);
     expect(ship.rooms.filter(r => r.module === 'RM-L01').map(r => r.deck)).toEqual(['B2']);
-    const [landing, landingDoor] = ship.catwalk.door;
-    expect(ship.rooms[ship.catwalk.room].module).toBe('RM-L02');
+    const [landing, landingDoor] = ship.catwalk!.door;
+    expect(ship.rooms[ship.catwalk!.room].module).toBe('RM-L02');
     expect(ship.rooms[landing].deck).toBe('B1');
     expect(ship.rooms[landing].doors[landingDoor]).toMatchObject({
-      state:'open', peer:[ship.rooms.findIndex(r=>r.junction==='tallyOffice'),0], pos:ship.catwalk.pos,
+      state:'open', peer:[ship.rooms.findIndex(r=>r.junction==='tallyOffice'),0], pos:ship.catwalk!.pos,
     });
     for (const [deck, x, z] of [['B1', 24, 0], ['B2', -40, 0]]) {
       const room = ship.rooms.find(r => r.deck === deck && r.pos[0] === x && r.pos[2] === z);
       expect(room?.doors.some(door => door.state === 'open')).toBe(true);
     }
     expect(ship.rooms.filter(room => room.module === 'RM-L03').map(room => room.pos)).toEqual([[36, -36, 0]]);
-    expect(ship.breach[2]).toBe(-7);
+    expect(ship.breach![2]).toBe(-7);
     const platformOccupancy:string[] = [];
     for (const [i, room] of ship.rooms.entries()) {
       const [minX,maxX,floor,halfZ] = shells[room.deck];
@@ -261,10 +261,36 @@ describe('assembleShip', () => {
         expect(meters).toBeLessThanOrEqual(ship.maxReturnMeters + 1e-9);
       }
       const engineWave = ship.waves.find(wave => ship.rooms[wave.room].module === 'RM-L03');
+      if (rank === 'C' || rank === 'B') {
+        expect(new Set(ship.rooms.map(r => r.deck))).toEqual(new Set(['L0','L+1','L+2']));
+        expect(ship.breach).toBeNull();
+        expect(ship.catwalk).toBeNull();
+        expect(engineWave).toBeUndefined();
+        continue;
+      }
       expect(engineWave?.count).toBeGreaterThanOrEqual(5);
       expect(engineWave?.count).toBeLessThanOrEqual(7);
       expect(engineWave?.elites).toBe(1);
       expect(ship.waves.every(wave => !['CON-03', 'CON-04'].includes(ship.rooms[wave.room].module))).toBe(true);
     }
   });
+});
+
+it('seals the deck wells, east entrance and the entire former port breach', () => {
+  const {pieces,ship}=shipLayout(4,'deck');
+  expect(ship.rooms.some(r=>r.deck.startsWith('B')||r.module==='CON-04')).toBe(false);
+  expect(ship.rooms.filter(r=>r.module==='CON-03').map(r=>r.deck)).toEqual(['L0','L+1','L+2']);
+  const seal=(key:string)=>pieces.find(p=>p.key===key)!;
+  for(const [key,x,z] of [['l0-v4-seal',24,0],['l0-v5-seal',36,0],['l0-v6-sealed',-40,-1]] as const){
+    const p=seal(key);
+    expect(p.parts().solids.some(({min,max})=>min[1]<0 && max[1]+p.pos[1]===-28 &&
+      min[0]+p.pos[0]<=x && max[0]+p.pos[0]>=x && min[2]+p.pos[2]<=z && max[2]+p.pos[2]>=z)).toBe(true);
+  }
+  expect(seal('l0-v6-sealed').parts().solids.some(({min,max})=>max[0]===2 && min[2]<0 && max[2]>0 && min[1]<1 && max[1]>2)).toBe(true);
+  const port=pieces.filter(p=>p.key.startsWith('b2-')&&p.key.endsWith('-port'));
+  expect(port.some(p=>p.key.startsWith('b2-intact-'))).toBe(true);
+  for(let x=-10.75;x<=-1.25;x+=.125)for(let y=-36;y< -32;y+=.125){
+    expect(port.some(p=>p.parts().solids.some(({min,max})=>min[0]+p.pos[0]<=x && x<=max[0]+p.pos[0] &&
+      min[1]+p.pos[1]<=y && y<=max[1]+p.pos[1] && max[2]<0))).toBe(true);
+  }
 });

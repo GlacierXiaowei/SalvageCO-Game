@@ -82,8 +82,8 @@ function beamSill(wide:boolean,recessed:boolean){
   return p;
 }
 
-function companionway() {
-  const p = new RoomParts('l0-v6-companionway');
+function companionway(sealed=false) {
+  const p = new RoomParts(sealed?'l0-v6-sealed':'l0-v6-companionway');
   // Four butt-jointed plates leave a 48 × 46 cell well under the north-wall ladder.
   for(const [x,z,a,b] of [[-64,-64,-24,64],[24,-64,64,64],[-24,-64,24,-57],[-24,-11,24,64]])
     plate(p,[x,-4,z],[a,0,b],'deck-plate-b');
@@ -140,6 +140,11 @@ function companionway() {
     }
   }
   plate(p,[-56,96,-2],[56,99,2],frame,1);
+  if (sealed) {
+    plate(p,[-24,-4,-57],[24,0,-11],'deck-plate-b');
+    plate(p,[59,4,-26],[64,74,26],'wall-top');
+    return p;
+  }
   // EXIT faces -X and is integral to the model in isolated prop previews.
   plate(p,[55,76,-16],[57,86,16],'med-green',1);
   const letters=['111010101110111','100010100100010','110001000100010','100010100100010','111010101110010'];
@@ -455,7 +460,8 @@ export const bowModels: Record<string, () => RoomParts> = {
   'l0-door-frame-b':()=>deckDoorFrame(true),
   ...Object.fromEntries([false,true].flatMap(wide=>[false,true].map(recessed=>
     [beamSillKey(wide,recessed),()=>beamSill(wide,recessed)]))),
-  'l0-v6-companionway': companionway,
+  'l0-v6-companionway': ()=>companionway(),
+  'l0-v6-sealed': ()=>companionway(true),
   'l0-foremast': foremast,
   'l0-windlass-port': () => windlass(-1),
   'l0-windlass-starboard': () => windlass(1),
