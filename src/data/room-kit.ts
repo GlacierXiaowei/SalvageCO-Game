@@ -92,8 +92,9 @@ export function frameWear(id:string,originX:number,originZ:number,side:Side|'cei
 type FrameWear=ReturnType<typeof frameWear>;
 
 export function beam(p:RoomParts,x:number,h:number,hz:number,wear:number|FrameWear,wallDepth=U,scarOffset=0,
-  gap?:readonly [number,number],solid=false,omitSouth=false) {
+  gap?:readonly [number,number],solid=false,omitSouth=false,collision?:RoomParts['solids']) {
   p.auditMark?.('beam',`roof beam x=${x}`);
+  const first=p.solids.length;
   const segs:readonly (readonly [number,number])[]=omitSouth&&gap
     ? [[-hz+wallDepth,Math.min(hz-wallDepth,gap[0])]]
     : gap
@@ -106,9 +107,15 @@ export function beam(p:RoomParts,x:number,h:number,hz:number,wear:number|FrameWe
     p.block([x-3*U,h-6*U,z0],[x+3*U,h-4*U,z1],'wall-rib',solid&&engineGirder);
     if(solid&&!engineGirder)p.solids.push({min:lower([x-3*U,h-6*U,z0]),max:lower([x+3*U,h,z1])});
   }
+  collision?.push(...p.solids.slice(first));
   for(const sign of (omitSouth?[-1]:[-1,1]) as readonly (-1|1)[]) {
     p.auditMark?.('gusset',`roof knee x=${x} z=${sign*hz}`);
     const edge=sign*(hz-wallDepth);
+    const inner=edge-sign*13*U;
+    collision?.push({
+      min:lower([x-2*U,h-heavyKneeDepth,Math.min(edge,inner)]),
+      max:lower([x+2*U,h-6*U,Math.max(edge,inner)]),
+    });
     // The first three cells sit flat on the rib's full flange. Each higher
     // step ends at the underside of the T beam, with the same mesh and collider.
     for(const [start,end,rise] of [[0,3,0],[3,5,1],[5,7,2],[7,9,4],[9,11,5],[11,13,7]]){
@@ -233,8 +240,10 @@ function ceilingServices(p:RoomParts,hx:number,hz:number,h:number,beams:readonly
 export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
   drawLamp:(p:RoomParts,x:number,h:number,z:number)=>void,wear:number|FrameWear=0,
   opts?:{topY?:number;hole?:readonly [number,number,number,number];noLamp?:boolean;inset?:number;bevelEast?:boolean;
-    beamStations?:readonly number[];serviceFrames?:readonly number[];grilleOnly?:boolean;pipeEnds?:PipeEnds;extraPipe?:PipeRun}) {
+    beamStations?:readonly number[];serviceFrames?:readonly number[];grilleOnly?:boolean;pipeEnds?:PipeEnds;extraPipe?:PipeRun;
+    collisionWithoutFittings?: RoomParts['solids']}) {
   const topY=opts?.topY??h+4*U, hole=opts?.hole, pad=opts?.inset??0;
+  const first=p.solids.length;
   p.auditMark?.('base','ceiling plate');
   const minX=-hx+pad, maxX=hx-pad, minZ=-hz+pad, maxZ=hz-pad;
   if(hole){
@@ -265,6 +274,8 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
         p.block([x,h-2*U,z],[a,h,b],'wall-rib',true);
     }
   }else p.block([minX,h,minZ],[maxX,topY,maxZ],'door-frame');
+  const collision=opts?.collisionWithoutFittings;
+  collision?.push(...p.solids.slice(first));
   const occupied:Bounds[]=[];
   const reserve=(min:V3,max:V3)=>{
     const bounds={min:lower(min),max:lower(max)};
@@ -278,7 +289,7 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     const beamGap=hole&&x+3*U>hole[0]&&x-3*U<hole[1]?[hole[2],hole[3]] as const:undefined;
     const omitSouth=!!(opts?.bevelEast&&x>0&&beamGap);
     const firstSolid=p.solids.length;
-    beam(p,x,h,hz,typeof wear==='number'?wear*3+i:wear,wallDepth,0,beamGap,true,omitSouth);
+    beam(p,x,h,hz,typeof wear==='number'?wear*3+i:wear,wallDepth,0,beamGap,true,omitSouth,collision);
     occupied.push(...p.solids.slice(firstSolid));
   }
   // A fixture and its fasteners share one envelope. Separate assemblies require
@@ -294,7 +305,9 @@ export function precisionCeiling(p:RoomParts,hx:number,hz:number,h:number,
     }
     throw new Error(`No clear ceiling bay for ${name} in ${p.model.id}`);
   };
+  const pipeStart=p.solids.length;
   ceilingServices(p,hx,hz,h,beams,opts?.serviceFrames,opts?.grilleOnly,opts?.pipeEnds,opts?.extraPipe);
+  collision?.push(...p.solids.slice(pipeStart,pipeStart+3)); // Main pipe and its two end caps.
   if(!opts?.noLamp){
     p.auditMark?.('service','ceiling lamp');
     const lampSites:V3[]=[.8,-.8,1.5,-1.5,0].map(x=>[x,h,0]);

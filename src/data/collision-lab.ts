@@ -44,6 +44,9 @@ function exteriorStation(p:Station) {
 
 export function shipCollisionViews(seed:number,breachX:number): {name:string;eye:V3;look:V3}[] {
   return [...deckCollisionViews,
+    {name:'con03-b2',eye:[21,-34.55,-1.5],look:[25,-34.66,1]},
+    {name:'con03-b1',eye:[21,-30.55,-1.5],look:[25,-30.66,1]},
+    {name:'con03-l1',eye:[21,-22.55,-1.5],look:[25,-22.66,1]},
     {name:'bow-front',eye:[-66,-29.9,2],look:[-54,-31,0]},
     {name:'forecastle',eye:[-47.9,-20.74,-6.71],look:[-51,-26,1]},
     {name:'suspended-platform',eye:[4.94,-24.05,-1.21],look:[7.5,-23.1,-3.5]},

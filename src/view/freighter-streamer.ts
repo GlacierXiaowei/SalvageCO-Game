@@ -9,6 +9,7 @@ import { hullActivationBounds, hullLegacySolids } from '../data/freighter-model.
 import { l0ExteriorLegacySolids, l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
 import { upperLegacySolids } from '../data/l1-l2-assets.ts';
 import { seabedLegacySolids } from '../data/seabed-model.ts';
+import { indoorLegacySolids } from '../data/room-models.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { quatMul, type Quat } from '../logic/placement.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
@@ -146,11 +147,11 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
     const hullLegacy=hullLegacySolids.get(parts);
     const seabedLegacy=seabedLegacySolids.get(parts);
-    const exteriorLegacy=hullLegacy??(collisionDebug?(seabedLegacy??upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
+    const registeredLegacy=hullLegacy??(collisionDebug?(indoorLegacySolids.get(parts)??seabedLegacy??upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
     const oldModel=collisionDebug&&Object.hasOwn(l0LegacyCollisionModels,p.key)
       ?l0LegacyCollisionModels[p.key]:undefined;
-    const compare=collisionDebug&&(exteriorLegacy!==undefined||oldModel!==undefined);
-    let oldSolids=exteriorLegacy;
+    const compare=collisionDebug&&(registeredLegacy!==undefined||oldModel!==undefined);
+    let oldSolids=registeredLegacy;
     const spawnSolids=()=>((compare&&legacyCargo
       ? (oldSolids??=oldModel!().solids)
       : parts.solids) as CargoSolid[]).map(({min,max,quat:localQuat})=>{
