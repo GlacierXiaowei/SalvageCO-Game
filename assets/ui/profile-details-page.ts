@@ -2,7 +2,7 @@ import { ITEMS, type Quality } from '../../src/data/config.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
 import type { ContainerStatKey, DiveHistoryRecord, DiverProfileView } from '../../src/logic/diver-profile.ts';
-import { popBackButton, popButton, popExpandButton, popPanel } from './components.ts';
+import { creditAmount, popBackButton, popButton, popExpandButton, popPanel } from './components.ts';
 import { createUiFactoryContext, el, iconImg, type UiFactoryContext } from './pop-plate.ts';
 import { dialog, halftone, numberText, yen } from './profile-rewards-page.ts';
 import { ITEM_ICONS, UI_ICONS } from './registry.ts';
@@ -154,11 +154,11 @@ function renderOverview(ctx: UiFactoryContext) {
   root.append(economy, loot, escaping);
 
   function sync({ merit: merits, stats }: DiverProfileView) {
-    merit.value.textContent = yen(merits);
-    treasure.value.textContent = yen(stats.treasureSpent);
-    fee.value.textContent = yen(stats.entryFeeSpent);
-    equipment.value.textContent = yen(stats.equipmentSpent);
-    highestSalvage.value.textContent = yen(stats.bestSalvage);
+    for (const [node, amount] of [[merit.value, merits], [treasure.value, stats.treasureSpent],
+      [fee.value, stats.entryFeeSpent], [equipment.value, stats.equipmentSpent], [highestSalvage.value, stats.bestSalvage]] as const) {
+      const copy = yen(amount);
+      if (node.textContent !== copy) node.replaceChildren(creditAmount(ctx, copy, 'dark'));
+    }
     appraisals.value.textContent = count(stats.antiquesAppraised, '次');
     multiplier.value.textContent = stats.bestAntiqueMultiplier > 0
       ? `${Number(stats.bestAntiqueMultiplier.toFixed(2))}x` : '—';
@@ -168,7 +168,8 @@ function renderOverview(ctx: UiFactoryContext) {
     qualityColors(best, item?.quality ?? 'white');
     best.dataset.empty = String(item === null);
     bestName.textContent = item ? `${ZH.names[item.id]}  ${QUALITIES[item.quality].piece} ${item.weightKg}kg` : '暂无打捞记录';
-    bestValue.textContent = item ? yen(item.value) : '';
+    const bestCopy = item ? yen(item.value) : '';
+    if (bestValue.textContent !== bestCopy) bestValue.replaceChildren(...(item ? [creditAmount(ctx, bestCopy, 'dark')] : []));
     rate.value.textContent = `${stats.extractionRate.toFixed(1)}%`;
     rateNote.textContent = `总场次 ${numberText(stats.completedDives)}\n安全撤离 ${numberText(stats.successfulDives)}`;
     longest.value.textContent = duration(stats.longestExplorationSeconds);
@@ -179,7 +180,7 @@ function renderOverview(ctx: UiFactoryContext) {
   return { root, sync };
 }
 
-function historyTile(ctx: UiFactoryContext, image: string, name: string, caption: string, quality?: Quality) {
+function historyTile(ctx: UiFactoryContext, image: string, name: string, caption: string | number, quality?: Quality) {
   const root = el(ctx, 'div', cssName('tile'));
   const square = el(ctx, 'div', cssName('tile-square'));
   root.title = name;
@@ -192,7 +193,9 @@ function historyTile(ctx: UiFactoryContext, image: string, name: string, caption
   } else {
     square.append(iconImg(ctx, image, cssName('tile-monster-icon')));
   }
-  root.append(square, el(ctx, 'span', cssName(quality ? 'tile-price' : 'tile-count'), caption));
+  const label = el(ctx, 'span', cssName(quality ? 'tile-price' : 'tile-count'));
+  label.append(typeof caption === 'number' ? creditAmount(ctx, yen(caption), 'dark') : caption);
+  root.append(square, label);
   return root;
 }
 
@@ -214,7 +217,8 @@ function historyCard(ctx: UiFactoryContext, record: DiveHistoryRecord, expanded:
   const location = el(ctx, 'h3', cssName('location'), record.location);
   const time = el(ctx, 'time', cssName('time'), `${dateTime(record.timestamp)}  ${duration(record.durationSeconds)}`);
   time.dateTime = new Date(record.timestamp).toISOString();
-  const net = el(ctx, 'strong', cssName('net'), `净收益 ${record.net > 0 ? '+' : record.net < 0 ? '-' : ''}${yen(Math.abs(record.net))}`);
+  const net = el(ctx, 'strong', cssName('net'), `净收益 ${record.net > 0 ? '+' : record.net < 0 ? '-' : ''}`);
+  net.append(creditAmount(ctx, yen(Math.abs(record.net)), 'dark'));
   net.dataset.tone = record.net > 0 ? 'positive' : record.net < 0 ? 'negative' : 'neutral';
   const status = el(ctx, 'span', cssName('status'));
   status.dataset.outcome = record.outcome;
@@ -229,7 +233,7 @@ function historyCard(ctx: UiFactoryContext, record: DiveHistoryRecord, expanded:
     const { label, icon } = Object.hasOwn(MONSTERS, kind) ? MONSTERS[kind] : UNKNOWN_MONSTER;
     return historyTile(ctx, icon, label, `${label} ×${numberText(count)}`);
   }));
-  const itemGroup = tileGroup(ctx, '带回物品', record.items.map(({ id, value }) => historyTile(ctx, ITEM_ICONS[id], ZH.names[id], yen(value), ITEMS[id].quality)));
+  const itemGroup = tileGroup(ctx, '带回物品', record.items.map(({ id, value }) => historyTile(ctx, ITEM_ICONS[id], ZH.names[id], value, ITEMS[id].quality)));
   const groups = [monsterGroup, itemGroup];
   body.append(monsterGroup, itemGroup);
   root.addEventListener('click', event => {

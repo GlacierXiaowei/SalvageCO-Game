@@ -243,6 +243,22 @@
   white-space: pre-line;
 }
 
+.treasure-rule-row:not(:nth-child(3)) .treasure-rule-copy { white-space: nowrap; }
+
+.treasure-info-notice {
+  position: absolute;
+  top: var(--fx-treasure-modal-confirm-y);
+  left: var(--fx-treasure-modal-body-x);
+  width: calc(var(--fx-treasure-modal-confirm-x) - var(--fx-treasure-modal-body-x));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: var(--fx-size-btn-m-h);
+  margin: 0;
+  color: var(--fx-color-text-muted);
+  font-size: var(--fx-font-size-caption);
+}
+
 .treasure-info-confirm {
   position: absolute;
   top: var(--fx-treasure-modal-confirm-y);
@@ -464,11 +480,9 @@
 .treasure-prize-icon > :not(.pop-vector) { position: relative; }
 
 .treasure-prize-yen {
-  color: var(--fx-color-ink);
-  font-family: var(--fx-font-ui-condensed);
+  display: grid;
+  place-items: center;
   font-size: var(--fx-treasure-reward-yen-font);
-  font-weight: 900;
-  line-height: 1.2;
 }
 
 .treasure-prize-ticket {

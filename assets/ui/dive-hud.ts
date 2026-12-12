@@ -7,7 +7,7 @@ import { type Point } from '../../src/data/ship.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { SURGE_SPEC } from '../../src/logic/core-potential.ts';
 import { defaultPickupItem, nearbyGroundItems } from '../../src/logic/dive.ts';
-import { popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
+import { creditAmount, popTopTimer, updateTopTimer, popDiveCash, popDivePlate, popProgressBar, popSquareSlot,
   popKeycap, vectorPath } from './components.ts';
 import { createDiveInventory } from './dive-inventory.ts';
 import { createDiveMinimap, projectWaypoint } from './dive-minimap.ts';
@@ -222,7 +222,9 @@ export function createDiveHud(deps: DiveHudDeps) {
     icon.append(iconImg(uiCtx, lootIcon(item), 'dive-pickup-photo'));
     const name = el('span', 'dive-pickup-name', itemName(item));
     name.style.color = quality;
-    row.append(icon, name, el('span', 'dive-pickup-meta', `¥ ${money(item.price)}  ${item.kg} kg`));
+    const meta = el('span', 'dive-pickup-meta');
+    meta.append(creditAmount(uiCtx, money(item.price), 'light'), `  ${item.kg} kg`);
+    row.append(icon, name, meta);
     if (selected) {
       if (canReplace) row.append(popDivePlate(uiCtx, el('span', 'dive-replacement', '自动替换'),
         hud.replacementCut, DIVE_COLORS.slotTrack, COLORS.ink, hud.rowStroke));

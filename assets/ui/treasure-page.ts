@@ -3,7 +3,7 @@ import {
   TREASURE_CASH, TREASURE_DRAW_OPTIONS, TREASURE_PITY_CAPS, TREASURE_TICKET_AMOUNT,
   type TreasureBatch, type TreasureDrawCount, type TreasureRewardResult,
 } from '../../src/logic/treasure-gacha.ts';
-import { popBackButton, popButton, popConfirmModal, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
+import { creditAmount, creditCopy, creditStar, popBackButton, popButton, popConfirmModal, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
 import { el, iconImg, vectorPath } from './pop-plate.ts';
 import { TOOL_ICONS, UI_ICONS } from './registry.ts';
 import {
@@ -11,7 +11,7 @@ import {
 } from './tokens.ts';
 
 const skinIcons = { ...TOOL_ICONS, ...UI_ICONS };
-const formatMoney = (amount: number) => '¥ ' + amount.toLocaleString('en-US');
+const formatMoney = (amount: number) => amount.toLocaleString('en-US');
 
 function treasureHeader(ctx: UiFactoryContext, money: number, tickets: number): HTMLElement {
   const header = el(ctx, 'header', 'contracts-header treasure-header');
@@ -66,10 +66,10 @@ function treasureReels(ctx: UiFactoryContext): HTMLElement {
     row.append(window);
   }
   screen.append(
-    el(ctx, 'span', 'treasure-crt-label', 'LEE-88  SALVAGE SLOT'),
+    el(ctx, 'span', 'treasure-crt-label', '深海秘宝'),
     el(ctx, 'span', 'treasure-crt-rule'),
     row,
-    el(ctx, 'span', 'treasure-crt-footer', '3-MATCH // JACKPOT'),
+    el(ctx, 'span', 'treasure-crt-footer', '深海回收公司'),
   );
   return screen;
 }
@@ -80,12 +80,14 @@ function drawButton(ctx: UiFactoryContext, count: TreasureDrawCount): HTMLButton
   const amount = formatMoney(TREASURE_DRAW_OPTIONS[count].cost);
   const button = popButton(ctx, {
     label,
-    ariaLabel: label + ' ' + amount,
+    ariaLabel: label + ' ' + amount + ' 信用点',
     action: 'treasure-draw-' + tone,
     tier: 'm',
     className: 'treasure-draw treasure-draw--' + tone,
   });
-  button.querySelector('.pop-btn-content')!.append(el(ctx, 'span', 'treasure-draw-price', amount));
+  const price = el(ctx, 'span', 'treasure-draw-price');
+  price.append(creditAmount(ctx, amount, 'dark'));
+  button.querySelector('.pop-btn-content')!.append(price);
   return button;
 }
 
@@ -128,7 +130,9 @@ function prizeIcon(ctx: UiFactoryContext, reward: TreasureRewardResult): HTMLEle
     ),
   }));
   if (cash) {
-    icon.append(el(ctx, 'span', 'treasure-prize-yen', '¥'));
+    const mark = el(ctx, 'span', 'treasure-prize-yen');
+    mark.append(creditStar(ctx, 'dark'));
+    icon.append(mark);
   } else if (reward.kind === 'ticket') {
     icon.append(iconImg(ctx, UI_ICONS.refreshTicket, 'treasure-prize-ticket'));
   } else {
@@ -139,11 +143,11 @@ function prizeIcon(ctx: UiFactoryContext, reward: TreasureRewardResult): HTMLEle
   return icon;
 }
 
-function rewardCaption(reward: TreasureRewardResult): string {
-  if (reward.convertedFromDuplicate) return reward.name + ' 折算 ' + formatMoney(reward.amount);
-  if (reward.kind === 'cash') return formatMoney(reward.amount);
-  if (reward.kind === 'ticket') return '合同刷新券 ×' + reward.amount;
-  return reward.name;
+function rewardCaption(reward: TreasureRewardResult): readonly (string | number)[] {
+  if (reward.convertedFromDuplicate) return [reward.name + ' 折算 ', reward.amount];
+  if (reward.kind === 'cash') return [reward.amount];
+  if (reward.kind === 'ticket') return ['合同刷新券 ×' + reward.amount];
+  return [reward.name];
 }
 
 export function renderTreasureOverlay(ctx: UiFactoryContext, batch: TreasureBatch): HTMLElement {
@@ -163,7 +167,9 @@ export function renderTreasureOverlay(ctx: UiFactoryContext, batch: TreasureBatc
     let captionClass = 'treasure-reward-caption';
     if (reward.convertedFromDuplicate) captionClass += ' treasure-reward-caption--converted';
     else if (reward.kind === 'cash') captionClass += ' treasure-reward-caption--cash';
-    item.append(art, el(ctx, 'span', captionClass, rewardCaption(reward)));
+    const caption = el(ctx, 'span', captionClass);
+    caption.append(...creditCopy(ctx, 'light', rewardCaption(reward)));
+    item.append(art, caption);
     grid.append(item);
   }
   overlay.append(grid, popButton(ctx, {
@@ -173,19 +179,19 @@ export function renderTreasureOverlay(ctx: UiFactoryContext, batch: TreasureBatc
 }
 
 const treasureRules = [
-  ['开启条件', '当前现金需满足：单抽 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[1].threshold)
-    + '；十连 ≥ ' + formatMoney(TREASURE_DRAW_OPTIONS[10].threshold)],
-  ['单次消耗', '抽一次 ' + formatMoney(TREASURE_DRAW_OPTIONS[1].cost) + '    抽十次 ' + formatMoney(TREASURE_DRAW_OPTIONS[10].cost)],
+  ['开启条件', ['当前信用点需满足：单抽 ≥ ', TREASURE_DRAW_OPTIONS[1].threshold,
+    '；十连 ≥ ', TREASURE_DRAW_OPTIONS[10].threshold]],
+  ['单次消耗', ['抽一次 ', TREASURE_DRAW_OPTIONS[1].cost, '；抽十次 ', TREASURE_DRAW_OPTIONS[10].cost]],
   ['保底机制', [
     `每 ${TREASURE_PITY_CAPS.pityBlueSkin} 抽必出蓝色及以上品质物品，每 ${TREASURE_PITY_CAPS.pityPurpleSkin} 抽必出紫色及以上品质物品`,
     `每 ${TREASURE_PITY_CAPS.pityGold} 抽必出金色及以上品质物品`,
     `刷新券享有独立保底机制，每 ${TREASURE_PITY_CAPS.pityTicket} 抽必出一个刷新券`,
   ].join('\n')],
-  ['白色品质', '现金 ' + TREASURE_CASH.white.map(formatMoney).join(' / ')],
-  ['蓝色品质', `现金 ${formatMoney(TREASURE_CASH.blue)} 或合同刷新券 ×${TREASURE_TICKET_AMOUNT}`],
-  ['紫色品质', '现金 ' + formatMoney(TREASURE_CASH.purple)],
-  ['金色品质', '现金 ' + formatMoney(TREASURE_CASH.gold)],
-  ['红色品质', '现金 ' + formatMoney(TREASURE_CASH.red)],
+  ['白色品质', ['信用点 ', ...TREASURE_CASH.white.flatMap((value, index) => index ? [' / ', value] : [value]), '（68.0%）']],
+  ['蓝色品质', ['信用点 ', TREASURE_CASH.blue, ' 或合同刷新券 ×' + TREASURE_TICKET_AMOUNT + '（24.0%，含刷新券 10.0%）']],
+  ['紫色品质', ['信用点 ', TREASURE_CASH.purple, '（6.0%）']],
+  ['金色品质', ['信用点 ', TREASURE_CASH.gold, '（1.6%）']],
+  ['红色品质', ['信用点 ', TREASURE_CASH.red, '（0.4%）']],
 ] as const;
 
 function rulePanelHalftone(): string {
@@ -217,10 +223,13 @@ export function renderTreasureInfo(ctx: UiFactoryContext): HTMLElement {
     const tag = el(ctx, 'dt', 'treasure-rule-label');
     ctx.draw(tag, (w, h) => ({ markup: vectorPath(chamferPolygonPath(w, h, CHAMFERS.xs), COLORS.ink) }));
     tag.append(el(ctx, 'span', '', label));
-    row.append(tag, el(ctx, 'dd', 'treasure-rule-copy', description));
+    const copy = el(ctx, 'dd', 'treasure-rule-copy');
+    if (typeof description === 'string') copy.textContent = description;
+    else copy.append(...creditCopy(ctx, 'dark', description));
+    row.append(tag, copy);
     rules.append(row);
   }
-  body.append(rules, popButton(ctx, {
+  body.append(rules, el(ctx, 'p', 'treasure-info-notice', '奖池产出均为游戏内虚拟货币和道具，无真实价值'), popButton(ctx, {
     label: '确认', tier: 'm', variant: 'primary', shadow: 'yellow', action: 'close-modal',
     className: 'pop-modal-confirm-btn treasure-info-confirm',
   }));
@@ -230,7 +239,7 @@ export function renderTreasureInfo(ctx: UiFactoryContext): HTMLElement {
 export function renderTreasureThreshold(ctx: UiFactoryContext, count: TreasureDrawCount, threshold: number): HTMLElement {
   return popConfirmModal(ctx, {
     title: '深海秘宝',
-    heading: (count === 1 ? '单抽' : '十连') + '需持有 ' + formatMoney(threshold),
+    heading: (count === 1 ? '单抽' : '十连') + '需持有 ' + formatMoney(threshold) + ' 信用点',
     message: '',
     showCancel: false,
     confirmAction: 'close-modal',

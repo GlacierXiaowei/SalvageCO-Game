@@ -126,8 +126,9 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(root.querySelectorAll('.result-char')).toHaveLength('EXTRACTION COMPLETE'.length);
   expect([...root.querySelectorAll('.result-item-row')].map(row => row.childElementCount)).toEqual([5, 4]);
   expect(text('.result-item-name')).toBe('[古董] 虫珀原石标本');
-  expect(text('.result-item-price')).toBe('¥ 75,000');
-  expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
+  expect(text('.result-item-price')).toBe('75,000');
+  expect(text('.result-sales')).toBe('带出总价值  0');
+  expect(decodeURIComponent(root.querySelector<HTMLImageElement>('.result-sales .credit-star')!.src)).toContain('stroke="#000000"');
 
   // Corner stripes and halftone dot rows stay strictly hidden (visibility: hidden + opacity: 0) until curtain finishes rising.
   const stripeTl = root.querySelector<HTMLElement>('.result-stripe--tl')!;
@@ -222,7 +223,7 @@ it('animates 4-act settlement entrance, releases curtain once covered, slides pa
   expect(midSales).toBeGreaterThan(r.sales / 2);
   expect(midSales).toBeLessThan(r.sales);
   await frame(rollMs / 2);
-  expect(text('.result-sales')).toBe('带出总价值  ¥ 94,000');
+  expect(text('.result-sales')).toBe('带出总价值  94,000');
   expect(animateCalls.some(call => call.el.classList.contains('result-sales') && call.frames.some(f => f.marginTop === `-${RESULT_MOTION.salesHopOffset}px`))).toBe(true);
   await frame(RESULT_MOTION.salesHopMs + 300);
   expect(flow.isIntroPlaying()).toBe(false);
@@ -344,7 +345,7 @@ it('triggers lightweight 2D title micro-shake on rescue slam impact, animates re
   expect(onCurtainCovered).toHaveBeenCalledTimes(1);
   expect(root.dataset.resultCurtain).toBe('covered');
   expect(root.dataset.resultSkip).toBe('true');
-  expect(text('.result-sales')).toBe('带出总价值  ¥ 1,500');
+  expect(text('.result-sales')).toBe('带出总价值  1,500');
   expect(root.querySelector('[data-ui-action="result-next"]')).not.toBeNull();
   expect(frames.size).toBe(0);
   expect(timers.size).toBe(0);
@@ -374,7 +375,7 @@ it.each(['oxygen', 'breach'] as const)('settles %s immediately in reduced-motion
   expect(text('.result-subtitle')).toBe('你呼叫了紧急救援');
   if (failure === 'breach') {
     expect(root.querySelectorAll('.pop-slot--result-rescue')).toHaveLength(1);
-    expect([text('.result-item-name'), text('.result-item-price')]).toEqual(['船员旧怀表', '¥ 1,500']);
+    expect([text('.result-item-name'), text('.result-item-price')]).toEqual(['船员旧怀表', '1,500']);
     expect(root.textContent).not.toContain('安全箱');
   } else expect(text('.result-empty')).toBe('未带出藏品');
   flow.next();
@@ -512,7 +513,7 @@ it('keeps salesNode and empty label visible via data-result-revealed before cont
   flow.enter(r);
   const salesNode = root.querySelector<HTMLElement>('.result-sales')!;
   const emptyNode = root.querySelector<HTMLElement>('.result-empty')!;
-  expect(text('.result-sales')).toBe('带出总价值  ¥ 0');
+  expect(text('.result-sales')).toBe('带出总价值  0');
   expect(salesNode.dataset.resultRevealed).toBeUndefined();
   expect(emptyNode.dataset.resultRevealed).toBeUndefined();
 

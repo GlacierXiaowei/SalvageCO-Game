@@ -2,7 +2,7 @@ import { ITEMS } from '../../src/data/config.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import { DIVER_LEVELS, diverLevelProgress, levelAtMerit } from '../../src/logic/diver-profile.ts';
-import { popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
+import { creditAmount, creditStar, popButton, popDivePlate, popMeritProgress, popSquareSlot } from './components.ts';
 import type { GuideView, State } from './guide-view.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
 import { lootIcon } from './registry.ts';
@@ -81,7 +81,8 @@ function itemList(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
       icon.append(photo);
       popDivePlate(uiCtx, icon, CHAMFERS.s, 'transparent', COLORS.ink, STROKES.control);
       if (featured) icon.classList.add('result-slot--featured');
-      const price = el('span', 'result-item-price', '¥ ' + money(item.value));
+      const price = el('span', 'result-item-price');
+      price.append(creditAmount(uiCtx, money(item.value), 'dark'));
       price.style.color = color;
       entry.append(icon, el('span', 'result-item-name', name), price);
       row.append(entry);
@@ -138,7 +139,9 @@ function rankCard(view: ResultView, r: Settlement, track: (handle: TweenHandle) 
   const meter = popMeritProgress(uiCtx, 0, '');
   const number = meter.querySelector('.profile-merit-number')!;
   const fill = meter.querySelector<HTMLElement>('.profile-merit-fill')!;
-  card.append(badge, title, el('span', 'result-gain', '+ ¥ ' + money(r.sales)), path, meter);
+  const gain = el('span', 'result-gain', '+ ');
+  gain.append(creditAmount(uiCtx, money(r.sales), 'dark'));
+  card.append(badge, title, gain, path, meter);
 
   function paint(merit: number, level = levelAtMerit(merit)) {
     const progress = diverLevelProgress(merit, level);
@@ -314,6 +317,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
   let titleNode: HTMLElement | null = null;
   let subtitleNode: HTMLElement | null = null;
   let salesNode: HTMLElement | null = null;
+  let salesAmount: HTMLElement | null = null;
   let itemsNode: HTMLElement | null = null;
   let buttonNode: HTMLButtonElement | null = null;
   let subtitleChars: HTMLElement[] = [];
@@ -423,7 +427,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
         accent.style.setProperty('opacity', '0');
       }
     }
-    if (salesNode) salesNode.textContent = '带出总价值  ¥ ' + money(r.sales);
+    if (salesAmount) salesAmount.textContent = money(r.sales);
     introSettled = true;
   }
 
@@ -474,7 +478,9 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
           subtitleChars.push(span);
           subtitleNode.append(span);
         }
-        salesNode = view.el('p', 'result-sales', '带出总价值  ¥ ' + (r.sales > 0 && !reduced ? '0' : money(r.sales)));
+        salesNode = view.el('p', 'result-sales', '带出总价值  ');
+        salesAmount = view.el('span', 'result-sales-amount', r.sales > 0 && !reduced ? '0' : money(r.sales));
+        salesNode.append(creditStar(view.uiCtx, 'dark', true), salesAmount);
         itemsNode = itemList(view, r, track1);
         buttonNode = popButton(view.uiCtx, { label: '继续', tier: 'm', className: 'result-continue', action: 'result-next' });
         const displayedCount = Math.min(r.items.length, ok ? 9 : 1);
@@ -659,7 +665,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
             const rawT = Math.min(1, elapsed / rollMs);
             const easedT = sampleCubicBezier(RESULT_MOTION.enterEasing, rawT);
             const value = rawT >= 1 ? r.sales : Math.floor(r.sales * easedT);
-            if (salesNode) salesNode.textContent = '带出总价值  ¥ ' + money(value);
+            if (salesAmount) salesAmount.textContent = money(value);
             if (rawT < 1) {
               salesFrame = view.win.requestAnimationFrame(rollSales);
               return;
@@ -762,7 +768,7 @@ export function createDiveResult(view: ResultView, options: DiveResultOptions = 
       clickCleanup = undefined;
       stopRoll?.();
       stopRoll = undefined;
-      rootNode = curtainNode = decorNodes = titleNode = subtitleNode = salesNode = itemsNode = buttonNode = null;
+      rootNode = curtainNode = decorNodes = titleNode = subtitleNode = salesNode = salesAmount = itemsNode = buttonNode = null;
       subtitleChars = [];
       view.rebuild('result-card', '', clearResultCardDataset);
     },

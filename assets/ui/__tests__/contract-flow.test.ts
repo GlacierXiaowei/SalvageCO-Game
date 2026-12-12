@@ -646,17 +646,17 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   product('shockMine').click();
   expect(carry(2).dataset.pendingProduct).toBe('repair');
   expect(carry(3).dataset.pendingProduct).toBe('repair');
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 24,000');
+  expect(v.query('.equipment-buy').textContent).toContain('24,000');
   carry(4).click();
   expect(product('shockMine').getAttribute('aria-pressed')).toBe('false');
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 8,000');
+  expect(v.query('.equipment-buy').textContent).toContain('8,000');
   carry(0).click();
   expect(company.equipment.carried[0]).toBe(crowbarKey);
   drag(2, 0);
   product('lance').click();
   await vi.waitFor(() => expect(carry(2).dataset.carryKey).toBe(crowbarKey));
   expect(v.queryAll('[data-pending-product="lance"]')).toHaveLength(0);
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 8,000');
+  expect(v.query('.equipment-buy').textContent).toContain('8,000');
   expect(carry(0).dataset.pendingProduct).toBe('repair');
   drag(3, 7);
   expect(carry(7).dataset.pendingProduct).toBe('repair');
@@ -708,7 +708,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   stock('loot:12:2').click();
   stock('loot:12:1').click();
   expect(stock('loot:12:1').getAttribute('aria-pressed')).toBe('false');
-  expect(v.query('.equipment-sell').textContent).toContain('¥ 6,500');
+  expect(v.query('.equipment-sell').textContent).toContain('6,500');
   const beforeSale = company.money;
   v.query('.equipment-sell').click();
   await vi.waitFor(() => expect(company.money).toBe(beforeSale + 6500));
@@ -929,7 +929,7 @@ it('renders shop carried repair button above buy and buys goggles into dedicated
   company.money = 100_000;
   company.equipment.legacyFixed = ['fixed:crowbar'];
   company.equipment.carried[0] = 'fixed:crowbar';
-  company.equipment.instances = { 'fixed:crowbar': { id: 'crowbar', uses: 1 } }; // ¥240 (¥120 min unit)
+  company.equipment.instances = { 'fixed:crowbar': { id: 'crowbar', uses: 1 } }; // 240 (120 min unit)
   v.update();
   v.click('open-equipment');
   await v.visible('equipment');
@@ -941,7 +941,7 @@ it('renders shop carried repair button above buy and buys goggles into dedicated
   const repairBtn = buttons[0];
   expect(repairBtn.disabled).toBe(false);
   expect(repairBtn.textContent).toContain('一键修复');
-  expect(repairBtn.textContent).toContain('¥ 240');
+  expect(repairBtn.textContent).toContain('240');
 
   // Cash below min unit (¥120) disables the repair button.
   company.money = 119;
@@ -954,7 +954,7 @@ it('renders shop carried repair button above buy and buys goggles into dedicated
   v.query('[data-product-id="goggles"]').click();
   expect(v.query('[data-product-id="goggles"]').getAttribute('aria-pressed')).toBe('true');
   expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
-  expect(v.query('.equipment-buy').textContent).toContain('¥ 25,000');
+  expect(v.query('.equipment-buy').textContent).toContain('25,000');
   v.query('.equipment-buy').click();
   await vi.waitFor(() => expect(company.equipment.nightVision).not.toBeNull());
   expect(company.money).toBe(25_000);

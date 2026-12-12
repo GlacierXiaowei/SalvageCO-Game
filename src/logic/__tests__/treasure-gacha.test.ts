@@ -140,8 +140,8 @@ describe('treasure pity and pure-cash pool', () => {
     [36, 'cash', 'purple', 200_000, [0, 0, 7, 59]],
     [67, 'cash', 'gold', 1_200_000, [0, 0, 7, 0]],
     [104, 'cash', 'gold', 1_200_000, [0, 0, 7, 0]],
-    [373, 'cash', 'red', 50_000_000, [0, 0, 7, 0]],
-    [43, 'cash', 'red', 50_000_000, [0, 0, 7, 0]],
+    [373, 'cash', 'red', 80_000_000, [0, 0, 7, 0]],
+    [43, 'cash', 'red', 80_000_000, [0, 0, 7, 0]],
   ] as const)('settles seed %i at its natural interval with only the applicable counters reset',
     (drawSeed, kind, rarity, amount, [pityBlueSkin, pityPurpleSkin, pityTicket, pityGold = 59]) => {
       const session = funded(800_000, { drawSeed, pityBlueSkin: 3, pityPurpleSkin: 21, pityTicket: 6, pityGold: 58 });

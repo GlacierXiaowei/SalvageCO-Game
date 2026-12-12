@@ -127,7 +127,7 @@ it('opens from the hub, keeps the three locked slots inert and steps back throug
   await v.visible('potential');
   expect(played()).toEqual(['ui-confirm', 'force-field-004']);
   expect(v.canvas.style.visibility).toBe('visible');
-  expect(v.query('.potential-cash .pop-cash-value').textContent).toBe('¥ ' + v.session.company.money.toLocaleString('en-US'));
+  expect(v.query('.potential-cash .pop-cash-value').textContent).toBe('' + v.session.company.money.toLocaleString('en-US'));
   expect(v.queryAll('.potential-node--locked')).toHaveLength(3);
   for (const node of v.queryAll<HTMLButtonElement>('.potential-node--locked')) {
     expect(node.disabled).toBe(true);
@@ -137,7 +137,7 @@ it('opens from the hub, keeps the three locked slots inert and steps back throug
   v.click('potential-info');
   const infoText = v.query('[data-modal-kind="potential-info"]').textContent!;
   expect(infoText).toContain('主动技能每次仅可携带 1 个');
-  expect(infoText).toContain('首次升级核心潜能仅需 ¥10,000 且不限保留现金');
+  expect(infoText).toContain('首次升级核心潜能仅需 10,000 且不限保留信用点');
   expect(played()).toEqual(['ui-confirm', 'force-field-004', 'modal-pin-land']);
   v.key('Escape');
   await vi.waitFor(() => expect(v.query('[data-modal-kind="potential-info"]')).toBeNull(), { interval: 5 });
@@ -202,7 +202,7 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   v.click('potential-upgrade');
   const feedback = v.query('[data-modal-kind="potential-feedback"]');
   expect(feedback.textContent).toContain('资金不足');
-  expect(feedback.textContent).toContain('需要满足升级扣费后，持有现金超过30万');
+  expect(feedback.textContent).toContain('升级扣费后，持有信用点须 ≥ 300,000 信用点');
   expect(v.query('[data-modal-kind="potential-feedback"] .pop-close-btn')).toBeNull();
   expect(v.session.company.money).toBe(moneyAfterUnlock);
   expect(played().at(-1)).toBe('ui-deny');
@@ -211,7 +211,7 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   v.session.company.money = 200_000;
   v.update();
   v.click('potential-upgrade');
-  expect(v.query('[data-modal-kind="potential-feedback"]').textContent).toContain('现金不足');
+  expect(v.query('[data-modal-kind="potential-feedback"]').textContent).toContain('信用点不足');
   expect(played().at(-1)).toBe('ui-deny');
   v.key('Escape');
   await waitClosed('potential-feedback');
@@ -236,7 +236,7 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   expect(v.query('.pop-potential-bolt')).toBeTruthy();
 });
 
-it('displays first-upgrade ¥ 10,000 price at Lv.3 when discount is unused and restores full price after upgrade', async () => {
+it('displays first-upgrade 10,000 price at Lv.3 when discount is unused and restores full price after upgrade', async () => {
   const v = await mount();
   v.session.company.potential = { swimmerLevel: 3, equippedActive: 'surge', firstUpgradeDiscountUsed: false };
   v.session.company.money = 550_000;
@@ -244,9 +244,9 @@ it('displays first-upgrade ¥ 10,000 price at Lv.3 when discount is unused and r
   v.click('open-potential');
   await v.visible('potential');
   v.click('potential-focus');
-  expect(v.query('.potential-upgrade-cost').textContent).toBe('¥ 10,000');
+  expect(v.query('.potential-upgrade-cost').textContent).toBe('10,000');
   v.click('potential-upgrade');
   await vi.waitFor(() => expect(v.session.company.potential.swimmerLevel).toBe(4), { interval: 5 });
   expect(v.session.company.money).toBe(540_000);
-  expect(v.query('.potential-upgrade-cost').textContent).toBe('¥ 31,250,000');
+  expect(v.query('.potential-upgrade-cost').textContent).toBe('31,250,000');
 });

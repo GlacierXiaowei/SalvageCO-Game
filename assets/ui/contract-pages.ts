@@ -1,10 +1,11 @@
 import { ITEMS, type ItemId } from '../../src/data/config.ts';
 import { ZH } from '../../src/data/zh.ts';
+
 import type { ContractOffer } from '../../src/logic/contract-board.ts';
 import type { EquipmentId } from '../../src/logic/equipment-bay.ts';
 import type { publicCompany } from '../../src/logic/projection.ts';
 import {
-  popBackButton, popButton, popCashCapsule, popKeycap, popPagerButton, popPotentialEntry,
+  creditAmount, popBackButton, popButton, popCashCapsule, popKeycap, popPagerButton, popPotentialEntry,
   popSquareSlot, vectorPath, type UiFactoryContext,
 } from './components.ts';
 import { ITEM_ICONS, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
@@ -74,9 +75,11 @@ function outputLine(ctx: UiFactoryContext, items: readonly ItemId[], label: stri
 function earnings(ctx: UiFactoryContext, offer: ContractOffer): HTMLElement {
   const root = node(ctx, 'span', 'contract-earnings');
   const maximum = offer.estMax === null ? '+' : ` - ${money(offer.estMax)}`;
+  const value = node(ctx, 'span', 'contract-earnings-value');
+  value.append(creditAmount(ctx, money(offer.estMin) + maximum, 'dark'));
   root.append(
     node(ctx, 'span', 'contract-earnings-label', '预估收益'),
-    node(ctx, 'span', 'contract-earnings-value', `¥ ${money(offer.estMin)}${maximum}`),
+    value,
   );
   return root;
 }

@@ -1,6 +1,6 @@
 import { ARSENAL } from '../../src/data/combat-arsenal.ts';
-import { CORE_POTENTIAL_LEVELS, RESERVE_FLOOR, type PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
-import { popButton, popConfirmModal, popPanel, type UiFactoryContext } from './components.ts';
+import { CORE_POTENTIAL_LEVELS, FIRST_POTENTIAL_UPGRADE_COST, RESERVE_FLOOR, type PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
+import { creditAmount, creditCopy, popButton, popConfirmModal, popPanel, type UiFactoryContext } from './components.ts';
 import { chamferPolygonPath, el, vectorPath } from './pop-plate.ts';
 import { potentialMoney, potentialPercent } from './potential-page.ts';
 import { COLORS, POTENTIAL_LAYOUT, TREASURE_LAYOUT } from './tokens.ts';
@@ -41,9 +41,11 @@ function tag(ctx: UiFactoryContext, text: string, tone: 'normal' | 'current' | '
   return label;
 }
 
-function ruleRow(ctx: UiFactoryContext, title: string, copy: string, alert = false) {
+function ruleRow(ctx: UiFactoryContext, title: string, copy: string | readonly (string | number)[], alert = false) {
   const row = el(ctx, 'div', 'potential-rule-row');
-  row.append(tag(ctx, title, alert ? 'alert' : 'normal'), el(ctx, 'dd', 'potential-rule-copy', copy));
+  const description = el(ctx, 'dd', 'potential-rule-copy');
+  description.append(...(typeof copy === 'string' ? [copy] : creditCopy(ctx, 'dark', copy)));
+  row.append(tag(ctx, title, alert ? 'alert' : 'normal'), description);
   return row;
 }
 
@@ -53,7 +55,8 @@ export function renderPotentialInfo(ctx: UiFactoryContext) {
   rules.append(
     ruleRow(ctx, '潜能机制', '所有已解锁潜能的被动效果永久常驻激活\n主动技能需要手动携带后才可在下潜中触发'),
     ruleRow(ctx, '携带上限', '主动技能每次仅可携带 1 个'),
-    ruleRow(ctx, '升级限制', '首次升级核心潜能仅需 ¥10,000 且不限保留现金\n第 2 次起恢复阶梯价，升级扣费后持有现金须 ≥ ' + potentialMoney(RESERVE_FLOOR), true),
+    ruleRow(ctx, '升级限制', ['首次升级核心潜能仅需 ', FIRST_POTENTIAL_UPGRADE_COST,
+      ' 且不限保留信用点\n第 2 次起恢复阶梯价，升级扣费后持有信用点须 ≥ ', RESERVE_FLOOR], true),
   );
   body.append(rules);
   return root;
@@ -70,8 +73,9 @@ function overview(ctx: UiFactoryContext, level: number) {
     const skill = spec.level === 1
       ? '解锁主动技能 [突飞猛进]，冷却 ' + spec.cooldownSeconds + ' 秒'
       : '主动技能突飞猛进，冷却 ' + spec.cooldownSeconds + ' 秒';
-    row.append(tag(ctx, 'LV.' + spec.level, spec.level === level ? 'current' : 'normal'),
-      el(ctx, 'dd', 'potential-level-cost', potentialMoney(spec.cost)),
+    const cost = el(ctx, 'dd', 'potential-level-cost');
+    cost.append(creditAmount(ctx, potentialMoney(spec.cost), 'dark'));
+    row.append(tag(ctx, 'LV.' + spec.level, spec.level === level ? 'current' : 'normal'), cost,
       el(ctx, 'dd', 'potential-level-copy', bonuses + '\n' + skill));
     list.append(row);
   }
@@ -118,8 +122,9 @@ export function renderPotentialFeedback(ctx: UiFactoryContext, result: Potential
   const funds = result.reason === 'insufficient-funds';
   const root = popConfirmModal(ctx, {
     title: '核心潜能',
-    heading: funds ? '现金不足' : '资金不足',
-    message: funds ? '本次费用 ' + potentialMoney(result.cost) : '需要满足升级扣费后，持有现金超过30万',
+    heading: funds ? '信用点不足' : '资金不足',
+    message: funds ? '本次费用 ' + potentialMoney(result.cost) + ' 信用点'
+      : '升级扣费后，持有信用点须 ≥ ' + potentialMoney(RESERVE_FLOOR) + ' 信用点',
     showCancel: false, confirmAction: 'close-modal', cancelAction: 'close-modal',
   });
   root.dataset.modalKind = 'potential-feedback';

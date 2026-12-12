@@ -1,4 +1,9 @@
-/* 持有现金胶囊（ClWCE） */
+.credit-star { display: inline-block; width: 1em; height: 1em; flex: none; }
+.credit-star--inline { vertical-align: -0.15em; margin-right: 0.2em; }
+.credit-amount { white-space: nowrap; }
+.pop-cash-capsule > .credit-amount { position: relative; font-size: var(--fx-font-size-title-lg); }
+
+/* 持有信用点胶囊（ClWCE） */
 .pop-cash-capsule {
   position: relative;
   display: inline-flex;
@@ -27,6 +32,7 @@
 
 .pop-cash-value {
   position: relative;
+  display: inline-block;
   font-family: var(--fx-font-ui-condensed);
   font-size: var(--fx-font-size-title-lg);
   font-weight: 900;

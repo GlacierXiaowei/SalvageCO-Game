@@ -1,12 +1,12 @@
 import { diverLevelProgress, type DiverProfileView, type DiverRewardView } from '../../src/logic/diver-profile.ts';
-import { popBackButton, popButton, popMeritProgress, popPagerButton, popPanel, vectorPath, type UiFactoryContext } from './components.ts';
+import { creditCopy, creditStar, popBackButton, popButton, popMeritProgress, popPagerButton, popPanel, vectorPath, type UiFactoryContext } from './components.ts';
 import { sampleCubicBezier } from './pop-motion.ts';
 import { COLORS, CONTRACT_ART, CONTRACT_GRADE_COLORS, MOTION, PROFILE_COLORS as PC, PROFILE_LAYOUT as PL, STROKES } from './tokens.ts';
 import { tweenFrames } from './tween.ts';
 
 type Level = DiverRewardView;
 export const numberText = (value: number) => value.toLocaleString('en-US');
-export const yen = (value: number) => '¥ ' + numberText(value);
+export const yen = numberText;
 export const levelText = (level: number) => 'Lv. ' + String(level).padStart(2, '0');
 export const PROFILE_REWARD_PAGE_SIZE = 4;
 
@@ -52,7 +52,7 @@ export function halftone(w: number, h: number) {
 export function progressDetails(profile: DiverProfileView) {
   const progress = diverLevelProgress(profile.merit, profile.rewards[profile.level - 1]);
   return {
-    hint: progress.next ? '距 ' + levelText(progress.next.level) + ' 还差 ' + yen(progress.remaining) : 'MAX 已满级',
+    hint: progress.next ? ['距 ' + levelText(progress.next.level) + ' 还差 ', progress.remaining] : ['MAX 已满级'],
     ratio: progress.ratio,
     badge: numberText(progress.current) + ' / ' + numberText(progress.target),
   };
@@ -60,21 +60,25 @@ export function progressDetails(profile: DiverProfileView) {
 
 const STATUS_TEXT = { claimed: '已领取', claimable: '可领取', next: '下一级', locked: '未解锁' } as const;
 
-function rewardParts(level: Level): string[] {
-  const parts: string[] = [];
-  if (level.license) parts.push(level.license + ' 级合同许可');
-  if (level.money) parts.push(yen(level.money) + ' 晋升金');
-  if (level.tickets) parts.push('合同刷新券 ×' + level.tickets);
+function rewardParts(level: Level): (string | number)[][] {
+  const parts: (string | number)[][] = [];
+  if (level.license) parts.push([level.license + ' 级合同许可']);
+  if (level.money) parts.push([level.money, ' 晋升金']);
+  if (level.tickets) parts.push(['合同刷新券 ×' + level.tickets]);
   return parts;
+}
+
+function joinRewardParts(parts: (string | number)[][], separator: string) {
+  return parts.flatMap((part, index) => index ? [separator, ...part] : part);
 }
 
 export function rewardCardCopy(level: Level) {
   const [title, ...rest] = rewardParts(level);
-  if (level.level === 1) return [title, '解锁免费合同'];
+  if (level.level === 1) return [title, ['解锁免费合同']] as const;
   if (level.license && level.money && level.tickets) {
-    return [title, yen(level.money) + ' + 刷新券 ×' + level.tickets];
+    return [title, [level.money, ' + 刷新券 ×' + level.tickets]] as const;
   }
-  return [title, rest.join(' + ')];
+  return [title, joinRewardParts(rest, ' + ')] as const;
 }
 
 export function cardStatus(ctx: UiFactoryContext, level: Level, container: HTMLElement) {
@@ -109,7 +113,9 @@ function moneyIcon(ctx: UiFactoryContext) {
     vectorPath('M26 14H54L65 26V54L52 65H25L15 51V26Z', COLORS.hazardYellow, COLORS.ink, STROKES.shadowS) +
     vectorPath('M29 20H52L59 29V50L50 59H28L21 49V29Z', PC['coin-inner'], PC['coin-rim'], STROKES.shadowXs);
   const root = el(ctx, 'span', 'profile-reward-art-piece profile-reward-art-money');
-  root.append(vectorImg(ctx, 'profile-reward-art-image', '0 0 70 74', bills), el(ctx, 'span', 'profile-reward-yen', '¥'));
+  const mark = el(ctx, 'span', 'profile-reward-yen');
+  mark.append(creditStar(ctx, 'dark'));
+  root.append(vectorImg(ctx, 'profile-reward-art-image', '0 0 70 74', bills), mark);
   return root;
 }
 
@@ -155,15 +161,21 @@ function renderRewardCard(ctx: UiFactoryContext, level: Level) {
   thresholdDot.setAttribute('aria-hidden', 'true');
   thresholdDot.hidden = true;
   threshold.append(thresholdText, thresholdDot);
-  face.append(art, el(ctx, 'strong', 'profile-reward-name', title),
-    el(ctx, 'span', 'profile-reward-description', description),
-    threshold);
+  const titleText = el(ctx, 'strong', 'profile-reward-name');
+  titleText.append(...creditCopy(ctx, 'dark', title));
+  const descriptionText = el(ctx, 'span', 'profile-reward-description');
+  descriptionText.append(...creditCopy(ctx, 'dark', description));
+  face.append(art, titleText, descriptionText, threshold);
   return {
     card,
     sync({ status, reached, stepMerit }: Level, selectedLevel: number): boolean {
       const prevStatus = card.dataset.rewardStatus;
       const copy = reached ? '已达成' : '本级需 ' + yen(stepMerit);
-      if (thresholdText.textContent !== copy) thresholdText.textContent = copy;
+      const previousPressed = card.getAttribute('aria-pressed');
+      const isSelected = level.level === selectedLevel;
+      if (thresholdText.textContent !== copy || previousPressed !== String(isSelected)) {
+        thresholdText.replaceChildren(...(reached ? [copy] : creditCopy(ctx, isSelected ? 'light' : 'dark', ['本级需 ', stepMerit])));
+      }
       const justClaimed = prevStatus === 'claimable' && status === 'claimed';
       if (prevStatus !== status) {
         card.dataset.rewardStatus = status;
@@ -327,9 +339,10 @@ export function renderLevelRewards(ctx: UiFactoryContext, profile: DiverProfileV
   const progressFace = ctx.drawPlate(progressCard, 'm');
   const progress = progressDetails(profile);
   const progressHeader = el(ctx, 'div', 'profile-progress-heading');
+  const hint = el(ctx, 'span', 'profile-progress-hint');
+  hint.append(...creditCopy(ctx, 'dark', progress.hint));
   progressHeader.append(levelBadge(ctx, profile.level),
-    el(ctx, 'strong', 'profile-section-title', profile.title),
-    el(ctx, 'span', 'profile-progress-hint', progress.hint));
+    el(ctx, 'strong', 'profile-section-title', profile.title), hint);
   progressFace.append(progressHeader, popMeritProgress(ctx, progress.ratio, progress.badge));
 
   const pagers = el(ctx, 'div', 'profile-reward-pagers');
@@ -396,11 +409,15 @@ export function renderLevelRewards(ctx: UiFactoryContext, profile: DiverProfileV
     }
     const selected = profile.rewards[selectedLevel - 1];
     const { status } = selected;
-    const detail = levelText(selectedLevel) + '   ' + rewardParts(selected).join('  +  ');
-    const label = status === 'claimed' ? '已领取' : status === 'claimable' ? '领取奖励'
-      : '还差 ' + yen(selected.remaining) + ' 解锁';
-    if (description.textContent !== detail) description.textContent = detail;
-    if (claimText.textContent !== label) claimText.textContent = label;
+    const detail = [levelText(selectedLevel) + '   ', ...joinRewardParts(rewardParts(selected), '  +  ')];
+    const label = status === 'claimed' ? ['已领取'] : status === 'claimable' ? ['领取奖励']
+      : ['还差 ', selected.remaining, ' 解锁'];
+    if (description.textContent !== detail.map(part => typeof part === 'number' ? yen(part) : part).join('')) {
+      description.replaceChildren(...creditCopy(ctx, 'dark', detail));
+    }
+    if (claimText.textContent !== label.map(part => typeof part === 'number' ? yen(part) : part).join('')) {
+      claimText.replaceChildren(...creditCopy(ctx, 'dark', label));
+    }
     if (claim.disabled !== (status !== 'claimable')) claim.disabled = status !== 'claimable';
     if (claim.dataset.level !== String(selectedLevel)) claim.dataset.level = String(selectedLevel);
   }

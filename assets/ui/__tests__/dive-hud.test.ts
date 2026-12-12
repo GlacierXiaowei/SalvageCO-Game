@@ -53,7 +53,8 @@ it('updates the stable clock and switches its pulse and amount at the low-oxygen
   render();
   const clock = query('.pop-timer-clock');
   expect(clock?.textContent).toBe('09:42');
-  expect(query('.pop-dive-cash')?.textContent).toBe('¥42,800');
+  expect(query('.pop-dive-cash')?.textContent).toBe('42,800');
+  expect(decodeURIComponent(query('.pop-dive-cash .credit-star')!.getAttribute('src')!)).toContain('stroke="#FFFFFF"');
   expect(query('.pop-timer')?.dataset.lowOxygen).toBe('false');
   state.oxygen = RULES.warningSeconds + 0.01;
   render();
@@ -344,10 +345,10 @@ it('always highlights one pickup row with F even without crosshair aim and slide
   const rows = [...shadow.querySelectorAll('.dive-pickup-row')];
   expect(rows).toHaveLength(4);
   expect(rows.map(r => r.querySelector('.dive-pickup-meta')?.textContent?.trim())).toEqual([
-    '¥ 600  1 kg',
-    '¥ 700  1 kg',
-    '¥ 800  1 kg',
-    '¥ 900  1 kg',
+    '600  1 kg',
+    '700  1 kg',
+    '800  1 kg',
+    '900  1 kg',
   ]);
   expect(rows[3].getAttribute('data-selected')).toBe('true');
   expect(rows[3].querySelector('kbd')?.textContent).toBe('F');
@@ -649,9 +650,9 @@ it('orders pickup rows by distance ascending while highlighting the highest-pric
   render();
   const rows = [...shadow.querySelectorAll('.dive-pickup-row')];
   expect(rows.map(r => r.querySelector('.dive-pickup-meta')?.textContent?.trim())).toEqual([
-    '¥ 800  0.5 kg',
-    '¥ 2,500  0.6 kg',
-    '¥ 600,000  0.1 kg',
+    '800  0.5 kg',
+    '2,500  0.6 kg',
+    '600,000  0.1 kg',
   ]);
   expect(rows.map(r => r.getAttribute('data-selected'))).toEqual(['false', 'false', 'true']);
   expect(rows[2].querySelector('kbd')?.textContent).toBe('F');

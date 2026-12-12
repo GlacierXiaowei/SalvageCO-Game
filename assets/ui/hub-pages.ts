@@ -1,4 +1,4 @@
-import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
+import { creditStar, popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
 import type { DiverProfileView } from '../../src/logic/diver-profile.ts';
 import { renderProfileAvatar } from './profile-pages.ts';
 import { PLACEHOLDERS, UI_ICONS } from './registry.ts';
@@ -116,13 +116,15 @@ function ticker(ctx: UiFactoryContext, kind: 'news' | 'tips') {
 }
 
 export function formatHubMoney(amount: number): string {
-  return `¥ ${amount.toLocaleString('en-US')}`;
+  return amount.toLocaleString('en-US');
 }
 
 function appendDiverProfile(ctx: UiFactoryContext, plate: HTMLElement, money?: number) {
   const profile = PLACEHOLDERS.diverProfile;
-  const amount = element(ctx, 'span', 'hub-profile-money', money === undefined ? undefined : formatHubMoney(money));
-  amount.dataset.companyMoney = '';
+  const amount = element(ctx, 'span', 'hub-profile-money');
+  const value = element(ctx, 'span', 'hub-profile-money-value', money === undefined ? undefined : formatHubMoney(money));
+  value.dataset.companyMoney = '';
+  amount.append(creditStar(ctx, 'dark', true), value);
   const name = element(ctx, 'span', 'hub-profile-name');
   const dot = element(ctx, 'span', 'hub-profile-reward-dot');
   dot.hidden = true;

@@ -1,7 +1,7 @@
 import {
   DIVER_AVATAR_IDS, DIVER_LEVELS, DIVER_NICKNAME_MAX, DIVER_SIGNATURE_MAX, type DiverProfileView,
 } from '../../src/logic/diver-profile.ts';
-import { popButton, popMeritProgress, popPanel, vectorPath, type UiFactoryContext } from './components.ts';
+import { creditCopy, creditStar, popButton, popMeritProgress, popPanel, vectorPath, type UiFactoryContext } from './components.ts';
 import {
   PROFILE_REWARD_PAGE_SIZE, cardStatus, dialog, el, halftone, levelBadge, levelText,
   numberText, progressDetails, rewardCardCopy, vectorImg, yen,
@@ -42,9 +42,12 @@ export function renderProfileAvatar(ctx: UiFactoryContext, avatarId: number): HT
     vectorPath('M42 29H46V51H42Z M28 38H60V42H28Z', COLORS.ink));
 }
 
-function detailLine(ctx: UiFactoryContext, key: string, value: string) {
+function detailLine(ctx: UiFactoryContext, key: string, value: string | number) {
   const row = el(ctx, 'div', 'profile-detail-line');
-  row.append(el(ctx, 'span', 'profile-detail-label', key), el(ctx, 'strong', 'profile-detail-value', value));
+  const text = el(ctx, 'strong', 'profile-detail-value');
+  if (typeof value === 'number') text.append(creditStar(ctx, 'dark', true), el(ctx, 'span', 'profile-detail-amount', yen(value)));
+  else text.textContent = value;
+  row.append(el(ctx, 'span', 'profile-detail-label', key), text);
   return row;
 }
 
@@ -142,7 +145,7 @@ function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: num
   const level = DIVER_LEVELS[profile.level - 1];
   fields.append(
     detailLine(ctx, '潜水证等级', levelText(profile.level) + '  ' + level.title),
-    detailLine(ctx, '持有现金', yen(cash)),
+    detailLine(ctx, '持有信用点', cash),
     detailLine(ctx, '最高合同许可', profile.highestLicense + ' 级'),
     detailLine(ctx, '所属分部', '第七深海回收站'),
     detailLine(ctx, '入职天数', '—'),
@@ -174,9 +177,9 @@ function profileSummary(ctx: UiFactoryContext, profile: DiverProfileView) {
   dot.hidden = !profile.hasUnclaimedLevelRewards;
   dot.setAttribute('aria-hidden', 'true');
   (rewardsBtn.querySelector('.pop-face') ?? rewardsBtn).append(dot);
-  heading.append(el(ctx, 'h3', 'profile-section-title', '潜水证等级'), levelBadge(ctx, profile.level),
-    el(ctx, 'span', 'profile-summary-hint', progress.hint + (profile.level < DIVER_LEVELS.length ? ' 打捞功勋' : '')),
-    rewardsBtn);
+  const hint = el(ctx, 'span', 'profile-summary-hint');
+  hint.append(...creditCopy(ctx, 'dark', progress.hint), profile.level < DIVER_LEVELS.length ? ' 打捞功勋' : '');
+  heading.append(el(ctx, 'h3', 'profile-section-title', '潜水证等级'), levelBadge(ctx, profile.level), hint, rewardsBtn);
   const rail = el(ctx, 'div', 'profile-mini-rail');
   const start = Math.min(profile.level - 1, DIVER_LEVELS.length - PROFILE_REWARD_PAGE_SIZE);
   for (const level of profile.rewards.slice(start, start + PROFILE_REWARD_PAGE_SIZE)) {
@@ -185,7 +188,11 @@ function profileSummary(ctx: UiFactoryContext, profile: DiverProfileView) {
     const content = ctx.drawPlate(card, 'xs', { fill: level.status === 'next' ? PC.warm : PC.paper });
     const [title, description] = rewardCardCopy(level);
     cardStatus(ctx, level, content);
-    content.append(el(ctx, 'strong', 'profile-mini-name', title), el(ctx, 'span', 'profile-mini-copy', description));
+    const name = el(ctx, 'strong', 'profile-mini-name');
+    name.append(...creditCopy(ctx, 'dark', title));
+    const copy = el(ctx, 'span', 'profile-mini-copy');
+    copy.append(...creditCopy(ctx, 'dark', description));
+    content.append(name, copy);
     rail.append(card);
   }
   face.append(heading, popMeritProgress(ctx, progress.ratio, progress.badge, true), rail);
@@ -209,13 +216,13 @@ function profileStats(ctx: UiFactoryContext, profile: DiverProfileView) {
   const grid = el(ctx, 'div', 'profile-stat-grid');
   for (const [name, value] of [
     ['累计下潜次数', numberText(s.dives) + ' 次'], ['安全撤离率', rate],
-    ['累计打捞总值', yen(profile.merit)], ['单次最高收益', yen(s.bestSalvage)],
+    ['累计打捞总值', profile.merit], ['单次最高收益', s.bestSalvage],
     ['最深下潜深度', s.deepestMeters === null ? '—' : numberText(Math.round(s.deepestMeters)) + ' m'], ['平均探索时间', clockText(s.averageExplorationSeconds)],
-  ]) {
+  ] as const) {
     const metric = el(ctx, 'div', 'profile-stat-metric');
-    ctx.drawPlate(metric, 'xs', { fill: PC.paper }).append(
-      el(ctx, 'span', 'profile-stat-label', name), el(ctx, 'strong', 'profile-stat-value', value),
-    );
+    const metricValue = el(ctx, 'strong', 'profile-stat-value');
+    metricValue.append(...creditCopy(ctx, 'dark', [value]));
+    ctx.drawPlate(metric, 'xs', { fill: PC.paper }).append(el(ctx, 'span', 'profile-stat-label', name), metricValue);
     grid.append(metric);
   }
   const details = el(ctx, 'div', 'profile-stat-breakdown');
@@ -251,8 +258,8 @@ export function syncDiverProfile(ctx: UiFactoryContext, node: HTMLElement, profi
   }
   if (cash !== undefined) {
     for (const row of node.querySelectorAll('.profile-id-fields .profile-detail-line')) {
-      if (row.querySelector('.profile-detail-label')?.textContent === '持有现金') {
-        const value = row.querySelector('.profile-detail-value');
+      if (row.querySelector('.profile-detail-label')?.textContent === '持有信用点') {
+        const value = row.querySelector('.profile-detail-amount');
         const nextCash = yen(cash);
         if (value && value.textContent !== nextCash) value.textContent = nextCash;
       }

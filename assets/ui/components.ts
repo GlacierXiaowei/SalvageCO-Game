@@ -135,13 +135,39 @@ export function popCloseButton(
   return btn;
 }
 
-/** 持有现金胶囊（ClWCE：256×50 深灰切角底板 + 黄标 ¥ 框 + 凝缩数字）。 */
+const creditStarSources = (['#000000', '#FFFFFF'] as const).map(color =>
+  'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    `<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3.2 12V7.6L7.6 3.2H12M20.8 12V16.4L16.4 20.8H12" stroke="${color}" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter"/><path d="M12 5.8L13.8 10.2L18.2 12L13.8 13.8L12 18.2L10.2 13.8L5.8 12L10.2 10.2Z" fill="${color}"/></svg>`));
+
+export function creditStar(ctx: UiFactoryContext, tone: 'dark' | 'light', inline = false): HTMLImageElement {
+  const icon = el(ctx, 'img', inline ? 'credit-star credit-star--inline' : 'credit-star');
+  icon.src = creditStarSources[tone === 'dark' ? 0 : 1];
+  icon.alt = '';
+  icon.draggable = false;
+  icon.setAttribute('aria-hidden', 'true');
+  return icon;
+}
+
+export function creditAmount(ctx: UiFactoryContext, amount: string, tone: 'dark' | 'light'): HTMLElement {
+  const root = el(ctx, 'span', 'credit-amount');
+  root.append(creditStar(ctx, tone, true), amount);
+  return root;
+}
+
+export function creditCopy(ctx: UiFactoryContext, tone: 'dark' | 'light', parts: readonly (string | number)[]) {
+  return parts.map(part => typeof part === 'number' ? creditAmount(ctx, part.toLocaleString('en-US'), tone) : part);
+}
+
+/** 持有信用点胶囊（ClWCE）。 */
 export function popCashCapsule(ctx: UiFactoryContext, amountText: string, className = ''): HTMLElement {
   const root = el(ctx, 'div', `pop-cash-capsule${className ? ` ${className}` : ''}`);
-  const badge = el(ctx, 'span', 'pop-cash-badge', '¥');
-  const value = el(ctx, 'span', 'pop-cash-value', `¥ ${amountText}`);
+  const badge = el(ctx, 'span', 'pop-cash-badge');
+  badge.append(creditStar(ctx, 'dark'));
+  const value = el(ctx, 'span', 'pop-cash-value', amountText);
   ctx.draw(root, (w, h) => ({ markup: pathSvg(chamferPolygonPath(w, h, 11), COLORS.capsuleDark) }));
-  root.append(badge, value);
+  const balance = el(ctx, 'span', 'credit-amount');
+  balance.append(creditStar(ctx, 'light', true), value);
+  root.append(badge, balance);
   return root;
 }
 
@@ -153,7 +179,9 @@ export function popDivePlate(ctx: UiFactoryContext, node: HTMLElement, cut: numb
 
 export function popDiveCash(ctx: UiFactoryContext, amount: string): HTMLElement {
   const root = popDivePlate(ctx, el(ctx, 'div', 'pop-dive-cash'), hud.cashCut, COLORS.darkControl);
-  root.append(el(ctx, 'span', 'pop-dive-cash-sign', '¥'), el(ctx, 'span', 'pop-dive-cash-amount', amount));
+  const sign = el(ctx, 'span', 'pop-dive-cash-sign');
+  sign.append(creditStar(ctx, 'light'));
+  root.append(sign, el(ctx, 'span', 'pop-dive-cash-amount', amount));
   return root;
 }
 

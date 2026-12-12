@@ -474,7 +474,7 @@ it('opens item detail modal, drops item, confirms safety box storage, and matche
   expect(view.entries()).toHaveLength(1);
   const [detail] = view.entries();
   expect(detail.querySelector('.dive-detail-title')?.textContent).toBe('[古董] 虫珀原石标本');
-  expect(detail.querySelector('.dive-detail-meta')?.textContent).toBe('0.8 kg    ¥ 37,500');
+  expect(detail.querySelector('.dive-detail-meta')?.textContent).toBe('0.8 kg    37,500');
   expect(detail.querySelector('.dive-detail-desc')?.textContent).toContain('翅脉');
   expect(detail.querySelector('.dive-detail-btn--drop')?.querySelector('.pop-shadow')).toBeNull();
 

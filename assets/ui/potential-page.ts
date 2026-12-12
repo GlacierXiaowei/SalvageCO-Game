@@ -1,12 +1,12 @@
 import { CORE_POTENTIAL_LEVELS, potentialUpgradeTerms, type CorePotentialLevelSpec, type CorePotentialState } from '../../src/logic/core-potential.ts';
-import { popBackButton, popButton, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
+import { creditAmount, popBackButton, popButton, popCashCapsule, popPanel, type UiFactoryContext } from './components.ts';
 import { chamferPolygonPath, el, plateFace, vectorPath } from './pop-plate.ts';
 import { CHAMFERS, COLORS, POTENTIAL_ART, POTENTIAL_LAYOUT, STROKES } from './tokens.ts';
 
 const levels = CORE_POTENTIAL_LEVELS.swimmer;
 const maxLevel = levels.length - 1;
 const swimmer = '游泳健将';
-export const potentialMoney = (amount: number) => '¥ ' + amount.toLocaleString('en-US');
+export const potentialMoney = (amount: number) => amount.toLocaleString('en-US');
 export const potentialPercent = (ratio: number) => Math.round(ratio * 100) + '%';
 
 function header(ctx: UiFactoryContext, money: number) {
@@ -122,7 +122,11 @@ function detail(ctx: UiFactoryContext, state: CorePotentialState) {
   const upgradeLabel = !terms ? '已满级' : terms.discounted ? (level === 0 ? '首次特惠解锁' : '首次特惠升级') : (level === 0 ? '解锁' : '升级');
   const upgrade = popButton(ctx, { label: upgradeLabel, tier: 'm',
     action: 'potential-upgrade', disabled: !terms, className: 'potential-upgrade' });
-  if (terms) upgrade.querySelector('.pop-btn-content')!.append(el(ctx, 'span', 'potential-upgrade-cost', potentialMoney(terms.cost)));
+  if (terms) {
+    const cost = el(ctx, 'span', 'potential-upgrade-cost');
+    cost.append(creditAmount(ctx, potentialMoney(terms.cost), 'dark'));
+    upgrade.querySelector('.pop-btn-content')!.append(cost);
+  }
   const carry = popButton(ctx, {
     label: level === 0 ? '未解锁主动技能' : equipped ? '已携带' : '携带', tier: 'm', variant: equipped ? 'selected' : 'default',
     action: 'potential-equip', disabled: level === 0, className: 'potential-equip',

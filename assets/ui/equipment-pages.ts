@@ -4,7 +4,7 @@ import { carriedToolView, emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE,
   type EquipmentBayView, type EquipmentGearView, type EquipmentId, type EquipmentStockView,
   type EquipmentToolView, type RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
 import { GOGGLES_REPAIR_PER_MINUTE, REPAIR_USE_PRICE } from '../../src/logic/consumable-slots.ts';
-import { popBackButton, popButton, popCashCapsule, popSidebarTab, popSquareSlot, type UiFactoryContext } from './components.ts';
+import { creditAmount, popBackButton, popButton, popCashCapsule, popSidebarTab, popSquareSlot, type UiFactoryContext } from './components.ts';
 import { lootIcon, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
 import { COLORS, CONTRACT_ART, EQUIPMENT_BAG_MIN_SLOTS, EQUIPMENT_COLORS, EQUIPMENT_DRAG_THRESHOLD, OFFSETS } from './tokens.ts';
 
@@ -114,7 +114,11 @@ function panel(ctx: Ctx, classes: string, label: string) {
 function amountButton(ctx: Ctx, label: string, amount: number | null, classes: string, onClick: () => void) {
   const btn = popButton(ctx, { label, ariaLabel: label, tier: 's', offset: OFFSETS.closeDark,
     className: 'equipment-amount ' + classes });
-  if (amount !== null) btn.querySelector('.pop-btn-content')!.append(node(ctx, 'span', 'equipment-amount-value', '¥ ' + money(amount)));
+  if (amount !== null) {
+    const value = node(ctx, 'span', 'equipment-amount-value');
+    value.append(creditAmount(ctx, money(amount), 'dark'));
+    btn.querySelector('.pop-btn-content')!.append(value);
+  }
   btn.addEventListener('click', onClick);
   return btn;
 }
@@ -211,7 +215,7 @@ function gearPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
   rows.append(...view.gear.map(gear => gearRow(ctx, gear, state, actions)));
   const repairAll = amountButton(ctx, '一键修复', view.repairCost, 'equipment-repair-all', () => actions.repair());
   repairAll.disabled = view.repairCost === 0 || view.money < REPAIR_POINT_PRICE;
-  if (view.repairCost > 0 && repairAll.disabled) repairAll.title = '现金不足';
+  if (view.repairCost > 0 && repairAll.disabled) repairAll.title = '信用点不足';
   const toggle = button(ctx, 'equipment-auto-repair', '每次下潜前自动修复', () => actions.autoRepair(!view.autoRepair));
   toggle.setAttribute('role', 'checkbox');
   toggle.setAttribute('aria-checked', String(view.autoRepair));
@@ -242,12 +246,12 @@ function gearPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
   if (id !== 'backpack') {
     const repair = amountButton(ctx, '修复', gear.repairCost, 'equipment-repair-one', () => actions.repair(id));
     repair.disabled = gear.repairCost === 0 || view.money < REPAIR_POINT_PRICE;
-    if (gear.repairCost > 0 && repair.disabled) repair.title = '现金不足';
+    if (gear.repairCost > 0 && repair.disabled) repair.title = '信用点不足';
     operations.append(repair);
   }
   const upgrade = amountButton(ctx, gear.next ? '升级' : '已满级', gear.next?.cost ?? null, 'equipment-upgrade', () => actions.upgrade(id));
   upgrade.disabled = !gear.next || view.money < gear.next.cost;
-  if (gear.next && view.money < gear.next.cost) upgrade.title = '现金不足';
+  if (gear.next && view.money < gear.next.cost) upgrade.title = '信用点不足';
   operations.append(upgrade);
   return [left.root, right.root, operations];
 }
@@ -405,8 +409,9 @@ function productButton(ctx: Ctx, product: Product, view: EquipmentBayView, state
   const highlighted = product.id === 'goggles' ? !!state.gogglesPending : selected;
   btn.setAttribute('aria-pressed', String(highlighted));
   const tile = popSquareSlot(ctx, { theme: 'light', selected: highlighted, iconSrc: itemIcon(product) });
-  btn.append(tile, node(ctx, 'span', 'equipment-product-name', product.name),
-    node(ctx, 'span', 'equipment-product-price', '¥ ' + money(product.price)));
+  const price = node(ctx, 'span', 'equipment-product-price');
+  price.append(creditAmount(ctx, money(product.price), 'dark'));
+  btn.append(tile, node(ctx, 'span', 'equipment-product-name', product.name), price);
   return btn;
 }
 function shopPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState, actions: EquipmentPageActions) {
@@ -425,14 +430,14 @@ function shopPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState,
     actions.repairCarried?.();
   });
   repairAll.disabled = view.carriedRepairCost === 0 || (view.carriedRepairMinUnit > 0 && view.money < view.carriedRepairMinUnit);
-  if (view.carriedRepairCost > 0 && repairAll.disabled) repairAll.title = '现金不足';
+  if (view.carriedRepairCost > 0 && repairAll.disabled) repairAll.title = '信用点不足';
   const buy = amountButton(ctx, '购买', total, 'equipment-buy', () => {
     if (carryBusy(state)) return;
     state.purchase = [...state.pending];
     actions.buy(state.purchase, state.gogglesPending);
   });
   buy.disabled = total === 0 || total > view.money;
-  if (total > view.money) buy.title = '现金不足';
+  if (total > view.money) buy.title = '信用点不足';
   operations.append(repairAll, buy);
   return [left.root, carryPanel(ctx, view, state, actions), operations];
 }

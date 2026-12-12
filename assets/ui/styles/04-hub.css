@@ -170,6 +170,8 @@
   font-weight: 800;
 }
 
+.hub-profile-money-value { display: inline-block; }
+
 .hub-profile-money {
   left: 274px;
   top: 66px;

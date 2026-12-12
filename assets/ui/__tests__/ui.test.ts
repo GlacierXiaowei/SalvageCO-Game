@@ -285,10 +285,10 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   view.click('open-profile');
   await view.openDialog('潜水员档案');
   expect(view.query('.profile-merit-number')?.textContent).toBe('0 / 80,000');
-  expect(view.query('.profile-summary-hint')?.textContent).toContain('距 Lv. 03 还差 ¥ 80,000');
+  expect(view.query('.profile-summary-hint')?.textContent).toContain('距 Lv. 03 还差 80,000');
   view.click('profile-rewards');
   await view.openDialog('等级与奖励');
-  expect(view.query('.profile-progress-hint')?.textContent).toBe('距 Lv. 03 还差 ¥ 80,000');
+  expect(view.query('.profile-progress-hint')?.textContent).toBe('距 Lv. 03 还差 80,000');
   expect(view.query('.profile-merit-number')?.textContent).toBe('0 / 80,000');
   expect(view.canvas.style.visibility).toBe('visible');
   const card1 = view.query('.profile-reward-card[data-level="1"]')!;
@@ -296,7 +296,7 @@ it('shows the selected promotion details, claims a reward, and returns to the di
   const card3 = view.query('.profile-reward-card[data-level="3"]')!;
   expect(card1.querySelector('.profile-reward-description')?.textContent).toBe('解锁免费合同');
   expect(card2.querySelector('.profile-reward-threshold-text')?.textContent).toBe('已达成');
-  expect(card3.querySelector('.profile-reward-threshold-text')?.textContent).toBe('本级需 ¥ 80,000');
+  expect(card3.querySelector('.profile-reward-threshold-text')?.textContent).toBe('本级需 80,000');
   expect(card1.querySelector('.profile-reward-status')?.textContent).toBe('实习打捞员');
   expect(card2.querySelector('.profile-reward-status')?.textContent).toBe('见习潜水员');
   expect(card3.querySelector('.profile-reward-status')?.textContent).toBe('正式打捞员');
@@ -354,7 +354,7 @@ it('opens career data, switches tabs and refreshes expandable history after a st
   view.send();
   const card = view.query('.profile-details-history-card')!;
   expect(card.textContent).toContain('11-29 13:10  08:46');
-  expect(card.textContent).toContain('+¥ 12,400');
+  expect(card.textContent).toContain('+12,400');
   const body = card.querySelector<HTMLElement>('.profile-details-expanded')!;
   const vector = card.querySelector<HTMLImageElement>('.pop-vector')!;
   vi.stubGlobal('getComputedStyle', (element: HTMLElement) => element.style);
@@ -365,7 +365,7 @@ it('opens career data, switches tabs and refreshes expandable history after a st
   const expandedVector = vector.src;
   expect(decodeURIComponent(expandedVector)).toContain('L1244 236');
   expect(body.textContent).toContain('鮟鱇 ×2');
-  expect(body.textContent).toContain('¥ 800');
+  expect(body.textContent).toContain('800');
   expect(body.querySelectorAll('.profile-details-tile-square')).toHaveLength(2);
   view.send();
   expect(view.query('.profile-details-history-card')).toBe(card);
@@ -584,6 +584,6 @@ it('animates hub badge hover/press, profile stagger, cover dropdown, avatar swit
   await vi.waitFor(() => expect(view.session.company.profile.claimedLevels).toContain(2), { interval: 5 });
   expect(view.animateCalls.some(c => c.el === rewards.querySelector('.profile-reward-card[data-level="2"]') && c.frames.every(f => f.transform === undefined))).toBe(true);
   expect(view.animateCalls.some(c => c.el.classList.contains('profile-reward-art-image'))).toBe(true);
-  expect(view.animateCalls.some(c => c.el.classList.contains('hub-profile-money') && c.frames.every(f => f.transform === undefined))).toBe(true);
+  expect(view.animateCalls.some(c => c.el.hasAttribute('data-company-money') && c.frames.every(f => f.transform === undefined))).toBe(true);
   await vi.waitFor(() => expect(view.query('.hub-profile--badge .hub-profile-reward-dot')?.hidden).toBe(true), { interval: 5 });
 });

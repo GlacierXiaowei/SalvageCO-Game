@@ -5,7 +5,7 @@ import { COMBAT, ITEMS, RULES } from '../../src/data/config.ts';
 import { ZH, itemName, money } from '../../src/data/zh.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
-import { popButton, popCloseButton, popPanel, popSquareSlot, type UiFactoryContext } from './components.ts';
+import { creditAmount, popButton, popCloseButton, popPanel, popSquareSlot, type UiFactoryContext } from './components.ts';
 import { leavePanelMotion, preparePanelEnter, resetPanelMotion, startPanelEnter, type PanelMotionTarget } from './panel-motion.ts';
 import { chamferPolygonPath, iconImg, plateFace } from './pop-plate.ts';
 import type { PopMotionController } from './pop-motion.ts';
@@ -110,6 +110,7 @@ function renderDetailShell(
     readonly titleColor: string;
     readonly titleText: string;
     readonly metaText: string;
+    readonly price?: number;
     readonly descText?: string;
     readonly actions?: HTMLElement;
   },
@@ -151,6 +152,7 @@ function renderDetailShell(
   const meta = ctx.doc.createElement('div');
   meta.className = 'dive-detail-meta';
   meta.textContent = opts.metaText;
+  if (opts.price !== undefined) meta.append(creditAmount(ctx, money(opts.price), 'light'));
 
   face.append(close, iconBox, title, meta);
   if (opts.descText) {
@@ -197,7 +199,8 @@ export function renderItemDetailModal(
     iconColor: qualityColor,
     titleColor: qualityColor,
     titleText: itemName(item),
-    metaText: `${item.kg} kg    ¥ ${money(item.price)}`,
+    metaText: `${item.kg} kg    `,
+    price: item.price,
     descText: ZH.itemDescs[item.id],
     actions,
   });

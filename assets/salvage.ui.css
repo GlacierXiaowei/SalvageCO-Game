@@ -2027,7 +2027,12 @@ button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop
   height: 18px;
 }
 
-/* 持有现金胶囊（ClWCE） */
+.credit-star { display: inline-block; width: 1em; height: 1em; flex: none; }
+.credit-star--inline { vertical-align: -0.15em; margin-right: 0.2em; }
+.credit-amount { white-space: nowrap; }
+.pop-cash-capsule > .credit-amount { position: relative; font-size: var(--fx-font-size-title-lg); }
+
+/* 持有信用点胶囊（ClWCE） */
 .pop-cash-capsule {
   position: relative;
   display: inline-flex;
@@ -2056,6 +2061,7 @@ button[data-pop-layered="true"].is-key-pressed:not(:disabled) > .pop-face > .pop
 
 .pop-cash-value {
   position: relative;
+  display: inline-block;
   font-family: var(--fx-font-ui-condensed);
   font-size: var(--fx-font-size-title-lg);
   font-weight: 900;
@@ -3807,6 +3813,8 @@ button.pop-slot {
   font-size: 19px;
   font-weight: 800;
 }
+
+.hub-profile-money-value { display: inline-block; }
 
 .hub-profile-money {
   left: 274px;
@@ -8085,6 +8093,22 @@ button.pop-slot {
   white-space: pre-line;
 }
 
+.treasure-rule-row:not(:nth-child(3)) .treasure-rule-copy { white-space: nowrap; }
+
+.treasure-info-notice {
+  position: absolute;
+  top: var(--fx-treasure-modal-confirm-y);
+  left: var(--fx-treasure-modal-body-x);
+  width: calc(var(--fx-treasure-modal-confirm-x) - var(--fx-treasure-modal-body-x));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: var(--fx-size-btn-m-h);
+  margin: 0;
+  color: var(--fx-color-text-muted);
+  font-size: var(--fx-font-size-caption);
+}
+
 .treasure-info-confirm {
   position: absolute;
   top: var(--fx-treasure-modal-confirm-y);
@@ -8306,11 +8330,9 @@ button.pop-slot {
 .treasure-prize-icon > :not(.pop-vector) { position: relative; }
 
 .treasure-prize-yen {
-  color: var(--fx-color-ink);
-  font-family: var(--fx-font-ui-condensed);
+  display: grid;
+  place-items: center;
   font-size: var(--fx-treasure-reward-yen-font);
-  font-weight: 900;
-  line-height: 1.2;
 }
 
 .treasure-prize-ticket {

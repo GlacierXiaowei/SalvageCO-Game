@@ -129,11 +129,11 @@ it('routes through the treasure machine, explains the rules and blocks underfund
   expect(v.canvas.style.visibility).toBe('visible');
   v.click('treasure-info');
   const info = v.modal()!.textContent!;
-  for (const label of ['开启条件', '单次消耗', '保底机制', '白色品质', '蓝色品质', '紫色品质', '金色品质', '红色品质', '¥ 30,000', '¥ 200,000', '¥ 1,200,000', '¥ 50,000,000', '500,000', '每 30 抽必出紫色及以上品质物品', '每 60 抽必出金色及以上品质物品']) {
+  for (const label of ['开启条件', '单次消耗', '保底机制', '白色品质', '蓝色品质', '紫色品质', '金色品质', '红色品质', '30,000', '200,000', '1,200,000', '80,000,000（0.4%）', '500,000', '（68.0%）', '（24.0%，含刷新券 10.0%）', '（6.0%）', '（1.6%）', '奖池产出均为游戏内虚拟货币和道具，无真实价值', '每 30 抽必出紫色及以上品质物品', '每 60 抽必出金色及以上品质物品']) {
     expect(info).toContain(label);
   }
   expect(info).not.toContain('皮肤');
-  expect(info).not.toMatch(/\d\s*[%％]/);
+  expect(info.match(/\d+\.\d%/g)).toEqual(['68.0%', '24.0%', '10.0%', '6.0%', '1.6%', '0.4%']);
   v.esc();
   await v.wait(() => expect(v.modal()).toBeNull());
 

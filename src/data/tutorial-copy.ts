@@ -5,7 +5,7 @@ export const TUTORIAL_COPY = {
   game: '游戏',
   skip: '跳过新手教程',
   normalDescription: '普通模式也就是标准模式，适用于所有玩家',
-  fastDescription: '快速模式适合希望快速体验游戏的评委大大和玩家，将提前解锁大部分成长进度与 S 级合同，并获得大量金钱',
+  fastDescription: '快速模式适合希望快速体验游戏的评委大大和玩家，将提前解锁大部分成长进度与 S 级合同，并获得大量信用点',
   skipHint: '若要跳过新手教程，请在设置中调整',
   locked: '该选项仅能在开始界面进行调整，且仅对新游戏生效',
   hint: '点击空白处或空格以继续',
@@ -69,6 +69,6 @@ export const TUTORIAL_COPY = {
   fullTools: '本来是想要让你修复一下武器和道具，不过当前状态完好，无需修复',
   tools: '点击一键修复随身武器和道具',
   combinedRepair: '点击切换到购买页面，修复随身武器和道具',
-  backpack: '在背包页面，你可以调整自己的装备并出售藏品换取现金',
+  backpack: '在背包页面，你可以调整自己的装备并出售藏品换取信用点',
   finish: '新手教程到此结束，接下来请好好享受你的打捞生涯吧',
 } as const;

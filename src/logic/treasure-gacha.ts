@@ -88,7 +88,7 @@ export const TREASURE_CASH = {
   blue: 30_000,
   purple: 200_000,
   gold: 1_200_000,
-  red: 50_000_000,
+  red: 80_000_000,
 } as const;
 
 export const TREASURE_TICKET_AMOUNT = 1;
@@ -150,7 +150,7 @@ const cashReward = (
   amount: number,
   triggeredPity: TreasureRewardResult['triggeredPity'] = null,
 ): TreasureRewardResult => ({
-  kind: 'cash', rarity, name: '现金', amount, convertedFromDuplicate: false, triggeredPity,
+  kind: 'cash', rarity, name: '信用点', amount, convertedFromDuplicate: false, triggeredPity,
 });
 
 function settleReward(company: Company, rng: Rng): TreasureRewardResult {
