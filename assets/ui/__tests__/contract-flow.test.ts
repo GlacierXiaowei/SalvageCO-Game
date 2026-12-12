@@ -38,6 +38,7 @@ async function mount() {
   Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
 
   const session = createSession(11);
+  session.contractGuideSeen = true;
   session.company.profile.merit = 25000;
   session.company.refreshTickets = 3;
   const actions: Array<{ action: string; offerId?: string }> = [];
@@ -245,6 +246,7 @@ it('plays integer margin spatial transitions without transform on text and prese
   Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
 
   const session = createSession(11);
+  session.contractGuideSeen = true;
   session.company.profile.merit = 25000;
   session.company.refreshTickets = 3;
   let startSeq = 0;
@@ -799,6 +801,7 @@ it('rolls only .contracts-track on refresh with tickets, locks reentrancy, block
   Object.defineProperty(doc.body, 'getBoundingClientRect', { value: () => STAGE });
 
   const session = createSession(11);
+  session.contractGuideSeen = true;
   session.company.profile.merit = 25000;
   session.company.refreshTickets = 3;
   const sentActions: string[] = [];

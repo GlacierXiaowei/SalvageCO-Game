@@ -146,6 +146,10 @@ export function createSpatialRouter(
       return true;
     }
     if (treasure.handleAction(action) || potential.handleAction(action)) return true;
+    if (action === 'contract-info' && deps.basePage === 'contracts') {
+      pushModal({ kind: 'contract-info' });
+      return true;
+    }
     if (action === 'contract-back') {
       backFromContractPage();
       return true;
@@ -344,6 +348,8 @@ export function createSpatialRouter(
         pendingOfferId = offer.id;
         post({ action: 'select-offer', offerId: offer.id });
       }
+    } else if (action === 'contract-info' && station === 'contracts') {
+      pushModal({ kind: 'contract-info' });
     } else if (action === 'contract-refresh' && station === 'contracts') {
       if (!state.refreshTickets) pushModal({ kind: 'contract-feedback', reason: 'tickets' });
       else void refreshContractBoard();
@@ -580,6 +586,7 @@ export function createSpatialRouter(
           spatialFrom = null;
           spatialTarget = null;
           deps.deferRouteRender = false;
+          if (to === 'contracts' && deps.basePage === 'contracts') render();
         }
       }
     })();

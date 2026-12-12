@@ -19,8 +19,8 @@ export interface ContractOffer {
   outputs: readonly ItemId[];
 }
 
-const shallow = ['L0', 'B1'];
-const full = [...shallow, 'B2'];
+const shallow = ['L0', 'L+1', 'L+2'];
+const full = ['L0', 'B1', 'B2', 'L+1', 'L+2'];
 type Listing = Omit<ContractOffer, 'id' | 'tier' | 'outputs'> & { outputs: readonly Quality[] };
 
 const redOutputs = ['red', 'red', 'gold', 'gold', 'purple', 'purple'] as const;

@@ -44,6 +44,7 @@ function routeSlideSpecs(route: SpatialRoute, phase: 'enter' | 'leave', directio
   if (route === 'contracts') {
     return [
       { selector: '.contracts-header', prop: 'margin-top', delta: -100 },
+      { selector: '.contract-info', prop: 'margin-top', delta: MOTION.routeHeaderOffset },
       { selector: '.contracts-actions', prop: 'margin-top', delta: 180 },
       { selector: '.contracts-pager--prev', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },
       { selector: '.contracts-pager--next', prop: 'opacity', delay: phase === 'enter' ? 100 : 0 },

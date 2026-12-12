@@ -22,6 +22,10 @@ it('keeps the equipment checkbox and full durability treatment on shared layout 
   expect(UI_CSS_VARIABLES['--fx-eq-detail-meter-inset']).toBe('2px');
   expect(UI_CSS_VARIABLES['--fx-eq-meter-gap']).toBe('2px');
   expect(UI_CSS_VARIABLES['--fx-eq-detail-meter-gap']).toBe('3px');
+  expect(UI_CSS_VARIABLES['--fx-board-info-width']).toBe('120px');
+  expect(UI_CSS_VARIABLES['--fx-board-info-height']).toBe('44px');
+  expect(UI_CSS_VARIABLES['--fx-board-info-cut']).toBe('8px');
+  expect(css).toMatch(/\.contract-info\s*\{[^}]*width:\s*var\(--fx-board-info-width\)/);
   expect(css).toMatch(/\.equipment-durability-track\s*\{[^}]*padding:\s*var\(--equipment-meter-gap\)/);
   expect(css).toMatch(/\.equipment-durability-fill\[data-full="true"\]\s*\{\s*clip-path: polygon/);
   expect(css).toMatch(/\.equipment-durability-fill\[data-full="false"\]\s*\{\s*clip-path: polygon/);

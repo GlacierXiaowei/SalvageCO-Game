@@ -13,6 +13,7 @@ import { cancelTweens, tweenFrames, type TweenHandle } from './tween.ts';
 import type { PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
 import type { PublicItem } from '../../src/logic/projection.ts';
 import type { CarriedValidationIssue } from '../../src/logic/shell-packs.ts';
+import { renderContractInfo } from './contract-pages.ts';
 import { renderItemDetailModal, renderToolDetailModal, type ToolDetailSpec } from './dive-inventory.ts';
 import { renderPotentialDetails, renderPotentialFeedback, renderPotentialInfo } from './potential-modals.ts';
 import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
@@ -24,6 +25,7 @@ export type ModalSpec =
   | { readonly kind: 'settings' | 'settings-reset' | 'new' | 'exit' | 'hub-menu' }
   | { readonly kind: 'tutorial-notice'; readonly message: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
+  | { readonly kind: 'contract-info' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
   | { readonly kind: 'loadout-feedback'; readonly issue: CarriedValidationIssue }
   | { readonly kind: 'potential-info' | 'potential-details' }
@@ -307,6 +309,8 @@ export function createModalContent(
         return renderTreasureInfo(uiCtx);
       case 'treasure-threshold':
         return renderTreasureThreshold(uiCtx, modal.count, modal.threshold);
+      case 'contract-info':
+        return renderContractInfo(uiCtx);
       case 'contract-feedback': {
         const { reason } = modal;
         const title = reason === 'tickets' ? '刷新合同' : reason === 'scene' ? '下潜失败' : '签署合同';

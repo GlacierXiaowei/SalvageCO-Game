@@ -33,7 +33,7 @@ import { swimDelta } from '../../src/logic/movement.ts';
 import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
 import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand, applyProfileCommand, applyTestAccountPreset, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
-  canEditSkipTutorial, completeTutorial, createNewGame, enterSavedGame, recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, setSessionGameMode, setSkipTutorial, startDive } from '../../src/logic/session.ts';
+  canEditSkipTutorial, completeTutorial, createNewGame, enterSavedGame, markContractGuideSeen, recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, setSessionGameMode, setSkipTutorial, startDive } from '../../src/logic/session.ts';
 import { TUTORIAL_CHECKPOINT, TUTORIAL_CHEST, TUTORIAL_SUB } from '../../src/data/tutorial-ship.ts';
 import {
   activeTutorialWaypoint, checkWaypointArrival, createTutorialArena, createTutorialSceneState, openTutorialGate, stepTutorialScene,
@@ -604,6 +604,7 @@ const player: Plugin = {
         else if (data.action === 'set-skip-tutorial' && typeof data.value === 'boolean') {
           setSkipTutorial(session, data.value);
         }
+        else if (data.action === 'contract-guide-seen') markContractGuideSeen(session);
         else if (data.action === 'tutorial-complete' && session.tutorialPhase === 'lobby_outro') completeTutorial(session);
         else if (data.action === 'tutorial-gate' && diving() && state.tutorialGates) {
           const patch = data.gates && typeof data.gates === 'object' ? data.gates : data;
