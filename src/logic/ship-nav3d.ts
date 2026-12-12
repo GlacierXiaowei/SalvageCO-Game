@@ -112,9 +112,13 @@ export class ShipNav {
       for(let y=Math.floor(a[1]/CELL);y<=Math.floor(b[1]/CELL);y++)
         for(let z=Math.floor(a[2]/CELL);z<=Math.floor(b[2]/CELL);z++)fn(bin(x,y,z));
   }
-  region(p:Point){return this.gallery.regions.find(r=>inside(p,r));}
+  private get contains(){
+    return (this.gallery as ShipGallery & {contains?:(r:Region,p:Point)=>boolean}).contains;
+  }
+  region(p:Point){return this.gallery.regions.find(r=>this.contains?this.contains(r,p):inside(p,r));}
   /** Open sea: further than SEA_MARGIN from every cabin box (breach and boarding openings lead here). */
   outsideShip(p:Point){
+    if(this.contains)return !this.region(p);
     return this.gallery.regions.every(r=>Math.hypot(
       Math.max(r.min[0]-p[0],p[0]-r.max[0],0),Math.max(r.min[1]-p[1],p[1]-r.max[1],0),Math.max(r.min[2]-p[2],p[2]-r.max[2],0))>SEA_MARGIN);
   }
@@ -127,6 +131,7 @@ export class ShipNav {
   /** Floors of both cabins match: used for sound / alarm checks that must not leak through deck plates. */
   sameDeck(a:Point,b:Point){
     const ra=this.region(a),rb=this.region(b);
+    if(ra&&rb&&'deck' in ra&&'deck' in rb)return ra.deck===rb.deck;
     return !!ra&&!!rb&&Math.abs(ra.min[1]-rb.min[1])<.5;
   }
   /** Real 3D link between cabins: same box, or vertical extents overlapping (a tall cargo hold spans two decks). */
@@ -210,6 +215,7 @@ export class ShipNav {
   }
   canMove(k:Kind,a:Point,b:Point,face=-1,transition=false){
     const r=this.region(b);if(!r||r.shaft)return false;
+    if(this.contains&&!this.sameDeck(a,b))return false;
     if(face>=0&&!transition&&!this.onSurface(k,b,face,r))return false;
     if(bodies[k].mode==='swim3d'&&!this.hasHeadroom(k,b,r))return false;
     const e=this.extent(k,face);
@@ -346,12 +352,14 @@ export class ShipNav {
         if(mode!=='swim3d'){
           for(const h of [.13,.19,.25,.32,.39]){
             const p:Point=[x,r.min[1]+h+e[1],z];
+            if(this.contains&&!this.contains(r,p))continue;
             if(this.horizontalClearance(p,e[1]*2)>=e[0]){add(p,r);break;}
           }
         }else{
           const yCap=r.max[1]-swimTopExtent(k)-SWIM_HEADROOM,tall=r.max[1]-r.min[1]>5;
           for(let y=r.min[1]+e[1]+.2;y<yCap;y+=tall&&y>r.min[1]+3.2?1:.5){
-            const p:Point=[x,y,z];if(this.clear(p,p,e)&&this.hasHeadroom(k,p,r))add(p,r);
+            const p:Point=[x,y,z];if(this.contains&&!this.contains(r,p))continue;
+            if(this.clear(p,p,e)&&this.hasHeadroom(k,p,r))add(p,r);
           }
         }
       }
@@ -362,7 +370,7 @@ export class ShipNav {
       for(let t=f.span[0]+.3;t<f.span[1];t+=.5)for(let y=f.bottom+.55;y<=f.top-.35;y+=.5){
         for(const margin of [.03,.16,.29]){
           const p:Vec=[0,y,0];p[f.axis]=f.at+f.sign*(e[1]+margin);p[lat]=t;
-          if(inside(p,r)&&this.clear(p,p,this.extent(k,i))){add(p,r,i);break;}
+          if((this.contains?this.contains(r,p):inside(p,r))&&this.clear(p,p,this.extent(k,i))){add(p,r,i);break;}
         }
       }
     });
