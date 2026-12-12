@@ -129,6 +129,7 @@ it('registers every SVG icon, PNG plate, item icon, tool icon and matches meta r
 
 it('keeps tokens.ts CSS variables synchronized with salvage.ui.css and computes 1920x1080 stage scale', async () => {
   const css = await source('salvage.ui.css');
+  expect(UI_CSS_VARIABLES['--fx-color-contract-red']).toBe('#FF334B');
   for (const [varName, value] of Object.entries(UI_CSS_VARIABLES)) {
     expect(css, varName).toContain(`${varName}: ${value};`);
   }

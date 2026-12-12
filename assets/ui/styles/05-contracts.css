@@ -240,11 +240,11 @@
   transform: rotate(var(--fx-contract-stamp-tilt));
 }
 
-.contract-stamp[data-tier="B"] { color: var(--fx-color-contract-grade-b); }
-.contract-stamp[data-tier="A"] { color: var(--fx-color-accent-cyan); }
-.contract-stamp[data-tier="S"] { color: var(--fx-color-accent-magenta); }
+.contract-stamp[data-tier="B"],
+.contract-stamp[data-tier="A"] { color: var(--fx-color-contract-blue); }
+.contract-stamp[data-tier="S"] { color: var(--fx-color-contract-purple); }
 .contract-stamp[data-tier="SS"] { color: var(--fx-color-contract-gold); }
-.contract-stamp[data-tier="SSS"] { color: var(--fx-color-contract-purple); }
+.contract-stamp[data-tier="SSS"] { color: var(--fx-color-contract-red); }
 
 .contract-stamp[data-tier="SS"],
 .contract-stamp[data-tier="SSS"] {

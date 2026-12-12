@@ -44,11 +44,11 @@ const listings: Record<ContractId, Listing> = {
     briefing: '“B国最伟大的打捞公司，高价值海域，极低风险作业（大概）。”', risk: '怪群密度显著拉高',
     outputs: redOutputs },
   SS: { fee: 120000, estMin: 400000, estMax: 850000, layers: full,
-    title: ZH.contractName('SS'), location: '黑礁海沟', client: '海神重工打捞分部',
+    ...ZH.highTierContracts.SS,
     briefing: ZH.briefs.SS, risk: '高压怪潮',
     outputs: redOutputs },
   SSS: { fee: 300000, estMin: 1200000, estMax: null, layers: full,
-    title: ZH.contractName('SSS'), location: '黑礁海沟', client: '海神重工打捞分部',
+    ...ZH.highTierContracts.SSS,
     briefing: ZH.briefs.SSS, risk: '极限怪潮',
     outputs: redOutputs },
 };

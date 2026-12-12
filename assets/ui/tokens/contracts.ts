@@ -167,9 +167,10 @@ export const CONTRACT_ART = {
 } as const;
 
 export const CONTRACT_GRADE_COLORS = {
-  b: '#7C3AED',
   blue: '#0284C7',
+  purple: '#9333EA',
   gold: '#D97706',
+  red: '#FF334B',
 } as const;
 
 export const CONTRACT_CSS_VARIABLES = {
@@ -177,9 +178,9 @@ export const CONTRACT_CSS_VARIABLES = {
   '--fx-contract-stamp-tilt': `${CONTRACT_ART.stampTilt}deg`,
   '--fx-color-contract-slate': '#64748B',
   '--fx-color-contract-blue': CONTRACT_GRADE_COLORS.blue,
-  '--fx-color-contract-purple': '#9333EA',
-  '--fx-color-contract-grade-b': CONTRACT_GRADE_COLORS.b,
+  '--fx-color-contract-purple': CONTRACT_GRADE_COLORS.purple,
   '--fx-color-contract-gold': CONTRACT_GRADE_COLORS.gold,
+  '--fx-color-contract-red': CONTRACT_GRADE_COLORS.red,
   '--fx-color-prep-slot': '#F4F7FA',
   '--fx-color-prep-slot-empty': '#171B284D',
   '--fx-color-prep-sheen': '#FFFFFF33',

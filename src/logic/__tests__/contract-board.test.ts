@@ -6,6 +6,18 @@ import { applySave, SAVE_VERSION, toSave } from '../save.ts';
 import { abortDive, cancelFailedLaunch, createSession, finishDive, launch, refreshBoard, returnToBase, selectOffer } from '../session.ts';
 
 describe('contract board', () => {
+  it('generates the approved SS and SSS listing copy verbatim', () => {
+    const board = generateContractBoard(17, 'SSS');
+    expect(board.find(offer => offer.tier === 'SS')).toMatchObject({
+      title: '金锚号远洋货轮抢险', location: '断崖海脊 -260m',
+      client: '黑潮资产保全局', briefing: '“如果存活率高一些的话，这个合同还会更加抢手”',
+    });
+    expect(board.find(offer => offer.tier === 'SSS')).toMatchObject({
+      title: '皇家海神号沉船打捞', location: '深渊断层 -340m',
+      client: '匿名海外收藏家委托', briefing: '“你说这么肥的单子，为什么公司不自己去打捞呢......”',
+    });
+  });
+
   it('keeps each rank’s quality mix while varying its representative items', () => {
     const expected = {
       C: 'blue blue blue white white white',

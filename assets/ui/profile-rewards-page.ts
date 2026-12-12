@@ -87,7 +87,8 @@ export function cardStatus(ctx: UiFactoryContext, level: Level, container: HTMLE
 }
 
 const LICENSE_COLORS = {
-  C: COLORS.ink, B: CONTRACT_GRADE_COLORS.b, A: CONTRACT_GRADE_COLORS.blue, S: CONTRACT_GRADE_COLORS.gold, SS: COLORS.accentCyan, SSS: COLORS.accentMagenta,
+  C: COLORS.ink, B: CONTRACT_GRADE_COLORS.blue, A: CONTRACT_GRADE_COLORS.blue,
+  S: CONTRACT_GRADE_COLORS.purple, SS: CONTRACT_GRADE_COLORS.gold, SSS: CONTRACT_GRADE_COLORS.red,
 } as const;
 
 function contractIcon(ctx: UiFactoryContext, license: NonNullable<Level['license']>) {
