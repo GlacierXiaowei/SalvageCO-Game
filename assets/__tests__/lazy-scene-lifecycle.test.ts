@@ -14,6 +14,7 @@ import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
 import { resolveGameEntity } from '../shared/scene-refs.ts';
 import worldPack, { combatView, objects, scene, soundView } from '../world/world.pack.ts';
 import { isDiveWarmupFrame } from '../../src/view/dive-render-warmup.ts';
+import { collectibleAssetRefs } from '../collectibles.pack.ts';
 
 it('authors separate dive, gallery and lab assets with no old hub entities', async () => {
   expect(Object.keys(makeScene().entities).find(key => /^(hub-|lab-|gallery-)/.test(key))).toBeUndefined();
@@ -122,11 +123,13 @@ async function fixture(withResourceViews = false) {
     return [programFor(name), name === 'sound-view' || withResourceViews ? unpack(entry.config) : {}];
   }));
   const resourceLeases = new Set<number>();
+  const materialLoads: string[] = [];
   let nextResource = 1000;
   ctx.provide('assets', {
     parseGuid: (guid: string) => guid,
     async load(guid: GuidString, kind: string) {
       if (kind === 'mesh' || kind === 'material') {
+        if (kind === 'material') materialLoads.push(guid);
         expect(withResourceViews).toBe(true);
         resourceLeases.add(++nextResource);
         return ok(nextResource);
@@ -175,7 +178,7 @@ async function fixture(withResourceViews = false) {
   };
   const tick = () => world.update(0).unwrap();
   return { ctx, world, fork, post, hasBody, teleport, gate, counts, requests, leases, mounted, release, pauseLoad, dispose, states, resourceLeases, tick, mountHeld: () => mountHeld(),
-    rejectLoad: () => { failLoad = true; },
+    materialLoads, rejectLoad: () => { failLoad = true; },
     pauseUnload: () => {
       let resume!: () => void;
       unloading = new Promise<void>(resolve => { resume = resolve; });
@@ -280,6 +283,9 @@ it('projects asset milestones before binding, then clears progress when setup is
     expect(f.resourceLeases.size).toBe(0);
     resume();
     await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneReady: false, sceneLoadProgress: 80 }));
+    const loot = collectibleAssetRefs().materials.map(ref => ref.$asset);
+    expect(loot).toHaveLength(17);
+    expect(f.materialLoads.filter(guid => loot.some(id => id === guid)).sort()).toEqual(loot.sort());
     const reports = f.states.filter(s => s.sceneMode === 'dive' && s.sceneLoadProgress);
     const nodes = [...new Set(reports.map(s => s.sceneLoadProgress!))];
     expect(nodes).toEqual([...nodes].sort((a, b) => a - b));

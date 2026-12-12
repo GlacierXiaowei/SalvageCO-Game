@@ -962,7 +962,9 @@ const player: Plugin = {
                 const speed = combat.rush ? 0 : combat.charging || combat.sawing ? ARSENAL.saw.moveScale : 1;
                 const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag),
                   dt * speed * state.potentialModifiers.swimSpeedMultiplier, state.capacityKg);
-                pw.moveAndSlide(entity, vec3.create(...delta));
+                if (!state.freighterMoveReady || state.freighterMoveReady(delta)) {
+                  pw.moveAndSlide(entity, vec3.create(...delta));
+                }
                 state.position = readPosition();
                 recordDiveDepth(session, state.position[1]);
                 const interactPressed = fLatch.consume(), takeAll = gLatch.consume();
@@ -1040,7 +1042,8 @@ const player: Plugin = {
                 }
                 if (combat.position !== state.position) {
                   const from = state.position, to = combat.position;
-                  pw.moveAndSlide(entity, vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]));
+                  const rush = vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]);
+                  if (!state.freighterMoveReady || state.freighterMoveReady(rush)) pw.moveAndSlide(entity, rush);
                   state.position = readPosition();
                   combat.position = state.position;
                 }

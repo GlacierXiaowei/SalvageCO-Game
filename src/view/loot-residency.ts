@@ -108,7 +108,8 @@ export function createLootResidency(assets: Assets, catalog: ItemRefs) {
       const refs = counts(keys);
       for (const [key, entry] of entries) {
         entry.refs = refs.get(key) ?? 0;
-        if (!entry.refs && isReady(key)) release(key);
+        // Material copies belong to the scene. Only meshes follow the nearby loot set.
+        if (!entry.refs && meshes.has(key)) release(key);
       }
       for (const [key, count] of refs) {
         if (loading >= LOAD_CONCURRENCY) break;
