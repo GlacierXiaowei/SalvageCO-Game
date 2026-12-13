@@ -188,7 +188,7 @@ function effectText(gear: EquipmentGearView, next: boolean) {
   const atMax = gear.level + Number(next) === gear.maxLevel;
   const plus = (delta: number, unit = '') => next ? ` (+${delta}${unit})` : '';
   if (gear.id === 'suit') {
-    if (atMax) return `局内血量上限  ${level.value}（恒定满血）\n永久不掉耐久、免修`;
+    if (atMax) return `局内血量上限  ${level.value}\n永久不掉耐久、免修`;
     const floor = next ? '耐久为 0 时血量上限' : '耐久为 0 时，血量上限';
     return `局内血量上限  ${level.value}${plus(level.value - gear.current.value)}\n${floor}  ${level.floor}${plus(level.floor - gear.current.floor)}`;
   }

@@ -6,7 +6,7 @@ import {
   equipmentView, equipFromBagToCarried, moveCarriedSlot, NIGHT_VISION_MAX_SECONDS, repairAllEquipment,
   repairPortableEquipment, sellEquipmentItems, unequipCarriedSlot, upgradeEquipment,
 } from '../equipment-bay.ts';
-import { createDive, damage, repair, stepDive, storeInSafetyBox, toggleDiveNightVision } from '../dive.ts';
+import { createDive, damage, registerRedDoor, repair, stepDive, storeInSafetyBox, toggleDiveNightVision } from '../dive.ts';
 import { plain } from '../loot.ts';
 import { publicDive, publicSession } from '../projection.ts';
 import { applySave, parseSave, toSave } from '../save.ts';
@@ -39,9 +39,9 @@ describe('equipment bay', () => {
   });
   it.each([
     ['suit', [100, 105, 110, 115, 125], [5000, 10000, 50000, 100000]],
-    ['helmet', [600, 690, Infinity], [10000, 50000]],
+    ['helmet', [360, 450, Infinity], [10000, 50000]],
     ['backpack', [15, 20, 25, 30, 35], [30000, 150000, 750000, 3750000]],
-    ['oxygen', [360, 390, 420, 450, 480], [80000, 400000, 2000000, 5000000]],
+    ['oxygen', [360, 390, 420, 480, 540], [80000, 400000, 2000000, 5000000]],
   ] as const)('upgrades %s through the published levels and prices', (id, values, prices) => {
     const c = createCompany();
     c.money = 20_000_000;
@@ -61,9 +61,9 @@ describe('equipment bay', () => {
   it('interpolates worn equipment and locks full durability at the suit and helmet caps', () => {
     const c = createCompany();
     c.equipment.durability = { suit: 12, helmet: 10, oxygen: 5 };
-    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 87, lightSeconds: 510, oxygenSeconds: 292.5, capacityKg: 15 });
+    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 87, lightSeconds: 306, oxygenSeconds: 292.5, capacityKg: 15 });
     c.equipment.durability = { suit: 0, helmet: 0, oxygen: 0 };
-    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 75, lightSeconds: 450, oxygenSeconds: 270 });
+    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 75, lightSeconds: 270, oxygenSeconds: 270 });
     c.money = 20_000_000;
     for (const [id, count] of [['suit', 4], ['helmet', 2], ['backpack', 4]] as const)
       for (let i = 0; i < count; i++) expect(upgradeEquipment(c, id)).toBe(true);
@@ -371,7 +371,7 @@ describe('equipment bay', () => {
       maxNightVisionSeconds: NIGHT_VISION_MAX_SECONDS, lightSeconds: 100,
     });
     expect(publicDive(d)).toMatchObject({ hasNightVision: true, nightVisionActive: true });
-    expect(publicDive(d).nightVisionRatio).toBeCloseTo(10 / 420);
+    expect(publicDive(d).nightVisionRatio).toBeCloseTo(10 / 360);
 
     // Above water: neither drains.
     stepDive(d, 5, [0, 0, 0], null, false, false);
@@ -427,7 +427,7 @@ describe('equipment bay', () => {
     c.equipment.instances![shotgunKey].ammo = 5; // missing 3 * 2400 = 7200
     c.equipment.instances![sawKey].seconds = 60; // missing 4 * 1000 = 4000
     c.equipment.instances![repairKey].uses = 2; // missing 2 * 900 = 1800
-    c.equipment.instances![gogglesKey].seconds = 400; // missing 20 * 25 = 500
+    c.equipment.instances![gogglesKey].seconds = 340; // missing 20 * 25 = 500
     expect(carriedRepairCost(c)).toBe(1000 + 5200 + 7200 + 4000 + 1800 + 500);
     expect(equipmentView(c).carriedRepairCost).toBe(19700);
 
@@ -436,7 +436,7 @@ describe('equipment bay', () => {
     s.selectedOfferId = offer.id;
     expect(launch(s, offer.id)).toBe(true);
     expect(s.dive.hasNightVision).toBe(true);
-    expect(s.dive.nightVisionSeconds).toBe(400);
+    expect(s.dive.nightVisionSeconds).toBe(340);
     expect(s.dive.combat.loaded + s.dive.combat.reserve).toBe(8);
     expect(s.dive.combat.shotgunLoaded + s.dive.combat.shotgunReserve).toBe(5);
     expect(s.dive.combat.sawSeconds).toBe(60);
@@ -446,11 +446,11 @@ describe('equipment bay', () => {
     stepDive(s.dive, 10, [0, -5, 4], null, false, false, { toolSlot: 1, attack: true });
     const nv = publicDive(s.dive);
     expect(nv.loadout?.[7]?.durabilityRatio).toBe(nv.nightVisionRatio);
-    expect(parseSave(toSave(s))?.equipment.instances?.[gogglesKey].seconds).toBe(390);
+    expect(parseSave(toSave(s))?.equipment.instances?.[gogglesKey].seconds).toBe(330);
     s.dive.phase = 'success';
     finishDive(s);
     expect(c.equipment.instances![harpoonKey]?.ammo).toBe(7);
-    expect(c.equipment.instances![gogglesKey].seconds).toBe(390);
+    expect(c.equipment.instances![gogglesKey].seconds).toBe(330);
     expect(carriedRepairCost(c)).toBe(19700 + 650 + 250);
 
     // Execute repair via session command back at base; warehouseSawKey must stay untouched at 10s.
@@ -460,7 +460,8 @@ describe('equipment bay', () => {
     expect(c.money).toBe(cashBeforeRepair - (19700 + 650 + 250));
     expect(c.equipment.instances![harpoonKey].ammo).toBe(16);
     expect(carriedRepairCost(c)).toBe(0);
-    expect(c.equipment.instances![gogglesKey].seconds).toBe(420);
+    expect(c.equipment.instances![gogglesKey].seconds).toBe(360);
+    expect(c.equipment.instances![crowbarKey].uses).toBe(2);
     expect(c.equipment.instances![shotgunKey].ammo).toBe(8);
     expect(c.equipment.instances![sawKey].seconds).toBe(64);
     expect(c.equipment.instances![repairKey].uses).toBe(4);
@@ -492,17 +493,17 @@ describe('equipment bay', () => {
   it('migrates dedicated-slot saves and keeps intentionally stowed goggles out of the dive', () => {
     const s = createSession(2), c = s.company;
     const data = toSave(s);
-    const goggles = { key: 'inst:goggles:3', seconds: 300 };
+    const goggles = { key: 'inst:goggles:3', seconds: 420 };
     const legacy = { ...data, equipment: { ...data.equipment, nightVision: goggles } };
     expect(parseSave(legacy)?.equipment).toMatchObject({
       carried: [goggles.key, null, null, null, null, null, null, null],
-      instances: { [goggles.key]: { id: 'goggles', seconds: 300 } },
+      instances: { [goggles.key]: { id: 'goggles', seconds: 360 } },
       nextInstanceId: 4,
     });
     const full = Array<string>(CARRY_MAX).fill('product:lance');
     const fullSave = { ...legacy, equipment: { ...legacy.equipment, carried: full, owned: { lance: CARRY_MAX } } };
     expect(parseSave(fullSave)?.equipment).toMatchObject({
-      carried: full, instances: { [goggles.key]: { id: 'goggles', seconds: 300 } },
+      carried: full, instances: { [goggles.key]: { id: 'goggles', seconds: 360 } },
     });
     expect(parseSave({
       ...data, equipment: { ...data.equipment, gogglesSeconds: 123, carried: [null, 'product:goggles'] },
@@ -513,12 +514,12 @@ describe('equipment bay', () => {
     });
     const stowed = { ...legacy, equipment: { ...legacy.equipment, nightVision: { ...goggles, stowed: true } } };
     expect(applySave(s, stowed)?.equipment.carried[0]).toBeNull();
-    expect(equipmentView(s.company).stock[0]).toMatchObject({ key: goggles.key, durabilityRatio: 300 / 420 });
+    expect(equipmentView(s.company).stock[0]).toMatchObject({ key: goggles.key, durabilityRatio: 1 });
     const offer = s.board[0];
     s.selectedOfferId = offer.id;
     expect(launch(s, offer.id)).toBe(true);
     expect(toggleDiveNightVision(s.dive)).toBe(false);
-    expect(toSave(s).equipment.instances?.[goggles.key].seconds).toBe(300);
+    expect(toSave(s).equipment.instances?.[goggles.key].seconds).toBe(360);
     abortDive(s);
     expect(equipmentView(s.company).stock[0]?.key).toBe(goggles.key);
   });
@@ -552,6 +553,26 @@ describe('equipment bay', () => {
     expect(s.dive.nightVisionActive).toBe(true);
     abortDive(s);
     expect(c.equipment.instances).toEqual({ [second]: { id: 'goggles', seconds: 360 } });
+  });
+
+  it('omits the depleted crowbar from the live save and successful return, preserving the warehouse backup', () => {
+    const s = createSession(2), c = s.company;
+    c.money = 200000;
+    expect(buyEquipmentProducts(c, ['crowbar', 'crowbar'])).toBe(true);
+    const [carried, backup] = equipmentView(c).stock.map(item => item.key);
+    expect(equipFromBagToCarried(c, carried)).toBe(true);
+    c.equipment.instances![carried].uses = 1;
+    expect(startDive(s, 'C')).toBe(true);
+    const d = s.dive, pos = [0, -1, 0] as const;
+    const door = registerRedDoor(d, 'test-door', [0, -1, -1]);
+    for (let i = 0; i < 22; i++) stepDive(d, .2, pos, { type: 'red-door', id: door.id }, false, true);
+    expect(door.locked).toBe(false);
+    expect(toSave(s).equipment.instances[carried]).toBeUndefined();
+    d.phase = 'success';
+    finishDive(s);
+    expect(c.equipment.carried).not.toContain(carried);
+    expect(c.equipment.instances![carried]).toBeUndefined();
+    expect(equipmentView(c).stock.map(item => item.key)).toEqual([backup]);
   });
 
   it.each(['abort', 'oxygen', 'breach'] as const)('loses the carried copy and goggles on %s, preserving a warehouse backup', outcome => {

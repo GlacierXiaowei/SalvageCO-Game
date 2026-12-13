@@ -5,7 +5,7 @@ import { buyKit, buyUpgrade, canTake, createCompany, payFee, repay, settle, upgr
 import { loseAll } from './inventory.ts';
 import { buyEquipmentIntoCarried, DEGRADABLE_SPECS, emptyCarriedSlots, EQUIPMENT_DURABILITY, EQUIPMENT_LEVELS,
   equipFromBagToCarried, equipmentLimits, inventoryAfterDive, isStockRepairSlot, keepOwnedRepairSlots,
-  moveCarriedSlot, productIdOfKey, removeConsumedRepairInstances, repairAllEquipment, repairCarriedItems,
+  moveCarriedSlot, productIdOfKey, removeConsumedDiveInstances, repairAllEquipment, repairCarriedItems,
   repairEquipment, repairGoggles, repairPortableEquipment, REPAIR_KIT_KEY, sellEquipmentItems, sortEquipmentStock,
   unequipCarriedSlot, upgradeEquipment, type EquipmentBay, type EquipmentId, type RepairableEquipmentId } from './equipment-bay.ts';
 import { validateCarriedLoadout } from './shell-packs.ts';
@@ -224,7 +224,7 @@ export function finishDive(session: Session): Settlement | null {
   if (dive.loadout) {
     const returned = dive.phase === 'success' ? dive.loadout : emptyCarriedSlots();
     if (dive.phase === 'success') {
-      const consumed = removeConsumedRepairInstances(bay.carried, returned, instances);
+      const consumed = removeConsumedDiveInstances(bay.carried, returned, instances);
       const synced = syncDiveInstances(dive);
       for (const key of returned) {
         if (key === null || !synced?.[key]) continue;

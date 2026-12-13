@@ -542,12 +542,19 @@ export function registerRedDoor(dive: Dive, id: string, pos: Point): RedDoor {
 function availableCrowbar(dive: Dive) {
   const { loadout, slotInstances, activeSlot } = dive;
   if (!loadout || !slotInstances) return;
-  const at = (key: CarriedSlot) => {
-    const instance = key === null ? undefined : slotInstances[key];
-    return instance?.id === 'crowbar' && instance.uses !== undefined && instance.uses > 0
-      ? instance as EquipmentInstance & { uses: number } : undefined;
+  const at = (slot: number) => {
+    const key = loadout[slot];
+    if (key === null) return;
+    const instance = slotInstances[key];
+    if (instance?.id !== 'crowbar' || instance.uses === undefined || instance.uses <= 0) return;
+    return () => {
+      if (--instance.uses! !== 0) return;
+      loadout[slot] = null;
+      delete slotInstances[key];
+      if (slot === activeSlot) equipWeapon(dive.combat, undefined);
+    };
   };
-  return at(loadout[activeSlot]) ?? loadout.map(at).find(instance => instance !== undefined);
+  return at(activeSlot) ?? loadout.map((_, slot) => at(slot)).find(use => use !== undefined);
 }
 
 export function flyingLootPosition({ item, from, elapsed }: FlyingLoot): Point {
@@ -883,7 +890,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   for (const door of dive.redDoors) {
     stepOpening(door.opening, dt, pressed && door === redDoor && !!crowbar, CONTAINERS.ruby.seconds);
     if (door === redDoor && crowbar && door.opening.done) {
-      crowbar.uses--;
+      crowbar();
       door.locked = false;
       if (dive.ship) for (const passage of dive.ship.graph.doors) {
         if (passage.rooms.includes(door.id)) passage.locked = false;
@@ -909,7 +916,7 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     const tapped = pressed && openingContainer === c && (c.kind !== 'safe' || !!crowbar);
     const wasOpen = c.opening.done;
     stepOpening(c.opening, dt, tapped, CONTAINERS[c.kind].seconds);
-    if (!wasOpen && c.opening.done && c.kind === 'safe' && crowbar) crowbar.uses--;
+    if (!wasOpen && c.opening.done && c.kind === 'safe' && crowbar) crowbar();
     if (c.opening.done) c.lid = Math.min(1, c.lid + dt / TUNING.lidSeconds);
     if (lastLid < TUNING.lootLaunchLid && c.lid >= TUNING.lootLaunchLid) {
       launchLoot(dive, c, dt - (TUNING.lootLaunchLid - lastLid) * TUNING.lidSeconds);

@@ -282,6 +282,9 @@ it('shares two crowbar uses between safes and red doors, while ruby chests and s
   const second = registerRedDoor(d, 'second', [0, -1, -1]);
   const crowbar = d.slotInstances!['fixed:crowbar'];
   expect(crowbar.uses).toBe(2);
+  stepDive(d, 0.2, pos, null, false, false, { attack: true });
+  expect(d.combat.swing).toBeGreaterThan(0);
+  expect(crowbar.uses).toBe(2);
   open({ type: 'container', id: safe.id });
   expect(safe.opening.done).toBe(true);
   expect(crowbar.uses).toBe(1);
@@ -290,7 +293,9 @@ it('shares two crowbar uses between safes and red doors, while ruby chests and s
   expect(first.locked).toBe(false);
   expect(registerRedDoor(d, first.id, first.pos)).toBe(first);
   expect(crowbar.uses).toBe(0);
-  expect(d.loadout?.[0]).toBe('fixed:crowbar');
+  expect(d.loadout?.[0]).toBeNull();
+  expect(d.slotInstances!['fixed:crowbar']).toBeUndefined();
+  expect(d.combat.hand).toBe('empty');
   open({ type: 'red-door', id: second.id });
   expect(second.locked).toBe(true);
   expect(second.opening.progress).toBe(0);
@@ -299,9 +304,6 @@ it('shares two crowbar uses between safes and red doors, while ruby chests and s
   d.containers.push(ruby);
   open({ type: 'container', id: ruby.id });
   expect(ruby.opening.done).toBe(true);
-  stepDive(d, 0.2, pos, null, false, false, { attack: true });
-  expect(d.combat.swing).toBeGreaterThan(0);
-  expect(crowbar.uses).toBe(0);
 });
 
 it('gates safes and red doors and projects a missing-crowbar prompt from the red door tap', () => {
@@ -346,7 +348,8 @@ it('paces red-door taps and consumes the equipped crowbar before checking reserv
   expect(d.slotInstances![held].uses).toBe(1);
   for (let i = 0; i < 8; i++) tap(.2);
   expect(door.locked).toBe(false);
-  expect(d.slotInstances![held].uses).toBe(0);
+  expect(d.loadout![1]).toBeNull();
+  expect(d.slotInstances![held]).toBeUndefined();
   const safeDive = createDive(1, { contract: 'SS', loadout: d.loadout!, instances: d.slotInstances! });
   const safe = safeDive.containers.find(c => c.kind === 'safe')!;
   for (let i = 0; i <= 21; i++) stepDive(safeDive, .2, pos, { type: 'container', id: safe.id }, false, true);

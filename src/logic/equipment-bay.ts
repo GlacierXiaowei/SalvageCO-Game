@@ -16,10 +16,10 @@ const minutes = (value: number) => value * 60;
 /** 头盔和氧气罐使用秒，打捞背包使用 kg。 */
 export const EQUIPMENT_LEVELS: Readonly<Record<EquipmentId, readonly EquipmentLevel[]>> = {
   suit: [level(100, 75), level(105, 80, 5000), level(110, 85, 10000), level(115, 90, 50000), level(125, 125, 100000)],
-  helmet: [level(minutes(10), minutes(7.5)), level(minutes(11.5), minutes(8.625), 10000), level(Infinity, Infinity, 50000)],
+  helmet: [level(minutes(6), minutes(4.5)), level(minutes(7.5), minutes(5.625), 10000), level(Infinity, Infinity, 50000)],
   backpack: [level(15, 15), level(20, 20, 30000), level(25, 25, 150000), level(30, 30, 750000), level(35, 35, 3750000)],
-  oxygen: [0, 80000, 400000, 2000000, 5000000].map((cost, i) =>
-    level(minutes(6 + i * 0.5), minutes(4.5 + i * 0.5), cost)),
+  oxygen: [[360, 0], [390, 80000], [420, 400000], [480, 2000000], [540, 5000000]]
+    .map(([seconds, cost]) => level(seconds, seconds - 90, cost)),
 };
 export const EQUIPMENT_DURABILITY = { suit: 25, helmet: 25, oxygen: 20 } as const;
 export const REPAIR_POINT_PRICE = 90;
@@ -29,6 +29,7 @@ export const CARRY_MAX = 8;
 export const REPAIR_KIT_MAX = COMBAT.repairKit.carryMax;
 export const NIGHT_VISION_MAX_SECONDS = GOGGLES_SECONDS;
 export const NIGHT_VISION_REPAIR_PRICE = GOGGLES_REPAIR_PER_MINUTE / 60;
+const LEGACY_GOGGLES_MAX_SECONDS = 420;
 
 type ProductCategory = 'weapon' | 'item';
 export type EquipmentProduct = { id: string; name: string; category: ProductCategory; price: number; icon: string };
@@ -357,18 +358,21 @@ export function inventoryAfterDive(bay: EquipmentBay, loadout: readonly CarriedS
   return { owned, legacyFixed: legacy };
 }
 
-export function removeConsumedRepairInstances(
+export function removeConsumedDiveInstances(
   before: readonly CarriedSlot[], after: readonly CarriedSlot[], instances: Record<string, EquipmentInstance>,
 ): number {
   let consumed = 0;
   for (const key of before) {
-    if (key?.startsWith('inst:repair:') && !after.includes(key)) {
+    if (key === null || after.includes(key)) continue;
+    if (key.startsWith('inst:repair:')) {
       delete instances[key];
       consumed++;
-    }
+    } else if (productIdOfKey(key) === 'crowbar') delete instances[key];
   }
   return consumed;
 }
+
+export { removeConsumedDiveInstances as removeConsumedRepairInstances };
 
 export function keepOwnedRepairSlots(carried: readonly CarriedSlot[], kits: number): CarriedSlot[] {
   return carried.map(key => key === REPAIR_KIT_KEY && kits-- <= 0 ? null : key);
@@ -545,8 +549,10 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
       if (!spec) return null;
       const rawValue = entry[spec.field];
       // Older saves allowed six repair charges and three crowbar uses.
-      const val = spec.field === 'uses' && whole(rawValue, 0, expectedId === 'repair' ? 6 : 3)
-        ? Math.min(rawValue, spec.max) : rawValue;
+      const val = expectedId === 'goggles' && finiteInRange(rawValue, 0, LEGACY_GOGGLES_MAX_SECONDS)
+        ? Math.min(rawValue, spec.max)
+        : spec.field === 'uses' && whole(rawValue, 0, expectedId === 'repair' ? 6 : 3)
+          ? Math.min(rawValue, spec.max) : rawValue;
       const validVal = spec.field === 'seconds' ? finiteInRange(val, 0, spec.max) : whole(val, 0, spec.max);
       if (!validVal) return null;
       instances[key] = { id: expectedId, [spec.field]: val };
@@ -559,12 +565,12 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
   }
   let legacyGoggles: { key: string; seconds: number; stowed?: true } | null = null;
   if (raw.nightVision === undefined && raw.gogglesSeconds !== undefined && raw.gogglesSeconds !== null) {
-    if (!finiteInRange(raw.gogglesSeconds, 0, NIGHT_VISION_MAX_SECONDS)) return null;
-    legacyGoggles = { key: 'product:goggles', seconds: raw.gogglesSeconds };
+    if (!finiteInRange(raw.gogglesSeconds, 0, LEGACY_GOGGLES_MAX_SECONDS)) return null;
+    legacyGoggles = { key: 'product:goggles', seconds: Math.min(raw.gogglesSeconds, NIGHT_VISION_MAX_SECONDS) };
   }
   if (raw.nightVision !== undefined && raw.nightVision !== null) {
     if (!record(raw.nightVision) || typeof raw.nightVision.key !== 'string'
-      || !finiteInRange(raw.nightVision.seconds, 0, NIGHT_VISION_MAX_SECONDS)
+      || !finiteInRange(raw.nightVision.seconds, 0, LEGACY_GOGGLES_MAX_SECONDS)
       || (raw.nightVision.stowed !== undefined && raw.nightVision.stowed !== true)) return null;
     const nvInst = parseInstanceKey(raw.nightVision.key);
     if (nvInst) {
@@ -573,7 +579,7 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
     } else if (raw.nightVision.key !== 'product:goggles') {
       return null;
     }
-    legacyGoggles = { key: raw.nightVision.key, seconds: raw.nightVision.seconds,
+    legacyGoggles = { key: raw.nightVision.key, seconds: Math.min(raw.nightVision.seconds, NIGHT_VISION_MAX_SECONDS),
       ...(raw.nightVision.stowed ? { stowed: true as const } : {}) };
   }
   const migratedGogglesKey = legacyGoggles?.key === 'product:goggles' ? `inst:goggles:${nextInstanceId++}` : legacyGoggles?.key;
