@@ -217,8 +217,8 @@ it('only restores audio and render-scale defaults when the confirmation is accep
   await view.settle();
   const [settings] = view.entries();
   const tabs = [...settings.querySelectorAll<HTMLButtonElement>('.start-settings-tab')];
-  expect(tabs.map(t => t.textContent?.trim())).toEqual(['游戏', '画面', '音频', '按键']);
-  expect(tabs.map(t => t.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false']);
+  expect(tabs.map(t => t.textContent?.trim())).toEqual(['游戏', '画面', '音频', '按键', '关于']);
+  expect(tabs.map(t => t.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false']);
   tabs[1].click();
   const resetBtn = view.query('.start-settings-reset', settings) as HTMLButtonElement;
   expect(resetBtn.hidden).toBe(false);
@@ -960,4 +960,38 @@ it('plays pin and close sounds once, without playing them for a confirmation or 
   view.action('confirm-abort', abortConfirm);
   await view.finishMotion();
   expect(played()).toEqual(['modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close', 'ui-modal-close', 'ui-modal-close', 'modal-pin-land', 'modal-pin-land', 'ui-modal-close']);
+});
+
+it('shows the read-only about tab last, hides reset on it, and restores reset on display/audio tabs', async () => {
+  const view = await mount(false);
+  view.action('menu-settings');
+  await view.finishMotion();
+  const [settings] = view.entries();
+  const tabs = [...settings.querySelectorAll<HTMLButtonElement>('.start-settings-tab')];
+  expect(tabs.map(t => t.textContent?.trim())).toEqual(['游戏', '画面', '音频', '按键', '关于']);
+
+  const reset = settings.querySelector<HTMLElement>('.start-settings-reset')!;
+  const about = settings.querySelector<HTMLElement>('.start-settings-about')!;
+  expect(about.hidden).toBe(true);
+
+  tabs[1].click();
+  expect(reset.hidden).toBe(false);
+  expect(reset.style.display).toBe('');
+  expect(about.hidden).toBe(true);
+
+  tabs[4].click();
+  expect(about.hidden).toBe(false);
+  expect(reset.hidden).toBe(true);
+  expect(reset.style.display).toBe('none');
+  expect(about.querySelector('.start-about-studio-title')?.textContent).toBe("Glacier's Studio   冰川工作室");
+  expect(about.textContent).toContain('所有背景音乐使用 Google Flow Music（Lyria 3.5）付费会员额度生成，依据相应服务条款适用于本作商业与展示用途。');
+  expect(about.textContent).toContain('ForgeAX 天工引擎 v0.4.19（Apache 2.0）');
+  expect(about.textContent).toContain('Barlow Condensed（SIL OFL 1.1）');
+  expect(about.textContent).toContain('Kenney RPG Audio / Sci-Fi Sounds（CC0 1.0，Kenney.nl）');
+  expect(about.textContent).not.toMatch(/·|Noto Sans SC|Lucide/);
+
+  tabs[2].click();
+  expect(about.hidden).toBe(true);
+  expect(reset.hidden).toBe(false);
+  expect(reset.style.display).toBe('');
 });

@@ -1,5 +1,6 @@
 import { TUTORIAL_COPY as copy } from '../../src/data/tutorial-copy.ts';
 import { popCloseButton, popKeycap, vectorPath, type UiFactoryContext } from './components.ts';
+import { plateFace } from './pop-plate.ts';
 import type { AudioSettings, SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
 import type { GraphicsSettings, RenderShortSide } from './save-store.ts';
@@ -246,7 +247,74 @@ const settingsTabIcons = [
   'M2 3h20v14H2Z M8 19h8v2H8Z',
   'M2 9h5l6-5v16l-6-5H2Z M16.5 7.5l2-2c2 2 3 4.2 3 6.5s-1 4.5-3 6.5l-2-2c1.5-1.5 2.2-3 2.2-4.5s-.7-3-2.2-4.5Z',
   'M1 5h22v14H1Z',
+  'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v2.5h-2V7Zm0 4h2v6h-2v-6Z',
 ] as const;
+
+const STUDIO_LOGO_PATHS = [
+  'M2.944 67.44v-33.24q0-.162 .026-.322 .026-.161 .078-.314 .052-.154 .127-.298 .076-.143 .174-.273l12.391-16.38q.239-.317 .583-.518 .343-.201 .737-.256 .394-.055 .779 .046 .385 .1 .702 .34 .055 .042 .107 .087 .052 .045 .101 .094 .049 .049 .094 .101 .045 .051 .087 .106l12.39 16.38q.098 .13 .174 .273 .075 .144 .127 .298 .052 .153 .078 .314 .026 .16 .026 .322v21.78q0 .398-.152 .765-.152 .368-.434 .649-.281 .282-.649 .434-.367 .152-.765 .152-.398 0-.765-.152-.368-.152-.649-.434-.282-.281-.434-.649-.152-.367-.152-.765v-21.78h2l-1.595 1.207-12.39-16.38 1.595-1.207 1.595 1.207-12.391 16.38-1.595-1.207h2v33.24q0 .398-.152 .765-.152 .368-.434 .649-.281 .282-.649 .434-.367 .152-.765 .152-.398 0-.765-.152-.368-.152-.649-.434-.281-.281-.434-.649-.152-.367-.152-.765z',
+  'M22.969 26.262l16.702-23.52q.23-.324 .567-.536 .337-.211 .729-.278 .392-.066 .78 .022 .388 .089 .712 .319 .003 .002 .006 .004 .003 .002 .005 .004 .003 .002 .006 .004 .002 .002 .005 .004l13.868 10.128q.19 .139 .343 .319 .153 .18 .26 .39 .107 .211 .162 .44 .055 .23 .055 .466v43.572q0 .398-.152 .765-.152 .368-.434 .649-.281 .282-.649 .434-.367 .152-.765 .152-.398 0-.765-.152-.368-.152-.649-.434-.281-.281-.434-.649-.152-.367-.152-.765v-43.572h2l-1.179 1.615-13.868-10.128 1.179-1.615 1.631 1.158-16.701 23.52q-.231 .324-.568 .536-.336 .211-.729 .278-.392 .066-.78-.022-.388-.089-.712-.319-.324-.231-.536-.568-.211-.336-.278-.729-.066-.392 .022-.78 .089-.388 .319-.712z',
+  'M53.24 20.46q0-1.2 1.115-.75l23.635 9.498q1.116 .45 1.116 1.65v37.44q0 1.2-1.116 .75l-23.635-9.498q-1.115-.45-1.115-1.65z',
+] as const;
+
+const ABOUT_RESOURCES = [
+  ['游戏引擎', 'ForgeAX 天工引擎 v0.4.19（Apache 2.0）'],
+  ['界面字体', 'Barlow Condensed（SIL OFL 1.1）'],
+  ['部分音效', 'Kenney RPG Audio / Sci-Fi Sounds（CC0 1.0，Kenney.nl）'],
+] as const;
+
+function aboutCard(ctx: UiFactoryContext, className = ''): HTMLElement {
+  const card = element(ctx, 'section', 'start-about-card' + (className ? ' ' + className : ''));
+  ctx.draw(card, (w, h) => plateFace(chamferPolygonPath(w, h, CHAMFERS.m), white, ink, STROKES.control));
+  return card;
+}
+
+function aboutBadge(ctx: UiFactoryContext, label: string, accent: 'yellow' | 'cyan'): HTMLElement {
+  const badge = element(ctx, 'span', 'start-about-badge start-about-badge--' + accent, label);
+  ctx.draw(badge, (w, h) => ({ markup: shape(chamferPolygonPath(w, h, CHAMFERS.xs), ink) }));
+  return badge;
+}
+
+function buildAboutRows(ctx: UiFactoryContext): HTMLElement {
+  const rows = element(ctx, 'div', 'start-settings-rows start-settings-about');
+  rows.hidden = true;
+
+  const studioCard = aboutCard(ctx, 'start-about-card--studio');
+  const logo = element(ctx, 'span', 'start-about-logo');
+  logo.setAttribute('aria-hidden', 'true');
+  ctx.draw(logo, () => ({ markup: STUDIO_LOGO_PATHS.map(d => shape(d, ink)).join('') }));
+  const studioText = element(ctx, 'div', 'start-about-studio-body');
+  studioText.append(
+    aboutBadge(ctx, '制作', 'yellow'),
+    element(ctx, 'strong', 'start-about-studio-title', "Glacier's Studio   冰川工作室"),
+  );
+  studioCard.append(logo, studioText);
+
+  const aiCard = aboutCard(ctx);
+  aiCard.append(
+    aboutBadge(ctx, 'AI 素材声明', 'yellow'),
+    element(
+      ctx,
+      'p',
+      'start-about-copy',
+      '所有背景音乐使用 Google Flow Music（Lyria 3.5）付费会员额度生成，依据相应服务条款适用于本作商业与展示用途。',
+    ),
+  );
+
+  const ossCard = aboutCard(ctx);
+  const list = element(ctx, 'div', 'start-about-list');
+  for (const [category, detail] of ABOUT_RESOURCES) {
+    const item = element(ctx, 'div', 'start-about-resource-row');
+    item.append(
+      element(ctx, 'span', 'start-about-resource-label', category),
+      element(ctx, 'span', 'start-about-resource-detail', detail),
+    );
+    list.append(item);
+  }
+  ossCard.append(aboutBadge(ctx, '开源与外部资源', 'cyan'), list);
+
+  rows.append(studioCard, aiCard, ossCard);
+  return rows;
+}
 
 const RENDER_SCALE_OPTIONS: readonly { readonly value: RenderShortSide; readonly label: string }[] = [
   { value: 720, label: '720P' },
@@ -419,12 +487,14 @@ function settingsPanel(ctx: SettingsContext, skip: boolean): HTMLElement {
     caps.append(...keys.map(key => popKeycap(ctx, key)));
     keyRows.append(settingRow(ctx, label, caps));
   }
-  const tabs = settingsTabs(ctx, [copy.game, '画面', '音频', '按键'], index => {
+  const aboutRows = buildAboutRows(ctx);
+  const tabs = settingsTabs(ctx, [copy.game, '画面', '音频', '按键', '关于'], index => {
     gameRows.hidden = index !== 0;
     displayRows.hidden = index !== 1;
     audioRows.hidden = index !== 2;
     keyRows.hidden = index !== 3;
-    reset.hidden = index === 0 || index === 3;
+    aboutRows.hidden = index !== 4;
+    reset.hidden = index === 0 || index === 3 || index === 4;
     reset.style.display = reset.hidden ? 'none' : '';
   });
   const reset = button(ctx, 'start-settings-reset', 'menu-settings-reset');
@@ -434,7 +504,7 @@ function settingsPanel(ctx: SettingsContext, skip: boolean): HTMLElement {
   );
   reset.hidden = true;
   reset.style.display = 'none';
-  face.append(tabs, gameRows, displayRows, audioRows, keyRows, reset);
+  face.append(tabs, gameRows, displayRows, audioRows, keyRows, aboutRows, reset);
   return panel;
 }
 
