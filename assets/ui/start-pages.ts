@@ -106,7 +106,7 @@ export function renderStartPage(ctx: UiFactoryContext, hasSave: boolean): HTMLEl
   });
   titleFace.append(
     element(ctx, 'h1', 'start-title-label', '深海打捞公司'),
-    element(ctx, 'span', 'start-title-english start-condensed', 'SALVAGE'),
+    element(ctx, 'span', 'start-title-english start-condensed', 'SALVAGE CO.'),
   );
 
   const menu = element(ctx, 'nav', 'start-menu');
