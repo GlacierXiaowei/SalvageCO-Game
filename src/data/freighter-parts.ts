@@ -1,13 +1,83 @@
 import { buildGalley, buildFireStation } from './interior-l0.ts';
 import { buildAnchorLocker, buildDamageControl, buildPaintLocker } from './interior-b1-fore.ts';
 import { furnishB2 } from './interior-b2.ts';
-import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, officerBench, lifejacketLocker, corridorEnd, ENGINE_SERVICE_NORTH, remainingPane, type Fracture } from './room-models.ts';
+import { RoomParts, buildRoom, buildCrewLoungeFurniture, buildL0TeaLounge, officerBench, lifejacketLocker, corridorEnd, ENGINE_SERVICE_NORTH, remainingPane, indoorLegacySolids, type Fracture, type RoomSolid } from './room-models.ts';
 import { UPPER_JUNCTIONS, type UpperJunctionId, L0_JUNCTIONS, B1_JUNCTIONS, B2_JUNCTIONS, SOCKET_SIZES, fixedRoomSockets, fixedRoomSize, type L0JunctionId, type B1JunctionId, type B2JunctionId, type JunctionId, ROOM_MODULES, type RoomModuleId, type Side, type Socket } from './room-modules.ts';
 import { beam, frameWear, precisionCeiling, precisionDeck, precisionWall, recessedDeckBay, type DeckGrid } from './room-kit.ts';
 import type { V3 } from './voxel-shapes.ts';
 import { onWall } from './decals.ts';
 import { BRIDGE_WINDOW_HEADER_DEPTH } from './l1-l2-assets.ts';
 import { assembleShip, type PlacedRoom } from '../logic/ship-assembler.ts';
+
+function useIndoorCollision(p:RoomParts,solids:RoomSolid[]){
+  indoorLegacySolids.set(p,p.solids);
+  p.solids=solids;
+}
+
+// Fixture envelopes in the same 1/32 m grid and orientation as the furnishings.
+function fixtureBox(x:number,z:number,turn:0|1|2|3,low:V3,high:V3):RoomSolid{
+  const at=([a,y,b]:V3):V3=>[(x+[a,-b,-a,b][turn])/32,y/32,(z+[b,a,-b,-a][turn])/32];
+  const a=at(low),b=at(high);
+  return {min:[Math.min(a[0],b[0]),a[1],Math.min(a[2],b[2])],
+    max:[Math.max(a[0],b[0]),b[1],Math.max(a[2],b[2])]};
+}
+
+const b2StoresCollision=[
+  fixtureBox(3,-44,0,[-65,0,-14],[65,99,13]),
+  fixtureBox(-78,-23,3,[-28,0,-14],[28,98,13]),
+  fixtureBox(-79,31,3,[-22,34,-13],[23,101,5]),
+  fixtureBox(-44,-8,0,[-20,0,-13],[19,29,13]),
+  fixtureBox(-65,35,0,[-19,0,-16],[19,23,18]),
+  fixtureBox(-65,35,0,[-13,23,-9],[12,39,11]), // Toolbox on the crate.
+  fixtureBox(-28,-17,0,[-16,108,-4],[28,120,4]),
+  fixtureBox(-28,-17,0,[-5,72,-4],[7,108,5]), // Hoist and hook.
+  fixtureBox(76,9,1,[-39,0,-14],[40,103,13]),
+  fixtureBox(42,-7,0,[-20,0,-13],[20,35,13]),
+];
+
+const b1FurnishedCollision={
+  anchorLocker:[
+    ...[-71,71].map(z=>fixtureBox(-66,z,0,[-27,0,-27],[27,30,28])),
+    ...[-71,71].map(z=>fixtureBox(-85,z,0,[-6,28,-6],[6,120,6])),
+    fixtureBox(77,-5,1,[-27,0,-12],[27,34,13]),
+    fixtureBox(80,66,1,[-23,0,-10],[23,60,12]),
+    fixtureBox(77,-60,1,[-20,0,-15],[20,40,15]),
+    fixtureBox(77,-5,1,[7,34,0],[21,44,15]), // Bench vise.
+    fixtureBox(-85,0,3,[-34,42,-2],[31,53,14]), // Header and handwheels.
+    fixtureBox(-85,0,3,[-34,49,-3],[-26,120,5]),
+  ],
+  paintLocker:[
+    fixtureBox(-91,-6,3,[-58,0,-13],[58,101,13]),
+    fixtureBox(0,75,2,[-89,0,-13],[89,101,13]),
+    fixtureBox(91,24,1,[-36,0,-13],[36,101,13]),
+    fixtureBox(88,-51,1,[-30,0,-12],[30,38,12]),
+    fixtureBox(88,-18,1,[-7,21,-7],[7,120,7]), // Vent riser.
+    fixtureBox(88,-51,1,[-23,34,-7],[-9,54,8]), // Mixing pot and paddle.
+    fixtureBox(88,-51,1,[2,34,-4],[19,42,8]), // Scale.
+    fixtureBox(76,-77,0,[-8,0,-8],[8,22,8]), // Spill bin.
+  ],
+  engineControl:[
+    {min:[-2.4375,0,-2.4375],max:[-1.96875,.6875,2.625]},
+    {min:[-2.4375,.6875,-2.4375],max:[-1.59375,.84375,2.625]},
+    {min:[2.09375,0,-2.9375],max:[2.84375,2.46875,2.5]},
+    {min:[2.40625,2.46875,-2.84375],max:[2.71875,2.71875,2.40625]},
+    {min:[-1.34375,0,2.625],max:[-.71875,.875,3.34375]},
+    {min:[-.71875,.71875,2.625],max:[.59375,.875,3.34375]},
+    {min:[-.6875,1.40625,2.890625],max:[.28125,1.84375,3.34375]}, // Wall-mounted PPE rail and gear.
+    {min:[.375,0,2.75],max:[.5625,.71875,3.34375]},
+    {min:[.875,1.0625,2.65625],max:[1.875,2.34375,3.3125]},
+    {min:[-1.34375,0,-1.53125],max:[-.8125,.9375,-.96875]},
+    {min:[-1.34375,0,.6875],max:[-.8125,.9375,1.25]},
+    {min:[-.5625,0,1.9375],max:[0,.9375,2.4375]},
+    {min:[-2.375,.84375,.15625],max:[-1.75,1.0625,1.875]}, // CRT bank.
+    {min:[-2.375,.84375,-2.375],max:[-1.8125,.9375,-.09375]}, // Gauge bank.
+    {min:[.21875,.875,2.875],max:[.4375,1.25,3.0625]}, // Desk fixture.
+    ...[-1.96875,1.65625].map((z):RoomSolid=>({min:[2.375,2.71875,z-.1875],max:[2.75,3.75,z+.1875]})),
+  ],
+} satisfies Partial<Record<B1JunctionId,RoomSolid[]>>;
+
+const optimizedStair=(spec:Spec)=>spec.id==='CON-03'&&spec.grid!==undefined&&
+  !spec.l0&&spec.upper!=='L+2';
 
 export const ROOM_GROUPS = {
   // Keep the furnished junctions within the per-pack cooking budget.
@@ -39,7 +109,9 @@ function builtJunction(id:B2JunctionId){
   const site=B2_JUNCTIONS[id],p=new RoomParts('CON-02');
   const hx=site.size[0]/2,hz=site.size[2]/2,ceiling=3.75;
   const grid={x:site.x,z:site.z,turns:0};
+  const collision=id==='n2'?[] as RoomSolid[]:undefined;
   precisionDeck(p,hx,hz,true,[],undefined,grid);
+  collision?.push(...p.solids);
   // Frame stations land on solid web between the door jambs. The aft station in the
   // west corridor spans the full open turn, from the north wall to the south wall.
   const cabin = id==='n1'||id==='n2'||id==='n3';
@@ -49,6 +121,7 @@ function builtJunction(id:B2JunctionId){
   }[id].map(x => x - site.x);
   precisionCeiling(p, hx, hz, ceiling, () => {}, frameWear(id,site.x,site.z,'ceiling'), {
     topY: 3.875, inset: cabin ? .125 : 0, noLamp: true, serviceFrames: stations, grilleOnly: id==='n2', beamStations: stations,
+    collisionWithoutFittings:collision,
     pipeEnds:id==='starboardGallery'?{west:roofEnd}:undefined,
   });
   if(id==='starboardGallery')pipeEndHeader(p,-hx,ceiling,hz);
@@ -61,6 +134,7 @@ function builtJunction(id:B2JunctionId){
     });
   }
 
+  const wallStart=p.solids.length;
   for (const side of sides) {
     const end = side === 'bow' || side === 'stern';
     let half = end ? hz : hx;
@@ -95,7 +169,9 @@ function builtJunction(id:B2JunctionId){
       wall.precisionPatina(side, face, half, openings);
     });
   }
+  collision?.push(...p.solids.slice(wallStart));
   if(cabin) furnishB2(p,id);
+  if(collision)useIndoorCollision(p,[...collision,...b2StoresCollision]);
   return p;
 }
 
@@ -220,10 +296,11 @@ function b1PipeBand(p:RoomParts,id:B1JunctionId){
 }
 
 type B1Opening=Parameters<typeof precisionWall>[5][number];
-function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:number):B1Opening{
+function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:number,collision?:RoomSolid[]):B1Opening{
   const sill=.71875,head=3.1875,edge=.125;
   // Narrow sidelights share the adjacent steel door jamb and corner post.
   const jamb=right-left<1?.0625:edge;
+  const first=p.solids.length;
   const piece=(a:number,b:number,y:number,t:number,d0:number,d1:number,color:string)=>
     p.block(side==='bow'?[face+d0,y,a]:[a,y,face+d0],side==='bow'?[face+d1,t,b]:[b,t,face+d1],color);
   piece(left,right,sill,sill+edge,0,.21875,'door-frame');
@@ -232,6 +309,7 @@ function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:nu
     const a=s<0?left:right-jamb;
     piece(a,a+jamb,sill+edge,head-edge,0,.21875,'marine-steel');
   }
+  collision?.push(...p.solids.slice(first));
   const axis=side==='bow'?'x':'z',glass=face+.0625,start=left+jamb,end=right-jamb;
   if(side==='bow'){
     // The panorama keeps a broad fractured sheet across the transom. Deep
@@ -240,11 +318,11 @@ function b1Window(p:RoomParts,side:'bow'|'port',face:number,left:number,right:nu
       [0,1.03],[.025,.61],[.08,.37],[.14,.48],[.18,.16],[.227,1.04],
       [.25,.73],[.28,.87],[.35,.25],[.42,.48],[.48,.17],[.54,0],[.61,.31],
       [.67,.97],[.72,.62],[.75,.71],[.82,.22],[.88,.35],[.94,.22],[1,1.22],
-    ]);
+    ],collision,.25);
     remainingPane(p,axis,glass,start,end,sill+edge,false,[
       [0,.65],[.035,.2],[.10,.28],[.17,0],[.23,0],[.28,.47],[.33,.28],
       [.40,.22],[.47,0],[.63,.12],[.70,.42],[.75,.17],[.83,0],[.90,.13],[.97,.24],[1,.67],
-    ]);
+    ],collision,.25);
   }else{
     // Opposite corners survived in the two tall sidelights beside the door.
     const headProfile:Fracture=[
@@ -275,6 +353,7 @@ function buildB1Junction(id:B1JunctionId){
       else recessedDeckBay(q,(end-start)/2,hz,grid,seed);
     });
   }
+  const collision=id==='anchorLocker'||id==='paintLocker'||id==='engineControl'?[] as RoomSolid[]:undefined;
   const frames=b1Frames(id);
   if(id==='engineTurn'){
     // Close the exposed edge below the landing. Its west face butts against
@@ -285,6 +364,7 @@ function buildB1Junction(id:B1JunctionId){
   precisionCeiling(p,hx,hz,b1Roof,()=>{},0,{
     topY:3.875,noLamp:true,serviceFrames:frames,beamStations:[],
     grilleOnly:['anchorLocker','paintLocker','engineControl','engineTurn','b1StairLobby','b1ForeCorridor'].includes(id),
+    collisionWithoutFittings:collision,
   });
   for(const x of frames){
     if(id==='crewLounge')continue;
@@ -299,9 +379,17 @@ function buildB1Junction(id:B1JunctionId){
       if(id==='b1CentralCorridor')south=5;
     }
     const midZ=(north+south)/2;
-    p.translated([0,0,midZ-site.z],q=>beam(q,x,b1Roof,(south-north)/2,frameWear(id,site.x,midZ,'ceiling'),.125,0,undefined,true));
+    p.translated([0,0,midZ-site.z],q=>{
+      const roof=collision?[] as RoomSolid[]:undefined;
+      beam(q,x,b1Roof,(south-north)/2,frameWear(id,site.x,midZ,'ceiling'),.125,0,undefined,true,false,roof);
+      if(roof)for(const {min,max} of roof)collision!.push({
+        min:[min[0],min[1],min[2]+midZ-site.z],
+        max:[max[0],max[1],max[2]+midZ-site.z],
+      });
+    });
   }
   for(const side of sides){
+    const start=p.solids.length;
     const end=side==='bow'||side==='stern',half=end?hz:hx;
     const face=(side==='bow'||side==='port'?-1:1)*(end?hx:hz);
     const openings:B1Opening[]=site.sockets.filter(s=>s.side===side).map(s=>{
@@ -310,7 +398,8 @@ function buildB1Junction(id:B1JunctionId){
         top:s.width!==undefined&&s.width>=2?b1Roof:(Math.round((s.pos[1]+height)*32)+5)/32,open:true,raw:true};
     });
     if(openings.some(d=>d.width>=2*half&&d.top===b1Roof))continue;
-    if(id==='engineControl'&&side==='bow')openings.push(b1Window(p,side,face,-half+.25,half-.25));
+    if(id==='engineControl'&&side==='bow')openings.push(b1Window(p,side,face,-half+.25,half-.25,collision));
+    const wallStart=id==='engineControl'&&side==='bow'?p.solids.length:start;
     if(id==='tallyOffice'&&side==='port'){
       openings.push(b1Window(p,side,face,-half+.125,-.96875),b1Window(p,side,face,.96875,half-.125));
     }
@@ -322,6 +411,7 @@ function buildB1Junction(id:B1JunctionId){
     const wear=frameWear(id,site.x+(end?face:0),site.z+(end?0:face),side);
     precisionWall(p,side,face,half,b1Roof,openings,false,wear,undefined,undefined,end?[]:frames,returns);
     p.precisionPatina(side,face,half,openings);
+    collision?.push(...p.solids.slice(wallStart));
   }
   if(id==='anchorLocker'){
     // The two windlass pipes descend through this liner, outboard of the nearest beam.
@@ -329,12 +419,14 @@ function buildB1Junction(id:B1JunctionId){
       const x=-85/32, bore=5/32;
       fitOpening(p,[x-bore,b1Roof,z-bore],[x+bore,3.875,z+bore]);
     }
-    buildAnchorLocker(p,b1Roof);
   }
+  if(id==='anchorLocker')buildAnchorLocker(p,b1Roof);
   if(id==='paintLocker')buildPaintLocker(p,b1Roof);
   if(id==='damageControl')buildDamageControl(p);
   if(id==='crewLounge')buildCrewLoungeFurniture(p);
   furnishB1Aft(p,id);
+  if(id==='anchorLocker'||id==='paintLocker'||id==='engineControl')
+    useIndoorCollision(p,[{min:[-hx,-.125,-hz],max:[hx,0,hz]},...collision!,...b1FurnishedCollision[id]]);
   return p;
 }
 
@@ -601,17 +693,21 @@ export function makePart(spec:Spec,shaftRise?:number) {
     return p;
   }
   const officerStair=spec.upper==='L+1'&&id==='CON-03';
+  const collision=optimizedStair(spec)?[] as RoomSolid[]:undefined;
   const p=buildRoom(id,states,sockets,side,spec.shaftX,spec.l0?fixedRoomSize(id,'L0'):undefined,spec.wear,spec.doorStyles,shaftRise,spec.variant,spec.hydrant,spec.grid,
-    officerStair);
+    officerStair,collision);
   if(officerStair){
     if(side==='port')finishOfficerStairWall(p,24,-3,1,4);
     if(side==='starboard')finishOfficerStairWall(p,24,3,-1,4);
     if(side==='interior'){
+      const first=p.solids.length;
       const cut=officerStairCutX-24;
       p.block([-4,3.75,-3],[-3.875,3.875,3],'door-frame');
       p.block([-3.875,3.75,-3],[cut,3.875,-2.875],'door-frame');
       p.block([-3.875,3.75,2.875],[cut,3.875,3],'door-frame');
+      collision!.push(...p.solids.slice(first));
     }
+    if(side==='port'||side==='starboard')collision!.splice(0,collision!.length,...p.solids);
   }
   if(spec.upper==='L+1'&&id==='RM-S01'&&spec.grid?.turns===1)
     fitOpening(p,[-2-1/32,-.125,-3],[2+1/32,3.875,-3+1/32]);
@@ -673,7 +769,9 @@ export function makePart(spec:Spec,shaftRise?:number) {
     const prior=p.model.clip;
     p.model.clip=v=>v[1]>=minY&&
       (v[1]<lip||stairs&&openFlight(v[0],v[2])||shaft&&Math.abs(v[0])<1&&v[2]>=-1.875&&v[2]<1)&&(!prior||prior(v));
-    p.solids=p.solids.flatMap(b=>{
+    const clipSolids=(solids:RoomSolid[])=>solids.flatMap(b=>{
+      // Tilted handrails above the lip are already inside the stairwell.
+      if(b.quat)return [b];
       const min=[...b.min] as [number,number,number],max=[...b.max] as [number,number,number];
       min[1]=Math.max(minY,min[1]);
       if(max[1]<=min[1])return [];
@@ -687,6 +785,8 @@ export function makePart(spec:Spec,shaftRise?:number) {
       }
       return result;
     });
+    p.solids=clipSolids(p.solids);
+    if(collision)useIndoorCollision(p,clipSolids(collision));
   }
   return p;
 }

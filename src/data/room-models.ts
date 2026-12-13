@@ -6,7 +6,8 @@ import { VOXEL_UNIT, box, custom, cyl, hash, rod, torus, type ModelLight, type V
 export type SampleRoom = 'CON-01' | 'CON-03' | 'RM-S01' | 'RM-M01' | 'RM-L02';
 export type DoorState = 'open' | 'sealed';
 type Doors = Readonly<Partial<Record<string, DoorState>>>;
-export type RoomSolid = { min: V3; max: V3 };
+export type RoomSolid = { min: V3; max: V3; quat?:[number,number,number,number] };
+export const indoorLegacySolids = new WeakMap<RoomParts, RoomSolid[]>();
 const U = VOXEL_UNIT.standard;
 const snap = (n: number) => Math.round(n / U) * U;
 const vector = (p: V3, fn: (n: number) => number): V3 => [fn(p[0]), fn(p[1]), fn(p[2])];
@@ -476,7 +477,7 @@ export function corridorEnd(p:RoomParts,side:'bow'|'stern',through:boolean,porta
 
 export type ShipVariant = 'ship' | 'bottom' | 'middle' | 'top';
 
-function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=false) {
+function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=false, collision?: RoomSolid[]) {
   // Shifted east by ~1.0 m with 0.32 m treads so the west door opens onto a full solid lobby.
   const xStart = -.96, steps = 10, dx = .32, xEnd = xStart + steps * dx; // [-0.96, 2.24]
   const lowZ = .9, flightW = 1.56, highZ = lowZ + flightW;
@@ -490,7 +491,9 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
       const under = snap(y) - 5 * U;
       p.block([x, y - .09375, z], [x + dx, y, z + flightW], 'deck-plate-a', false);
       p.block([x, under, z], [x + dx, y - .09375, z + flightW], steel, false);
-      p.solids.push({ min: [snap(x), under, snap(z)], max: [snap(x + dx), snap(y), snap(z + flightW)] });
+      const tread:RoomSolid = { min: [snap(x), under, snap(z)], max: [snap(x + dx), snap(y), snap(z + flightW)] };
+      p.solids.push(tread);
+      collision?.push(tread);
       const nose = flight === 0 ? x : x + dx - 2 * U;
       p.block([nose, y - 2 * U, z], [nose + 2 * U, y, z + flightW], 'safety-yellow', false);
       const midX = flight === 0 ? x + 3 * U : x + 2 * U;
@@ -514,6 +517,16 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
     for (const railZ of [z + .0625, z + flightW - .0625]) {
       const railCap = variant ? 5 : Math.max(ceiling, 3.5) - 2 * U;
       const railY = (t: number, off: number) => Math.min(railCap, level(t) + off);
+      if(collision)for(const height of [.42,.84]){
+        const y0=railY(0,height),y1=railY(1,height),dx=finish-start,dy=y1-y0;
+        const angle=Math.atan(dy/dx),half=Math.hypot(dx,dy)/2;
+        const x=(start+finish)/2,y=(y0+y1)/2,thickness=.05;
+        collision.push({min:[x-half,y-thickness,railZ-thickness],max:[x+half,y+thickness,railZ+thickness],
+          quat:[0,0,Math.sin(angle/2),Math.cos(angle/2)]});
+      }
+      // Keep the two posts at the inside turn; their faces define the landing clearance.
+      if(collision&&railZ>.65&&railZ<1)
+        collision.push({min:[xEnd-.045,1.625,railZ-.045],max:[xEnd+.045,2.465,railZ+.045]});
       for (let k = 0; k <= 5; k++) {
         const t = k / 5, x = start + (finish - start) * t;
         p.bar([x, level(t), railZ], [x, railY(t, .84), railZ], .045, steel, true);
@@ -547,6 +560,16 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
   }
   // Mid-landing: chamfered steel deck, anti-slip edge, under-ribs, gusseted H-columns, and outer guardrails.
   const midX1 = 3.78125; // Flush with the east bulkhead's collision face.
+  collision?.push(
+    {min:[snap(xEnd),1.375,snap(-.76)],max:[midX1,1.625,snap(highZ)]},
+    {min:[midX1-.25,0,-.78125],max:[midX1,1.375,2.5]},
+    {min:[midX1-.105,1.625,-.745],max:[midX1-.015,2.51,highZ-.015]},
+    ...[-.70,highZ-.06].map(z=>({min:[snap(xEnd),1.99,z-.045] as V3,max:[midX1,2.51,z+.045] as V3})),
+    {min:[snap(-2.16),3.09375+landingLift,snap(-.76)],max:[snap(xStart),3.25+landingLift,snap(.80)]},
+    {min:[snap(-2.16),snap(2.98)+landingLift,-1.25],max:[snap(-1.96),3.125+landingLift,1.25]},
+  );
+  if(collision&&!openWest)for(const z of [-1.18,1.18])
+    collision.push({min:[-3.875,3.04+landingLift,z-.06],max:[-1.96,3.16+landingLift,z+.06]});
   p.cbox([xEnd, 1.46875, -.76], [midX1, 1.625, highZ], U, steel, true);
   p.block([xEnd + .0625, 1.5625, -.70], [midX1 - .0625, 1.625, highZ - .0625], 'deck-plate-a', false);
   p.block([xEnd, 1.5625, -.76], [xEnd + 2 * U, 1.625, highZ], 'safety-yellow', false);
@@ -582,6 +605,7 @@ function stairs(p: RoomParts, ceiling: number, variant?: ShipVariant, openWest=f
 
   // Five-layer under-stair emergency steel cabinet & copper valve manifold (tucked cleanly under mid-landing, clear of [3, 0, -2]).
   if(variant!=='middle'){
+  collision?.push({min:[snap(2.01),0,snap(2.21)],max:[snap(3.07),snap(1.24),snap(2.80)]});
   p.cbox([2.04, 0, 2.24], [3.04, .12, 2.78], U, dark, true);
   p.cbox([2.04, .12, 2.24], [3.04, 1.18, 2.78], 2 * U, 'machine-olive', true);
   p.block([2.01, 1.16, 2.21], [3.07, 1.24, 2.80], 'worn-steel', true);
@@ -3939,9 +3963,9 @@ export function stairUvLight(at:V3, direction:V3 = [0, -1, 0]):ModelLight {
 }
 
 /** Explosion-proof industrial strip UV lamp. Backplate sits at x=0; tube faces +X along Z. */
-export function buildStairUvLamp(){
+export function buildStairUvLamp(solid=false){
   const p=new RoomParts(STAIR_UV_LAMP);
-  // Compact strip fixture entirely above doorway clear height; pure decorative (no collision).
+  // Compact strip fixture entirely above doorway clear height.
   p.cbox([0,-3*U,-12*U],[1.5*U,3*U,12*U],U,steel,false);
   for(const z of [-10*U,10*U]){
     p.block([0,-3.5*U,z-U],[1.5*U,3.5*U,z+U],'worn-steel',false);
@@ -3963,6 +3987,7 @@ export function buildStairUvLamp(){
   p.bar([5.2*U,-1.5*U,-9*U],[5.2*U,-1.5*U,9*U],.45*U,rim,false);
   p.model.lights=[stairUvLight([4.5*U,-2*U,0],[0.24,-0.97,0])];
   p.scatters.push({key:'uv-scatter-wall',pos:[4.2*U,-1.5*U,0]});
+  if(solid)p.solids.push({min:[0,-4*U,-13*U],max:[6*U,4*U,13*U]});
   return p;
 }
 
@@ -4242,8 +4267,9 @@ function glassChip(p:RoomParts,x0:number,x1:number,z:number,y:number,w:number,h:
 // contour, so its thin collision leaves exactly the same hole as its mesh.
 export type Fracture = readonly (readonly [fraction:number,depth:number])[];
 export function remainingPane(p:RoomParts,axis:'x'|'z',face:number,left:number,right:number,
-  rail:number,hangs:boolean,profile:Fracture) {
+  rail:number,hangs:boolean,profile:Fracture,collision?:RoomSolid[],depthTolerance=Infinity) {
   const span=right-left,columns=Math.ceil(span/(2*U));
+  const first=p.solids.length;
   let segment=0;
   for(let i=0;i<columns;i++){
     const t=(i+.5)/columns;
@@ -4262,17 +4288,37 @@ export function remainingPane(p:RoomParts,axis:'x'|'z',face:number,left:number,r
     // Fresh, milky facets trace only the free fracture edge on both faces.
     part(hangs?low:high-U,hangs?low+U:high,'med-white',false);
   }
+  if(collision){
+    const along=axis==='x'?2:0;
+    const shards=p.solids.slice(first);
+    for(let i=0;i<shards.length;){
+      const start=shards[i++];
+      const min:[number,number,number]=[...start.min],max:[number,number,number]=[...start.max];
+      let lo=min[1],hi=max[1];
+      while(i<shards.length&&shards[i].min[along]-min[along]<.5&&shards[i].min[along]===max[along]){
+        const next=shards[i];
+        const bottom=Math.min(lo,next.min[1]),top=Math.max(hi,next.max[1]);
+        if(Math.max(min[1],next.min[1])-bottom+top-Math.min(max[1],next.max[1])>depthTolerance)break;
+        i++;lo=bottom;hi=top;
+        max[along]=next.max[along];
+        // Keep the shared depth: extending a fracture would narrow the swim opening.
+        min[1]=Math.max(min[1],next.min[1]);max[1]=Math.min(max[1],next.max[1]);
+      }
+      if(max[1]-min[1]>(depthTolerance===Infinity?3*U:0))collision.push({min,max});
+    }
+  }
 }
 
 // Both bulkheads share one cut. Only the stair side supplies the frame and shards.
 const STAIR_WINDOW = { mid:0,width:3.5,sill:.4375,top:3.625,open:true,raw:true };
-function stairWindow(p:RoomParts,face:number) {
+function stairWindow(p:RoomParts,face:number,collision?:RoomSolid[]) {
   const {sill,top,width}=STAIR_WINDOW, half=width/2, bar=4*U;
   const x=face-6*U;
   for(const y of [sill,top-bar])
     p.block([x,y,-half],[face,y+bar,half],'door-frame',true);
   for(const z of [-half,-.625,.5,half-bar])
     p.block([x,sill+bar,z],[face,top-bar,z+bar],'marine-steel',true);
+  collision?.push(...p.solids);
   const lower:Fracture[]=[
     [[0,1.7],[.18,1.42],[.3,.78],[.42,1.02],[.64,.39],[.86,.12],[1,0]],
     [[0,.22],[.18,.34],[.32,.74],[.46,.52],[.68,1.06],[.76,.81],[1,1.58]],
@@ -4280,10 +4326,10 @@ function stairWindow(p:RoomParts,face:number) {
   ];
   for(const [pane,left] of [-half+bar,-.5,.625].entries()){
     const right=left+1;
-    remainingPane(p,'x',face-4*U,left,right,sill+bar,false,lower[pane]);
+    remainingPane(p,'x',face-4*U,left,right,sill+bar,false,lower[pane],collision);
     const topLip:Fracture=[[0,.72],[.10,.46],[.15,.14],[.36,.18],[.62,0],[.85,.08],[.92,.12],[1,.46]];
     const lip=pane===1?topLip.map(([t,h])=>[1-t,h] as const).reverse():topLip;
-    remainingPane(p,'x',face-4*U,left,right,top-bar,true,lip);
+    remainingPane(p,'x',face-4*U,left,right,top-bar,true,lip,collision);
   }
 }
 
@@ -4306,7 +4352,7 @@ export function watertightFrame(style:number){
 export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Socket[] = ROOM_MODULES[id].sockets,
   part: 'full'|'interior'|Side = 'full', shaftX?:number, shellSize?:V3,wear=id==='RM-M01'?1:0,
   doorStyles?:readonly [number,number], shaftRise=4, shipVariant?:ShipVariant, hydrant=false, grid?:DeckGrid,
-  openWest=false) {
+  openWest=false, collision?: RoomSolid[]) {
   const p = new RoomParts(id), def=ROOM_MODULES[id];
   const [length,nominalHeight,width]=shellSize??(id==='RM-M01'&&!shipVariant?[8,3,6]:def.size);
   const hx=length/2, hz=id==='CON-01'&&!shellSize?(shipVariant?1.625:1.21875):width/2;
@@ -4334,6 +4380,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   }else if(precision||medDetail) precisionDeck(p,hx,hz,false,undefined,undefined,grid);
   else if(shaft&&grid)precisionDeck(p,hx,hz,true,[],undefined,grid);
   else if(!shaft)deck(p,id,hx,hz,part==='interior');
+  collision?.push(...p.solids);
   if(id==='RM-L02') for(const z of [-2.5,2.5])
     p.block([-4.5,-U,z],[4.5,0,z+3*U],'safety-yellow',false);
   p.auditMark?.('base','ceiling');
@@ -4341,7 +4388,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
   else if(breachHold)heavyCeiling(p,hx,hz,grid?height:6,false,part==='interior'?shaftX:undefined);
   else if(stairsHall)precisionCeiling(p,hx,hz,grid?height:shipVariant?3.5:height,ceilingTube,wear,{
     topY:4,hole:part==='interior'&&shipVariant!=='top'?[-2.16,2.50,-.88,.88]:undefined,noLamp:true,inset:4*U,bevelEast:true,
-    grilleOnly:openWest,
+    grilleOnly:openWest,collisionWithoutFittings:collision,
   });
   else if(hub)p.block([-hx+4*U,height,-hz+4*U],[hx-4*U,4,hz-4*U],'door-frame');
   else if(medDetail||smallDetail||cabin) precisionCeiling(p,hx,hz,height,ceilingTube,wear,{
@@ -4369,8 +4416,9 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       doors.push({mid:0,width:1.6,sill:4.125,top:shipVariant?6.34375:height,open:true,raw:true});
     if(stairsHall && shipVariant==='middle' && side==='stern'){
       doors.push(STAIR_WINDOW);
-      stairWindow(p,hx);
+      stairWindow(p,hx,collision);
     }
+    const wallStart=p.solids.length;
     if(id==='RM-L03' && side==='bow' && shipVariant){
       doors.push({...STAIR_WINDOW,sill:4+STAIR_WINDOW.sill,top:4+STAIR_WINDOW.top});
     }else if(id==='RM-L03' && side==='bow'){
@@ -4487,6 +4535,7 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
       p.block([-.8125,2.3125,lo],[.8125,2.4375,hi],steel);
       for(const x of [-.9375,.8125]) p.block([x,0,lo],[x+.125,2.4375,hi],steel);
     }
+    collision?.push(...p.solids.slice(wallStart));
   }
   if(part!=='interior' && part!=='full') return p;
   if (id==='CON-01')return p;
@@ -4496,8 +4545,10 @@ export function buildRoom(id: RoomModuleId, states: Doors, sockets: readonly Soc
 
   }
   else if(id==='CON-03'){
-    if(shipVariant!=='top')stairs(p,height,shipVariant,openWest);
-    if(shipVariant==='middle'||shipVariant==='top')stairOpeningRail(p,shipVariant==='middle');
+    if(shipVariant!=='top')stairs(p,height,shipVariant,openWest,collision);
+    if(shipVariant==='middle'||shipVariant==='top'){
+      stairOpeningRail(p,shipVariant==='middle',collision);
+    }
   }
   else if(shaft&&grid)shaftLadder(p,shaftRise,true,true);
   else if(shaft)shaftInterior(p,shaftRise,!!shipVariant);
@@ -4530,13 +4581,19 @@ export const LAB_ROOMS: readonly {id:SampleRoom; offset:V3; doors:Doors}[] = [
   {id:'RM-L02',offset:[-18,0,-4],doors:{'stern:4':'open'}},
 ];
 
-function stairOpeningRail(p:RoomParts,middle:boolean){
+function stairOpeningRail(p:RoomParts,middle:boolean,collision?:RoomSolid[]){
   const x0=snap(-2.16),x1=snap(2.24),z0=snap(-.88),z1=snap(.88);
   const westGapEnd=snap(-.96);
+  collision?.push(
+    {min:[x0-2*U,-4*U,z0],max:[x0,0,z1]},
+    {min:[x1,-4*U,z0],max:[x1+2*U,1.0625,z1]},
+  );
   // The west end is the exit from the flight below. Keep its channel flush.
   p.block([x0-2*U,-4*U,z0],[x0,0,z1],steel);
   for(const z of [z0-2*U,z1]){
     const short=middle && z===z1, end=short?westGapEnd:x1+2*U;
+    collision?.push({min:[x0,-4*U,z],max:[short?end:westGapEnd,.125,z+2*U]});
+    if(!short)collision?.push({min:[westGapEnd,-4*U,z],max:[end,1.0625,z+2*U]});
     p.block([x0,-4*U,z],[end,0,z+2*U],steel);
     p.block([x0,0,z],[end,.125,z+U],'safety-yellow');
     if(!short){

@@ -13,6 +13,7 @@ import { hullActivationBounds, hullLegacySolids } from '../data/freighter-model.
 import { l0ExteriorLegacySolids, l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
 import { upperLegacySolids } from '../data/l1-l2-assets.ts';
 import { seabedLegacySolids } from '../data/seabed-model.ts';
+import { indoorLegacySolids } from '../data/room-models.ts';
 import { len3, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import { quatMul, type Quat } from '../logic/placement.ts';
 import type { V3 } from '../data/voxel-shapes.ts';
@@ -130,6 +131,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     }
   }
   const cargoDebug=collisionDebug?new Map<Piece,{bodies:()=>EntityHandle[];swap:()=>void}>():undefined;
+  const lampDebug=new Map<Piece,EntityHandle[]>();
   let legacyCargo=false;
   const gap=(p:Piece)=>Math.hypot(p.pos[0]+originX-player.position[0],p.pos[1]-player.position[1],p.pos[2]-player.position[2]);
   // Check room boundaries even before mesh I/O completes. The layout attaches
@@ -175,6 +177,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     for(const body of staticBodies.get(p)??[])world.despawn(body).unwrap();
     staticBodies.delete(p);
     cargoDebug?.delete(p);
+    lampDebug.delete(p);
     swings.delete(p);
     const freight=nearbyPhysics.get(p);
     if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
@@ -264,11 +267,11 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
     const hullLegacy=hullLegacySolids.get(parts);
     const seabedLegacy=seabedLegacySolids.get(parts);
-    const exteriorLegacy=hullLegacy??(collisionDebug?(seabedLegacy??upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
+    const registeredLegacy=hullLegacy??(collisionDebug?(indoorLegacySolids.get(parts)??seabedLegacy??upperLegacySolids.get(parts)??l0ExteriorLegacySolids.get(parts)):undefined);
     const oldModel=collisionDebug&&Object.hasOwn(l0LegacyCollisionModels,p.key)
       ?l0LegacyCollisionModels[p.key]:undefined;
-    const compare=collisionDebug&&(exteriorLegacy!==undefined||oldModel!==undefined);
-    let oldSolids=exteriorLegacy;
+    const compare=collisionDebug&&(registeredLegacy!==undefined||oldModel!==undefined);
+    let oldSolids=registeredLegacy;
     const solids=()=>((compare&&legacyCargo
       ? (oldSolids??=oldModel!().solids)
       : parts.solids) as CargoSolid[]);
@@ -306,7 +309,10 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         nearbyPhysics.set(p,{create,distance,bodies});
         if(distance()<9)create();
       }
-    }else schedule(p,fixed,parts.solids.length,i=>spawnSolid(solids()[i]),roomDistance.get(p)??(()=>gap(p)));
+    }else{
+      schedule(p,fixed,parts.solids.length,i=>spawnSolid(solids()[i]),roomDistance.get(p)??(()=>gap(p)));
+      if(collisionDebug&&/^(ceiling-lamp-|stair-uv-lamp$)/.test(p.key)&&parts.solids.length)lampDebug.set(p,fixed);
+    }
     if(compare){
       const nearby=nearbyPhysics.get(p);
       const bodies=()=>nearby?nearby.bodies:fixed;
@@ -414,6 +420,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     get mounted(){return mounted.size;}, get ready(){return ready;},
     *cargoBodies(){
       if(cargoDebug)for(const entry of cargoDebug.values())yield* entry.bodies();
+      for(const bodies of lampDebug.values())yield* bodies;
     },
     toggleCargoCollision(){
       legacyCargo=!legacyCargo;

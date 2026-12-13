@@ -89,7 +89,7 @@ function buildLayout(seed:number,variant:ShipVariant) {
       // on the north/south interior walls right inside the west opening boundary (x=21.5, z=±2.875).
       if(room.module==='CON-03'&&room.deck==='L+1'&&door.normal[0]<0){
         for(const [zSign,turns] of [[-1,1],[1,3]] as const){
-          const lamp=buildStairUvLamp();
+          const lamp=buildStairUvLamp(true);
           pieces.push({key:lamp.model.id,pos:[door.pos[0]+1.5,room.pos[1]+2.78125,room.pos[2]+zSign*2.875],
             turns,framePos:door.pos,outside:false,parts:()=>lamp});
         }
