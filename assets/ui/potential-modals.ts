@@ -67,7 +67,7 @@ function overview(ctx: UiFactoryContext, level: number) {
   for (const spec of levels.slice(1)) {
     const row = el(ctx, 'div', 'potential-level-row');
     if (spec.level === level) row.dataset.currentLevel = 'true';
-    const recovery = spec.recoveryReduction ? '    耐力恢复 -' + potentialPercent(spec.recoveryReduction) : '';
+    const recovery = spec.recoveryReduction ? '    耐力恢复时间 -' + potentialPercent(spec.recoveryReduction) : '';
     const bonuses = '游泳速度 +' + potentialPercent(spec.speedBonus) + '    加速耐力 +' +
       potentialPercent(spec.staminaBonus) + recovery;
     const skill = spec.level === 1
