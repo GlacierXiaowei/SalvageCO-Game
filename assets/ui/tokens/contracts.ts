@@ -18,6 +18,9 @@ export const CONTRACT_MOTION = {
 
 /** Shared screen header and Pencil C1DDa / XsrzJ stage coordinates. */
 export const CONTRACT_LAYOUT = {
+  'contract-info-height': 560,
+  'contract-info-confirm-y': 456,
+  'contract-info-dot-y': 472,
   'board-bar-height': 84,
   'board-margin': 44,
   'board-help-top': 108,

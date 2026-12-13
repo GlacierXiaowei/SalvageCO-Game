@@ -129,6 +129,9 @@
   --fx-loading-pattern-time: 5000ms;
   --fx-hub-ticker-news-time: 58000ms;
   --fx-hub-ticker-tips-time: 44000ms;
+  --fx-contract-info-height: 560px;
+  --fx-contract-info-confirm-y: 456px;
+  --fx-contract-info-dot-y: 472px;
   --fx-board-bar-height: 84px;
   --fx-board-margin: 44px;
   --fx-board-help-top: 108px;
@@ -8243,6 +8246,19 @@ button.pop-slot {
   position: absolute;
   top: var(--fx-treasure-modal-confirm-y);
   left: var(--fx-treasure-modal-confirm-x);
+}
+
+.treasure-info-panel.contract-info-modal {
+  height: var(--fx-contract-info-height);
+}
+
+.contract-info-modal .pop-panel-header .pop-panel-title {
+  position: static;
+  color: var(--fx-color-white);
+}
+
+.contract-info-modal .pop-modal-confirm-btn.treasure-info-confirm {
+  top: var(--fx-contract-info-confirm-y);
 }
 
 /* W9v9w — 奖品浮层 */

@@ -265,6 +265,19 @@
   left: var(--fx-treasure-modal-confirm-x);
 }
 
+.treasure-info-panel.contract-info-modal {
+  height: var(--fx-contract-info-height);
+}
+
+.contract-info-modal .pop-panel-header .pop-panel-title {
+  position: static;
+  color: var(--fx-color-white);
+}
+
+.contract-info-modal .pop-modal-confirm-btn.treasure-info-confirm {
+  top: var(--fx-contract-info-confirm-y);
+}
+
 /* W9v9w — 奖品浮层 */
 .treasure-overlay {
   position: absolute;
