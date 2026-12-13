@@ -158,10 +158,12 @@ export class MonsterDirector {
     return spawned;
   }
 
-  stepResidency(players: readonly Point[], maxSpawnsPerFrame: number) {
+  stepResidency(players: readonly Point[], maxSpawnsPerFrame: number, renderingDeath?: (id: number) => boolean) {
     const toLoad: Readonly<MonsterRecord>[] = [], toUnload: Readonly<MonsterRecord>[] = [];
     for (const [id, monster] of this.monsters) {
       if (!monster.alive) {
+        // The arena removes the target at the end of its death animation.
+        if (renderingDeath?.(id) && nearPlayer(monster.pos, players)) continue;
         monster.resident = false;
         toUnload.push(monster);
         this.monsters.delete(id);

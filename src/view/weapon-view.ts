@@ -10,6 +10,7 @@ import { ARSENAL, LAB_TOOLS, type LabTool } from '../data/combat-arsenal.ts';
 import { INSPECT, HEADLAMP } from '../data/config.ts';
 import { COLLECTIBLE_BY_ID } from '../data/collectible-models.ts';
 import { packRounds } from '../logic/shell-packs.ts';
+import { isGogglesSlot } from '../logic/consumable-slots.ts';
 import { UTILITY_POUCH_MESH, SHELL_PACK_MESH, HAND_MESH, HAND_VIEW, HELD_TOOL_SCALE, LAB_MESH_KEYS, LAB_MODELS, SPEAR_MESH } from '../data/game-models.ts';
 import { VOXEL_SURFACE_ORDER, lightColor } from '../data/palette.ts';
 import type { Point } from '../data/ship.ts';
@@ -29,6 +30,10 @@ type Quat = [number, number, number, number];
 const ZERO: Point = [0,0,0];
 const IDENTITY: Quat = [0,0,0,1];
 const HELD_TOOL_SIZE: Point = [HELD_TOOL_SCALE, HELD_TOOL_SCALE, HELD_TOOL_SCALE];
+const panorama = LAB_MODELS.find(model => model.key === 'mesh/lab/panorama')!;
+export function utilityMesh(slot: string | null) {
+  return isGogglesSlot(slot) ? panorama.key : packRounds(slot) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;
+}
 const srgb = (hex: number): Point => {
   const ch = (shift: number) => {
     const c = ((hex >> shift) & 255) / 255;
@@ -1582,7 +1587,7 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
             const inspectingWeapon = s.inspect?.target.kind === 'weapon';
             if (!inspectingWeapon && s.hand !== 'weapon') {
               const key = s.hand === 'empty' ? HAND_MESH
-                : packRounds(s.ammoSlots[player.activeSlot]) ? SHELL_PACK_MESH : UTILITY_POUCH_MESH;
+                : utilityMesh(s.ammoSlots[player.activeSlot]);
               if (shown !== key) {
                 if (tool !== undefined) remove(tool);
                 parts.length = 0;
@@ -1617,6 +1622,10 @@ export const weaponView: Plugin.Object<{ dive?: boolean }> = {
                   z - 0.32 * extension,
                 ];
                 quat = eulerQuat(-0.76 + 0.55 * sweep, 0.54 - 0.92 * sweep, -0.76 + 2.04 * sweep);
+              } else if (key === panorama.key) {
+                const [x,y,z] = panorama.pos;
+                pos = [x, y + bob * .007, z];
+                quat = facingQuat(panorama.yaw, panorama.pitch + bob * .007);
               } else {
                 const [x,y,z] = LAB_MODELS[5].pos;
                 pos = [x,y+bob*0.007,z];

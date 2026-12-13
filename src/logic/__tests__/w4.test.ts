@@ -4,7 +4,29 @@ import { SUB_DIVE } from '../../data/room-modules.ts';
 import { createDive, prepareShipDive, stepDive, updateShipResidents } from '../dive.ts';
 import { publicChart } from '../minimap.ts';
 import { shipVariant } from '../ship-assembler.ts';
-import { applyTestAccountPreset, createSession, startDive } from '../session.ts';
+import { applyTestAccountPreset, createSession, finishDive, startDive } from '../session.ts';
+import { utilityMesh } from '../../view/weapon-view.ts';
+
+it('selects panorama for both goggles keys',()=>{
+  expect(utilityMesh('inst:goggles:3')).toBe('mesh/lab/panorama');
+  expect(utilityMesh('product:goggles')).toBe('mesh/lab/panorama');
+});
+
+it('settles five ship monster types once after unloading',()=>{
+  const session=createSession(41);
+  applyTestAccountPreset(session);
+  expect(startDive(session,'SSS',undefined,true)).toBe(true);
+  const ship=prepareShipDive(session.dive);
+  const stats=session.company.profile.stats;
+  const before=stats.defeatedMonsters;
+  const kinds=['drowned','crab','eel','spider','juggernaut'];
+  kinds.forEach((kind,i)=>ship.killed.set(i,kind));
+  session.dive.phase='success';
+  finishDive(session);
+  expect(finishDive(session)).toBeNull();
+  expect(stats.defeatedMonsters).toBe(before+5);
+  expect(stats.history[0].defeatedMonsters).toEqual(kinds.map(kind=>({kind,count:1})));
+},60000);
 
 for (const contract of CONTRACT_ORDER) for (const seed of [7,42]) {
   it(`plans ${contract} seed ${seed} before any resident is mounted`, () => {
@@ -72,6 +94,16 @@ it('shares red doors, combat records and extraction with the running arena', () 
   stepDive(dive,.016,near,null,false,false);
   expect(ship.killed.has(id)).toBe(true);
   expect(director.pendingRespawns).toBeGreaterThan(1);
+  updateShipResidents(ship,near);
+  expect(combat.targets).toContain(t);
+  t.monster!.deathTime=3.17;
+  stepDive(dive,.016,near,null,false,false);
+  updateShipResidents(ship,near);
+  expect(ship.active.has(id)).toBe(true);
+  stepDive(dive,.016,near,null,false,false);
+  updateShipResidents(ship,near);
+  expect(combat.targets).not.toContain(t);
+  expect(ship.active.has(id)).toBe(false);
   updateShipResidents(ship,[100,0,0]);
   director.stepRespawns(91,[[100,0,0]]);
   expect(director.summary().respawns).toBeGreaterThan(1);

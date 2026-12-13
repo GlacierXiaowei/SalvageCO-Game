@@ -195,7 +195,7 @@ export function createDive(seed: number, options: boolean | DiveOptions = {}): D
   const containers: Container[] = [];
   const add = (berth: Berth, kind: ContainerKind, test = false) => containers.push({ ...berth, kind, test,
     opening: createOpening(),
-    contents: rollKind(kind, rng), lid: 0 });
+    contents: rollKind(kind, rng, contract), lid: 0 });
   if (!opts.formal) {
     const counts = rollCounts(rule, rng);
     for (const b of shuffle(ORDINARY_BERTHS, rng).slice(0, counts.ordinary)) add(b, b.kind!);
@@ -325,7 +325,7 @@ export function prepareShipDive(dive: Dive) {
   dive.combat = combat;
   const active = new Map<number, ArenaSandbox['targets'][number]>();
   const sleeping = new Map<number, ArenaSandbox['targets'][number]>();
-  const killed = new Set<number>();
+  const killed = new Map<number, string>();
   const report = (phase: 'start' | 'end') => console.info('ship-dive', {
     phase, variant, ...director.summary(), failures: [...director.anomalies], killed: killed.size,
   });
@@ -340,7 +340,8 @@ type ShipDive = NonNullable<Dive['ship']>;
 // Called once per rendered frame, even when several fixed steps run.
 export function updateShipResidents(ship: ShipDive, position: Point) {
   const { director, combat, ai, active, sleeping, faces } = ship;
-  const { toLoad, toUnload } = director.stepResidency([position], 2);
+  const { toLoad, toUnload } = director.stepResidency([position], 2, id =>
+    combat.targets.includes(active.get(id)!));
   for (const m of toUnload) {
     const target = active.get(m.id)!;
     active.delete(m.id);
@@ -375,7 +376,7 @@ function syncShipCombat(ship: ShipDive, dt: number, position: Point) {
   for (const [id,t] of active) {
     director.updateMonster(id, t.pos, t.hp);
     if (t.hp <= 0 && !killed.has(id)) {
-      killed.add(id);
+      killed.set(id, MONSTER_RESPAWN_RULES[director.records.get(id)!.kind].model);
       director.killMonster(id);
     }
   }

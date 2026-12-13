@@ -60,7 +60,7 @@ const dive: Step[] = [
   encounter, info(copy.crab1), info(copy.crab2), info(copy.crab3),
   { text: copy.fight, done: s => s.tutorialFlow.waveState === 'cleared' },
   { text: copy.chest, waypoint: 'chest', done: s => s.tutorialFlow.chestLooted },
-  { text: '', waypoint: 'safe-room', done: s => s.tutorialFlow.inSafeRoom },
+  { text: copy.safeDoor, waypoint: 'safe-room', done: s => s.tutorialFlow.inSafeRoom },
   { ...info(copy.safe1), waypoint: 'none' }, info(copy.safe2), info(copy.safe3),
   { text: copy.bag, done: s => s.bagOpen },
   click(copy.detail, action('open-item-detail'), s => s.tutorialFlow.signals.selectedLoot > 0, 'right'),

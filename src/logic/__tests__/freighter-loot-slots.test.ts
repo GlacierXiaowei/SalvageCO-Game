@@ -4,7 +4,8 @@ import { freighterLootSlots, groundSlots, treasureDoors } from '../../data/freig
 import { CONTRACTS, CONTRACT_ORDER, type ContainerKind } from '../../data/config.ts';
 import { CONTAINER_MODELS } from '../../data/game-models.ts';
 import { allocateLoot } from '../loot-allocator.ts';
-import { trueValue } from '../loot.ts';
+import { trueValue, rollKind } from '../loot.ts';
+import { ITEMS } from '../../data/config.ts';
 import { containerDrop, containerFacing, containerPoint, containerPose } from '../placement.ts';
 
 it('rotates body, hinge and ejection together, retaining legacy Z signs',()=>{
@@ -63,6 +64,23 @@ it('checks all fixed positions and every open freight site against mounted ship 
   expect(covered.size).toBe(24);
 },60000);
 
+it('splits ordinary quality pools by contract and preserves locker counts',()=>{
+  expect(CONTRACTS.C).toMatchObject({bronze:[0,1],total:[7,11]});
+  expect(CONTRACTS.B).toMatchObject({bronze:[2,3],total:[10,15]});
+  for(const contract of CONTRACT_ORDER) for(const kind of ['small','locker'] as const){
+    const counts={white:0,blue:0,purple:0,gold:0,red:0};
+    for(let i=0;i<200;i++){
+      const loot=rollKind(kind,()=>(i+.5)/200,contract);
+      expect(loot.length).toBe(kind==='locker'&&i>=100?2:1);
+      counts[ITEMS[loot[0].id].quality]++;
+    }
+    const high=contract.startsWith('S');
+    expect(Object.values(counts)).toEqual(kind==='small'
+      ? high?[140,52,7,1,0]:[130,70,0,0,0]
+      : high?[120,74,5,1,0]:[110,90,0,0,0]);
+  }
+});
+
 for(const contract of CONTRACT_ORDER)it(contract+' allocates 100 seeded ships',()=>{
   const rule=CONTRACTS[contract];
   for(let seed=1;seed<=100;seed++){
@@ -73,6 +91,8 @@ for(const contract of CONTRACT_ORDER)it(contract+' allocates 100 seeded ships',(
     const {containers,ground,totalValue,treasureRoomIds}=r;
     const count=(k:ContainerKind)=>containers.filter(b=>b.kind===k).length;
     const range=(n:number,[lo,hi]:readonly [number,number])=>expect(n>=lo&&n<=hi,contract+':'+seed).toBe(true);
+    if(!contract.startsWith('S'))expect(containers.filter(b=>b.kind==='small'||b.kind==='locker')
+      .every(b=>b.contents.every(l=>['white','blue'].includes(ITEMS[l.id].quality)))).toBe(true);
     range(containers.length,rule.total);
     range(ground.length,rule.ground);
     range(count('small')+count('locker'),rule.ordinary);

@@ -81,8 +81,9 @@ function rollLimits(rule: ContractRule, treasureCount: number, rng: Rng): Limits
     return [count, count];
   };
   const safe = gated('safe');
+  const bronze = rule.id === 'C' ? int(rule.bronze, rng) : null;
   return {
-    ordinary: rule.ordinary, bronze: rule.bronze, gold: gated('gold'),
+    ordinary: rule.ordinary, bronze: bronze === null ? rule.bronze : [bronze, bronze], gold: gated('gold'),
     platinum: rule.treasure?.sharesPlatinumRoll ? [treasureCount, treasureCount]
       : [Math.max(rule.platinum[0], rule.id === 'S' && treasureCount && !safe[0] ? 2 : 0), rule.platinum[1]],
     safe, ruby: gated('ruby'),
@@ -276,7 +277,7 @@ export function allocateLoot(input: LootAllocationInput): LootAllocation {
         : choose(choices, rng);
       ordinaryCounts[kind]++;
     }
-    const contents = rollKind(kind, rng);
+    const contents = rollKind(kind, rng, rule.id);
     containers.push({ slotId: slot.id, kind, contents });
     return valueOf(contents);
   };
@@ -305,7 +306,7 @@ export function allocateLoot(input: LootAllocationInput): LootAllocation {
   const maxRevaluePasses = 32;
   for (let pass = 0; totalValue < rule.minValue && pass < maxRevaluePasses; pass++) {
     for (const box of containers) {
-      const rerolled = rollKind(box.kind, rng);
+      const rerolled = rollKind(box.kind, rng, rule.id);
       const gain = valueOf(rerolled) - valueOf(box.contents);
       if (gain <= 0) continue;
       box.contents = rerolled;

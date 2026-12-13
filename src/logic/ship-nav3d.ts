@@ -122,9 +122,9 @@ export class ShipNav {
     return this.gallery.regions.every(r=>Math.hypot(
       Math.max(r.min[0]-p[0],p[0]-r.max[0],0),Math.max(r.min[1]-p[1],p[1]-r.max[1],0),Math.max(r.min[2]-p[2],p[2]-r.max[2],0))>SEA_MARGIN);
   }
-  /** Player safe zone with hysteresis: V4/V6 shaft interiors and all open sea outside the hull. `was` is last frame's result. */
+  /** Only the V4/V6 shafts protect the player. Keep the lab gallery boundary rule. */
   isInSafeZone(p:Point,was:boolean){
-    if(this.outsideShip(p))return true;
+    if(!this.contains&&this.outsideShip(p))return true;
     const shaft=this.gallery.regions.find(r=>r.shaft&&inside(p,r));
     return !!shaft&&isInsideSafeRoom(p,shaft,was);
   }

@@ -104,7 +104,8 @@ export function buildFreighterNavGraph(seed:number,mode:'full'|'deck',layout=shi
   regions.sort((a,b)=>b.min[1]-a.min[1]);
   const exterior:ShipRegion[]=[];
   function outside(id:string,deck:Deck,box:Box){
-    const r={id,name:id,deck,...box,corridor:true,shaft:null};
+    const r:ShipRegion={id,name:id,deck,...box,corridor:true,shaft:null,
+      max:deck==='L0'?[box.max[0],-17,box.max[2]]:box.max};
     exterior.push(r);regions.push(r);
   }
   outside('forecastle','L0',area(-58,-45,-11,11,-26));
@@ -206,8 +207,11 @@ export function buildFreighterNavGraph(seed:number,mode:'full'|'deck',layout=shi
   const availableRoomIds=new Set(MONSTER_SPAWN_ROOMS.filter(r=>spawnZones.get(r.id)?.length).map(r=>r.id));
   const surfaces=faces(regions,solids,doors);
   solids.push(...seals);
+  const upperDecks=regions.filter(r=>r.deck==='L+1'||r.deck==='L+2');
   const contains=(r:Region,p:Point)=>{
     if(!inside(p,r))return false;
+    // The raised L0 envelope must not claim upper walkways or bridge wings.
+    if(r.max[1]===-17&&p[1]>=-24&&upperDecks.some(upper=>inside(p,upper)))return false;
     if(r.min[1]===-26||r.min[1]===-28){
       return Math.abs(p[2])<=breadth(p[0],58,11);
     }

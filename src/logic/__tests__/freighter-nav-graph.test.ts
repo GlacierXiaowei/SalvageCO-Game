@@ -40,8 +40,10 @@ describe('freighter navigation',()=>{
       }
       for(const p of [[-20,-26,-10],[30,-22,7],[17,-18,9],[40,-18,0],[-50,-25,1]] as Point[])
         expect(nav.isInSafeZone(p,false)).toBe(false);
-      for(const p of [[-20,-26,-13],[-6,-34,-9],[17,-18,12],[-57,-25,10]] as Point[])
-        expect(nav.isInSafeZone(p,false)).toBe(true);
+      expect(nav.region([-20,-17.5,0])!.id).toBe('deckCargoLanes');
+      expect(nav.region([17,-18,9])!.id).toBe('l2StarboardWing');
+      for(const p of [[-20,-17.5,0],[-20,-26,-13],[-6,-34,-9],[17,-18,12],[-57,-25,10]] as Point[])
+        expect(nav.isInSafeZone(p,false)).toBe(false);
       if(mode==='full'){
         expect(nav.canMove('eel',[-6,-34,-6],[-6,-34,-8])).toBe(false);
         expect(nav.sameDeck([-6,-30,4],[-6,-30,1])).toBe(false);
