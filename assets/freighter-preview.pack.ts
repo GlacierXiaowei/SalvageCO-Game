@@ -44,6 +44,7 @@ import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers
 import { add, rotate, modelIds, mountPassageLamp, sharedFramePiece, shipLayout, type Piece, type View } from '../src/logic/freighter-layout.ts';
 export { shipLayout, doorCenterOffset } from '../src/logic/freighter-layout.ts';
 import { createFreighterStream, divePieceRange, type Config } from '../src/view/freighter-streamer.ts';
+import { hullChunk } from '../src/view/freighter-batches.ts';
 import { createCollisionWireframe } from '../src/view/collision-wireframe.ts';
 import {
   TUTORIAL_CHUNK_REFS, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SAFE_ROOM_LAMPS, TUTORIAL_SAFE_ROOM_LAMP_PARTS, TUTORIAL_SUB, tutorialShipSolids,
@@ -964,7 +965,11 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
     const {key}=smallFrame(id,side,style);
     meshes[key]={$asset:ref('small',`mesh/${key}`)};
   }
-  for(const h of BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(intactPortModels()))meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
+  for(const h of BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(intactPortModels())){
+    meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
+    const id=hullChunk(h);
+    if(id)meshes[id]={$asset:ref(h.group,`mesh/${id}`)};
+  }
   for(const key of INSPECTION_DOOR_KEYS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['ship-reducer']={$asset:ref('roomLab','mesh/ship-reducer')};
   meshes['reducer']={$asset:ref('roomLab','mesh/reducer')};

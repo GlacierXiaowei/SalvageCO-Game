@@ -6,9 +6,10 @@ import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
 import { SEAM_OVERLAP, voxelMeshAsset } from './voxels.pack.ts';
-import { intactPortModels, hullPieces, type HullGroup } from '../src/data/freighter-model.ts';
+import { intactPortModels, hullPieces, type HullGroup, type HullPiece } from '../src/data/freighter-model.ts';
 import { l0DeckModels } from '../src/data/l0-deck-assets.ts';
 import { transformL0CargoMesh } from '../src/data/l0-cargo.ts';
+import { bakeHullChunks } from '../src/view/freighter-batches.ts';
 import { ROOM_GROUPS, roomSpecs, shipSpecs, makePart, partKey, type placedSpecs } from '../src/data/freighter-parts.ts';
 import type { V3, VoxelModel } from '../src/data/voxel-shapes.ts';
 import { fittedFrame } from '../src/data/room-kit.ts';
@@ -214,7 +215,7 @@ function uvScatterMesh(rxTop:number,rzTop:number,rxBot:number,rzBot:number,heigh
   return builder.build();
 }
 
-export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Generator<[string,VoxelModel]> {
+export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup,hull:Pick<HullPiece,'key'|'group'|'pos'>[]=[]):Generator<[string,VoxelModel]> {
   if(group==='topsides')for(const [key,build] of Object.entries(l0DeckModels)) yield [key,build().model];
   for(const prop of sharedDoorMeshes(group))yield [prop.key,prop.parts().model];
   if(group==='freight')for(const model of freightProps())yield [model.id,model];
@@ -227,20 +228,25 @@ export function* freighterModels(group:keyof typeof ROOM_GROUPS|HullGroup):Gener
     for(const id of ROOM_GROUPS[group as keyof typeof ROOM_GROUPS]) for(const spec of [...roomSpecs(id),...shipSpecs(id)])
       yield [partKey(spec),makePart(spec).model];
   } else {
-    const unique=new Map(BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(group==='mid'?intactPortModels():[]).filter(p=>p.group===group).map(p=>[p.key,p.parts.model]));
-    yield* unique;
+    const unique=new Map(BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(group==='mid'?intactPortModels():[]).filter(p=>p.group===group).map(p=>[p.key,p]));
+    for(const [key,p] of unique){
+      hull.push({key,group:p.group,pos:p.pos});
+      yield [key,p.parts.model];
+    }
   }
 }
 export function freighterPack(group:keyof typeof ROOM_GROUPS|HullGroup) {
   return definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS[group],name:`Salvage / Freighter ${group}`,
     build(){
       const out:Record<string,MeshAsset>={};
-      for(const [key,model] of freighterModels(group)){
+      const hull:Pick<HullPiece,'key'|'group'|'pos'>[]=[];
+      for(const [key,model] of freighterModels(group,hull)){
         const geometry=meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP);
         const mesh=voxelMeshAsset(transformL0CargoMesh(key,geometry),true);
         if(!mesh.ok) return mesh;
         out[`mesh/${key}`]=mesh.value;
       }
+      bakeHullChunks(out,hull);
       if(group==='junctions'){
         const scatter=uvScatterMesh(.06,.28,.42,.72,1.25,.34);
         if(!scatter.ok)return scatter;
