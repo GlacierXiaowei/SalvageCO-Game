@@ -153,7 +153,7 @@ it('guides real loadout transactions and waits for prep before departure', async
   await wait(copy.buy);
   v.query('.equipment-buy').click();
   await wait(copy.back);
-  expect(v.session.company.money).toBe(520_550);
+  expect(v.session.company.money).toBe(519_650);
   v.click('equipment-back');
   await wait(copy.contractIntro);
   v.key('Space');

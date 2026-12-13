@@ -73,7 +73,7 @@ function* combinations<T>(list: readonly T[], count: number, start = 0): Generat
 }
 
 function rollLimits(rule: ContractRule, treasureCount: number, rng: Rng): Limits {
-  const gated = (band: 'gold' | 'safe' | 'ruby'): readonly [number, number] => {
+  const gated = (band: 'gold' | 'platinum' | 'safe' | 'ruby'): readonly [number, number] => {
     const chance = rule.chance?.[band];
     if (chance === undefined) return rule[band];
     if (rng() >= chance) return [0, 0];
@@ -84,8 +84,7 @@ function rollLimits(rule: ContractRule, treasureCount: number, rng: Rng): Limits
   const bronze = rule.chance?.bronze;
   return {
     ordinary: rule.ordinary, bronze: bronze === undefined ? rule.bronze : rng() < bronze ? [1, 1] : [0, 0], gold: gated('gold'),
-    platinum: rule.treasure?.sharesPlatinumRoll ? [treasureCount, treasureCount]
-      : [Math.max(rule.platinum[0], rule.id === 'S' && treasureCount && !safe[0] ? 2 : 0), rule.platinum[1]],
+    platinum: rule.id === 'S' && treasureCount && !safe[0] ? [2, rule.platinum[1]] : gated('platinum'),
     safe, ruby: gated('ruby'),
   };
 }

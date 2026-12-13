@@ -41,7 +41,7 @@ describe('equipment bay', () => {
     ['suit', [100, 105, 110, 115, 125], [5000, 10000, 50000, 100000]],
     ['helmet', [600, 690, Infinity], [10000, 50000]],
     ['backpack', [15, 20, 25, 30, 35], [30000, 150000, 750000, 3750000]],
-    ['oxygen', [720, 780, 840, 870, 900], [80000, 400000, 2000000, 5000000]],
+    ['oxygen', [360, 390, 420, 450, 480], [80000, 400000, 2000000, 5000000]],
   ] as const)('upgrades %s through the published levels and prices', (id, values, prices) => {
     const c = createCompany();
     c.money = 20_000_000;
@@ -61,9 +61,9 @@ describe('equipment bay', () => {
   it('interpolates worn equipment and locks full durability at the suit and helmet caps', () => {
     const c = createCompany();
     c.equipment.durability = { suit: 12, helmet: 10, oxygen: 5 };
-    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 87, lightSeconds: 510, oxygenSeconds: 630, capacityKg: 15 });
+    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 87, lightSeconds: 510, oxygenSeconds: 292.5, capacityKg: 15 });
     c.equipment.durability = { suit: 0, helmet: 0, oxygen: 0 };
-    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 75, lightSeconds: 450, oxygenSeconds: 600 });
+    expect(equipmentLimits(c)).toMatchObject({ maxDurability: 75, lightSeconds: 450, oxygenSeconds: 270 });
     c.money = 20_000_000;
     for (const [id, count] of [['suit', 4], ['helmet', 2], ['backpack', 4]] as const)
       for (let i = 0; i < count; i++) expect(upgradeEquipment(c, id)).toBe(true);
@@ -74,9 +74,9 @@ describe('equipment bay', () => {
   it('repairs whole points in priority order, preserving cash below the price of one point', () => {
     const c = createCompany();
     c.equipment.durability = { suit: 0, helmet: 0, oxygen: 0 };
-    c.money = 800;
-    expect(equipmentView(c).repairCost).toBe(2100);
-    expect(repairAllEquipment(c)).toBe(780);
+    c.money = 2360;
+    expect(equipmentView(c).repairCost).toBe(6300);
+    expect(repairAllEquipment(c)).toBe(2340);
     expect(c.money).toBe(20);
     expect(c.equipment.durability).toEqual({ suit: 25, helmet: 0, oxygen: 1 });
   });
@@ -92,12 +92,12 @@ describe('equipment bay', () => {
       expect(launch(s, offer.id)).toBe(false);
       expect(s.company.equipment.durability.suit).toBe(5);
     }
-    s.company.money = offer.fee + 300;
+    s.company.money = offer.fee + 900;
     expect(launch(s, offer.id)).toBe(true);
     expect(s.company.money).toBe(0);
     expect(s.dive.maxDurability).toBe(90);
     expect(cancelFailedLaunch(s)).toBe(true);
-    expect(s.company.money).toBe(offer.fee + 300);
+    expect(s.company.money).toBe(offer.fee + 900);
     expect(s.company.equipment.durability.suit).toBe(5);
     expect(launch(s, offer.id)).toBe(true);
     damage(s.dive, 12);

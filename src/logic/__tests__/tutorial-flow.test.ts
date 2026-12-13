@@ -15,7 +15,7 @@ describe('formal tutorial', () => {
     expect(guided.company.money).toBe(580_000);
     expect(guided.company.refreshTickets).toBe(0);
     expect(guided.company.equipment.durability).toEqual({ suit: 20, helmet: 20, oxygen: 15 });
-    expect(equipmentView(guided.company).repairCost).toBe(450);
+    expect(equipmentView(guided.company).repairCost).toBe(1350);
     const skipped = createNewGame(1, mode, true);
     expect(skipped.company.money).toBe(580_000);
     expect(skipped.company.equipment.durability).toEqual(EQUIPMENT_DURABILITY);

@@ -112,7 +112,7 @@ export function activeDiveTool(dive: Dive): LabTool | undefined {
 }
 
 export function toggleDiveNightVision(dive: Dive): boolean {
-  if (!dive.hasNightVision || dive.nightVisionSeconds <= 0) return false;
+  if (dive.combat.stun > 0 || !dive.hasNightVision || dive.nightVisionSeconds <= 0) return false;
   dive.nightVisionActive = !dive.nightVisionActive;
   return true;
 }
@@ -632,6 +632,7 @@ function resolveDropPosition(dive: Dive, position: Point, desired: Point, itemId
 
 /** 背包界面手动丢弃（GDD §7.1）：东西留在原地，变成普通场景物品，可以再捡。 */
 export function dropItem(dive: Dive, index: number, position: Point): GroundItem | null {
+  if (dive.combat.stun > 0) return null;
   if (dive.phase !== 'playing' || dive.tutorialGates?.allowDiscard === false) return null;
   const loot = dropAt(dive.bag, index);
   if (!loot) return null;
@@ -648,6 +649,7 @@ export function dropItem(dive: Dive, index: number, position: Point): GroundItem
 }
 
 export function storeInSafetyBox(dive: Dive, index: number): boolean {
+  if (dive.combat.stun > 0) return false;
   if (dive.phase !== 'playing' || !dive.safetyBox) return false;
   const loot = dropAt(dive.bag, index);
   if (!loot) return false;
@@ -658,6 +660,7 @@ export function storeInSafetyBox(dive: Dive, index: number): boolean {
 }
 
 export function removeFromSafetyBox(dive: Dive): boolean {
+  if (dive.combat.stun > 0) return false;
   if (dive.phase !== 'playing' || !dive.safetyBox?.item) return false;
   if (addItem(dive.bag, dive.safetyBox.item) !== 'ok') {
     dive.full = true;
@@ -669,6 +672,7 @@ export function removeFromSafetyBox(dive: Dive): boolean {
 
 /** 局内背包交换常驻/备用道具槽位（0..3 常驻，4..7 备用）。 */
 export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean {
+  if (dive.combat.stun > 0) return false;
   if (dive.phase !== 'playing' || !dive.loadout) return false;
   if (!Number.isInteger(from) || !Number.isInteger(to)
     || from < 0 || to < 0 || from >= dive.loadout.length || to >= dive.loadout.length || from === to) return false;
@@ -692,6 +696,7 @@ export function swapLoadoutSlots(dive: Dive, from: number, to: number): boolean 
 }
 
 export function inspectCollectible(dive: Dive, index: number): boolean {
+  if (dive.combat.stun > 0) return false;
   if (dive.phase !== 'playing') return false;
   const item = dive.bag.items[index];
   if (!item) return false;
@@ -700,6 +705,7 @@ export function inspectCollectible(dive: Dive, index: number): boolean {
 
 /** 从背包详情触发指定槽位武器/工具的临时检视，不改变当前激活栏位。 */
 export function inspectLoadoutTool(dive: Dive, slotIndex: number): boolean {
+  if (dive.combat.stun > 0) return false;
   if (dive.phase !== 'playing' || !dive.loadout) return false;
   if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= dive.loadout.length) return false;
   const tool = toolAt(dive.loadout[slotIndex]);
@@ -752,6 +758,10 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
   }
   if (dive.noticeLeft > 0 && (dive.noticeLeft -= dt) <= 0) { dive.noticeLeft = 0; dive.notice = null; }
   const combat = dive.combat;
+  if (combat.stun > 0) {
+    pressed = false;
+    input = { yaw: input.yaw, pitch: input.pitch };
+  }
   const atHatch = target?.type === 'boat' && extractionDistance(position, dive.extractionPoint) < TUNING.interactDistance;
   if (pressed && atHatch && dive.tutorialGates?.allowExtract !== false && dive.oxygen > 0 && dive.durability > 0) {
     dive.phase = 'success';
@@ -850,6 +860,11 @@ export function stepDive(dive: Dive, dt: number, position: Point, target: Target
     rescue(dive, dive.durability <= 0 ? 'breach' : 'oxygen');
     stepDiveAfterFailure(dive, position, 0);
     return;
+  }
+  // 本步怪物攻击也可能刚刚造成眩晕。
+  if (combat.stun > 0) {
+    pressed = false;
+    input = {};
   }
   const previousTarget = dive.target;
   dive.target = target;

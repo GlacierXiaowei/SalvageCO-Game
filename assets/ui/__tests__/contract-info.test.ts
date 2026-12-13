@@ -139,7 +139,7 @@ it('auto-opens once on first autonomous entry, renders verbatim copy with yellow
   expect(copies).toEqual([
     'B、C 级合同仅开放甲板及上层建筑；A 级及以上合同开放沉船的所有区域',
     '高等级合同将出现更危险的生物；随着探险的深入，生物也会不断刷新',
-    '高等级合同更容易发现珍贵宝箱\nA 级合同及以上有概率刷新宝藏房，S 级合同及以上有概率刷新保险箱，均需使用撬棍开启',
+    '高等级合同更容易发现珍贵宝箱\nS 级合同及以上有概率刷新宝藏房和保险箱，均需使用撬棍开启',
     '合同费用将在出发时一次性扣除且不予退回',
   ]);
   expect(modal.textContent).not.toContain('红门');

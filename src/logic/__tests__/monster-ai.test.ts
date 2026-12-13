@@ -1,4 +1,4 @@
-import {beforeAll,beforeEach,describe,expect,it} from 'vitest';
+import {beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import {shipLayout} from '../../../assets/freighter-preview.pack.ts';
 import {shipGallery,len3,type ShipGallery} from '../../data/arena-ship-gallery.ts';
 import type {Point} from '../../data/ship.ts';
@@ -301,10 +301,14 @@ describe('60fps 实机交互轨迹压测（ASSETS-3B2-P2 八大场景）',()=>{
     expect(len3(eel.pos,s.position)).toBeGreaterThan(startDist+1.0);
   });
 
-  it('⑥ 房内与走廊开火真实吸引区域内各怪（不限巨蛛），绝不串隔壁房或楼上',()=>{
+  it('⑥ 房内与走廊开火真实吸引区域内各怪（不限巨蛛），绝不串隔壁房或楼上',({onTestFinished})=>{
+    const random=vi.spyOn(Math,'random').mockReturnValue(.61);
+    onTestFinished(()=>{random.mockRestore();});
     // 场景 A：玩家在 RM-M03 工坊开火，吸引本室巨蛛和直连走廊 12m 内溺尸（即使门关着），不拉 RM-S04 寄居蟹、n1/n2 与楼上 B1 溺尸
     const s1=freshArena(),ship1=s1.arena.ship!;
     s1.position=[806,-34.6,2.8];
+    const sleeper=s1.targets.find(t=>ship1.brains.get(t.id)!.home==='n1')!;
+    sleeper.pos=[803.5,-34.6,-6];
     stepMonsterArena(s1,{...input,slot:4,yaw:0,pressed:true},dt60);
     for(let f=0;f<10;f++)stepMonsterArena(s1,{...input},dt60);
     const hallDrowned=s1.targets.find(t=>t.monster!.kind==='drowned'&&ship1.brains.get(t.id)!.home==='westCorridor')!;
@@ -486,11 +490,15 @@ describe('3B2-P6 实船怪物 AI 体验收口',()=>{
     expect(b.path).toHaveLength(1);
     expect(len3(b.path[0].p,player)).toBeLessThan(.4);
   });
-  it('同房一只怪直视追击时同步唤醒同房巡逻怪，隔壁房与楼上不受影响',()=>{
+  it('同房一只怪直视追击时同步唤醒同房巡逻怪，隔壁房与楼上不受影响',({onTestFinished})=>{
+    const random=vi.spyOn(Math,'random').mockReturnValue(.61);
+    onTestFinished(()=>{random.mockRestore();});
     const s=fresh(),ship=s.arena.ship!;
     const hall=s.targets.find(t=>t.monster!.kind==='drowned'&&ship.brains.get(t.id)!.home==='westCorridor')!;
     const eel=s.targets.find(t=>t.monster!.kind==='eel')!;
     const others=s.targets.filter(t=>t!==hall&&t!==eel);
+    // 观察期内侧室怪原地等待，避免巡逻到门口后自行看见玩家。
+    for (const other of others) ship.brains.get(other.id)!.wait = 1;
     ship.brains.get(hall.id)!.phase='chase';
     s.position=[hall.pos[0]+2,hall.pos[1],hall.pos[2]];
     expect(ship.nav.sight(hall.pos,s.position)).toBe(true);
@@ -897,7 +905,9 @@ describe('S7-3B2-4 电鳗嘴部前哨/中轴起伏与巨蛛贴墙硬边界/高�
     expect(mouthViolations).toBe(0);
   });
 
-  it('电鳗寻路与巡逻优先贴近走廊中轴线，并保持约 ±0.5m 柔和上下起伏且严守顶部净空',()=>{
+  it('电鳗寻路与巡逻优先贴近走廊中轴线，并保持约 ±0.5m 柔和上下起伏且严守顶部净空',({onTestFinished})=>{
+    const random=vi.spyOn(Math,'random').mockReturnValue(.61);
+    onTestFinished(()=>{random.mockRestore();});
     const s=createShipArena(g),ship=s.arena.ship!;
     const eel=s.targets.find(t=>t.monster!.kind==='eel')!,b=ship.brains.get(eel.id)!;
     s.targets=[eel];

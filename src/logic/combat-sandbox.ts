@@ -56,7 +56,7 @@ interface LabEvent {
 /** 冲刺按指数衰减的速度走完 distance：起步最快，末速为初速的 falloff 倍。 */
 interface Rush {
   kind: 'dash' | 'thrust'; dir: Point; left: number; duration: number; distance: number; decay: number;
-  damage: number; hit: Set<Target>; dashRefunded: boolean;
+  damage: number; hit: Set<Target>;
   /** 蓄力比例（E 技能为 1）：钢矛突刺击破值按它在 1.0–1.5 间插值。 */
   ratio: number;
 }
@@ -248,7 +248,7 @@ function startRush(s: CombatSandbox,kind: Rush['kind'],dir: Point): void {
   const time=dash?A.dash.duration:A.lance.travelTime*(0.52+0.48*ratio);
   const damage=dash?A.dash.damage:A.lance.damage*(1+(A.lance.multiplier-1)*ratio);
   const decay=-Math.log(dash?A.dash.falloff:A.lance.falloff)/time;
-  s.rush={kind,dir,damage,left:time,duration:time,distance,decay,hit:new Set(),ratio,dashRefunded:false};
+  s.rush={kind,dir,damage,left:time,duration:time,distance,decay,hit:new Set(),ratio};
   if (s.pendingStrike) { s.pendingStrike = null; if (dash) s.actionAt = -10; }
   s.recoilVel=ZERO; s.repairing=false; s.lanceHeld=false; s.lanceHoldTime=0; s.charging=false; s.charge=0; s.repairTime=0;
   if (dash) s.charges--; else {s.actionAt=s.time;s.cooldown=A.lance.cooldown;}
@@ -279,10 +279,6 @@ function stepRush(s: CombatSandbox,rush: Rush,dt: number,safeAt?: (p: Point) => 
       rush.hit.add(t);
       if (rush.kind==='dash') {
         strike(s,t,rush.damage,rush.dir,'dash',HIT_STOP.dash,KNOCK.dash);
-        if (t.hp<=0 && !rush.dashRefunded) {
-          if (s.surgeCooldown !== null) advanceSurgeCharge(s, s.surgeCooldown);
-          rush.dashRefunded=true;
-        }
       } else strike(s,t,rush.damage,rush.dir,'lance',HIT_STOP.thrust,KNOCK.thrust,
         SHIELD.hits.lance+(SHIELD.hits.thrust-SHIELD.hits.lance)*rush.ratio);
     }

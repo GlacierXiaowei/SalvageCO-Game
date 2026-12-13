@@ -31,6 +31,7 @@ export type State = ReturnType<typeof publicSession> & {
   save: SaveData;
   gallery: string | null;
   combatLab?: ReturnType<typeof combatHud> | null;
+  diveStun?: number;
   roomLab: boolean;
   roomLabSeed: number;
   lobbyPreview?: boolean;

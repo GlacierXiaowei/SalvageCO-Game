@@ -3,7 +3,6 @@ import { money } from '../../src/data/zh.ts';
 import { carriedToolView, emptyCarriedSlots, REPAIR_KIT_MAX, REPAIR_POINT_PRICE, SHOP_PRODUCTS, type CarriedSlot,
   type EquipmentBayView, type EquipmentGearView, type EquipmentId, type EquipmentStockView,
   type EquipmentToolView, type RepairableEquipmentId } from '../../src/logic/equipment-bay.ts';
-import { GOGGLES_REPAIR_PER_MINUTE, REPAIR_USE_PRICE } from '../../src/logic/consumable-slots.ts';
 import { creditAmount, popBackButton, popButton, popCashCapsule, popSidebarTab, popSquareSlot, type UiFactoryContext } from './components.ts';
 import { lootIcon, toolIcon, TOOL_ICONS, UI_ICONS } from './registry.ts';
 import { COLORS, CONTRACT_ART, EQUIPMENT_BAG_MIN_SLOTS, EQUIPMENT_COLORS, EQUIPMENT_DRAG_THRESHOLD, OFFSETS } from './tokens.ts';
@@ -488,16 +487,6 @@ function bagPanels(ctx: Ctx, view: EquipmentBayView, state: EquipmentPageState, 
     actions.sell(loot.map(item => item.key));
   });
   sell.disabled = loot.length === 0;
-  if (view.portableRepairCost) {
-    const repair = amountButton(ctx, '补充便携修复器', view.portableRepairCost, 'equipment-repair-one', () => actions.repair('portable'));
-    repair.disabled = view.money < REPAIR_USE_PRICE;
-    operations.append(repair);
-  }
-  if (view.gogglesRepairCost) {
-    const repair = amountButton(ctx, '修复夜视仪', view.gogglesRepairCost, 'equipment-repair-one', () => actions.repair('goggles'));
-    repair.disabled = view.money < GOGGLES_REPAIR_PER_MINUTE / 60;
-    operations.append(repair);
-  }
   operations.append(sell);
   return [left.root, carryPanel(ctx, view, state, actions), operations];
 }

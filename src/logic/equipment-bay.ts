@@ -18,11 +18,11 @@ export const EQUIPMENT_LEVELS: Readonly<Record<EquipmentId, readonly EquipmentLe
   suit: [level(100, 75), level(105, 80, 5000), level(110, 85, 10000), level(115, 90, 50000), level(125, 125, 100000)],
   helmet: [level(minutes(10), minutes(7.5)), level(minutes(11.5), minutes(8.625), 10000), level(Infinity, Infinity, 50000)],
   backpack: [level(15, 15), level(20, 20, 30000), level(25, 25, 150000), level(30, 30, 750000), level(35, 35, 3750000)],
-  oxygen: [level(minutes(12), minutes(10)), level(minutes(13), minutes(11), 80000), level(minutes(14), minutes(12), 400000),
-    level(minutes(14.5), minutes(12.5), 2000000), level(minutes(15), minutes(13), 5000000)],
+  oxygen: [0, 80000, 400000, 2000000, 5000000].map((cost, i) =>
+    level(minutes(6 + i * 0.5), minutes(4.5 + i * 0.5), cost)),
 };
 export const EQUIPMENT_DURABILITY = { suit: 25, helmet: 25, oxygen: 20 } as const;
-export const REPAIR_POINT_PRICE = 30;
+export const REPAIR_POINT_PRICE = 90;
 const REPAIR_ORDER = ['suit', 'oxygen', 'helmet'] as const;
 const LEGACY_LEVEL: Record<'suit' | 'backpack', UpgradeId> = { suit: 'suit', backpack: 'capacity' };
 export const CARRY_MAX = 8;

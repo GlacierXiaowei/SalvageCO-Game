@@ -489,6 +489,7 @@ const player: Plugin = {
         tutorialMode: Boolean(state.tutorialMode), tutorialAttempt,
         extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
         combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
+        diveStun: diving() ? state.combat.stun : 0,
         sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
         ...(sceneCamera ? { sceneCamera } : {}),
         diveWarmupRequested: state.diveWarmupRequested === true,
@@ -891,7 +892,7 @@ const player: Plugin = {
           if (enabled) {
             const { x, y } = input.mouse.movementDelta;
             // 眩晕期间只保留慢速视角微动（防晕 3D），移动与开火由沙盒锁定。
-            const daze = lab && lab.stun > 0 ? 0.25 : 1;
+            const daze = (lab ?? state.combat).stun > 0 ? 0.25 : 1;
             const next = turnLook(state.yaw, state.pitch, x * daze, y * daze);
             if (gates && (state.yaw !== next.yaw || state.pitch !== next.pitch)) tutorialSignals.lookMoved++;
             Object.assign(state, next);
@@ -963,9 +964,10 @@ const player: Plugin = {
                 }
               }
               if (diving() && !pauseOpen) {
-                const sprint = frame.sprint && canSprint(state);
-                const moving = frame.forward !== 0 || frame.right !== 0 || frame.up !== 0;
                 const combat = state.combat;
+                const stunned = combat.stun > 0;
+                const sprint = !stunned && frame.sprint && canSprint(state);
+                const moving = !stunned && (frame.forward !== 0 || frame.right !== 0 || frame.up !== 0);
                 const gates = state.tutorialGates;
                 if (!state.tutorialMode) combat.layout.traceWall = (pos, d) => {
                   const length = Math.hypot(...d);
@@ -976,14 +978,14 @@ const player: Plugin = {
                 const speed = combat.rush ? 0 : combat.charging || combat.sawing ? ARSENAL.saw.moveScale : 1;
                 const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag),
                   dt * speed * state.potentialModifiers.swimSpeedMultiplier, state.capacityKg);
-                if (!state.freighterMoveReady || state.freighterMoveReady(delta)) {
+                if (!stunned && (!state.freighterMoveReady || state.freighterMoveReady(delta))) {
                   pw.moveAndSlide(entity, vec3.create(...delta));
                 }
                 state.position = readPosition();
                 recordDiveDepth(session, state.position[1]);
                 const interactPressed = fLatch.consume(), takeAll = gLatch.consume();
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
-                const pressed = interactPressed && (!gates || gates.allowInteract || target?.type === 'boat');
+                const pressed = interactPressed && !stunned && (!gates || gates.allowInteract || target?.type === 'boat');
                 const toggleDoor: ReturnType<typeof createFreighterStream>['toggleDoor'] | undefined = state.toggleFreighterDoor;
                 if (state.tutorialScene) {
                   const scene = state.tutorialScene;
@@ -1063,7 +1065,9 @@ const player: Plugin = {
                 if (combat.position !== state.position) {
                   const from = state.position, to = combat.position;
                   const rush = vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]);
-                  if (!state.freighterMoveReady || state.freighterMoveReady(rush)) pw.moveAndSlide(entity, rush);
+                  if (!stunned && combat.stun <= 0 && (!state.freighterMoveReady || state.freighterMoveReady(rush))) {
+                    pw.moveAndSlide(entity, rush);
+                  }
                   state.position = readPosition();
                   combat.position = state.position;
                 }

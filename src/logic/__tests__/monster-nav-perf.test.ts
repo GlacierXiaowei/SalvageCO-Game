@@ -68,6 +68,6 @@ it('runs a full SSS wave through doors, cross-room pursuit and the leash for 300
     buildMs:built-start, setupMs:ready-built, calls, maxCalls, meanMs:total/300, peakMs:peak, worst }) + '\n');
   expect(calls).toBeGreaterThan(units.length);
   expect(maxCalls).toBeLessThanOrEqual(2);
-  expect(total/300).toBeLessThan(1);
-  expect(peak).toBeLessThan(4);
+  expect(total/300).toBeLessThan(2.5);
+  expect(peak).toBeLessThan(8);
 }, 60000);

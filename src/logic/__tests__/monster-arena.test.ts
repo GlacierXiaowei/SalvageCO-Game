@@ -64,14 +64,14 @@ describe('arsenal and monster tuning (GDD §12.2 / §12.4, 2026-12-04)', () => {
   });
 
   it('spreads move speeds into five tiers and keeps hp, damage and timings', () => {
-    expect(MONSTER_STATS.juggernaut).toMatchObject({ hp: 160, damage: 30, speed: 1.15, windup: 0.8, recover: 1.9 });
-    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, speed: 1.4, windup: 0.3, recover: 1.5 });
-    expect(MONSTER_STATS.drowned).toMatchObject({ hp: 40, damage: 8, speed: 1.8, windup: 0.3, recover: 0.9 });
-    expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 25, speed: 2.6, reach: 10, windup: 0.5, recover: 2.5 });
-    expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, speed: 4.3, windup: 0.2, recover: 0.3 });
+    expect(MONSTER_STATS.juggernaut).toMatchObject({ hp: 160, damage: 30, speed: 1.75, windup: 0.8, recover: 1.9 });
+    expect(MONSTER_STATS.crab).toMatchObject({ hp: 85, damage: 18, speed: 1.9, windup: 0.3, recover: 1.5 });
+    expect(MONSTER_STATS.drowned).toMatchObject({ hp: 40, damage: 8, speed: 2.4, windup: 0.3, recover: 0.9 });
+    expect(MONSTER_STATS.eel).toMatchObject({ hp: 50, damage: 25, speed: 3, reach: 10, windup: 0.5, recover: 2.5 });
+    expect(MONSTER_STATS.spider).toMatchObject({ hp: 100, damage: 20, speed: 5, windup: 0.2, recover: 0.3 });
     expect(ARENA_TUNING).toMatchObject({ leapRange: 5.5, leapCooldown: 5, slamFrontHeight: 3.5 * MONSTER_SCALE.juggernaut, slamFrontStun: 1.6, slamWaveStun: 1.2, packRadius: 12 });
     expect(SHIELD.breakDamage).toBe(20);
-    expect(CRAB_RAGE).toMatchObject({ speed: 2.6, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 });
+    expect(CRAB_RAGE).toMatchObject({ speed: 3.2, windup: 0.15, recover: 0.22, damage: 9, mass: 0.9 });
     expect(ARENA_TUNING.eelCooldown).toBe(1);
     const s = createArena(ARENA_LAYOUT, []);
     spawnArena(s, 6);
@@ -173,8 +173,8 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
     expect(shielded(t)).toBe(true);
   });
 
-  it('turns into a 2.6 m/s, 9-damage, 0.15 s windup glass cannon once the shell breaks', () => {
-    const { s, t } = arenaWith(4, 9, true);
+  it('turns into a 3.2 m/s, 9-damage, 0.15 s windup glass cannon once the shell breaks', () => {
+    const { s, t } = arenaWith(4, 10, true);
     stepMonsterArena(s, idle({ slot: 6 }), DT);
     stepMonsterArena(s, idle({ pressed: true }), DT);
     expect(run(s, 3, {}, () => !t.shield)).toBe(true);
@@ -182,7 +182,7 @@ describe('crab shell: 95% reduction and 5-point poise', () => {
     const m = t.monster!;
     expect(m.rage).toBe(true);
     expect(m.mass).toBe(0.9);
-    expect(liveStats(m)).toMatchObject({ speed: 2.6, windup: 0.15, recover: 0.22, damage: 9 });
+    expect(liveStats(m)).toMatchObject({ speed: 3.2, windup: 0.15, recover: 0.22, damage: 9 });
     t.pos = [s.position[0], t.pos[1], s.position[2] - 6];
     const z0 = t.pos[2];
     run(s, 0.5);

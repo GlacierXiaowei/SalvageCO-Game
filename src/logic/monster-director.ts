@@ -250,8 +250,14 @@ export class MonsterDirector {
         if (!assign(guard.kind, rooms)) break;
       }
     }
+    const mainDeck = this.rooms.filter(room => room.deck === 'L0');
+    const otherDecks = this.rooms.filter(room => room.deck !== 'L0');
+    for (let i = 0; i < quota.C / 2; i++) {
+      if (!assign('C', mainDeck)) break;
+    }
     for (const kind of SPAWN_KINDS) {
-      while (remaining[kind] > 0 && assign(kind, this.rooms)) { /* consume the remaining quota */ }
+      const rooms = kind === 'C' ? otherDecks : this.rooms;
+      while (remaining[kind] > 0 && assign(kind, rooms)) { /* consume the remaining quota */ }
       for (let i = 0; i < remaining[kind]; i++) {
         this.counts.firstSpawnFailures++;
         this.issues.push({ seed: this.seed, contract: this.contract, phase: 'first', kind,

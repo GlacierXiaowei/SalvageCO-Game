@@ -62,7 +62,7 @@ it('updates the stable clock and switches its pulse and amount at the low-oxygen
   state.oxygen = RULES.warningSeconds;
   render();
   expect(query('.pop-timer-clock')).toBe(clock);
-  expect(clock?.textContent).toBe('03:00');
+  expect(clock?.textContent).toBe('01:40');
   expect(query('.pop-timer')?.matches('[data-low-oxygen="true"].is-low')).toBe(true);
 });
 

@@ -716,10 +716,15 @@ export async function createGuideUi(
     show('nv-vignette', nvActive && (!!s?.roomLab || !!s?.gallery || s?.screen === 'dive'));
     show('lab-location', !!s?.roomLab);
     const combat=s?.combatLab;
-    combatOverlay.hidden=!combat;
+    const stun = combat?.stun ?? s?.diveStun ?? 0;
+    combatOverlay.hidden = !combat && stun <= 0;
+    combatStun.hidden = combatStunVeil.hidden = stun <= 0;
+    if (stun > 0) combatStun.textContent = '眩晕 ' + stun.toFixed(1) + 's';
+    combatAction.hidden = !combat?.bar;
+    combatHit.hidden = !combat || !showLabHitDetails || !combat.hit;
+    combatHurt.hidden = !combat;
     slot('lab-location').classList.toggle('combat',!!combat);
     if(combat) {
-      combatAction.hidden=!combat.bar;
       if(combat.bar) {
         combatLabel.textContent=combat.bar.label;
         combatBarRatio=Math.max(0,Math.min(1,combat.bar.progress));
@@ -733,12 +738,7 @@ export async function createGuideUi(
         lastCombatBarKey='';
       }
       combatHit.textContent = showLabHitDetails ? combat.hit : '';
-      combatHit.hidden = !combatHit.textContent;
       lastHurtAt = syncHurtFlash(combatHurt, combat.hurtAt, combat.time, lastHurtAt);
-      // 眩晕：屏幕中上方显示「眩晕 1.1s」，边缘失焦暗角持续脉动。
-      const stunned=combat.stun>0;
-      combatStun.hidden=!stunned; combatStunVeil.hidden=!stunned;
-      if(stunned) combatStun.textContent='眩晕 '+combat.stun.toFixed(1)+'s';
       text('lab-location',combat.status+'\n'+combat.keys+'　N '+(s!.nightVision?'夜视':'头灯'));
     } else if (s?.roomLab) {
       const [x, y, z] = s.position;

@@ -398,7 +398,7 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
     expect(combatHud(s)).toMatchObject({ mark: 'kill', markAt });
   });
 
-  it.each([2, 3])('refunds exactly one charge as soon as a dash kills, starting with %i charges', (charges) => {
+  it.each([2, 3])('keeps natural recharge across multiple dash kills, starting with %i charges', (charges) => {
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [
       { ...dummy('already dead', -0.4), hp: 0 }, dummy('survivor', -1),
       { ...dummy('first kill', -2), hp: 20 }, { ...dummy('second kill', -3.6), hp: 20 },
@@ -412,13 +412,12 @@ describe('combat lab: lance thrust, shotgun recoil and hit events', () => {
     expect(s.rush).not.toBeNull();
     expect(s.targets[2].hp).toBe(0);
     expect(s.targets[3].hp).toBeGreaterThan(0);
-    expect(s.charges).toBe(charges);
-    if (charges === 2) expect(s.recharging).toBeCloseTo(15 + s.time);
-    else expect(s.recharging).toBe(0);
+    expect(s.charges).toBe(charges - 1);
+    expect(s.recharging).toBeCloseTo(charges === 2 ? 15 + s.time : s.time - 0.025);
     while (s.rush) stepCombatSandbox(s, idleLabInput(), 0.016);
     expect(s.targets[1].hp).toBeGreaterThan(0);
     expect(s.targets[3].hp).toBe(0);
-    expect(s.charges).toBe(charges);
+    expect(s.charges).toBe(charges - 1);
   });
   const fullThrust = (layout: CombatLayout) => {
     const s = createCombatSandbox(layout);

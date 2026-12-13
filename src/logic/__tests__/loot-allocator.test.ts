@@ -82,8 +82,8 @@ describe('loot allocation', () => {
         expect(treasureRoomIds.every(id => roomIds.includes(id))).toBe(true);
         const active = treasureRoomIds.length;
         if (contract === 'C' || contract === 'B') expect(active).toBe(0);
-        if (contract === 'A') expect(count('platinum')).toBe(active);
-        if (contract === 'A' || contract === 'S') bounds(active, [0, 1]);
+        if (contract === 'A') expect(active).toBe(0);
+        if (contract === 'S') bounds(active, [0, 1]);
         if (contract === 'SS') bounds(active, [1, 2]);
         if (contract === 'SSS') expect(active).toBe(2);
 
@@ -95,7 +95,6 @@ describe('loot allocation', () => {
             expect(kinds.some(red)).toBe(false);
             if (kinds.every(kind => kind === 'small')) hits.twinCrates++;
           } else {
-            if (contract === 'A') expect([...kinds].sort()).toEqual(['gold', 'platinum']);
             if (contract === 'S' || contract === 'SS') expect(kinds).toContain('platinum');
             if (contract === 'SSS') expect(kinds).toContain('safe');
             activeSafes += Number(kinds.includes('safe'));
@@ -113,7 +112,6 @@ describe('loot allocation', () => {
       const around = (observed: number, probability: number) => expect(Math.abs(observed / 200 - probability)).toBeLessThan(0.12);
       if (contract === 'C') expect(hits.twinCrates).toBeGreaterThan(0);
       if (contract === 'B') around(hits.gold, 0.4);
-      if (contract === 'A') around(hits.treasure, 0.5);
       if (contract === 'S') { around(hits.treasure, 0.8); around(hits.safe, 0.6); }
       if (contract === 'SS') { around(hits.double, 0.5); around(hits.ruby, 0.35); }
       if (contract === 'SSS') around(hits.ruby, 0.8);

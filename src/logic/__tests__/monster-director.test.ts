@@ -16,15 +16,16 @@ const byKind = (d: MonsterDirector, kind: MonsterKind) => records(d).filter(m =>
 describe('first spawn planning', () => {
   it.each([
     ['B', 9, [6, 3, 0, 0, 0]],
-    ['A', 23, [13, 6, 3, 0, 1]],
-    ['S', 39, [20, 9, 5, 2, 3]],
-    ['SS', 57, [27, 12, 8, 5, 5]],
-    ['SSS', 78, [37, 16, 10, 8, 7]],
+    ['A', 26, [13, 6, 6, 0, 1]],
+    ['S', 44, [20, 9, 10, 2, 3]],
+    ['SS', 65, [27, 12, 16, 5, 5]],
+    ['SSS', 88, [37, 16, 20, 8, 7]],
   ] as const)('fills %s quotas across seeds', (contract, total, quotas) => {
     for (let seed = 0; seed < 16; seed++) {
       const d = make(contract, { seed });
       expect(d.summary()).toMatchObject({ planned: total, placed: total, unloaded: total, firstSpawnFailures: 0, respawns: 0 });
       expect((['A', 'B', 'C', 'D', 'E'] as const).map(kind => byKind(d, kind).length)).toEqual(quotas);
+      expect(byKind(d, 'C').filter(m => m.deck === 'L0')).toHaveLength(quotas[2] / 2);
       const decks = new Set(records(d).map(m => m.deck));
       expect([...decks].every(deck => contract !== 'B' || ['L0', 'L+1', 'L+2'].includes(deck))).toBe(true);
       expect(records(d).some(m => MONSTER_SPAWN_BANS.has(m.roomId))).toBe(false);
@@ -37,13 +38,13 @@ describe('first spawn planning', () => {
         expect(kindsIn(d, 'RM-L03')).toContain('E');
         expect(kindsIn(d, 'l2Bridge', 'l2NorthChart').filter(k => k !== 'C').sort()).toEqual(['D', 'D', 'E']);
         const cargo = kindsIn(d, 'RM-L01');
-        expect([7, 8]).toContain(cargo.length);
+        expect([7, 8, 9]).toContain(cargo.length);
         expect(cargo.filter(k => k === 'E')).toHaveLength(2);
         expect(kindsIn(d, 'RM-M03').every(k => k === 'D')).toBe(true);
         expect(kindsIn(d, 'RM-M03').length).toBeLessThanOrEqual(1);
         expect(kindsIn(d, 'n1', 'n2', 'n3')).toEqual(['A']);
         expect(kindsIn(d, 'westCorridor')).toContain('B');
-        expect(kindsIn(d, 'westCorridor', 'southTurn', 'starboardGallery').sort()).toEqual(['B', 'C']);
+        expect([['B', 'C'], ['B', 'C', 'C']]).toContainEqual(kindsIn(d, 'westCorridor', 'southTurn', 'starboardGallery').sort());
       }
     }
   });

@@ -1,7 +1,7 @@
 // Session-confirmed rules. Values marked provisional are implementation defaults for playtesting.
 export const RULES = {
   slots: 8, capacityKg: 15, penaltyPerKg: 0.025, minimumSpeedFactor: 0.4,
-  oxygenSeconds: 600, warningSeconds: 180,
+  oxygenSeconds: 360, warningSeconds: 100,
   walkSpeed: 2, sprintSpeed: 3.5,
 } as const;
 
@@ -263,7 +263,7 @@ export interface ContractRule {
   /** 小货匣与柜子合计。 */
   ordinary: Range; bronze: Range; gold: Range; platinum: Range; safe: Range; ruby: Range;
   /** 「按概率刷」：命中后才按对应范围刷，否则为 0。 */
-  chance?: Partial<Record<'bronze' | 'gold' | 'safe' | 'ruby', number>>;
+  chance?: Partial<Record<'bronze' | 'gold' | 'platinum' | 'safe' | 'ruby', number>>;
   decks: readonly LootDeck[];
   total: Range;
   ground: Range;
@@ -274,7 +274,6 @@ export interface ContractRule {
     first: ContainerKind;
     /** 第二箱按此优先顺序占用全船配额。 */
     second: readonly ContainerKind[];
-    sharesPlatinumRoll?: true;
   } | null;
 }
 const none: Range = [0, 0];
@@ -289,7 +288,7 @@ export const CONTRACTS: Record<ContractId, ContractRule> = {
     minValue: 110000, treasure: null },
   A: { id: 'A', fee: 20000, decks: allDecks, ordinary: [8, 11], bronze: [5, 7], gold: [1, 3],
     platinum: [0, 1], safe: none, ruby: none, ground: [1, 3], total: [14, 22], minValue: 260000,
-    treasure: { chance: 0.5, rooms: [1, 1], first: 'gold', second: ['platinum'], sharesPlatinumRoll: true } },
+    chance: { platinum: 0.5 }, treasure: null },
   S: { id: 'S', fee: 50000, decks: allDecks, ordinary: [8, 10], bronze: [6, 8], gold: [3, 5],
     platinum: [1, 2], safe: [0, 1], ruby: none, chance: { safe: 0.6 }, ground: [1, 3], total: [18, 26],
     minValue: 650000, treasure: { chance: 0.8, rooms: [1, 1], first: 'platinum', second: ['safe', 'platinum'] } },

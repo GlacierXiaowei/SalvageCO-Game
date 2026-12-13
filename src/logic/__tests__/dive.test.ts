@@ -194,10 +194,10 @@ it('oxygen starts in water, continues without input, and rescue clears the bag',
   const d = createDive(1);
   addItem(d.bag, plain('ruby'));
   stepDive(d, 10, SUB_DIVE.spawn, null, false, false);
-  expect(d.oxygen).toBe(590);
-  stepDive(d, 410, [0, -1, 4], null, false, false);
-  expect(d.oxygen).toBe(180);
-  stepDive(d, 180, [0, -1, 4], null, false, false);
+  expect(d.oxygen).toBe(350);
+  stepDive(d, 250, [0, -1, 4], null, false, false);
+  expect(d.oxygen).toBe(100);
+  stepDive(d, 100, [0, -1, 4], null, false, false);
   expect(d.phase).toBe('failure');
   expect(d.failure).toBe('oxygen');
   expect(d.bag.items).toHaveLength(0);
@@ -240,6 +240,19 @@ it('only sprinting drains stamina; it recovers after a pause and locks out when 
   expect(d.stamina).toBeGreaterThanOrEqual(STAMINA.resumeAt);
   expect(d.phase).toBe('playing');
 });
+it('blocks interaction during stun without stopping oxygen or the stun timer', () => {
+  const d = createDive(1);
+  d.combat.stun = 1.2;
+  const hatch = { type: 'boat', id: 'boat' } as const;
+  stepDive(d, 0.2, SUB_DIVE.extraction, hatch, true, true, { toolSlot: 1, sprinting: true });
+  expect(d.phase).toBe('playing');
+  expect(d.combat.stun).toBeCloseTo(1);
+  expect(d.oxygen).toBeCloseTo(d.maxOxygen - 0.2);
+  stepDive(d, 1, SUB_DIVE.extraction, hatch, true, false);
+  stepDive(d, 0.1, SUB_DIVE.extraction, hatch, true, true);
+  expect(d.phase).toBe('success');
+});
+
 it('can leave immediately, but cannot extract remotely; success preserves loot and stops the clock', () => {
   const d = createDive(1);
   addItem(d.bag, plain('telescope'));
