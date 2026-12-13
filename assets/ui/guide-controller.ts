@@ -25,18 +25,18 @@ import { createLoadingFlow } from './loading-flow.ts';
 import { createEquipmentView } from './equipment-view.ts';
 import { createModalStack, type ModalEntry } from './modal-stack.ts';
 import { createSpatialRouter, syncCanvasVisibility } from './spatial-router.ts';
-
+import { createGuideBgm, type BgmAssets } from './bgm-player.ts';
 export async function createGuideUi(
   asset: UiAsset,
   host: Pick<GameHost, 'uiRoot' | 'controlMode' | 'port' | 'presentationPort'>,
   store?: SaveStore,
   hydrateDeferredSvg?: () => Promise<void>,
+  music?: BgmAssets,
 ): Promise<UiInstance> {
   const uiRoot = host.uiRoot;
   if (!uiRoot) throw new Error('Salvage UI requires frontend root');
   const port = host.presentationPort ?? host.port;
   const post = (message: Record<string, unknown>) => port?.postMessage({ channel: 'salvage/ui', ...message });
-
   let latestState: State | null = null;
   let basePage: BasePage = 'start';
   let launching3d = false;
@@ -47,7 +47,6 @@ export async function createGuideUi(
   const contractGuide = createContractGuideTracker(post);
   const equipmentPage = createEquipmentPageState();
   const transitionQueue = createSingleFlightQueue();
-
   const result = mountUi(asset, {
     root: uiRoot,
     layer: 50,
@@ -245,6 +244,7 @@ export async function createGuideUi(
   const isPreview = wantGallery || wantRoomLab || wantInspectLab || wantDropLab || wantTutorialLab;
   let previewRequestPending = isPreview;
   const wantShowcase = searchParams.get('ui-preview') === '1';
+  const bgm = music && !isPreview && !wantShowcase ? createGuideBgm(doc, music) : undefined;
   let showcaseOpen = wantShowcase;
   const { buildShowcase, updateShowcase, dispose: disposeShowcase } = createShowcase(view, kitTheme);
   const diveHud = createDiveHud({
@@ -267,6 +267,7 @@ export async function createGuideUi(
     set deferRouteRender(value) { deferRouteRender = value; },
     render, applyRouteBackground,
     finishDiveWarmup: () => post({ action: 'dive-warmup-finished' }),
+    beginReveal: durationMs => bgm?.fadeOut(durationMs), finishReveal: () => bgm?.reveal(latestState, basePage),
     renderLocalModals: () => renderLocalModals(),
     clearModalStack: () => clearModalStack(),
   });
@@ -298,6 +299,7 @@ export async function createGuideUi(
     render, post, pushModal, persist: save => { if (!wantLobbyPreview) persist(save); }, applyRouteBackground, transitionQueue,
     syncCanvasVisibility: visible => syncCanvasVisibility(doc, visible),
     checkLoadingReady, playLoadingTransition, playArrowSweep,
+    fadeLobbyMusic: durationMs => bgm?.fadeOut(durationMs), revealLobbyMusic: page => bgm?.reveal(latestState, page),
     playDepartSheen: loadingFlow.playDepartSheen,
     playSweepAnimation: loadingFlow.playSweepAnimation,
     nextLoadingFrame: loadingFlow.nextLoadingFrame,
@@ -481,11 +483,15 @@ export async function createGuideUi(
   let audioTouched = false;
   let graphicsTouched = false;
   let savingSettings = Promise.resolve();
+  function sendAudio() {
+    bgm?.setVolume(userSettings.audio.music);
+    post({ action: 'audio-volume', audio: userSettings.audio });
+  }
   const settingsReady = loadUserSettings().then(saved => {
     if (disposed) return;
     if (!audioTouched) {
       userSettings = { ...userSettings, audio: saved.audio };
-      post({ action: 'audio-volume', audio: userSettings.audio });
+      sendAudio();
     }
     if (!graphicsTouched) {
       userSettings = { ...userSettings, graphics: saved.graphics };
@@ -507,14 +513,14 @@ export async function createGuideUi(
       set(bus, volume) {
         audioTouched = true;
         userSettings = { ...userSettings, audio: { ...userSettings.audio, [bus]: volume } };
-        post({ action: 'audio-volume', audio: userSettings.audio });
+        sendAudio();
         const snapshot = userSettings;
         savingSettings = savingSettings.then(() => saveUserSettings(snapshot));
       },
       reset() {
         audioTouched = true;
         userSettings = { ...userSettings, audio: parseUserSettings(null).audio };
-        post({ action: 'audio-volume', audio: userSettings.audio });
+        sendAudio();
         const snapshot = userSettings;
         savingSettings = savingSettings.then(() => saveUserSettings(snapshot));
       },
@@ -584,10 +590,8 @@ export async function createGuideUi(
     }
     persist(s.save);
   }
-
   const lobbyReady = () => latestState?.screen === 'base' &&
     ((latestState.sceneMode === 'lobby' && latestState.sceneReady) || latestState.sceneFailed);
-
   function enterHub(reset: boolean, modal?: ModalEntry, mode?: string) {
     if (basePage !== 'start' || !latestState?.saveLoaded) return;
     if (!reset && !hasSave) {
@@ -617,7 +621,6 @@ export async function createGuideUi(
       });
     });
   }
-
   function applyRouteBackground(): HTMLImageElement {
     const image = slot('bg-image') as HTMLImageElement;
     const s = latestState;
@@ -642,16 +645,14 @@ export async function createGuideUi(
     syncCanvasVisibility(doc, !hideCanvas);
     return image;
   }
-
   let finishAudioWarmup: (() => void) | undefined;
   const warmup = hydrateAndRefreshSvg && (async () => {
     const audio = port && new Promise<void>(resolve => {
       finishAudioWarmup = resolve;
       post({ action: 'audio-preload' });
     });
-    await Promise.all([hydrateAndRefreshSvg(), audio]);
+    await Promise.all([hydrateAndRefreshSvg(), audio, bgm?.preload()]);
   });
-
   const receive = (event: MessageEvent) => {
     if (event.data?.channel === 'salvage/audio-preloaded') {
       finishAudioWarmup?.();
@@ -704,13 +705,13 @@ export async function createGuideUi(
     }
     render();
   };
-
   function render() {
+    const s = latestState;
+    bgm?.sync(s, basePage, loadingFlow.loading || router.holdingLobbyMusic);
     if (deferRouteRender) {
       if (latestState) syncSave(latestState);
       return;
     }
-    const s = latestState;
     const nvActive = s?.screen === 'dive' && !s.roomLab && !s.gallery ? !!(s.nightVisionActive ?? s.nightVision) : !!s?.nightVision;
     show('nv-vignette', nvActive && (!!s?.roomLab || !!s?.gallery || s?.screen === 'dive'));
     show('lab-location', !!s?.roomLab);
@@ -854,7 +855,6 @@ export async function createGuideUi(
       }
     }
   }
-
   port?.addEventListener('message', receive);
   if (isPreview || wantShowcase) {
     if (hydrateAndRefreshSvg) await hydrateAndRefreshSvg();
@@ -872,6 +872,7 @@ export async function createGuideUi(
     ...mounted,
     dispose() {
       disposed = true;
+      bgm?.dispose();
       tutorial.dispose();
       finishAudioWarmup?.();
       diveHud.cancelExit();

@@ -45,6 +45,8 @@ export interface SpatialRouterDeps {
   syncCanvasVisibility(visible: boolean): void;
   checkLoadingReady(): void;
   cancelSweeps(): void;
+  fadeLobbyMusic(durationMs: number): void;
+  revealLobbyMusic(page: BasePage): void;
   playArrowSweep(el: HTMLElement | null): Promise<boolean>;
   playDepartSheen(el: HTMLElement | null): Promise<boolean>;
   playSweepAnimation(el: HTMLElement | null, frames: Keyframe[], options: KeyframeAnimationOptions): Promise<boolean>;
@@ -83,6 +85,7 @@ export function createSpatialRouter(
   let lobbyEquipmentPrepared = false;
   const lobbyLeaving = new Set<(typeof LOBBY_PAGES)[number]>();
   let lobbyReturning = false;
+  let holdingLobbyMusic = false;
   let lobbyOfferId: string | null = null;
   const treasure = createTreasureFlow(view, deps);
   const potential = createPotentialFlow(view, deps);
@@ -261,6 +264,7 @@ export function createSpatialRouter(
 
   function resetSpatialTransition(keepPreparedEquipment: boolean): void {
     spatialRouteRunId++;
+    holdingLobbyMusic = false;
     spatialBusy = false;
     spatialFrom = null;
     spatialTarget = null;
@@ -437,7 +441,6 @@ export function createSpatialRouter(
     const endMs = startMs + tween.durationMs;
     const page = lobbyPage(to);
     const direction = returning ? 'backward' : 'forward';
-
     if (contractRefreshBusy) cancelContractRefresh();
     resetSpatialTransition(page === 'equipment');
     const runId = spatialRouteRunId;
@@ -445,12 +448,14 @@ export function createSpatialRouter(
     spatialBusy = true;
     spatialTarget = page;
     const fromPage = lobbyPage(tween.fromStation);
+    const changesMusic = to !== 'launch' && (fromPage === 'prep') !== (page === 'prep');
+    holdingLobbyMusic = changesMusic;
+    if (changesMusic) deps.fadeLobbyMusic(instant ? 0 : 600);
     if (fromPage !== page) {
       if (page === 'potential') playSfx('force-field-004');
       else if (fromPage === 'potential') playSfx('force-field-003');
     }
     post({ action: 'lobby-camera', target: to, startMs, stationSeq: lobbyStationSeq, instant });
-
     function settle() {
       if (!current()) return;
       for (const route of LOBBY_PAGES) show(route, route === page);
@@ -470,7 +475,6 @@ export function createSpatialRouter(
       deps.basePage = page ?? 'start';
       render();
     }
-
     if (isLobbyFocusRoute(tween.fromStation, to)) {
       slot('potential').style.setProperty('--fx-potential-focus-time', `${tween.durationMs}ms`);
       if (to === 'potentialFocus') potential.handleAction('potential-focus');
@@ -479,7 +483,6 @@ export function createSpatialRouter(
       else lobbyTimer = win.setTimeout(settle, Math.max(0, endMs - lobbyCameraNow(win.performance)));
       return;
     }
-
     if (!reducedMotion() && arrows) void playLobbySweep(arrows);
     if (tween.fromStation === 'treasure') treasure.cancel();
     if (tween.fromStation === 'equipment') cancelEquipmentTweens();
@@ -492,7 +495,6 @@ export function createSpatialRouter(
         hideLobbyPage(from);
       });
     }
-
     if (to === 'launch') {
       const coverStart = endMs - MOTION.loadingFadeIn.duration;
       lobbyTimer = win.setTimeout(() => {
@@ -514,8 +516,7 @@ export function createSpatialRouter(
       }, Math.max(0, coverStart - lobbyCameraNow(win.performance)));
       return;
     }
-
-    const enterMs = page === 'contracts' ? MOTION.routeRailEnter.duration : MOTION.routeEnter.duration;
+    const enterMs = page === 'contracts' && !changesMusic ? MOTION.routeRailEnter.duration : MOTION.routeEnter.duration;
     if (page === 'equipment' && (lobbyEquipmentPrepared || slot(page).hidden)) prepareHiddenEquipment();
     function enter() {
       if (!current()) return;
@@ -547,7 +548,10 @@ export function createSpatialRouter(
           animation.playbackRate = Math.max(1, endTime / remaining);
         }
       }
-
+      if (changesMusic) {
+        deps.revealLobbyMusic(page);
+        holdingLobbyMusic = false;
+      }
       const remaining = endMs - lobbyCameraNow(win.performance);
       if (remaining <= 0) settle();
       else lobbyTimer = win.setTimeout(settle, remaining);
@@ -556,7 +560,6 @@ export function createSpatialRouter(
     if (wait > 0) lobbyTimer = win.setTimeout(enter, wait);
     else enter();
   }
-
   function prepareHiddenEquipment(): void {
     const target = slot('equipment');
     if (!lobbyEquipmentPrepared) {
@@ -886,7 +889,7 @@ export function createSpatialRouter(
   return {
     allowsAction, handleAction, backFromContractPage, receive, renderContracts,
     receiveLobbyStation, handleLobbyAction, backFromLobby, getLobbyOffer, syncLobbyInteraction,
-    lobbyDepartureLocked, canRenderLobbyPage,
+    lobbyDepartureLocked, canRenderLobbyPage, get holdingLobbyMusic() { return holdingLobbyMusic; },
     get lobbyStation() { return lobbyTween?.toStation ?? lobbyStation; },
     renderTreasure: treasure.render, cancelTreasure: treasure.cancel, rejectTreasure: treasure.reject,
     renderPotential: potential.render, rejectPotential: potential.reject,

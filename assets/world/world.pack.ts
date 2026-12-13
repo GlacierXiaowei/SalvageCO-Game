@@ -20,7 +20,7 @@ import { COLLECTIBLES } from '../../src/data/collectible-models.ts';
 import { collectibleRadius } from '../../src/data/item-gallery.ts';
 import { GAME_MESHES } from '../../src/data/game-models.ts';
 import { VOXEL_SURFACE_ORDER } from '../../src/data/palette.ts';
-import { SOUNDS, type SoundId } from '../../src/data/sounds.ts';
+import { SOUNDS } from '../../src/data/sounds.ts';
 import type { ItemId } from '../../src/data/config.ts';
 import type { ItemRefs } from '../../src/view/collectible-fx.ts';
 const WORLD_PACKAGE = definePackageId('019fb7ce-3a00-7000-8000-000000000000');
@@ -245,7 +245,7 @@ export default definePack({
       kind: 'plugin',
       module: { specifier: './world.pack.ts', export: 'soundView' },
       config: {
-        clips: Object.fromEntries((Object.keys(SOUNDS) as SoundId[]).map(id => [id, { $asset: SOUNDS[id].guid }])),
+        clips: Object.fromEntries(Object.entries(SOUNDS).map(([id, clip]) => [id, { $asset: clip.guid }])),
       },
     },
     // 怪物和容器使用通用体素材质，藏品使用独立的模型和材质。

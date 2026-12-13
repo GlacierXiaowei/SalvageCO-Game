@@ -71,4 +71,17 @@ export const SOUNDS = {
 } as const;
 export type SoundId = keyof typeof SOUNDS;
 
+export const BGM = {
+  'bgm-title': { guid: '01a26ce8-20a1-722a-9b17-d3f65a163f92', duration: 145.621333 },
+  'bgm-lobby': { guid: '01a26ce8-954b-7759-b6da-426ecbc8c4e1', duration: 153.258667 },
+  'bgm-prep-result': { guid: '01a26ce9-135a-7cb3-9df6-7bd7b6d56b34', duration: 49.28 },
+  'bgm-exploration': { guid: '01a26ce9-8e56-7cc5-b44b-bf0795f9dacd', duration: 197.269333 },
+  'bgm-pursuit': { guid: '01a26ce9-fe7a-748f-956e-6542ab3bee8a', duration: 99.306667 },
+} as const;
+export type BgmId = keyof typeof BGM;
+
 export type AudioSettings = Record<"music" | "sfx", number>;
+
+export function volumeToBusGain(volume: number): number {
+  return volume <= 0.75 ? volume / 0.75 : 1 + (volume - 0.75);
+}

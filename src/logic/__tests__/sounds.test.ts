@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { shipLayout } from '../../../assets/freighter-preview.pack.ts';
 import { shipGallery } from '../../data/arena-ship-gallery.ts';
 import { COMBAT, RULES } from '../../data/config.ts';
-import { SOUNDS, type SoundId } from '../../data/sounds.ts';
+import { BGM, SOUNDS, type SoundId } from '../../data/sounds.ts';
 import { damage, dropItem, stepDive } from '../dive.ts';
 import { plain } from '../loot.ts';
 import { acceptContract, applyEquipmentCommand, closePanel, createSession, finishDive, openPanel, purchaseKit, returnToBase, startDive,
@@ -73,6 +73,37 @@ describe('sound table', () => {
       expect(meta.subAssets[0].guid, id).toBe(SOUNDS[id].guid);
     }
     expect(new Set(ids.map(id => SOUNDS[id].guid)).size).toBe(ids.length);
+  });
+
+  it('registers every BGM as a buffered Ogg Vorbis import with its actual duration', () => {
+    const tracks = Object.entries(BGM);
+    expect(readdirSync(AUDIO).filter(name => name.endsWith('.ogg')).sort())
+      .toEqual(tracks.map(([id]) => `${id}.ogg`).sort());
+    const guids = new Set(ids.map(id => String(SOUNDS[id].guid)));
+    for (const [id, track] of tracks) {
+      const meta = JSON.parse(readFileSync(`${AUDIO}${id}.ogg.meta.json`, 'utf8'));
+      expect([meta.importer, meta.importSettings.playback, meta.subAssets[0].guid], id)
+        .toEqual(['audio', 'buffer', track.guid]);
+      expect(guids.has(track.guid), id).toBe(false);
+      guids.add(track.guid);
+      const audio = readFileSync(`${AUDIO}${id}.ogg`);
+      expect(audio.toString('ascii', 0, 4), id).toBe('OggS');
+      const header = audio.indexOf('\x01vorbis');
+      expect(header, id).toBeGreaterThanOrEqual(0);
+      expect(audio[header + 11], id).toBe(2);
+      const rate = audio.readUInt32LE(header + 12);
+      expect(rate, id).toBe(48000);
+      let at = 0;
+      let frames = 0;
+      while (at < audio.length) {
+        expect(audio.toString('ascii', at, at + 4), id).toBe('OggS');
+        frames = Number(audio.readBigInt64LE(at + 6));
+        const segments = audio[at + 26];
+        const payload = audio.subarray(at + 27, at + 27 + segments);
+        at += 27 + segments + payload.reduce((sum, count) => sum + count, 0);
+      }
+      expect(frames / rate, id).toBeCloseTo(track.duration, 5);
+    }
   });
 
   it('ships mono PCM16 copies within a small total size', () => {

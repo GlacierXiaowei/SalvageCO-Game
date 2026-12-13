@@ -4,21 +4,25 @@ import { AmbientOcclusion, Camera, CameraView } from '@forgeax/engine/render';
 import { camera } from '../../camera/camera.pack.ts';
 import player from '../../player/player.ts';
 import { makeScene } from '../../scene.pack.ts';
+import { volumeToBusGain } from '../../../src/data/sounds.ts';
 import { pluginFixture } from '../../shared/__tests__/plugin-fixture.ts';
 import { parseAudioSettings, parseUserSettings } from '../save-store.ts';
 
 describe('saved audio settings', () => {
-  it('defaults to full volume for missing and malformed saves', () => {
+  it('defaults both buses to 75% for missing and malformed saves', () => {
     for (const saved of [null, {}, 'broken', { audio: null }, { audio: { music: '0.3', sfx: true } }]) {
-      expect(parseAudioSettings(saved)).toEqual({ music: 1, sfx: 1 });
+      expect(parseAudioSettings(saved)).toEqual({ music: 0.75, sfx: 0.75 });
     }
   });
 
   it('retains valid values, including mute, and defaults each invalid bus independently', () => {
     expect(parseAudioSettings({ audio: { music: 0, sfx: 0.72 } })).toEqual({ music: 0, sfx: 0.72 });
     for (const invalid of [-0.01, 1.01, NaN, Infinity]) {
-      expect(parseAudioSettings({ audio: { music: invalid, sfx: 0 } })).toEqual({ music: 1, sfx: 0 });
+      expect(parseAudioSettings({ audio: { music: invalid, sfx: 0 } })).toEqual({ music: 0.75, sfx: 0 });
     }
+  });
+  it('maps mute, default and maximum to the requested native gains', () => {
+    expect([0, 0.375, 0.75, 0.875, 1].map(volumeToBusGain)).toEqual([0, 0.5, 1, 1.125, 1.25]);
   });
 });
 
@@ -45,7 +49,7 @@ describe('saved user settings (audio + graphics)', () => {
   it('retains valid renderShortSide presets 720, 1080, and 0 (uncapped)', () => {
     for (const preset of [720, 1080, 0] as const) {
       expect(parseUserSettings({ graphics: { renderShortSide: preset } })).toEqual({
-        audio: { music: 1, sfx: 1 },
+        audio: { music: 0.75, sfx: 0.75 },
         graphics: { renderShortSide: preset },
       });
     }

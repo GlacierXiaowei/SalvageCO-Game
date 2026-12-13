@@ -66,7 +66,7 @@ function createView(search = '', reduced = false) {
     value(this: HTMLElement, _frames: Keyframe[], timing: KeyframeAnimationOptions) {
       const { promise: finished, resolve: finish, reject } = deferred();
       animations.set(this, { timing, finish });
-      return { finished, cancel: () => { animations.delete(this); reject(new Error('cancelled')); } };
+      return { finished, cancel: () => { animations.delete(this); reject(new DOMException('cancelled', 'AbortError')); } };
     },
   });
   const frame = async (elapsed = 16) => {
@@ -80,8 +80,31 @@ function createView(search = '', reduced = false) {
   return { view, doc, animations, frame, unobserved };
 }
 
-async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false, warmup?: () => Promise<void>, resources?: UiAsset['resources']) {
+async function mount(search = '', reduced = false, withEngineCover = false, withAppShell = false, warmup?: () => Promise<void>, resources?: UiAsset['resources'], probeMusic = false) {
   const dom = createView(search, reduced);
+  const musicEvents: string[] = [];
+  let musicGain = 0;
+  if (probeMusic) {
+    const gain = { connect() {}, disconnect() {}, gain: { setValueAtTime(value: number) { musicGain = value; } } };
+    Object.assign(dom.doc.defaultView!, { AudioContext: class {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      createGain() { return gain; }
+      createMediaElementSource() { return { connect: () => gain, disconnect() {} }; }
+      async close() {}
+    } });
+    const create = dom.doc.createElement.bind(dom.doc);
+    vi.spyOn(dom.doc, 'createElement').mockImplementation((...args: Parameters<typeof create>) => {
+      const el = create(...args);
+      if (args[0] !== 'audio') return el;
+      return Object.assign(el, {
+        async play(this: HTMLMediaElement) { musicEvents.push('play ' + this.src); },
+        pause(this: HTMLMediaElement) { musicEvents.push('pause ' + this.src); },
+        load() {},
+      });
+    });
+  }
   let canvas: HTMLElement | undefined;
   if (withAppShell) {
     const shell = dom.doc.createElement('div');
@@ -113,7 +136,7 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     uiRoot: dom.doc.body,
     controlMode: { read: () => 'pointer', subscribe: () => () => {} },
     port: port as unknown as MessagePort,
-  }, saveStore, warmup);
+  }, saveStore, warmup, probeMusic ? { async preload() {}, urlFor: id => id } : undefined);
   const audioPreloaded = () => port.dispatchEvent(new MessageEvent('message', { data: { channel: 'salvage/audio-preloaded' } }));
   const shadow = ui.host.shadowRoot!;
   const slot = (name: string) => shadow.querySelector<HTMLElement>('[data-slot="' + name + '"]')!;
@@ -186,8 +209,93 @@ async function mount(search = '', reduced = false, withEngineCover = false, with
     if (!reduced) await finish(curtain());
     expect(curtain().hidden).toBe(true);
   };
-  return { ...dom, canvas, session, storageReady, saveStore, actions, sent, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, lobby, audioPreloaded };
+  return { ...dom, canvas, session, storageReady, saveStore, actions, sent, slot, query, click, key, finish, state, emitFrame, curtain, status, progress, reachFadeOut, boot, lobby, audioPreloaded, musicEvents, get musicGain() { return musicGain; } };
 }
+
+it('fades the title track with the 300 ms lobby reveal and starts the lobby track as it finishes', async () => {
+  const view = await mount('', false, false, true, undefined, undefined, true);
+  await view.boot();
+  view.key('Space');
+  expect(view.musicEvents).toEqual(['play bgm-title']);
+  await view.finish(view.query('.start-enter-arrows > .pop-vector'));
+  await view.finish(view.curtain());
+  await view.frame(800);
+  expect(view.musicEvents).toEqual(['play bgm-title']);
+  expect(view.musicGain).toBe(1);
+  await view.lobby();
+  await view.reachFadeOut();
+  expect(view.animations.get(view.curtain())?.timing.duration).toBe(300);
+  expect(view.musicGain).toBe(1);
+  await view.frame(150);
+  expect(view.musicGain).toBeCloseTo(0.5);
+  await view.frame(149);
+  expect(view.musicEvents).toEqual(['play bgm-title']);
+  expect(view.musicGain).toBeCloseTo(1 / 300);
+  await view.finish(view.curtain());
+  expect(view.curtain().hidden).toBe(true);
+  expect(view.musicEvents).toEqual(['play bgm-title', 'pause bgm-title', 'play bgm-lobby']);
+  expect(view.musicGain).toBe(1);
+});
+
+it('fades at prep camera departure, starts at 760 ms, and discards a reversed entrance', async () => {
+  vi.useFakeTimers();
+  const view = await mount('', false, false, true, undefined, undefined, true);
+  const prototype = view.doc.body.constructor.prototype;
+  Object.defineProperty(prototype, 'getAnimations', { configurable: true, value: () => [] });
+  onTestFinished(() => { Reflect.deleteProperty(prototype, 'getAnimations'); });
+  const advance = async (ms: number) => {
+    await view.frame(ms);
+    await vi.advanceTimersByTimeAsync(ms);
+  };
+  await view.boot();
+  view.key('Space');
+  await view.finish(view.query('.start-enter-arrows > .pop-vector'));
+  await view.finish(view.curtain());
+  await view.lobby();
+  await view.reachFadeOut();
+  await view.frame(300);
+  await view.finish(view.curtain());
+
+  view.click('open-contracts');
+  await advance(740);
+  await advance(260);
+  const sign = () => {
+    view.click('contract-select');
+    view.state(true, 'base', 0, 1, 'lobby', { selectedOfferId: view.session.board[0].id, sceneReady: true });
+  };
+  sign();
+  await advance(300);
+  expect(view.musicGain).toBeCloseTo(0.5);
+  await advance(300);
+  expect(view.musicEvents.at(-1)).toBe('pause bgm-lobby');
+  await advance(159);
+  expect(view.slot('prep').hidden).toBe(true);
+  expect(view.musicEvents.at(-1)).toBe('pause bgm-lobby');
+  await advance(1);
+  expect(view.slot('prep').hidden).toBe(false);
+  expect(view.musicEvents.at(-1)).toBe('play bgm-prep-result');
+  expect(view.musicGain).toBe(1);
+  await advance(240);
+
+  view.key('Escape');
+  await advance(300);
+  expect(view.musicGain).toBeCloseTo(0.5);
+  await advance(300);
+  expect(view.musicEvents.at(-1)).toBe('pause bgm-prep-result');
+  await advance(160);
+  expect(view.musicEvents.at(-1)).toBe('play bgm-lobby');
+  await advance(240);
+
+  sign();
+  await advance(400);
+  view.key('Escape');
+  await advance(1000);
+  expect(view.slot('prep').hidden).toBe(true);
+  expect(view.slot('contracts').hidden).toBe(false);
+  expect(view.musicEvents.filter(event => event === 'play bgm-prep-result')).toHaveLength(1);
+  expect(view.musicEvents.at(-1)).toBe('play bgm-lobby');
+  expect(view.musicGain).toBe(1);
+});
 
 it('opens a temporary account on the 2D title and continues through the 3D lobby loading flow', async () => {
   const get = vi.spyOn(platformStore, 'get');

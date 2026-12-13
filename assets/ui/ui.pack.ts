@@ -1,10 +1,12 @@
 import { definePack, definePackageId } from '@forgeax/engine/pack/source';
 import type { AssetRegistry } from '@forgeax/engine/assets-runtime';
+import { audioContribution } from '@forgeax/engine/audio';
 import { uiAssetContribution, type UiAsset } from '@forgeax/engine/ui';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { ok } from '@forgeax/engine/types';
 
 import type {} from '@forgeax/engine/app';
+import { BGM, type BgmId } from '../../src/data/sounds.ts';
 import { createGuideUi } from './guide-controller.ts';
 import { preferRawMouseLock } from './raw-mouse-lock.ts';
 import { LOADING_PATTERNS } from './registry.ts';
@@ -88,7 +90,7 @@ async function hydrateSvgResources(resources: Record<string, NonNullable<UiAsset
   );
 }
 
-export const ui: Plugin.Object<{ readonly guide: string }> = {
+export const ui: Plugin.Object<{ readonly guide: string; readonly music: Record<BgmId, string> }> = {
   name: 'game-3d/ui',
   inject: ['assets', 'gameHost'],
   async apply(ctx, config) {
@@ -98,6 +100,31 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
       yield fitGameViewport(host.uiRoot);
       const lease = assets.installDecoder(uiAssetContribution.kind, uiAssetContribution.decoder);
       yield () => lease.dispose();
+      const audioLease = assets.installDecoder(audioContribution.kind, audioContribution.decoder);
+      yield () => audioLease.dispose();
+      const music = new Map<BgmId, string>();
+      let musicDisposed = false;
+      yield () => {
+        musicDisposed = true;
+        for (const url of music.values()) URL.revokeObjectURL(url);
+      };
+      const preloadMusic = async () => {
+        await Promise.all((Object.keys(BGM) as BgmId[]).map(async id => {
+          const result = await assets.load(config.music[id], audioContribution.kind);
+          if (!result.ok) {
+            ctx.logger.error('Salvage BGM asset load failed', id, result.error);
+            return;
+          }
+          try {
+            if (musicDisposed) return;
+            const { bytes, mediaType } = assets.read(result.value).unwrap();
+            if (!bytes) throw new Error('Expected buffered OGG bytes: ' + id);
+            music.set(id, URL.createObjectURL(new Blob([bytes.slice()], { type: mediaType })));
+          } finally {
+            assets.release(result.value).unwrap();
+          }
+        }));
+      };
       const loaded = await assets.load(config.guide, uiAssetContribution.kind);
       if (!loaded.ok) throw loaded.error;
       yield () => assets.release(loaded.value).unwrap();
@@ -111,7 +138,8 @@ export const ui: Plugin.Object<{ readonly guide: string }> = {
       ]);
       yield releaseFonts;
       const ui = await createGuideUi({ ...asset, resources }, host, undefined,
-        () => hydrateSvgResources(resources, deferredKeys));
+        () => hydrateSvgResources(resources, deferredKeys),
+        { preload: preloadMusic, urlFor: id => music.get(id) });
       yield () => ui.dispose();
       yield installGameCursor(ui.host);
       yield preferRawMouseLock(ui.host.ownerDocument);
@@ -126,7 +154,10 @@ export default definePack({
     'plugin/host': {
       kind: 'plugin',
       module: { specifier: './ui.pack.ts', export: 'ui' },
-      config: { guide: { $asset: '019fb7ce-3600-7000-8000-000000000002' } },
+      config: {
+        guide: { $asset: '019fb7ce-3600-7000-8000-000000000002' },
+        music: Object.fromEntries(Object.entries(BGM).map(([id, clip]) => [id, { $asset: clip.guid }])),
+      },
     },
   }),
 });

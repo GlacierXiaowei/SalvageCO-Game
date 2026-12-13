@@ -4,7 +4,7 @@ import type { Plugin } from '@forgeax/engine/plugin';
 import { PROPAGATE_TRANSFORMS_SYSTEM, Transform } from '@forgeax/engine/scene';
 import type { AssetHandle } from '@forgeax/engine/types';
 import type { Point } from '../data/ship.ts';
-import { SOUNDS, type AudioSettings, type SoundId } from '../data/sounds.ts';
+import { SOUNDS, volumeToBusGain, type AudioSettings, type SoundId } from '../data/sounds.ts';
 import type { CombatSandbox } from '../logic/combat-sandbox.ts';
 import type { ArenaSandbox } from '../logic/monster-arena.ts';
 import {
@@ -67,8 +67,8 @@ const SPATIAL_VOICES_CAP = 16;
 
 export function setAudioVolume(world: World, audio: AudioSettings): void {
   const backend = world.getResource<AudioBackend>(AUDIO_ENGINE_RESOURCE_KEY);
-  backend.setBusVolume('music', audio.music);
-  backend.setBusVolume('sfx', audio.sfx);
+  backend.setBusVolume('music', volumeToBusGain(audio.music));
+  backend.setBusVolume('sfx', volumeToBusGain(audio.sfx));
 }
 
 export function playUiSound(world: World, id: SoundId, playbackRate = 1): void {
@@ -124,7 +124,6 @@ export const soundView: Plugin.Object<{ clips: Record<SoundId, string> }> = {
       const receive = async (event: MessageEvent) => {
         if (event.data?.channel !== 'salvage/ui' || event.data.action !== 'audio-preload') return;
         if (ready()) await Promise.all((Object.keys(SOUNDS) as SoundId[]).map(requestClip));
-        // BGM preload belongs here once a music asset is registered.
         if (!disposed) port?.postMessage({ channel: 'salvage/audio-preloaded' });
       };
       port?.addEventListener('message', receive);

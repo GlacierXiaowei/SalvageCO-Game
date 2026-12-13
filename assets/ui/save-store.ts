@@ -24,7 +24,7 @@ function saveStore(key: string): SaveStore {
 export const platformStore = saveStore(SAVE_KEY);
 
 const SETTINGS_KEY = 'deep-salvage/settings';
-const DEFAULT_VOLUME = 1;
+const DEFAULT_VOLUME = 0.75;
 const DEFAULT_RENDER_SHORT_SIDE: RenderShortSide = 1080;
 
 export type RenderShortSide = 720 | 1080 | 0;

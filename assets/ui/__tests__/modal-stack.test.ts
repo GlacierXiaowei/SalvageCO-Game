@@ -254,9 +254,9 @@ it('only restores audio and render-scale defaults when the confirmation is accep
   await view.settle();
   view.action('menu-settings-reset-confirm', view.entries()[1]);
   await view.settle();
-  expect(slider.value).toBe('100');
+  expect(slider.value).toBe('75');
   expect(options.map(o => o.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
-  expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'audio-volume', audio: { music: 1, sfx: 1 } }));
+  expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'audio-volume', audio: { music: 0.75, sfx: 0.75 } }));
   expect(view.rawActions).toContainEqual(expect.objectContaining({ action: 'render-scale', maxRenderShortSide: 1080 }));
 });
 

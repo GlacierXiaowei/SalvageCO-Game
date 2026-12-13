@@ -47,6 +47,8 @@ interface LoadingDeps {
   clearModalStack(): void;
   applyRouteBackground(): HTMLImageElement;
   finishDiveWarmup(): void;
+  beginReveal(durationMs: number): void;
+  finishReveal(): void;
 }
 type LoadingView = Pick<GuideView, 'doc' | 'win' | 'reducedMotion' | 'uiCtx' | 'stage' | 'popMotion' | 'slot' | 'rebuild' | 'show'>;
 
@@ -207,6 +209,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       if (stage !== shownStatus) page.setStatus(shownStatus = stage);
     };
     const scene = lobby ? 'lobby' : dive ? 'dive' : undefined;
+    let revealed = false;
     const syncSceneProgress = () => {
       const s = deps.latestState;
       if (!s || s.sceneMode !== scene || s.screen !== (lobby ? 'base' : 'dive')) return;
@@ -272,14 +275,18 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
       await nextLoadingFrame();
       if (deps.disposed) return;
 
-      if (!dive && !holdAfterCover && !frames) page.setProgress(100);
+      if (!holdAfterCover && !frames) page.setProgress(100);
       let time = await nextLoadingFrame();
       while (!deps.disposed && time < revealAt) time = await nextLoadingFrame();
       if (deps.disposed) return;
       if (!dive && holdAfterCover) page.setProgress(100);
       await nextLoadingFrame();
       if (deps.disposed) return;
-      await tweenTo(curtain, { opacity: 0 }, MOTION.loadingFadeOut).finished;
+      const fade = MOTION.loadingFadeOut;
+      const duration = reducedMotion() ? 0 : fade.duration;
+      const reveal = tweenTo(curtain, { opacity: 0 }, { ...fade, duration });
+      deps.beginReveal(duration);
+      revealed = await reveal.finished;
     } finally {
       cancelFrameWait?.();
       if (!deps.disposed) {
@@ -287,6 +294,7 @@ export function createLoadingFlow(view: LoadingView, deps: LoadingDeps) {
         curtain.replaceChildren();
         show('loading-screen', false);
         loading = deps.deferRouteRender = false;
+        if (revealed) deps.finishReveal();
         render();
       }
     }
