@@ -170,6 +170,9 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004']);
   v.click('potential-focus');
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004']);
+  expect(v.query('.potential-effect:not(.potential-effect--next) .potential-effect-copy').textContent)
+    .toBe('未激活（默认基础游泳速度）');
+  expect(v.query('.potential-effect--next .potential-effect-copy').textContent).toContain('体力消耗 -17%');
   v.click('potential-details');
   const details = () => v.query('[data-modal-kind="potential-details"]');
   const waitOpen = (kind: string) => vi.waitFor(() => {
@@ -182,6 +185,13 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004', 'modal-pin-land']);
   // Re-clicking active tab stays silent; switching tabs plays book-flip-2 once per switch.
   expect(details().querySelector('[data-potential-tab="levels"]:not([hidden])')?.textContent).toContain('31,250,000');
+  expect(v.queryAll('.potential-level-copy').map(row => row.textContent!.match(/体力(?:消耗|恢复时间) -\d+%/g))).toEqual([
+    ['体力消耗 -17%'],
+    ['体力消耗 -29%', '体力恢复时间 -10%'],
+    ['体力消耗 -38%', '体力恢复时间 -20%'],
+    ['体力消耗 -44%', '体力恢复时间 -30%'],
+    ['体力消耗 -50%', '体力恢复时间 -40%'],
+  ]);
   v.query<HTMLButtonElement>('[data-potential-tab="levels"] [data-ui-action="potential-tab-levels"]').click();
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004', 'modal-pin-land']);
   v.click('potential-tab-skill');
@@ -198,6 +208,7 @@ it('switches detailed tabs, applies purchases, reports both failure reasons and 
   expect(played()).toEqual(['ui-confirm', 'ui-contract-stamp', 'force-field-004', 'force-field-004', 'modal-pin-land', 'book-flip-2', 'book-flip-2', 'ui-modal-close']);
   v.click('potential-upgrade');
   await vi.waitFor(() => expect(v.session.company.potential.swimmerLevel).toBe(1), { interval: 5 });
+  expect(v.query('.potential-effect--next .potential-effect-copy').textContent).toContain('体力消耗 -29%（体力恢复时间 -10%）');
   expect(v.session.company.money).toBe(moneyAfterUnlock);
   expect(played().at(-1)).toBe('ui-upgrade-done');
   v.click('potential-upgrade');

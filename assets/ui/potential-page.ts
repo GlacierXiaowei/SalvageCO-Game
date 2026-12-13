@@ -8,6 +8,7 @@ const maxLevel = levels.length - 1;
 const swimmer = '游泳健将';
 export const potentialMoney = (amount: number) => amount.toLocaleString('en-US');
 export const potentialPercent = (ratio: number) => Math.round(ratio * 100) + '%';
+export const potentialStaminaCostCopy = (bonus: number) => '体力消耗 -' + potentialPercent(1 - 1 / (1 + bonus));
 
 function header(ctx: UiFactoryContext, money: number) {
   const root = el(ctx, 'header', 'contracts-header potential-header');
@@ -60,10 +61,10 @@ function potentialNode(ctx: UiFactoryContext, index: number, label: string, leve
 
 function effectLines(spec: CorePotentialLevelSpec, unlock = false) {
   if (spec.level === 0) return ['未激活（默认基础游泳速度）'];
-  const recovery = spec.recoveryReduction ? '（恢复时间 -' + potentialPercent(spec.recoveryReduction) + '）' : '';
+  const recovery = spec.recoveryReduction ? '（体力恢复时间 -' + potentialPercent(spec.recoveryReduction) + '）' : '';
   return [
     '游泳速度  +' + potentialPercent(spec.speedBonus),
-    '加速耐力  +' + potentialPercent(spec.staminaBonus) + recovery,
+    potentialStaminaCostCopy(spec.staminaBonus) + recovery,
     unlock ? '解锁主动技能 [突飞猛进]' : '主动技能突飞猛进，冷却 ' + spec.cooldownSeconds + ' 秒',
   ];
 }
