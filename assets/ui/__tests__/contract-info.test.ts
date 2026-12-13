@@ -55,6 +55,7 @@ async function mountBoardUi(options: { session?: Session; initialSave?: SaveData
       startSequence,
       alert: null,
       sceneMode: session.screen === 'base' && startSequence ? 'lobby' : 'none',
+      sceneCamera: 'ready',
       sceneReady: session.screen === 'base' && startSequence > 0,
       sceneFailed: false,
       position: [0, 0, 0],
