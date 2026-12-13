@@ -29,7 +29,8 @@ describe('freighter navigation',()=>{
       for(const d of g.doors)expect(byId.get(d.rooms[0])!.deck).toBe(byId.get(d.rooms[1])!.deck);
       expect(g.doors.filter(d=>d.locked)).toHaveLength(mode==='full'?2:1);
       const shafts=g.regions.filter(r=>r.shaft);
-      expect(shafts).toHaveLength(mode==='full'?8:4);
+      expect(shafts).toHaveLength(mode==='full'?8:3);
+      if(mode==='deck') expect(shafts.every(r=>r.shaft==='V4')).toBe(true);
       for(const r of shafts){
         const p:Point=[r.min[0]+.21,r.min[1]+1,0];
         expect(nav.isInSafeZone(p,false)).toBe(false);
@@ -39,8 +40,10 @@ describe('freighter navigation',()=>{
       }
       for(const p of [[-20,-26,-10],[30,-22,7],[17,-18,9],[40,-18,0],[-50,-25,1]] as Point[])
         expect(nav.isInSafeZone(p,false)).toBe(false);
-      for(const p of [[-20,-26,-13],[-6,-34,-9],[17,-18,12],[-57,-25,10]] as Point[])
-        expect(nav.isInSafeZone(p,false)).toBe(true);
+      expect(nav.region([-20,-17.5,0])!.id).toBe('deckCargoLanes');
+      expect(nav.region([17,-18,9])!.id).toBe('l2StarboardWing');
+      for(const p of [[-20,-17.5,0],[-20,-26,-13],[-6,-34,-9],[17,-18,12],[-57,-25,10]] as Point[])
+        expect(nav.isInSafeZone(p,false)).toBe(false);
       if(mode==='full'){
         expect(nav.canMove('eel',[-6,-34,-6],[-6,-34,-8])).toBe(false);
         expect(nav.sameDeck([-6,-30,4],[-6,-30,1])).toBe(false);

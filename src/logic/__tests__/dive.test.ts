@@ -63,7 +63,7 @@ it('probability-gated safes and ruby chests appear on some dives and not others'
   expect(seen('SS', 'ruby')).toBeLessThan(90);
   expect(seen('SS', 'safe')).toBe(200);
 });
-it('the free contract can yield purple and gold from ordinary containers', () => {
+it('limits free contract ordinary containers to white and blue', () => {
   const qualities = new Set<string>();
   for (let seed = 0; seed < 200; seed++) {
     for (const c of createDive(seed, { contract: 'C' }).containers) {
@@ -71,7 +71,7 @@ it('the free contract can yield purple and gold from ordinary containers', () =>
         for (const loot of c.contents) qualities.add(ITEMS[loot.id].quality);
     }
   }
-  expect(qualities).toEqual(new Set(['white', 'blue', 'purple', 'gold']));
+  expect(qualities).toEqual(new Set(['white', 'blue']));
 });
 it('launches all chest loot once at half lid, excludes it from F, G and aim for 0.9 s, then lets F take it', () => {
   const d = createDive(1, true), c = d.containers.find(c => c.id === 'test-small')!;

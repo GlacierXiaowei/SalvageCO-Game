@@ -158,10 +158,12 @@ export class MonsterDirector {
     return spawned;
   }
 
-  stepResidency(players: readonly Point[], maxSpawnsPerFrame: number) {
+  stepResidency(players: readonly Point[], maxSpawnsPerFrame: number, renderingDeath?: (id: number) => boolean) {
     const toLoad: Readonly<MonsterRecord>[] = [], toUnload: Readonly<MonsterRecord>[] = [];
     for (const [id, monster] of this.monsters) {
       if (!monster.alive) {
+        // The arena removes the target at the end of its death animation.
+        if (renderingDeath?.(id) && nearPlayer(monster.pos, players)) continue;
         monster.resident = false;
         toUnload.push(monster);
         this.monsters.delete(id);
@@ -184,6 +186,7 @@ export class MonsterDirector {
   }
 
   private eligible(room: MonsterSpawnRoom, kind: MonsterKind, occupants: readonly Occupant[], fallback = false) {
+    if (kind === 'B' && (room.id === 'anchorLocker' || room.id === 'n1')) return false;
     const limit = room.limits[kind];
     if (limit === undefined && (!fallback || room.onlyPreferred)) return false;
 
@@ -268,7 +271,7 @@ export class MonsterDirector {
   private addMonster(room: MonsterSpawnRoom, kind: MonsterKind, pos: Point): MonsterRecord {
     const hp = MONSTER_SPAWN_HP[kind];
     const record: MonsterRecord = {
-      id: this.nextId++, kind, roomId: room.id, deck: room.deck, pos: [...pos], hp, maxHp: hp, alive: true, resident: false,
+      id: this.nextId++, kind, roomId: room.id, deck: room.deck, pos, hp, maxHp: hp, alive: true, resident: false,
     };
     this.monsters.set(record.id, record);
     return record;

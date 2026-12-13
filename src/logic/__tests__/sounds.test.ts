@@ -1,3 +1,4 @@
+import { allocateDiveLoot } from '../dive.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -356,6 +357,7 @@ describe('sound cues', () => {
 
   it('marks hits, opened containers, pickups, swaps, drops and a full bag', () => {
     const session = diving(), dive = session.dive;
+    allocateDiveLoot(dive);
     expect(cuesOf(session, () => { dive.combat.hits += 1; })).toEqual(['target-hit']);
     expect(cuesOf(session, () => { dive.containers[0].opening.done = true; })).toEqual(['container-opened']);
     expect(cuesOf(session, () => { dive.bag.items.push(plain('knife')); })).toEqual(['item-picked-up']);

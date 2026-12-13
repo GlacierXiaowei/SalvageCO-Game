@@ -1,4 +1,4 @@
-import { ANTIQUE, CONTAINERS, ITEMS, type Chance, type ContainerKind, type ContainerRule, type ItemId, type Quality } from '../data/config.ts';
+import { ANTIQUE, BASIC_QUALITY, CONTAINERS, ITEMS, type Chance, type ContractId, type ContainerKind, type ContainerRule, type ItemId, type Quality } from '../data/config.ts';
 
 export type Rng = () => number;
 /** mulberry32：可复现的种子随机。 */
@@ -69,4 +69,10 @@ export function rollContainer(rule: ContainerRule, rng: Rng): Loot[] {
   return out;
 }
 
-export const rollKind = (kind: ContainerKind, rng: Rng): Loot[] => rollContainer(CONTAINERS[kind], rng);
+export function rollKind(kind: ContainerKind, rng: Rng, contract?: ContractId): Loot[] {
+  const rule = CONTAINERS[kind];
+  if ((kind === 'small' || kind === 'locker') && (contract === 'C' || contract === 'B' || contract === 'A')) {
+    return rollContainer({ ...rule, quality: BASIC_QUALITY[kind] }, rng);
+  }
+  return rollContainer(rule, rng);
+}

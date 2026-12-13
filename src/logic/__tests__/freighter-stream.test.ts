@@ -43,7 +43,7 @@ it('merges scaled plates within a 16 m section without changing their bounds',()
 
 // Replay identical streaming inputs with only the formal rendering path toggled.
 async function census(pieces:Piece[],position:V3,optimized:boolean){
-  const player={position,sceneMode:'dive',seed:42,contract:'A'};
+  const player={position,sceneMode:'dive',seed:42,contract:'A',redDoors:[]};
   const ok=<T>(value:T)=>({unwrap:()=>value});
   type Field={component:unknown;data:Record<string,unknown>};
   const live=new Map<number,Map<unknown,Field['data']>>();
@@ -293,7 +293,7 @@ it('opens away from either side and restores the water door collider in both res
   p.parts=()=>leaf;
   p.turns=1;
   p.opened=false;
-  const player={position:[0,1,-1.5] as V3};
+  const player={position:[0,1,-1.5] as V3,redDoors:[]};
   let serial=0, visualZ=0;
   const colliders=new Map<number,V3>();
   const ok=<T>(value:T)=>({unwrap:()=>value});

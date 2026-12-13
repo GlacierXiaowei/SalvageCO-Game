@@ -13,7 +13,7 @@ import { ITEM_MATS, mountCollectible, type ItemRefs } from './collectible-fx.ts'
 import { createLootResidency, lootAssetNeeds, lootParticleSeed } from './loot-residency.ts';
 import { reportViewAssetProgress } from './types.ts';
 
-interface ContainerView { lid: EntityHandle; last: number; lockerColliders: EntityHandle[] }
+interface ContainerView { body: EntityHandle; lid: EntityHandle; last: number; lockerColliders: EntityHandle[] }
 type ItemView = ReturnType<typeof mountCollectible>;
 const BOX_PRELOAD_RADIUS = 6;
 const DISPLAY_RADIUS = 20;
@@ -116,13 +116,13 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
       const remove = (entity: EntityHandle) => { world.despawn(entity).unwrap(); entities.delete(entity); };
 
       const makeContainer = (c: Container) => {
-        const shape = CONTAINER_MODELS[c.kind], pose = containerPose(c.pos, shape, c.lid);
+        const shape = CONTAINER_MODELS[c.kind], pose = containerPose(c.pos, shape, c.lid, c.facing);
         const body = model(`${c.id}-body`, containerMeshKey(c.kind, 'body'), pose.body.pos, pose.body.quat);
         const lid = model(`${c.id}-lid`, containerMeshKey(c.kind, 'lid'), pose.lid.pos, pose.lid.quat);
         attachContainerPart(world,body,c.kind,'body');
         const locker = c.kind === 'locker';
         const lidColliders = attachContainerPart(world,lid,c.kind,'lid',!locker || lockerAtRest(c.lid));
-        containers.set(c.id, { lid, last: c.lid, lockerColliders: locker ? lidColliders : [] });
+        containers.set(c.id, { body, lid, last: c.lid, lockerColliders: locker ? lidColliders : [] });
       };
       const makeItem = (item: GroundItem): ItemView => mountCollectible(world, {
         pos: [item.pos[0], item.pos[1] - itemLift(item.id), item.pos[2]],
@@ -144,13 +144,21 @@ export const objects: Plugin.Object<ItemRefs & { collectibles: ItemRefs; itemRad
           if (seed !== state.seed) {
             for (const entity of [...entities]) remove(entity);
             containers.clear(); clearItems(); seed = state.seed;
-            for (const c of state.containers) makeContainer(c);
           }
+          let boxBudget = 2;
           for (const c of state.containers) {
-            const view = containers.get(c.id)!;
+            const view = containers.get(c.id);
+            if (state.ship && !nearby(c.pos, 36)) {
+              if (view) { remove(view.body); remove(view.lid); containers.delete(c.id); }
+              continue;
+            }
+            if (!view) {
+              if (!state.ship || boxBudget-- > 0) makeContainer(c);
+              continue;
+            }
             if (view.last === c.lid) continue;
             view.last = c.lid;
-            const pose = containerPose(c.pos, CONTAINER_MODELS[c.kind], c.lid);
+            const pose = containerPose(c.pos, CONTAINER_MODELS[c.kind], c.lid, c.facing);
             world.set(view.lid, Transform, { pos: pose.lid.pos, quat: pose.lid.quat }).unwrap();
             if (c.kind === 'locker') {
               if (lockerAtRest(c.lid)) {

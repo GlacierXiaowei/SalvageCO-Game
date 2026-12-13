@@ -26,8 +26,10 @@ import { createSession } from '../session.ts';
 import {
   activeTutorialWaypoint, checkWaypointArrival, createTutorialArena, createTutorialEncounter,
   createTutorialSceneState, openTutorialGate, stepTutorialEncounter, stepTutorialScene,
-  tutorialActiveSolids,
+  tutorialActiveSolids, toggleTutorialDoor, stepTutorialDoor,
 } from '../tutorial-scene.ts';
+
+import { tutorialDoorPose } from '../../data/tutorial-ship.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -234,7 +236,21 @@ describe('tutorial scene logic: waypoints, 3-wave encounter, and gates', () => {
     const y = TUTORIAL_SAFE_ROOM_WAYPOINT.pos[1];
     const doorApproach: Point = [cx, y, 0];
     expect(segmentBlocked([cx, y, cz], doorApproach, solids, TUNING.playerRadius)).toBe(false);
-    expect(segmentBlocked(doorApproach, TUTORIAL_SAFE_ROOM_WAYPOINT.pos, solids, TUNING.playerRadius)).toBe(false);
+    const blocked = () => {
+      const {body} = tutorialDoorPose(state.doorProgress);
+      const size: Point = state.doorProgress === 1 ? [body.size[2],body.size[1],body.size[0]] : body.size;
+      return segmentBlocked(doorApproach, TUTORIAL_SAFE_ROOM_WAYPOINT.pos, [...solids,{...body,size}], TUNING.playerRadius);
+    };
+    expect(blocked()).toBe(true);
+    expect(toggleTutorialDoor(state,[24,y,0])).toBe(false);
+    expect(toggleTutorialDoor(state,[29,y,0])).toBe(true);
+    stepTutorialDoor(state,.125);
+    expect(tutorialDoorPose(state.doorProgress).quat[1]).toBeCloseTo(Math.sin(Math.PI/8));
+    stepTutorialDoor(state,.125);
+    expect(blocked()).toBe(false);
+    expect(toggleTutorialDoor(state,[31,y,0])).toBe(true);
+    stepTutorialDoor(state,.25);
+    expect(blocked()).toBe(true);
   });
 
   it('protects the occupied bridge and consumes a carried repair charge normally', () => {

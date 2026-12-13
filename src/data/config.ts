@@ -223,14 +223,18 @@ const fixedCount = (value: number): Chance<number>[] => [{ value, probability: 1
 const bronzeQuality: Chance<Quality>[] = [{ value: 'blue', probability: 0.4 }, { value: 'purple', probability: 0.6 }];
 const premiumGold = ['pearl', 'seal', 'clipper'] as const;
 // GDD §6.4 七档容器与掉落。
+export const BASIC_QUALITY: Record<'small' | 'locker', Chance<Quality>[]> = {
+  small: [{ value: 'white', probability: .65 }, { value: 'blue', probability: .35 }],
+  locker: [{ value: 'white', probability: .55 }, { value: 'blue', probability: .45 }],
+};
 export const CONTAINERS: Record<ContainerKind, ContainerRule> = {
   small: { seconds: 0, quality: [
-    { value: 'white', probability: 0.6 }, { value: 'blue', probability: 0.32 },
-    { value: 'purple', probability: 0.06 }, { value: 'gold', probability: 0.02 },
+    { value: 'white', probability: .70 }, { value: 'blue', probability: .26 },
+    { value: 'purple', probability: .035 }, { value: 'gold', probability: .005 },
   ], count: fixedCount(1) },
   locker: { seconds: 0, quality: [
-    { value: 'white', probability: 0.5 }, { value: 'blue', probability: 0.45 },
-    { value: 'purple', probability: 0.04 }, { value: 'gold', probability: 0.01 },
+    { value: 'white', probability: .60 }, { value: 'blue', probability: .37 },
+    { value: 'purple', probability: .025 }, { value: 'gold', probability: .005 },
   ], count: [{ value: 1, probability: 0.5 }, { value: 2, probability: 0.5 }] },
   bronze: { seconds: 2, quality: bronzeQuality, count: fixedCount(1), second: { quality: bronzeQuality, after: 'blue' } },
   gold: { seconds: 2, quality: [
@@ -274,10 +278,10 @@ const upperDecks = ['L0', 'L+1', 'L+2'] as const;
 const allDecks = ['L0', 'B1', 'B2', 'L+1', 'L+2'] as const;
 // GDD §4.8.2：宝藏房的双箱计入本表，各档与总数需同时达标。
 export const CONTRACTS: Record<ContractId, ContractRule> = {
-  C: { id: 'C', fee: 0, decks: upperDecks, ordinary: [7, 10], bronze: [1, 2], gold: none,
-    platinum: none, safe: none, ruby: none, ground: [1, 2], total: [8, 12], minValue: 40000, treasure: null },
-  B: { id: 'B', fee: 5000, decks: upperDecks, ordinary: [8, 11], bronze: [3, 5], gold: [0, 1],
-    platinum: none, safe: none, ruby: none, chance: { gold: 0.4 }, ground: [1, 2], total: [11, 17],
+  C: { id: 'C', fee: 0, decks: upperDecks, ordinary: [7, 10], bronze: [0, 1], gold: none,
+    platinum: none, safe: none, ruby: none, ground: [1, 2], total: [7, 11], minValue: 40000, treasure: null },
+  B: { id: 'B', fee: 5000, decks: upperDecks, ordinary: [8, 11], bronze: [2, 3], gold: [0, 1],
+    platinum: none, safe: none, ruby: none, chance: { gold: 0.4 }, ground: [1, 2], total: [10, 15],
     minValue: 110000, treasure: null },
   A: { id: 'A', fee: 20000, decks: allDecks, ordinary: [8, 11], bronze: [5, 7], gold: [1, 3],
     platinum: [0, 1], safe: none, ruby: none, ground: [1, 3], total: [14, 22], minValue: 260000,

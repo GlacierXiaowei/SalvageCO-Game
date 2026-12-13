@@ -259,6 +259,9 @@ it('guides real loadout transactions and waits for prep before departure', async
   v.session.dive.bag.items.push({ id: 'amber', antique: true, appraisal: 1 });
   v.update();
   expect(v.actions).toContainEqual(expect.objectContaining({ action: 'tutorial-waypoint', stage: 'safe-room' }));
+  expect(line()).toBe('请前往标记点进入安全屋，按 F 以开门');
+  v.key('KeyF');
+  expect(line()).toBe(copy.safeDoor);
   v.session.dive.combat.safe = true;
   v.update();
   for (const text of [copy.safe1, copy.safe2, copy.safe3]) {

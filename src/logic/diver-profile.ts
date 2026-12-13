@@ -212,8 +212,14 @@ export function recordDiverSettlement(
       stats.bestItem = { id: item.id, value: item.value, quality, weightKg: kg };
     }
   }
-  const defeated = dive.combat.monsters.filter(monster => monster.state === 'dead').length;
-  stats.defeatedMonsters += defeated;
+  const defeated = new Map<string, number>();
+  if (dive.ship) {
+    for (const kind of dive.ship.killed.values()) defeated.set(kind, (defeated.get(kind) ?? 0) + 1);
+  } else {
+    const count = dive.combat.monsters.filter(monster => monster.state === 'dead').length;
+    if (count) defeated.set('angler', count);
+  }
+  for (const count of defeated.values()) stats.defeatedMonsters += count;
   stats.explorationSeconds += dive.explorationSeconds;
   stats.longestExplorationSeconds = Math.max(stats.longestExplorationSeconds, dive.explorationSeconds);
   stats.bestSalvage = Math.max(stats.bestSalvage, value);
@@ -221,7 +227,7 @@ export function recordDiverSettlement(
   stats.history.unshift({
     id: `${dive.seed}-${timestamp}`, contract: dive.contract, location, timestamp, durationSeconds: dive.explorationSeconds,
     outcome: dive.phase === 'success' ? 'success' : 'rescue', net: value - fee,
-    defeatedMonsters: defeated ? [{ kind: 'angler', count: defeated }] : [],
+    defeatedMonsters: Array.from(defeated, ([kind, count]) => ({ kind, count })),
     items: items.map(({ id, value, antique }) => ({ id, value, antique })),
   });
   if (stats.history.length > HISTORY_LIMIT) stats.history.length = HISTORY_LIMIT;

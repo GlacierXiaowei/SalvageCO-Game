@@ -27,7 +27,7 @@ import { extractionDistance } from '../../src/logic/navigation.ts';
 import { galleryLayout } from '../../src/logic/gallery.ts';
 import { createEdgeLatch } from '../../src/logic/input-latch.ts';
 import { turnLook } from '../../src/logic/look.ts';
-import { activeDiveTool, createDive, createTutorialGates, createTutorialSignals, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, stepDiveAfterFailure, storeInSafetyBox, swapLoadoutSlots, syncDiveInstances, targetAt, toggleDiveNightVision, TUTORIAL_GATE_KEYS, type DiveOptions } from '../../src/logic/dive.ts';
+import { updateShipResidents, activeDiveTool, createDive, createTutorialGates, createTutorialSignals, nearbyGroundItems, canSprint, dropItem, inspectCollectible, inspectLoadoutTool, removeFromSafetyBox, stepDive, stepDiveAfterFailure, storeInSafetyBox, swapLoadoutSlots, syncDiveInstances, targetAt, toggleDiveNightVision, TUTORIAL_GATE_KEYS, type DiveOptions } from '../../src/logic/dive.ts';
 import { isGogglesSlot } from '../../src/logic/consumable-slots.ts';
 import { bagKg } from '../../src/logic/inventory.ts';
 import { canSenseChartMonster, publicChart, reveal } from '../../src/logic/minimap.ts';
@@ -36,11 +36,12 @@ import { publicSession } from '../../src/logic/projection.ts';
 import { applySave, toSave } from '../../src/logic/save.ts';
 import { abortDive, acceptContract, applyEquipmentCommand, applyPotentialCommand, applyProfileCommand, applyTestAccountPreset, applyTreasureCommand, cancelFailedLaunch, closePanel, createSession, finishDive, launch, openPanel, purchaseKit, purchaseUpgrade,
   canEditSkipTutorial, completeTutorial, createNewGame, enterSavedGame, markContractGuideSeen, recordDiveDepth, refreshBoard, repayLoan, returnToBase, selectOffer, setSessionGameMode, setSkipTutorial, startDive } from '../../src/logic/session.ts';
-import { TUTORIAL_CHECKPOINT, TUTORIAL_CHEST, TUTORIAL_SUB } from '../../src/data/tutorial-ship.ts';
+import { TUTORIAL_CHECKPOINT, TUTORIAL_CHEST, TUTORIAL_DOOR, TUTORIAL_SUB } from '../../src/data/tutorial-ship.ts';
+import { playSpatialSound } from '../../src/view/sound-view.ts';
 import {
   activeTutorialWaypoint, checkWaypointArrival, createTutorialArena, createTutorialSceneState, openTutorialGate, stepTutorialScene,
   isTutorialWaypointStage, spawnTutorialCrab, startTutorialCheckpoint, tutorialFlowWaypoint,
-  tutorialSolidBoxes, tutorialWaveState, type TutorialWaypointStage,
+  toggleTutorialDoor, stepTutorialDoor, tutorialSolidBoxes, tutorialWaveState, type TutorialWaypointStage,
 } from '../../src/logic/tutorial-scene.ts';
 import type { SalvagePlayer, SceneMode } from '../../src/view/types.ts';
 import { playUiSound, setAudioVolume, setLoopSound } from '../../src/view/sound-view.ts';
@@ -493,8 +494,8 @@ const player: Plugin = {
         diveWarmupRequested: state.diveWarmupRequested === true,
         sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
         chart,
-        mapMonsters: chart ? state.combat.monsters
-          .filter(m => m.state !== 'dead' && m.hp > 0 && canSenseChartMonster(state.position, m.pos, chart.deck))
+        mapMonsters: chart ? state.combat.targets
+          .filter(m => m.hp > 0 && canSenseChartMonster(state.position, m.pos, chart.deck))
           .map(m => ({ id: m.id, pos: [...m.pos] })) : [],
         saveLoaded: loaded, startSequence, newGameSequence, save: toSave(session),
       };
@@ -802,6 +803,7 @@ const player: Plugin = {
         name: 'salvage-input', after: [FRAME_START_SCAN_SYSTEM_NAME], before: [FixedUpdate], queries: [],
         fn() {
           const input = world.getResource<InputSnapshot>(INPUT_SNAPSHOT_RESOURCE_KEY);
+          if (state.ship && diving() && state.sceneReady) updateShipResidents(state.ship, state.position);
           const acquiredLock = !state.pointerLocked && input.mouse.pointerLocked;
           state.pointerLocked = input.mouse.pointerLocked;
           // 锁定帧可能还带着点回画面的左键；若仍按住，连同它的松开也跳过。
@@ -983,7 +985,13 @@ const player: Plugin = {
                 const target = active() ? targetAt(state, state.position, state.yaw, state.pitch) : null;
                 const pressed = interactPressed && (!gates || gates.allowInteract || target?.type === 'boat');
                 const toggleDoor: ReturnType<typeof createFreighterStream>['toggleDoor'] | undefined = state.toggleFreighterDoor;
-                if (pressed && active() && !target) toggleDoor?.(state.redDoors);
+                if (state.tutorialScene) {
+                  const scene = state.tutorialScene;
+                  if (pressed && active() && !target && toggleTutorialDoor(scene, state.position)) {
+                    playSpatialSound(world, scene.doorOpen ? 'door-open' : 'door-close', TUTORIAL_DOOR);
+                  }
+                  stepTutorialDoor(scene, dt);
+                } else if (pressed && active() && !target) toggleDoor?.(state.redDoors);
                 const redDoor = pressed && target?.type === 'red-door'
                   ? state.redDoors.find(door => door.id === target.id && door.locked) : undefined;
                 let tool = tutorialTool ?? pendingTool, pickupStep = pickupStepLatch;

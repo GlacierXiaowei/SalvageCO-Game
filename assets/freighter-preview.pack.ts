@@ -1,4 +1,3 @@
-import { shipVariant } from '../src/logic/ship-assembler.ts';
 import { definePack } from '@forgeax/engine/pack/source';
 import { FixedUpdate, Time, Update, type EntityHandle } from '@forgeax/engine/ecs';
 import { INPUT_SNAPSHOT_RESOURCE_KEY, type InputSnapshot } from '@forgeax/engine/input';
@@ -30,7 +29,7 @@ import { meshVoxels } from '../src/logic/voxel-mesh.ts';
 import { voxelizeModel } from '../src/logic/voxelize.ts';
 import { l0DeckGallery, l0DeckModels } from '../src/data/l0-deck-assets.ts';
 import { collisionLab, shipCollisionViews } from '../src/data/collision-lab.ts';
-import { CEILING_UV_LAMP, RoomParts, labReducer } from '../src/data/room-models.ts';
+import { CEILING_UV_LAMP, withoutCabinLocker, RoomParts, labReducer } from '../src/data/room-models.ts';
 import { lightColor } from '../src/data/palette.ts';
 import { VOXEL_SAMPLES } from '../src/data/voxel-samples.ts';
 import { DECALS } from '../src/data/decals.ts';
@@ -48,7 +47,7 @@ import { hullChunk } from '../src/view/freighter-batches.ts';
 import { createCollisionWireframe } from '../src/view/collision-wireframe.ts';
 import {
   TUTORIAL_CHUNK_REFS, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SAFE_ROOM_LAMPS, TUTORIAL_SAFE_ROOM_LAMP_PARTS, TUTORIAL_SUB, tutorialShipSolids,
-  type TutorialGateId,
+  tutorialDoorPose, type TutorialGateId,
 } from '../src/data/tutorial-ship.ts';
 
 const roomGroups=Object.entries(ROOM_GROUPS) as [keyof typeof ROOM_GROUPS,readonly RoomModuleId[]][];
@@ -406,6 +405,19 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       const tutorialEntities: EntityHandle[] = [];
       const tutorialHandles: number[] = [];
       const gateBodies = new Map<TutorialGateId, EntityHandle>();
+      let doorLeaf: EntityHandle, doorBody: EntityHandle | undefined, doorProgress = -1;
+      function syncTutorialDoor(progress: number) {
+        if (progress === doorProgress) return;
+        doorProgress = progress;
+        const { body, ...pose } = tutorialDoorPose(progress);
+        world.set(doorLeaf, Transform, pose).unwrap();
+        if (doorBody !== undefined) world.despawn(doorBody).unwrap();
+        doorBody = world.spawn(
+          { component: Transform, data: { pos: [...body.pos], quat: pose.quat } },
+          { component: RigidBody, data: { type: RigidBodyTypeValue.static } },
+          { component: Collider, data: { shape: ColliderShapeValue.cuboid, halfExtents: body.size.map(v => v / 2) } },
+        ).unwrap();
+      }
       const shipAI=query.get('room-lab')==='ai'&&player.roomLab
         ?world.getResource<ArenaSandbox>('salvage/combat-lab').arena.ship:undefined;
       let itemsDark=false, itemRow=ITEM_ROWS-1;
@@ -448,6 +460,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         stream=undefined;
         for (const body of gateBodies.values()) world.despawn(body).unwrap();
         gateBodies.clear();
+        if (doorBody !== undefined) world.despawn(doorBody).unwrap();
         for (const e of tutorialEntities) world.despawn(e).unwrap();
         tutorialEntities.length = 0;
         for (const h of tutorialHandles.reverse()) assets.release(h).unwrap();
@@ -714,6 +727,16 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         const bump = () => player.reportLoadProgress(45 + Math.round((15 * ++done) / total), 'LOADING // 正在加载新手沉船');
         if (!materials.some(m => m === null) && deckMat !== null) {
           const voxelMats = materials as NonNullable<typeof materials[number]>[];
+          const doorMesh = await loadMesh(config.meshes[INSPECTION_DOOR_KEYS[0]]);
+          if (doorMesh === null) return;
+          doorLeaf = world.spawn(
+            { component: Name, data: { value: 'Tutorial Safe Room Door' } },
+            { component: Transform, data: { pos: [0,0,0] } },
+            { component: MeshFilter, data: { assetHandle: doorMesh } },
+            { component: MeshRenderer, data: { materials: [...voxelMats] } },
+          ).unwrap();
+          tutorialEntities.push(doorLeaf);
+          syncTutorialDoor(0);
           for (const chunk of TUTORIAL_CHUNK_REFS) {
             const mesh = await loadMesh(config.meshes[chunk.id]);
             if (mesh === null) { disposedTutorial = true; break; }
@@ -795,12 +818,12 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         }
       }else{
         seed=player.seed;
-        arrangement=player.inspectLab?itemGallery(config.itemRadii):shipLayout(seed,shipVariant(player.session.dive.contract));
+        arrangement=player.inspectLab?itemGallery(config.itemRadii):player.ship!.layout;
       }
       if (!player.tutorialMode && !lobby) {
         stream=createFreighterStream(ctx,config,arrangement!.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
           mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,
-          shipAI?.gallery,collisionDebug,mode==='dive'&&!player.inspectLab);
+          shipAI?.gallery ?? player.ship?.graph,collisionDebug,mode==='dive'&&!player.inspectLab);
         if(mode==='dive'){
           await stream.loadEntry();
           if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
@@ -814,6 +837,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
         syncCameraView();
         if (player.tutorialMode) {
           if (player.tutorialScene) {
+            syncTutorialDoor(player.tutorialScene.doorProgress);
             for (const gate of TUTORIAL_GATES) {
               const existing = gateBodies.get(gate.id);
               if (player.tutorialScene.gates[gate.id]) {
@@ -939,6 +963,23 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
   const meshes:Record<string,{$asset:string}>={};
   for(const {id} of HUB_ASSETS)meshes['hub-'+id]={$asset:ref('hub','mesh/chunk/'+id)};
   const sceneryMeshes: Record<string,MeshAsset>={};
+  const variants = INSPECTION_DOOR_KEYS.map((key,i)=>{
+    const {model}=inspectionDoor(i);
+    for(const shape of model.shapes) if('material' in shape && shape.material==='door-leaf') shape.material='paint-red';
+    return {id:'red-'+key,model};
+  });
+  for(const spec of shipSpecs('RM-S01')){
+    const key=partKey(spec);
+    if(key.startsWith('rm-s01/interior-') && key.includes('-ship-b1-'))
+      variants.push({id:key+'-empty',model:withoutCabinLocker(makePart(spec)).model});
+  }
+  for(const {id,model} of variants){
+    const key='mesh/'+id;
+    const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));
+    if(!mesh.ok)return mesh;
+    sceneryMeshes[key]=mesh.value;
+    meshes[id]={$asset:ref('preview',key)};
+  }
   for(const {model} of [...COMBAT_SCENERY,...MONSTER_SCENERY,...ARENA_SCENERY]){
     const key='mesh/'+model.id;
     const mesh=voxelMeshAsset(meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP));

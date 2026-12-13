@@ -36,17 +36,17 @@ const blockedAt = (p: Point, radius: number): boolean =>
   solids.some(s => [0, 1, 2].every(axis => Math.abs(p[axis] - s.pos[axis]) < s.size[axis] / 2 + radius));
 
 /** 合同等级越高怪越多（GDD §4.8）；怪物住在固定的巢里。 */
-export function createCombat(contract: ContractId, rng: Rng, kits = 0): Combat {
+export function createCombat(contract: ContractId, rng: Rng, kits = 0, legacy = true): Combat {
   const diameter = 2 * COMBAT.angler.radius;
-  const monsters = MONSTER_DENS.slice(0, COMBAT.monsters[contract]).map((den): Monster => ({
+  const monsters = MONSTER_DENS.slice(0, legacy ? COMBAT.monsters[contract] : 0).map((den): Monster => ({
     ...spawnTarget({ id: den.id, pos: den.pos, size: [diameter, diameter, diameter],
       movable: false, shield: false, hp: COMBAT.angler.hp }),
     home: den.pos, state: 'idle', seen: den.pos, bite: 0,
     lure: LURES[Math.floor(rng() * LURES.length)], age: rng() * 10 }));
-  const weapons = createCombatSandbox({ spawn: SUB_DIVE.spawn, solids: solids.map(({pos,size}) => ({
+  const weapons = createCombatSandbox({ spawn: SUB_DIVE.spawn, solids: legacy ? solids.map(({pos,size}) => ({
     min: [pos[0]-size[0]/2,pos[1]-size[1]/2,pos[2]-size[2]/2],
     max: [pos[0]+size[0]/2,pos[1]+size[1]/2,pos[2]+size[2]/2],
-  })), targets: [] });
+  })) : [], targets: [] });
   weapons.ammoSlots = [];
   return { ...weapons, kits: Math.max(0, Math.min(COMBAT.repairKit.carryMax,kits)),
     targets: monsters, monsters, hits: 0, shotCount: 0, swing: 0 };

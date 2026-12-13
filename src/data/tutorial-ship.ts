@@ -131,6 +131,24 @@ const { x0, x1, halfZ, height } = SHIP.bridge;
 const bridgeCeiling = SHIP.deck + height;
 const bridgeCenterX = (x0 + x1) / 2;
 
+export const TUTORIAL_DOOR: Point = [x0, SHIP.deck + SHIP.doorHeight / 2, 0];
+
+// Hinge on the inside edge of the jamb, swinging into the bridge.
+export function tutorialDoorPose(progress: number) {
+  const angle = progress * progress * (3 - 2 * progress) * Math.PI / 2;
+  // Leave clearance for the free corner as the full thickness swings past the jamb.
+  const depth = .0625, half = SHIP.bridge.doorHalf - 1 / 128;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const x = x0 + SHIP.partition - depth * c + half * s;
+  const z = -half + depth * s + half * c;
+  return {
+    pos: [x, SHIP.deck, z], quat: [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)],
+    scale: [1, SHIP.doorHeight / 2.1875, half / .8125],
+    body: { id: 'safe-door', material: 'hull', pos: [x, TUTORIAL_DOOR[1], z],
+      size: [2 * depth, SHIP.doorHeight, 2 * half] } satisfies Solid,
+  };
+}
+
 export const TUTORIAL_SAFE_ROOM = {
   min: [x0, SHIP.deck, -halfZ + SHIP.partition] as Point,
   max: [x1 - SHIP.partition, bridgeCeiling, halfZ - SHIP.partition] as Point,

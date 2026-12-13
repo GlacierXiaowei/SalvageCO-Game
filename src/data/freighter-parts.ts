@@ -45,6 +45,7 @@ const b1FurnishedCollision={
     fixtureBox(77,-5,1,[7,34,0],[21,44,15]), // Bench vise.
     fixtureBox(-85,0,3,[-34,42,-2],[31,53,14]), // Header and handwheels.
     fixtureBox(-85,0,3,[-34,49,-3],[-26,120,5]),
+    fixtureBox(0,0,0,[-36,0,-93],[48,2,99]), // Center raised deck plate.
   ],
   paintLocker:[
     fixtureBox(-91,-6,3,[-58,0,-13],[58,101,13]),

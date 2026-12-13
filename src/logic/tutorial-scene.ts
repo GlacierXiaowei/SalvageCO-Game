@@ -1,7 +1,7 @@
 import type { Point, Solid } from '../data/ship.ts';
 import {
   TUTORIAL_ARENA_BOUNDS, TUTORIAL_ARENA_FLOOR, TUTORIAL_DUMMIES, TUTORIAL_GATES, TUTORIAL_SAFE_ROOM, TUTORIAL_SUB,
-  TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, TUTORIAL_SAFE_ROOM_WAYPOINT, TUTORIAL_CHECKPOINT, tutorialShipSolids,
+  TUTORIAL_WAVES, TUTORIAL_WAYPOINTS, TUTORIAL_SAFE_ROOM_WAYPOINT, TUTORIAL_CHECKPOINT, TUTORIAL_DOOR, tutorialShipSolids,
   type TutorialGateId, type TutorialWaypoint,
 } from '../data/tutorial-ship.ts';
 import { createArena, spawnArenaPlacements, type ArenaPlacement, type ArenaSandbox } from './monster-arena.ts';
@@ -44,6 +44,8 @@ export interface TutorialEncounterStepResult {
 
 export interface TutorialSceneState {
   gates: Record<TutorialGateId, boolean>;
+  doorOpen: boolean;
+  doorProgress: number;
   waypoints: readonly TutorialWaypoint[];
   activeWaypointIndex: number;
   completedWaypoints: string[];
@@ -51,6 +53,17 @@ export interface TutorialSceneState {
   encounterStarted: boolean;
   chestOpened: boolean;
   completed: boolean;
+}
+
+export function toggleTutorialDoor(scene: TutorialSceneState, [x,y,z]: Point) {
+  if (Math.hypot(x-TUTORIAL_DOOR[0], y-TUTORIAL_DOOR[1], z-TUTORIAL_DOOR[2]) > 3) return false;
+  scene.doorOpen = !scene.doorOpen;
+  return true;
+}
+
+export function stepTutorialDoor(scene: TutorialSceneState, dt: number) {
+  const step = dt / .25;
+  scene.doorProgress = scene.doorOpen ? Math.min(1, scene.doorProgress + step) : Math.max(0, scene.doorProgress - step);
 }
 
 export interface TutorialSceneStepResult {
@@ -135,6 +148,7 @@ export function stepTutorialEncounter(enc: TutorialEncounter, arena: ArenaSandbo
 export function createTutorialSceneState(waypoints: readonly TutorialWaypoint[] = TUTORIAL_WAYPOINTS): TutorialSceneState {
   return {
     gates: { W1: false, W2: false, W3: false },
+    doorOpen: false, doorProgress: 0,
     waypoints,
     activeWaypointIndex: 0,
     completedWaypoints: [],

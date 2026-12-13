@@ -73,7 +73,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   let disposed=false,ready=false,failure:unknown;
   const batches=diveShadows?freighterBatches(world,assetsApi):undefined;
   const mounted=new Map<Piece,{entities:EntityHandle[];handles:(Mesh|Material)[];detach:(()=>void)[]}>();
-  const barriers=aiGallery
+  const barriers=aiGallery && originX!==0
     ?aiGallery.seals.map(({min,max})=>({pos:min.map((v,i)=>(v+max[i])/2),size:min.map((v,i)=>max[i]-v)}))
     :originX===0?seaBarriers():[];
   const walls=barriers.map(({pos,size})=>world.spawn(
@@ -198,8 +198,9 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const materials=palette.slice(0,config.materials.length),deckMaterial=palette[config.materials.length];
     const entry={entities:[] as EntityHandle[],handles:[] as (Mesh|Material)[],detach:[] as (()=>void)[]};
     const {entities,handles,detach}=entry;
+    const red=originX===0 && p.opened!==undefined && player.redDoors.some(d=>matchesRedDoor(p,d));
     const chunk=batches&&p.group?hullChunk({...p,group:p.group}):undefined;
-    const mesh=(await assetsApi!.load(assetsApi!.parseGuid(config.meshes[chunk??p.key]),'mesh')).unwrap();
+    const mesh=(await assetsApi!.load(assetsApi!.parseGuid(config.meshes[red?'red-'+p.key:(chunk??p.key)]),'mesh')).unwrap();
     if(disposed){assetsApi!.release(mesh).unwrap();return;}
     mounted.set(p,entry);
     handles.push(mesh);
@@ -446,7 +447,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       if(nextOpened===undefined)return;
       if(nextOpened)motion?.aimAway();
       motion?.animate(0);
-      playSpatialSound(world,nextOpened?'door-open':'door-close',doorCenter(nearby));
+      playSpatialSound(world,breached?'door-pry':nextOpened?'door-open':'door-close',doorCenter(nearby));
     },
     update(dt:number,range:(p:Piece)=>number){
       if(failure)throw failure;

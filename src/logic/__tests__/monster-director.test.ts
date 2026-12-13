@@ -41,8 +41,9 @@ describe('first spawn planning', () => {
         expect(cargo.filter(k => k === 'E')).toHaveLength(2);
         expect(kindsIn(d, 'RM-M03').every(k => k === 'D')).toBe(true);
         expect(kindsIn(d, 'RM-M03').length).toBeLessThanOrEqual(1);
-        expect(kindsIn(d, 'n1', 'n2', 'n3').sort()).toEqual(['A', 'B']);
-        expect(kindsIn(d, 'westCorridor', 'southTurn', 'starboardGallery')).toEqual(['C']);
+        expect(kindsIn(d, 'n1', 'n2', 'n3')).toEqual(['A']);
+        expect(kindsIn(d, 'westCorridor')).toContain('B');
+        expect(kindsIn(d, 'westCorridor', 'southTurn', 'starboardGallery').sort()).toEqual(['B', 'C']);
       }
     }
   });
