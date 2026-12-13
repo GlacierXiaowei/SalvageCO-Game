@@ -100,7 +100,7 @@ expected start, not an environment failure.
 
 ## Deep Salvage Co. navigation & project SSOT
 
-> **项目最高本体声明**：《深海回收公司》的全部核心规则与铁律均存放在根目录 [../CLAUDE.md](../CLAUDE.md)（若你由 `AGENTS.md` 自动拉起，同样必须先完整读取 [../CLAUDE.md](../CLAUDE.md) 与 [../AGENTS.md](../AGENTS.md)）。
+> **项目最高本体声明**：《深海打捞公司》的全部核心规则与铁律均存放在根目录 [../CLAUDE.md](../CLAUDE.md)（若你由 `AGENTS.md` 自动拉起，同样必须先完整读取 [../CLAUDE.md](../CLAUDE.md) 与 [../AGENTS.md](../AGENTS.md)）。
 
 Use [INDEX.md](INDEX.md) to locate the game's source and tests by system ID before searching broadly. The [workspace index](../INDEX.md) locates the matching design documents and system cards (and all rendering/lighting/performance SSOT docs).
 

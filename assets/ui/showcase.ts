@@ -49,7 +49,7 @@ export function createShowcase(deps: ShowcaseDeps, kitTheme: string | null) {
       overlay.show({
         mode: 'info',
         position: pos,
-        text: '欢迎来到{{深海回收公司}}！按{{空格}}或点击空白处继续查看下一步引导定位。',
+        text: '欢迎来到{{深海打捞公司}}！按{{空格}}或点击空白处继续查看下一步引导定位。',
         onAdvance: () => {
           const nextPos: TutorialPositionPreset = pos === 'bottom' ? 'center' : 'bottom';
           tutorialPos = nextPos;

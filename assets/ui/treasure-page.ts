@@ -69,7 +69,7 @@ function treasureReels(ctx: UiFactoryContext): HTMLElement {
     el(ctx, 'span', 'treasure-crt-label', '深海秘宝'),
     el(ctx, 'span', 'treasure-crt-rule'),
     row,
-    el(ctx, 'span', 'treasure-crt-footer', '深海回收公司'),
+    el(ctx, 'span', 'treasure-crt-footer', '深海打捞公司'),
   );
   return screen;
 }

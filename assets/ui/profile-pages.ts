@@ -135,7 +135,7 @@ function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: num
     },
   });
   cover.append(more, coverDropdownMenu(ctx), avatar,
-    el(ctx, 'span', 'profile-cover-label', '深海打捞部 正式船员'));
+    el(ctx, 'span', 'profile-cover-label', '深海打捞公司'));
 
   const nickname = editControl(ctx, 'nickname', '修改昵称', 'profile-id-nickname');
   nickname.append(el(ctx, 'strong', 'profile-id-name', profile.nickname),
@@ -147,7 +147,7 @@ function profileCard(ctx: UiFactoryContext, profile: DiverProfileView, cash: num
     detailLine(ctx, '潜水证等级', levelText(profile.level) + '  ' + level.title),
     detailLine(ctx, '持有信用点', cash),
     detailLine(ctx, '最高合同许可', profile.highestLicense + ' 级'),
-    detailLine(ctx, '所属分部', '第七深海回收站'),
+    detailLine(ctx, '所属分部', '深海打捞公司'),
     detailLine(ctx, '入职天数', '—'),
   );
 

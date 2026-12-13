@@ -105,8 +105,8 @@ export function renderStartPage(ctx: UiFactoryContext, hasSave: boolean): HTMLEl
       + shape('M32 142h210l-12 34H32Z', ink),
   });
   titleFace.append(
-    element(ctx, 'h1', 'start-title-label', '深海回收公司'),
-    element(ctx, 'span', 'start-title-english start-condensed', 'DEEPCLEANER'),
+    element(ctx, 'h1', 'start-title-label', '深海打捞公司'),
+    element(ctx, 'span', 'start-title-english start-condensed', 'SALVAGE'),
   );
 
   const menu = element(ctx, 'nav', 'start-menu');

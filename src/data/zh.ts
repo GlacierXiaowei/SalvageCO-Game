@@ -5,7 +5,7 @@ import type { StationId } from './hub.ts';
 // 写法约定（2026-11-10 项目负责人要求）：正文只出现在该有正文的地方（开场、合同情报、结算说明、引导）。
 // 面板上不堆按键说明；按键只在两处出现：准星下方的当前可做动作，和新手引导的当前一步。
 export const ZH = {
-  company: '深海回收公司',
+  company: '深海打捞公司',
   money: '资金', loan: '船贷余额', sold: '累计出售', dives: '下潜次数', close: '关闭',
   resume: '点击画面继续',
   musicVolume: '音乐音量',

@@ -112,7 +112,7 @@ describe('createTutorialOverlay', () => {
       offsetWidth: { configurable: true, value: TUTORIAL_TOKENS.width },
       offsetHeight: { configurable: true, get: () => 136 },
     });
-    overlay.show({ mode: 'info', text: '欢迎来到{{深海回收公司}}', instant: true });
+    overlay.show({ mode: 'info', text: '欢迎来到{{深海打捞公司}}', instant: true });
     const plate = overlay.box.querySelector<HTMLImageElement>('.pop-vector')!;
     const svg = decodeURIComponent(plate.src);
     expect(svg).toContain('#253047');
