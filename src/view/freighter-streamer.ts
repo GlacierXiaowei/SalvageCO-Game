@@ -1,11 +1,13 @@
 import type { Plugin } from '@forgeax/engine/plugin';
 import { type EntityHandle } from '@forgeax/engine/ecs';
-import { MeshFilter, MeshRenderer, PointLight, SpotLight } from '@forgeax/engine/render';
+import { MeshFilter, MeshRenderer, PointLight, ShadowParticipation, SpotLight } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
 import { TUNING } from '../data/config.ts';
 import { assembleShip } from '../logic/ship-assembler.ts';
+import { exteriorOcclusion } from '../logic/freighter-occlusion.ts';
+import { freighterBatches, hullChunk, section, staticKind } from './freighter-batches.ts';
 import type { CargoSolid } from '../data/l0-cargo.ts';
 import { hullActivationBounds, hullLegacySolids } from '../data/freighter-model.ts';
 import { l0ExteriorLegacySolids, l0LegacyCollisionModels } from '../data/l0-deck-assets.ts';
@@ -53,14 +55,23 @@ export function isEntryPiece(p:Piece){
   return Math.hypot(x-BOARDING[0],y-BOARDING[1],z-BOARDING[2])<=10;
 }
 
+export function divePieceRange(p:Pick<Piece,'key'|'outside'>){
+  // Seabed tiles stream by distance to their origin, not the tile edge.
+  if(p.key.startsWith('seabed-'))return 65;
+  return p.outside||p.key.startsWith('rm-l')||p.key.startsWith('reef-')?32:31;
+}
+
+const receiveOnlyShadow={component:ShadowParticipation,data:{cast:false,receive:true}};
+
 export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],originX:number,mediumLab:boolean,
-  report?:(loaded:number,total:number)=>void, aiGallery?:ShipGallery, collisionDebug=false){
+  report?:(loaded:number,total:number)=>void, aiGallery?:ShipGallery, collisionDebug=false, diveShadows=false){
   const {world,assets:assetsApi,salvagePlayer:player}=ctx;
   if(!assetsApi)throw new Error('Freighter requires assets');
   type Mesh=ReturnType<Awaited<ReturnType<typeof assetsApi.load<'mesh'>>>['unwrap']>;
   type Material=ReturnType<Awaited<ReturnType<typeof assetsApi.load<'material'>>>['unwrap']>;
   let disposed=false,ready=false,failure:unknown;
-  const mounted=new Map<Piece,{entities:EntityHandle[];handles:(Mesh|Material)[]}>();
+  const batches=diveShadows?freighterBatches(world,assetsApi):undefined;
+  const mounted=new Map<Piece,{entities:EntityHandle[];handles:(Mesh|Material)[];detach:(()=>void)[]}>();
   const barriers=aiGallery
     ?aiGallery.seals.map(({min,max})=>({pos:min.map((v,i)=>(v+max[i])/2),size:min.map((v,i)=>max[i]-v)}))
     :originX===0?seaBarriers():[];
@@ -124,8 +135,11 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   // Check room boundaries even before mesh I/O completes. The layout attaches
   // every wall and interior part to its owning room's floor centre.
   const roomDistance=new Map<Piece,()=>number>();
+  let occluded:ReturnType<typeof exteriorOcclusion>|undefined;
   if(originX===0 && player.sceneMode==='dive' && !player.inspectLab){
-    const rooms=assembleShip(player.seed,player.contract).rooms.map(({pos,size})=>{
+    const ship=assembleShip(player.seed,player.contract);
+    if(batches)occluded=exteriorOcclusion(ship);
+    const rooms=ship.rooms.map(({pos,size})=>{
       const parts=pieces.filter(p=>!p.outside && p.opened===undefined &&
         p.pos.every((v,i)=>v===pos[i]) && /^(rm-|con-)/.test(p.key));
       const distance=(at:readonly number[])=>Math.hypot(
@@ -166,7 +180,11 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     if(freight){for(const body of freight.bodies)world.despawn(body).unwrap();nearbyPhysics.delete(p);}
     const bodies=doorColliders.get(p);
     if(bodies){for(const body of bodies)world.despawn(body).unwrap();doorColliders.delete(p);}
-    for(const e of entry.entities) world.despawn(e).unwrap();
+    for(const detach of entry.detach)detach();
+    for(const e of entry.entities){
+      batches?.exterior.delete(e);
+      world.despawn(e).unwrap();
+    }
     for(const handle of entry.handles)assetsApi!.release(handle).unwrap();
     mounted.delete(p);
   };
@@ -175,9 +193,10 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const palette=await surfaces;
     if(disposed)return;
     const materials=palette.slice(0,config.materials.length),deckMaterial=palette[config.materials.length];
-    const entry={entities:[] as EntityHandle[],handles:[] as (Mesh|Material)[]};
-    const {entities,handles}=entry;
-    const mesh=(await assetsApi!.load(assetsApi!.parseGuid(config.meshes[p.key]),'mesh')).unwrap();
+    const entry={entities:[] as EntityHandle[],handles:[] as (Mesh|Material)[],detach:[] as (()=>void)[]};
+    const {entities,handles,detach}=entry;
+    const chunk=batches&&p.group?hullChunk({...p,group:p.group}):undefined;
+    const mesh=(await assetsApi!.load(assetsApi!.parseGuid(config.meshes[chunk??p.key]),'mesh')).unwrap();
     if(disposed){assetsApi!.release(mesh).unwrap();return;}
     mounted.set(p,entry);
     handles.push(mesh);
@@ -192,15 +211,23 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     const parts=p.parts();
     let yaw=(p.yaw??-p.turns*Math.PI/2)+hingeSign*openAngle;
     let quat:Quat=[0,Math.sin(yaw/2),0,Math.cos(yaw/2)];
-    const position=(v:V3)=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
+    const position=(v:V3):V3=>[originX+pivot[0]+v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
       pivot[1]+v[1],pivot[2]-v[0]*Math.sin(yaw)+v[2]*Math.cos(yaw)];
 
     const fixed:EntityHandle[]=[];
     staticBodies.set(p,fixed);
+    const shadow=diveShadows&&!p.diveShadowCaster?[receiveOnlyShadow]:[];
+    const outside=p.outside&&p.key!=='submarine'&&!p.plates;
+    const cast=!!p.diveShadowCaster;
+    if(batches&&(p.plates||p.deckSize)){
+      const plates=p.plates??[{pos:p.pos,size:p.deckSize!}];
+      for(const {pos,size} of plates)
+        detach.push(batches.add('static','plate/'+section(pos),outside,cast,[deckMaterial],{mesh,pos,size,yaw:0}));
+    }
     if(p.deckSize){
       const pos=add(p.pos,[originX,0,0]);
-      entities.push(world.spawn({component:Transform,data:{pos,scale:p.deckSize}},
-        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}}).unwrap());
+      if(!batches)entities.push(world.spawn({component:Transform,data:{pos,scale:p.deckSize}},
+        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}},...shadow).unwrap());
       schedule(p,fixed,1,()=>world.spawn({component:Transform,data:{pos}},
         {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
         {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:p.deckSize!.map(n=>n/2)}}).unwrap(),()=>gap(p));
@@ -212,18 +239,26 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         const plate=plates[i];
         return world.spawn(
         {component:Transform,data:{pos:add(plate.pos,[originX,0,0]),scale:plate.size}},
-        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}},
+        ...(batches?[]:[{component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}}]),
         {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
-        {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:[.5,.5,.5]}}).unwrap();
+        {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:[.5,.5,.5]}},...shadow).unwrap();
       },()=>gap(p));
       return;
     }
     const matteCabin=/^rm-m0[234]\//.test(p.key) ||
       (mediumLab && (p.key.startsWith('ceiling-lamp') || p.key.startsWith('inspection-door')));
-    entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
-      {component:Transform,data:{pos:position([0,0,0]),quat:p.meshQuat??quat}},
-      {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
-        materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}}).unwrap());
+    const kind=chunk?'cooked':staticKind(p);
+    if(batches&&kind){
+      const id=chunk??(kind==='instances'?config.meshes[p.key]:p.key.startsWith('l0-freight-')?'cargo/'+section([p.pos[0],-28,0]):section(p.pos));
+      detach.push(batches.add(kind,id,outside,cast,materials,{mesh,pos:p.pos,yaw}));
+    }else{
+      entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
+        {component:Transform,data:{pos:position([0,0,0]),quat:p.meshQuat??quat}},
+        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
+          materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}},...shadow,
+        ...(outside&&batches?[batches.visibility()]:[])).unwrap());
+      if(outside&&batches)batches.exterior.add(entities[0]);
+    }
     if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
@@ -332,8 +367,13 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       const mat=await overlay(refs.mat);
       if(mounted.get(p)!==entry)return;
       const angle=(yaw+(s.yaw??0))/2;
+      if(batches&&p.opened===undefined){
+        detach.push(batches.add('instances',refs.mesh+':'+refs.mat,outside,false,[mat],{mesh:sm,pos:position(s.pos),yaw:angle*2}));
+        continue;
+      }
       entities.push(world.spawn({component:Transform,data:{pos:position(s.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
-        {component:MeshFilter,data:{assetHandle:sm}},{component:MeshRenderer,data:{materials:[mat]}}).unwrap());
+        {component:MeshFilter,data:{assetHandle:sm}},{component:MeshRenderer,data:{materials:[mat]}},
+        ...(diveShadows?[receiveOnlyShadow]:[])).unwrap());
     }
 
     for(const d of parts.decals){
@@ -344,8 +384,13 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       const mat=await overlay(refs.mat);
       if(mounted.get(p)!==entry)return;
       const angle=(yaw+d.yaw)/2;
+      if(batches&&p.opened===undefined){
+        detach.push(batches.add('instances',refs.mesh+':'+refs.mat,outside,false,[mat],{mesh:dm,pos:position(d.pos),yaw:angle*2}));
+        continue;
+      }
       entities.push(world.spawn({component:Transform,data:{pos:position(d.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
-        {component:MeshFilter,data:{assetHandle:dm}},{component:MeshRenderer,data:{materials:[mat]}}).unwrap());
+        {component:MeshFilter,data:{assetHandle:dm}},{component:MeshRenderer,data:{materials:[mat]}},
+        ...(diveShadows?[receiveOnlyShadow]:[])).unwrap());
       if(p.opened!==undefined)moving.push({entity:entities[entities.length-1],local:d.pos,heading:d.yaw});
     }
   }
@@ -358,11 +403,13 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
   }
   return {
     async loadEntry(entry:Piece[]=priority){
+      if(occluded)batches!.hide(occluded(player.position));
       await surfaces;
       let next=0;
       await Promise.all(Array.from({length:Math.min(entry.length,PIECE_LOAD_CONCURRENCY)},async()=>{
         while(!disposed&&next<entry.length)await loadPiece(entry[next++]);
       }));
+      batches?.flush();
     },
     get mounted(){return mounted.size;}, get ready(){return ready;},
     *cargoBodies(){
@@ -413,6 +460,8 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         if(gap(p)>range(p)+5)release(p);
       }
       buildNearby();
+      if(occluded)batches!.hide(occluded(player.position));
+      batches?.flush();
       const candidates=remaining.size?[...remaining]:
         pieces.filter(p=>!mounted.has(p)&&gap(p)<=range(p)).sort((a,b)=>gap(a)-gap(b));
       if(originX!==0)ready=!candidates.length&&!pending.size;
@@ -428,6 +477,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       if(originX===0)delete player.freighterMoveReady;
       for(const wall of walls)world.despawn(wall).unwrap();
       for(const p of mounted.keys())release(p);
+      batches?.flush();
       for(const handle of shared)assetsApi.release(handle).unwrap();
     },
   };

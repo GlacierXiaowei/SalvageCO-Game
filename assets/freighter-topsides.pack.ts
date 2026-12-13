@@ -2,7 +2,8 @@ import { definePack } from '@forgeax/engine/pack/source';
 import { ok, type MeshAsset } from '@forgeax/engine/types';
 import { freighterModels } from './room-lab.pack.ts';
 import { PACKAGE_IDS } from './shared/asset-refs.ts';
-import { subDetail } from '../src/data/freighter-model.ts';
+import { type HullPiece, subDetail } from '../src/data/freighter-model.ts';
+import { bakeHullChunks } from '../src/view/freighter-batches.ts';
 import { transformL0CargoMesh } from '../src/data/l0-cargo.ts';
 import { VOXEL_SURFACE_ORDER } from '../src/data/palette.ts';
 import { meshVoxels } from '../src/logic/voxel-mesh.ts';
@@ -11,7 +12,8 @@ import { voxelMeshAsset, SEAM_OVERLAP } from './voxels.pack.ts';
 
 export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.topsides,build(){
   const out:Record<string,MeshAsset>={};
-  for(const [key,model] of freighterModels('topsides')){
+  const hull:Pick<HullPiece,'key'|'group'|'pos'>[]=[];
+  for(const [key,model] of freighterModels('topsides',hull)){
     const mesh=meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP);
     if(key==='submarine'){
       const detail=subDetail(),trim=meshVoxels(voxelizeModel(detail),detail.unit*SEAM_OVERLAP);
@@ -26,9 +28,10 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.topsides,
       }
       mesh.quads+=trim.quads;
     }
-    const asset=voxelMeshAsset(transformL0CargoMesh(key,mesh));
+    const asset=voxelMeshAsset(transformL0CargoMesh(key,mesh),true);
     if(!asset.ok)return asset;
     out['mesh/'+key]=asset.value;
   }
+  bakeHullChunks(out,hull);
   return ok(out);
 }});

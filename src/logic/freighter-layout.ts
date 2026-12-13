@@ -2,7 +2,7 @@ import { assembleShip, type ShipVariant } from './ship-assembler.ts';
 import { B1_JUNCTIONS, L0_JUNCTIONS, type L0JunctionId, type B1JunctionId, SHIP_SHELLS, ROOM_MODULES, type RoomModuleId } from '../data/room-modules.ts';
 import { b2LampSites, b1LampSites, l0LampSites, upperLampSites, makePart, partKey, placedSpecs } from '../data/freighter-parts.ts';
 import { L1_JUNCTIONS, L2_JUNCTIONS, type L1JunctionId, type L2JunctionId } from '../data/room-modules.ts';
-import { deckPlates, hullPieces } from '../data/freighter-model.ts';
+import { deckPlates, hullPieces, type HullGroup } from '../data/freighter-model.ts';
 import { l0DeckModels, l0ShipDeck } from '../data/l0-deck-assets.ts';
 import { beamSillKey } from '../data/l0-bow.ts';
 import { RoomParts, buildCeilingUvLamp, buildStairUvLamp, labReducer, watertightFrame } from '../data/room-models.ts';
@@ -21,6 +21,8 @@ export const rotate=(p:V3,t:number):V3=>{
 };
 export const add=(a:V3,b:V3):V3=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 export type Piece={key:string; pos:V3; turns:number; parts:()=>RoomParts; outside:boolean; yaw?:number;
+  diveShadowCaster?:boolean;
+  group?:HullGroup;
   exhibit?:{kind:ContainerKind;part:ContainerPart}; meshQuat?:Quat; deckSize?:V3;
   framePos?:V3; plates?:ReturnType<typeof deckPlates>; opened?:boolean; flipHinge?:boolean; openAngle?:number; hingeDepth?:number;
   fixedSwing?:boolean; swingDirection?:1|-1};
@@ -72,10 +74,12 @@ function buildLayout(seed:number,variant:ShipVariant) {
   for(const h of hull){
     if(h.key.startsWith('shaft-')||h.key.startsWith('door-')||h.key.endsWith('-collar'))continue;
     const yaw=h.key==='submarine'?Math.atan2(31,-6):0;
-    pieces.push({key:h.key,pos:h.pos,turns:0,yaw,parts:()=>h.parts,outside:true});
+    const smallAttachment=/^(reef-|keel-weed-|l[012]-buoy-|l0-boarding-gate$|l[12]-.*rail|l2-lookout-|l2-radar-(base|scanner)$)/.test(h.key);
+    pieces.push({key:h.key,group:h.group,pos:h.pos,turns:0,yaw,parts:()=>h.parts,outside:true,diveShadowCaster:!smallAttachment});
   }
   for(const piece of l0ShipDeck(seed,sealed)){
-    pieces.push(piece);
+    const smallAttachment=/^l0-(windlass-|mooring-winch$|spare-anchor$|liferaft-cradle$|fire-cabinet$|cable-spool$|strapped-crate$|stern-bitts$|hatch-(mark-|bearers$))/.test(piece.key);
+    pieces.push({...piece,diveShadowCaster:!smallAttachment});
   }
   for(const room of ship.rooms){
     if((room.module!=='CON-03'&&room.module!=='CON-04')||room.junction)continue;

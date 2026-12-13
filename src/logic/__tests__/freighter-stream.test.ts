@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { MeshRenderer, PointLight, SpotLight } from '@forgeax/engine/render';
+import { MeshRenderer, PointLight, SpotLight, Instances, Visibility, VisibilityStateValue } from '@forgeax/engine/render';
+import { createBoxGeometry, createMeshBuilder } from '@forgeax/engine/geometry';
+import type { MeshAsset } from '@forgeax/engine/types';
+import { exteriorOcclusion } from '../freighter-occlusion.ts';
+import { section, staticMesh } from '../../view/freighter-batches.ts';
 import { Collider } from '@forgeax/engine/physics';
 import { Transform } from '@forgeax/engine/scene';
 import { upperHullPieces, upperLegacySolids } from '../../data/l1-l2-assets.ts';
@@ -10,10 +14,96 @@ import type { V3 } from '../../data/voxel-shapes.ts';
 import { shipLayout, type Piece } from '../freighter-layout.ts';
 import { createDive, targetAt } from '../dive.ts';
 import { segmentBlocked } from '../navigation.ts';
-import { createFreighterStream, isEntryPiece, seaBarriers } from '../../view/freighter-streamer.ts';
+import { createFreighterStream, divePieceRange, isEntryPiece, seaBarriers } from '../../view/freighter-streamer.ts';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const piece = (key:string,pos:V3):Piece => ({key,pos,outside:false,turns:0,parts:()=>new RoomParts(key)});
+
+it('uses the actual tall holds, breach and six-metre exit boundary',()=>{
+  const hide=exteriorOcclusion(shipLayout(42).ship);
+  expect(hide([36,-34,4])).toBe(true);
+  expect(hide([36,-31.2,4])).toBe(true);
+  expect(hide([-6,-31.2,4])).toBe(false);
+  expect(hide([-14.1,-34.4,-6])).toBe(false);
+  expect(hide([22,-26,0])).toBe(false);
+  expect(hide([22.01,-26,0])).toBe(true);
+  expect(hide(BOARDING)).toBe(false);
+  expect(hide([36,-31.2,12])).toBe(false);
+});
+
+it('merges scaled plates within a 16 m section without changing their bounds',()=>{
+  const mesh=createBoxGeometry(1,1,1).unwrap();
+  const batch=staticMesh([0,15].map(x=>({mesh,pos:[x,2,3],size:[2,.25,4],yaw:0})));
+  expect(section([0,2,3])).toBe(section([15,2,3]));
+  expect(section([0,2,3])).not.toBe(section([16,2,3]));
+  expect([...batch.aabb!]).toEqual([-1,1.875,1,16,2.125,5]);
+  expect(batch.indices!.length).toBe(72);
+  expect(batch.submeshes).toHaveLength(1);
+});
+
+// Replay identical streaming inputs with only the formal rendering path toggled.
+async function census(pieces:Piece[],position:V3,optimized:boolean){
+  const player={position,sceneMode:'dive',seed:42,contract:'A'};
+  const ok=<T>(value:T)=>({unwrap:()=>value});
+  type Field={component:unknown;data:Record<string,unknown>};
+  const live=new Map<number,Map<unknown,Field['data']>>();
+  let serial=0;
+  const world={
+    spawn(...fields:Field[]){live.set(++serial,new Map(fields.map(f=>[f.component,f.data])));return ok(serial);},
+    set(id:number,c:unknown,data:Field['data']){live.get(id)!.set(c,data);return ok(undefined);},
+    despawn(id:number){live.delete(id);return ok(undefined);},
+  };
+  const box=createBoxGeometry(1,1,1).unwrap(),builder=createMeshBuilder();
+  builder.appendVertices({position:new Float32Array([0,0,0,1,0,0,0,1,0]),normal:new Float32Array(9),color:new Float32Array(12)}).unwrap();
+  builder.appendIndices([0,1,2]).unwrap();
+  const triangle=builder.build().unwrap();
+  const assets={parseGuid:(g:string)=>g,async load(g:string){return ok(g);},release(){return ok(undefined);},
+    read(g:string){return ok(g==='plate'?box:triangle);},create(m:MeshAsset){expect(m.indices!.length).toBeGreaterThan(0);return ok(++serial);}};
+  const meshes=new Proxy({},{get:(_,k)=>k});
+  const decals=new Proxy({},{get:(_,k)=>({mesh:k,mat:k})});
+  const stream=createFreighterStream({world,assets,salvagePlayer:player} as never,
+    {meshes,materials:['steel'],deckMaterial:'floor',decals,uvScatter:decals},pieces,0,false,undefined,undefined,false,optimized);
+  const near=pieces.filter(p=>Math.hypot(...p.pos.map((v,i)=>v-position[i]))<=divePieceRange(p));
+  await stream.loadEntry();
+  await stream.loadEntry(near.filter(p=>!isEntryPiece(p)));
+  for(let i=0;i<240;i++)stream.update(.016,p=>near.includes(p)?divePieceRange(p):-10);
+  const fields=[...live.values()];
+  const meshesLive=fields.filter(f=>f.has(MeshRenderer));
+  const hidden=meshesLive.filter(f=>f.get(Visibility)?.state===VisibilityStateValue.hidden);
+  const boxes=fields.filter(f=>f.has(Collider)).map(f=>JSON.stringify([f.get(Transform),f.get(Collider)])).sort();
+  const buckets=meshesLive.filter(f=>f.has(Instances)).map(f=>f.get(Instances)!.transforms as Float32Array);
+  const result={active:meshesLive.length-hidden.length,hidden:hidden.length,buckets:buckets.length};
+  stream.dispose();
+  expect(live.size).toBe(0);
+  return {boxes,result,buckets};
+}
+
+it('keeps moving decals separate and splits instance ownership and shadows',async()=>{
+  const pieces=[0,1,2,3,4].map(x=>{
+    const p=piece('ceiling-lamp-intact',[x,0,0]),parts=p.parts();
+    parts.decals.push({decal:'crew-notices',pos:[0,1,0],yaw:0});
+    p.parts=()=>parts;
+    if(x===2)p.outside=true;
+    if(x===3)p.diveShadowCaster=true;
+    if(x===4)p.opened=false;
+    return p;
+  });
+  const {result,buckets}=await census(pieces,[0,0,0],true);
+  expect(result).toEqual({active:7,buckets:5,hidden:0});
+  expect(buckets.map(b=>b.length/16).sort()).toEqual([1,1,1,2,3]);
+  expect(buckets.find(b=>b.length===32)![28]).toBe(1);
+});
+
+it('compares settled L0 and B2 renderers with identical collider poses',async()=>{
+  const {pieces}=shipLayout(42);
+  for(const pos of [[-20,-26.5,-5],[36,-31.2,4]] as const){
+    const before=await census(pieces,pos,false),after=await census(pieces,pos,true);
+    console.log('freighter',pos,before.result,after.result,'boxes',after.boxes.length);
+    expect(after.boxes).toEqual(before.boxes);
+    expect(after.result.active).toBeLessThan(before.result.active);
+    expect(after.result.hidden>0).toBe(pos[1]===-31.2);
+  }
+});
 
 it('shares 24 static boxes per update, cancels unloaded jobs and keeps surface handles until disposal',async()=>{
   const player={position:[0,0,0] as V3};
@@ -140,6 +230,27 @@ it('finishes entry first, retains pieces across the dead band, and releases late
   finishLoad();await flush();
   expect(handles.size).toBe(0);
   expect(stream.mounted).toBe(0);
+});
+
+it('loads exterior and reef meshes at 32m and keeps them mounted through 37m',async()=>{
+  const candidates=[{...piece('outside',[0,0,0]),outside:true},piece('reef-0',[0,0,0])];
+  const player={position:[34,0,0] as V3};
+  let id=0;
+  const ok=<T>(value:T)=>({unwrap:()=>value});
+  const world={spawn:()=>ok(++id),despawn:()=>ok(undefined)};
+  const assets={parseGuid:(guid:string)=>guid,load:async()=>ok(++id),release:()=>ok(undefined)};
+  const stream=createFreighterStream({world,assets,salvagePlayer:player} as never,
+    {meshes:{outside:'outside','reef-0':'reef-0'},materials:['steel'],deckMaterial:'deck',decals:{}},candidates,1,false);
+  const counts=[];
+  for(const distance of [33,32,37,37.01]){
+    player.position=[distance+1,0,0];
+    stream.update(.016,divePieceRange);
+    await flush();
+    counts.push(stream.mounted);
+  }
+  expect(counts).toEqual([0,2,2,0]);
+  expect(divePieceRange({key:'seabed-0-0',outside:true})).toBe(65);
+  stream.dispose();
 });
 
 it('faces the port entrance from offshore and encloses both return routes',()=>{

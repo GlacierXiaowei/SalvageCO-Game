@@ -43,7 +43,8 @@ import { INSPECTION_DOOR_KEYS, INSPECTION_SECTIONS, FRAME_COUNT, finaleRoomIds, 
 import { buildCeilingLamp, buildFreightContainer, holdRandom, rollHoldContainers, holdColors } from '../src/data/room-models.ts';
 import { add, rotate, modelIds, mountPassageLamp, sharedFramePiece, shipLayout, type Piece, type View } from '../src/logic/freighter-layout.ts';
 export { shipLayout, doorCenterOffset } from '../src/logic/freighter-layout.ts';
-import { createFreighterStream, type Config } from '../src/view/freighter-streamer.ts';
+import { createFreighterStream, divePieceRange, type Config } from '../src/view/freighter-streamer.ts';
+import { hullChunk } from '../src/view/freighter-batches.ts';
 import { createCollisionWireframe } from '../src/view/collision-wireframe.ts';
 import {
   TUTORIAL_CHUNK_REFS, TUTORIAL_GATES, TUTORIAL_HATCH_PLUG, TUTORIAL_SAFE_ROOM_LAMPS, TUTORIAL_SAFE_ROOM_LAMP_PARTS, TUTORIAL_SUB, tutorialShipSolids,
@@ -798,7 +799,8 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       }
       if (!player.tutorialMode && !lobby) {
         stream=createFreighterStream(ctx,config,arrangement!.pieces,mode==='lab'||player.inspectLab?originX:0,mode==='lab'&&mediumLab,
-          mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,shipAI?.gallery,collisionDebug);
+          mode==='dive'?(done,total)=>player.reportLoadProgress(45+Math.round(15*done/total),'LOADING // 正在加载登船区域'):undefined,
+          shipAI?.gallery,collisionDebug,mode==='dive'&&!player.inspectLab);
         if(mode==='dive'){
           await stream.loadEntry();
           if(!player.inspectLab)player.toggleFreighterDoor=stream.toggleDoor;
@@ -917,6 +919,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
           world.set(dnaHelixEntity,Transform,{quat:[0,Math.sin(dnaHelixAngle/2),0,Math.cos(dnaHelixAngle/2)]}).unwrap();
         }
         stream?.update(dt,p=>{
+          if(mode==='dive'&&!player.inspectLab)return divePieceRange(p);
           if(mode==='lab'){
             if(shipAI)return 55;
             if(combat||lab==='l0'||lab==='collision'||lab==='containers'||lab==='monsters')return 35;
@@ -962,7 +965,11 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.preview,p
     const {key}=smallFrame(id,side,style);
     meshes[key]={$asset:ref('small',`mesh/${key}`)};
   }
-  for(const h of BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(intactPortModels()))meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
+  for(const h of BREACH_HOLD_X.flatMap(x=>hullPieces(x)).concat(intactPortModels())){
+    meshes[h.key]={$asset:ref(h.group,`mesh/${h.key}`)};
+    const id=hullChunk(h);
+    if(id)meshes[id]={$asset:ref(h.group,`mesh/${id}`)};
+  }
   for(const key of INSPECTION_DOOR_KEYS)meshes[key]={$asset:ref('roomLab',`mesh/${key}`)};
   meshes['ship-reducer']={$asset:ref('roomLab','mesh/ship-reducer')};
   meshes['reducer']={$asset:ref('roomLab','mesh/reducer')};
