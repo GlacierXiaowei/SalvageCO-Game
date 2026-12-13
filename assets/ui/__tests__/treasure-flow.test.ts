@@ -20,11 +20,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(reduced = true, lobbyPreview = false) {
+async function mount(reduced = true, waitForSpin = false) {
   const view = parseHTML('<html><body><div id="app-shell"><canvas id="app"></canvas></div></body></html>');
   const doc = view.document;
   Object.defineProperty(doc, 'defaultView', { value: Object.assign(new EventTarget(), {
-    location: { search: lobbyPreview ? '?room-lab=lobby' : '' }, performance, matchMedia: () => ({ matches: reduced }),
+    location: { search: '' }, performance, matchMedia: () => ({ matches: reduced }),
     getComputedStyle: (node: HTMLElement) => node.style,
     requestAnimationFrame: (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 1),
     cancelAnimationFrame: clearTimeout,
@@ -42,10 +42,9 @@ async function mount(reduced = true, lobbyPreview = false) {
   let lobbyTreasureSettled: number | undefined;
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
-    newGameSequence: 0, startSequence, alert: null, sceneMode: lobbyPreview ? 'room-lab' : startSequence && reduced ? 'lobby' : 'none',
-    sceneCamera: 'ready', sceneReady: !lobbyPreview && startSequence > 0 && reduced, sceneFailed: !reduced && !lobbyPreview && startSequence > 0, position: [0, 0, 0],
-    ...(!lobbyPreview && reduced ? { lobbyStationIndex: 0, lobbyStationSeq: startSequence, lobbyTreasureSettled } : {}),
-    ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex: 3, lobbyStationSeq: 1, lobbyTreasureSettled } : {}),
+    newGameSequence: 0, startSequence, alert: null, sceneMode: startSequence && reduced ? 'lobby' : 'none',
+    sceneCamera: 'ready', sceneReady: startSequence > 0 && reduced, sceneFailed: !reduced && startSequence > 0, position: [0, 0, 0],
+    ...(reduced ? { lobbyStationIndex: 0, lobbyStationSeq: startSequence, lobbyTreasureSettled } : {}),
   } }));
   class UiPort extends EventTarget {
     start() {}
@@ -54,7 +53,7 @@ async function mount(reduced = true, lobbyPreview = false) {
       queueMicrotask(() => {
         if (message.action === 'start') startSequence++;
         applyTreasureCommand(session, message);
-        if (message.action === 'treasure-draw' && !lobbyPreview && reduced) lobbyTreasureSettled = session.lastTreasureBatch?.batchId;
+        if (message.action === 'treasure-draw' && !waitForSpin && reduced) lobbyTreasureSettled = session.lastTreasureBatch?.batchId;
         send();
         if (message.action === 'start') queueMicrotask(() => {
           for (let frameId = 1; frameId <= MOTION.renderFrameCount; frameId++) doc.defaultView!.dispatchEvent(new CustomEvent('forgeax:frame-completed', { detail: {
@@ -87,10 +86,9 @@ async function mount(reduced = true, lobbyPreview = false) {
   const rewards = () => [...slot('treasure').querySelectorAll('[data-treasure-reward]')];
   const modal = () => shadow.querySelector<HTMLElement>('[role="dialog"]:not([hidden])');
   await wait(() => expect(slot('loading-screen').hidden).toBe(true));
-  if (lobbyPreview) send();
-  else click('menu-enter');
+  click('menu-enter');
   await wait(() => {
-    expect(slot(lobbyPreview ? 'treasure' : 'hub').hidden).toBe(false);
+    expect(slot('hub').hidden).toBe(false);
     expect(slot('loading-screen').hidden).toBe(true);
   });
 
@@ -100,10 +98,12 @@ async function mount(reduced = true, lobbyPreview = false) {
   };
 }
 
-it('keeps the 3D preview clear and waits for the paid spin to settle before revealing rewards', async () => {
+it('waits for the paid spin in the 3D lobby before revealing rewards', async () => {
   const v = await mount(true, true);
   v.session.company.money = 100_000_000;
   v.send();
+  v.click('open-treasure');
+  await v.wait(() => expect(v.slot('treasure').hidden).toBe(false));
   expect(v.slot('treasure').querySelector('.treasure-reels')).toBeNull();
   v.click('treasure-draw-ten');
   await v.wait(() => expect(v.session.lastTreasureBatch?.count).toBe(10));

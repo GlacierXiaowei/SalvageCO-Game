@@ -26,13 +26,6 @@ export interface CausticsSituation {
   position: readonly [number, number, number];
 }
 
-/** 解析 `?caustics=1` / `?caustics=0`；缺省或其他值返回 fallback（默认开）。 */
-export function parseCausticsParam(search: string | undefined | null, fallback = true): boolean {
-  if (!search) return fallback;
-  const value = new URLSearchParams(search).get('caustics');
-  return value === '1' ? true : value === '0' ? false : fallback;
-}
-
 /**
  * 焦散目标强度（0 或 1）：
  * - 未开启 / 大厅 / 结算 / 夜视仪 → 0；
@@ -57,7 +50,7 @@ export const quantizeCaustics = (v: number): number => Math.round(Math.max(0, Ma
 export interface UnderwaterCausticsConfig {
   /** 要驱动的哑光体素材质 GUID（assets.parseGuid 可解析的字符串；通常是 material/voxel-matte）。 */
   matteMaterialGuids: string[];
-  /** 没有 URL 参数时的默认开关；缺省 true。 */
+  /** 默认开关；缺省 true。 */
   defaultEnabled?: boolean;
   /** 淡入淡出时间常数（秒）；缺省与相机船内外过渡一致（0.6）。 */
   transitionSeconds?: number;
@@ -69,13 +62,6 @@ export const underwaterCaustics: Plugin.Object<UnderwaterCausticsConfig> = {
     const { world, assets, salvagePlayer: player } = ctx;
     if (!assets) throw new Error('Underwater caustics require assets');
     const tau = config.transitionSeconds ?? ATMOSPHERE.dive.transitionSeconds;
-    const urlSearch = (globalThis as { location?: { search?: string } }).location?.search;
-    // room-lab 经 host message 带来的 search 优先于页面自身的 search。
-    const resolveDefault = () => {
-      const lab = player.roomLabSearch;
-      if (lab && new URLSearchParams(lab).has('caustics')) return parseCausticsParam(lab, config.defaultEnabled ?? true);
-      return parseCausticsParam(urlSearch, config.defaultEnabled ?? true);
-    };
     await ctx.effect(async function* () {
       const handles: ReturnType<Awaited<ReturnType<typeof assets.load<'material'>>>['unwrap']>[] = [];
       for (const guid of config.matteMaterialGuids) {
@@ -84,7 +70,7 @@ export const underwaterCaustics: Plugin.Object<UnderwaterCausticsConfig> = {
         handles.push(result.value);
         yield () => assets.release(result.value).unwrap();
       }
-      const enabled = resolveDefault();
+      const enabled = config.defaultEnabled ?? true;
       let mix: number | null = null, shown = 0;
       const write = (value: number) => {
         shown = value;

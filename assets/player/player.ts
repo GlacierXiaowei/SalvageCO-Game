@@ -427,7 +427,7 @@ const player: Plugin = {
     let sceneCamera: SceneCameraPhase | undefined;
     let startSequence = 0;
     let newGameSequence = 0;
-    const params = previewParams(globalThis.location?.search);
+    const params = previewParams();
     const search = params.toString();
     const state: SalvagePlayer = Object.assign(session.dive, {
       entity: fixedEntity, yaw: 0, pitch: 0,

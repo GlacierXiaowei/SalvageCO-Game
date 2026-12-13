@@ -372,7 +372,7 @@ export const preview:Plugin.Object<Config & {itemRefs:ItemRefs; itemRadii:number
       const seed=text===null?Math.floor(Math.random()*0x100000000):Number(text);
       return {query:q,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed};
     };
-    let {query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch??globalThis.location?.search??'');
+    let {query,inspection,heavy,breach,mediumLab,smallLab,finale,preset,seed}=readLabParams(player.roomLabSearch??'');
     const camera=resolveGameEntity(world,ctx.gameScene,'camera'), fog=resolveGameEntity(world,ctx.gameScene,'fog');
     const lobbyPreview=query.get('room-lab')==='lobby' && player.session.screen==='base';
     const lobby=player.sceneMode==='lobby'||lobbyPreview;

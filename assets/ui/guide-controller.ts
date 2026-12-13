@@ -226,7 +226,7 @@ export async function createGuideUi(
     };
   });
 
-  const searchParams = previewParams(win.location.search);
+  const searchParams = previewParams();
   const testAccount = searchParams.getAll('test-account').includes('1');
   const slotStore = store ?? platformStore;
   const rawSearch = searchParams.toString();

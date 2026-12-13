@@ -10,7 +10,6 @@ import { createUiFactoryContext } from '../components.ts';
 import { createGuideUi } from '../guide-controller.ts';
 import { renderLoadingPage } from '../loading-page.ts';
 import { LOADING_STATUSES } from '../registry.ts';
-import { platformStore } from '../save-store.ts';
 import { MOTION, STAGE } from '../tokens.ts';
 import type { UiAsset } from '@forgeax/engine/ui';
 
@@ -297,14 +296,12 @@ it('fades at prep camera departure, starts at 760 ms, and discards a reversed en
   expect(view.musicGain).toBe(1);
 });
 
-it('opens a temporary account on the 2D title and continues through the 3D lobby loading flow', async () => {
-  const get = vi.spyOn(platformStore, 'get');
-  const set = vi.spyOn(platformStore, 'set');
-  const view = await mount('?test-account=1', true, false, true);
-  expect(view.sent).toContainEqual(expect.objectContaining({ action: 'load', save: null, testAccount: true }));
-  view.state();
-  await settle();
-  await view.reachFadeOut();
+it('ignores account and mode flags and reads and writes the normal save through the 3D lobby flow', async () => {
+  const view = await mount('?test-account=1&mode=fast&damaged=1', true, false, true);
+  await view.boot();
+  expect(view.sent.find(message => message.action === 'load')).toEqual({
+    channel: 'salvage/ui', action: 'load', save: expect.objectContaining({ tutorialDone: true }),
+  });
   expect(view.slot('start-screen').hidden).toBe(false);
   expect(view.query('.start-enter-label').textContent).toBe('继续');
   expect(view.canvas!.style.visibility).toBe('hidden');
@@ -319,10 +316,8 @@ it('opens a temporary account on the 2D title and continues through the 3D lobby
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.canvas!.style.visibility).toBe('visible');
   view.state(true, 'base', 0, 1, 'lobby', { sceneReady: true });
-  expect(view.saveStore.get).not.toHaveBeenCalled();
-  expect(view.saveStore.set).not.toHaveBeenCalled();
-  expect(get).not.toHaveBeenCalled();
-  expect(set).not.toHaveBeenCalled();
+  expect(view.saveStore.get).toHaveBeenCalled();
+  expect(view.saveStore.set).toHaveBeenCalled();
 });
 
 it('starts a fresh temporary profile on boot and resets to the normal preset on new game', async () => {
@@ -435,10 +430,21 @@ it('starts SVG and audio warmup after the engine handoff and waits for both', as
   expect(view.curtain().hidden).toBe(true);
 });
 
-it.each(['?gallery', '?room-lab', '?ui-preview=1'])('skips boot loading in %s', async search => {
-  const view = await mount(search);
-  expect(view.curtain().hidden).toBe(true);
-  expect(view.curtain().childElementCount).toBe(0);
+it.each([
+  '?gallery', '?room-lab=lobby&station=treasure', '?ui-preview=1&ui-kit=dark',
+  '?combat-lab', '?monster-lab', '?container-lab', '?render-lab', '?inspect-lab&hit-details=1',
+  '?drop-lab&nv=1', '?tutorial-lab=1', '?mode=fast&damaged=1',
+  '?room-lab=arena&seed=7&variant=deck&room=RM-S02&collision-debug=1&collision-lines=1&ai-debug=1&caustics=0',
+])('boots the title with normal saves when the URL contains %s', async search => {
+  const view = await mount(search, true);
+  await view.boot();
+  expect(view.slot('start-screen').hidden).toBe(false);
+  expect(view.saveStore.get).toHaveBeenCalled();
+  expect(view.sent.find(message => message.action === 'load')).toEqual({
+    channel: 'salvage/ui', action: 'load', save: expect.objectContaining({ tutorialDone: true }),
+  });
+  expect(view.actions).not.toContain('start');
+  expect(view.actions.filter(action => /lab|gallery/.test(action))).toEqual([]);
 });
 
 it.each(['click', 'Space'])('runs one arrow sweep and gates the route swap and reveal on real readiness (%s)', async input => {
@@ -549,7 +555,7 @@ it.each(['', '?test-account=1'])('waits for the new save sequence after the conf
   await settle();
   expect(view.status()).toBe(LOADING_STATUSES.newGame);
   expect(view.actions.filter(action => action === 'new-game')).toHaveLength(1);
-  if (search) expect(view.sent).toContainEqual(expect.objectContaining({ action: 'new-game', mode: 'normal' }));
+  expect(view.sent.find(message => message.action === 'new-game')).toHaveProperty('mode', 'normal');
   view.state();
   await view.frame(1000);
   expect(view.slot('hub').childElementCount).toBe(0);
@@ -557,7 +563,7 @@ it.each(['', '?test-account=1'])('waits for the new save sequence after the conf
   await view.reachFadeOut();
   expect(view.slot('hub').hidden).toBe(false);
   expect(view.curtain().hidden).toBe(true);
-  if (search) expect(view.saveStore.set).not.toHaveBeenCalled();
+  expect(view.saveStore.set).toHaveBeenCalled();
 });
 
 it('unmounts settlement and waits for the engine to return to base', async () => {
