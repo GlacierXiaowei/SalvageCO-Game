@@ -369,6 +369,12 @@
   background: var(--fx-color-white);
   border: var(--fx-stroke-detail) solid var(--fx-color-ink);
 }
+.profile-details-tile:has(.profile-details-tile-count) {
+  width: max(var(--fx-details-tile-size), 7em);
+  font-size: var(--fx-details-note-font);
+  text-align: center;
+}
+.profile-details-tile-quantity { display: block; }
 .profile-details-tile-monster-icon { width: var(--fx-details-monster-icon); }
 .profile-details-tile-item-icon {
   width: 100%;

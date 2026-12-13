@@ -2862,7 +2862,7 @@ function stashWineRack(p: RoomParts) {
 }
 
 function stashNiche(p: RoomParts) {
-  const front=1.34, back=1.84, z0=-1.75, z1=-.27, sill=1.04, top=2.35;
+  const front=1.34, back=1.84, z0=-1.75, z1=-.27, sill=1.125, top=2.35;
   // The deep cupboard starts above a recessed steel plinth so the floor chest can sit below the sill.
   p.block([1.71,0,z0],[back,sill,z1],'stash-teak');
   p.cbox([front,sill,z0],[back,top,z1],U,'stash-teak');
@@ -2888,8 +2888,8 @@ function stashNiche(p: RoomParts) {
   p.drum(2,[1.45,1.90,-.78],.04,.10,'marine-brass',true);
   for(const [z,r,length] of [[-.66,.075,.11],[-.54,.055,.06],[-.46,.035,.04]])
     p.drum(2,[1.61,1.77,z],r,length,'marine-brass',true);
-  p.cbox([1.40,1.15,-1.17],[1.74,1.22,-.49],U,'table-oak',true);
-  for (const [x,y,z] of [[1.43,1.22,-1.11],[1.43,1.22,-.86],[1.49,1.32,-1.00]])
+  p.cbox([1.40,sill+.11,-1.17],[1.74,sill+.18,-.49],U,'table-oak',true);
+  for (const [x,y,z] of [[1.43,sill+.18,-1.11],[1.43,sill+.18,-.86],[1.49,sill+.28,-1.00]])
     p.cbox([x,y,z],[x+.21,y+.095,z+.23],U,'gold-deep',true);
 }
 

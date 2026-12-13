@@ -1,3 +1,4 @@
+import { MONSTER_KINDS, MONSTER_STATS } from '../../src/data/arena-gallery.ts';
 import type { Quality } from '../../src/data/config.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
@@ -17,6 +18,9 @@ const CONTAINERS: Record<ContainerStatKey, string> = {
   platinum: '华丽白金箱', safe: '深海保险箱', ruby: '红宝石宝箱',
 };
 const MONSTERS: Readonly<Record<string, { label: string; icon: string }>> = {
+  ...Object.fromEntries(MONSTER_KINDS.map(kind => [kind, {
+    label: MONSTER_STATS[kind].name, icon: kind === 'eel' ? UI_ICONS.monsterAbyssEel : UI_ICONS.monsterAngler,
+  }])),
   angler: { label: '鮟鱇', icon: UI_ICONS.monsterAngler },
   abyssEel: { label: '深渊鳗', icon: UI_ICONS.monsterAbyssEel },
 };
@@ -187,7 +191,8 @@ function historyTile(ctx: UiFactoryContext, image: string, name: string, caption
   root.title = name;
   square.append(iconImg(ctx, image, cssName(isItem ? 'tile-item-icon' : 'tile-monster-icon')));
   const label = el(ctx, 'span', cssName(isItem ? 'tile-price' : 'tile-count'));
-  label.append(isItem ? creditAmount(ctx, yen(caption), 'dark') : caption);
+  if (isItem) label.append(creditAmount(ctx, yen(caption), 'dark'));
+  else label.append(name, el(ctx, 'span', cssName('tile-quantity'), caption));
   root.append(square, label);
   return root;
 }
@@ -224,7 +229,7 @@ function historyCard(ctx: UiFactoryContext, record: DiveHistoryRecord, expanded:
   body.hidden = !expanded.has(record.id);
   const monsterGroup = tileGroup(ctx, '击败怪物', record.defeatedMonsters.map(({ kind, count }) => {
     const { label, icon } = Object.hasOwn(MONSTERS, kind) ? MONSTERS[kind] : UNKNOWN_MONSTER;
-    return historyTile(ctx, icon, label, `${label} ×${numberText(count)}`);
+    return historyTile(ctx, icon, label, ` ×${numberText(count)}`);
   }));
   const itemGroup = tileGroup(ctx, '带回物品', record.items.map(item => historyTile(ctx, lootIcon(item), ZH.names[item.id], item.value)));
   const groups = [monsterGroup, itemGroup];

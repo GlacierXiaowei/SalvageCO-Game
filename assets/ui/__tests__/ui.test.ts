@@ -353,7 +353,8 @@ it('opens career data, switches tabs and refreshes expandable history after a st
   const record = {
     id: 'dive-1', contract: 'B', location: '测试货舱', timestamp: new Date(2026, 10, 29, 13, 10).getTime(),
     durationSeconds: 526, outcome: 'success', net: 12_400,
-    defeatedMonsters: [{ kind: 'angler', count: 2 }], items: [{ id: 'watch', value: 800, antique: false }],
+    defeatedMonsters: ['drowned', 'crab', 'eel', 'spider', 'juggernaut', 'angler'].map((kind, i) => ({ kind, count: i + 1 })),
+    items: [{ id: 'watch', value: 800, antique: false }],
   } satisfies typeof view.session.company.profile.stats.history[number];
   view.session.company.profile.stats.history.push(record);
   view.send();
@@ -369,9 +370,11 @@ it('opens career data, switches tabs and refreshes expandable history after a st
   expect(body.hidden).toBe(false);
   const expandedVector = vector.src;
   expect(decodeURIComponent(expandedVector)).toContain('L1244 236');
-  expect(body.textContent).toContain('鮟鱇 ×2');
+  expect([...body.querySelectorAll('.profile-details-tile-count')].map(tile => tile.textContent)).toEqual([
+    '溺尸 ×1', '锈钟寄居蟹 ×2', '异化电鳗 ×3', '深海巨蛛 ×4', '锈铁重装潜航傀 ×5', '鮟鱇 ×6',
+  ]);
   expect(body.textContent).toContain('800');
-  expect(body.querySelectorAll('.profile-details-tile-square')).toHaveLength(2);
+  expect(body.querySelectorAll('.profile-details-tile-square')).toHaveLength(7);
   view.send();
   expect(view.query('.profile-details-history-card')).toBe(card);
   card.click();
