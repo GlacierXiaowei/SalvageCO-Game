@@ -38,6 +38,7 @@ export interface SpatialRouterDeps {
   post(message: Record<string, unknown>): void;
   pushModal(spec: ModalSpec): boolean;
   prepareEquipment(tab: 'gear' | 'shop'): void;
+  prepareLobbyEquipment(s: State): void;
   cancelEquipmentTweens(): void;
   resetEquipmentMotion(): void;
   applyRouteBackground(): HTMLImageElement;
@@ -79,6 +80,7 @@ export function createSpatialRouter(
   let lobbyTween: LobbyCameraTween | null = null;
   let lobbyTimer: number | undefined;
   let lobbyPendingLaunch = false;
+  let lobbyEquipmentPrepared = false;
   const lobbyLeaving = new Set<(typeof LOBBY_PAGES)[number]>();
   let lobbyReturning = false;
   let lobbyOfferId: string | null = null;
@@ -254,6 +256,10 @@ export function createSpatialRouter(
   }
 
   function cancelSpatialTransition(): void {
+    resetSpatialTransition(false);
+  }
+
+  function resetSpatialTransition(keepPreparedEquipment: boolean): void {
     spatialRouteRunId++;
     spatialBusy = false;
     spatialFrom = null;
@@ -261,6 +267,12 @@ export function createSpatialRouter(
     deps.deferRouteRender = false;
     pendingOfferId = null;
     lobbyPendingLaunch = false;
+    if (lobbyEquipmentPrepared && !keepPreparedEquipment) {
+      lobbyEquipmentPrepared = false;
+      show('equipment', false);
+      slot('equipment').style.removeProperty('visibility');
+      slot('equipment').style.removeProperty('opacity');
+    }
     if (lobbyTimer !== undefined) {
       win.clearTimeout(lobbyTimer);
       lobbyTimer = undefined;
@@ -427,7 +439,7 @@ export function createSpatialRouter(
     const direction = returning ? 'backward' : 'forward';
 
     if (contractRefreshBusy) cancelContractRefresh();
-    cancelSpatialTransition();
+    resetSpatialTransition(page === 'equipment');
     const runId = spatialRouteRunId;
     const current = () => !deps.disposed && isCurrentLobbyRoute(runId, to, spatialRouteRunId, lobbyTween?.toStation ?? null);
     spatialBusy = true;
@@ -504,17 +516,26 @@ export function createSpatialRouter(
     }
 
     const enterMs = page === 'contracts' ? MOTION.routeRailEnter.duration : MOTION.routeEnter.duration;
+    if (page === 'equipment' && (lobbyEquipmentPrepared || slot(page).hidden)) prepareHiddenEquipment();
     function enter() {
       if (!current()) return;
       if (!page) return;
       const target = slot(page);
-      const fromCurrent = !target.hidden;
+      const prepared = page === 'equipment' && lobbyEquipmentPrepared;
+      if (prepared) {
+        lobbyEquipmentPrepared = false;
+        target.style.removeProperty('opacity');
+      }
+      const fromCurrent = !prepared && !target.hidden;
       deps.basePage = page;
       if (!fromCurrent) target.style.visibility = 'hidden';
       target.hidden = false;
-      render();
+      if (!prepared) render();
       if (reducedMotion()) {
         target.style.removeProperty('visibility');
+      } else if (prepared) {
+        const remaining = Math.max(1, endMs - lobbyCameraNow(win.performance));
+        void animateRouteElements(page, 'enter', direction, runId, false, remaining);
       } else {
         const previous = new Set(target.getAnimations({ subtree: true }));
         void animateRouteElements(page, 'enter', direction, runId, fromCurrent);
@@ -536,7 +557,23 @@ export function createSpatialRouter(
     else enter();
   }
 
+  function prepareHiddenEquipment(): void {
+    const target = slot('equipment');
+    if (!lobbyEquipmentPrepared) {
+      target.style.visibility = 'hidden';
+      target.style.opacity = '0';
+      target.inert = true;
+      lobbyEquipmentPrepared = true;
+    }
+    show('equipment', true);
+    deps.prepareLobbyEquipment(deps.latestState!);
+  }
+
   function syncLobbyInteraction(): void {
+    if (!spatialBusy && lobbyStation === 'hub' && deps.basePage === 'hub' && slot('equipment').hidden) {
+      prepareEquipment('gear');
+      prepareHiddenEquipment();
+    }
     if (!spatialBusy || (lobbyTween && isLobbyFocusRoute(lobbyTween.fromStation, lobbyTween.toStation))) return;
     for (const route of LOBBY_PAGES) {
       slot(route).inert = !(route === 'hub' && spatialTarget === 'hub');

@@ -472,7 +472,7 @@ async function mountProfileUi(reducedMotion = true) {
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, startSequence, sceneMode: startSequence ? 'lobby' : 'none',
-    sceneReady: startSequence > 0, lobbyStationIndex: 0, lobbyStationSeq: 1,
+    sceneCamera: 'ready', sceneReady: startSequence > 0, lobbyStationIndex: 0, lobbyStationSeq: 1,
   } }));
   const audioPlays: string[] = [];
   class ProfilePort extends EventTarget {

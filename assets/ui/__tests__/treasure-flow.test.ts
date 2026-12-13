@@ -43,7 +43,7 @@ async function mount(reduced = true, lobbyPreview = false) {
   const send = () => port.dispatchEvent(new MessageEvent('message', { data: {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, startSequence, alert: null, sceneMode: lobbyPreview ? 'room-lab' : startSequence && reduced ? 'lobby' : 'none',
-    sceneReady: !lobbyPreview && startSequence > 0 && reduced, sceneFailed: !reduced && !lobbyPreview && startSequence > 0, position: [0, 0, 0],
+    sceneCamera: 'ready', sceneReady: !lobbyPreview && startSequence > 0 && reduced, sceneFailed: !reduced && !lobbyPreview && startSequence > 0, position: [0, 0, 0],
     ...(!lobbyPreview && reduced ? { lobbyStationIndex: 0, lobbyStationSeq: startSequence, lobbyTreasureSettled } : {}),
     ...(lobbyPreview ? { lobbyPreview, lobbyStationIndex: 3, lobbyStationSeq: 1, lobbyTreasureSettled } : {}),
   } }));

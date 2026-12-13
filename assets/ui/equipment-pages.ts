@@ -67,6 +67,10 @@ const GEAR = {
   suit: ['潜水服', TOOL_ICONS.divingSuit], helmet: ['头盔照明', TOOL_ICONS.helmetLight],
   backpack: ['打捞背包', TOOL_ICONS.salvageBag], oxygen: ['氧气罐', TOOL_ICONS.oxygenTank],
 } as const;
+export const EQUIPMENT_ENTRY_ICONS = [
+  ...Object.values(GEAR).map(([, icon]) => icon),
+  UI_ICONS.arrowBack, UI_ICONS.chevronRight, UI_ICONS.checkStroke,
+];
 const TABS = { gear: '装备', shop: '购买', bag: '背包' } as const;
 const CATEGORIES = { all: '全部', tools: '武器道具', loot: '战利品' } as const;
 type Product = (typeof SHOP_PRODUCTS)[number];

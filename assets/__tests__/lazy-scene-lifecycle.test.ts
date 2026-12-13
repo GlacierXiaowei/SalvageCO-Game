@@ -13,7 +13,6 @@ import scenePack, { makeScene } from '../scene.pack.ts';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
 import { resolveGameEntity } from '../shared/scene-refs.ts';
 import worldPack, { combatView, objects, scene, soundView } from '../world/world.pack.ts';
-import { isDiveWarmupFrame } from '../../src/view/dive-render-warmup.ts';
 import { collectibleAssetRefs } from '../collectibles.pack.ts';
 
 it('authors separate dive, gallery and lab assets with no old hub entities', async () => {
@@ -211,7 +210,7 @@ it('releases the formal lobby for the dive, unloads at settlement and returns vi
     const carried = session.company.equipment.carried[0]!;
     f.post('start');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
-    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'lobby', sceneReady: true, sceneCamera: 'ready' }));
     expect([...new Set(f.states.filter(s => s.sceneMode === 'lobby').map(s => s.sceneLoadProgress))])
       .toEqual([0, 10, 20, 85]);
     expect(f.mounted).toEqual(['preview']);
@@ -243,11 +242,13 @@ it('releases the formal lobby for the dive, unloads at settlement and returns vi
     expect(f.mounted).toEqual(['preview', 'objects', 'combat', 'underwater-vfx', 'underwater-caustics']);
     const [{ entity: diveCamera }] = [...f.world.query({ with: [Camera] }).unwrap()];
     f.tick();
-    expect(isDiveWarmupFrame(f.world.get(diveCamera, Camera).unwrap().far)).toBe(true);
+    const warmupFar = f.world.get(diveCamera, Camera).unwrap().far;
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneCamera: 'warming' }));
     f.post('dive-warmup-finished');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.diveWarmupRequested).toBe(false));
     f.tick();
-    expect(isDiveWarmupFrame(f.world.get(diveCamera, Camera).unwrap().far)).toBe(false);
+    expect(f.world.get(diveCamera, Camera).unwrap().far).toBe(warmupFar - 0.125);
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneCamera: 'ready' }));
     f.post('abort');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('result'));
     expect(session.settlement?.outcome).toBe('failure');

@@ -116,7 +116,7 @@ async function mount(reducedMotion = true, saved = true) {
       ...publicSession(session), channel: 'salvage/state', saveLoaded: true, newGameSequence: 0, startSequence, save: {},
       position: [0, 0, 0], yaw: 0, pitch: 0, chart: null,
       sceneMode: screen === 'base' && startSequence ? 'lobby' : 'none',
-      sceneReady: screen === 'base' && startSequence > 0, lobbyStationIndex: 0, lobbyStationSeq: 1,
+      sceneCamera: 'ready', sceneReady: screen === 'base' && startSequence > 0, lobbyStationIndex: 0, lobbyStationSeq: 1,
       ...patch,
     } }));
   };

@@ -7,6 +7,7 @@ import { vec3 } from '@forgeax/engine/math';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue, type PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { CameraView } from '@forgeax/engine/render';
+import { DIVE_CAMERA_PHASE, type SceneCameraPhase } from '../../src/view/dive-render-warmup.ts';
 import { Transform } from '@forgeax/engine/scene';
 import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId } from '../../src/data/config.ts';
 import { type GalleryStop } from '../../src/data/gallery.ts';
@@ -422,6 +423,7 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
+    let sceneCamera: SceneCameraPhase | undefined;
     let startSequence = 0;
     let newGameSequence = 0;
     const params = previewParams(globalThis.location?.search);
@@ -449,6 +451,8 @@ const player: Plugin = {
         send();
       },
       bindSceneEntity(mode: SceneMode, entity: SalvagePlayer['entity'], failed = false) {
+        sceneCamera = entity !== null && mode !== 'none' && (mode !== 'dive' || !state.diveWarmupRequested)
+          ? 'ready' : undefined;
         state.sceneMode = mode;
         state.sceneReady = entity !== null;
         state.sceneFailed = failed;
@@ -485,6 +489,7 @@ const player: Plugin = {
         extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
         combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
         sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
+        ...(sceneCamera ? { sceneCamera } : {}),
         diveWarmupRequested: state.diveWarmupRequested === true,
         sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
         chart,
@@ -527,6 +532,13 @@ const player: Plugin = {
       yield () => world.removeResource('salvage/player');
       world.insertResource('salvage/render-scale', renderScale);
       yield () => world.removeResource('salvage/render-scale');
+      world.insertResource(DIVE_CAMERA_PHASE, (phase: SceneCameraPhase) => {
+        if (state.sceneMode !== 'dive' || !state.sceneReady) return;
+        sceneCamera = phase;
+        if (phase === 'ready') state.diveWarmupRequested = false;
+        send();
+      });
+      yield () => world.removeResource(DIVE_CAMERA_PHASE);
       syncGate();
       yield () => clearResultBackdropTimer();
       yield () => host.setPointerLockAllowed?.(false);

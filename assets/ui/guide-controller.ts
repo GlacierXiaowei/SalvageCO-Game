@@ -305,6 +305,7 @@ export async function createGuideUi(
     cancelSweeps: loadingFlow.cancelSweeps,
     cancelEquipmentTweens: () => equipment.cancelEquipmentTweens(),
     resetEquipmentMotion: () => equipment.resetEquipmentMotion(),
+    prepareLobbyEquipment: s => equipment.prepareLobbyEquipment(s),
     prepareEquipment(tab) {
       clearEquipmentDraft(equipmentPage);
       equipmentPage.tab = tab;
