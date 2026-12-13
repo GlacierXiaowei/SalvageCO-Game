@@ -15,9 +15,20 @@ export const bodies:Record<Kind,Body>={
   spider:scaledBody('spider',1.46,.78,'wall'),crab:scaledBody('crab',1.51,1.5,'floor'),
   juggernaut:scaledBody('juggernaut',1.78,2.36,'floor')
 };
-export const fitsDoor=(kind:Kind,d:Passage)=>!d.locked&&bodies[kind].width<=d.width&&bodies[kind].height<=d.height;
+const bodyFits=(kind:Kind,d:Passage)=>bodies[kind].width<=d.width&&bodies[kind].height<=d.height;
+export const fitsDoor=(kind:Kind,d:Passage)=>!d.locked&&bodyFits(kind,d);
 export interface Node {p:Point;r:Region;id:number;face:number;door?:Passage;hinge?:boolean}
-interface Graph { nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point>; compSize:Int32Array }
+interface Graph {
+  nodes:Node[]; edges:number[][]; bins:Map<number,number[]>; hinges:Map<string,Point>; compSize:Int32Array;
+  local:Map<number,Node[]>; rooms:Map<Region,Node[]>; anchors:Map<number,Float64Array>;
+  components:Map<number,Int32Array>;
+  sources:WeakMap<Point,Node>; search:Search; weights:Float64Array; starts:Uint32Array; penalty?:Float32Array;
+}
+const cell4=(v:number)=>Math.floor(v/4);
+const sqDist=(a:Point,b:Point)=>{
+  const dx=a[0]-b[0],dy=a[1]-b[1],dz=a[2]-b[2];
+  return dx*dx+dy*dy+dz*dz;
+};
 const bin=(x:number,y:number,z:number)=>(x*128+y)*128+z;
 /** Static collision bin size (m). Small bins keep the box list per sweep short in cluttered rooms. */
 const CELL=1;
@@ -28,12 +39,12 @@ const extents=(k:Kind,axis?:0|2):Vec=>{
   return axis===0?[h/2,w/2,w/2]:axis===2?[w/2,w/2,h/2]:[w/2,h/2,w/2];
 };
 // Slab intersection against an expanded solid also checks the space between samples.
-function sweep(a:Point,b:Point,box:Box,e:Point){
+function sweep(a:Point,b:Point,box:Box,e:Point,dy=0){
   let lo=0,hi=1;
   for(let i=0;i<3;i++){
-    const d=b[i]-a[i],l=box.min[i]-e[i]+.00001,h=box.max[i]+e[i]-.00001;
-    if(Math.abs(d)<1e-8){if(a[i]<l||a[i]>h)return false;}
-    else{const x=(l-a[i])/d,y=(h-a[i])/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y));if(lo>hi)return false;}
+    const origin=a[i]+(i===1?dy:0),d=b[i]-a[i],l=box.min[i]-e[i]+.00001,h=box.max[i]+e[i]-.00001;
+    if(Math.abs(d)<1e-8){if(origin<l||origin>h)return false;}
+    else{const x=(l-origin)/d,y=(h-origin)/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y));if(lo>hi)return false;}
   }
   return true;
 }
@@ -81,31 +92,87 @@ function swimmerBands(){
   const scale=MONSTER_SCALE.drowned;
   return [...bands].map(([i,r])=>({dy:(i*.2+.1)*scale-MONSTER_STATS.drowned.center,e:[r*scale,.1*scale,r*scale] as Vec}));
 }
-let profile:ReturnType<typeof swimmerBands>;
-class Heap {
-  items:{id:number;cost:number}[]=[];
-  push(id:number,cost:number){
-    let i=this.items.length;this.items.push({id,cost});
-    while(i){const p=(i-1)>>1;if(this.items[p].cost<=cost)break;this.items[i]=this.items[p];i=p;}
-    this.items[i]={id,cost};
+const profile=swimmerBands();
+const zero:Point=[0,0,0];
+const bodyExtents=new Map(Object.keys(bodies).map(id=>{
+  const k=id as Kind;
+  return [k,[extents(k,0),extents(k),extents(k,2)]];
+}));
+// Reuse the heap and reset only visited costs, even on the six-figure swimmer graphs.
+class Search {
+  ids:number[]=[];
+  scores:number[]=[];
+  size=0;
+  touched:number[]=[];
+  cost:Float64Array;
+  parent:Int32Array;
+  done:Uint8Array;
+  constructor(count:number){
+    this.cost=new Float64Array(count).fill(Infinity);
+    this.parent=new Int32Array(count);
+    this.done=new Uint8Array(count);
+  }
+  begin(id:number,cost:number){
+    for(const n of this.touched){this.done[n]=0;this.cost[n]=Infinity;}
+    this.touched.length=this.size=0;
+    this.visit(id,-1,cost,cost);
+  }
+  visit(id:number,prev:number,cost:number,score:number){
+    if(this.cost[id]===Infinity)this.touched.push(id);
+    this.cost[id]=cost;this.parent[id]=prev;
+    let i=this.size++;
+    while(i){
+      const p=(i-1)>>1;if(this.scores[p]<=score)break;
+      this.ids[i]=this.ids[p];this.scores[i]=this.scores[p];i=p;
+    }
+    this.ids[i]=id;this.scores[i]=score;
   }
   pop(){
-    const first=this.items[0],last=this.items.pop()!;
-    if(this.items.length){let i=0;while(2*i+1<this.items.length){
-      let c=i*2+1;if(c+1<this.items.length&&this.items[c+1].cost<this.items[c].cost)c++;
-      if(this.items[c].cost>=last.cost)break;this.items[i]=this.items[c];i=c;
-    }this.items[i]=last;}
-    return first.id;
+    const first=this.ids[0],last=this.ids[--this.size],score=this.scores[this.size];
+    let i=0;
+    while(i*2+1<this.size){
+      let c=i*2+1;if(c+1<this.size&&this.scores[c+1]<this.scores[c])c++;
+      if(this.scores[c]>=score)break;
+      this.ids[i]=this.ids[c];this.scores[i]=this.scores[c];i=c;
+    }
+    this.ids[i]=last;this.scores[i]=score;
+    return first;
   }
 }
 export class ShipNav {
-  private staticBins=new Map<number,Box[]>();
+  private staticBins=new Map<number,number[]>();
+  private stamps:Uint32Array;
+  private stamp=0;
+  private nextStamp(){
+    if(++this.stamp>0xffffffff){this.stamps.fill(0);this.stamp=1;}
+    return this.stamp;
+  }
   private graphs=new Map<Kind,Graph>();
   private clearance=new Map<string,number>();
+  private regions=new Map<number,Region[]>();
+  private shafts:Region[];
+  private passages=new Map<string,Map<string,Passage>>();
+  private hinged:Passage[];
   constructor(readonly gallery:ShipGallery){
-    for(const b of gallery.solids)this.cells(b.min,b.max,key=>{
-      let group=this.staticBins.get(key);if(!group)this.staticBins.set(key,group=[]);group.push(b);
-    });
+    this.shafts=gallery.regions.filter(r=>r.shaft);
+    this.hinged=gallery.doors.filter(d=>d.hinged);
+    for(const d of gallery.doors)for(const id of d.rooms){
+      let adjacent=this.passages.get(id);if(!adjacent)this.passages.set(id,adjacent=new Map());
+      adjacent.set(d.rooms[0]===id?d.rooms[1]:d.rooms[0],d);
+    }
+    this.locks=gallery.doors.filter(d=>d.locked);
+    for(const r of gallery.regions){
+      for(let x=cell4(r.min[0]);x<=cell4(r.max[0]);x++)for(let y=cell4(r.min[1]);y<=cell4(r.max[1]);y++)
+        for(let z=cell4(r.min[2]);z<=cell4(r.max[2]);z++){
+          const key=bin(x,y,z);
+          let group=this.regions.get(key);if(!group)this.regions.set(key,group=[]);
+          group.push(r);
+        }
+    }
+    this.stamps=new Uint32Array(gallery.solids.length);
+    gallery.solids.forEach((b,id)=>this.cells(b.min,b.max,key=>{
+      let group=this.staticBins.get(key);if(!group)this.staticBins.set(key,group=[]);group.push(id);
+    }));
   }
   private cells(a:Point,b:Point,fn:(key:number)=>void){
     for(let x=Math.floor(a[0]/CELL);x<=Math.floor(b[0]/CELL);x++)
@@ -115,7 +182,10 @@ export class ShipNav {
   private get contains(){
     return (this.gallery as ShipGallery & {contains?:(r:Region,p:Point)=>boolean}).contains;
   }
-  region(p:Point){return this.gallery.regions.find(r=>this.contains?this.contains(r,p):inside(p,r));}
+  region(p:Point){
+    const group=this.regions.get(bin(cell4(p[0]),cell4(p[1]),cell4(p[2])));
+    if(group)for(const r of group)if(this.contains?this.contains(r,p):inside(p,r))return r;
+  }
   /** Open sea: further than SEA_MARGIN from every cabin box (breach and boarding openings lead here). */
   outsideShip(p:Point){
     if(this.contains)return !this.region(p);
@@ -125,7 +195,7 @@ export class ShipNav {
   /** Only the V4/V6 shafts protect the player. Keep the lab gallery boundary rule. */
   isInSafeZone(p:Point,was:boolean){
     if(!this.contains&&this.outsideShip(p))return true;
-    const shaft=this.gallery.regions.find(r=>r.shaft&&inside(p,r));
+    const shaft=this.shafts.find(r=>inside(p,r));
     return !!shaft&&isInsideSafeRoom(p,shaft,was);
   }
   /** Floors of both cabins match: used for sound / alarm checks that must not leak through deck plates. */
@@ -140,31 +210,46 @@ export class ShipNav {
     return !!ra&&!!rb&&(ra===rb||Math.min(ra.max[1],rb.max[1])-Math.max(ra.min[1],rb.min[1])>=.5);
   }
   clear(a:Point,b:Point,e:Point){
-    // Hot path of every graph build: plain loops that stop at the first blocking box.
-    const x0=Math.floor((Math.min(a[0],b[0])-e[0])/CELL),x1=Math.floor((Math.max(a[0],b[0])+e[0])/CELL);
-    const y0=Math.floor((Math.min(a[1],b[1])-e[1])/CELL),y1=Math.floor((Math.max(a[1],b[1])+e[1])/CELL);
-    const z0=Math.floor((Math.min(a[2],b[2])-e[2])/CELL),z1=Math.floor((Math.max(a[2],b[2])+e[2])/CELL);
+    // Sweep each half-metre interval (including both ends); a thin diagonal obstacle can lie between samples.
+    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],stamp=this.nextStamp();
+    const length=Math.sqrt(dx*dx+dy*dy+dz*dz),steps=Math.max(1,Math.ceil(length*2));
     const swimmer=e[0]===bodies.drowned.width/2&&e[1]===bodies.drowned.height/2;
-    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++){
-      const group=this.staticBins.get(bin(x,y,z));if(!group)continue;
-      for(const box of group){
-        if(!sweep(a,b,box,e))continue;
-        if(!swimmer)return false;
-        profile??=swimmerBands();
-        for(const band of profile)if(sweep(offset(a,[0,band.dy,0]),offset(b,[0,band.dy,0]),box,band.e))return false;
+    let px=a[0],py=a[1],pz=a[2];
+    for(let i=1;i<=steps;i++){
+      const t=i===steps?1:i*.5/length,x=i===steps?b[0]:a[0]+dx*t,y=i===steps?b[1]:a[1]+dy*t,z=i===steps?b[2]:a[2]+dz*t;
+      const x0=Math.floor(Math.min(px,x)-e[0]),x1=Math.floor(Math.max(px,x)+e[0]);
+      const y0=Math.floor(Math.min(py,y)-e[1]),y1=Math.floor(Math.max(py,y)+e[1]);
+      const z0=Math.floor(Math.min(pz,z)-e[2]),z1=Math.floor(Math.max(pz,z)+e[2]);
+      for(let u=x0;u<=x1;u++)for(let v=y0;v<=y1;v++)for(let w=z0;w<=z1;w++){
+        const group=this.staticBins.get(bin(u,v,w));if(!group)continue;
+        for(let j=0;j<group.length;j++){
+          const id=group[j];if(this.stamps[id]===stamp)continue;
+          this.stamps[id]=stamp;
+          const box=this.gallery.solids[id];
+          if(!sweep(a,b,box,e))continue;
+          if(!swimmer)return false;
+          for(let s=0;s<profile.length;s++){
+            const band=profile[s];
+            if(sweep(a,b,box,band.e,band.dy))return false;
+          }
+        }
       }
+      px=x;py=y;pz=z;
     }
     return true;
   }
   ceilingAt(k:Kind,p:Point,r:Region){
     const rad=bodies[k].width/2+.14;
     let top=r.max[1];
-    this.cells([p[0]-rad,p[1],p[2]-rad],[p[0]+rad,r.max[1],p[2]+rad],key=>{
-      for(const b of this.staticBins.get(key)??[]){
-        if(b.min[1]<=p[1]||b.min[1]>=top)continue;
-        if(b.max[0]>p[0]-rad&&b.min[0]<p[0]+rad&&b.max[2]>p[2]-rad&&b.min[2]<p[2]+rad)top=b.min[1];
+    for(let x=Math.floor(p[0]-rad);x<=p[0]+rad;x++)for(let y=Math.floor(p[1]);y<=top;y++)
+      for(let z=Math.floor(p[2]-rad);z<=p[2]+rad;z++){
+        const group=this.staticBins.get(bin(x,y,z));if(!group)continue;
+        for(const id of group){
+          const b=this.gallery.solids[id];
+          if(b.min[1]<=p[1]||b.min[1]>=top)continue;
+          if(b.max[0]>p[0]-rad&&b.min[0]<p[0]+rad&&b.max[2]>p[2]-rad&&b.min[2]<p[2]+rad)top=b.min[1];
+        }
       }
-    });
     return top;
   }
   maxSwimY(k:Kind,p:Point,r=this.region(p)){
@@ -176,9 +261,25 @@ export class ShipNav {
     return p[1]<=this.maxSwimY(k,p,r)+1e-4;
   }
   sight(a:Point,b:Point){
-    return this.clear(a,b,[0,0,0])&&!this.gallery.doors.some(d=>doorClosed(d)&&sweep(a,b,doorBox(d),[0,0,0]));
+    return this.clear(a,b,zero)&&!this.blocksDoor(a,b,zero,Infinity);
   }
-  extent(k:Kind,face=-1){return extents(k,face<0?undefined:this.gallery.surfaces[face].axis);}
+  private doorBoxes=new Map<Passage,Box>();
+  closedBox(d:Passage){
+    let box=this.doorBoxes.get(d);
+    if(!box)this.doorBoxes.set(d,box=doorBox(d));
+    return box;
+  }
+  private blocksDoor(a:Point,b:Point,e:Point,range:number){
+    for(const d of this.hinged){
+      if(!doorClosed(d)||Math.abs(a[0]-d.pos[0])>=range||Math.abs(a[2]-d.pos[2])>=range)continue;
+      const box=this.closedBox(d);
+      if(Math.max(a[0],b[0])+e[0]<box.min[0]||Math.min(a[0],b[0])-e[0]>box.max[0]||
+        Math.max(a[2],b[2])+e[2]<box.min[2]||Math.min(a[2],b[2])-e[2]>box.max[2])continue;
+      if((range===Infinity||len3(a,d.pos)<range)&&sweep(a,b,box,e))return true;
+    }
+    return false;
+  }
+  extent(k:Kind,face=-1){return bodyExtents.get(k)![face<0?1:this.gallery.surfaces[face].axis];}
   /** Hard wall-face boundary check: keeps wall crawlers strictly on their climbable surface plane and span/[bottom, top]. */
   onSurface(k:Kind,p:Point,face:number,r=this.region(p)){
     if(face<0||face>=this.gallery.surfaces.length||!r||r.shaft)return false;
@@ -211,7 +312,7 @@ export class ShipNav {
     if(face>=0&&!transition&&!this.onSurface(k,p,face,r))return false;
     if(bodies[k].mode==='swim3d'&&!this.hasHeadroom(k,p,r))return false;
     const e=this.extent(k,face);
-    return this.clear(p,p,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(p,d.pos)<3&&sweep(p,p,doorBox(d),e));
+    return this.clear(p,p,e)&&!this.blocksDoor(p,p,e,3);
   }
   canMove(k:Kind,a:Point,b:Point,face=-1,transition=false){
     const r=this.region(b);if(!r||r.shaft)return false;
@@ -219,14 +320,16 @@ export class ShipNav {
     if(face>=0&&!transition&&!this.onSurface(k,b,face,r))return false;
     if(bodies[k].mode==='swim3d'&&!this.hasHeadroom(k,b,r))return false;
     const e=this.extent(k,face);
-    return this.clear(a,b,e)&&!this.gallery.doors.some(d=>doorClosed(d)&&len3(a,d.pos)<4&&sweep(a,b,doorBox(d),e));
+    return this.clear(a,b,e)&&!this.blocksDoor(a,b,e,4);
   }
   horizontalClearance(p:Point,height:number){
     const key=Math.round(p[0]*4)+'/'+Math.round(p[1]*4)+'/'+Math.round(p[2]*4)+'/'+Math.round(height*100);
     const cached=this.clearance.get(key);if(cached!==undefined)return cached;
     let gap=1.5;
     this.cells(offset(p,[-gap,-height/2,-gap]),offset(p,[gap,height/2,gap]),cellKey=>{
-      for(const b of this.staticBins.get(cellKey)??[]){
+      const group=this.staticBins.get(cellKey);if(!group)return;
+      for(const id of group){
+        const b=this.gallery.solids[id];
         if(p[1]+height/2<=b.min[1]||p[1]-height/2>=b.max[1])continue;
         gap=Math.min(gap,Math.max(b.min[0]-p[0],p[0]-b.max[0],b.min[2]-p[2],p[2]-b.max[2],0));
       }
@@ -245,7 +348,7 @@ export class ShipNav {
     const rm=this.region(mouth);
     if(!rm||rm.shaft)return false;
     if(!this.clear(start,mouth,e))return false;
-    return !this.gallery.doors.some(d=>doorClosed(d)&&len3(pos,d.pos)<4&&sweep(start,mouth,doorBox(d),e));
+    return !this.blocksDoor(start,mouth,e,4);
   }
   /** Comfortable mid-water cruise height with gentle ±0.5 m bob strictly inside [floor + bodyH/2 + 0.14, maxSwimY]. */
   eelCruiseY(p:Point,clock:number,r=this.region(p)){
@@ -290,11 +393,14 @@ export class ShipNav {
         else push[hitAxis]=Math.max(push[hitAxis],need);
       }
     };
-    const seen=new Set<Box>();
+    const stamp=this.nextStamp();
     this.cells(
       [Math.min(start[0],mouth[0])-rad,Math.min(start[1],mouth[1])-rad,Math.min(start[2],mouth[2])-rad],
       [Math.max(start[0],mouth[0])+rad,Math.max(start[1],mouth[1])+rad,Math.max(start[2],mouth[2])+rad],
-      cellKey=>{for(const b of this.staticBins.get(cellKey)??[])if(!seen.has(b)){seen.add(b);applyBox(b);}},
+      cellKey=>{
+        const group=this.staticBins.get(cellKey);if(!group)return;
+        for(const id of group)if(this.stamps[id]!==stamp){this.stamps[id]=stamp;applyBox(this.gallery.solids[id]);}
+      },
     );
     for(const d of this.gallery.doors)if(doorClosed(d)&&len3(pos,d.pos)<4)applyBox(doorBox(d));
     const rm=this.region(mouth);
@@ -336,7 +442,10 @@ export class ShipNav {
     return best??pos;
   }
   private build(k:Kind):Graph{
-    const g:Graph={nodes:[],edges:[],bins:new Map(),hinges:new Map(),compSize:new Int32Array(0)},e=extents(k),mode=bodies[k].mode;
+    const g:Graph={nodes:[],edges:[],bins:new Map(),hinges:new Map(),compSize:new Int32Array(0),
+      local:new Map(),rooms:new Map(),anchors:new Map(),components:new Map(),sources:new WeakMap(),search:new Search(0),
+      weights:new Float64Array(0),starts:new Uint32Array(0)};
+    const e=extents(k),mode=bodies[k].mode;
     const add=(p:Point,r:Region,face=-1,door?:Passage)=>{
       const n:Node={p,r,id:g.nodes.length,face,door};g.nodes.push(n);g.edges.push([]);
       const key=bin(Math.floor(p[0]),Math.floor(p[1]),Math.floor(p[2]));
@@ -433,7 +542,7 @@ export class ShipNav {
       }
     }
     for(const d of this.gallery.doors){
-      if(!fitsDoor(k,d))continue;
+      if(!bodyFits(k,d))continue;
       const a=this.gallery.regions.find(r=>r.id===d.rooms[0])!,b=this.gallery.regions.find(r=>r.id===d.rooms[1])!;
       // A shaft doorway is the edge of the safe zone: the room-side floor ends there, no node steps into it.
       if(a.shaft||b.shaft)continue;
@@ -464,6 +573,24 @@ export class ShipNav {
       for(const id of comp)compSize[id]=comp.length;
     }
     g.compSize=compSize;
+    g.bins.clear();
+    g.search=new Search(g.nodes.length);
+    g.starts=new Uint32Array(g.nodes.length+1);
+    for(const n of g.nodes){
+      const key=bin(cell4(n.p[0]),cell4(n.p[1]),cell4(n.p[2]));
+      let bucket=g.local.get(key);if(!bucket)g.local.set(key,bucket=[]);
+      bucket.push(n);
+      let room=g.rooms.get(n.r);if(!room)g.rooms.set(n.r,room=[]);
+      room.push(n);
+      g.starts[n.id+1]=g.starts[n.id]+g.edges[n.id].length;
+    }
+    g.weights=new Float64Array(g.starts[g.nodes.length]);
+    if(k==='eel')g.penalty=new Float32Array(g.nodes.length);
+    for(const n of g.nodes){
+      let j=g.starts[n.id];
+      if(g.penalty&&!n.door)g.penalty[n.id]=Math.max(0,1.15-this.horizontalClearance(n.p,bodies.eel.height))*1.4;
+      for(const other of g.edges[n.id])g.weights[j++]=Math.sqrt(sqDist(n.p,g.nodes[other].p));
+    }
     this.graphs.set(k,g);return g;
   }
   private graph(k:Kind){return this.graphs.get(k)??this.build(k);}
@@ -476,11 +603,52 @@ export class ShipNav {
     return out;
   }
   nodes(k:Kind){return this.graph(k).nodes;}
-  nearest(k:Kind,p:Point,accept:(n:Node)=>boolean){
-    let nearest:Node|undefined,d=Infinity;
-    for(const n of this.nodes(k)){const v=len3(p,n.p);if(v<d&&accept(n)){d=v;nearest=n;}}
-    return nearest;
+  private candidates:Node[]=[];
+  private distances=new Float64Array(8);
+  // Insertion into a bounded sorted prefix; predicates are geometric/topological only.
+  private closest(g:Graph,p:Point,accept:(n:Node)=>boolean,limit:number,room?:Region){
+    const nodes=this.candidates,dist=this.distances;
+    nodes.length=0;
+    const scan=(group:Node[])=>{
+      for(let j=0;j<group.length;j++){
+        const n=group[j],d=sqDist(p,n.p);
+        if(nodes.length===limit&&d>dist[limit-1]||!accept(n))continue;
+        let i=nodes.length;
+        while(i&&(d<dist[i-1]||d===dist[i-1]&&n.id<nodes[i-1].id)){
+          if(i<limit){dist[i]=dist[i-1];nodes[i]=nodes[i-1];}
+          i--;
+        }
+        if(i<limit){nodes[i]=n;dist[i]=d;}
+      }
+    };
+    const x=cell4(p[0]),y=cell4(p[1]),z=cell4(p[2]);
+    const center=g.local.get(bin(x,y,z));if(center)scan(center);
+    for(let u=x-1;u<=x+1;u++)for(let v=y-1;v<=y+1;v++)for(let w=z-1;w<=z+1;w++){
+      if(u===x&&v===y&&w===z)continue;
+      const group=g.local.get(bin(u,v,w));if(!group)continue;
+      const dx=Math.max(4*u-p[0],p[0]-4*u-4,0),dy=Math.max(4*v-p[1],p[1]-4*v-4,0),dz=Math.max(4*w-p[2],p[2]-4*w-4,0);
+      if(nodes.length<limit||dx*dx+dy*dy+dz*dz<=dist[limit-1])scan(group);
+    }
+    if(!nodes.length){
+      const fallback=room?g.rooms.get(room):g.nodes;
+      if(fallback)scan(fallback);
+    }
+    return nodes;
   }
+  nearest(k:Kind,p:Point,accept:(n:Node)=>boolean):Node|undefined{
+    return this.closest(this.graph(k),p,accept,1)[0];
+  }
+  around(k:Kind,p:Point,radius:number){
+    const g=this.graph(k),out:Node[]=[];
+    for(let x=cell4(p[0]-radius);x<=cell4(p[0]+radius);x++)
+      for(let y=cell4(p[1]-radius);y<=cell4(p[1]+radius);y++)
+        for(let z=cell4(p[2]-radius);z<=cell4(p[2]+radius);z++){
+          const group=g.local.get(bin(x,y,z));
+          if(group)for(const n of group)if(sqDist(n.p,p)<=radius*radius)out.push(n);
+        }
+    return out.sort((a,b)=>a.id-b.id);
+  }
+  inRoom(k:Kind,r:Region){return this.graph(k).rooms.get(r)??[];}
   /** Nodes reachable from `start` by graph walk within `radius` metres straight-line (doors the body fits included). */
   reachableAround(k:Kind,start:Node|undefined,radius:number){
     if(!start)return [] as Node[];
@@ -503,21 +671,21 @@ export class ShipNav {
     return !n.door&&this.gallery.doors.every(d=>Math.hypot(
       n.p[0]-d.pos[0],n.p[2]-d.pos[2])>1.35||Math.abs(n.p[1]-d.pos[1])>3.6);
   }
-  startNode(k:Kind,from:Point,preferredFace?:number){
-    const r=this.region(from);
-    const live=(n:Node)=>this.isReachableNode(k,n);
+  startNode(k:Kind,from:Point,preferredFace?:number):Node|undefined{
+    const r=this.region(from),g=this.graph(k);
+    const live=(n:Node)=>g.compSize[n.id]>=3;
     if(r){
-      const matchFace=(n:Node)=>preferredFace===undefined||(preferredFace<0?n.face<0:n.face>=0);
-      const exact=this.nearest(k,from,n=>n.r===r&&live(n)&&matchFace(n)&&this.clear(from,n.p,this.extent(k,n.face)));
-      if(exact)return exact;
-      const clearAny=this.nearest(k,from,n=>n.r===r&&live(n)&&this.clear(from,n.p,this.extent(k,n.face)));
-      if(clearAny)return clearAny;
-      const sameFace=this.nearest(k,from,n=>n.r===r&&live(n)&&matchFace(n));
-      if(sameFace)return sameFace;
-      const sameRoom=this.nearest(k,from,n=>n.r===r&&live(n));
-      if(sameRoom)return sameRoom;
-      const anyRoom=this.nearest(k,from,n=>n.r===r);
-      if(anyRoom)return anyRoom;
+      const match=(n:Node)=>preferredFace===undefined||(preferredFace<0?n.face<0:n.face>=0);
+      const list=this.closest(g,from,n=>n.r===r&&live(n),8,r);
+      const fallback=list[0];
+      for(const n of list)if(match(n)&&this.clear(from,n.p,this.extent(k,n.face)))return n;
+      for(const n of list)if(!match(n)&&this.clear(from,n.p,this.extent(k,n.face)))return n;
+      if(preferredFace!==undefined){
+        const same=this.closest(g,from,n=>n.r===r&&live(n)&&match(n),1,r)[0];
+        if(same)return same;
+      }
+      if(fallback)return fallback;
+      const any=this.closest(g,from,n=>n.r===r,1,r)[0];if(any)return any;
     }
     return this.nearest(k,from,live)??this.nearest(k,from,()=>true);
   }
@@ -547,16 +715,72 @@ export class ShipNav {
   }
   blockingDoor(k:Kind,from?:Region,to?:Region){
     if(!from||!to||from===to)return undefined;
-    return this.gallery.doors.find(d=>d.rooms.includes(from.id)&&d.rooms.includes(to.id)&&!fitsDoor(k,d));
+    const d=this.passages.get(from.id)?.get(to.id);
+    return d&&!fitsDoor(k,d)?d:undefined;
   }
-  anchorDistance(k:Kind,anchor:Point,pos:Point){
+  // Chase can open all unlocked doors. Opening an ordinary leaf therefore never invalidates a metric.
+  private locks:Passage[];
+  private lockKey(){
+    let key=0;
+    for(const d of this.locks)key=2*key+Number(d.locked);
+    return key;
+  }
+  private source(k:Kind,anchor:Point){
+    const g=this.graph(k);
+    let n=g.sources.get(anchor);
+    if(!n){
+      n=this.startNode(k,anchor);
+      if(n)g.sources.set(anchor,n);
+    }
+    return n;
+  }
+  private costs(g:Graph,start:Node){
+    const key=this.lockKey()*g.nodes.length+start.id;
+    let costs=g.anchors.get(key);
+    if(!costs){
+      costs=new Float64Array(g.nodes.length).fill(Infinity);
+      this.dijkstra(g,start,0,false);
+      for(const id of g.search.touched)costs[id]=g.search.cost[id];
+      g.anchors.set(key,costs);
+    }
+    return costs;
+  }
+  prepareAnchor(k:Kind,anchor:Point){
+    const start=this.source(k,anchor);
+    if(start)this.costs(this.graph(k),start);
+  }
+  anchorNodeDistance(k:Kind,anchor:Point,n:Node):number{
+    if(n.id<0||n.hinge)return this.anchorDistance(k,anchor,n.p);
+    const g=this.graph(k),start=this.source(k,anchor);
+    if(!start)return len3(anchor,n.p);
+    return len3(anchor,start.p)+this.costs(g,start)[n.id];
+  }
+  anchorDistance(k:Kind,anchor:Point,pos:Point):number{
     const ra=this.region(anchor),rb=this.region(pos);
     if(ra&&ra===rb&&this.clear(anchor,pos,this.extent(k)))return len3(anchor,pos);
-    const route=this.path(k,anchor,pos);
-    if(!route.reached||!route.steps.length)return len3(anchor,pos);
-    let total=len3(anchor,route.steps[0].p);
-    for(let i=1;i<route.steps.length;i++)total+=len3(route.steps[i-1].p,route.steps[i].p);
-    return total+len3(route.steps[route.steps.length-1].p,pos);
+    const node=this.startNode(k,pos);
+    if(!node)return len3(anchor,pos);
+    const cost=this.anchorNodeDistance(k,anchor,node);
+    return cost===Infinity?len3(anchor,pos):cost+len3(node.p,pos);
+  }
+  reachable(k:Kind,from:Point,to:Point){
+    const target=this.region(to);
+    if(!target||this.blockingDoor(k,this.region(from),target))return false;
+    const start=this.startNode(k,from),goal=this.goalNode(k,to,target);
+    if(!start||!goal)return false;
+    const g=this.graph(k);
+    const key=this.lockKey();
+    let labels=g.components.get(key);
+    if(!labels){labels=new Int32Array(g.nodes.length);g.components.set(key,labels);}
+    if(!labels[start.id]){
+      const queue=[start.id],label=start.id+1;
+      labels[start.id]=label;
+      for(let i=0;i<queue.length;i++)for(const id of g.edges[queue[i]]){
+        if(labels[id]||g.nodes[id].door?.locked)continue;
+        labels[id]=label;queue.push(id);
+      }
+    }
+    return labels[start.id]===labels[goal.id];
   }
   rayClearance(k:Kind,from:Point,dir:Point,maxDist:number,face=-1){
     const step=.25;let prev=from,moved=0;
@@ -571,8 +795,9 @@ export class ShipNav {
   connectedGround(k:Kind,pos:Point){
     const r=this.region(pos);if(!r)return undefined;
     const e=this.extent(k,-1);
-    return this.nearest(k,pos,n=>n.r===r&&!n.door&&n.face<0&&this.isReachableNode(k,n)&&
-      Math.hypot(n.p[0]-pos[0],n.p[2]-pos[2])<=.75&&Math.abs(n.p[1]-pos[1])<=.48&&this.clear(pos,n.p,e));
+    const list=this.closest(this.graph(k),pos,n=>n.r===r&&!n.door&&n.face<0&&this.isReachableNode(k,n)&&
+      Math.hypot(n.p[0]-pos[0],n.p[2]-pos[2])<=.75&&Math.abs(n.p[1]-pos[1])<=.48,8,r);
+    for(const n of list)if(this.clear(pos,n.p,e))return n;
   }
   findCover(k:Kind,from:Point,threat:Point,room=this.region(from)){
     if(!room)return undefined;
@@ -619,24 +844,31 @@ export class ShipNav {
     return best;
   }
   private goalNode(k:Kind,to:Point,target:Region|undefined,goalFace?:number){
-    return this.nearest(k,to,n=>n.r===target&&(goalFace===undefined?n.face<0:n.face===goalFace));
+    if(!target)return;
+    return this.closest(this.graph(k),to,n=>n.r===target&&(goalFace===undefined?n.face<0:n.face===goalFace),1,target)[0];
   }
-  /** Route length from `from` to every node of its own region (floor and walls, no doorways); Infinity where unreachable. */
-  regionCosts(k:Kind,from:Point){
-    const g=this.graph(k),start=this.startNode(k,from),cost=new Float64Array(g.nodes.length).fill(Infinity);
-    if(!start)return {nodes:g.nodes,cost};
-    const heap=new Heap(),done=new Uint8Array(g.nodes.length);
-    cost[start.id]=len3(from,start.p);heap.push(start.id,cost[start.id]);
-    while(heap.items.length){
-      const id=heap.pop();if(done[id])continue;done[id]=1;
-      for(const next of g.edges[id]){
-        const m=g.nodes[next];if(done[next]||m.door||m.r!==start.r)continue;
-        const dropBias=k==='spider'&&(g.nodes[id].face<0)!==(m.face<0)?1.2:0;
-        const c=cost[id]+len3(g.nodes[id].p,m.p)+dropBias;
-        if(c<cost[next]){cost[next]=c;heap.push(next,c);}
+  private dijkstra(g:Graph,start:Node,initial:number,roomOnly:boolean){
+    const q=g.search;
+    q.begin(start.id,initial);
+    while(q.size){
+      const id=q.pop();if(q.done[id])continue;q.done[id]=1;
+      const n=g.nodes[id],edges=g.edges[id],base=g.starts[id];
+      for(let i=0;i<edges.length;i++){
+        const next=edges[i];if(q.done[next])continue;
+        const m=g.nodes[next];
+        if(roomOnly?m.door||m.r!==start.r:m.door?.locked||m.face>=0&&m.r!==start.r)continue;
+        const drop=roomOnly&&(n.face<0)!==(m.face<0)?1.2:0;
+        const cost=q.cost[id]+g.weights[base+i]+drop;
+        if(cost<q.cost[next])q.visit(next,id,cost,cost);
       }
     }
-    return {nodes:g.nodes,cost};
+  }
+  /** Scratch costs consumed immediately by spiderApproach, before the next search. */
+  regionCosts(k:Kind,from:Point){
+    const g=this.graph(k),start=this.startNode(k,from);
+    if(!start)return {nodes:[],cost:g.search.cost};
+    this.dijkstra(g,start,len3(from,start.p),true);
+    return {nodes:this.inRoom(k,start.r),cost:g.search.cost};
   }
   path(k:Kind,from:Point,to:Point,allow:(d:Passage)=>boolean=()=>true,bias=0,goalFace?:number){
     const g=this.graph(k),r=this.region(from),target=this.region(to);
@@ -645,23 +877,28 @@ export class ShipNav {
     const goal=barrier?this.nearest(k,offset(barrier.pos,[0,bodies[k].height/2,0]),n=>n.r===r&&!n.door):
       this.goalNode(k,to,target,goalFace);
     if(!start||!goal)return {steps:[] as Node[],reached:false};
-    const cost=new Float64Array(g.nodes.length).fill(Infinity),parent=new Int32Array(g.nodes.length).fill(-1);
-    const done=new Uint8Array(g.nodes.length),heap=new Heap();let best=start;
-    cost[start.id]=0;heap.push(start.id,0);
-    while(heap.items.length){
-      const id=heap.pop();if(done[id])continue;done[id]=1;
-      const n=g.nodes[id];if((n.face<0||goal.face>=0)&&len3(n.p,goal.p)<len3(best.p,goal.p))best=n;
+    const q=g.search;
+    let best=start,bestDist=sqDist(start.p,goal.p);
+    q.begin(start.id,0);
+    while(q.size){
+      const id=q.pop();if(q.done[id])continue;q.done[id]=1;
+      const n=g.nodes[id],dist=sqDist(n.p,goal.p);
+      if((n.face<0||goal.face>=0)&&dist<bestDist){best=n;bestDist=dist;}
       if(id===goal.id)break;
-      for(const next of g.edges[id]){
-        // Wall crawling stays inside the region the spider is in now; other rooms are reached over the floor.
-        const m=g.nodes[next];if(done[next]||m.face>=0&&m.r!==start.r||m.door&&(!fitsDoor(k,m.door)||!allow(m.door)))continue;
-        const wallPenalty=k==='eel'&&!m.door?Math.max(0,1.15-this.horizontalClearance(m.p,bodies.eel.height))*1.4:0;
+      const edges=g.edges[id],base=g.starts[id];
+      for(let i=0;i<edges.length;i++){
+        const next=edges[i];if(q.done[next])continue;
+        const m=g.nodes[next];
+        if(m.face>=0&&m.r!==start.r||m.door&&(m.door.locked||!allow(m.door)))continue;
+        const length=g.weights[base+i];
+        if(q.cost[id]+length>=q.cost[next])continue;
+        const wallPenalty=g.penalty?g.penalty[next]:0;
         const dropBias=k==='spider'&&(n.face<0)!==(m.face<0)?1.2:0;
-        const c=cost[id]+len3(n.p,m.p)*(1+.015*Math.abs(Math.sin(next*bias))+wallPenalty)+dropBias;
-        if(c>=cost[next])continue;cost[next]=c;parent[next]=id;heap.push(next,c+len3(m.p,goal.p));
+        const c=q.cost[id]+length*(1+.015*Math.abs(Math.sin(next*bias))+wallPenalty)+dropBias;
+        if(c<q.cost[next])q.visit(next,id,c,c+Math.sqrt(sqDist(m.p,goal.p)));
       }
     }
-    const raw:Node[]=[];for(let i=best.id;i>=0;i=parent[i])raw.push(g.nodes[i]);raw.reverse();
+    const raw:Node[]=[];for(let i=best.id;i>=0;i=q.parent[i])raw.push(g.nodes[i]);raw.reverse();
     const steps:Node[]=[];
     for(let i=0;i<raw.length;){
       const a=raw[i];steps.push(a);let j=i+1;

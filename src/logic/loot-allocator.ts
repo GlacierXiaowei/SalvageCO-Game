@@ -1,5 +1,5 @@
-import { CONTRACTS, type ContainerKind, type ContractId, type ContractRule, type LootDeck } from '../data/config.ts';
-import { createRng, itemsOf, plain, rollKind, trueValue, type Loot, type Rng } from './loot.ts';
+import { CONTRACTS, CONTAINERS, C_QUALITY, type ContainerKind, type ContractId, type ContractRule, type LootDeck } from '../data/config.ts';
+import { createRng, itemsOf, plain, rollContainer, rollKind, trueValue, type Loot, type Rng } from './loot.ts';
 
 export interface LootSlot {
   id: string;
@@ -81,9 +81,9 @@ function rollLimits(rule: ContractRule, treasureCount: number, rng: Rng): Limits
     return [count, count];
   };
   const safe = gated('safe');
-  const bronze = rule.id === 'C' ? int(rule.bronze, rng) : null;
+  const bronze = rule.chance?.bronze;
   return {
-    ordinary: rule.ordinary, bronze: bronze === null ? rule.bronze : [bronze, bronze], gold: gated('gold'),
+    ordinary: rule.ordinary, bronze: bronze === undefined ? rule.bronze : rng() < bronze ? [1, 1] : [0, 0], gold: gated('gold'),
     platinum: rule.treasure?.sharesPlatinumRoll ? [treasureCount, treasureCount]
       : [Math.max(rule.platinum[0], rule.id === 'S' && treasureCount && !safe[0] ? 2 : 0), rule.platinum[1]],
     safe, ruby: gated('ruby'),
@@ -222,6 +222,12 @@ function fillInactiveRooms(
 const groundPool = [...itemsOf('white'), ...itemsOf('blue')];
 const valueOf = (contents: readonly Loot[]) => contents.reduce((total, loot) => total + trueValue(loot), 0);
 
+export function rollContractBox(kind: ContainerKind, rng: Rng, contract: ContractId): Loot[] {
+  return contract === 'C' && (kind === 'small' || kind === 'locker')
+    ? rollContainer({ ...CONTAINERS[kind], quality: C_QUALITY[kind] }, rng)
+    : rollKind(kind, rng, contract);
+}
+
 export function allocateLoot(input: LootAllocationInput): LootAllocation {
   const { seed, contract } = input;
   const rule = CONTRACTS[contract], rng = createRng(seed);
@@ -277,7 +283,7 @@ export function allocateLoot(input: LootAllocationInput): LootAllocation {
         : choose(choices, rng);
       ordinaryCounts[kind]++;
     }
-    const contents = rollKind(kind, rng, rule.id);
+    const contents = rollContractBox(kind, rng, contract);
     containers.push({ slotId: slot.id, kind, contents });
     return valueOf(contents);
   };
@@ -306,7 +312,7 @@ export function allocateLoot(input: LootAllocationInput): LootAllocation {
   const maxRevaluePasses = 32;
   for (let pass = 0; totalValue < rule.minValue && pass < maxRevaluePasses; pass++) {
     for (const box of containers) {
-      const rerolled = rollKind(box.kind, rng, rule.id);
+      const rerolled = rollContractBox(box.kind, rng, contract);
       const gain = valueOf(rerolled) - valueOf(box.contents);
       if (gain <= 0) continue;
       box.contents = rerolled;

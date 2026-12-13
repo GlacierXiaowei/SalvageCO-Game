@@ -3,8 +3,8 @@ import { check, scene, world, overlaps } from '../../../scripts/audit-loot-slots
 import { freighterLootSlots, groundSlots, treasureDoors } from '../../data/freighter-loot-slots.ts';
 import { CONTRACTS, CONTRACT_ORDER, type ContainerKind } from '../../data/config.ts';
 import { CONTAINER_MODELS } from '../../data/game-models.ts';
-import { allocateLoot } from '../loot-allocator.ts';
-import { trueValue, rollKind } from '../loot.ts';
+import { allocateLoot, rollContractBox } from '../loot-allocator.ts';
+import { trueValue } from '../loot.ts';
 import { ITEMS } from '../../data/config.ts';
 import { containerDrop, containerFacing, containerPoint, containerPose } from '../placement.ts';
 
@@ -65,19 +65,19 @@ it('checks all fixed positions and every open freight site against mounted ship 
 },60000);
 
 it('splits ordinary quality pools by contract and preserves locker counts',()=>{
-  expect(CONTRACTS.C).toMatchObject({bronze:[0,1],total:[7,11]});
+  expect(CONTRACTS.C).toMatchObject({ordinary:[5,7],bronze:[0,1],chance:{bronze:.3},total:[5,8],ground:[1,2],minValue:20000});
   expect(CONTRACTS.B).toMatchObject({bronze:[2,3],total:[10,15]});
   for(const contract of CONTRACT_ORDER) for(const kind of ['small','locker'] as const){
     const counts={white:0,blue:0,purple:0,gold:0,red:0};
     for(let i=0;i<200;i++){
-      const loot=rollKind(kind,()=>(i+.5)/200,contract);
+      const loot=rollContractBox(kind,()=>(i+.5)/200,contract);
       expect(loot.length).toBe(kind==='locker'&&i>=100?2:1);
       counts[ITEMS[loot[0].id].quality]++;
     }
     const high=contract.startsWith('S');
     expect(Object.values(counts)).toEqual(kind==='small'
-      ? high?[140,52,7,1,0]:[130,70,0,0,0]
-      : high?[120,74,5,1,0]:[110,90,0,0,0]);
+      ? high?[140,52,7,1,0]:contract==='C'?[160,40,0,0,0]:[130,70,0,0,0]
+      : high?[120,74,5,1,0]:contract==='C'?[140,60,0,0,0]:[110,90,0,0,0]);
   }
 });
 

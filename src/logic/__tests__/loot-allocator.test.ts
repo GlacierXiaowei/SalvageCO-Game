@@ -130,7 +130,7 @@ describe('loot allocation', () => {
   it('returns a quota failure without inventing new locations', () => {
     const { slots, groundSlots } = fixture(allDecks);
     const result = allocateLoot({ seed: 6, contract: 'C', groundSlots, slots: slots.filter(slot => slot.isTreasureRoom) });
-    expect(result).toEqual({ ok: false, error: { seed: 6, contract: 'C', shortfall: 40000,
+    expect(result).toEqual({ ok: false, error: { seed: 6, contract: 'C', shortfall: 20000,
       violations: [{ code: 'incompatible-quota' }] } });
   });
 
@@ -138,8 +138,8 @@ describe('loot allocation', () => {
     const { slots, groundSlots } = fixture(allDecks);
     const result = allocateLoot({ seed: 6, contract: 'C', groundSlots, slots });
     if (!result.ok) throw new Error(JSON.stringify(result.error));
-    for (const slot of slots) if (slot.tier === 'T3' && upperDecks.some(deck => deck === slot.deck)) {
-      expect(result.containers.some(box => box.slotId === slot.id && low.some(kind => kind === box.kind))).toBe(true);
-    }
+    const keyIds = new Set(slots.filter(s => s.tier === 'T3' && upperDecks.some(deck => deck === s.deck)).map(s => s.id));
+    const filled = result.containers.filter(box => keyIds.has(box.slotId) && low.some(kind => kind === box.kind));
+    expect(filled).toHaveLength(Math.min(keyIds.size, result.containers.length));
   });
 });

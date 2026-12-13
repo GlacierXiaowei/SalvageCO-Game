@@ -1,8 +1,10 @@
 import { ARENA_TUNING, MONSTER_STATS, SAFE_ZONE, surfaceNormal } from '../data/arena-gallery.ts';
-import { len3, offset, type Box, type Passage, type ShipGallery } from '../data/arena-ship-gallery.ts';
+import { offset, type Box, type Passage, type ShipGallery } from '../data/arena-ship-gallery.ts';
 import type { MonsterModelId as Kind } from '../data/monster-models.ts';
 import type { Point } from '../data/ship.ts';
-import { ShipNav, bodies, doorBox, doorClosed, type Node } from './ship-nav3d.ts';
+import { ShipNav, bodies, doorClosed, type Node } from './ship-nav3d.ts';
+import { navigationFrames } from './monster-director.ts';
+import { MONSTER_RESPAWN_RULES } from '../data/monster-spawns.ts';
 
 export const PATROL_RADIUS: Record<Kind, number> = { drowned: 4.5, eel: 8, crab: 5.5, juggernaut: 6.5, spider: 0 };
 export const CHASE_LEASH = 18;
@@ -55,6 +57,12 @@ export interface Brain {
   travelled: number;
   countdown: number;
   repath: number;
+  planDelay: number;
+  leashDelay: number;
+  playerOutside: boolean;
+  probeDelay: number;
+  probeGoal: Point;
+  pending?: { phase: Brain['phase']; goal: Point; face?: number; patrol: boolean; anchor: Point; path: Node[] };
   refresh: number;
   stuck: number;
   stuckCount: number;
@@ -94,12 +102,16 @@ export interface Brain {
 
 export interface Actor { pos: Point; yaw: number; face: number }
 
+const len3 = (a: Point, b: Point) => {
+  const dx = a[0]-b[0], dy = a[1]-b[1], dz = a[2]-b[2];
+  return Math.sqrt(dx*dx + dy*dy + dz*dz);
+};
 const horizontal = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function perceives(nav: ShipNav, k: Kind, actor: Actor, player: Point) {
+export function perceives(nav: ShipNav, k: Kind, actor: Actor, player: Point, visible = nav.sight(actor.pos, player)) {
   const p = actor.pos;
-  if (!nav.sight(p, player)) return false;
+  if (!visible) return false;
   // Spider sense (GDD §12.4 final): 8.0 m 3D sphere within the same room with clear LOS, ignoring the 130° yaw cone.
   if (k === 'spider') {
     const a = nav.region(p);
@@ -132,6 +144,7 @@ export function brainAt(k: Kind, n: Node, ordinal: number): Brain {
   return {
     kind: k, phase: 'patrol', patrolAnchor: n.p, home: n.r.id, lastKnownPos: n.p, path: [], target: n.p, face: n.face,
     unseen: 0, wait: 0, travelled: 0, countdown: INVESTIGATE_TIME, repath: 0, refresh: .25 + (ordinal % 8) / 80,
+    planDelay: 0, leashDelay: 0, playerOutside: false, probeDelay: 0, probeGoal: n.p,
     stuck: 0, stuckCount: 0, sample: n.p, bias: ordinal, relocating: false, probing: false, wanderWait: 0, lookPhase: 0,
     lastPlayerPos: null, lastPlayerDir: [0, 0, 0], evading: false, evadeTimer: 0, doorBlocked: null,
     unreach: 0, stallAnchor: n.p, stallClock: 0, flanking: false, reached: true, grace: 0, graceProbe: 0, graceOpen: false, lock: 0, memory: 0,
@@ -146,22 +159,57 @@ export class ShipAI {
   readonly nav: ShipNav;
   readonly solids: Box[];
   readonly brains = new Map<string, Brain>();
+  private remaining = 2;
+  private waiting = new Set<Brain>();
+  private reserved = new Set<Brain>();
+  private directorFrames = false;
+  private ticked = new Set<Brain>();
+  private validated = new WeakMap<Brain, Point>();
 
   constructor(readonly gallery: ShipGallery, readonly random = Math.random) {
     this.nav = new ShipNav(gallery);
     this.solids = [...gallery.solids];
+    if ('availableRoomIds' in gallery) {
+      navigationFrames.set(gallery.availableRoomIds as ReadonlySet<string>, {
+        beginFrame: () => {
+          this.directorFrames = true;
+          this.beginFrame();
+        },
+        prepareAnchor: (kind, pos) => this.nav.prepareAnchor(MONSTER_RESPAWN_RULES[kind].model, pos),
+      });
+    }
     this.updateDoors(0);
+  }
+
+  private beginFrame() {
+    this.remaining = 2;
+    this.reserved.clear();
+    for (const b of this.waiting) {
+      if (!this.ticked.has(b) || b.pending?.phase !== b.phase) {
+        this.waiting.delete(b);
+        b.pending = undefined;
+      } else if (b.planDelay <= 0 && this.reserved.size < 2) {
+        this.reserved.add(b);
+      }
+    }
+    this.ticked.clear();
   }
 
   /** Doors only block movement and sight when fully closed (!opened && progress <= 0.05). */
   updateDoors(dt: number, _occupants: readonly { pos: Point; half: Point }[] = []) {
+    if (!this.directorFrames && this.ticked.size) this.beginFrame();
+    let changed = false;
     this.solids.length = this.gallery.solids.length;
     for (const d of this.gallery.doors) {
       if (!d.hinged) continue;
       const goal = Number(d.opened);
       d.progress += Math.sign(goal - d.progress) * Math.min(Math.abs(goal - d.progress), dt / .25);
-      if (doorClosed(d)) this.solids.push(doorBox(d));
+      if (doorClosed(d)) {
+        if (d.progress > 0 || dt === 0) changed = true;
+        this.solids.push(this.nav.closedBox(d));
+      }
     }
+    if (changed) this.validated = new WeakMap();
   }
 
   resetDoors() {
@@ -175,6 +223,16 @@ export class ShipAI {
   }
 
   private plan(b: Brain, p: Point, to: Point, patrol = false) {
+    if (b.planDelay > 0 || this.remaining <= this.reserved.size && !this.reserved.has(b)) {
+      this.waiting.add(b);
+      b.pending = { phase: b.phase, goal: to, face: b.aimFace, patrol, anchor: b.patrolAnchor, path: b.path };
+      return b.reached;
+    }
+    this.waiting.delete(b);
+    this.reserved.delete(b);
+    b.pending = undefined;
+    this.remaining--;
+    b.planDelay = .25;
     const route = this.nav.path(b.kind, p, to, d => !patrol || d.opened || horizontal(d.pos, b.patrolAnchor) <= PATROL_RADIUS[b.kind], b.bias, b.aimFace);
     b.path = route.steps;
     while (b.path.length && len3(p, b.path[0].p) < .05 && b.face === b.path[0].face) b.path.shift();
@@ -200,9 +258,7 @@ export class ShipAI {
     let count = 0;
     for (const n of b.path) {
       const seg = len3(prev, n.p);
-      // Fast bound: straight-line distance from anchor is a lower bound; use anchorDistance when approaching leash.
-      const straight = len3(anchor, n.p);
-      const d = straight > CHASE_LEASH - 3 ? this.nav.anchorDistance(b.kind, anchor, n.p) : Math.min(CHASE_LEASH, prevDist + seg);
+      const d = this.nav.anchorNodeDistance(b.kind, anchor, n);
       if (d > CHASE_LEASH && seg > 1e-4) {
         const ratio = Math.max(0, Math.min(1, (CHASE_LEASH - prevDist) / Math.max(d - prevDist, 1e-4)));
         const clipped = offset(prev, offset(n.p, prev, -1), ratio);
@@ -216,6 +272,8 @@ export class ShipAI {
 
   /** Extend last seen position ~1.35m along player's last fleeing direction, keeping it clear and within leash. */
   private probeForward(b: Brain, a: Actor, base: Point): Point {
+    if (b.probeDelay > 0) return b.probeGoal;
+    b.probeDelay = .3;
     const dir = b.lastPlayerDir;
     const flat = Math.hypot(dir[0], dir[2]);
     const e = this.nav.extent(b.kind, a.face < 0 ? -1 : a.face);
@@ -225,22 +283,11 @@ export class ShipAI {
         const cand = offset(base, u, dist);
         const r = this.nav.region(cand);
         if (r && !r.shaft && this.nav.clear(base, cand, e) && this.nav.hasHeadroom(b.kind, cand, r) &&
-          this.nav.anchorDistance(b.kind, b.patrolAnchor, cand) <= CHASE_LEASH) return cand;
+          this.nav.anchorDistance(b.kind, b.patrolAnchor, cand) <= CHASE_LEASH) return b.probeGoal = cand;
       }
     }
-    if (this.nav.anchorDistance(b.kind, b.patrolAnchor, base) <= CHASE_LEASH) return base;
-    // Clamp base toward patrolAnchor inside CHASE_LEASH.
-    const route = this.nav.path(b.kind, b.patrolAnchor, base);
-    if (route.steps.length) {
-      let acc = 0, prev = b.patrolAnchor;
-      for (const n of route.steps) {
-        const seg = len3(prev, n.p);
-        if (acc + seg >= CHASE_LEASH) return offset(prev, offset(n.p, prev, -1), Math.max(0, (CHASE_LEASH - acc) / Math.max(seg, 1e-4)));
-        acc += seg; prev = n.p;
-      }
-      return prev;
-    }
-    return a.pos;
+    // Clip the one investigation plan at the leash, without a second route from home.
+    return b.probeGoal = base;
   }
 
   private enterInvestigate(b: Brain, a: Actor, dest: Point, probe: boolean) {
@@ -256,6 +303,7 @@ export class ShipAI {
     if (probe && len3(a.pos, dest) > .25) {
       b.probing = true;
       this.plan(b, a.pos, dest);
+      if (b.pending) { b.path.length = 0; return; }
       this.clipToLeash(b, a.pos);
       if (b.path.length) b.lastKnownPos = b.path[b.path.length - 1].p;
       else b.probing = false;
@@ -270,11 +318,11 @@ export class ShipAI {
     const r = this.nav.region(a.pos);
     if (!r) return;
     const center = b.lastKnownPos;
-    const choices = this.nav.nodes(b.kind).filter(n =>
+    const choices = this.nav.inRoom(b.kind, r).filter(n =>
       n.r === r && !n.door && n.face < 0 &&
       horizontal(n.p, center) >= 1.0 && horizontal(n.p, center) <= 2.5 &&
       len3(n.p, a.pos) >= .8 && this.nav.safe(n));
-    const pool = choices.length ? choices : this.nav.nodes(b.kind).filter(n =>
+    const pool = choices.length ? choices : this.nav.inRoom(b.kind, r).filter(n =>
       n.r === r && !n.door && n.face < 0 &&
       horizontal(n.p, center) <= 2.6 && len3(n.p, a.pos) >= .6);
     if (!pool.length) return;
@@ -283,7 +331,7 @@ export class ShipAI {
   }
 
   private patrol(b: Brain, a: Actor, dt: number) {
-    if (b.path.length || b.kind === 'spider' && a.face >= 0) return;
+    if (b.pending || b.path.length || b.planDelay > 0 || b.kind === 'spider' && a.face >= 0) return;
     if (b.wait > 0) { b.wait -= dt; return; }
     // A floor spider whose anchor is a wall spot of the room it is in climbs back up to lurk there.
     const wall = b.kind === 'spider' ? this.homeFace(b, a) : undefined;
@@ -295,8 +343,8 @@ export class ShipAI {
       return;
     }
     const radius = PATROL_RADIUS[b.kind];
-    const choices = this.nav.nodes(b.kind).filter(n =>
-      !n.door && n.face < 0 && len3(n.p, b.patrolAnchor) <= radius && len3(n.p, a.pos) > .8);
+    const choices = this.nav.around(b.kind, b.patrolAnchor, radius).filter(n =>
+      !n.door && n.face < 0 && len3(n.p, a.pos) > .8);
     if (choices.length) {
       let pool = choices;
       if (b.kind === 'eel') {
@@ -328,6 +376,7 @@ export class ShipAI {
       this.plan(b, a.pos, n.p);
       b.relocating = true;
     }
+    if (b.pending) return;
     if (!b.path.length) {
       const r = this.nav.region(a.pos);
       if (!r) return;
@@ -361,7 +410,7 @@ export class ShipAI {
     const room = this.nav.region(a.pos);
     const start = this.nav.startNode(b.kind, a.pos, -1);
     const pool = this.nav.reachableAround(b.kind, start, 6).filter(n => n.face < 0 && !n.door && len3(n.p, a.pos) >= 1.0 &&
-      this.nav.anchorDistance(b.kind, b.patrolAnchor, n.p) <= CHASE_LEASH);
+      this.nav.anchorNodeDistance(b.kind, b.patrolAnchor, n) <= CHASE_LEASH);
     const here = horizontal(a.pos, player);
     let best: Node | undefined, score = Infinity;
     for (const n of pool) {
@@ -627,6 +676,7 @@ export class ShipAI {
     const side: [number, number, number] = [0, 0, 0];
     const sideSign = b.bias % 2 === 0 ? 1 : -1;
     const shove = (from: Point, min: number, share: number, tangent: boolean) => {
+      if (Math.abs(a.pos[0] - from[0]) >= min || Math.abs(a.pos[2] - from[2]) >= min) return;
       const gap = len3(a.pos, from);
       if (gap >= min) return;
       // Exactly overlapping bodies split along a per-monster bearing so the pair never stays glued.
@@ -642,7 +692,11 @@ export class ShipAI {
         }
       }
     };
-    for (const o of others) shove(o, Math.max(.7, body.width * BODY_GAP), .5, true);
+    const gap = Math.max(.7, body.width * BODY_GAP);
+    for (let i = 0; i < others.length; i++) {
+      const o = others[i];
+      if (Math.abs(a.pos[0]-o[0]) < gap && Math.abs(a.pos[2]-o[2]) < gap) shove(o, gap, .5, true);
+    }
     if (b.kind !== 'eel') shove(player, Math.min(PLAYER_RADIUS + body.width * .4, MONSTER_STATS[b.kind].reach * .8), 1, false);
     const project = (v: [number, number, number]) => {
       if (a.face >= 0) {
@@ -650,6 +704,7 @@ export class ShipAI {
         for (let i = 0; i < 3; i++) v[i] -= n[i] * d;
       } else if (body.mode !== 'swim3d') v[1] = 0;
     };
+    if (!away[0] && !away[1] && !away[2] && !side[0] && !side[2]) return;
     project(away); project(side);
     const combined: Point = [away[0] + side[0], away[1] + side[1], away[2] + side[2]];
     const tryMove = (v: Point) => {
@@ -668,14 +723,23 @@ export class ShipAI {
 
   tick(b: Brain, a: Actor, player: Point, dt: number, alert: boolean, speed: number, canAttack: boolean,
     others: readonly Point[], hit = false, alertPos: Point | null = null, canHurt = true) {
+    // Standalone arena ticks have no residency director.
+    if (!this.directorFrames && this.ticked.has(b)) this.beginFrame();
+    this.ticked.add(b);
+    b.planDelay -= dt;
+    b.repath -= dt;
+    b.leashDelay -= dt;
+    b.probeDelay -= dt;
     b.swimClock += dt;
     // Self-heal if nudged slightly off nav clearance (e.g., doorway scrape or knockback); preserve active wall-hinge transitions.
     const nextStep = b.path[0];
     const midTransition = !!nextStep && (nextStep.face !== a.face || !!nextStep.hinge);
     const checkFace = midTransition && nextStep.face >= 0 ? nextStep.face : a.face;
-    if (!midTransition || !this.nav.isValid(b.kind, a.pos, checkFace, true)) {
+    if (midTransition ? !this.nav.isValid(b.kind, a.pos, checkFace, true) :
+        this.validated.get(b) !== a.pos || a.face !== b.face) {
       const safe = this.nav.projectSafe(b.kind, a.pos, a.face);
       if (safe.projected) { a.pos = safe.pos; a.face = safe.face; b.face = safe.face; }
+      this.validated.set(b, a.pos);
     }
     const tickStartPos = a.pos, tickStartDist = len3(a.pos, player);
 
@@ -686,11 +750,26 @@ export class ShipAI {
       alert = false;
       if (b.phase === 'chase') this.enterWatch(b, player);
     }
+    if (b.pending && (b.pending.phase !== b.phase || b.pending.anchor !== b.patrolAnchor || b.pending.path !== b.path)) {
+      b.pending = undefined;
+      this.waiting.delete(b);
+      this.reserved.delete(b);
+    }
+    if (b.pending && b.planDelay <= 0 && (this.reserved.has(b) || this.remaining > this.reserved.size)) {
+      const request = b.pending;
+      const face = b.aimFace;
+      b.aimFace = request.face;
+      b.reached = this.plan(b, a.pos, request.goal, request.patrol);
+      b.aimFace = face;
+      b.repath = b.refresh;
+      if (b.phase === 'chase' || b.probing) this.clipToLeash(b, a.pos);
+      if (b.probing && b.path.length) b.lastKnownPos = b.path[b.path.length - 1].p;
+    }
     this.keepApart(b, a, player, others, dt);
     const visible = this.nav.sight(a.pos, player);
     // Point-blank with a clear line (and a body that could actually hurt the player from here) counts as being seen.
     const pointBlank = !safeZone && visible && canHurt && len3(a.pos, player) <= CLOSE_LOCK;
-    const seen = !safeZone && (pointBlank || perceives(this.nav, b.kind, a, player));
+    const seen = !safeZone && (pointBlank || perceives(this.nav, b.kind, a, player, visible));
     // Spider aggro hysteresis: once chasing, keep pursuit while visible up to the 18 m chase leash (no instant drop at 8–12 m).
     const live = len3(player, a.pos) <= (b.kind === 'spider' ? CHASE_LEASH : LIVE_RANGE);
     b.lock = Math.max(0, b.lock - dt);
@@ -728,16 +807,17 @@ export class ShipAI {
     // During grace, sight alone re-aggroes only if the player became reachable; that path query is throttled.
     if (b.grace > 0 && b.phase !== 'chase' && (seen || alert) && !hit && b.graceProbe <= 0) {
       b.graceProbe = GRACE_PROBE;
-      b.graceOpen = canHurt && this.nav.path(b.kind, a.pos, player).reached;
+      b.graceOpen = canHurt && this.nav.reachable(b.kind, a.pos, player);
     }
     const graceBlocks = b.grace > 0 && !hit && !b.graceOpen;
     // Wake up / resume chase on sight, hit, or combat sound/ally call.
     if (b.phase !== 'chase' && (hit || alert || seen) && !graceBlocks) {
       const targetPos = (seen || hit || visible) ? player : (alertPos ?? player);
       const anchorDistNow = this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos);
-      const anchorDistTarget = this.nav.anchorDistance(b.kind, b.patrolAnchor, targetPos);
       const withinBudget = hit || pointBlank || b.phase === 'patrol' ||
-        ((live || !!alertPos) && anchorDistNow < CHASE_LEASH - .15 && (anchorDistTarget <= CHASE_LEASH + 1.5 || this.nav.path(b.kind, a.pos, targetPos).reached));
+        ((live || !!alertPos) && anchorDistNow < CHASE_LEASH - .15 &&
+          (this.nav.anchorDistance(b.kind, b.patrolAnchor, targetPos) <= CHASE_LEASH + 1.5 ||
+            this.nav.reachable(b.kind, a.pos, targetPos)));
       if (withinBudget) {
         b.travelled = anchorDistNow;
         b.phase = 'chase';
@@ -746,7 +826,12 @@ export class ShipAI {
         b.evading = false;
         b.evadeTimer = 0;
         b.unseen = 0;
-        b.repath = 0;
+        b.repath = Math.max(0, b.planDelay);
+        b.leashDelay = 0;
+        b.playerOutside = false;
+        this.waiting.delete(b);
+        this.reserved.delete(b);
+        b.pending = undefined;
         b.lastKnownPos = targetPos;
         b.path = [];
         b.aimFace = undefined;
@@ -773,7 +858,7 @@ export class ShipAI {
           b.evading = false;
           b.evadeTimer = 0;
           b.unseen = 0;
-          if ((b.repath -= dt) <= 0 || !b.path.length) {
+          if (b.repath <= 0 && !b.pending) {
             b.repath = b.refresh;
             const stand = this.nav.nearest(b.kind, offset(blocker.pos, [0, bodies[b.kind].height / 2, 0]), n => n.r === aRegion && !n.door);
             if (stand && len3(a.pos, stand.p) > .35) this.plan(b, a.pos, stand.p);
@@ -782,7 +867,8 @@ export class ShipAI {
         } else if (hit || visible || b.evading) {
           // Player sniping from afar outside an impassable door: immediately sidestep to LOS-broken cover inside the room!
           b.unseen = 0;
-          if (!b.evading || ((hit || visible) && !b.path.length)) {
+          if ((!b.evading || ((hit || visible) && !b.path.length)) && b.repath <= 0 && !b.pending) {
+            b.repath = b.refresh;
             const cover = this.nav.findCover(b.kind, a.pos, player, aRegion);
             b.evading = true;
             b.evadeTimer = 3.2;
@@ -802,17 +888,21 @@ export class ShipAI {
       } else {
         b.evading = false;
         b.unseen = visible ? 0 : b.unseen + dt;
-        const anchorDist = b.repath <= 0 ? this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos) : b.travelled;
-        b.travelled = anchorDist;
-        const playerOutOfLeash = b.travelled >= CHASE_LEASH - .05 &&
-          this.nav.anchorDistance(b.kind, b.patrolAnchor, player) > CHASE_LEASH;
+        if (b.repath <= 0 && !b.pending && b.leashDelay <= 0) {
+          b.travelled = this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos);
+          if (b.travelled < CHASE_LEASH - .05) b.leashDelay = .2;
+        }
+        if (b.travelled >= CHASE_LEASH - .05 && b.leashDelay <= 0) {
+          b.playerOutside = this.nav.anchorDistance(b.kind, b.patrolAnchor, player) > CHASE_LEASH;
+          b.leashDelay = .2;
+        }
+        const playerOutOfLeash = b.travelled >= CHASE_LEASH - .05 && b.playerOutside;
         if (!live || b.lock <= 0 && (b.unseen >= 3 || playerOutOfLeash)) {
           const probeDest = this.probeForward(b, a, b.lastPlayerPos ?? b.lastKnownPos);
           this.enterInvestigate(b, a, probeDest, true);
-        } else if ((b.repath -= dt) <= 0 && (!b.flanking || !b.path.length) &&
+        } else if (b.repath <= 0 && !b.pending && (!b.flanking || !b.path.length) &&
           (!b.path.length || (tracking && len3(player, b.target) > .35) || (alert && alertPos && len3(alertPos, b.target) > .6))) {
           b.repath = b.refresh;
-          b.travelled = this.nav.anchorDistance(b.kind, b.patrolAnchor, a.pos);
           const observed = tracking || alert;
           const perch = tracking ? this.spiderApproach(b, a, player) : undefined;
           const chaseGoal = perch?.node ? perch.node.p : tracking ? player : (alertPos ?? b.lastKnownPos);
@@ -822,9 +912,9 @@ export class ShipAI {
           else reached = !perch && tracking && this.directSwim(b, a, chaseGoal) || this.plan(b, a.pos, chaseGoal);
           b.flanking = false;
           b.reached = reached;
-          this.clipToLeash(b, a.pos);
+          if (!b.pending) this.clipToLeash(b, a.pos);
           if (observed) b.lastKnownPos = perch ? player : b.path.length ? b.path[b.path.length - 1].p : (tracking ? player : chaseGoal);
-          if (!reached && !b.path.length && !tracking) {
+          if (!b.pending && !reached && !b.path.length && !tracking) {
             const probeDest = this.probeForward(b, a, b.lastKnownPos);
             this.enterInvestigate(b, a, probeDest, true);
           }
@@ -856,7 +946,7 @@ export class ShipAI {
 
     if (b.phase === 'investigate') {
       if (b.probing) {
-        if (!b.path.length || len3(a.pos, b.lastKnownPos) <= .35) {
+        if (!b.pending && (!b.path.length || len3(a.pos, b.lastKnownPos) <= .35)) {
           b.probing = false;
           b.path = [];
           b.wanderWait = .25;
@@ -866,7 +956,7 @@ export class ShipAI {
         b.countdown = Math.max(0, b.countdown - dt);
         if (b.countdown > 0) {
           b.lookPhase += dt;
-          if (!b.path.length) {
+          if (!b.path.length && !b.pending) {
             // Gently scan left and right while pausing between investigative steps.
             a.yaw = wrapAngle(a.yaw + Math.cos(b.lookPhase * 2.1) * 1.15 * dt);
             b.wanderWait -= dt;
@@ -935,6 +1025,7 @@ export class ShipAI {
       b.path.shift();
     }
     b.face = a.face;
+    if (!midTransition && a.face < 0) this.validated.set(b, a.pos);
     if (b.kind === 'eel') a.pos = this.nav.resolveEelMouth(a.pos, a.yaw, 6.5 * dt);
     // Verify genuine chase movement / closing progress after keepApart + stepToward so teammate stalls still accumulate `unreach`.
     if (b.phase === 'chase' && !unreachTicked && !b.evading && (visible || hit)) {
@@ -963,11 +1054,12 @@ export class ShipAI {
 
     b.stuck += dt;
     if (b.stuck >= .45) {
-      if (len3(a.pos, b.sample) < .10 && b.path.length) {
+      if (!b.pending && b.planDelay <= 0 && len3(a.pos, b.sample) < .10 && b.path.length) {
         b.stuckCount++;
         b.bias++;
         if (b.stuckCount >= 2 && b.path.length > 1) b.path.shift();
         this.plan(b, a.pos, b.target, b.phase === 'patrol');
+        if (b.phase === 'chase' && !b.pending) this.clipToLeash(b, a.pos);
       } else {
         b.stuckCount = 0;
       }

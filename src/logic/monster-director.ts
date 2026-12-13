@@ -10,6 +10,13 @@ import { createRng, pick, type Rng } from './loot.ts';
 import { distance } from './navigation.ts';
 
 export const MONSTER_RESIDENCY_RADIUS = 36;
+
+// The layout's room set is shared by its ShipAI and director. Residency runs once per
+// rendered frame, unlike combat, which may run several fixed steps in that frame.
+export const navigationFrames = new WeakMap<ReadonlySet<string>, {
+  beginFrame(): void;
+  prepareAnchor(kind: MonsterKind, pos: Point): void;
+}>();
 const MAX_SAMPLE_ATTEMPTS = 5;
 const RESPAWN_RETRY_DELAY = 5;
 
@@ -89,8 +96,11 @@ export class MonsterDirector {
     { B2: {}, B1: {}, L0: {}, 'L+1': {}, 'L+2': {} };
   private time = 0;
   private nextId = 1;
+  private readonly beginNavigationFrame?: () => void;
 
   constructor({ seed, contract, sampleRoomPosition, rng = createRng(seed), availableRoomIds }: MonsterDirectorOptions) {
+    const navigation = availableRoomIds && navigationFrames.get(availableRoomIds);
+    this.beginNavigationFrame = navigation?.beginFrame;
     this.seed = seed;
     this.contract = contract;
     this.rng = rng;
@@ -100,6 +110,8 @@ export class MonsterDirector {
       (atLeast(contract, 'A') || UPPER_SPAWN_DECKS.includes(room.deck)) &&
       (availableRoomIds ? availableRoomIds.has(room.id) : !room.needsOpenContainer));
     this.planFirstSpawn();
+    // Initial wave preparation belongs to loading, outside the two-plan frame budget.
+    if (navigation) for (const m of this.monsters.values()) navigation.prepareAnchor(m.kind, m.pos);
   }
 
   get records(): ReadonlyMap<number, Readonly<MonsterRecord>> { return this.monsters; }
@@ -159,6 +171,7 @@ export class MonsterDirector {
   }
 
   stepResidency(players: readonly Point[], maxSpawnsPerFrame: number, renderingDeath?: (id: number) => boolean) {
+    this.beginNavigationFrame?.();
     const toLoad: Readonly<MonsterRecord>[] = [], toUnload: Readonly<MonsterRecord>[] = [];
     for (const [id, monster] of this.monsters) {
       if (!monster.alive) {

@@ -223,6 +223,10 @@ const fixedCount = (value: number): Chance<number>[] => [{ value, probability: 1
 const bronzeQuality: Chance<Quality>[] = [{ value: 'blue', probability: 0.4 }, { value: 'purple', probability: 0.6 }];
 const premiumGold = ['pearl', 'seal', 'clipper'] as const;
 // GDD §6.4 七档容器与掉落。
+export const C_QUALITY: typeof BASIC_QUALITY = {
+  small: [{ value: 'white', probability: .80 }, { value: 'blue', probability: .20 }],
+  locker: [{ value: 'white', probability: .70 }, { value: 'blue', probability: .30 }],
+};
 export const BASIC_QUALITY: Record<'small' | 'locker', Chance<Quality>[]> = {
   small: [{ value: 'white', probability: .65 }, { value: 'blue', probability: .35 }],
   locker: [{ value: 'white', probability: .55 }, { value: 'blue', probability: .45 }],
@@ -259,7 +263,7 @@ export interface ContractRule {
   /** 小货匣与柜子合计。 */
   ordinary: Range; bronze: Range; gold: Range; platinum: Range; safe: Range; ruby: Range;
   /** 「按概率刷」：命中后才按对应范围刷，否则为 0。 */
-  chance?: Partial<Record<'gold' | 'safe' | 'ruby', number>>;
+  chance?: Partial<Record<'bronze' | 'gold' | 'safe' | 'ruby', number>>;
   decks: readonly LootDeck[];
   total: Range;
   ground: Range;
@@ -278,8 +282,8 @@ const upperDecks = ['L0', 'L+1', 'L+2'] as const;
 const allDecks = ['L0', 'B1', 'B2', 'L+1', 'L+2'] as const;
 // GDD §4.8.2：宝藏房的双箱计入本表，各档与总数需同时达标。
 export const CONTRACTS: Record<ContractId, ContractRule> = {
-  C: { id: 'C', fee: 0, decks: upperDecks, ordinary: [7, 10], bronze: [0, 1], gold: none,
-    platinum: none, safe: none, ruby: none, ground: [1, 2], total: [7, 11], minValue: 40000, treasure: null },
+  C: { id: 'C', fee: 0, decks: upperDecks, ordinary: [5, 7], bronze: [0, 1], gold: none,
+    platinum: none, safe: none, ruby: none, chance: { bronze: .3 }, ground: [1, 2], total: [5, 8], minValue: 20000, treasure: null },
   B: { id: 'B', fee: 5000, decks: upperDecks, ordinary: [8, 11], bronze: [2, 3], gold: [0, 1],
     platinum: none, safe: none, ruby: none, chance: { gold: 0.4 }, ground: [1, 2], total: [10, 15],
     minValue: 110000, treasure: null },
