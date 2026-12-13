@@ -2,7 +2,7 @@ import { ARSENAL } from '../../src/data/combat-arsenal.ts';
 import { CORE_POTENTIAL_LEVELS, FIRST_POTENTIAL_UPGRADE_COST, RESERVE_FLOOR, type PotentialUpgradeRejection } from '../../src/logic/core-potential.ts';
 import { creditAmount, creditCopy, popButton, popConfirmModal, popPanel, type UiFactoryContext } from './components.ts';
 import { chamferPolygonPath, el, vectorPath } from './pop-plate.ts';
-import { potentialMoney, potentialPercent } from './potential-page.ts';
+import { potentialMoney, potentialPercent, potentialStaminaCostCopy } from './potential-page.ts';
 import { COLORS, POTENTIAL_LAYOUT, TREASURE_LAYOUT } from './tokens.ts';
 
 const levels = CORE_POTENTIAL_LEVELS.swimmer;
@@ -67,9 +67,9 @@ function overview(ctx: UiFactoryContext, level: number) {
   for (const spec of levels.slice(1)) {
     const row = el(ctx, 'div', 'potential-level-row');
     if (spec.level === level) row.dataset.currentLevel = 'true';
-    const recovery = spec.recoveryReduction ? '    耐力恢复时间 -' + potentialPercent(spec.recoveryReduction) : '';
-    const bonuses = '游泳速度 +' + potentialPercent(spec.speedBonus) + '    加速耐力 +' +
-      potentialPercent(spec.staminaBonus) + recovery;
+    const recovery = spec.recoveryReduction ? '    体力恢复时间 -' + potentialPercent(spec.recoveryReduction) : '';
+    const bonuses = '游泳速度 +' + potentialPercent(spec.speedBonus) + '    ' +
+      potentialStaminaCostCopy(spec.staminaBonus) + recovery;
     const skill = spec.level === 1
       ? '解锁主动技能 [突飞猛进]，冷却 ' + spec.cooldownSeconds + ' 秒'
       : '主动技能突飞猛进，冷却 ' + spec.cooldownSeconds + ' 秒';
