@@ -21,7 +21,7 @@
 | S15 新手引导与开局模式 | [教学地图数据](src/data/tutorial-ship.ts)、[冻结文案](src/data/tutorial-copy.ts)、[关卡与波次](src/logic/tutorial-scene.ts)、[流程控制器](assets/ui/tutorial-flow-controller.ts)、[引导框](assets/ui/tutorial-overlay.ts)、[引导框 Token](assets/ui/tokens/tutorial.ts)、[开局配置](src/logic/game-mode.ts) | [教学关测试](src/logic/__tests__/tutorial-scene.test.ts)、[引导逻辑测试](src/logic/__tests__/tutorial-flow.test.ts)、[引导流程测试](assets/ui/__tests__/tutorial-flow.test.ts)、[引导框测试](assets/ui/__tests__/tutorial-overlay.test.ts)、[入局与夜视仪测试](assets/player/__tests__/tutorial-entry.test.ts)、[模式测试](src/logic/__tests__/game-mode.test.ts) |
 | UI-T7 深海秘宝 | [抽奖与保底](src/logic/treasure-gacha.ts)、[抽奖机](assets/ui/treasure-page.ts)、[Token](assets/ui/tokens/treasure.ts)、[样式](assets/ui/styles/08-treasure.css) | [抽奖与存档测试](src/logic/__tests__/treasure-gacha.test.ts)、[界面流程测试](assets/ui/__tests__/treasure-flow.test.ts) |
 | UI-T8 核心潜能 | [成长与携带](src/logic/core-potential.ts)、[潜能页](assets/ui/potential-page.ts)、[说明与详细弹窗](assets/ui/potential-modals.ts)、[页面交互](assets/ui/potential-flow.ts)、[Token](assets/ui/tokens/potential.ts)、[页面样式](assets/ui/styles/08-potential.css)、[弹窗样式](assets/ui/styles/08-potential.modals.css) | [成长与存档测试](src/logic/__tests__/core-potential.test.ts)、[潜能流程测试](assets/ui/__tests__/potential-flow.test.ts)、[整备台流程测试](assets/ui/__tests__/contract-flow.test.ts) |
-| S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[常驻播放](src/view/sound-view.ts)、[探索音效](src/view/dive-audio.ts)、[战斗与怪物音效](src/view/combat-audio.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[探索音效测试](src/logic/__tests__/dive-audio.test.ts)、[战斗音效测试](src/logic/__tests__/combat-audio.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
+| S16 音效 | [音效表](src/data/sounds.ts)、[触发规则](src/logic/sound-cues.ts)、[常驻播放](src/view/sound-view.ts)、[探索音效](src/view/dive-audio.ts)、[战斗与怪物音效](src/view/combat-audio.ts)、[BGM 播放器](assets/ui/bgm-player.ts) | [音效测试](src/logic/__tests__/sounds.test.ts)、[探索音效测试](src/logic/__tests__/dive-audio.test.ts)、[战斗音效测试](src/logic/__tests__/combat-audio.test.ts)、[BGM 播放器测试](assets/ui/__tests__/bgm-player.test.ts)、[音频设置测试](assets/ui/__tests__/audio-settings.test.ts)、[大厅循环脚本](scripts/hub-loop.mjs) |
 | S17 构建、发布 | [ForgeaX 配置](forge.json)、[工程命令](package.json)、[造化初始化](assets/runtime/zaohua-platform-init.js) | [根插件和 UI 导入测试](assets/__tests__/starter.test.ts)、[工程约定](AGENTS.md) |
 
 ### 试验场与测试房间速查表
@@ -156,7 +156,7 @@ pnpm exec forgeax project preview --port 4178
 | src/view/combat-view.ts | 战斗显示层：鮟鱇（体素网格 + 诱饵灯点光，死后换成不发光的网格）、射出去的叉子、第一人称的手和工具（挥击 / 后坐 / 换弹动作）。只读 `combat.ts` 的状态，只在潜水画面存在 |
 | src/view/sound-view.ts | 常驻音频播放与音量控制：UI 2D 非定位音、空间/循环声源、电鳗三维声源，并每帧驱动 [dive-audio.ts](src/view/dive-audio.ts) 与 [combat-audio.ts](src/view/combat-audio.ts) |
 | src/view/dive-audio.ts、src/view/combat-audio.ts | 纯状态差分追踪器：拾取/丢弃/开箱/受伤、五把武器、道具、材质命中与五怪三维攻击音效命令生成 |
-| assets/audio/*.wav、*.wav.meta.json | 已导入的 69 个单声道 PCM16 WAV 与资源描述（`playback: 'buffer'`）。导入后在 `src/data/sounds.ts` 与 `src/logic/sound-cues.ts` 登记 |
+| assets/audio/*.wav、*.ogg、*.meta.json | 已导入的 69 个单声道 PCM16 WAV（`sfx`）与 5 轨立体声 Vorbis OGG BGM（由 `ui.pack.ts` 预拉、`bgm-player.ts` 播放）。全部在 `src/data/sounds.ts` 登记 |
 | src/view/types.ts | `SalvagePlayer` 服务类型（含 `alert`、`sound`） |
 | assets/shared/asset-refs.ts、scene-refs.ts | GUID；`resolveGameEntity`（必有）与 `findGameEntity`（可选）按键取场景实体 |
 
