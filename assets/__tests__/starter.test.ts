@@ -25,7 +25,7 @@ it('preserves native roots and builds real whitebox geometry', async () => {
     bloom: BLOOM_DISABLED,
     bloomIntensity: 0,
   });
-  expect(scene.entities.sun.components.DirectionalLight).toMatchObject(RENDER.sunShadow);
+  expect(scene.entities.sun.components.DirectionalLight).toMatchObject({ ...RENDER.sunShadow, ...RENDER.diveSunShadow });
   expect(scene.entities.headlamp.components.SpotLight).toMatchObject({ castShadow: false, range: HEADLAMP.range });
   const fillLight = scene.entities.headlampFill.components.PointLight as { range: number; intensity: number };
   expect(scene.entities.headlampFill.components.PointLightShadow).toBeUndefined();

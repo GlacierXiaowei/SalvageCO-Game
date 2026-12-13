@@ -237,7 +237,7 @@ export function freighterPack(group:keyof typeof ROOM_GROUPS|HullGroup) {
       const out:Record<string,MeshAsset>={};
       for(const [key,model] of freighterModels(group)){
         const geometry=meshVoxels(voxelizeModel(model),model.unit*SEAM_OVERLAP);
-        const mesh=voxelMeshAsset(transformL0CargoMesh(key,geometry));
+        const mesh=voxelMeshAsset(transformL0CargoMesh(key,geometry),true);
         if(!mesh.ok) return mesh;
         out[`mesh/${key}`]=mesh.value;
       }

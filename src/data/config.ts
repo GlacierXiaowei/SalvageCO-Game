@@ -112,7 +112,7 @@ export const HEADLAMP = {
  * - antialias: 默认 'fxaa'（后续设置页提供 3 档：'none' 关 / 'fxaa' 低 / 'msaa' 高）。
  * - ssr: 禁用屏幕空间反射（体素全哑光且无反射需求）。
  * - ao: 半分辨率 GTAO 轻柔接触阴影，显式锁定 'high' 保持既有画面（后续设置页提供 'medium' / 'high' 两档，不提供关闭）。
- * - sunShadow: 主光低分辨率 2 级联软阴影（夜视仪模式下关闭）；头灯与点光不投影。
+ * - sunShadow: 通用主光阴影；diveSunShadow 覆写正式下潜的级联与距离（夜视仪关闭投影）。
  */
 export const RENDER = {
   antialias: 'fxaa' as 'none' | 'fxaa' | 'msaa',
@@ -132,6 +132,7 @@ export const RENDER = {
     shadowDistance: 36,
     normalBias: 0.06,
   },
+  diveSunShadow: { cascadeCount: 1, shadowDistance: 16 },
 } as const;
 /**
  * 水下低能见度剔除（性能硬约束 13）：潜水时相机的远裁剪面收到「雾的尽头 + farMargin」，再远的东西已经完全沉进雾色里，

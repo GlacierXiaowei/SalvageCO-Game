@@ -104,12 +104,13 @@ function galleryEntities(): Record<string, SceneEntity> {
 const ANTIALIAS_VALUE = { none: ANTIALIAS_NONE, fxaa: ANTIALIAS_FXAA, msaa: ANTIALIAS_MSAA } as const;
 const TONEMAP_VALUE = { neutral: TONEMAP_NEUTRAL } as const;
 
-function makeRigEntities(): Record<string, SceneEntity> {
+function makeRigEntities(dive = false): Record<string, SceneEntity> {
   const air = ATMOSPHERE.hub;
   return {
     sun: { components: { DirectionalLight: {
       direction: [-0.42, -0.8, -0.43], color: [...LIGHT_COLORS.sun], intensity: air.sun,
       ...RENDER.sunShadow,
+      ...(dive ? RENDER.diveSunShadow : {}),
     } } },
     ambient: { components: { Skylight: { color: [...LIGHT_COLORS.sky], groundColor: [...LIGHT_COLORS.ground], intensity: air.sky } } },
     fog: { components: { Fog: { mode: FogModeValue.linear, color: air.fogColor, near: air.fogNear, far: air.fogFar } } },
@@ -138,7 +139,7 @@ function makeRigEntities(): Record<string, SceneEntity> {
 }
 
 export function makeDiveScene(): SceneAsset {
-  return { kind: 'scene', entities: makeRigEntities() };
+  return { kind: 'scene', entities: makeRigEntities(true) };
 }
 export const makeScene = makeDiveScene;
 

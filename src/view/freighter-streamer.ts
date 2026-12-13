@@ -1,6 +1,6 @@
 import type { Plugin } from '@forgeax/engine/plugin';
 import { type EntityHandle } from '@forgeax/engine/ecs';
-import { MeshFilter, MeshRenderer, PointLight, SpotLight } from '@forgeax/engine/render';
+import { MeshFilter, MeshRenderer, PointLight, ShadowParticipation, SpotLight } from '@forgeax/engine/render';
 import { Name, Transform } from '@forgeax/engine/scene';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue } from '@forgeax/engine/physics';
 import { lightColor } from '../data/palette.ts';
@@ -53,8 +53,16 @@ export function isEntryPiece(p:Piece){
   return Math.hypot(x-BOARDING[0],y-BOARDING[1],z-BOARDING[2])<=10;
 }
 
+export function divePieceRange(p:Pick<Piece,'key'|'outside'>){
+  // Seabed tiles stream by distance to their origin, not the tile edge.
+  if(p.key.startsWith('seabed-'))return 65;
+  return p.outside||p.key.startsWith('rm-l')||p.key.startsWith('reef-')?32:31;
+}
+
+const receiveOnlyShadow={component:ShadowParticipation,data:{cast:false,receive:true}};
+
 export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],originX:number,mediumLab:boolean,
-  report?:(loaded:number,total:number)=>void, aiGallery?:ShipGallery, collisionDebug=false){
+  report?:(loaded:number,total:number)=>void, aiGallery?:ShipGallery, collisionDebug=false, diveShadows=false){
   const {world,assets:assetsApi,salvagePlayer:player}=ctx;
   if(!assetsApi)throw new Error('Freighter requires assets');
   type Mesh=ReturnType<Awaited<ReturnType<typeof assetsApi.load<'mesh'>>>['unwrap']>;
@@ -197,10 +205,11 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
 
     const fixed:EntityHandle[]=[];
     staticBodies.set(p,fixed);
+    const shadow=diveShadows&&!p.diveShadowCaster?[receiveOnlyShadow]:[];
     if(p.deckSize){
       const pos=add(p.pos,[originX,0,0]);
       entities.push(world.spawn({component:Transform,data:{pos,scale:p.deckSize}},
-        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}}).unwrap());
+        {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}},...shadow).unwrap());
       schedule(p,fixed,1,()=>world.spawn({component:Transform,data:{pos}},
         {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
         {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:p.deckSize!.map(n=>n/2)}}).unwrap(),()=>gap(p));
@@ -214,7 +223,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
         {component:Transform,data:{pos:add(plate.pos,[originX,0,0]),scale:plate.size}},
         {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{materials:[deckMaterial]}},
         {component:RigidBody,data:{type:RigidBodyTypeValue.static}},
-        {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:[.5,.5,.5]}}).unwrap();
+        {component:Collider,data:{shape:ColliderShapeValue.cuboid,halfExtents:[.5,.5,.5]}},...shadow).unwrap();
       },()=>gap(p));
       return;
     }
@@ -223,7 +232,7 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
     entities.push(world.spawn({component:Name,data:{value:`Freighter ${p.key}`}},
       {component:Transform,data:{pos:position([0,0,0]),quat:p.meshQuat??quat}},
       {component:MeshFilter,data:{assetHandle:mesh}},{component:MeshRenderer,data:{
-        materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}}).unwrap());
+        materials:matteCabin ? materials.map(()=>materials[0]) : [...materials]}},...shadow).unwrap());
     if(p.exhibit) attachContainerPart(world,entities[0],p.exhibit.kind,p.exhibit.part);
     const moving:{entity:EntityHandle;local:V3;heading:number}[]=[];
     if(p.opened!==undefined)moving.push({entity:entities[0],local:[0,0,0],heading:0});
@@ -333,7 +342,8 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       if(mounted.get(p)!==entry)return;
       const angle=(yaw+(s.yaw??0))/2;
       entities.push(world.spawn({component:Transform,data:{pos:position(s.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
-        {component:MeshFilter,data:{assetHandle:sm}},{component:MeshRenderer,data:{materials:[mat]}}).unwrap());
+        {component:MeshFilter,data:{assetHandle:sm}},{component:MeshRenderer,data:{materials:[mat]}},
+        ...(diveShadows?[receiveOnlyShadow]:[])).unwrap());
     }
 
     for(const d of parts.decals){
@@ -345,7 +355,8 @@ export function createFreighterStream(ctx:Context,config:Config,pieces:Piece[],o
       if(mounted.get(p)!==entry)return;
       const angle=(yaw+d.yaw)/2;
       entities.push(world.spawn({component:Transform,data:{pos:position(d.pos),quat:[0,Math.sin(angle),0,Math.cos(angle)]}},
-        {component:MeshFilter,data:{assetHandle:dm}},{component:MeshRenderer,data:{materials:[mat]}}).unwrap());
+        {component:MeshFilter,data:{assetHandle:dm}},{component:MeshRenderer,data:{materials:[mat]}},
+        ...(diveShadows?[receiveOnlyShadow]:[])).unwrap());
       if(p.opened!==undefined)moving.push({entity:entities[entities.length-1],local:d.pos,heading:d.yaw});
     }
   }

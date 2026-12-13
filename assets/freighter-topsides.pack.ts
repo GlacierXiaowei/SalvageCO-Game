@@ -26,7 +26,7 @@ export default definePack({schemaVersion:'2.0.0',packageId:PACKAGE_IDS.topsides,
       }
       mesh.quads+=trim.quads;
     }
-    const asset=voxelMeshAsset(transformL0CargoMesh(key,mesh));
+    const asset=voxelMeshAsset(transformL0CargoMesh(key,mesh),true);
     if(!asset.ok)return asset;
     out['mesh/'+key]=asset.value;
   }

@@ -19,7 +19,11 @@ it('authors separate dive, gallery and lab assets with no old hub entities', asy
   expect(Object.keys(makeScene().entities).find(key => /^(hub-|lab-|gallery-)/.test(key))).toBeUndefined();
   const baked = (await scenePack.build(undefined as never)).unwrap();
   expect(Object.keys(baked).sort()).toEqual(['scene/dive', 'scene/gallery', 'scene/lobby', 'scene/room-lab']);
-  expect(baked['scene/lobby']).toEqual(makeScene());
+  expect(baked['scene/dive']).toEqual(makeScene());
+  expect((baked['scene/dive'] as SceneAsset).entities.sun.components.DirectionalLight)
+    .toMatchObject({ cascadeCount: 1, shadowDistance: 16, mapSize: 512, normalBias: 0.06 });
+  expect((baked['scene/lobby'] as SceneAsset).entities.sun.components.DirectionalLight)
+    .toMatchObject({ cascadeCount: 2, shadowDistance: 36, mapSize: 512, normalBias: 0.06 });
 });
 
 async function fixture(withResourceViews = false) {

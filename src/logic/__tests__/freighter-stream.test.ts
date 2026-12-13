@@ -10,7 +10,7 @@ import type { V3 } from '../../data/voxel-shapes.ts';
 import { shipLayout, type Piece } from '../freighter-layout.ts';
 import { createDive, targetAt } from '../dive.ts';
 import { segmentBlocked } from '../navigation.ts';
-import { createFreighterStream, isEntryPiece, seaBarriers } from '../../view/freighter-streamer.ts';
+import { createFreighterStream, divePieceRange, isEntryPiece, seaBarriers } from '../../view/freighter-streamer.ts';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const piece = (key:string,pos:V3):Piece => ({key,pos,outside:false,turns:0,parts:()=>new RoomParts(key)});
@@ -140,6 +140,27 @@ it('finishes entry first, retains pieces across the dead band, and releases late
   finishLoad();await flush();
   expect(handles.size).toBe(0);
   expect(stream.mounted).toBe(0);
+});
+
+it('loads exterior and reef meshes at 32m and keeps them mounted through 37m',async()=>{
+  const candidates=[{...piece('outside',[0,0,0]),outside:true},piece('reef-0',[0,0,0])];
+  const player={position:[34,0,0] as V3};
+  let id=0;
+  const ok=<T>(value:T)=>({unwrap:()=>value});
+  const world={spawn:()=>ok(++id),despawn:()=>ok(undefined)};
+  const assets={parseGuid:(guid:string)=>guid,load:async()=>ok(++id),release:()=>ok(undefined)};
+  const stream=createFreighterStream({world,assets,salvagePlayer:player} as never,
+    {meshes:{outside:'outside','reef-0':'reef-0'},materials:['steel'],deckMaterial:'deck',decals:{}},candidates,1,false);
+  const counts=[];
+  for(const distance of [33,32,37,37.01]){
+    player.position=[distance+1,0,0];
+    stream.update(.016,divePieceRange);
+    await flush();
+    counts.push(stream.mounted);
+  }
+  expect(counts).toEqual([0,2,2,0]);
+  expect(divePieceRange({key:'seabed-0-0',outside:true})).toBe(65);
+  stream.dispose();
 });
 
 it('faces the port entrance from offshore and encloses both return routes',()=>{

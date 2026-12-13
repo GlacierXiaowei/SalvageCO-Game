@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { voxelMeshAsset } from '../../../assets/voxels.pack.ts';
 import { TUNING } from '../../data/config.ts';
 import { HUB_ORIGIN } from '../../data/hub.ts';
 import { LIT, UNLIT, VOXEL_PAINT, voxelColor, type Rgba } from '../../data/palette.ts';
@@ -13,6 +14,19 @@ import { voxelize, voxelizeModel } from '../voxelize.ts';
 const RED = { color: [1, 0, 0, 1] as Rgba, surface: 'matte' as const };
 const BLUE = { color: [0, 0, 1, 1] as Rgba, surface: 'metal' as const };
 const LAMP = { color: [1, 1, 0.5, 1] as Rgba, surface: 'glow' as const };
+
+it('merges opaque static draws without affecting the default slots or glass and glow',()=>{
+  const input=grid([5,1,1],x=>x+1);
+  input.palette=[...input.palette,{...BLUE,surface:'gloss'},{...RED,surface:'cockpit-glass'}];
+  const mesh=meshVoxels(input);
+  const normal=voxelMeshAsset(mesh).unwrap(), merged=voxelMeshAsset(mesh,true).unwrap();
+  expect(normal.submeshes.map(s=>s.materialSlot)).toEqual([0,1,2,3,4]);
+  expect(merged.submeshes.map(s=>[s.materialSlot,s.indexCount])).toEqual([
+    [0,mesh.groups.matte.length+mesh.groups.metal.length+mesh.groups.gloss.length],
+    [3,mesh.groups.glow.length],[4,mesh.groups['cockpit-glass'].length],
+  ]);
+  expect(merged.indices).toEqual(normal.indices);
+});
 
 function grid(size: [number, number, number], fill: (x: number, y: number, z: number) => number, unit = 1): VoxelGrid {
   const cells = new Uint8Array(size[0] * size[1] * size[2]);
