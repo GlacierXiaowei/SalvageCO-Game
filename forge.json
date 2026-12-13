@@ -9,6 +9,7 @@
     "@forgeax/engine/content"
   ],
   "roots": {
+    "build": "1d4cfd1c-faa2-5e96-bebe-683fb5c89299",
     "engine": "acd36c75-755b-577d-9c5a-e6deebb0ed40",
     "frontend": "62f18971-a9ff-584c-aa55-f695fefadba6"
   }

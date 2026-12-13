@@ -118,8 +118,10 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
   const scrimLeft = el(uiCtx, 'div', 'tutorial-scrim tutorial-scrim--left');
   const scrimRight = el(uiCtx, 'div', 'tutorial-scrim tutorial-scrim--right');
   const highlightEl = el(uiCtx, 'div', 'tutorial-highlight');
+  highlightEl.hidden = true;
   highlightEl.setAttribute('aria-hidden', 'true');
   const cursorEl = el(uiCtx, 'div', 'tutorial-cursor');
+  cursorEl.hidden = true;
   cursorEl.setAttribute('aria-hidden', 'true');
   uiCtx.draw(cursorEl, (w, h) => {
     const sx = w / 44;
@@ -195,16 +197,22 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     return resolved;
   }
 
+  function clearTarget(): void {
+    for (const node of [highlightEl, cursorEl]) {
+      node.hidden = true;
+      for (const property of ['left', 'top', 'width', 'height']) node.style.removeProperty(property);
+    }
+    setRectStyle(scrimTop, 0, 0, STAGE.width, STAGE.height);
+    setRectStyle(scrimBottom, 0, STAGE.height, STAGE.width, 0);
+    setRectStyle(scrimLeft, 0, 0, 0, 0);
+    setRectStyle(scrimRight, STAGE.width, 0, 0, 0);
+  }
+
   function refreshTarget(): void {
-    if (!visible || currentMode !== 'guide' || disposed) return;
+    if (!visible || currentMode !== 'guide' || scrimGroup.hasAttribute('data-inactive') || disposed) return;
     const targetEl = resolveTargetElement();
     if (!targetEl) {
-      setRectStyle(scrimTop, 0, 0, STAGE.width, STAGE.height);
-      setRectStyle(scrimBottom, 0, STAGE.height, STAGE.width, 0);
-      setRectStyle(scrimLeft, 0, 0, 0, 0);
-      setRectStyle(scrimRight, STAGE.width, 0, 0, 0);
-      highlightEl.hidden = true;
-      cursorEl.hidden = true;
+      clearTarget();
       return;
     }
 
@@ -227,12 +235,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     const targetRect = targetEl.getBoundingClientRect();
 
     if (targetRect.width <= 0 && targetRect.height <= 0) {
-      setRectStyle(scrimTop, 0, 0, STAGE.width, STAGE.height);
-      setRectStyle(scrimBottom, 0, STAGE.height, STAGE.width, 0);
-      setRectStyle(scrimLeft, 0, 0, 0, 0);
-      setRectStyle(scrimRight, STAGE.width, 0, 0, 0);
-      highlightEl.hidden = true;
-      cursorEl.hidden = true;
+      clearTarget();
       return;
     }
 
@@ -398,6 +401,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     applyBoxPosition(options.position ?? 'center', options.dx ?? 0, options.dy ?? 0, wasVisible);
     uiCtx.refresh(box);
     if (currentMode === 'guide' && !options.freeInput) refreshTarget();
+    else clearTarget();
   }
 
   function hide(): void {
@@ -408,6 +412,7 @@ export function createTutorialOverlay(deps: TutorialOverlayDeps) {
     captureLayer.classList.remove('tutorial-capture--dim');
     captureLayer.dataset.inactive = '';
     scrimGroup.dataset.inactive = '';
+    clearTarget();
     box.hidden = true;
     stopTypewriter();
     cancelTweens(box);

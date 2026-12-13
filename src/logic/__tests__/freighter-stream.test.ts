@@ -15,6 +15,54 @@ import { createFreighterStream, isEntryPiece, seaBarriers } from '../../view/fre
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const piece = (key:string,pos:V3):Piece => ({key,pos,outside:false,turns:0,parts:()=>new RoomParts(key)});
 
+it('shares 24 static boxes per update, cancels unloaded jobs and keeps surface handles until disposal',async()=>{
+  const player={position:[0,0,0] as V3};
+  const boxes=new Set<number>(),handles=new Set<number>(),loads:string[]=[];
+  let serial=0;
+  const ok=<T>(value:T)=>({unwrap:()=>value});
+  const world={
+    spawn(...fields:{component:unknown}[]){
+      const id=++serial;
+      if(fields.some(f=>f.component===Collider))boxes.add(id);
+      return ok(id);
+    },
+    despawn(id:number){boxes.delete(id);return ok(undefined);},
+  };
+  const assets={parseGuid:(g:string)=>g,async load(g:string){
+    loads.push(g);handles.add(++serial);return ok(serial);
+  },release(id:number){expect(handles.delete(id)).toBe(true);return ok(undefined);}};
+  const pieces=[1,2].map(x=>{
+    const p=piece('wall',[x,0,0]),part=p.parts();
+    for(let i=0;i<35;i++)part.solids.push({min:[0,0,i],max:[1,1,i+1]});
+    part.decals.push({decal:'crew-notices',pos:[0,0,0],yaw:0});
+    p.parts=()=>part;
+    return p;
+  });
+  const stream=createFreighterStream({world,assets,salvagePlayer:player} as never,
+    {meshes:{wall:'wall'},materials:['steel'],deckMaterial:'floor',
+      decals:{'crew-notices':{mesh:'sign',mat:'paper'}},
+      uvScatter:{wall:{mesh:'wall',mat:'uv'},ceiling:{mesh:'ceiling',mat:'uv'}}},pieces,0,false);
+  const tick=async()=>{stream.update(.016,()=>10);await flush();};
+  await stream.loadEntry();
+  expect(loads.filter(g=>g==='paper'||g==='uv').sort()).toEqual(['paper','uv']);
+  await tick();
+  expect(boxes.size).toBe(6);
+  await tick();
+  expect(boxes.size).toBe(6+24);
+  await tick();
+  expect(boxes.size).toBe(6+48);
+  player.position=[30,0,0];
+  await tick();await tick();
+  expect(boxes.size).toBe(6);
+  player.position=[0,0,0];
+  await tick();await tick();await tick();await tick();
+  expect(boxes.size).toBe(6+70);
+  expect(loads.filter(g=>g==='paper')).toHaveLength(1);
+  stream.dispose();
+  expect(handles.size).toBe(0);
+  expect(boxes.size).toBe(0);
+});
+
 it('swaps actual exterior colliders and leaves the mesh and its lighting mounted', async () => {
   const {key,parts}=upperHullPieces().find(p=>p.key==='l1-boat-port')!;
   parts.model.lights=[{kind:'point',at:[0,2,0],intensity:1,color:'hull-steel',range:3}];

@@ -54,7 +54,7 @@ const dive: Step[] = [
   { text: copy.front, waypoint: 'front' },
   tap(copy.nv, 'toggledNv'), info(copy.switchTool),
   { ...info(copy.crowbar), slot: 0 }, { ...info(copy.spear), slot: 1 },
-  { ...tap(copy.crossbow, 'firedCrossbow'), slot: 2 }, info(copy.crossbow),
+  { ...info(copy.crossbow), slot: 2 },
   { ...info(copy.kit), slot: 3 }, { ...tap(copy.attack, 'attacked'), slot: 0 },
   { text: copy.dummies, waypoint: 'dummies', done: s => s.tutorialFlow.waveState !== 'idle' },
   encounter, info(copy.crab1), info(copy.crab2), info(copy.crab3),
@@ -104,7 +104,7 @@ function gatesFor(step: Step) {
   gates.allowSprint = gates.allowMove && i >= at(copy.sprint);
   gates.allowNv = free && i >= at(copy.nv);
   gates.allowWeapons = free && practicing;
-  gates.allowAttack = free && (practicing || step.signal === 'attacked' || step.signal === 'firedCrossbow') || step.text === copy.spear;
+  gates.allowAttack = free && (practicing || step.signal === 'attacked');
   gates.allowSwitch = free && practicing;
   gates.allowInspect = free && i >= at(copy.bag);
   gates.allowInteract = free && i >= at(copy.chest);

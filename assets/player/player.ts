@@ -7,6 +7,7 @@ import { vec3 } from '@forgeax/engine/math';
 import { Collider, ColliderShapeValue, RigidBody, RigidBodyTypeValue, type PhysicsWorld } from '@forgeax/engine/physics';
 import type { Plugin } from '@forgeax/engine/plugin';
 import { CameraView } from '@forgeax/engine/render';
+import { DIVE_CAMERA_PHASE, type SceneCameraPhase } from '../../src/view/dive-render-warmup.ts';
 import { Transform } from '@forgeax/engine/scene';
 import { CONTRACT_ORDER, TUNING, UPGRADES, type ContractId } from '../../src/data/config.ts';
 import { type GalleryStop } from '../../src/data/gallery.ts';
@@ -179,8 +180,7 @@ const player: Plugin = {
         tutorialKit = {
           loadout: [...dive.loadout!], instances: syncDiveInstances(dive) ?? undefined,
           capacityKg: dive.capacityKg, maxDurability: dive.maxDurability, lightSeconds: dive.lightSeconds,
-          potential: session.company.potential, hasNightVision: dive.hasNightVision,
-          maxNightVisionSeconds: dive.maxNightVisionSeconds, nightVisionSeconds: dive.nightVisionSeconds,
+          potential: session.company.potential,
         };
         waypointStage = 'none';
         checkpointKit = null;
@@ -423,6 +423,7 @@ const player: Plugin = {
 
     let alert: { code: HubAlert; left: number } | null = null;
     let loaded = false;
+    let sceneCamera: SceneCameraPhase | undefined;
     let startSequence = 0;
     let newGameSequence = 0;
     const params = previewParams(globalThis.location?.search);
@@ -450,6 +451,8 @@ const player: Plugin = {
         send();
       },
       bindSceneEntity(mode: SceneMode, entity: SalvagePlayer['entity'], failed = false) {
+        sceneCamera = entity !== null && mode !== 'none' && (mode !== 'dive' || !state.diveWarmupRequested)
+          ? 'ready' : undefined;
         state.sceneMode = mode;
         state.sceneReady = entity !== null;
         state.sceneFailed = failed;
@@ -486,6 +489,7 @@ const player: Plugin = {
         extractionMeters: diving() ? extractionDistance(state.position, state.extractionPoint) : null,
         combatLab: arena ? arenaHud(arena) : lab ? combatHud(lab) : null,
         sceneMode: state.sceneMode, sceneReady: state.sceneReady, sceneFailed: state.sceneFailed,
+        ...(sceneCamera ? { sceneCamera } : {}),
         diveWarmupRequested: state.diveWarmupRequested === true,
         sceneLoadProgress: state.sceneLoadProgress, sceneLoadStage: state.sceneLoadStage,
         chart,
@@ -507,7 +511,6 @@ const player: Plugin = {
       bay.carried[2] = 'inst:shotgun:1';
       bay.carried[3] = 'inst:repair:2';
       bay.carried[4] = 'inst:goggles:3';
-      bay.nightVision = { key: 'inst:goggles:3', seconds: 240 };
       bay.owned = { ...bay.owned, shotgun: 1 };
       bay.nextInstanceId = 4;
       s.company.kits = 1;
@@ -529,6 +532,13 @@ const player: Plugin = {
       yield () => world.removeResource('salvage/player');
       world.insertResource('salvage/render-scale', renderScale);
       yield () => world.removeResource('salvage/render-scale');
+      world.insertResource(DIVE_CAMERA_PHASE, (phase: SceneCameraPhase) => {
+        if (state.sceneMode !== 'dive' || !state.sceneReady) return;
+        sceneCamera = phase;
+        if (phase === 'ready') state.diveWarmupRequested = false;
+        send();
+      });
+      yield () => world.removeResource(DIVE_CAMERA_PHASE);
       syncGate();
       yield () => clearResultBackdropTimer();
       yield () => host.setPointerLockAllowed?.(false);
@@ -965,7 +975,9 @@ const player: Plugin = {
                 const speed = combat.rush ? 0 : combat.charging || combat.sawing ? ARSENAL.saw.moveScale : 1;
                 const delta = swimDelta(state.yaw, state.pitch, { ...frame, sprint }, bagKg(state.bag),
                   dt * speed * state.potentialModifiers.swimSpeedMultiplier, state.capacityKg);
-                pw.moveAndSlide(entity, vec3.create(...delta));
+                if (!state.freighterMoveReady || state.freighterMoveReady(delta)) {
+                  pw.moveAndSlide(entity, vec3.create(...delta));
+                }
                 state.position = readPosition();
                 recordDiveDepth(session, state.position[1]);
                 const interactPressed = fLatch.consume(), takeAll = gLatch.consume();
@@ -1043,7 +1055,8 @@ const player: Plugin = {
                 }
                 if (combat.position !== state.position) {
                   const from = state.position, to = combat.position;
-                  pw.moveAndSlide(entity, vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]));
+                  const rush = vec3.create(to[0]-from[0],to[1]-from[1],to[2]-from[2]);
+                  if (!state.freighterMoveReady || state.freighterMoveReady(rush)) pw.moveAndSlide(entity, rush);
                   state.position = readPosition();
                   combat.position = state.position;
                 }

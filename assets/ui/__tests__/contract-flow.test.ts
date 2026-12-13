@@ -51,7 +51,7 @@ async function mount() {
     ...publicSession(session), channel: 'salvage/state', saveLoaded: true, save: toSave(session, true),
     newGameSequence: 0, startSequence, alert,
     sceneMode: session.screen === 'base' && startSequence ? 'lobby' : session.screen === 'dive' && !sceneFailed ? 'dive' : 'none',
-    sceneReady: session.screen === 'base' ? startSequence > 0 : sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
+    sceneCamera: 'ready', sceneReady: session.screen === 'base' ? startSequence > 0 : sceneReady, sceneFailed, position: [0, 0, 0], yaw: 0, pitch: 0,
     lobbyStationIndex: 0, lobbyStationSeq,
     chart: { deck: 'L0', room: null, zone: null, explored: [] },
   } }));
@@ -360,8 +360,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-actions'))).toBe(true), { interval: 5 });
   expect(calls.some(c => c.el.classList.contains('hub-entrance--equipment') && c.frames.at(-1)?.opacity === '0')).toBe(true);
   const eqRight = calls.find(c => c.el.classList.contains('equipment-right'))!;
-  expect(eqRight.frames[0]).toMatchObject({ marginLeft: `${MOTION.routeSideOffset}px`, opacity: '0' });
-  expect(eqRight.frames.at(-1)).toMatchObject({ marginLeft: '0px', opacity: '1' });
+  expect(eqRight.frames[0]).toMatchObject({ translate: `${MOTION.routeSideOffset}px 0px`, opacity: '0' });
+  expect(eqRight.frames.at(-1)).toMatchObject({ translate: '0px 0px', opacity: '1' });
   expect(calls.filter(c => !c.el.classList.contains('pop-vector')).every(c => c.frames.every(f => f.transform === undefined))).toBe(true);
 
   calls.length = 0;
@@ -384,7 +384,7 @@ it('plays integer margin spatial transitions without transform on text and prese
       } as unknown as Animation;
     }
     if (freezeMode === 'eq-enter' && this.classList.contains('equipment-left')) {
-      this.style.setProperty('margin-left', '-210px');
+      this.style.setProperty('translate', '-210px 0px');
       this.style.setProperty('opacity', '0.5');
       return {
         finished: new Promise<void>((_res, rej) => { eqFreezeReject = rej; }),
@@ -415,8 +415,8 @@ it('plays integer margin spatial transitions without transform on text and prese
   doc.dispatchEvent(Object.assign(new view.Event('keydown', { cancelable: true }), { code: 'Escape' }));
   await vi.waitFor(() => expect(calls.some(c => c.el.classList.contains('equipment-left'))).toBe(true), { interval: 5 });
   const eqResumeLeave = calls.find(c => c.el.classList.contains('equipment-left'))!;
-  expect(eqResumeLeave.frames[0]).toMatchObject({ marginLeft: '-210px', opacity: '0.5' });
-  expect(eqResumeLeave.frames.at(-1)).toMatchObject({ marginLeft: `-${MOTION.routeSideOffset}px`, opacity: '0' });
+  expect(eqResumeLeave.frames[0]).toMatchObject({ translate: '-210px 0px', opacity: '0.5' });
+  expect(eqResumeLeave.frames.at(-1)).toMatchObject({ translate: `-${MOTION.routeSideOffset}px 0px`, opacity: '0' });
   await vi.waitFor(() => expect(slot('hub').hidden).toBe(false), { interval: 5 });
   await vi.waitFor(() => expect(slot('hub').style.getPropertyValue('visibility')).toBe(''), { interval: 5 });
 
@@ -645,12 +645,15 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(v.queryAll('[data-carry-index]')).toHaveLength(8);
   product('repair').click();
   product('repair').click();
-  product('shockMine').click();
+  product('goggles').click();
   expect(carry(2).dataset.pendingProduct).toBe('repair');
   expect(carry(3).dataset.pendingProduct).toBe('repair');
-  expect(v.query('.equipment-buy').textContent).toContain('24,000');
-  carry(4).click();
-  expect(product('shockMine').getAttribute('aria-pressed')).toBe('false');
+  expect(carry(4).querySelector('.equipment-pending-badge')?.textContent).toBe('待购');
+  expect(v.query('.equipment-buy').textContent).toContain('33,000');
+  drag(4, 7);
+  expect(carry(7).dataset.pendingProduct).toBe('goggles');
+  carry(7).click();
+  expect(product('goggles').getAttribute('aria-pressed')).toBe('false');
   expect(v.query('.equipment-buy').textContent).toContain('8,000');
   carry(0).click();
   expect(company.equipment.carried[0]).toBe(crowbarKey);
@@ -926,7 +929,7 @@ it('shows loadout-feedback modal after buying invalid shell pack config and bloc
   expect(v.actions.filter(a => a.action === 'audio-play').slice(audioCountBeforeDepart).map((a: Record<string, unknown>) => a.id)).toEqual(['ui-deny']);
 });
 
-it('renders shop carried repair button above buy and buys goggles into dedicated nightVision slot', async () => {
+it('previews goggles in carried slots, buys both in place and blocks departure if both are carried', async () => {
   const v = await mount();
   const company = v.session.company;
   company.money = 100_000;
@@ -951,15 +954,35 @@ it('renders shop carried repair button above buy and buys goggles into dedicated
   v.update();
   expect(v.query<HTMLButtonElement>('.equipment-shop-repair-all').disabled).toBe(true);
 
-  // Buying goggles uses dedicated slot without occupying the 8 carried slots.
   company.money = 50_000;
   v.update();
   v.query('[data-product-id="goggles"]').click();
   expect(v.query('[data-product-id="goggles"]').getAttribute('aria-pressed')).toBe('true');
-  expect(v.queryAll('[data-pending-product]')).toHaveLength(0);
+  expect(v.query('[data-carry-index="1"]').dataset.pendingProduct).toBe('goggles');
+  expect(v.query('.equipment-carried-count').textContent).toBe('2 / 8');
   expect(v.query('.equipment-buy').textContent).toContain('25,000');
+  v.query('[data-product-id="goggles"]').click();
+  expect(v.query('.equipment-buy').textContent).toContain('50,000');
   v.query('.equipment-buy').click();
-  await vi.waitFor(() => expect(company.equipment.nightVision).not.toBeNull());
-  expect(company.money).toBe(25_000);
-  expect(company.equipment.carried.slice(2)).toEqual([null, null, null, null, null, null]);
+  const warning = () => expect(v.query('.pop-confirm-message').textContent).toBe('一局游戏最多携带一个全景夜视仪');
+  await vi.waitFor(warning);
+  const keys = company.equipment.carried.slice(1, 3);
+  expect(keys).toEqual([expect.stringMatching(/^inst:goggles:/), expect.stringMatching(/^inst:goggles:/)]);
+  expect(keys[0]).not.toBe(keys[1]);
+  expect(v.query('.equipment-carried-count').textContent).toBe('3 / 8');
+  expect(v.query('[data-carry-index="2"] .pop-slot-bar-fill').style.width).toMatch(/^100(?:\.0)?%$/);
+  expect(company.money).toBe(0);
+  v.click('close-modal');
+  await vi.waitFor(() => expect(v.slot('modal-layer').hidden).toBe(true));
+  v.key('Escape');
+  await v.visible('hub');
+  v.click('open-contracts');
+  await v.visible('contracts');
+  v.query('.contract-card').click();
+  v.click('contract-select');
+  await v.visible('prep');
+  v.click('contract-depart');
+  await vi.waitFor(warning);
+  expect(v.session.screen).toBe('base');
+  expect(company.equipment.carried.slice(1, 3)).toEqual(keys);
 });

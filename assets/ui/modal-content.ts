@@ -1,4 +1,3 @@
-import { TUTORIAL_COPY as copy } from '../../src/data/tutorial-copy.ts';
 import { ZH } from '../../src/data/zh.ts';
 import { popButton, popConfirmModal, popPanel, popUnfinishedModal } from './components.ts';
 import type { GuideView, State } from './guide-view.ts';
@@ -19,11 +18,13 @@ import { renderPotentialDetails, renderPotentialFeedback, renderPotentialInfo } 
 import type { TreasureDrawCount } from '../../src/logic/treasure-gacha.ts';
 import { renderTreasureInfo, renderTreasureThreshold } from './treasure-page.ts';
 
+export const ABORT_DIVE_TITLE = '直接放弃';
+
 type ProfileField = 'nickname' | 'signature' | 'avatarId';
 export type ModalSpec =
   | { readonly kind: 'unfinished'; readonly feature?: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'settings' | 'settings-reset' | 'new' | 'exit' | 'hub-menu' }
-  | { readonly kind: 'tutorial-notice'; readonly message: string; readonly theme: 'light' | 'dark' }
+  | { readonly kind: 'tutorial-notice'; readonly title: string; readonly message: string; readonly theme: 'light' | 'dark' }
   | { readonly kind: 'confirm-light' | 'confirm-dark' }
   | { readonly kind: 'contract-info' }
   | { readonly kind: 'contract-feedback'; readonly reason: 'tickets' | 'funds' | 'scene' }
@@ -261,7 +262,7 @@ export function createModalContent(
         return renderStartOverlay(uiCtx, 'settings', latestState!.tutorialFlow.skipTutorial);
       case 'tutorial-notice':
         return popConfirmModal(uiCtx, {
-          theme: modal.theme, title: modal.message === copy.locked ? copy.skip : ZH.drop,
+          theme: modal.theme, title: modal.title,
           heading: '', message: modal.message, showCancel: false, showClose: false,
           confirmAction: 'close-modal', cancelAction: 'close-modal',
         });
@@ -328,9 +329,11 @@ export function createModalContent(
         return popConfirmModal(uiCtx, {
           title: '背包配置',
           heading: '请调整背包配置',
-          message: modal.issue === 'too-many-shell-packs'
-            ? '一局游戏最多携带两个气动喷子弹药袋'
-            : '必须要携带气动喷子才能够携带气动喷子弹药袋',
+          message: {
+            'missing-shotgun': '必须要携带气动喷子才能够携带气动喷子弹药袋',
+            'too-many-shell-packs': '一局游戏最多携带两个气动喷子弹药袋',
+            'too-many-goggles': '一局游戏最多携带一个全景夜视仪',
+          }[modal.issue],
           showCancel: false,
           confirmAction: 'close-modal',
           cancelAction: 'close-modal',
@@ -362,7 +365,7 @@ export function createModalContent(
       case 'abort-confirm':
         return popConfirmModal(uiCtx, {
           theme: 'dark',
-          title: '直接放弃',
+          title: ABORT_DIVE_TITLE,
           heading: '确定放弃并呼叫紧急救援？',
           message: '将失去普通背包物品及随身武器、道具，入场费不退。\n安全箱物品和四件核心装备保留。',
           confirmLabel: '确认',
@@ -401,7 +404,7 @@ export function createModalContent(
             className: 'dive-esc-btn',
           }),
           popButton(uiCtx, {
-            label: '直接放弃',
+            label: ABORT_DIVE_TITLE,
             tier: 's',
             variant: 'dark-default',
             shadow: 'none',

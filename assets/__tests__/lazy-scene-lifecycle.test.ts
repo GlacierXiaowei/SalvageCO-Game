@@ -13,7 +13,7 @@ import scenePack, { makeScene } from '../scene.pack.ts';
 import { assetGuid, guidText, PACKAGE_IDS } from '../shared/asset-refs.ts';
 import { resolveGameEntity } from '../shared/scene-refs.ts';
 import worldPack, { combatView, objects, scene, soundView } from '../world/world.pack.ts';
-import { isDiveWarmupFrame } from '../../src/view/dive-render-warmup.ts';
+import { collectibleAssetRefs } from '../collectibles.pack.ts';
 
 it('authors separate dive, gallery and lab assets with no old hub entities', async () => {
   expect(Object.keys(makeScene().entities).find(key => /^(hub-|lab-|gallery-)/.test(key))).toBeUndefined();
@@ -122,11 +122,13 @@ async function fixture(withResourceViews = false) {
     return [programFor(name), name === 'sound-view' || withResourceViews ? unpack(entry.config) : {}];
   }));
   const resourceLeases = new Set<number>();
+  const materialLoads: string[] = [];
   let nextResource = 1000;
   ctx.provide('assets', {
     parseGuid: (guid: string) => guid,
     async load(guid: GuidString, kind: string) {
       if (kind === 'mesh' || kind === 'material') {
+        if (kind === 'material') materialLoads.push(guid);
         expect(withResourceViews).toBe(true);
         resourceLeases.add(++nextResource);
         return ok(nextResource);
@@ -175,7 +177,7 @@ async function fixture(withResourceViews = false) {
   };
   const tick = () => world.update(0).unwrap();
   return { ctx, world, fork, post, hasBody, teleport, gate, counts, requests, leases, mounted, release, pauseLoad, dispose, states, resourceLeases, tick, mountHeld: () => mountHeld(),
-    rejectLoad: () => { failLoad = true; },
+    materialLoads, rejectLoad: () => { failLoad = true; },
     pauseUnload: () => {
       let resume!: () => void;
       unloading = new Promise<void>(resolve => { resume = resolve; });
@@ -208,7 +210,7 @@ it('releases the formal lobby for the dive, unloads at settlement and returns vi
     const carried = session.company.equipment.carried[0]!;
     f.post('start');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
-    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'lobby', sceneReady: true }));
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneMode: 'lobby', sceneReady: true, sceneCamera: 'ready' }));
     expect([...new Set(f.states.filter(s => s.sceneMode === 'lobby').map(s => s.sceneLoadProgress))])
       .toEqual([0, 10, 20, 85]);
     expect(f.mounted).toEqual(['preview']);
@@ -240,11 +242,13 @@ it('releases the formal lobby for the dive, unloads at settlement and returns vi
     expect(f.mounted).toEqual(['preview', 'objects', 'combat', 'underwater-vfx', 'underwater-caustics']);
     const [{ entity: diveCamera }] = [...f.world.query({ with: [Camera] }).unwrap()];
     f.tick();
-    expect(isDiveWarmupFrame(f.world.get(diveCamera, Camera).unwrap().far)).toBe(true);
+    const warmupFar = f.world.get(diveCamera, Camera).unwrap().far;
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneCamera: 'warming' }));
     f.post('dive-warmup-finished');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.diveWarmupRequested).toBe(false));
     f.tick();
-    expect(isDiveWarmupFrame(f.world.get(diveCamera, Camera).unwrap().far)).toBe(false);
+    expect(f.world.get(diveCamera, Camera).unwrap().far).toBe(warmupFar - 0.125);
+    await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneCamera: 'ready' }));
     f.post('abort');
     await vi.waitFor(() => expect(f.ctx.salvagePlayer.session.screen).toBe('result'));
     expect(session.settlement?.outcome).toBe('failure');
@@ -280,6 +284,9 @@ it('projects asset milestones before binding, then clears progress when setup is
     expect(f.resourceLeases.size).toBe(0);
     resume();
     await vi.waitFor(() => expect(f.states.at(-1)).toMatchObject({ sceneReady: false, sceneLoadProgress: 80 }));
+    const loot = collectibleAssetRefs().materials.map(ref => ref.$asset);
+    expect(loot).toHaveLength(17);
+    expect(f.materialLoads.filter(guid => loot.some(id => id === guid)).sort()).toEqual(loot.sort());
     const reports = f.states.filter(s => s.sceneMode === 'dive' && s.sceneLoadProgress);
     const nodes = [...new Set(reports.map(s => s.sceneLoadProgress!))];
     expect(nodes).toEqual([...nodes].sort((a, b) => a - b));

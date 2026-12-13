@@ -7,7 +7,7 @@ import { FREIGHTER_PREVIEW_X } from '../../src/data/room-modules.ts';
 import type { SoundId } from '../../src/data/sounds.ts';
 import { ZH } from '../../src/data/zh.ts';
 import { parseSave, type SaveData } from '../../src/logic/save.ts';
-import { validateCarriedShellPacks } from '../../src/logic/shell-packs.ts';
+import { validateCarriedLoadout } from '../../src/logic/shell-packs.ts';
 import { createSingleFlightQueue } from './action-queue.ts';
 import { loadUserSettings, parseUserSettings, platformStore, saveUserSettings, type SaveStore } from './save-store.ts';
 import { clearEquipmentDraft, createEquipmentPageState, syncEquipmentTransactions } from './equipment-pages.ts';
@@ -305,6 +305,7 @@ export async function createGuideUi(
     cancelSweeps: loadingFlow.cancelSweeps,
     cancelEquipmentTweens: () => equipment.cancelEquipmentTweens(),
     resetEquipmentMotion: () => equipment.resetEquipmentMotion(),
+    prepareLobbyEquipment: s => equipment.prepareLobbyEquipment(s),
     prepareEquipment(tab) {
       clearEquipmentDraft(equipmentPage);
       equipmentPage.tab = tab;
@@ -683,7 +684,7 @@ export async function createGuideUi(
     }
     latestState = s;
     if (s.screen === 'base' && syncEquipmentTransactions(equipmentPage, s.company.equipment)) {
-      const issue = validateCarriedShellPacks(s.company.equipment.carried.map(item => item?.key ?? null));
+      const issue = validateCarriedLoadout(s.company.equipment.carried.map(item => item?.key ?? null));
       if (issue) pushModal({ kind: 'loadout-feedback', issue });
     }
     router.receive(s);
