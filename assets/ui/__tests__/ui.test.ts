@@ -353,7 +353,7 @@ it('opens career data, switches tabs and refreshes expandable history after a st
   const record = {
     id: 'dive-1', contract: 'B', location: '测试货舱', timestamp: new Date(2026, 10, 29, 13, 10).getTime(),
     durationSeconds: 526, outcome: 'success', net: 12_400,
-    defeatedMonsters: [{ kind: 'angler', count: 2 }], items: [{ id: 'watch', value: 800 }],
+    defeatedMonsters: [{ kind: 'angler', count: 2 }], items: [{ id: 'watch', value: 800, antique: false }],
   } satisfies typeof view.session.company.profile.stats.history[number];
   view.session.company.profile.stats.history.push(record);
   view.send();

@@ -98,7 +98,8 @@ function migrateLootProfile(raw: unknown): unknown {
   if (!isRecord(raw) || !isRecord(raw.stats)) return raw;
   const { stats } = raw;
   const history = Array.isArray(stats.history) ? stats.history.map(row =>
-    isRecord(row) && Array.isArray(row.items) ? { ...row, items: row.items.map(migrateLootItem) } : row) : stats.history;
+    isRecord(row) && Array.isArray(row.items) ? { ...row, items: row.items.map(item =>
+      migrateLootItem(isRecord(item) && item.antique === undefined ? { ...item, antique: false } : item)) } : row) : stats.history;
   return { ...raw, stats: { ...stats, bestItem: migrateLootItem(stats.bestItem), history } };
 }
 

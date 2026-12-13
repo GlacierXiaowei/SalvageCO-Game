@@ -63,7 +63,7 @@ describe('diver profile', () => {
       contract: offer.tier, location: offer.location, timestamp: expect.any(Number), durationSeconds: 62.5,
       outcome: 'success', net: result.sales - offer.fee,
       defeatedMonsters: [{ kind: 'angler', count: 1 }],
-      items: result.items.map(({ id, value }) => ({ id, value })),
+      items: result.items.map(({ id, value, antique }) => ({ id, value, antique })),
     })]);
     returnToBase(session);
     const rescueOffer = session.board.find(offer => offer.tier === 'B')!;
@@ -95,7 +95,7 @@ describe('diver profile', () => {
     live.lootByQuality.white = 0;
     live.containersByKind.crate = 1;
     expect(history).toHaveLength(50);
-    expect(history[0].items).toEqual([{ id: 'watch', value: bestItem!.value }]);
+    expect(history[0].items).toEqual([{ id: 'watch', value: bestItem!.value, antique: false }]);
     expect(history[1].items[0]).not.toBe(live.history[0].items[0]);
     expect(bestItem!.value).toBe(live.bestItem!.value - 1);
     expect(lootByQuality.white).toBe(52);
@@ -118,7 +118,7 @@ describe('diver profile', () => {
     const migrated = parseSave(old);
     expect(migrated?.equipment.loot).toEqual([{ key: 'loot:1:0', id: 'casket', antique: false, value: 45000 }]);
     expect(migrated?.profile.stats.bestItem).toMatchObject({ id: 'amber', value: 25000 });
-    expect(migrated?.profile.stats.history[0].items).toEqual([{ id: 'amber', value: 25000 }]);
+    expect(migrated?.profile.stats.history[0].items).toEqual([{ id: 'amber', value: 25000, antique: false }]);
     expect(old.profile.stats.bestItem.id).toBe('compass');
   });
 

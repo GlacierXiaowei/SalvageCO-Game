@@ -6050,19 +6050,15 @@ button.pop-slot {
   width: var(--fx-details-tile-size);
   height: var(--fx-details-tile-size);
   background: var(--fx-color-white);
-  border: var(--fx-stroke-detail) solid var(--fx-details-quality-border, var(--fx-color-ink));
+  border: var(--fx-stroke-detail) solid var(--fx-color-ink);
 }
 .profile-details-tile-monster-icon { width: var(--fx-details-monster-icon); }
 .profile-details-tile-item-icon {
-  width: var(--fx-details-item-icon);
-  height: var(--fx-details-item-icon);
-  background: var(--fx-details-quality-border);
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
-}
-.profile-details-tile-square[data-quality="white"] .profile-details-tile-item-icon {
-  background: var(--fx-color-contract-slate);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
 }
 .profile-details-tile-count,
 .profile-details-empty-group {
