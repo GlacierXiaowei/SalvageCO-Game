@@ -405,3 +405,117 @@
   font-size: var(--fx-font-size-section);
   line-height: 32px;
 }
+
+.start-settings-about {
+  width: 892px;
+  gap: var(--fx-space-gap-md);
+}
+
+.start-about-card {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--fx-space-card-pad);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fx-space-gap-sm);
+}
+
+.start-about-card > .pop-vector,
+.start-about-badge > .pop-vector {
+  z-index: -1;
+}
+
+.start-about-card--studio {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--fx-space-card-pad);
+}
+
+.start-about-logo {
+  position: relative;
+  flex-shrink: 0;
+  width: 82px;
+  height: 72px;
+}
+
+.start-about-studio-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fx-space-gap-sm);
+  min-width: 0;
+}
+
+.start-about-badge {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--fx-size-xs-h);
+  padding: 0 var(--fx-space-gap-md);
+  font-size: var(--fx-font-size-tab-xs);
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.start-about-badge--yellow {
+  color: var(--fx-color-hazard-yellow);
+}
+
+.start-about-badge--cyan {
+  color: var(--fx-color-accent-cyan);
+}
+
+.start-about-studio-title {
+  position: relative;
+  color: var(--fx-color-ink);
+  font-size: var(--fx-font-size-title-lg);
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: pre-wrap;
+}
+
+.start-about-copy {
+  position: relative;
+  margin: 0;
+  color: var(--fx-color-ink);
+  font-size: var(--fx-font-size-body);
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.start-about-list {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-gap-sm);
+}
+
+.start-about-resource-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--fx-space-card-pad);
+  font-size: var(--fx-font-size-body);
+  line-height: 1.45;
+}
+
+.start-about-resource-label {
+  flex: 0 0 88px;
+  color: var(--fx-color-text-muted);
+  font-weight: 700;
+}
+
+.start-about-resource-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--fx-color-ink);
+  font-weight: 700;
+}
