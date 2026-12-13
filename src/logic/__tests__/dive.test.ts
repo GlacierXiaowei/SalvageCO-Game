@@ -270,7 +270,7 @@ it('can leave immediately, but cannot extract remotely; success preserves loot a
   stepDive(fresh, 0.1, SUB_DIVE.extraction, { type: 'boat', id: 'boat' }, false, true);
   expect(fresh.phase).toBe('success');
 });
-it('shares three crowbar uses between safes and red doors, while ruby chests and swings stay free', () => {
+it('shares two crowbar uses between safes and red doors, while ruby chests and swings stay free', () => {
   const d = createDive(1, { contract: 'SS', loadout: ['fixed:crowbar'] });
   d.combat.monsters.length = 0;
   const safe = d.containers.find(c => c.kind === 'safe')!;
@@ -280,22 +280,20 @@ it('shares three crowbar uses between safes and red doors, while ruby chests and
   };
   const first = registerRedDoor(d, 'first', [0, -1, -1]);
   const second = registerRedDoor(d, 'second', [0, -1, -1]);
-  const fourth = registerRedDoor(d, 'fourth', [0, -1, -1]);
   const crowbar = d.slotInstances!['fixed:crowbar'];
-  expect(crowbar.uses).toBe(3);
+  expect(crowbar.uses).toBe(2);
   open({ type: 'container', id: safe.id });
   expect(safe.opening.done).toBe(true);
-  expect(crowbar.uses).toBe(2);
+  expect(crowbar.uses).toBe(1);
   open({ type: 'red-door', id: first.id });
   open({ type: 'red-door', id: first.id });
   expect(first.locked).toBe(false);
   expect(registerRedDoor(d, first.id, first.pos)).toBe(first);
-  expect(crowbar.uses).toBe(1);
+  expect(crowbar.uses).toBe(0);
+  expect(d.loadout?.[0]).toBe('fixed:crowbar');
   open({ type: 'red-door', id: second.id });
-  expect(second.locked).toBe(false);
-  open({ type: 'red-door', id: fourth.id });
-  expect(fourth.locked).toBe(true);
-  expect(fourth.opening.progress).toBe(0);
+  expect(second.locked).toBe(true);
+  expect(second.opening.progress).toBe(0);
   expect(crowbar.uses).toBe(0);
   const ruby = { ...safe, id: 'ruby-chest', kind: 'ruby' as const, lid: 0, opening: createOpening() };
   d.containers.push(ruby);
@@ -329,7 +327,7 @@ it('gates safes and red doors and projects a missing-crowbar prompt from the red
 it('paces red-door taps and consumes the equipped crowbar before checking reserve slots in order', () => {
   const early = 'inst:crowbar:1', held = 'inst:crowbar:2', later = 'inst:crowbar:3';
   const d = createDive(1, { loadout: [null, held, null, null, early, later], instances: {
-    [held]: { id: 'crowbar', uses: 1 }, [early]: { id: 'crowbar', uses: 2 }, [later]: { id: 'crowbar', uses: 3 },
+    [held]: { id: 'crowbar', uses: 1 }, [early]: { id: 'crowbar', uses: 2 }, [later]: { id: 'crowbar', uses: 2 },
   } });
   const pos: Point = [0, -1, 0];
   const door = registerRedDoor(d, 'door', [0, -1, -1]);
@@ -354,7 +352,7 @@ it('paces red-door taps and consumes the equipped crowbar before checking reserv
   for (let i = 0; i <= 21; i++) stepDive(safeDive, .2, pos, { type: 'container', id: safe.id }, false, true);
   expect(safe.opening.done).toBe(true);
   expect(safeDive.slotInstances![early].uses).toBe(1);
-  expect(safeDive.slotInstances![later].uses).toBe(3);
+  expect(safeDive.slotInstances![later].uses).toBe(2);
 });
 
 it('clears legacy aggro only on confirmed extraction, before the combat step can bite', () => {

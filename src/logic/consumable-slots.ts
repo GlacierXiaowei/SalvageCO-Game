@@ -3,7 +3,7 @@ import { ARSENAL } from '../data/combat-arsenal.ts';
 export const REPAIR_KIT_KEY = 'product:repair';
 export const MINE_KEY = 'product:shockMine';
 export const REPAIR_KIT_PRICE = 4000;
-export const REPAIR_USE_PRICE = 600;
+export const REPAIR_USE_PRICE = 900;
 export const MINE_PRICE = 4000;
 export const GOGGLES_PRICE = 25000;
 export const GOGGLES_REPAIR_PER_MINUTE = 1500;
@@ -21,5 +21,6 @@ function charges(key: string | null, base: string, max: number): number {
   return Number.isInteger(n) && n > 0 && n < max && key === chargeKey(base, n, max) ? n : 0;
 }
 
-export const repairUses = (key: string | null) => charges(key, REPAIR_KIT_KEY, ARSENAL.repair.capacity);
+// Legacy partial kits used a suffix up to :5; keep their inventory keys readable.
+export const repairUses = (key: string | null) => Math.min(charges(key, REPAIR_KIT_KEY, 6), ARSENAL.repair.capacity);
 export const mineCount = (key: string | null) => charges(key, MINE_KEY, ARSENAL.mine.capacity);

@@ -138,7 +138,7 @@ describe('hub session', () => {
     expect(s.dive.capacityKg).toBe(UPGRADES.capacity.levels[1]);
     expect(s.dive.maxDurability).toBe(UPGRADES.suit.levels[1]);
     expect(s.dive.durability).toBe(UPGRADES.suit.levels[1]);
-    expect(s.dive.combat.kits).toBe(6);
+    expect(s.dive.combat.kits).toBe(4);
     expect(s.company.kits).toBe(2);
     s.dive.phase = 'failure'; s.dive.failure = 'oxygen';
     finishDive(s);

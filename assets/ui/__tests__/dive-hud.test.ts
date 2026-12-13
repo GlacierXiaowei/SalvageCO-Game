@@ -792,6 +792,19 @@ it('switches dive-light between helmetLight and nightVision icons, labels, and i
   expect(query('.dive-wing--light .pop-slot-bar-fill')?.style.width).toBe('75%');
 });
 
+it('keeps the crowbar track in the hotbar and inventory even at zero uses', async () => {
+  const { state, render, query } = await mount();
+  const d = createDive(1, { loadout: ['fixed:crowbar', null, null, null, null, null, null, null] });
+  for (const uses of [2, 1, 0]) {
+    d.slotInstances!['fixed:crowbar'].uses = uses;
+    Object.assign(state, publicDive(d), { bagOpen: true, pointerLocked: false });
+    render();
+    for (const selector of ['.dive-tools', '[data-loadout-index="0"]']) {
+      expect(query(selector + ' .pop-slot-bar-fill')?.style.width).toBe((uses * 50).toFixed(1) + '%');
+    }
+  }
+});
+
 it('keeps the carried goggles photo and remaining life in the hotbar and bag', async () => {
   const { state, render, query } = await mount();
   Object.assign(state, { bagOpen: true, pointerLocked: false, hasNightVision: true, nightVisionRatio: 0.35,

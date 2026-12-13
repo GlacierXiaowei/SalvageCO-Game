@@ -60,7 +60,7 @@ export type EquipmentInstance = {
 type DegradableField = 'uses' | 'ammo' | 'seconds';
 type DegradableSpec = { field: DegradableField; max: number; unitPrice: number };
 export const DEGRADABLE_SPECS: Readonly<Record<string, DegradableSpec>> = {
-  crowbar: { field: 'uses', max: 3, unitPrice: 120 },
+  crowbar: { field: 'uses', max: 2, unitPrice: 1000 },
   harpoon: { field: 'ammo', max: ARSENAL.harpoon.capacity, unitPrice: 650 },
   shotgun: { field: 'ammo', max: ARSENAL.shotgun.capacity, unitPrice: ARSENAL.shotgun.shellRepairPrice },
   saw: { field: 'seconds', max: ARSENAL.saw.seconds, unitPrice: 1000 },
@@ -435,6 +435,7 @@ export function carriedToolView(key: string, instance?: EquipmentInstance): Equi
   const mines = mineCount(key);
   const product = products.get(productIdOfKey(key))!;
   const view = toolView(product, key);
+  if (product.id === 'crowbar') view.durabilityRatio = (instance?.uses ?? DEGRADABLE_SPECS.crowbar.max) / DEGRADABLE_SPECS.crowbar.max;
   if (product.id === 'saw') view.durabilityRatio = (instance?.seconds ?? ARSENAL.saw.seconds) / ARSENAL.saw.seconds;
   if (product.id === 'goggles') view.durabilityRatio = (instance?.seconds ?? NIGHT_VISION_MAX_SECONDS) / NIGHT_VISION_MAX_SECONDS;
   if (product.id === 'repair') view.durabilityRatio = (instance?.uses ?? (repairUses(key) || ARSENAL.repair.capacity)) / ARSENAL.repair.capacity;
@@ -542,7 +543,10 @@ export function parseEquipmentBay(raw: unknown, kits: number, upgrades: Record<U
       if (instParsed) maxSeq = Math.max(maxSeq, instParsed.seq);
       const spec = DEGRADABLE_SPECS[expectedId];
       if (!spec) return null;
-      const val = entry[spec.field];
+      const rawValue = entry[spec.field];
+      // Older saves allowed six repair charges and three crowbar uses.
+      const val = spec.field === 'uses' && whole(rawValue, 0, expectedId === 'repair' ? 6 : 3)
+        ? Math.min(rawValue, spec.max) : rawValue;
       const validVal = spec.field === 'seconds' ? finiteInRange(val, 0, spec.max) : whole(val, 0, spec.max);
       if (!validVal) return null;
       instances[key] = { id: expectedId, [spec.field]: val };

@@ -46,7 +46,7 @@ describe('formal tutorial', () => {
     diveSession.dive.bag.items = rollKind('bronze', createRng(TUNING.seed));
     diveSession.dive.phase = 'success';
     expect(finishDive(diveSession)?.sales).toBe(35_000);
-    expect(diveSession.company.profile.merit).toBe(1_390_000);
+    expect(diveSession.company.profile.merit).toBe(675_000);
     expect(returnToBase(diveSession)).toBe(true);
     expect(diveSession.board.some(o => o.tier === 'S')).toBe(true);
     expect(diveSession.tutorialPhase).toBe('lobby_outro');

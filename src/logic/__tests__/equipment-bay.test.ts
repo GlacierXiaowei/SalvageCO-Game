@@ -171,7 +171,27 @@ describe('equipment bay', () => {
     expect(equipmentView(c).stock).toEqual([]);
   });
 
-  it('preserves remaining uses for individual repair kits through save and extraction and refills each use for ¥600', () => {
+  it('clamps legacy tool saves and refills only whole missing uses in carried order', () => {
+    const s = createSession(2), c = s.company;
+    expect(buyEquipmentIntoCarried(c, ['crowbar', 'repair', null, null, null, null, null, null])).toBe(true);
+    const bar = c.equipment.carried[0]!, kit = c.equipment.carried[1]!;
+    const items = c.equipment.instances!;
+    expect([items[bar].uses, items[kit].uses]).toEqual([2, 4]);
+    items[bar].uses = 3;
+    items[kit].uses = 6;
+    const restored = parseSave(toSave(s))!.equipment.instances!;
+    expect([restored[bar].uses, restored[kit].uses]).toEqual([2, 4]);
+    items[bar].uses = 0;
+    expect(carriedRepairCost(c)).toBe(2000);
+    items[kit].uses = 1;
+    expect(carriedRepairCost(c)).toBe(2000 + 2700);
+    c.money = 1500;
+    applyEquipmentCommand(s, { action: 'equipment-repair-carried' });
+    expect([c.money, items[bar].uses, items[kit].uses]).toEqual([500, 1, 1]);
+    expect(equipmentView(c).carried[0]?.durabilityRatio).toBe(.5);
+  });
+
+  it('preserves remaining uses for individual repair kits through save and extraction and refills each use for ¥900', () => {
     const s = createSession(2);
     const offer = s.board[0];
     s.selectedOfferId = offer.id;
@@ -184,26 +204,26 @@ describe('equipment bay', () => {
     expect(launch(s, offer.id)).toBe(true);
     expect(s.company.kits).toBe(1);
     expect(s.dive.loadout).toEqual([repairs[1], 'product:shockMine', null, null, null, null, null, repairs[0]]);
-    expect(s.dive.combat.kits).toBe(6);
+    expect(s.dive.combat.kits).toBe(4);
     damage(s.dive, 20);
     stepDive(s.dive, 0, [0, -5, 4], null, false, false, { toolSlot: 7, attack: true });
     stepDive(s.dive, 5, [0, -5, 4], null, false, false);
-    expect(s.dive.combat.kits).toBe(5);
+    expect(s.dive.combat.kits).toBe(3);
     expect(s.dive.loadout?.[7]).toBe(repairs[0]);
     const saved = parseSave(toSave(s, true));
     expect(saved?.equipment.carried).toEqual(s.dive.loadout);
-    expect(saved?.equipment.instances?.[repairs[0]]?.uses).toBe(5);
+    expect(saved?.equipment.instances?.[repairs[0]]?.uses).toBe(3);
     s.dive.phase = 'success';
     finishDive(s);
     expect(s.company.kits).toBe(3);
     expect(s.company.equipment.carried[0]).toBe(repairs[1]);
     expect(s.company.equipment.carried[7]).toBe(repairs[0]);
-    expect(s.company.equipment.instances?.[repairs[0]]?.uses).toBe(5);
-    expect(carriedRepairCost(s.company)).toBe(600);
+    expect(s.company.equipment.instances?.[repairs[0]]?.uses).toBe(3);
+    expect(carriedRepairCost(s.company)).toBe(900);
     const cash = s.company.money;
-    expect(repairPortableEquipment(s.company)).toBe(600);
-    expect(s.company.money).toBe(cash - 600);
-    expect(s.company.equipment.instances?.[repairs[0]]?.uses).toBe(6);
+    expect(repairPortableEquipment(s.company)).toBe(900);
+    expect(s.company.money).toBe(cash - 900);
+    expect(s.company.equipment.instances?.[repairs[0]]?.uses).toBe(4);
   });
 
   it('removes a spent repair kit from the dive, save and returned inventory', () => {
@@ -223,7 +243,7 @@ describe('equipment bay', () => {
     expect(s.dive.loadout?.[0]).toBeNull();
     const saved = parseSave(toSave(s, true));
     expect(saved?.equipment.instances?.[key]).toBeUndefined();
-    expect(saved?.equipment.instances?.[spare]?.uses).toBe(6);
+    expect(saved?.equipment.instances?.[spare]?.uses).toBe(4);
     s.dive.phase = 'success';
     finishDive(s);
     expect(s.company.kits).toBe(1);
@@ -241,12 +261,12 @@ describe('equipment bay', () => {
     stepDive(s.dive, 0, [0, -5, 4], null, false, false, { attack: true });
     stepDive(s.dive, 5, [0, -5, 4], null, false, false);
     const saved = parseSave(toSave(s, true));
-    expect(saved?.equipment.carried[0]).toBe('product:repair:5');
-    expect(saved?.equipment.owned).toEqual({ 'repair:5': 1 });
+    expect(saved?.equipment.carried[0]).toBe('product:repair:3');
+    expect(saved?.equipment.owned).toEqual({ 'repair:3': 1 });
 
     s.dive.phase = 'success';
     finishDive(s);
-    expect(repairPortableEquipment(c)).toBe(600);
+    expect(repairPortableEquipment(c)).toBe(900);
     expect(c.kits).toBe(1);
     expect(c.equipment.carried[0]).toBe('product:repair');
   });
@@ -402,14 +422,14 @@ describe('equipment bay', () => {
     expect(c.equipment.instances![gogglesKey]).toEqual({ id: 'goggles', seconds: NIGHT_VISION_MAX_SECONDS });
 
     // Simulate wear on carried items + nightVision, launch, extract safely, verify writeback & carried-only repair.
-    c.equipment.instances![crowbarKey] = { id: 'crowbar', uses: 1 }; // missing 2 * 120 = 240
+    c.equipment.instances![crowbarKey] = { id: 'crowbar', uses: 1 }; // missing 1 * 1000
     c.equipment.instances![harpoonKey] = { id: 'harpoon', ammo: 8 }; // missing 8 * 650 = 5200
     c.equipment.instances![shotgunKey].ammo = 5; // missing 3 * 2400 = 7200
     c.equipment.instances![sawKey].seconds = 60; // missing 4 * 1000 = 4000
-    c.equipment.instances![repairKey].uses = 4; // missing 2 * 600 = 1200
+    c.equipment.instances![repairKey].uses = 2; // missing 2 * 900 = 1800
     c.equipment.instances![gogglesKey].seconds = 400; // missing 20 * 25 = 500
-    expect(carriedRepairCost(c)).toBe(240 + 5200 + 7200 + 4000 + 1200 + 500);
-    expect(equipmentView(c).carriedRepairCost).toBe(18340);
+    expect(carriedRepairCost(c)).toBe(1000 + 5200 + 7200 + 4000 + 1800 + 500);
+    expect(equipmentView(c).carriedRepairCost).toBe(19700);
 
     // Launch injects carried instances & nightVision into Dive and CombatSandbox.
     const offer = s.board[0];
@@ -431,19 +451,19 @@ describe('equipment bay', () => {
     finishDive(s);
     expect(c.equipment.instances![harpoonKey]?.ammo).toBe(7);
     expect(c.equipment.instances![gogglesKey].seconds).toBe(390);
-    expect(carriedRepairCost(c)).toBe(18340 + 650 + 250);
+    expect(carriedRepairCost(c)).toBe(19700 + 650 + 250);
 
     // Execute repair via session command back at base; warehouseSawKey must stay untouched at 10s.
     expect(returnToBase(s)).toBe(true);
     const cashBeforeRepair = c.money;
     applyEquipmentCommand(s, { action: 'equipment-repair-carried' });
-    expect(c.money).toBe(cashBeforeRepair - (18340 + 650 + 250));
+    expect(c.money).toBe(cashBeforeRepair - (19700 + 650 + 250));
     expect(c.equipment.instances![harpoonKey].ammo).toBe(16);
     expect(carriedRepairCost(c)).toBe(0);
     expect(c.equipment.instances![gogglesKey].seconds).toBe(420);
     expect(c.equipment.instances![shotgunKey].ammo).toBe(8);
     expect(c.equipment.instances![sawKey].seconds).toBe(64);
-    expect(c.equipment.instances![repairKey].uses).toBe(6);
+    expect(c.equipment.instances![repairKey].uses).toBe(4);
     expect(c.equipment.instances![warehouseSawKey].seconds).toBe(10);
 
     // An empty crossbow is refilled by the exact number of missing bolts.

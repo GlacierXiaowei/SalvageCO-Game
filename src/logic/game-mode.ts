@@ -7,7 +7,7 @@ export type GameMode = 'normal' | 'fast';
 
 export const UNIFIED_START_MONEY = 580_000;
 export const UNIFIED_START_TICKETS = 0;
-export const FAST_MODE_INITIAL_MERIT = 1_355_000;
+export const FAST_MODE_INITIAL_MERIT = 640_000;
 
 interface GameModePreset {
   readonly equipmentLevels: Record<EquipmentId, number>;

@@ -671,7 +671,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   expect(played()).toEqual(['ui-confirm', 'book-flip-2', 'ui-equip-buy']);
   expect(company.kits).toBe(2);
   const repairKey0 = company.equipment.carried[0]!;
-  company.equipment.instances![repairKey0].uses = 3;
+  company.equipment.instances![repairKey0].uses = 2;
   v.update();
   await vi.waitFor(() => expect(carry(0).querySelector<HTMLElement>('.pop-slot-bar-fill')?.style.width).toMatch(/^50(?:\.0)?%$/));
   expect(carry(1).querySelector('.pop-slot-bar')).toBeNull();
@@ -738,7 +738,7 @@ it('previews, rearranges and buys stock at its slot, then moves equipment and se
   await v.visible('prep');
   const prep = v.queryAll('.prep-panel--tools .prep-slot').map(slot => slot.title);
   expect(prep).toHaveLength(8);
-  expect(prep[6]).toBe('便携修复器 6/6');
+  expect(prep[6]).toBe('便携修复器 4/4');
   expect(prep[7]).toBe('精密撬棍');
 
   // Entering equipment from prep syncs updates back to prep, and entering from hub still returns to hub.
@@ -935,7 +935,7 @@ it('previews goggles in carried slots, buys both in place and blocks departure i
   company.money = 100_000;
   company.equipment.legacyFixed = ['fixed:crowbar'];
   company.equipment.carried[0] = 'fixed:crowbar';
-  company.equipment.instances = { 'fixed:crowbar': { id: 'crowbar', uses: 1 } }; // 240 (120 min unit)
+  company.equipment.instances = { 'fixed:crowbar': { id: 'crowbar', uses: 1 } };
   v.update();
   v.click('open-equipment');
   await v.visible('equipment');
@@ -947,10 +947,10 @@ it('previews goggles in carried slots, buys both in place and blocks departure i
   const repairBtn = buttons[0];
   expect(repairBtn.disabled).toBe(false);
   expect(repairBtn.textContent).toContain('一键修复');
-  expect(repairBtn.textContent).toContain('240');
+  expect(repairBtn.textContent).toContain('1,000');
 
-  // Cash below min unit (¥120) disables the repair button.
-  company.money = 119;
+  // Cash below min unit (¥1,000) disables the repair button.
+  company.money = 999;
   v.update();
   expect(v.query<HTMLButtonElement>('.equipment-shop-repair-all').disabled).toBe(true);
 

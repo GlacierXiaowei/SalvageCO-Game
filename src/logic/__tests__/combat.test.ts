@@ -301,9 +301,9 @@ describe('combat sandbox arsenal tuning', () => {
     expect(s.loaded + s.reserve).toBe(16);
   });
 
-  it('completes six five-second repairs of 40 each and restores six uses on reset', () => {
+  it('completes four five-second repairs of 40 each and restores four uses on reset', () => {
     const s = createCombatSandbox({ spawn: [0, 0, 0], solids: [], targets: [] });
-    for (let remaining = 5; remaining >= 0; remaining--) {
+    for (let remaining = 3; remaining >= 0; remaining--) {
       stepCombatSandbox(s, idleLabInput({ slot: 7, hurt: true, pressed: true }), 4.99);
       expect(s.hp).toBe(60);
       expect(s.kits).toBe(remaining + 1);
@@ -313,9 +313,9 @@ describe('combat sandbox arsenal tuning', () => {
     }
     stepCombatSandbox(s, idleLabInput({ pressed: true, hurt: true }), 5);
     expect(s.hp).toBe(60);
-    expect(combatHud(s).status).toContain('剩余 0/6 次');
+    expect(combatHud(s).status).toContain('剩余 0/4 次');
     stepCombatSandbox(s, idleLabInput({ reset: true }), 0.016);
-    expect(combatHud(s).status).toContain('剩余 6/6 次');
+    expect(combatHud(s).status).toContain('剩余 4/4 次');
   });
 
   it('uses a truncated cone (frustum) and 2.2 m full-damage sweet spot up to 8.0 m for the pneumatic shotgun', () => {

@@ -2995,9 +2995,8 @@ function stash(p: RoomParts) {
   p.cbox([-1.82,.04,1.07],[-1.69,.17,1.26],U,'marine-brass',true);
   stashWineRack(p);
   stashNiche(p);
-  stashCrate(p,-1.67,0,1.11,1.12,.51,.70,false);
-  stashCrate(p,-.53,0,.99,.84,.62,.82,false);
-  stashCrate(p,-.50,.65,1.02,.75,.43,.71,true);
+  stashCrate(p,-1.63,0,.99,.84,.62,.82,false);
+  stashCrate(p,-1.60,.65,1.02,.75,.43,.71,true);
   stashSafe(p);
 }
 

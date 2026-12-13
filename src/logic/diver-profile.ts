@@ -17,15 +17,15 @@ export type DiverLevel = {
 // GDD economy §4.11（非累积·逐级清零：stepMerit 为本级所需，merit 为派生的累计总值门槛）。
 const LEVEL_SPECS = [
   { level: 1, stepMerit: 0, title: '实习打捞员', license: 'C', money: 0, tickets: 0 },
-  { level: 2, stepMerit: 25_000, title: '见习潜水员', license: 'B', money: 10_000, tickets: 2 },
-  { level: 3, stepMerit: 80_000, title: '正式打捞员', license: null, money: 15_000, tickets: 3 },
-  { level: 4, stepMerit: 180_000, title: '资深潜水员', license: 'A', money: 25_000, tickets: 0 },
-  { level: 5, stepMerit: 380_000, title: '精锐潜航员', license: null, money: 40_000, tickets: 5 },
-  { level: 6, stepMerit: 700_000, title: '深海先锋', license: 'S', money: 60_000, tickets: 0 },
-  { level: 7, stepMerit: 1_300_000, title: '深海猎手', license: null, money: 100_000, tickets: 5 },
-  { level: 8, stepMerit: 2_200_000, title: '王牌打捞官', license: 'SS', money: 150_000, tickets: 0 },
-  { level: 9, stepMerit: 4_000_000, title: '深渊主宰', license: 'SSS', money: 300_000, tickets: 0 },
-  { level: 10, stepMerit: 10_000_000, title: '深海传奇', license: null, money: 500_000, tickets: 10 },
+  { level: 2, stepMerit: 15_000, title: '见习潜水员', license: 'B', money: 100_000, tickets: 2 },
+  { level: 3, stepMerit: 45_000, title: '正式打捞员', license: null, money: 200_000, tickets: 3 },
+  { level: 4, stepMerit: 90_000, title: '资深潜水员', license: 'A', money: 400_000, tickets: 0 },
+  { level: 5, stepMerit: 180_000, title: '精锐潜航员', license: null, money: 800_000, tickets: 5 },
+  { level: 6, stepMerit: 320_000, title: '深海先锋', license: 'S', money: 1_500_000, tickets: 0 },
+  { level: 7, stepMerit: 600_000, title: '深海猎手', license: null, money: 2_000_000, tickets: 5 },
+  { level: 8, stepMerit: 1_000_000, title: '王牌打捞官', license: 'SS', money: 3_000_000, tickets: 0 },
+  { level: 9, stepMerit: 1_800_000, title: '深渊主宰', license: 'SSS', money: 4_000_000, tickets: 0 },
+  { level: 10, stepMerit: 3_500_000, title: '深海传奇', license: null, money: 8_000_000, tickets: 10 },
 ] as const;
 
 let cumulativeMerit = 0;

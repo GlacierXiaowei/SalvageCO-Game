@@ -81,7 +81,7 @@ const fixed: LootSlotSpec[] = [
   bottom('RM-L03',42.625,4.375,'north',standard),
   bottom('RM-L03',42.625,-4.375,'south',[...premium,'safe','ruby']),
   bottom('RM-S05',-32.81,-3.90,'north',['small','platinum','safe']),
-  bottom('RM-S05',-31.7,-3.52,'south',jewel),
+  bottom('RM-S05',-31,-3.90,'north',jewel),
 
   officer('l1NorthShaft',29.25,-4.625,'south',premium),
   officer('RM-S03',42.75,-2.125,'east',standard),

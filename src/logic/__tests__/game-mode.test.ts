@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../../data/config.ts';
 import { generateContractBoard } from '../contract-board.ts';
 import { canUpgradePotential, upgradeCorePotential } from '../core-potential.ts';
-import { diverProfileView } from '../diver-profile.ts';
+import { diverLevelProgress, diverProfileView } from '../diver-profile.ts';
 import { createCompany } from '../economy.ts';
 import {
   applyGameModePreset,
@@ -44,7 +44,10 @@ describe('game mode presets', () => {
       equippedActive: null,
       firstUpgradeDiscountUsed: false,
     });
-    expect(session.company.profile.merit).toBe(FAST_MODE_INITIAL_MERIT);
+    expect(FAST_MODE_INITIAL_MERIT).toBe(640_000);
+    expect(diverLevelProgress(session.company.profile.merit)).toMatchObject({
+      level: { level: 5 }, current: 310_000, target: 320_000, remaining: 10_000,
+    });
     expect(session.company.profile.claimedLevels).toEqual([]);
 
     expect(canUpgradePotential(session.company.money, session.company.potential, 'swimmer')).toEqual({
@@ -73,7 +76,7 @@ describe('game mode presets', () => {
     applyTestAccountPreset(session);
     expect(session.company.money).toBe(100_000_000);
     const profile = diverProfileView(session.company.profile, session.company.dives);
-    expect(profile).toMatchObject({ merit: 18_865_000, level: 10, highestLicense: 'SSS', title: '深海传奇' });
+    expect(profile).toMatchObject({ merit: 7_550_000, level: 10, highestLicense: 'SSS', title: '深海传奇' });
     expect(profile.rewards.map(row => row.status)).toEqual(['claimed', ...Array(9).fill('claimable')]);
     expect(session.board.map(offer => offer.tier)).toEqual(expect.arrayContaining(['S', 'SS', 'SSS']));
 
@@ -89,7 +92,7 @@ describe('game mode presets', () => {
     const reloaded = createSession(TUNING.seed);
     expect(applySave(reloaded, JSON.parse(JSON.stringify(toSave(session, true))))).toMatchObject({ tutorialDone: true });
     expect(reloaded.company.money).toBe(session.company.money);
-    expect(reloaded.company.profile.merit).toBe(18_865_000);
+    expect(reloaded.company.profile.merit).toBe(7_550_000);
     applyProfileCommand(reloaded, { action: 'profile-claim', level: 10 });
     expect(diverProfileView(reloaded.company.profile, reloaded.company.dives).rewards[9].status).toBe('claimed');
   });

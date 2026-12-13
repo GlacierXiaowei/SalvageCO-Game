@@ -15,7 +15,7 @@ export const ARSENAL = {
   shotgun: { damage: 60, range: 8.0, fullRange: 2.2, nearRadius: 0.40, capacity: 8, reservePack: 12, shellRepairPrice: 2400, clip: 2, cooldown: 1.1, reload: 1.5, spread: 0.24, impulse: 8.5, recoilSpeed: 11, recoilDrag: 5.0 },
   saw: { damage: 12, range: 2.4, radius: 0.75, interval: 0.2, stepSize: 0.1, breakTime: 1, seconds: 64, heatTime: 4, moveScale: 0.8 },
   mine: { damage: 50, capacity: 4, radius: 3.3, slowFactor: 0.2, slowSeconds: 2, fuse: 2.1, throwDelay: 0.14, speed: 5.0, lift: 2.15, drop: 2.9 },
-  repair: { capacity: 6, time: 5, heal: 40 },
+  repair: { capacity: 4, time: 5, heal: 40 },
   dash: { damage: 25, range: 4.5, duration: 0.28, falloff: 0.45, initial: 2, max: 3, recharge: 10 },
 } as const;
 

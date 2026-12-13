@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allocateDiveLoot, createDive } from '../dive.ts';
 import { buyUpgrade, isUnlocked, payFee } from '../economy.ts';
 import { repairAllEquipment, repairEquipment, upgradeEquipment } from '../equipment-bay.ts';
-import { diverLevelProgress } from '../diver-profile.ts';
+import { DIVER_LEVELS, diverLevelProgress } from '../diver-profile.ts';
 import { addItem } from '../inventory.ts';
 import { plain } from '../loot.ts';
 import { publicSession } from '../projection.ts';
@@ -143,15 +143,15 @@ describe('diver profile', () => {
 
   it.each([
     [0, 1, '实习打捞员', 'C', 0, 0],
-    [25_000, 2, '见习潜水员', 'B', 10_000, 2],
-    [105_000, 3, '正式打捞员', 'B', 15_000, 3],
-    [285_000, 4, '资深潜水员', 'A', 25_000, 0],
-    [665_000, 5, '精锐潜航员', 'A', 40_000, 5],
-    [1_365_000, 6, '深海先锋', 'S', 60_000, 0],
-    [2_665_000, 7, '深海猎手', 'S', 100_000, 5],
-    [4_865_000, 8, '王牌打捞官', 'SS', 150_000, 0],
-    [8_865_000, 9, '深渊主宰', 'SSS', 300_000, 0],
-    [18_865_000, 10, '深海传奇', 'SSS', 500_000, 10],
+    [15_000, 2, '见习潜水员', 'B', 100_000, 2],
+    [60_000, 3, '正式打捞员', 'B', 200_000, 3],
+    [150_000, 4, '资深潜水员', 'A', 400_000, 0],
+    [330_000, 5, '精锐潜航员', 'A', 800_000, 5],
+    [650_000, 6, '深海先锋', 'S', 1_500_000, 0],
+    [1_250_000, 7, '深海猎手', 'S', 2_000_000, 5],
+    [2_250_000, 8, '王牌打捞官', 'SS', 3_000_000, 0],
+    [4_050_000, 9, '深渊主宰', 'SSS', 4_000_000, 0],
+    [7_550_000, 10, '深海传奇', 'SSS', 8_000_000, 10],
   ] as const)('at ¥%i, reaches Lv.%i %s, with a %s contract license', (merit, level, title, highestLicense, money, tickets) => {
     const session = createSession(32);
     const current = profile(session);
@@ -171,11 +171,12 @@ describe('diver profile', () => {
   });
 
   it('tracks non-cumulative per-level merit progress and carries overflow into subsequent levels', () => {
-    expect(diverLevelProgress(0)).toMatchObject({ level: { level: 1 }, current: 0, target: 25_000, remaining: 25_000, ratio: 0 });
-    expect(diverLevelProgress(25_000)).toMatchObject({ level: { level: 2 }, current: 0, target: 80_000, remaining: 80_000, ratio: 0 });
-    expect(diverLevelProgress(80_000)).toMatchObject({ level: { level: 2 }, current: 55_000, target: 80_000, remaining: 25_000 });
-    expect(diverLevelProgress(105_000)).toMatchObject({ level: { level: 3 }, current: 0, target: 180_000, remaining: 180_000, ratio: 0 });
-    expect(diverLevelProgress(18_865_000)).toMatchObject({ level: { level: 10 }, next: null, current: 10_000_000, target: 10_000_000, remaining: 0, ratio: 1 });
+    expect(DIVER_LEVELS.reduce((sum, level) => sum + level.money, 0)).toBe(20_000_000);
+    expect(diverLevelProgress(0)).toMatchObject({ level: { level: 1 }, current: 0, target: 15_000, remaining: 15_000, ratio: 0 });
+    expect(diverLevelProgress(15_000)).toMatchObject({ level: { level: 2 }, current: 0, target: 45_000, remaining: 45_000, ratio: 0 });
+    expect(diverLevelProgress(55_000)).toMatchObject({ level: { level: 2 }, current: 40_000, target: 45_000, remaining: 5_000 });
+    expect(diverLevelProgress(60_000)).toMatchObject({ level: { level: 3 }, current: 0, target: 90_000, remaining: 90_000, ratio: 0 });
+    expect(diverLevelProgress(7_550_000)).toMatchObject({ level: { level: 10 }, next: null, current: 3_500_000, target: 3_500_000, remaining: 0, ratio: 1 });
   });
 
   it('credits appraised loot once at settlement and unlocks offers before claiming a reward', () => {
@@ -212,8 +213,8 @@ describe('diver profile', () => {
   });
 
   it.each([
-    { merit: 25_000, level: 2, license: 'B', slots: 5, rewardCash: 10_000, rewardTickets: 2 },
-    { merit: 285_000, level: 4, license: 'A', slots: 6, rewardCash: 25_000, rewardTickets: 0 },
+    { merit: 25_000, level: 2, license: 'B', slots: 5, rewardCash: 100_000, rewardTickets: 2 },
+    { merit: 285_000, level: 4, license: 'A', slots: 6, rewardCash: 400_000, rewardTickets: 0 },
   ])('uses the unclaimed Lv.$level license on the first board, manual refresh, and return', ({
     merit, level, license, slots, rewardCash, rewardTickets,
   }) => {
@@ -263,7 +264,7 @@ describe('diver profile', () => {
     const session = createSession(32);
     expect(acceptContract(session, 'B', 'profile')).toBe(false);
     session.company.money = 300_000;
-    session.company.profile.merit = 1_365_000;
+    session.company.profile.merit = 650_000;
     expect(session.company.sold).toBe(0);
     expect(acceptContract(session, 'S', 'profile')).toBe(true);
     expect(launch(session, undefined, 'profile')).toBe(true);
@@ -316,11 +317,11 @@ describe('diver profile', () => {
     expect(profile(session).hasUnclaimedLevelRewards).toBe(true);
     applyProfileCommand(session, { action: 'profile-claim', level: 3 });
     applyProfileCommand(session, { action: 'profile-claim', level: 3 });
-    expect(session.company.money).toBe(cash + 15_000);
+    expect(session.company.money).toBe(cash + 200_000);
     expect(profile(session).hasUnclaimedLevelRewards).toBe(true);
     applyProfileCommand(session, { action: 'profile-claim', level: 2 });
     expect(profile(session)).toMatchObject({ merit: 105_000, claimedLevels: [1, 2, 3], hasUnclaimedLevelRewards: false });
-    expect(session.company.money).toBe(cash + 25_000);
+    expect(session.company.money).toBe(cash + 300_000);
     expect(session.company.refreshTickets).toBe(5);
   });
 

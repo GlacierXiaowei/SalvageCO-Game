@@ -164,6 +164,7 @@ export function createDiveHud(deps: DiveHudDeps) {
           : item?.id === SHELL_PACK ? String(packRounds(s.loadout![i]!.key)) : undefined;
         const durabilityRatio = item?.id === 'goggles' ? s.nightVisionRatio
           : item?.id === 'saw' ? s.sawRatio
+          : item?.id === 'crowbar' ? s.loadout?.[i]?.durabilityRatio
           : item?.id === 'repair' ? (s.loadout ? s.loadout[i]?.durabilityRatio : s.kits / ARSENAL.repair.capacity)
           : undefined;
         parent.append(popSquareSlot(uiCtx, { size: 'hud', theme: 'dark',

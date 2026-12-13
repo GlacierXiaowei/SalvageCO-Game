@@ -319,6 +319,7 @@ export function createDiveInventory(deps: DiveInventoryDeps) {
     const countText = item ? formatLoadoutCount(s, item) : undefined;
     const durabilityRatio = item?.id === 'goggles' ? s.nightVisionRatio
       : item?.id === 'harpoon' ? s.harpoonReloadRatio : item?.id === 'saw' ? s.sawRatio
+      : item?.id === 'crowbar' ? s.loadout?.[slotIndex]?.durabilityRatio
       : item?.id === 'repair' ? (s.loadout ? s.loadout[slotIndex]?.durabilityRatio : s.kits / ARSENAL.repair.capacity)
       : undefined;
     const node = popSquareSlot(uiCtx, {
